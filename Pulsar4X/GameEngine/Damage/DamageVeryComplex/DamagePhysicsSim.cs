@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Numerics;
 using System.Linq;
 using Pulsar4X.Datablobs;
@@ -10,15 +11,26 @@ namespace GameEngine.Damage;
 public static class DamagePhysicsSim
 {
     public static int runCount = 0;
+    /// <summary>Wall time of the last outermost <see cref="PhysicsLoop"/> call (includes nested DMap steps).</summary>
+    public static TimeSpan LastLoopElapsed { get; private set; }
+    static readonly Stopwatch _loopWatch = new();
+    static int _loopDepth;
+
     public static float CalculateTickLength(DamageMap map)
     {
-        double mag = 0;
         PhysicalParticle fastPart = KineticMath.GetFastestPart(map);
+        if (fastPart == null || fastPart.Velocity.LengthSquared() <= 0)
+            return 0.1f;
         return (float)Math.Min(0.1f, map.ParticlesPerMeter / fastPart.Velocity.Length());
     }
     
     public static void PhysicsLoop(DamageMap damageMap)
     {
+        _loopDepth++;
+        if (_loopDepth == 1)
+            _loopWatch.Restart();
+        try
+        {
         runCount++;
         damageMap.TotalEnergy = CalculateTotalEnergy(damageMap);
 
@@ -104,7 +116,17 @@ public static class DamagePhysicsSim
         
         damageMap.RunTime += TimeSpan.FromSeconds(timeStep);
         
-        DamageMapHelpers.FindBadData(damageMap);    
+        DamageMapHelpers.FindBadData(damageMap);
+        }
+        finally
+        {
+            if (_loopDepth == 1)
+            {
+                _loopWatch.Stop();
+                LastLoopElapsed = _loopWatch.Elapsed;
+            }
+            _loopDepth--;
+        }
     }
     
     

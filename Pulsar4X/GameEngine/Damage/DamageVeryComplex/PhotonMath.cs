@@ -20,7 +20,7 @@ public static class PhotonMath
                 continue;
             if (beamStart.LifeTime >= 0)
             {
-                ProcessBeam(beamStart, map, beamPoints);
+                ProcessBeam(beamStart, map, beamPoints, 0);
                 beamStart.LifeTime -= ticklen;
             }
             else
@@ -33,10 +33,12 @@ public static class PhotonMath
         return beamPoints;
     }
 
-    private static void ProcessBeam(BeamPoint current, DamageMap map, List<BeamPoint> beamPoints)
+    private static void ProcessBeam(BeamPoint current, DamageMap map, List<BeamPoint> beamPoints, int depth)
     {
-        
-        beamPoints.Add(current); // Add the current point to the list
+        const int maxDepth = 256;
+        beamPoints.Add(current);
+        if (depth >= maxDepth)
+            return;
 
         // Process reflection
         if (current.ReflectPercentage > 0)
@@ -44,7 +46,7 @@ public static class PhotonMath
             if (BeamCollision(current, current.ReflectDirection, map, out PhysicalParticle collisionParticle, out Vector2 position))
             {
                 BeamPoint reflectedPoint = new BeamPoint(current, position, current.ReflectDirection, current.Power * current.ReflectPercentage, collisionParticle);
-                ProcessBeam(reflectedPoint, map, beamPoints); // Recursively process the reflection
+                ProcessBeam(reflectedPoint, map, beamPoints, depth + 1);
             }
         }
 
@@ -54,7 +56,7 @@ public static class PhotonMath
             if (BeamCollision(current, current.TransmitDirection, map, out PhysicalParticle collisionParticle, out Vector2 position))
             {
                 BeamPoint transmittedPoint = new BeamPoint(current, position, current.TransmitDirection, current.Power * current.TransmitPercentage, collisionParticle);
-                ProcessBeam(transmittedPoint, map, beamPoints); // Recursively process the transmission
+                ProcessBeam(transmittedPoint, map, beamPoints, depth + 1);
             }
         }
     }

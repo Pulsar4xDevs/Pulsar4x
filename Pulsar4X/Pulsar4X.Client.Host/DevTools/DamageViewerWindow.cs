@@ -52,7 +52,7 @@ namespace Pulsar4X.Client
         private RawBmp _rawShipImage;
         private IntPtr _shipImgPtr;
 
-        DamageMap _damageMap;
+        DamageMap? _damageMap;
         IntPtr[] _damageMapPtr = new IntPtr[8];
         private IntPtr _hiResPtr = new IntPtr();
         private int _hiResSize = 128;
@@ -78,42 +78,28 @@ namespace Pulsar4X.Client
         public static DamageViewerWindow GetInstance()
         {
             if(_uiState.TryGetUniqueWindow<DamageViewerWindow>(out var window))
-            {
-                // GetInstance is polled every frame from Settings and DebugWindow.
-                // Only rebuild the particle map while the viewer is actually open —
-                // otherwise selecting a planet allocates a planet-sized grid and freezes.
-                if (window.GetActive()
-                    && _uiState.LastClickedEntity?.GetEntity() is Entity clicked
-                    && clicked != window._selectedEntity)
-                {
-                    window.Init(clicked);
-                }
                 return window;
-            }
-
-            window = _uiState.AddUniqueWindow(new DamageViewerWindow());
-
-            if (_uiState.LastClickedEntity?.GetEntity() != null)
-            {
-                //window.Init(_uiState.LastClickedEntity.GetEntity()!);
-            }
-
-            return window;
+            return _uiState.AddUniqueWindow(new DamageViewerWindow());
         }
 
         private void Init(Entity damageableEntity)
         {
             _selectedEntity = damageableEntity;
+            _damageMap = null;
 
-            if(damageableEntity.TryGetDataBlob<ShipInfoDB>(out var shdb))
+            if (damageableEntity.TryGetDataBlob<ShipInfoDB>(out var shdb))
             {
-                var design = shdb.Design;
-                _damageMap = new DamageMap(damageableEntity, design);
+                _damageMap = new DamageMap(damageableEntity, shdb.Design);
             }
-            if(damageableEntity.TryGetDataBlob<SystemBodyInfoDB>(out var sbdb))
+            else if (damageableEntity.TryGetDataBlob<SystemBodyInfoDB>(out var sbdb)
+                     && (sbdb.BodyType == BodyType.Asteroid || sbdb.BodyType == BodyType.Comet))
             {
                 _damageMap = new DamageMap(damageableEntity, sbdb);
             }
+
+            if (_damageMap == null)
+                return;
+
             DamageMapRendering.CreateSDLTextures(_uiState.ViewPort.Renderer, _damageMap, ref _damageMapPtr);
 
             _dmWidth = (int)(_damageMap.Width * _dmSizeScaler);
@@ -136,12 +122,6 @@ namespace Pulsar4X.Client
             }
             if(damageableEntity.TryGetDataBlob<ComponentInstancesDB>(out var _componentInstances))
             {}
-            CanActive = true;
-            /*
-            else
-            {
-                CanActive = false;
-            }*/
         }
 
         void SetDamageEventFrames()
@@ -231,8 +211,18 @@ namespace Pulsar4X.Client
         {
             if (IsActive)
             {
-                if (Window.Begin("DamageViewer Testing") && _damageMap != null)
+                Entity? entity = _uiState.LastClickedEntity?.GetEntity();
+                if (entity != null && entity != _selectedEntity)
+                    Init(entity);
+
+                if (Window.Begin("DamageViewer Testing"))
                 {
+                    if (_damageMap == null)
+                    {
+                        ImGui.Text("No damage map for this entity.");
+                    }
+                    else
+                    {
                     var availableSize = ImGui.GetContentRegionAvail();
                     float aspectRatio = (float)_damageMap.Width / _damageMap.Height;
                     float scaleX = availableSize.X / _damageMap.Width;
@@ -365,9 +355,7 @@ namespace Pulsar4X.Client
                         ImGui.Image(_hiResPtr.ToTextureRef(), new System.Numerics.Vector2(_hiResSize, _hiResSize));
                     }
 
-                    if (_shipImgPtr != IntPtr.Zero)
-                    {
-                        if (ImGui.CollapsingHeader("Fire a Weapon to check damage result"))
+                    if (ImGui.CollapsingHeader("Fire a Weapon to check damage result"))
                         {
                             var drawList = ImGui.GetWindowDrawList();
                             System.Numerics.Vector2 offsetStart = new System.Numerics.Vector2(_dmProjectileSliderTop, _dmProjectileSliderLhs);
@@ -484,6 +472,7 @@ namespace Pulsar4X.Client
                             }
                             ImGui.Text(Stringify.Energy(_damageMap.TotalEnergy));
                             ImGui.Text(_damageMap.RunTime.ToString());
+                            ImGui.Text($"PhysicsLoop {DamagePhysicsSim.LastLoopElapsed.TotalMilliseconds:F2} ms");
                             if(_componentInstances != null)
                             {
                                 if(ImGui.Button("updateComponetnts"))
@@ -500,7 +489,6 @@ namespace Pulsar4X.Client
                                 }
                             }
                         }
-                    }
 
                     if (_hiResPtr != IntPtr.Zero)
                     {
@@ -548,6 +536,7 @@ namespace Pulsar4X.Client
                         int h = _damageFrames[_showFrameNum].Height;
                         int w = _damageFrames[_showFrameNum].Width;
                         ImGui.Image(_showDmgFrametx.ToTextureRef(), new System.Numerics.Vector2(w, h));
+                    }
                     }
                 }
                 Window.End();
