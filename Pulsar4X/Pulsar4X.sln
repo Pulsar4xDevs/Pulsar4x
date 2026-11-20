@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Client.Host", "Pul
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolBodies", "SolBodies\SolBodies.csproj", "{E6FE323F-9AD2-42A2-8B24-C8AAA76D8064}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Playthrough", "Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj", "{92A997D3-C9E1-4281-B20D-8C3E4318976F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -227,6 +229,30 @@ Global
 		{E6FE323F-9AD2-42A2-8B24-C8AAA76D8064}.Release|x64.Build.0 = Release|Any CPU
 		{E6FE323F-9AD2-42A2-8B24-C8AAA76D8064}.Release|x86.ActiveCfg = Release|Any CPU
 		{E6FE323F-9AD2-42A2-8B24-C8AAA76D8064}.Release|x86.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Linux_x64.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Linux_x64.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Windows_x64.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Windows_x64.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Windows_x86.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Windows_x86.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|x64.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|x86.Build.0 = Debug|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Linux_x64.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Linux_x64.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Windows_x64.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Windows_x64.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Windows_x86.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Windows_x86.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|x64.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|x64.Build.0 = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|x86.ActiveCfg = Release|Any CPU
+		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
