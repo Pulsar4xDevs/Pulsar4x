@@ -32,7 +32,7 @@ public sealed record ScriptStep(int Index, string Verb, JToken Arg, JObject Sour
 /// </summary>
 public sealed class PlaythroughScript
 {
-    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "seatHead", "colonise", "raw" };
+    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "survey", "seatHead", "colonise", "raw" };
     public static readonly IReadOnlyList<string> DirectiveVerbs = new[] { "days", "snapshot", "save" };
 
     static readonly Dictionary<string, string[]> ExtraKeys = new()

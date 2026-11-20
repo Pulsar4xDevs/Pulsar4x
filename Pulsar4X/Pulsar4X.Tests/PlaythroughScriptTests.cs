@@ -65,6 +65,8 @@ public class PlaythroughScriptParseTests
         Assert.That(script.StartScenario, Is.EqualTo("Pulsar4x.Scenario.WarpTechStart"));
         Assert.That(script.Steps.Select(s => s.Verb).Distinct(),
             Is.SupersetOf(new[] { "research", "build", "refit", "move", "seatHead", "colonise", "raw", "days", "snapshot" }));
+        var early = PlaythroughScript.Load(Path.Combine(SourceDir(), "..", "Pulsar4X.Playthrough", "scripts", "earlytech-smoke.json"));
+        Assert.That(early.Steps.Select(s => s.Verb), Does.Contain("survey").And.Contain("colonise"));
     }
 
     static string SourceDir([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
@@ -202,6 +204,26 @@ public class PlaythroughScriptRunTests
         Assert.That(report.StoppedReason, Does.StartWith("step 2 (build): No design named 'Mines'. Candidates: Mine (default-design-mine)"));
         Assert.That(report.DaysStepped, Is.EqualTo(1), "step 3 never ran");
         Assert.That(report.Steps.Select(s => s.Index), Is.EqualTo(new[] { 1, 2 }));
+    }
+
+    [Test]
+    public void LockedTech_StopsTheRun_InsteadOfFaultingTheEngine()
+    {
+        // Queuing a locked tech (tech-geo-surveyor on EarlyTech) made the translator throw and the research processor fault.
+        var locked = _faction.GetDataBlob<FactionInfoDB>().Data.LockedTechs.Keys.OrderBy(k => k, StringComparer.Ordinal).First();
+        var report = Run($@"{{ ""research"": ""{locked}"" }}, {{ ""days"": 1 }}");
+        Assert.That(report.StoppedReason, Does.Contain("is locked"));
+        Assert.That(report.Faults, Is.Empty);
+    }
+
+    [Test]
+    public void MissingInputs_AreNamed_ForAJobShortOfResources()
+    {
+        // WaitReason is only set by refit/recycle jobs; the shortfall comes from the production pane's MissingInputs.
+        var report = Run(@"{ ""build"": { ""colony"": ""Earth"", ""design"": ""Mine"" } }, { ""days"": 2 }, { ""snapshot"": ""s"" }");
+        var mine = report.Snapshots.Single().Colonies.SelectMany(c => c.Jobs).Single(j => j.Name == "Mine");
+        Assert.That(mine.Status, Is.EqualTo("MissingResources"));
+        Assert.That(mine.Missing, Does.Contain(" short "));
     }
 
     [Test]

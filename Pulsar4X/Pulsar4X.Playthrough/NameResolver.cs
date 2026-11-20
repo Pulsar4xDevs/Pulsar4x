@@ -136,15 +136,17 @@ public sealed class NameResolver
             .Select(d => (d.Name, d, $"{d.Name} ({d.UniqueID})")));
     }
 
-    /// <summary>A tech (researchable or locked), by id then name. Returns the tech id.</summary>
+    /// <summary>A tech the faction can research now (<see cref="FactionDataStore.Techs"/>), by id then name. Returns the tech id.
+    /// A locked tech stops the run: queuing one makes the engine throw (KeyNotFoundException in the translator).</summary>
     public string Tech(JToken? token)
     {
         string text = token?.Value<string>() ?? throw new ScriptLookupException("A tech is required.", Array.Empty<string>());
         var data = Info.Data;
-        if (data.Techs.ContainsKey(text) || data.LockedTechs.ContainsKey(text))
+        if (data.Techs.ContainsKey(text))
             return text;
-        var techs = data.Techs.Values.Concat(data.LockedTechs.Values)
-            .Select(t => (t.Name, t.UniqueID, $"{t.Name} ({t.UniqueID})"));
-        return Match("tech", text, techs);
+        var lockedHit = data.LockedTechs.Values.FirstOrDefault(t => t.UniqueID == text || string.Equals(t.Name, text, StringComparison.OrdinalIgnoreCase));
+        if (lockedHit != null)
+            throw new ScriptLookupException($"Tech '{lockedHit.Name}' ({lockedHit.UniqueID}) is locked: research what unlocks it first.", Array.Empty<string>());
+        return Match("tech", text, data.Techs.Values.Select(t => (t.Name, t.UniqueID, $"{t.Name} ({t.UniqueID})")));
     }
 }

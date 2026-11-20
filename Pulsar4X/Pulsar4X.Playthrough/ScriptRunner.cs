@@ -27,13 +27,14 @@ public sealed record StepRecord(int Index, string Verb, DateTime Date, string St
 
 public sealed record EventRecord(DateTime Date, string Type, string Message, int? EntityId);
 
-public sealed record SnapshotJob(string Line, string Name, string Status, int Done, int Ordered, long PointsLeft, string WaitReason);
+/// <summary><c>Missing</c> is the inputs the job is short of (the UI's missing-inputs list); <c>WaitReason</c> is only set by refit and recycle jobs.</summary>
+public sealed record SnapshotJob(string Line, string Name, string Status, int Done, int Ordered, long PointsLeft, string WaitReason, string Missing);
 public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs);
 public sealed record SnapshotShip(int Id, string Name, List<string> Orders);
 public sealed record SnapshotLab(int Id, int LocationId, List<string> Queue);
 public sealed record SnapshotRecord(string Name, DateTime Date, decimal Funds, List<SnapshotColony> Colonies, List<SnapshotShip> Ships, List<SnapshotLab> Labs);
 
-public sealed record StuckJobRecord(int ColonyId, string Colony, string Line, string Job, string Status, string WaitReason, DateTime Since, int Days);
+public sealed record StuckJobRecord(int ColonyId, string Colony, string Line, string Job, string Status, string WaitReason, string Missing, DateTime Since, int Days);
 
 /// <summary>Reads the faction event log once a day from where it last stopped: counts by type, keeps non-ignored events.</summary>
 public sealed class EventCollector
@@ -105,6 +106,8 @@ public sealed class StuckJobTracker
 
     public List<StuckJobRecord> Stuck(Game game, Entity faction)
     {
+        var projector = new GameProjector(game);
+        var missingByColony = new Dictionary<int, Dictionary<string, string>>();
         var now = game.TimePulse.GameGlobalDateTime;
         var list = new List<StuckJobRecord>();
         foreach (var (colony, lineName, isHead, job) in Jobs(game, faction))
@@ -114,7 +117,9 @@ public sealed class StuckJobTracker
             int days = (int)(now - seen.Since).TotalDays;
             bool blocked = isHead || job.Status == IndustryJobStatus.MissingResources || !string.IsNullOrEmpty(job.WaitReason);
             if (days >= _stuckDays && blocked)
-                list.Add(new StuckJobRecord(colony.Id, ScriptRunner.NameOf(colony, faction), lineName, job.ItemName(), job.Status.ToString(), job.WaitReason, seen.Since, days));
+                list.Add(new StuckJobRecord(colony.Id, ScriptRunner.NameOf(colony, faction), lineName, job.ItemName(), job.Status.ToString(), job.WaitReason,
+                    (missingByColony.TryGetValue(colony.Id, out var m) ? m : missingByColony[colony.Id] = ScriptRunner.MissingInputs(projector, colony, faction))
+                        .GetValueOrDefault(job.JobID, ""), seen.Since, days));
         }
         return list;
     }
@@ -292,6 +297,12 @@ public sealed class ScriptRunner
                 GameCommand cmd = captained ? new MoveToBodyCommand(ship.Id, body.Id) : new GoToBodyCommand(ship.Id, body.Id);
                 return (ship, cmd);
             }
+            case "survey":
+            {
+                var ship = _names.Ship(a!["ship"]);
+                var body = _names.Body(a["body"]);
+                return (ship, new GeoSurveyCommand(ship.Id, body.Id));
+            }
             case "seatHead":
             {
                 var colony = _names.Colony(a!["colony"]);
@@ -448,10 +459,11 @@ public sealed class ScriptRunner
         var colonies = Colonies(_game, _faction).OrderBy(c => c.Id).Select(c =>
         {
             var jobs = new List<SnapshotJob>();
+            var missing = MissingInputs(_projector, c, _faction);
             if (c.TryGetDataBlob<IndustryAbilityDB>(out var industry))
                 foreach (var line in industry.ProductionLines.Values)
                     foreach (var job in line.Jobs.ToList())
-                        jobs.Add(new SnapshotJob(line.Name, job.ItemName(), job.Status.ToString(), job.NumberCompleted, job.NumberOrdered, job.ProductionPointsLeft, job.WaitReason));
+                        jobs.Add(new SnapshotJob(line.Name, job.ItemName(), job.Status.ToString(), job.NumberCompleted, job.NumberOrdered, job.ProductionPointsLeft, job.WaitReason, missing.GetValueOrDefault(job.JobID, "")));
             long pop = c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
             return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs);
         }).ToList();
@@ -485,6 +497,19 @@ public sealed class ScriptRunner
     public static IEnumerable<Entity> Colonies(Game game, Entity faction)
         => game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == faction.Id).GroupBy(e => e.Id).Select(g => g.First());
+
+    /// <summary>Job id to "Name short N (have M), …" from the projected industry view, as the production pane shows it.</summary>
+    internal static Dictionary<string, string> MissingInputs(GameProjector projector, Entity colony, Entity faction)
+    {
+        var view = projector.ProjectEntity(colony, faction.Id).GetView<IndustryView>();
+        var result = new Dictionary<string, string>();
+        if (view == null)
+            return result;
+        foreach (var job in view.ProductionLines.SelectMany(l => l.Jobs))
+            if (job.MissingInputs.Count > 0)
+                result[job.JobId] = string.Join(", ", job.MissingInputs.Select(m => $"{m.Name} short {m.Short} (have {m.InStock})"));
+        return result;
+    }
 
     internal static string NameOf(Entity entity, Entity faction)
         => entity.TryGetDataBlob<NameDB>(out var name) ? name.GetName(faction.Id) : "#" + entity.Id;
