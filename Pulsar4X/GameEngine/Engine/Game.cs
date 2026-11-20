@@ -22,6 +22,7 @@ using Pulsar4X.Messaging;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
 [assembly: InternalsVisibleTo("Pulsar4X.Tests")]
+[assembly: InternalsVisibleTo("Pulsar4X.Playthrough")]
 
 namespace Pulsar4X.Engine
 {

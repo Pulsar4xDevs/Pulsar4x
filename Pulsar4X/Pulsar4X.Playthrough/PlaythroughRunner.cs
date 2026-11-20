@@ -37,6 +37,24 @@ public sealed class PlaythroughReport
     /// <summary>The first <see cref="PlaythroughRunner.MaxHaltsRecorded"/> halts; <see cref="HaltCount"/> counts all.</summary>
     public List<HaltRecord> Halts { get; set; } = new();
     public List<FaultRecord> Faults { get; set; } = new();
+
+    // Script runs (task 2). Empty for a plain --days run except the event summary.
+    public string? Script { get; set; }
+    /// <summary>Every script step run, in order: commands with accepted/refused and the reason, and directives.</summary>
+    public List<StepRecord> Steps { get; set; } = new();
+    public int CommandsAccepted { get; set; }
+    public int CommandsRefused { get; set; }
+    /// <summary>Event types left out of <see cref="Events"/> (still counted in <see cref="EventCounts"/>).</summary>
+    public List<string> IgnoredEventTypes { get; set; } = new();
+    /// <summary>Player-faction events logged during the run, by type, ignored types included.</summary>
+    public SortedDictionary<string, int> EventCounts { get; set; } = new();
+    /// <summary>The first <see cref="EventCollector.MaxEventsRecorded"/> events whose type is not ignored.</summary>
+    public List<EventRecord> Events { get; set; } = new();
+    public int EventsNotRecorded { get; set; }
+    public List<SnapshotRecord> Snapshots { get; set; } = new();
+    public List<string> Saves { get; set; } = new();
+    /// <summary>Jobs at the end of the run that made no progress for the script's stuckDays or more.</summary>
+    public List<StuckJobRecord> StuckJobs { get; set; } = new();
 }
 
 /// <summary>
@@ -51,14 +69,70 @@ public static class PlaythroughRunner
     /// <summary>Steps without progress (no date change and no halt) before the run is stopped.</summary>
     public const int MaxStalledSteps = 3;
 
-    public static void Run(Game game, Entity faction, int days, PlaythroughReport report)
+    /// <summary>Single-thread stepping and, with HaltOnAll, a halt on every event type.</summary>
+    public static void Prepare(Game game, Entity faction, PlaythroughReport report)
     {
         game.Settings.EnforceSingleThread = true;
-        var pulse = game.TimePulse;
-        var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
         if (report.HaltOnAll)
+        {
+            var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
             foreach (EventType type in Enum.GetValues(typeof(EventType)))
                 log.SetHaltsOn(type, true);
+        }
+    }
+
+    /// <summary>Steps to <paramref name="target"/>, past every pause. False when a fault or a stalled clock stopped
+    /// the run (<see cref="PlaythroughReport.StoppedReason"/> says which).</summary>
+    public static bool StepTo(Game game, Entity faction, DateTime target, PlaythroughReport report)
+    {
+        var pulse = game.TimePulse;
+        int stalled = 0;
+        while (pulse.GameGlobalDateTime < target)
+        {
+            var before = pulse.GameGlobalDateTime;
+            try
+            {
+                pulse.TimeStep(target);
+            }
+            catch (AggregateException)
+            {
+                // A faulted step: the fault is on LastFault (or recorded from the task), read below.
+            }
+            pulse.WaitUntilStopped();
+
+            if (pulse.LastFault is { } fault)
+            {
+                report.Faults.Add(new FaultRecord(pulse.GameGlobalDateTime, fault.Process, fault.SystemName, fault.SystemTime, fault.ExceptionText));
+                report.StoppedReason = "fault in " + fault.Process;
+                return false;
+            }
+
+            var halt = pulse.GetPauseReason(faction.Id);
+            if (halt != null)
+            {
+                report.HaltCount++;
+                if (report.Halts.Count < MaxHaltsRecorded)
+                    report.Halts.Add(new HaltRecord(halt.Event.StarDate, halt.Event.EventType.ToString(), halt.Event.Message,
+                        halt.Event.EntityId, halt.OrderName, halt.OthersCount));
+            }
+
+            if (pulse.GameGlobalDateTime > before || halt != null)
+                stalled = 0;
+            else if (++stalled >= MaxStalledSteps)
+            {
+                report.StoppedReason = $"the clock made no progress at {pulse.GameGlobalDateTime:u}";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>A plain run: <paramref name="days"/> one-day steps from now. <paramref name="afterDay"/> runs after each.</summary>
+    public static void Run(Game game, Entity faction, int days, PlaythroughReport report, Action? afterDay = null)
+    {
+        Prepare(game, faction, report);
+        var pulse = game.TimePulse;
+        var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
         int eventsBefore = log.GetEvents().Count;
         report.StartDate = pulse.GameGlobalDateTime;
         report.DaysRequested = days;
@@ -66,54 +140,21 @@ public static class PlaythroughRunner
 
         for (int day = 1; day <= days && report.StoppedReason == null; day++)
         {
-            var target = report.StartDate.AddDays(day);
-            int stalled = 0;
-            while (pulse.GameGlobalDateTime < target)
-            {
-                var before = pulse.GameGlobalDateTime;
-                try
-                {
-                    pulse.TimeStep(target);
-                }
-                catch (AggregateException)
-                {
-                    // A faulted step: the fault is on LastFault (or recorded from the task), read below.
-                }
-                pulse.WaitUntilStopped();
-
-                if (pulse.LastFault is { } fault)
-                {
-                    report.Faults.Add(new FaultRecord(pulse.GameGlobalDateTime, fault.Process, fault.SystemName, fault.SystemTime, fault.ExceptionText));
-                    report.StoppedReason = "fault in " + fault.Process;
-                    break;
-                }
-
-                var halt = pulse.GetPauseReason(faction.Id);
-                if (halt != null)
-                {
-                    report.HaltCount++;
-                    if (report.Halts.Count < MaxHaltsRecorded)
-                        report.Halts.Add(new HaltRecord(halt.Event.StarDate, halt.Event.EventType.ToString(), halt.Event.Message,
-                            halt.Event.EntityId, halt.OrderName, halt.OthersCount));
-                }
-
-                if (pulse.GameGlobalDateTime > before || halt != null)
-                    stalled = 0;
-                else if (++stalled >= MaxStalledSteps)
-                {
-                    report.StoppedReason = $"the clock made no progress at {pulse.GameGlobalDateTime:u}";
-                    break;
-                }
-            }
-            if (pulse.GameGlobalDateTime >= target)
+            if (StepTo(game, faction, report.StartDate.AddDays(day), report))
                 report.DaysStepped = day;
+            afterDay?.Invoke();
         }
 
         clock.Stop();
         report.EventsLogged = log.GetEvents().Count - eventsBefore;
-        report.EndDate = pulse.GameGlobalDateTime;
+        Finish(game, report, clock.Elapsed);
         report.Completed = report.StoppedReason == null && report.DaysStepped == days;
-        report.StepSeconds = clock.Elapsed.TotalSeconds;
-        report.MsPerDay = report.DaysStepped > 0 ? clock.Elapsed.TotalMilliseconds / report.DaysStepped : 0;
+    }
+
+    public static void Finish(Game game, PlaythroughReport report, TimeSpan stepTime)
+    {
+        report.EndDate = game.TimePulse.GameGlobalDateTime;
+        report.StepSeconds = stepTime.TotalSeconds;
+        report.MsPerDay = report.DaysStepped > 0 ? stepTime.TotalMilliseconds / report.DaysStepped : 0;
     }
 }
