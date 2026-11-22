@@ -16,27 +16,31 @@ namespace Pulsar4X.People
     }
 
     /// <summary>
-    /// Turns colony population into civilians. Each colony keeps a small pool that rolls over on the monthly
-    /// population pass. A hire takes one person out of the population. Every roll uses the game's seeded random.
+    /// Turns free (unemployed) civilians into a shortlist of candidates. Each colony keeps a small pool that
+    /// rolls over on the monthly population pass. A hire takes one person out of the population. Every roll
+    /// uses the game's seeded random.
     /// </summary>
     public static class Recruitment
     {
-        /// <summary>Below this many people a colony has no candidates.</summary>
-        public const long MinimumPopulation = 100_000;
+        /// <summary>Below this many free (unemployed) civilians a colony has no candidates.</summary>
+        public const long MinimumFreeCivilians = 500;
         public const int MaxPoolSize = 5;
+
+        /// <summary>Pool size stays 1 from the minimum up to (but not including) this many free civilians, then +1 per order of magnitude, capped at MaxPoolSize.</summary>
+        public const long PoolSizeSecondStep = 1_000_000;
 
         /// <summary>Each refresh removes 0 to MaxRemoved unpicked candidates and adds 1 to MaxAdded new ones.</summary>
         public const int MaxRemoved = 2;
         public const int MaxAdded = 2;
 
-        /// <summary>1 at the minimum, plus one per order of magnitude above it, capped at MaxPoolSize. 0 below the minimum.</summary>
-        public static int PoolSize(long population)
+        /// <summary>1 from the free-civilian minimum until <see cref="PoolSizeSecondStep"/>, then +1 per order of magnitude, capped at MaxPoolSize. 0 below the minimum.</summary>
+        public static int PoolSize(long freeCivilians)
         {
-            if (population < MinimumPopulation)
+            if (freeCivilians < MinimumFreeCivilians)
                 return 0;
             int size = 1;
-            long step = MinimumPopulation * 10;
-            while (population >= step && size < MaxPoolSize)
+            long step = PoolSizeSecondStep;
+            while (freeCivilians >= step && size < MaxPoolSize)
             {
                 size++;
                 step *= 10;
@@ -50,8 +54,8 @@ namespace Pulsar4X.People
         /// <summary>Null when the colony has candidates or none have been rolled yet. Otherwise the sentence the UI shows.</summary>
         public static string? EmptyReason(Entity colony)
         {
-            if (PopulationOf(colony) < MinimumPopulation)
-                return "Population below " + MinimumPopulation.ToString("N0") + ".";
+            if (Workforce.Civilians(colony) < MinimumFreeCivilians)
+                return "Fewer than " + MinimumFreeCivilians.ToString("N0") + " free civilians.";
             if (colony.TryGetDataBlob<CandidatePoolDB>(out var pool) && pool.Candidates.Count > 0)
                 return null;
             if (pool == null || pool.LastRefresh == default)
@@ -61,7 +65,7 @@ namespace Pulsar4X.People
 
         /// <summary>
         /// The monthly roll. The first refresh fills the pool. Later ones remove a few unpicked candidates and
-        /// add a few new ones, so the pool turns over gradually. Below the minimum the pool is empty.
+        /// add a few new ones, so the pool turns over gradually. Below the free-civilian minimum the pool is empty.
         /// </summary>
         public static void Refresh(Entity colony, DateTime now)
         {
@@ -77,7 +81,7 @@ namespace Pulsar4X.People
             pool.LastRemoved = 0;
             pool.LastAdded = 0;
 
-            int size = PoolSize(PopulationOf(colony));
+            int size = PoolSize(Workforce.Civilians(colony));
             if (size == 0)
             {
                 pool.LastRemoved = pool.Candidates.Count;

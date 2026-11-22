@@ -50,7 +50,10 @@ public class MarketSeatStockRulesTests
             .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
         Assert.That(_game.LocalHumanFactionId, Is.EqualTo(_player.Id), "Earth is the human player's colony");
         Assert.That(_earth.HasDataBlob<LogiBaseDB>(), Is.True, "Earth has a logistics office");
-        Assert.That(MarketSeat.HasHead(_earth), Is.False, "no market head at start");
+        // Start colonies now fill the market seat. These tests exercise the empty-seat gate, so begin with it empty.
+        if (MarketSeat.HasHead(_earth))
+            Assert.That(MarketSeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
+        Assert.That(MarketSeat.HasHead(_earth), Is.False);
     }
 
     FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();

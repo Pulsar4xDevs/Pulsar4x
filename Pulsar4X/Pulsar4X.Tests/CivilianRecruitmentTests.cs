@@ -135,23 +135,53 @@ public class CivilianRecruitmentTests
 
     // Slice 2: the pool.
 
-    [TestCase(99_999, 0)]
-    [TestCase(100_000, 1)]
+    [TestCase(0, 0)]
+    [TestCase(499, 0)]
+    [TestCase(500, 1)]
     [TestCase(999_999, 1)]
     [TestCase(1_000_000, 2)]
+    [TestCase(10_000_000, 3)]
     [TestCase(100_000_000, 4)]
     [TestCase(8_000_000_000, 5)]
-    public void PoolSize_GrowsWithPopulation_CappedAtFive(long pop, int size)
-        => Assert.That(Recruitment.PoolSize(pop), Is.EqualTo(size));
+    public void PoolSize_GrowsWithFreeCivilians_CappedAtFive(long freeCivilians, int size)
+        => Assert.That(Recruitment.PoolSize(freeCivilians), Is.EqualTo(size));
 
     [Test]
     public void SmallColony_HasNoCandidates_AndSaysWhy()
     {
         var game = NewGame(1);
-        var colony = Colony(game, 50_000, out _, out _);
-        Assert.That(Recruitment.EmptyReason(colony), Is.EqualTo("Population below 100,000."));
+        var colony = Colony(game, 400, out _, out _);
+        Assert.That(Recruitment.EmptyReason(colony), Is.EqualTo("Fewer than 500 free civilians."));
         Recruitment.Refresh(colony, colony.StarSysDateTime);
         Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Is.Empty);
+    }
+
+    [Test]
+    public void Pool_UsesFreeCivilians_NotTotalPopulation()
+    {
+        var game = NewGame(1);
+        var colony = Colony(game, 2_000, out _, out _);
+        var workforce = Workforce.Ensure(colony)!;
+        workforce.Employed = 1_600; // 400 free
+        Assert.That(Workforce.Civilians(colony), Is.EqualTo(400));
+        Assert.That(Recruitment.EmptyReason(colony), Is.EqualTo("Fewer than 500 free civilians."));
+        Recruitment.Refresh(colony, colony.StarSysDateTime);
+        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Is.Empty);
+
+        workforce.Employed = 1_000; // 1,000 free: size 1
+        Recruitment.Refresh(colony, colony.StarSysDateTime);
+        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Has.Count.EqualTo(1));
+        Assert.That(Recruitment.EmptyReason(colony), Is.Null);
+    }
+
+    [Test]
+    public void AColonyFoundedInPlay_DoesNotGetStartingPosts()
+    {
+        var game = NewGame(1);
+        var colony = Colony(game, 2_000, out _, out _);
+        Assert.That(IndustrySeat.HasHead(colony), Is.False);
+        Assert.That(MarketSeat.HasHead(colony), Is.False);
+        Assert.That(colony.HasDataBlob<AdminSpaceDB>(), Is.False);
     }
 
     [Test]
@@ -367,10 +397,10 @@ public class CivilianRecruitmentApiTests : ApiTestBase
     public void View_EmptyPool_ReportsReason()
     {
         var session = Connect();
-        var small = MakeColony(session.FactionId, 10_000);
+        var small = MakeColony(session.FactionId, 400);
         var view = _projector.ProjectEntity(small, session.FactionId).GetView<RecruitmentView>()!;
         Assert.That(view.Candidates, Is.Empty);
-        Assert.That(view.EmptyReason, Is.EqualTo("Population below 100,000."));
+        Assert.That(view.EmptyReason, Is.EqualTo("Fewer than 500 free civilians."));
     }
 
     [Test]

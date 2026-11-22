@@ -182,10 +182,10 @@ namespace Pulsar4X.Colonies
             var scientistEntity = CommanderFactory.CreateScientist(faction, colonyEntity);
             colonyEntity.GetDataBlob<TeamsHousedDB>().AddTeam(scientistEntity);
 
-            if (colonyBlueprint.SeatAdministrator)
-                SeatStartingAdministrator(game, faction, startingSystem, colonyEntity);
-            if (colonyBlueprint.ShouldSeatIndustryHead())
-                SeatStartingIndustryHead(game, faction, startingSystem, colonyEntity);
+            // Start colonies come fully seated: every empty city-hall chair, the industry seat, and the
+            // market seat. Already-filled posts are left alone. Colonies founded later in play go through
+            // CreateColony and are not filled here.
+            SeatStartingPosts(game, faction, startingSystem, colonyEntity);
 
             // Add starting fleets
             foreach(var fleet in colonyBlueprint.Fleets ?? new List<ColonyBlueprint.FleetBlueprint>())
@@ -405,40 +405,40 @@ namespace Pulsar4X.Colonies
             Bid = bid,
         };
 
-        // A starting civilian in the industry seat. A separate person from any chair holder, never the chair's.
-        static void SeatStartingIndustryHead(Game game, Entity faction, StarSystem system, Entity colony)
+        /// <summary>
+        /// Fills every empty start post on a blueprint colony: city-hall chairs, the industry seat, and the
+        /// market seat. One distinct generated civilian per post, same creation path as the old starting admin
+        /// (portrait included). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
+        /// </summary>
+        static void SeatStartingPosts(Game game, Entity faction, StarSystem system, Entity colony)
         {
-            var adminDB = CommanderFactory.CreateAdmin(game);
-            adminDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
-            adminDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
-            var head = CommanderFactory.Create(system, faction.Id, adminDB);
-            IndustrySeat.Seat(colony, head, game.TimePulse.GameGlobalDateTime);
-        }
-
-        static void SeatStartingAdministrator(Game game, Entity faction, StarSystem system, Entity colony)
-        {
-            if (!colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpace))
-                return;
-
-            AdminSpaceAbilityState? seat = null;
-            foreach (var candidate in adminSpace.CommanderSeats)
+            if (colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpace))
             {
-                if (candidate.CommanderID < 0)
+                foreach (var seat in adminSpace.CommanderSeats)
                 {
-                    seat = candidate;
-                    break;
+                    if (seat.CommanderID >= 0)
+                        continue;
+                    var admin = CreateStartingCivilian(game, faction, system);
+                    var db = admin.GetDataBlob<CommanderDB>();
+                    seat.CommanderID = admin.Id;
+                    seat.Commander = db;
+                    db.AssignedTo = colony.Id;
                 }
             }
-            if (seat == null)
-                return;
 
+            DateTime now = game.TimePulse.GameGlobalDateTime;
+            if (!IndustrySeat.HasHead(colony))
+                IndustrySeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
+            if (!MarketSeat.HasHead(colony))
+                MarketSeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
+        }
+
+        static Entity CreateStartingCivilian(Game game, Entity faction, StarSystem system)
+        {
             var adminDB = CommanderFactory.CreateAdmin(game);
             adminDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
             adminDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
-            var admin = CommanderFactory.Create(system, faction.Id, adminDB);
-            seat.CommanderID = admin.Id;
-            seat.Commander = adminDB;
-            adminDB.AssignedTo = colony.Id;
+            return CommanderFactory.Create(system, faction.Id, adminDB);
         }
 
         static void UnlockAll(IEnumerable<string> ids, FactionInfoDB info)

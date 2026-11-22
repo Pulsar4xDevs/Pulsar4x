@@ -1,6 +1,6 @@
 # Civilian recruitment: where administrators and lab technicians come from
 
-Status: plan, not started. Written 2026-11-04 for Grok Build. Do not build a slice until Jon says go.
+Status: the five slices below were implemented. The 100,000 population floor and starting-seat flags are superseded by [recruitment.md](../design/recruitment.md) (2026-11-22).
 
 Jon flagged this as one of the big open questions (open question 9) in [civilian-administrators.md](civilian-administrators.md): where administrators and research lab technicians come from, how they are recruited, and how often the player gets to choose them. The placeholder there, "the starting factory makes them as it does today", is not enough. This plan covers the time before a civilian academy exists, and how a later academy fits on top.
 
@@ -49,7 +49,7 @@ How the player picks:
 - A **Recruitment** section in `ColonyManagementWindow` lists the colony's current candidates. Each card shows name, age, and the candidate's leanings: an administrator aptitude (which portfolio they lean to, once `AgentDB` Specialization exists from civilian-administrators slice 1) and a lab aptitude (a favoured tech category and a `MaxLabs` value).
 - The player hires a candidate **as** an administrator or **as** a lab technician. The same person can go either way. The card shows what they would be in each role, so the choice is real.
 - A hire is one command (follow `AssignCaptainCommand`: translator, snapshot, client). It removes one person from population and makes the civilian unassigned on that colony.
-- With no click, nothing happens; candidates gradually roll off the pool. An empty recruitment section is greyed with the reason ("Population below 100,000" or "Next candidates on <date>").
+- With no click, nothing happens; candidates gradually roll off the pool. An empty recruitment section is greyed with the reason ("Fewer than 500 free civilians." or "Next candidates on <date>"; the 100,000 population floor was replaced, see the recruitment design note).
 - The AI (Luna Concord) hires automatically: fill empty admin seats first, then labs.
 
 ## Filling a position: the candidate picker

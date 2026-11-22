@@ -22,8 +22,9 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Civilian industry plan, slice 4: who starts with an industry head. Early Tech player: nobody. Warp Tech
-/// player: Earth only. Every NPC colony: always, and a monthly auto-hire back-fills an empty NPC seat.
+/// Start colonies fill every empty post (city-hall chairs, industry seat, market seat), one person per post.
+/// A monthly auto-hire back-fills an empty NPC industry seat; a player faction never auto-hires.
+/// Colonies founded in play are not pre-seated (see CivilianRecruitmentTests).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -66,18 +67,43 @@ public class IndustrySeatStartTests
             Assert.That(admin.CommanderSeats.Select(s => s.CommanderID), Does.Not.Contain(head.Id), "the head is not in a city-hall chair");
     }
 
+    static void AssertStartingPostsFilled(Entity colony)
+    {
+        string name = colony.GetDataBlob<NameDB>().DefaultName;
+        AssertHeadNotChair(colony);
+        Assert.That(MarketSeat.TryGetHead(colony, out var market), Is.True, name + " market head");
+        var marketDb = market.GetDataBlob<CommanderDB>();
+        Assert.That(marketDb.Type, Is.EqualTo(Pulsar4X.DataStructures.CommanderTypes.Civilian));
+        Assert.That(marketDb.AssignedTo, Is.EqualTo(colony.Id));
+        Assert.That(marketDb.PortraitSeed, Is.Not.EqualTo(0), name + " market portrait");
+        Assert.That(IndustrySeat.TryGetHead(colony, out var industry), Is.True);
+        Assert.That(industry.GetDataBlob<CommanderDB>().PortraitSeed, Is.Not.EqualTo(0), name + " industry portrait");
+
+        var ids = new List<int> { industry.Id, market.Id };
+        if (colony.TryGetDataBlob<AdminSpaceDB>(out var admin))
+        {
+            foreach (var seat in admin.CommanderSeats)
+            {
+                Assert.That(seat.CommanderID, Is.GreaterThanOrEqualTo(0), name + " chair is filled");
+                ids.Add(seat.CommanderID);
+            }
+        }
+        Assert.That(ids.Distinct().Count(), Is.EqualTo(ids.Count), name + ": each post is a different person");
+    }
+
     // ----- scenario starts -----
 
     [Test]
-    public void WarpStart_PlayerEarthHasAHead_MarsOutpostDoesNot()
+    public void WarpStart_PlayerEarthAndMarsOutpost_HaveStartingPosts()
     {
         var game = Start(WarpTechStart);
 
         var earth = Named(game, "Earth HQ");
+        var mars = Named(game, "Mars HQ");
         Assert.That(IsPlayer(game, earth), Is.True);
-        AssertHeadNotChair(earth);
-        Assert.That(IndustrySeat.HasHead(Named(game, "Mars HQ")), Is.False);
-        Assert.That(IsPlayer(game, Named(game, "Mars HQ")), Is.True);
+        Assert.That(IsPlayer(game, mars), Is.True);
+        AssertStartingPostsFilled(earth);
+        AssertStartingPostsFilled(mars);
     }
 
     [Test]
@@ -90,7 +116,7 @@ public class IndustrySeatStartTests
         {
             var colony = Named(game, name);
             Assert.That(IsPlayer(game, colony), Is.False, name);
-            AssertHeadNotChair(colony);
+            AssertStartingPostsFilled(colony);
         }
     }
 
@@ -100,23 +126,23 @@ public class IndustrySeatStartTests
         var game = Start(WarpTechStart);
         var ceres = Named(game, "Ceres Depot");
 
+        AssertStartingPostsFilled(ceres);
         int chair = ceres.GetDataBlob<AdminSpaceDB>().CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
-        Assert.That(chair, Is.GreaterThanOrEqualTo(0), "Ceres seats its chair from the start");
-        Assert.That(IndustrySeat.HeadId(ceres), Is.GreaterThanOrEqualTo(0));
         Assert.That(IndustrySeat.HeadId(ceres), Is.Not.EqualTo(chair));
+        Assert.That(MarketSeat.HeadId(ceres), Is.Not.EqualTo(chair));
     }
 
     [TestCase(EarlyTech)]
     [TestCase(null)] // the default start is Early Tech
-    public void EarlyStart_PlayerEarthHasNoHead_ButTheBlocsDo(string? scenario)
+    public void EarlyStart_PlayerEarthAndTheBlocs_HaveStartingPosts(string? scenario)
     {
         var game = Start(scenario);
 
         var earth = Named(game, "Earth HQ");
         Assert.That(IsPlayer(game, earth), Is.True);
-        Assert.That(IndustrySeat.HasHead(earth), Is.False);
+        AssertStartingPostsFilled(earth);
         foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
-            AssertHeadNotChair(Named(game, name));
+            AssertStartingPostsFilled(Named(game, name));
     }
 
     [Test]
@@ -126,13 +152,7 @@ public class IndustrySeatStartTests
         {
             var game = Start(scenario);
             foreach (var colony in Colonies(game))
-            {
-                string name = colony.GetDataBlob<NameDB>().DefaultName;
-                if (!IsPlayer(game, colony))
-                    Assert.That(IndustrySeat.HasHead(colony), Is.True, $"{scenario}: NPC {name} always has a head");
-                else
-                    Assert.That(IndustrySeat.HasHead(colony), Is.EqualTo(scenario == WarpTechStart && name == "Earth HQ"), $"{scenario}: player {name}");
-            }
+                AssertStartingPostsFilled(colony);
         }
     }
 
@@ -180,13 +200,13 @@ public class IndustrySeatStartTests
     }
 
     [Test]
-    public void EarlyStart_PlayerEarth_DoesNotChainOnDayOne()
+    public void EarlyStart_PlayerEarth_ChainsOnDayOne()
     {
         var game = Start(EarlyTech);
         var earth = Named(game, "Earth HQ");
         Assert.That(TryFindChainableJob(earth, out var line, out var design), Is.True, "a chainable job on Earth");
 
-        Assert.That(QueueAndCount(game, earth, line, design), Is.EqualTo(1), "no head: the job adds only itself");
+        Assert.That(QueueAndCount(game, earth, line, design), Is.GreaterThan(1), "a head is seated: feeders are chained");
     }
 
     [Test]
@@ -254,6 +274,8 @@ public class IndustrySeatStartTests
     {
         var game = Start(EarlyTech);
         var earth = Named(game, "Earth HQ");
+        Assert.That(IndustrySeat.Unseat(earth, earth.StarSysDateTime), Is.Null);
+        Assert.That(IndustrySeat.HasHead(earth), Is.False);
         Recruitment.Refresh(earth, earth.StarSysDateTime);
 
         Recruitment.AutoHire(earth);
