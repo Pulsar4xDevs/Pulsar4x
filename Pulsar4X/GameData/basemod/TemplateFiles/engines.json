@@ -266,4 +266,191 @@
       ]
     }
   }
+  ,
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ion-engine",
+      "Name": "Ion Drive",
+      "Formulas": {
+        "Description": "A low-thrust, high exhaust-velocity electrostatic ion thruster. Needs a large electrical plant.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] / 80)",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 0.8 * Pow(PropertyValue('Mass') / 1000, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
+      },
+      "ResourceCost": {
+        "copper": "[Mass] * 0.30",
+        "aluminium": "[Mass] * 0.20",
+        "titanium": "[Mass] * 0.15",
+        "tungsten": "[Mass] * 0.15",
+        "rare-earth-elements": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10"
+      },
+      "ComponentType": "Engine",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'The size of the engine in kg'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "100",
+          "StepFormula": "1",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Exhaust Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical xenon is 40 km/s.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "ExhaustVelocityLookup(PropertyValue('Fuel Type'))"
+        },
+        {
+          "Name": "Thrust",
+          "Units": "N",
+          "DescriptionFormula": "'The maximum thrust output of this engine'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
+        },
+        {
+          "Name": "Fuel Type",
+          "DescriptionFormula": "'Electric-propulsion propellant (xenon or argon)'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'electric'"
+          },
+          "PropertyFormula": "UniqueID('xenon-propellant')"
+        },
+        {
+          "Name": "Fuel Consumption",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Fuel Consumption per second'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.000004"
+        },
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 70% thruster efficiency: P = F ve / (2 eta). Display-only until Kepler wires it into NewtonionThrustAtb.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Thrust') * PropertyValue('Exhaust Velocity') / (2 * 0.70) / 1000"
+        },
+        {
+          "Name": "DataBlob",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'))",
+          "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(3500, PropertyValue('Thrust'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "plasma-engine",
+      "Name": "Plasma Drive",
+      "Formulas": {
+        "Description": "A magnetoplasma (VASIMR-style) thruster: still low thrust, higher power and a higher exhaust velocity than the Ion Drive.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] / 60)",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 1.0 * Pow(PropertyValue('Mass') / 2000, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
+      },
+      "ResourceCost": {
+        "copper": "[Mass] * 0.30",
+        "tungsten": "[Mass] * 0.20",
+        "titanium": "[Mass] * 0.15",
+        "rare-earth-elements": "[Mass] * 0.15",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10"
+      },
+      "ComponentType": "Engine",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'The size of the engine in kg'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "20000",
+          "MinFormula": "400",
+          "StepFormula": "1",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Exhaust Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Specific Impulse in m/s. Set by the propellant; typical argon is 50 km/s.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "ExhaustVelocityLookup(PropertyValue('Fuel Type'))"
+        },
+        {
+          "Name": "Thrust",
+          "Units": "N",
+          "DescriptionFormula": "'The maximum thrust output of this engine'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
+        },
+        {
+          "Name": "Fuel Type",
+          "DescriptionFormula": "'Electric-propulsion propellant (argon or xenon)'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'electric'"
+          },
+          "PropertyFormula": "UniqueID('argon-propellant')"
+        },
+        {
+          "Name": "Fuel Consumption",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Fuel Consumption per second'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.000004"
+        },
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 60% thruster efficiency: P = F ve / (2 eta). Display-only until Kepler wires it into NewtonionThrustAtb.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Thrust') * PropertyValue('Exhaust Velocity') / (2 * 0.60) / 1000"
+        },
+        {
+          "Name": "DataBlob",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'))",
+          "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(3500, PropertyValue('Thrust'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  }
 ]

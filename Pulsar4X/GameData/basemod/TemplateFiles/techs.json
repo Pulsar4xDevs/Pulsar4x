@@ -538,11 +538,36 @@
     "Payload": {
       "UniqueID": "tech-ion-engine",
       "Name": "Ion Drive Technology",
-      "Description": "Ion propulsion: very high exhaust velocity at low thrust. There is no ion thruster component yet, so this has no effect for now. Needs Electric Thrusters.",
+      "Description": "Ion propulsion: very high exhaust velocity at low thrust. Unlocks the Ion Drive and xenon propellant. Needs Electric Thrusters. Level 1 opens Plasma Drive Technology.",
       "MaxLevel": 1,
       "DataFormula": "1000",
       "Category": "tech-category-power-propulsion",
-      "CostFormula": "(1 + [Level]) * 4000"
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "ion-engine",
+          "xenon-propellant",
+          "tech-plasma-engine"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-plasma-engine",
+      "Name": "Plasma Drive Technology",
+      "Description": "Magnetoplasma (VASIMR-style) propulsion: higher thrust than the Ion Drive, still well under a milligee, at a much higher electrical draw. Unlocks the Plasma Drive and argon propellant. Needs Ion Drive Technology. Unlocks are OR only, so a reactor tech is not a formal prerequisite; the drive still wants a large plant.",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "Category": "tech-category-power-propulsion",
+      "CostFormula": "(1 + [Level]) * 6000",
+      "Unlocks": {
+        "1": [
+          "plasma-engine",
+          "argon-propellant"
+        ]
+      }
     }
   },
   {

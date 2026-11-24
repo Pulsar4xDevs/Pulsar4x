@@ -374,7 +374,7 @@ public class EarlyTechStartTests
             Assert.That(data.ComponentTemplates.ContainsKey(known), Is.True, known);
 
         // Advanced systems are not, but can be researched toward.
-        foreach (var locked in new[] { "alcubierre-warp-drive", "reactor", "laser-weapon", "automine", "scntr-engine", "gravitational-surveyor" })
+        foreach (var locked in new[] { "alcubierre-warp-drive", "reactor", "laser-weapon", "automine", "scntr-engine", "gravitational-surveyor", "ion-engine", "plasma-engine" })
         {
             Assert.That(data.ComponentTemplates.ContainsKey(locked), Is.False, locked);
             Assert.That(data.LockedComponentTemplates.ContainsKey(locked), Is.True, locked);
