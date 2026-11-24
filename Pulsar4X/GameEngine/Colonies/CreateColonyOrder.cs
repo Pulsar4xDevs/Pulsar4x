@@ -55,7 +55,9 @@ public class CreateColonyOrder : EntityAction
         EventManager.Instance.Publish(
             Event.Create(
                 EventType.ColonyCreated,
-                atDateTime,
+                // The commanding entity is the faction, whose global manager's clock stays at the game
+                // start; the colony's own system clock is the real date it was founded.
+                TargetSystemBody.StarSysDateTime,
                 $"{colonyName} has been created",
                 RequestingFactionGuid,
                 _entityCommanding.Manager.ManagerID,

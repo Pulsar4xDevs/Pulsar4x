@@ -80,11 +80,8 @@ namespace Pulsar4X.Technology
             if(!researcherDB.TechQueue.TryPeek(out var techId))
                 return;
 
-            // Get the tech that is being researched
-            var tech = factionDataStore.Techs[techId];
-
-            // Make sure that the tech is researchable
-            if(!factionDataStore.IsResearchable(tech.UniqueID))
+            // Make sure that the tech is researchable (a locked or unknown id is dropped, never looked up)
+            if(!factionDataStore.Techs.TryGetValue(techId, out var tech) || !factionDataStore.IsResearchable(tech.UniqueID))
             {
                 // If it isn't, dequeue the tech and return
                 researcherDB.TechQueue.TryDequeue(out var result);
@@ -193,7 +190,7 @@ namespace Pulsar4X.Technology
             {
                 if(_game.Factions[(int)e.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB))
                 {
-                    tech = factionInfoDB.Data.Techs[techId];
+                    factionInfoDB.Data.Techs.TryGetValue(techId, out tech);
                 }
             }
 

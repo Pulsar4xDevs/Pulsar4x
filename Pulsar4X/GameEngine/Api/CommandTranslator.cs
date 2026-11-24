@@ -215,6 +215,15 @@ namespace Pulsar4X.Engine.Api
                 systemId: entity.Manager.ManagerID,
                 factionId: entity.FactionOwnerID));
 
+        /// <summary>A failed goal's message, with a move planner dump reworded into one sentence.</summary>
+        CommandResult RejectGoal(Entity faction, Goal goal)
+        {
+            string? target = TryResolve(goal.TargetEntityID, out var t) && t.TryGetDataBlob<NameDB>(out var name)
+                ? name.GetName(faction.Id)
+                : null;
+            return CommandResult.Reject(MoveRefusalText.Readable(goal.Message, target));
+        }
+
         private bool TryResolve(int entityId, out Entity entity)
             => _game.GlobalManager.TryGetGlobalEntityById(entityId, out entity);
 
@@ -382,7 +391,7 @@ namespace Pulsar4X.Engine.Api
             var goal = new Goal(GoalType.Trade);
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -396,7 +405,7 @@ namespace Pulsar4X.Engine.Api
             var goal = new Goal(GoalType.Freighter);
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -411,7 +420,7 @@ namespace Pulsar4X.Engine.Api
             var goal = new Goal(GoalType.FleetTrade) { TargetEntityID = trade.BodyId };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -426,7 +435,7 @@ namespace Pulsar4X.Engine.Api
             var goal = new Goal(GoalType.FleetFreighter) { TargetEntityID = haul.BodyId };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -462,7 +471,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -484,7 +493,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -525,7 +534,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -619,7 +628,7 @@ namespace Pulsar4X.Engine.Api
             if (goal.Status == GoalStatus.Failed)
             {
                 BootstrapPackage.ReleaseAll(commanded.Manager.Game, goal);
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             }
             return CommandResult.Ok(goal.Id);
         }
@@ -744,7 +753,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -1076,7 +1085,7 @@ namespace Pulsar4X.Engine.Api
             if (goal.Status == GoalStatus.Failed)
             {
                 IntelBook.ReleaseClaim(commanded, claim.Subject!, carrier.Id);
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             }
             return CommandResult.Ok(goal.Id);
         }
@@ -1389,7 +1398,7 @@ namespace Pulsar4X.Engine.Api
             }
             AgentProcessor.AssignGoal(commanded, goal);
             if(goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -1411,7 +1420,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if(goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -1425,7 +1434,7 @@ namespace Pulsar4X.Engine.Api
             var goal = new Goal(GoalType.MineAsteroids);
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -1447,7 +1456,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if(goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -2363,7 +2372,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -2395,7 +2404,7 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if (goal.Status == GoalStatus.Failed)
-                return CommandResult.Reject(goal.Message);
+                return RejectGoal(faction, goal);
             return CommandResult.Ok(goal.Id);
         }
 
@@ -2481,6 +2490,10 @@ namespace Pulsar4X.Engine.Api
         private CommandResult TranslateAddTechToQueue(Entity faction, Entity commanded, GameCommand command)
         {
             var add = (AddTechToQueueCommand)command;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return CommandResult.Reject("Faction has no info.");
+            if (AddTechToQueueOrder.QueueRefusal(info.Data, add.TechId) is { } refusal)
+                return CommandResult.Reject(refusal);
             return Dispatch(AddTechToQueueOrder.Create(commanded, add.TechId));
         }
 

@@ -1,0 +1,12 @@
+{
+  "comment": "Blank EarlyTech start, mirrors EarlyTechLunaColonyTests. Starship I already mounts the Mk0 geo surveyor. tech-geo-surveyor is locked behind Electromagnetic Sensors, and queuing a locked tech faults the engine, so the script queues Electromagnetic Sensors. The survey order travels to Luna itself. A separate move step first leaves the ship stuck on 'Transfer' and the survey never starts, so there is no move step.",
+  "start": { "scenario": "Pulsar4x.Scenario.EarlyTech", "seed": 12345678 },
+  "steps": [
+    { "research": "Electromagnetic Sensors" },
+    { "survey": { "ship": "Starship I", "body": "Luna" } },
+    { "days": 200, "until": "event:GeoSurveyCompleted" },
+    { "colonise": { "body": "Luna" } },
+    { "days": 5, "until": "event:ColonyCreated" },
+    { "snapshot": "luna-colony" }
+  ]
+}
