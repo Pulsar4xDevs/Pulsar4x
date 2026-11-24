@@ -111,61 +111,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         IEnumerable<string> availableManifestPaths,
         string? scenarioId = null,
         string? scenarioManifestPath = null)
-    {
-        var requested = modManifestPaths.ToList();
-        var available = availableManifestPaths.ToList();
-        var modLoader = new ModLoader();
-        var modDataStore = new ModDataStore();
-        modLoader.LoadModManifests(requested, available, modDataStore);
-
-        var modPaths = requested.Concat(available).ToList();
-        var discovered = modLoader.DiscoverScenarios(ScenarioRoots(modPaths));
-        var systems = modLoader.DiscoverSystems(SystemRoots(modPaths));
-        string? chosenId = scenarioId;
-        if (string.IsNullOrEmpty(scenarioManifestPath) && string.IsNullOrEmpty(chosenId))
-            chosenId = ModLoader.ChooseDefaultScenario(discovered.Values, modDataStore);
-
-        if (!string.IsNullOrEmpty(scenarioManifestPath) || !string.IsNullOrEmpty(chosenId))
-            modLoader.ApplyScenario(chosenId, scenarioManifestPath, discovered, modDataStore, systems);
-
-        return modDataStore;
-    }
+        => GameSetup.LoadModStore(modManifestPaths, availableManifestPaths, scenarioId, scenarioManifestPath);
 
     /// <summary>Scenario folders next to the folders that contain the given mod manifests,
     /// existing ones only, each once.</summary>
-    internal static List<string> ScenarioRoots(IEnumerable<string> modManifestPaths)
-    {
-        var roots = new List<string>();
-        foreach (var path in modManifestPaths)
-        {
-            var modDir = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(modDir)) continue;
-            var parent = Path.GetDirectoryName(modDir);
-            if (string.IsNullOrEmpty(parent)) continue;
-            var scenarios = Path.Combine(parent, "scenarios");
-            if (Directory.Exists(scenarios) && !roots.Contains(scenarios))
-                roots.Add(scenarios);
-        }
-        return roots;
-    }
+    internal static List<string> ScenarioRoots(IEnumerable<string> modManifestPaths) => GameSetup.ScenarioRoots(modManifestPaths);
 
     /// <summary>System pack folders next to the folders that contain the given mod manifests,
     /// existing ones only, each once.</summary>
-    internal static List<string> SystemRoots(IEnumerable<string> modManifestPaths)
-    {
-        var roots = new List<string>();
-        foreach (var path in modManifestPaths)
-        {
-            var modDir = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(modDir)) continue;
-            var parent = Path.GetDirectoryName(modDir);
-            if (string.IsNullOrEmpty(parent)) continue;
-            var systems = Path.Combine(parent, "systems");
-            if (Directory.Exists(systems) && !roots.Contains(systems))
-                roots.Add(systems);
-        }
-        return roots;
-    }
+    internal static List<string> SystemRoots(IEnumerable<string> modManifestPaths) => GameSetup.SystemRoots(modManifestPaths);
 
     internal static NewGameCatalog BuildCatalog(ModDataStore data)
     {
@@ -427,143 +381,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         };
     }
 
+    /// <summary>Creates the game through the engine's <see cref="GameSetup.Create"/>, stamped with this build's git hash.</summary>
     internal static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(
         ModDataStore modDataStore, NewGameRequest request)
     {
-        var gameSettings = new NewGameSettings
-        {
-            MaxSystems = Math.Min(request.MaxSystems, NewGameSettings.DEFAULT_MAX_SYSTEMS),
-            SMPassword = request.SMPassword,
-            CreatePlayerFaction = true,
-            DefaultFactionName = request.FactionName,
-            DefaultPlayerPassword = request.PlayerPassword,
-            DefaultSolStart = true,
-            MasterSeed = request.MasterSeed,
-            EleStart = request.EleStart
-        };
-        // A theme from the scenario replaces the engine default. An empty id keeps it.
-        if (!string.IsNullOrEmpty(request.ThemeId))
-            gameSettings.CurrentTheme = request.ThemeId;
-
-        Game game = GameFactory.CreateGame(modDataStore, gameSettings);
-        game.CreatedOnGitHash = AssemblyInfo.GetGitHash();
-        game.LastSaveGitHash = AssemblyInfo.GetGitHash();
-
-        // Generate random systems up to the number of "Galaxy Size" minus the
-        // number of included pre-made systems
-        int numberToGenerate = request.MaxSystems - request.EnabledSystems.Count;
-        if (numberToGenerate > 0)
-        {
-            for (int i = 0; i < numberToGenerate; i++)
-            {
-                string systemName = NameFactory.GetSystemName(game);
-                var seed = game.GlobalManager.RNG.Next();
-                game.GalaxyGen.GenerateSystem(game, systemName, seed);
-            }
-        }
-
-        // Load in the pre-made systems
-        foreach (var id in request.EnabledSystems)
-        {
-            StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
-        }
-
-        StarSystem? startingSystem = null;
-        Entity? startingBody = null;
-
-        if (request.SystemId.Equals("random"))
-        {
-            // Pick a random system that has a terrestrial planet
-            var candidates = new List<(StarSystem system, Entity body)>();
-            foreach (var system in game.Systems)
-            {
-                foreach (var bodyInfo in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
-                {
-                    if (bodyInfo.BodyType == BodyType.Terrestrial && bodyInfo.OwningEntity != null)
-                    {
-                        candidates.Add((system, bodyInfo.OwningEntity));
-                    }
-                }
-            }
-
-            if (candidates.Count == 0) return null;
-
-            var pick = candidates[RandomNumberGenerator.GetInt32(candidates.Count)];
-            startingSystem = pick.system;
-            startingBody = pick.body;
-        }
-        else
-        {
-            var startingBodyBlueprint = modDataStore.SystemBodies[request.BodyId];
-
-            foreach (var system in game.Systems)
-            {
-                if (system.ManagerID != request.SystemId) continue;
-
-                startingSystem = system;
-                foreach (var systemBody in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
-                {
-                    if (systemBody.OwningEntity?.GetDefaultName()?.Equals(startingBodyBlueprint.Name) == true)
-                    {
-                        startingBody = systemBody.OwningEntity;
-                    }
-                }
-            }
-        }
-
-        if (startingSystem == null || startingBody == null) return null;
-
-        // Create the player's faction
-        var playerFaction = FactionFactory.CreateBasicFaction(
-            game,
-            request.FactionName,
-            request.FactionAbbreviation,
-            request.StartingFunds);
-
-        if (playerFaction == null) return null;
-        game.LocalHumanFactionId = playerFaction.Id;
-        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB))
-        {
-            throw new Exception("Missing FactionInfoDB on the players faction");
-        }
-
-        playerFaction.FactionOwnerID = playerFaction.Id;
-        factionInfoDB.KnownSystems.Add(startingSystem.ID);
-
-        var playerSpecies = SpeciesFactory.CreateFromBlueprint(startingSystem, modDataStore.Species[request.SpeciesId]);
-        playerSpecies.FactionOwnerID = playerFaction.Id;
-        factionInfoDB.Species.Add(playerSpecies);
-        SpeciesCargo.Register(factionInfoDB.Data, factionInfoDB.Species);
-
-        // Setup the starting colony
-        ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[request.ColonyId]);
-        ColonyFactory.PlacePlayerColonies(game, modDataStore, playerFaction, playerSpecies, request.ColonyId);
-        if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
-            ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
-        FactionFactory.PlaceFactions(game, modDataStore);
-        if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
-
-        // Create starting people
-        var scientistDB = CommanderFactory.CreateScientist(game);
-        var scientist = CommanderFactory.Create(startingSystem, playerFaction.Id, scientistDB);
-
-        var adminDB = CommanderFactory.CreateAdmin(game);
-        CommanderFactory.Create(startingSystem, playerFaction.Id, adminDB);
-
-        if (scientist.TryGetDataBlob<BonusesDB>(out var bonusesDB))
-        {
-            bonusesDB.Bonuses.Add(new Bonus(
-                "Research Points",
-                0.1,
-                BonusType.Perentage,
-                BonusCategory.ResearchPoints,
-                "tech-category-power-propulsion"
-            ));
-        }
-
-        game.PostNewGameInitialization();
-
-        return (game, playerFaction, startingSystem, startingBody);
+        var created = GameSetup.Create(modDataStore, new NewGameOptions(
+            request.SpeciesId, request.ColonyId, request.SystemId, request.BodyId, request.EnabledSystems,
+            request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
+            request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
+            request.ThemeId, AssemblyInfo.GetGitHash()));
+        return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
     }
 }
