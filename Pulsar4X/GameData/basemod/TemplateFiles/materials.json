@@ -297,4 +297,47 @@
       "OutputAmount": 20
     }
   }
+  ,
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "xenon-propellant",
+      "Name": "Xenon",
+      "Description": "Compressed xenon for electric propulsion. High exhaust velocity, scarce and energy-intensive to refine. No mined feedstock yet (atmosphere collection is future work).",
+      "CargoTypeID": "fuel-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {},
+      "IndustryPointCosts": 2000,
+      "EnergyCost": 20000,
+      "IndustryTypeID": "refining",
+      "WealthCost": 20,
+      "OutputAmount": 10,
+      "Formulas": {
+        "ExhaustVelocity": "40000",
+        "FuelType": "electric"
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "argon-propellant",
+      "Name": "Argon",
+      "Description": "Cryogenic argon for electric and magnetoplasma propulsion. More plentiful than xenon, still energy-intensive to refine. No mined feedstock yet (atmosphere collection is future work).",
+      "CargoTypeID": "fuel-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.00072,
+      "ResourceCosts": {},
+      "IndustryPointCosts": 500,
+      "EnergyCost": 5000,
+      "IndustryTypeID": "refining",
+      "WealthCost": 3,
+      "OutputAmount": 100,
+      "Formulas": {
+        "ExhaustVelocity": "50000",
+        "FuelType": "electric"
+      }
+    }
+  }
 ]

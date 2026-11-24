@@ -74,7 +74,7 @@ public class NuclearTechTreeTests
         Assert.That(thrusters.MaxLevel, Is.EqualTo(1));
         Assert.That(thrusters.Category, Is.EqualTo("tech-category-power-propulsion"));
         Assert.That(thrusters.CostFormula, Is.EqualTo("(1 + [Level]) * 2000"));
-        Assert.That(store.Techs.Keys, Has.None.Contain("plasma"), "no plasma thrusters yet");
+        Assert.That(Parents(store, "tech-plasma-engine"), Is.EqualTo(new[] { "tech-ion-engine" }));
         Assert.That(Parents(store, "tech-ion-engine"), Is.EqualTo(new[] { "tech-electric-thrusters" }));
         Assert.That(Parents(store, "tech-electric-thrusters"), Is.EqualTo(new[] { "tech-conductors" }));
         Assert.That(Chain(store, "tech-ion-engine"),
