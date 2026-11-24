@@ -188,6 +188,18 @@ public class NewtonianTransferTests
         return ship;
     }
 
+    static void SetLowThrust(Entity ship, double acceleration)
+    {
+        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        Assert.That(mass, Is.GreaterThan(0));
+        thrust.ThrustInNewtons = acceleration * mass;
+        if (thrust.ExhaustVelocity > 0)
+            thrust.FuelBurnRate = thrust.ThrustInNewtons / thrust.ExhaustVelocity;
+        Assert.That(Edelbaum.IsLowThrust(thrust.ThrustInNewtons, mass), Is.True);
+    }
+
+
     static Vector3 CircularPosition(double radius, double angle)
         => new Vector3(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
 
@@ -312,6 +324,54 @@ public class NewtonianTransferTests
         foreach (EntityAction action in actions)
             queue.Enqueue(action);
         Assert.That(queue.ActionList.OfType<NewtonThrustAction>().Count(), Is.GreaterThanOrEqualTo(2));
+    }
+
+
+    [Test]
+    public void LowTwr_PreviewQuotesEdelbaum_ActionsStayImpulsive()
+    {
+        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        var ship = FuelledShip(CircularPosition(earthR * 2, 0), "lowtwr-ship");
+        var buddy = FuelledShip(CircularPosition(earthR * 6, 0.7), "lowtwr-buddy");
+
+        MoveOption chemical = Newtonian(ship, buddy);
+        Assert.That(chemical.Feasible, Is.True, chemical.Reason);
+        Assert.That(chemical.Reason, Does.Contain("Hohmann"));
+        Assert.That(chemical.Reason, Does.Not.Contain("Low-thrust"));
+
+        SetLowThrust(ship, 0.001);
+        MoveOption low = Newtonian(ship, buddy);
+        Assert.That(low.Feasible, Is.True, low.Reason);
+        Assert.That(low.Reason, Does.Contain("Low-thrust spiral"));
+        Assert.That(low.Reason, Does.Contain("impulsive burn"));
+        Assert.That(low.DeltaV, Is.GreaterThan(chemical.DeltaV));
+        Assert.That(low.EtaSeconds, Is.GreaterThan(chemical.EtaSeconds));
+        Assert.That(low.DepartSeconds, Is.EqualTo(0));
+
+        double mu = OrbitMath.SGP(_earth, ship);
+        double r1 = ship.GetDataBlob<OrbitDB>().SemiMajorAxis;
+        double r2 = buddy.GetDataBlob<OrbitDB>().SemiMajorAxis;
+        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        double expectedDv = Edelbaum.DeltaV(mu, r1, r2);
+        double expectedT = Edelbaum.TransferSeconds(expectedDv, mass, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
+        Assert.That(low.DeltaV, Is.EqualTo(expectedDv).Within(1));
+        Assert.That(low.EtaSeconds, Is.EqualTo(expectedT).Within(1));
+
+        var preview = MovePlanner.Preview(ship, buddy, _now);
+        Assert.That(preview.Feasible, Is.True, preview.Reason);
+        Assert.That(preview.DeltaV, Is.EqualTo(expectedDv).Within(1));
+        Assert.That(preview.EtaSeconds, Is.EqualTo(expectedT).Within(1));
+        Assert.That(preview.Reason, Does.Contain("Low-thrust spiral"));
+
+        var cost = MoveCostCalculator.Hohmann(ship, r2);
+        Assert.That(cost.Feasible, Is.True, cost.Reason);
+        Assert.That(cost.DeltaV, Is.EqualTo(expectedDv).Within(1));
+        Assert.That(cost.Note, Does.Contain("low-thrust"));
+
+        Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
+        Assert.That(actions, Is.Not.Empty);
+        Assert.That(actions[0], Is.TypeOf<MatchOrbitAction>(), "phase 1 still emits the impulsive match");
     }
 
     MoveOption Newtonian(Entity ship, Entity target)

@@ -318,6 +318,20 @@ public static class MoveCostCalculator
         if (!double.IsFinite(dv1) || !double.IsFinite(dv2) || !double.IsFinite(manuvers[1].timeInSeconds))
             return No(mode, "Hohmann solution did not converge");
 
+        if (Edelbaum.IsLowThrust(ship.ThrustInNewtons, mass))
+        {
+            double dv = Edelbaum.DeltaV(sgp, fromRadius_m, toRadius_m);
+            double time = Edelbaum.TransferSeconds(dv, mass, ship.ThrustInNewtons, ship.ExhaustVelocity, ship.FuelBurnRate);
+            if (double.IsFinite(dv) && double.IsFinite(time) && time >= 0)
+            {
+                double fuel = FuelFor(mass, dv, ship.ExhaustVelocity);
+                var cost = Spend(mode, ship, dv, fuel, time);
+                return cost with { Note = string.IsNullOrEmpty(cost.Note)
+                    ? "low-thrust estimate; the ship still flies an impulsive burn"
+                    : cost.Note };
+            }
+        }
+
         // MovePlanner.PlanFromWindow: the second burn starts lighter by the first burn's fuel.
         double fuel1 = FuelFor(mass, dv1, ship.ExhaustVelocity);
         double fuel2 = FuelFor(mass - fuel1, dv2, ship.ExhaustVelocity);

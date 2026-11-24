@@ -782,6 +782,97 @@ public static class MovePlanner
     /// </summary>
     static MoveOption EvaluateNewtonian(Entity ship, Entity target, DateTime now, MoveOrderOptions order)
     {
+        var option = EvaluateNewtonianImpulsive(ship, target, now, order);
+        return QuoteLowThrustTransfer(ship, target, now, option);
+    }
+
+    /// <summary>
+    /// For a low-TWR ship, replace the quoted Δv and eta with an Edelbaum spiral estimate.
+    /// Keeps the impulsive flags and manoeuvre list so <see cref="TryBuildMoveActions"/> still
+    /// emits the current burns (phase 1: the sim does not fly the spiral).
+    /// Circularise and plane-change setup burns stay impulsive.
+    /// </summary>
+    static MoveOption QuoteLowThrustTransfer(Entity ship, Entity target, DateTime now, MoveOption option)
+    {
+        if (!option.Feasible)
+            return option;
+        if (option.Reason != null
+            && (option.Reason.StartsWith("Circularise", StringComparison.Ordinal)
+                || option.Reason.StartsWith("Flip orbit", StringComparison.Ordinal)))
+            return option;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.ThrustInNewtons > 0)
+            || !ship.TryGetDataBlob<MassVolumeDB>(out var mass) || !(mass.MassTotal > 0)
+            || !Edelbaum.IsLowThrust(thrust.ThrustInNewtons, mass.MassTotal))
+            return option;
+        if (!TryLowThrustQuote(ship, target, now, thrust, mass.MassTotal, out double dv, out double seconds, out string note))
+            return option;
+        if (dv > thrust.DeltaV)
+            return MoveOption.No(option.Mode, $"needs {dv:N0} m/s Δv, have {thrust.DeltaV:N0} m/s");
+        string message = $"{note}, arrive {FormatArrival(now.AddSeconds(seconds))} (estimate; the ship still flies an impulsive burn)";
+        return MoveOption.Yes(option.Mode, seconds, dv, option.EnergyCost, option.Manuvers,
+            message, option.SoiTransfer, option.Window, option.Interplanetary,
+            departSeconds: 0, facts: option.Facts);
+    }
+
+    static bool TryLowThrustQuote(Entity ship, Entity target, DateTime now,
+        NewtonThrustAbilityDB thrust, double massKg, out double deltaV, out double seconds, out string note)
+    {
+        deltaV = seconds = 0;
+        note = "";
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit) || shipOrbit.Parent == null)
+            return false;
+
+        var origin = shipOrbit.Parent;
+        if (origin.HasDataBlob<SystemBodyInfoDB>() && target.HasDataBlob<SystemBodyInfoDB>() && origin.Id != target.Id)
+        {
+            var row = TransferWindowQuery.Get(origin, target, ship);
+            if (row is { DeltaV: { } queried, TransferTime: { } time }
+                && row.Status != TransferWindowStatus.NotApplicable
+                && double.IsFinite(queried) && time >= TimeSpan.Zero)
+            {
+                deltaV = queried;
+                seconds = time.TotalSeconds;
+                note = $"Low-thrust spiral to {NameOf(target, ship)}";
+                return true;
+            }
+        }
+
+        double mu = shipOrbit.GravitationalParameter_m3S2;
+        double r1 = shipOrbit.SemiMajorAxis;
+        double r2;
+        double arriveMu = 0, arrivePark = 0;
+        if (origin == target)
+        {
+            r2 = OrbitMath.LowOrbitRadius(target);
+        }
+        else if (target.TryGetDataBlob<OrbitDB>(out var targetOrbit) && targetOrbit.Parent == origin)
+        {
+            r2 = targetOrbit.SemiMajorAxis;
+            // Capture spiral only for a body with an SOI, not a ship or station rendezvous.
+            if (target.HasDataBlob<SystemBodyInfoDB>()
+                && target.TryGetDataBlob<MassVolumeDB>(out var body) && body.MassTotal > 0)
+            {
+                arriveMu = GeneralMath.StandardGravitationalParameter(body.MassTotal);
+                arrivePark = OrbitMath.LowOrbitRadius(body.RadiusInM);
+            }
+        }
+        else
+            return false;
+
+        if (!(mu > 0) || !(r1 > 0) || !(r2 > 0))
+            return false;
+        deltaV = Edelbaum.DeltaV(mu, r1, r2, 0, 0, arriveMu, arrivePark);
+        seconds = Edelbaum.TransferSeconds(deltaV, massKg, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
+        if (!double.IsFinite(deltaV) || !double.IsFinite(seconds) || seconds < 0)
+            return false;
+        note = origin == target
+            ? $"Low-thrust spiral to parking at {NameOf(target, ship)}"
+            : $"Low-thrust spiral to {NameOf(target, ship)}";
+        return true;
+    }
+
+    static MoveOption EvaluateNewtonianImpulsive(Entity ship, Entity target, DateTime now, MoveOrderOptions order)
+    {
         const MoveMode mode = MoveMode.NewtonianTransfer;
         order ??= new MoveOrderOptions();
         double arrivalPeriapsis = order.Periapsis;
