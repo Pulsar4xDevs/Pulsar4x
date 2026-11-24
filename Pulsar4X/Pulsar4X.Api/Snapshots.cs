@@ -435,6 +435,14 @@ public sealed record ColonyView(long Population, int? PlanetEntityId) : ICompone
     /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
     public string IndustryHeadPortraitSpecies { get; init; } = "";
 
+    /// <summary>The market head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int MarketHeadPortraitSeed { get; init; }
+
+    /// <summary>The market head's <see cref="PortraitRoles"/> value (<c>market-head</c> while seated). Empty when there is no one in the post.</summary>
+    public string MarketHeadPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string MarketHeadPortraitSpecies { get; init; } = "";
+
     /// <summary>
     /// Owning faction only. Trained crew waiting in this colony's pool, people. Academy crew courses graduate
     /// into it; launches draw from it; scrapped ships return to it.

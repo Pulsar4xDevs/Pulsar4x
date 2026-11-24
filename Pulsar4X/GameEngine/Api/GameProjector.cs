@@ -1293,6 +1293,7 @@ namespace Pulsar4X.Engine.Api
             var (industryHeadId, industryHeadName) = IndustryHead(colony, factionId);
             var (marketHeadId, marketHeadName) = MarketHead(colony, factionId);
             var headPortrait = Portrait(colony.Manager, industryHeadId, PortraitRoles.IndustryHead, colony.FactionOwnerID);
+            var marketPortrait = Portrait(colony.Manager, marketHeadId, PortraitRoles.MarketHead, colony.FactionOwnerID);
             return new ColonyView(population, planetId)
             {
                 IndustryHeadId = industryHeadId,
@@ -1302,6 +1303,9 @@ namespace Pulsar4X.Engine.Api
                 IndustryHeadPortraitSeed = headPortrait.seed,
                 IndustryHeadPortraitRole = headPortrait.role,
                 IndustryHeadPortraitSpecies = headPortrait.species,
+                MarketHeadPortraitSeed = marketPortrait.seed,
+                MarketHeadPortraitRole = marketPortrait.role,
+                MarketHeadPortraitSpecies = marketPortrait.species,
                 AdministratorPortraitSeed = administratorPortrait.seed,
                 AdministratorPortraitRole = administratorPortrait.role,
                 AdministratorPortraitSpecies = administratorPortrait.species,

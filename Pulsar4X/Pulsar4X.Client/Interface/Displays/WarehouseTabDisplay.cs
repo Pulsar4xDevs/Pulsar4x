@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// Warehouse tab: per-item Min and Max stock sliders, using the same SliderInt + InputInt
-/// pattern as the component-designer integer (infrastructure) range slider.
+/// Warehouse tab: per-item four-handle range slider (industry min / market max bound today).
 /// </summary>
 public static class WarehouseTabDisplay
 {
     static string? _pendingRefusal;
     static volatile bool _pendingReady;
+    static readonly Dictionary<string, WarehouseRangeState> _edits = new();
 
     public static void TakePendingRefusal(ref string? refusal)
     {
@@ -54,6 +55,10 @@ public static class WarehouseTabDisplay
             ImGui.PopStyleColor();
         }
 
+        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+        ImGui.TextUnformatted("One slider per item: buy and recycle handles need engine support. Make and sell follow the industry and market seats. The yellow mark is current stock.");
+        ImGui.PopStyleColor();
+
         var rows = WarehouseStockUi.Rows(storage, addable);
         if (rows.Count == 0)
         {
@@ -81,53 +86,45 @@ public static class WarehouseTabDisplay
     {
         ImGui.PushID(row.CargoId);
         ImGui.TextUnformatted(row.Name);
-        ImGui.SameLine(300);
+        ImGui.SameLine();
         ImGui.TextUnformatted(WarehouseStockUi.StockQueuedText(row.Stock, row.Queued));
-        ImGui.SameLine(550);
-        
-        int ceiling = WarehouseStockUi.SliderCeiling(row.Stock, row.Queued, row.Min, row.Max);
+
+        var state = WarehouseRangeUi.Layout(
+            row.Min, row.Max, row.Stock, row.Queued, showMin, showMax);
+        if (_edits.TryGetValue(row.CargoId, out var edit))
+            state = edit;
+
+        bool moved = WarehouseRangeSlider.Draw("range", ref state);
+        if (moved)
+            _edits[row.CargoId] = state;
+
         long? min = row.Min;
         long? max = row.Max;
         bool changed = false;
-
-        if (showMin)
+        if (ImGui.IsItemDeactivated() && _edits.Remove(row.CargoId, out var finished))
         {
-            int value = (int)Math.Clamp(min ?? 0, 0, ceiling);
-            if (DrawBoundSlider("Min", "min", ref value, ceiling))
-            {
-                (min, max) = WarehouseStockUi.WithMin(min, max, value);
-                changed = true;
-            }
-            if (min != null && ClearButton("Clear Min###clear-min"))
-            {
-                (min, max) = WarehouseStockUi.WithMin(min, max, null);
-                changed = true;
-            }
+            (min, max) = WarehouseRangeUi.BoundValues(finished);
+            changed = min != row.Min || max != row.Max;
         }
 
-        if (showMax)
+        if (showMin && min != null && ClearButton("Clear Min###clear-min"))
         {
-            int value = (int)Math.Clamp(max ?? 0, 0, ceiling);
-            if (DrawBoundSlider("Max", "max", ref value, ceiling))
-            {
-                (min, max) = WarehouseStockUi.WithMax(min, max, value);
-                changed = true;
-            }
-            if (max != null && ClearButton("Clear Max###clear-max"))
-            {
-                (min, max) = WarehouseStockUi.WithMax(min, max, null);
-                changed = true;
-            }
+            (min, max) = WarehouseRangeUi.ClearIndustryMin(state);
+            _edits.Remove(row.CargoId);
+            changed = true;
         }
-
-        if (row.HasRule)
+        if (showMax && max != null && ClearButton("Clear Max###clear-max"))
         {
-            if (ClearButton("Clear rule###clear-rule"))
-            {
-                min = null;
-                max = null;
-                changed = true;
-            }
+            (min, max) = WarehouseRangeUi.ClearMarketMax(state);
+            _edits.Remove(row.CargoId);
+            changed = true;
+        }
+        if (row.HasRule && ClearButton("Clear rule###clear-rule"))
+        {
+            min = null;
+            max = null;
+            _edits.Remove(row.CargoId);
+            changed = true;
         }
 
         if (changed)
@@ -138,23 +135,6 @@ public static class WarehouseTabDisplay
 
         ImGui.PopID();
         ImGui.Separator();
-    }
-
-    /// <summary>SliderInt + InputInt, matching the designer integer min/max slider.</summary>
-    static bool DrawBoundSlider(string label, string id, ref int value, int ceiling)
-    {
-        int before = value;
-        float width = Math.Max(80f, ImGui.GetContentRegionAvail().X * 0.45f);
-        ImGui.SetNextItemWidth(width);
-        ImGui.SliderInt("##slider-" + id, ref value, 0, ceiling);
-        bool sliderDone = ImGui.IsItemDeactivatedAfterEdit();
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(90f);
-        bool typed = ImGui.InputInt("##input-" + id, ref value);
-        value = Math.Max(0, value);
-        ImGui.SameLine();
-        ImGui.TextUnformatted(label);
-        return (sliderDone || typed) && value != before;
     }
 
     static bool ClearButton(string label)

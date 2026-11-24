@@ -62,8 +62,8 @@ public static class MarketSeatUi
     }
 
     /// <summary>
-    /// The seated market head's portrait, looked up on the roster because
-    /// <see cref="ColonyView"/> has no market-head portrait fields.
+    /// The seated market head's portrait from the commander roster.
+    /// Prefer <see cref="PortraitIdentity.MarketHead(ColonyView)"/> when the view's portrait fields are filled.
     /// Empty when the seat is vacant or the person is not in the roster.
     /// </summary>
     public static PortraitRef Portrait(int marketHeadId, IEnumerable<CommanderSnapshot>? commanders)

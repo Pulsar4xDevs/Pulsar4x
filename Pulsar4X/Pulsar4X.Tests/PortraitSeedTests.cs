@@ -365,9 +365,14 @@ public class PortraitSeedTests : ApiTestBase
         var seated = Roster(_projector, session.FactionId, head);
         Assert.That(seated.PortraitRole, Is.EqualTo("market-head"));
         Assert.That(seated.PortraitSeed, Is.EqualTo(seed), "the face does not change with the post");
+        var colonyView = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
+        Assert.That((colonyView.MarketHeadPortraitSeed, colonyView.MarketHeadPortraitRole), Is.EqualTo((seed, "market-head")));
+        Assert.That(colonyView.MarketHeadPortraitSpecies, Is.Not.EqualTo(""));
 
         Assert.That(_server.SubmitCommand(session, new UnseatMarketHeadCommand(colony.Id)).Accepted, Is.True);
         Assert.That(Roster(_projector, session.FactionId, head).PortraitRole, Is.EqualTo("civilian"), "unseated: a civilian again");
         Assert.That(Roster(_projector, session.FactionId, head).PortraitSeed, Is.EqualTo(seed));
+        var emptied = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
+        Assert.That((emptied.MarketHeadPortraitSeed, emptied.MarketHeadPortraitRole, emptied.MarketHeadPortraitSpecies), Is.EqualTo((0, "", "")));
     }
 }
