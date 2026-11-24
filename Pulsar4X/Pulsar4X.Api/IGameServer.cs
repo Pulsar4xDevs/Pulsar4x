@@ -27,6 +27,11 @@ public interface IGameServer
     /// For a component, <paramref name="cargoId"/> is the design's UniqueID. Does not change any state. Quantity defaults to 1.</summary>
     GoodAppraisal AppraiseGood(PlayerSession session, int colonyId, string cargoId, long quantity = 1);
 
+    /// <summary>Time until the next transfer window, with a rough Δv, from one body to every other body in this
+    /// star system. A null <paramref name="originBodyId"/> uses the faction's start colony body (its first colony
+    /// in this system). Cached in the engine, so it is cheap to ask again. Does not change any state.</summary>
+    TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null);
+
     /// <summary>Tell the server which system this session is watching, so the engine can
     /// prioritise its processing (foreground-observer scheduling). Null clears the focus.</summary>
     void SetSystemFocus(PlayerSession session, string? systemId);

@@ -1,0 +1,188 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+
+namespace Pulsar4X.Tests;
+
+[TestFixture]
+[NonParallelizable]
+public class TransferWindowQueryTests
+{
+    const double Au = 149597870700;
+    const double MuSun = 1.32712440018e20;
+    const double Day = 86400;
+
+    [Test]
+    public void EarthToMars_CircularHohmann_MatchesTextbook()
+    {
+        double r1 = 1.0 * Au, r2 = 1.524 * Au;
+        Assert.That(HohmannWindow.TransferSeconds(MuSun, r1, r2) / Day, Is.EqualTo(259).Within(2));
+        Assert.That(HohmannWindow.RequiredPhase(MuSun, r1, r2) * 180 / Math.PI, Is.EqualTo(44.3).Within(0.5));
+        Assert.That(HohmannWindow.DeltaV(MuSun, r1, r2), Is.EqualTo(5590).Within(100), "v-infinity sum, no parking orbits");
+
+        double required = HohmannWindow.RequiredPhase(MuSun, r1, r2);
+        Assert.That(HohmannWindow.TryWait(MuSun, r1, r2, required + 0.1, out double soon, out double synodic), Is.True);
+        Assert.That(synodic / Day, Is.EqualTo(780).Within(3));
+        // Mars is outside, so the phase shrinks: 0.1 rad ahead of the window is a short wait,
+        // 0.1 rad behind is almost a whole synodic period.
+        Assert.That(soon, Is.EqualTo(0.1 / (2 * Math.PI) * synodic).Within(Day));
+        Assert.That(HohmannWindow.TryWait(MuSun, r1, r2, required - 0.1, out double late, out _), Is.True);
+        Assert.That(late, Is.EqualTo(synodic - soon).Within(Day));
+
+        Assert.That(HohmannWindow.TryWait(MuSun, r1, r1, 0.3, out _, out _), Is.False, "co-orbital");
+    }
+
+    [Test]
+    public void EarthOrigin_InSol_MarsWindowLunaAnyTime()
+    {
+        var (game, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var mars = Body(sol, "Mars");
+        var luna = Body(sol, "Luna");
+        var now = sol.StarSysDateTime;
+
+        var table = TransferWindowQuery.Compute(earth, now, parallel: false);
+        Assert.That(table.Reason, Is.Empty);
+        foreach (var row in table.Targets.Where(r => r.TargetId == mars.Id || r.TargetId == luna.Id))
+            TestContext.WriteLine(row);
+        Assert.That(table.Targets.Any(r => r.TargetId == earth.Id), Is.False, "origin is not a target");
+
+        var m = table.Targets.Single(r => r.TargetId == mars.Id);
+        Assert.That(m.Status, Is.EqualTo(TransferWindowStatus.Window), m.Reason);
+        Assert.That(m.SynodicPeriod!.Value.TotalDays, Is.InRange(760, 800));
+        Assert.That(m.TimeToWindow!.Value, Is.GreaterThanOrEqualTo(TimeSpan.Zero).And.LessThan(m.SynodicPeriod.Value));
+        Assert.That(m.WindowAt, Is.EqualTo(now + m.TimeToWindow.Value));
+        Assert.That(m.TransferTime!.Value.TotalDays, Is.InRange(230, 290));
+        Assert.That(m.DeltaV, Is.InRange(4000, 8000), "low Earth orbit to low Mars orbit");
+
+        // At the window Mars leads Earth by the Hohmann phase angle.
+        double phase = Angle(mars, m.WindowAt!.Value) - Angle(earth, m.WindowAt.Value);
+        double required = HohmannWindow.RequiredPhase(
+            mars.GetDataBlob<OrbitDB>().GravitationalParameter_m3S2,
+            earth.GetDataBlob<OrbitDB>().SemiMajorAxis, mars.GetDataBlob<OrbitDB>().SemiMajorAxis);
+        Assert.That(Math.Abs(HohmannWindow.WrapPi(phase - required)) * 180 / Math.PI, Is.LessThan(3));
+
+        var l = table.Targets.Single(r => r.TargetId == luna.Id);
+        Assert.That(l.Status, Is.EqualTo(TransferWindowStatus.AnyTime), l.Reason);
+        Assert.That(l.TimeToWindow, Is.EqualTo(TimeSpan.Zero));
+        Assert.That(l.DeltaV, Is.InRange(3000, 5000), "trans-lunar injection plus capture");
+        Assert.That(l.TransferTime!.Value.TotalDays, Is.InRange(3, 7));
+
+        // From Luna, Mars's window is Earth's.
+        var fromLuna = TransferWindowQuery.Compute(luna, now, parallel: false);
+        var lm = fromLuna.Targets.Single(r => r.TargetId == mars.Id);
+        Assert.That(lm.Status, Is.EqualTo(TransferWindowStatus.Window));
+        Assert.That(lm.Reason, Does.Contain("Earth to Mars"));
+        Assert.That(lm.WindowAt, Is.EqualTo(m.WindowAt));
+        var le = fromLuna.Targets.Single(r => r.TargetId == earth.Id);
+        Assert.That(le.Status, Is.EqualTo(TransferWindowStatus.AnyTime), le.Reason);
+    }
+
+    [Test]
+    public void Get_IsCached_RollsPassedWindowsForward_AndInvalidates()
+    {
+        var (game, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var t0 = sol.StarSysDateTime;
+        TransferWindowQuery.Invalidate(game);
+
+        var first = TransferWindowQuery.Get(earth, t0);
+        Assert.That(first.ComputedAt, Is.EqualTo(t0));
+        // A window that opens well inside MaxAge (Mercury's synodic period is ~116 days).
+        var m0 = first.Targets
+            .Where(r => r.Status == TransferWindowStatus.Window && r.WindowAt < t0 + TransferWindowQuery.MaxAge - TimeSpan.FromDays(2))
+            .OrderBy(r => r.WindowAt).First();
+
+        var later = t0 + TimeSpan.FromDays(10);
+        var second = TransferWindowQuery.Get(earth, later);
+        Assert.That(second.ComputedAt, Is.EqualTo(t0), "cache hit");
+        Assert.That(second.AsOf, Is.EqualTo(later));
+        var m1 = second.Targets.Single(r => r.TargetId == m0.TargetId);
+        Assert.That(m1.TimeToWindow, Is.EqualTo(m1.WindowAt - later));
+
+        // Past the window: the next one is a whole synodic period later, still from the cache.
+        var past = m0.WindowAt!.Value + TimeSpan.FromDays(1);
+        var rolled = TransferWindowQuery.Get(earth, past).Targets.Single(r => r.TargetId == m0.TargetId);
+        Assert.That(rolled.WindowAt, Is.EqualTo(m0.WindowAt + m0.SynodicPeriod));
+        Assert.That(TransferWindowQuery.Get(earth, past).ComputedAt, Is.EqualTo(t0));
+
+        TransferWindowQuery.Invalidate(game, sol.ID);
+        Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(later), "recomputed after Invalidate");
+        Assert.That(TransferWindowQuery.Get(earth, t0).ComputedAt, Is.EqualTo(t0), "an earlier date (a load) recomputes");
+        var old = t0 + TransferWindowQuery.MaxAge;
+        Assert.That(TransferWindowQuery.Get(earth, old).ComputedAt, Is.EqualTo(old), "recomputed after MaxAge");
+    }
+
+    [Test]
+    public void Parallel_EqualsSequential()
+    {
+        var (_, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var now = sol.StarSysDateTime;
+        var sequential = TransferWindowQuery.Compute(earth, now, parallel: false);
+        var parallel = TransferWindowQuery.Compute(earth, now, parallel: true);
+        Assert.That(sequential.Targets.Count, Is.GreaterThan(5));
+        Assert.That(parallel.Targets, Is.EqualTo(sequential.Targets));
+    }
+
+    [Test]
+    public void Api_DefaultsToStartColony_AndNamesTargets()
+    {
+        var (game, sol) = StartEarlyTech();
+        var server = new EngineGameServer(game);
+        try
+        {
+            var faction = game.Factions.Values.First(f => f.Id != game.GameMasterFaction.Id
+                && f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Colonies.Count > 0);
+            var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+            var earth = Body(sol, "Earth");
+            var mars = Body(sol, "Mars");
+
+            var table = server.PreviewTransferWindows(session, sol.ID);
+            Assert.That(table.Reason, Is.Empty);
+            Assert.That(table.OriginId, Is.EqualTo(earth.Id), "start colony is on Earth");
+            Assert.That(table.Targets.Single(r => r.TargetId == mars.Id).TargetName, Is.EqualTo("Mars"));
+
+            var fromMars = server.PreviewTransferWindows(session, sol.ID, mars.Id);
+            Assert.That(fromMars.OriginId, Is.EqualTo(mars.Id));
+            Assert.That(fromMars.Targets.Single(r => r.TargetId == earth.Id).Status, Is.EqualTo(TransferWindowStatus.Window));
+
+            Assert.That(server.PreviewTransferWindows(session, "no-such-system").Reason, Is.EqualTo("system not known"));
+        }
+        finally
+        {
+            server.Dispose();
+        }
+    }
+
+    static (Game game, StarSystem sol) StartEarlyTech()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = new[] { ModsState.AvailableMods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), "Pulsar4x.Scenario.EarlyTech");
+        var catalog = GameLifecycle.BuildCatalog(store);
+        var request = GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345678);
+        var result = GameLifecycle.CreateGameCore(store, request);
+        Assert.That(result, Is.Not.Null, "CreateGameCore returned null");
+        var game = result!.Value.game;
+        game.Settings.EnforceSingleThread = true;
+        return (game, game.Systems.Single(s => s.ID == "system-sol"));
+    }
+
+    static Entity Body(StarSystem sol, string name) => NameLookup.GetFirstEntityWithName(sol, name);
+
+    static double Angle(Entity body, DateTime at)
+    {
+        var p = OrbitMath.GetPosition(body.GetDataBlob<OrbitDB>(), at);
+        return Math.Atan2(p.Y, p.X);
+    }
+}

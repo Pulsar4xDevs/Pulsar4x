@@ -6,6 +6,7 @@ using System.Globalization;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Logistics;
 using Pulsar4X.Messaging;
@@ -349,6 +350,50 @@ namespace Pulsar4X.Engine.Api
             if (colony.FactionOwnerID != session.FactionId)
                 return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "colony not found");
             return Pulsar4X.Logistics.MarketAppraisal.Appraise(_game, colony, cargoId, quantity);
+        }
+
+        public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
+        {
+            int asked = originBodyId ?? -1;
+            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return TransferWindowTable.None(systemId ?? "", asked, "Unknown faction for session.");
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (systemId == null || !info.KnownSystems.Contains(systemId))
+                return TransferWindowTable.None(systemId ?? "", asked, "system not known");
+
+            Entity? origin = null;
+            if (originBodyId is { } id)
+            {
+                if (_game.GlobalManager.TryGetGlobalEntityById(id, out var body) && body.Manager?.ManagerID == systemId)
+                    origin = body;
+            }
+            else
+            {
+                // The start colony is the faction's first colony; otherwise its first colony in this system.
+                foreach (var colony in info.Colonies)
+                {
+                    if (colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfo)
+                        && colonyInfo.PlanetEntity.Manager?.ManagerID == systemId)
+                    {
+                        origin = colonyInfo.PlanetEntity;
+                        break;
+                    }
+                }
+            }
+            if (origin == null)
+                return TransferWindowTable.None(systemId, asked, originBodyId == null ? "no colony in this system" : "origin body not found in this system");
+
+            var table = TransferWindowQuery.Get(origin);
+            var rows = new TransferWindowEstimate[table.Targets.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = table.Targets[i];
+                string name = _game.GlobalManager.TryGetGlobalEntityById(row.TargetId, out var target)
+                    ? target.GetName(session.FactionId)
+                    : "";
+                rows[i] = row with { TargetName = name };
+            }
+            return table with { Targets = rows };
         }
 
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)

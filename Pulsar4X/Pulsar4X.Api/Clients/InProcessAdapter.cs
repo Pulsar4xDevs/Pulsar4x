@@ -88,6 +88,13 @@ public sealed class InProcessAdapter : IGameClient
         return _server.AppraiseGood(Session, colonyId, cargoId, quantity);
     }
 
+    public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
+    {
+        if (!IsConnected)
+            return TransferWindowTable.None(systemId ?? "", originBodyId ?? -1, "not connected");
+        return _server.PreviewTransferWindows(Session, systemId, originBodyId);
+    }
+
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
