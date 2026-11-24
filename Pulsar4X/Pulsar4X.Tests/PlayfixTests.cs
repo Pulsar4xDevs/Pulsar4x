@@ -122,4 +122,20 @@ public class PlayfixTests
         var date = DateTime.ParseExact(reason!["Next candidates on ".Length..^1], "d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
         Assert.That(date, Is.GreaterThanOrEqualTo(now.Date));
     }
+
+    [Test]
+    public void MovePlannerDump_IsReworded_IntoOneReadableSentence()
+    {
+        const string raw = "AlreadyThere: not in the destination gravity well\nNewtonianTransfer: target body has a usable SOI; warp\nWarp: no warp drive";
+        Assert.That(MoveRefusalText.Readable(raw, "Mars"), Is.EqualTo("Can't reach Mars: no warp drive."));
+        Assert.That(MoveRefusalText.Readable("AlreadyThere: no position\nNewtonianTransfer: not enough delta-v\nWarp: no warp drive", "Luna"),
+            Is.EqualTo("Can't reach Luna: not enough delta-v; no warp drive."));
+        Assert.That(MoveRefusalText.Readable("Ship has no captain.", "Mars"), Is.EqualTo("Ship has no captain."), "other reasons pass through");
+
+        // End to end, as in the 4-year play: from Luna, Starship I (no warp drive) is refused a Mars survey.
+        var report = Run(@"{ ""survey"": { ""ship"": ""Starship I"", ""body"": ""Luna"" } }, { ""days"": 150, ""until"": ""event:GeoSurveyCompleted"" },
+            { ""survey"": { ""ship"": ""Starship I"", ""body"": ""Mars"" } }");
+        var survey = report.Steps.Last(s => s.Verb == "survey");
+        Assert.That((survey.Accepted, survey.Detail), Is.EqualTo(((bool?)false, "Can't reach Mars: no warp drive.")));
+    }
 }
