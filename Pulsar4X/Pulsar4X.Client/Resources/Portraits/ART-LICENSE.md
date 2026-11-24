@@ -40,3 +40,7 @@ Shared method for the art made with the image generator:
 - Every PNG is 256x256 RGBA.
 - Tintable parts are light grey (about 240-250 with darker shading) so a multiply tint gives the colour.
 - Parts with a fixed colour use a layer tint of `none`, or `uniform` with a near-white palette.
+
+## 25 November 2026 samples (Bonestell)
+- Derived with PIL from the existing packed parts, same licence as the rest of this folder. No new third-party input.
+- Added: `human` and `kzari` `uniform/market-head.png`; human `back-hair/04.png`, `hair/12.png`, `extras/07-glasses-oval.png`; Kzari `crest/05.png`, `crest-back/03.png`.
