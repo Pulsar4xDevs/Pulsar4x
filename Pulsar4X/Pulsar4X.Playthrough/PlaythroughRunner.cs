@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
@@ -33,6 +34,10 @@ public sealed class PlaythroughReport
     public int EventsLogged { get; set; }
     /// <summary>True when every event type was set to halt the clock (<c>--halt-on-all</c>).</summary>
     public bool HaltOnAll { get; set; }
+    /// <summary>False with <c>--background</c>: the home system is not focused and runs at background rates.</summary>
+    public bool FocusHome { get; set; } = true;
+    /// <summary>The system given foreground priority, as the client's focused system gets.</summary>
+    public string? FocusedSystem { get; set; }
     public int HaltCount { get; set; }
     /// <summary>The first <see cref="PlaythroughRunner.MaxHaltsRecorded"/> halts; <see cref="HaltCount"/> counts all.</summary>
     public List<HaltRecord> Halts { get; set; } = new();
@@ -73,6 +78,18 @@ public static class PlaythroughRunner
     public static void Prepare(Game game, Entity faction, PlaythroughReport report)
     {
         game.Settings.EnforceSingleThread = true;
+        // The client focuses the system on screen (EngineGameServer.SetSystemFocus): foreground scheduling. Without a
+        // focus the home system runs in background mode, where daily processors (research, industry, mining) run
+        // every 10 days with no catch-up, so everything is about 10x slower than in play.
+        if (report.FocusHome && report.FocusedSystem == null)
+        {
+            GameSetup.HumanFaction(game, out var systemId);
+            if (game.Systems.FirstOrDefault(s => s.ID == systemId) is { } home)
+            {
+                home.IncrementExternalObserver(priority: true);
+                report.FocusedSystem = systemId;
+            }
+        }
         if (report.HaltOnAll)
         {
             var log = faction.GetDataBlob<FactionInfoDB>().EventLog;

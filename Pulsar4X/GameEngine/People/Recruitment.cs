@@ -215,8 +215,43 @@ namespace Pulsar4X.People
             {
                 scientist = CommanderFactory.CreateScientist(faction, colony, candidate.Name, candidate.Age, candidate.LabCategory, candidate.MaxLabs, Portraits.SeedOf(candidate));
                 colony.GetDataBlob<TeamsHousedDB>().AddTeam(scientist);
+                SeatLabTechnician(faction, colony, candidate, speciesId);
             }
             return null;
+        }
+
+        /// <summary>
+        /// The lab chair takes a scientist commander (<see cref="CommanderDB"/> of type Scientist), not the housed
+        /// team above, so a hired technician also joins as one: listed with the faction's scientists, with a 10%
+        /// bonus in the candidate's favoured category, and seated in an empty lab on the colony when there is one.
+        /// Before this the hire was housed only and no lab could take them.
+        /// </summary>
+        static Entity SeatLabTechnician(Entity faction, Entity colony, Candidate candidate, int speciesId)
+        {
+            var db = new CommanderDB
+            {
+                Name = candidate.Name,
+                Rank = 1,
+                Type = DataStructures.CommanderTypes.Scientist,
+                CommissionedOn = colony.StarSysDateTime,
+                RankedOn = colony.StarSysDateTime,
+                PortraitSeed = Portraits.SeedOf(candidate),
+                SpeciesId = speciesId,
+            };
+            var person = CommanderFactory.Create(colony.Manager, faction.Id, db);
+            if (!string.IsNullOrEmpty(candidate.LabCategory) && person.TryGetDataBlob<BonusesDB>(out var bonuses))
+                bonuses.Bonuses.Add(new Bonus("Research Points", CommanderFactory.ScientistCategoryBonus - 1, BonusType.Perentage,
+                    BonusCategory.ResearchPoints, candidate.LabCategory));
+
+            foreach (var lab in colony.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>())
+            {
+                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (lab.FactionOwnerID != faction.Id || researcher.LocationId != colony.Id || researcher.ScientistId >= 0)
+                    continue;
+                colony.Manager.Game.OrderHandler.HandleOrder(AssignScientistOrder.Create(lab, person.Id));
+                break;
+            }
+            return person;
         }
 
         static bool HasLab(Entity colony)

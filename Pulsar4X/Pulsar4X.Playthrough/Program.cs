@@ -17,7 +17,7 @@ namespace Pulsar4X.Playthrough;
 public static class Program
 {
     const string Usage = "usage: Pulsar4X.Playthrough [--script <s.json>] [--scenario <id> | --save <path>] [--days N=30] [--out <report.json>=playthrough-report.json] "
-        + "[--seed N=12345] [--mods <dir>=<exe>/Data] [--ignore-events A,B (\"\" for none)] [--halt-on-all]";
+        + "[--seed N=12345] [--mods <dir>=<exe>/Data] [--ignore-events A,B (\"\" for none)] [--halt-on-all] [--background]";
 
     public static int Main(string[] args)
     {
@@ -26,7 +26,7 @@ public static class Program
         string mods = Path.Combine(AppContext.BaseDirectory, "Data");
         int days = 30;
         int? seedArg = null;
-        bool haltOnAll = false;
+        bool haltOnAll = false, background = false;
         PlaythroughScript? script = null;
         try
         {
@@ -44,6 +44,7 @@ public static class Program
                     case "--ignore-events": ignoreEvents = Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); break;
                     case "--mods": mods = Next(); break;
                     case "--halt-on-all": haltOnAll = true; break;
+                    case "--background": background = true; break;
                     case "-h": case "--help": Console.WriteLine(Usage); return 0;
                     default: throw new ArgumentException($"unknown argument {args[i]}");
                 }
@@ -74,7 +75,7 @@ public static class Program
         }
 
         int seed = seedArg ?? script?.Seed ?? 12345;
-        var report = new PlaythroughReport { StartKind = scenario != null ? "scenario" : "save", Start = scenario ?? save!, Seed = seed, HaltOnAll = haltOnAll, Script = scriptPath };
+        var report = new PlaythroughReport { StartKind = scenario != null ? "scenario" : "save", Start = scenario ?? save!, Seed = seed, HaltOnAll = haltOnAll, Script = scriptPath, FocusHome = !background };
         Game game;
         Entity faction;
         var setup = Stopwatch.StartNew();
