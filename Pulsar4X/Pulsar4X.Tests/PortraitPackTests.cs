@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Client;
 
 namespace Pulsar4X.Tests;
@@ -245,6 +246,20 @@ public class PortraitPackTests
         var kzariPick = PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "kzari");
         Assert.That(kzariPick.Count, Is.EqualTo(kzari.Layers.Count));
         Assert.That(catalog.ResolveSpecies("unknown-pack").Id, Is.EqualTo("human"));
+
+        foreach (var pack in new[] { human, kzari })
+        {
+            foreach (var role in PortraitRoles.All)
+            {
+                string expected = $"species/{pack.Id}/uniform/{role}.png";
+                Assert.That(pack.FilesByFolder["uniform"], Does.Contain(expected),
+                    $"{pack.Id} should ship a uniform for {role}");
+                var pick = PortraitPicker.Pick(catalog, 7, role, Vector4.One, pack.Id);
+                var uniform = pick.Single(l => (l.File ?? l.FallbackFile ?? "").Contains("/uniform/"));
+                Assert.That(uniform.File, Is.EqualTo(expected));
+            }
+        }
+        Assert.That(catalog.Roles, Does.Contain(PortraitRoles.MarketHead));
     }
 
     void WriteHumanPack(bool includeSharedBackground = false)

@@ -97,6 +97,7 @@ public static class Portraits
     /// The role that picks the person's uniform, from their current post:
     /// <list type="bullet">
     /// <item><description><c>industry-head</c>: seated as a colony's industry head.</description></item>
+    /// <item><description><c>market-head</c>: seated as a colony's market head.</description></item>
     /// <item><description><c>captain</c>: a navy or ground officer (and anyone passed as a ship's captain by the caller).</description></item>
     /// <item><description><c>scientist</c>: a scientist commander.</description></item>
     /// <item><description><c>administrator</c>: a civilian in a city-hall (or bridge admin) chair.</description></item>
@@ -110,6 +111,8 @@ public static class Portraits
             return PortraitRoles.Civilian;
         if (GameEngine.People.IndustrySeat.HoldsIndustrySeat(person, out _))
             return PortraitRoles.IndustryHead;
+        if (GameEngine.People.MarketSeat.HoldsMarketSeat(person, out _))
+            return PortraitRoles.MarketHead;
         switch (db.Type)
         {
             case CommanderTypes.Navy:

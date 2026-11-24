@@ -369,23 +369,25 @@ public sealed record StarView(
 /// <summary>
 /// The values of every <c>PortraitRole</c> field. A role picks the uniform the Client draws on a person's portrait and follows the
 /// person's current post: a navy or ground officer or a ship's seated captain is <see cref="Captain"/>; a civilian in a city-hall
-/// chair is <see cref="Administrator"/>; the seated industry head is <see cref="IndustryHead"/>; a scientist commander is
-/// <see cref="Scientist"/>; a lab technician is <see cref="LabTechnician"/>; a hiring candidate is <see cref="Candidate"/>; any
-/// other civilian (a hired administrator nobody has seated, an unseated head) is <see cref="Civilian"/>.
+/// chair is <see cref="Administrator"/>; the seated industry head is <see cref="IndustryHead"/>; the seated market head is
+/// <see cref="MarketHead"/>; a scientist commander is <see cref="Scientist"/>; a lab technician is <see cref="LabTechnician"/>;
+/// a hiring candidate is <see cref="Candidate"/>; any other civilian (a hired administrator nobody has seated, an unseated head)
+/// is <see cref="Civilian"/>.
 /// </summary>
 public static class PortraitRoles
 {
     public const string Captain = "captain";
     public const string Administrator = "administrator";
     public const string IndustryHead = "industry-head";
+    public const string MarketHead = "market-head";
     public const string Scientist = "scientist";
     public const string LabTechnician = "lab-technician";
     public const string Civilian = "civilian";
     public const string Candidate = "candidate";
 
-    /// <summary>All seven, in the spec's order.</summary>
+    /// <summary>All eight, in the spec's order.</summary>
     public static readonly IReadOnlyList<string> All =
-        new[] { Captain, Administrator, IndustryHead, Scientist, LabTechnician, Civilian, Candidate };
+        new[] { Captain, Administrator, IndustryHead, MarketHead, Scientist, LabTechnician, Civilian, Candidate };
 }
 
 public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
