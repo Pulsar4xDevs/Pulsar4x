@@ -45,3 +45,20 @@ Shared method for the art made with the image generator:
 - Derived with PIL from the existing packed parts, same licence as the rest of this folder. No new third-party input.
 - Added: `human` and `kzari` `uniform/market-head.png`; human `back-hair/04.png`, `hair/12.png`, `extras/07-glasses-oval.png`; Kzari `crest/05.png`, `crest-back/03.png`.
 - Pass 2 (same day): smoothed human `back-hair/04.png`; added human and Kzari necks `03`–`05`; Kzari crest-backs `04`–`06` and a `markings/` layer (spots, stripes, chevron); shared backgrounds, insignia and badges `04`–`06`; human `hair/13.png`, `hair/14.png`, `facial-hair/10-stubble.png`, `facial-hair/11-pencil-moustache.png`. Still PIL derivations or flat draws in the existing style; no new third-party input. Hair `11.png` remains the transparent bald slot.
+
+## Pack: `human-spacer` (Human (spacer))
+- Author: Grok Bot, for Pulsar4X. Version 1.0.0.
+- Concept: a second human look for long-term low-g spacers. Taller, narrower heads, a paler or cool skin range, close-cropped or shaved hair, and cybernetic extras (ocular implant, cranial port, comm earpiece, visor strip, cheek jack, temple implant).
+- Method: PIL warps and recuts of the shipped human pack (heads, necks, uniforms, a subset of face parts) plus flat-vector extras and hair drawn in code. No new third-party input and no new image-generator plates.
+- Palettes: `skin`, `hair`, `eye`, `uniform` (near-white). Extras are fixed colour (`tint: none`).
+
+## Pack: `thalox` (Thalox)
+- Author: Grok Bot, for Pulsar4X. Version 1.0.0.
+- Concept: an original amphibian-cephalopod. Bulbous mantle, large frontal eyes (not compound), oral tentacles instead of a mouth, a wide gilled neck, and scoop-neck uniforms. Distinct from the human oval and from the Kzari wedge, mandibles and crest.
+- Method: drawn in PIL at 4× and downsampled to 256×256 RGBA with the same flat two-tone greys and rim outline as the existing packs. Uniforms are recut from the human set. No new third-party input and no new image-generator plates.
+- Palettes: `mantle`, `tentacle`, `eye`, `uniform` (near-white). Extras are fixed colour (`tint: none`).
+
+## 25 November 2026 pass 3 (Bonestell)
+- Added the `human-spacer` and `thalox` packs as loadable portrait packs (auto-discovered from `species/*/species.json`). GameData species were not changed; in-game use needs a species `PortraitPack` of `human-spacer` or `thalox`.
+- Same licence as the rest of this folder. Hair `11.png` in the stock human pack remains the transparent bald slot and was not touched.
+
