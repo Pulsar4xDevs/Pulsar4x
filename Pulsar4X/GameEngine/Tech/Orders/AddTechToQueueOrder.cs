@@ -3,6 +3,7 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Events;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Technology;
 
@@ -31,6 +32,19 @@ public class AddTechToQueueOrder : EntityAction
     public static AddTechToQueueOrder Create(Entity labEntity, string techId)
     {
         return new AddTechToQueueOrder(labEntity, techId);
+    }
+
+    /// <summary>Why <paramref name="techId"/> cannot be queued: unknown, or locked (not yet unlocked by research).
+    /// Null when it can. A maxed tech is still accepted; the research processor drops it as before.</summary>
+    public static string? QueueRefusal(FactionDataStore data, string? techId)
+    {
+        if (string.IsNullOrEmpty(techId))
+            return "No tech given.";
+        if (data.LockedTechs.TryGetValue(techId, out var locked) && !data.Techs.ContainsKey(techId))
+            return $"{locked.Name} is locked: research what unlocks it first.";
+        if (!data.Techs.ContainsKey(techId))
+            return $"Unknown tech '{techId}'.";
+        return null;
     }
 
     public override EntityAction Clone()
@@ -71,6 +85,8 @@ public class AddTechToQueueOrder : EntityAction
 
     internal override bool IsValidCommand(Game game)
     {
-        return true;
+        return game.Factions.TryGetValue(_labEntity.FactionOwnerID, out var faction)
+            && faction.TryGetDataBlob<FactionInfoDB>(out var info)
+            && QueueRefusal(info.Data, _techId) == null;
     }
 }

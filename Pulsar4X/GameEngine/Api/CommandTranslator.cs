@@ -2481,6 +2481,10 @@ namespace Pulsar4X.Engine.Api
         private CommandResult TranslateAddTechToQueue(Entity faction, Entity commanded, GameCommand command)
         {
             var add = (AddTechToQueueCommand)command;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return CommandResult.Reject("Faction has no info.");
+            if (AddTechToQueueOrder.QueueRefusal(info.Data, add.TechId) is { } refusal)
+                return CommandResult.Reject(refusal);
             return Dispatch(AddTechToQueueOrder.Create(commanded, add.TechId));
         }
 
