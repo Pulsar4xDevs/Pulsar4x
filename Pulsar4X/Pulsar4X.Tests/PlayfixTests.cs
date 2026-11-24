@@ -81,4 +81,25 @@ public class PlayfixTests
         Assert.That(colony.Stock["stainless-steel"], Is.GreaterThanOrEqualTo(200));
         Assert.That(colony.NextIndustryPass, Is.Not.Null.And.GreaterThan(report.Snapshots.Single().Date));
     }
+
+    [Test]
+    public void BuiltShip_IsNamedAfterItsDesignAndNumbered_SoItCanBeTracedToTheJob()
+    {
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        var design = info.IndustryDesigns.Values.OfType<ShipDesign>().First();
+        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        string lineId = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey(design.IndustryTypeID)).Key;
+        var names = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < 2; i++)
+        {
+            var job = new IndustryJob(info, design.UniqueID);
+            job.InitialiseJob(1, false);
+            design.OnConstructionComplete(_earth, _earth.GetDataBlob<CargoStorageDB>(), lineId, job, design);
+            names.Add(industry.ProductionLines[lineId].Hulls.Last().Name);
+        }
+        // The start fleet already has "<design> I", so the numbering carries on from there.
+        Assert.That(names, Has.All.StartsWith(design.Name + " "));
+        Assert.That(names[1], Is.Not.EqualTo(names[0]));
+        Assert.That(names[0], Does.Match(@" [IVXLC]+$"));
+    }
 }

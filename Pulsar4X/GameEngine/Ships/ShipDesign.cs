@@ -141,15 +141,24 @@ namespace Pulsar4X.Ships
 
             // The hull stays on this slip. LaunchComplexProcessor is the only path that creates the ship.
             var shipDesign = (ShipDesign)designInfo;
-            string shipName = industryEntity.Manager?.Game != null
-                ? NameFactory.GetShipName(industryEntity.Manager.Game)
-                : shipDesign.Name;
-            industryDB.ProductionLines[productionLine].Hulls.Add(new IndustryAbilityDB.YardHull
+            // Named after its design ("Newton Tug I", "Newton Tug II", ...) like the starting ships, so the
+            // ship can be traced back to the job. A random theme name used to make it look unrelated.
+            string shipName = NextShipName(industryEntity, shipDesign.Name);
+            var line = industryDB.ProductionLines[productionLine];
+            line.Hulls.Add(new IndustryAbilityDB.YardHull
             {
                 DesignId = shipDesign.UniqueID,
                 Name = shipName,
                 Mass = shipDesign.MassPerUnit,
             });
+            if (industryEntity.Manager != null)
+                Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+                    Pulsar4X.Events.EventType.ProductionCompleted,
+                    industryEntity.StarSysDateTime,
+                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",
+                    industryEntity.FactionOwnerID,
+                    industryEntity.Manager.ManagerID,
+                    industryEntity.Id));
 
             if (batchJob.NumberCompleted == batchJob.NumberOrdered)
             {
@@ -160,6 +169,43 @@ namespace Pulsar4X.Ships
                     industryDB.ProductionLines[productionLine].Jobs.Add(batchJob);
                 }
             }
+        }
+
+        /// <summary>The design name and the next roman numeral not used by the faction's ships or hulls waiting on a slip.</summary>
+        internal static string NextShipName(Entity industryEntity, string designName)
+        {
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var game = industryEntity.Manager?.Game;
+            if (game != null)
+            {
+                foreach (var system in game.Systems)
+                {
+                    foreach (var ship in system.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>())
+                        if (ship.FactionOwnerID == industryEntity.FactionOwnerID && ship.TryGetDataBlob<NameDB>(out var name))
+                            taken.Add(name.GetName(industryEntity.FactionOwnerID));
+                    foreach (var yard in system.GetAllEntitiesWithDataBlob<IndustryAbilityDB>())
+                        if (yard.FactionOwnerID == industryEntity.FactionOwnerID)
+                            foreach (var l in yard.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+                                foreach (var hull in l.Hulls)
+                                    taken.Add(hull.Name);
+                }
+            }
+            for (int n = 1; ; n++)
+            {
+                string candidate = designName + " " + Roman(n);
+                if (!taken.Contains(candidate))
+                    return candidate;
+            }
+        }
+
+        static string Roman(int n)
+        {
+            var parts = new (int Value, string Text)[] { (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") };
+            var text = new System.Text.StringBuilder();
+            foreach (var (value, roman) in parts)
+                for (; n >= value; n -= value)
+                    text.Append(roman);
+            return text.ToString();
         }
 
         public int CreditCost;
