@@ -227,6 +227,23 @@ public class PlaythroughScriptRunTests
     }
 
     [Test]
+    public void StockRuleMarketHeadAndHire_MapToTheirCommands_AndLookupErrorsCanContinue()
+    {
+        var report = Run(@"{ ""stockRule"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""min"": 10, ""max"": 500 } },
+                           { ""marketHead"": { ""colony"": ""Earth"", ""commander"": ""first-available"" } },
+                           { ""hire"": { ""colony"": ""Earth"", ""candidate"": ""Nobody In Particular"" } },
+                           { ""days"": 1 }", @"""continueOnLookupError"": true,");
+
+        Assert.That(report.StoppedReason, Is.Null);
+        Assert.That(report.Steps.Select(s => (s.Verb, s.Accepted)),
+            Is.EqualTo(new[] { ("stockRule", (bool?)true), ("marketHead", true), ("hire", false), ("days", null) }));
+        Assert.That(report.Steps[0].Command, Does.StartWith("SetStockRuleCommand"));
+        Assert.That(report.Steps[1].Command, Does.StartWith("SeatMarketHeadCommand"));
+        Assert.That(report.Steps[2].Detail, Does.StartWith("lookup: "));
+        Assert.That(report.DaysStepped, Is.EqualTo(1));
+    }
+
+    [Test]
     public void IgnoredEventTypes_AreCountedButNotListed()
     {
         var report = Run(@"{ ""research"": ""Alcubierre Bleed"" }, { ""days"": 1 }", @"""ignoreEvents"": [""TechnologyQueued""],");

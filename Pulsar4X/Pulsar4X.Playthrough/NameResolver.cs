@@ -19,7 +19,7 @@ public sealed class ScriptLookupException : Exception
 {
     public IReadOnlyList<string> Candidates { get; }
     public ScriptLookupException(string message, IReadOnlyList<string> candidates)
-        : base(candidates.Count == 0 ? message : message + " Candidates: " + string.Join(", ", candidates.Take(20)) + (candidates.Count > 20 ? ", …" : ""))
+        : base(candidates.Count == 0 ? message : message + " Candidates: " + string.Join(", ", candidates.Take(80)) + (candidates.Count > 80 ? ", …" : ""))
         => Candidates = candidates;
 }
 
@@ -148,5 +148,29 @@ public sealed class NameResolver
         if (lockedHit != null)
             throw new ScriptLookupException($"Tech '{lockedHit.Name}' ({lockedHit.UniqueID}) is locked: research what unlocks it first.", Array.Empty<string>());
         return Match("tech", text, data.Techs.Values.Select(t => (t.Name, t.UniqueID, $"{t.Name} ({t.UniqueID})")));
+    }
+
+    /// <summary>A cargo item (mineral, material, other) or a buildable design, by id then name. Returns the id.</summary>
+    public string Item(JToken? token)
+    {
+        string text = token?.Value<string>() ?? throw new ScriptLookupException("An item is required.", Array.Empty<string>());
+        var goods = Info.Data.CargoGoods.GetAll().Values.ToList();
+        if (goods.Any(g => g.UniqueID == text) || Info.IndustryDesigns.ContainsKey(text))
+            return text;
+        return Match("item", text, goods.Select(g => (g.Name, g.UniqueID, $"{g.Name} ({g.UniqueID})"))
+            .Concat(Info.IndustryDesigns.Values.Where(d => d != null).Select(d => (d.Name, d.UniqueID, $"{d.Name} ({d.UniqueID})"))));
+    }
+
+    /// <summary>A candidate in the colony's recruitment pool: "first", a candidate id, or a name.</summary>
+    public int Candidate(Entity colony, JToken? token)
+    {
+        var pool = colony.TryGetDataBlob<CandidatePoolDB>(out var db) ? db.Candidates.ToList() : new List<Candidate>();
+        if (token == null || (token.Type == JTokenType.String && token.Value<string>() == "first"))
+            return pool.Count > 0 ? pool[0].Id
+                : throw new ScriptLookupException("The recruitment pool is empty" + (Recruitment.EmptyReason(colony) is { } why ? ": " + why : "."), Array.Empty<string>());
+        if (token.Type == JTokenType.Integer)
+            return pool.Any(c => c.Id == token.Value<int>()) ? token.Value<int>()
+                : throw new ScriptLookupException($"No candidate {token.Value<int>()} in the pool.", pool.Select(c => $"{c.Name} (#{c.Id})").ToList());
+        return Match("candidate", token.Value<string>()!, pool.Select(c => (c.Name, c.Id, $"{c.Name} (#{c.Id})")));
     }
 }

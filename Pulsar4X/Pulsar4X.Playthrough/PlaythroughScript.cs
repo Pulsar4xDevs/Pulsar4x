@@ -32,7 +32,7 @@ public sealed record ScriptStep(int Index, string Verb, JToken Arg, JObject Sour
 /// </summary>
 public sealed class PlaythroughScript
 {
-    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "survey", "seatHead", "colonise", "raw" };
+    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "survey", "seatHead", "marketHead", "stockRule", "hire", "colonise", "raw" };
     public static readonly IReadOnlyList<string> DirectiveVerbs = new[] { "days", "snapshot", "save" };
 
     static readonly Dictionary<string, string[]> ExtraKeys = new()
@@ -47,6 +47,8 @@ public sealed class PlaythroughScript
     /// <summary>Null keeps the default list (<see cref="ScriptRunner.DefaultIgnoredEvents"/>).</summary>
     public IReadOnlyList<string>? IgnoreEvents { get; init; }
     public int StuckDays { get; init; } = 30;
+    /// <summary>When true a failed name lookup is recorded as a refused step and the run goes on (long play scripts).</summary>
+    public bool ContinueOnLookupError { get; init; }
     public IReadOnlyList<ScriptStep> Steps { get; init; } = Array.Empty<ScriptStep>();
 
     /// <summary>Total days the <c>days</c> directives ask for (before any <c>until</c> ends one early).</summary>
@@ -61,6 +63,7 @@ public sealed class PlaythroughScript
             {
                 StartSave = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "", script.StartSave),
                 Seed = script.Seed, IgnoreEvents = script.IgnoreEvents, StuckDays = script.StuckDays, Steps = script.Steps,
+                ContinueOnLookupError = script.ContinueOnLookupError,
             };
         return script;
     }
@@ -78,7 +81,7 @@ public sealed class PlaythroughScript
         }
 
         foreach (var prop in root.Properties())
-            if (prop.Name is not ("start" or "ignoreEvents" or "stuckDays" or "steps" or "comment"))
+            if (prop.Name is not ("start" or "ignoreEvents" or "stuckDays" or "steps" or "comment" or "continueOnLookupError"))
                 throw new ScriptFormatException($"unknown top-level key '{prop.Name}'");
 
         string? scenario = null, save = null;
@@ -136,7 +139,9 @@ public sealed class PlaythroughScript
             steps.Add(new ScriptStep(index, verb, arg, step));
         }
 
-        return new PlaythroughScript { StartScenario = scenario, StartSave = save, Seed = seed, IgnoreEvents = ignore, StuckDays = stuckDays, Steps = steps };
+        bool keepGoing = root["continueOnLookupError"]?.Type == JTokenType.Boolean && root.Value<bool>("continueOnLookupError");
+        return new PlaythroughScript { StartScenario = scenario, StartSave = save, Seed = seed, IgnoreEvents = ignore, StuckDays = stuckDays, Steps = steps,
+            ContinueOnLookupError = keepGoing };
     }
 
     static void Validate(int index, string verb, JToken arg, JObject step)

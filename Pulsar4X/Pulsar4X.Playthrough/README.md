@@ -40,13 +40,16 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 | `{"move": {"ship", "to"}}` | `MoveToBodyCommand` for a ship with a captain, `GoToBodyCommand` for one without. |
 | `{"survey": {"ship", "body"}}` | `GeoSurveyCommand`. The survey order travels to the body itself; don't put a `move` step before it. |
 | `{"seatHead": {"colony", "commander": name/id/"first-available"}}` | `SeatIndustryHeadCommand` |
+| `{"marketHead": {"colony", "commander": name/id/"first-available"}}` | `SeatMarketHeadCommand` |
+| `{"stockRule": {"colony", "item", "min"?, "max"?}}` | `SetStockRuleCommand`. The item is a cargo good or a design, by id or name. |
+| `{"hire": {"colony", "candidate": "first"/id/name, "role": "Administrator"/"LabTechnician", "post"?: colony}}` | `HireCandidateCommand`, from the colony's recruitment pool. |
 | `{"colonise": body}` or `{"colonise": {"body"}}` | `CreateColonyCommand` |
 | `{"raw": "TypeName", "args": {...}}` | Any Api command by type name. `args` is read into the command record. `TargetEntityId` defaults to the faction. |
 | `{"days": N, "until"?: "jobs-idle" or "event:<EventType>"}` | Steps day by day, stopping early when the condition is met. |
 | `{"snapshot": name}` | Records funds, colonies (jobs, missing inputs), ships (orders) and lab queues. |
 | `{"save": path}` | Writes a save (about 100 MB). A relative path is relative to the report's folder. Keep saves out of the repo. |
 
-**Name lookup.** A number is an entity id. A string matches the exact name, then the name ignoring case, then a unique prefix. A colony also matches by its planet's name. Designs and techs match their id first, then their name. If nothing matches, or more than one thing does, the run stops and the report lists the candidates. A refused command is recorded with its reason and the run continues.
+**Name lookup.** A number is an entity id. A string matches the exact name, then the name ignoring case, then a unique prefix. A colony also matches by its planet's name. Designs and techs match their id first, then their name. If nothing matches, or more than one thing does, the run stops and the report lists the candidates. A refused command is recorded with its reason and the run continues. With `"continueOnLookupError": true` at the top level, a failed lookup is also recorded as a refusal (with the reason prefixed `lookup:`) instead of stopping the run. Long play scripts use this.
 
 **Report.** Besides the timings and halts, the report has:
 - `Steps`: each step with its command, accepted or refused, and the reason.
@@ -54,4 +57,4 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 - `Snapshots` and `Saves`.
 - `StuckJobs`: jobs with no progress for `stuckDays` that are first on their line, missing resources, or waiting. Each lists `Missing`, the inputs it is short of.
 
-Example scripts: `scripts/warptech-smoke.json` (every verb once) and `scripts/earlytech-smoke.json` (survey Luna, then found a colony there).
+Example scripts: `scripts/warptech-smoke.json` (every verb once), `scripts/earlytech-smoke.json` (survey Luna, then found a colony there) and `scripts/earlytech-4y.json` (about four years of EarlyTech play).

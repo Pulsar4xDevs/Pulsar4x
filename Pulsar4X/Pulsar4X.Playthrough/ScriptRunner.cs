@@ -11,6 +11,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Events;
+using Pulsar4X.Extensions;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
@@ -30,8 +31,9 @@ public sealed record EventRecord(DateTime Date, string Type, string Message, int
 /// <summary><c>Missing</c> is the inputs the job is short of (the UI's missing-inputs list); <c>WaitReason</c> is only set by refit and recycle jobs.</summary>
 public sealed record SnapshotJob(string Line, string Name, string Status, int Done, int Ordered, long PointsLeft, string WaitReason, string Missing);
 public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs);
-public sealed record SnapshotShip(int Id, string Name, List<string> Orders);
-public sealed record SnapshotLab(int Id, int LocationId, List<string> Queue);
+public sealed record SnapshotShip(int Id, string Name, string At, List<string> Orders);
+/// <summary><c>Efficiency</c> is the power x staffing x needs factor on the lab's points; <c>Head</c> is "progress/cost" of the first tech.</summary>
+public sealed record SnapshotLab(int Id, int LocationId, List<string> Queue, int PointsPerDay, double Efficiency, string Head);
 public sealed record SnapshotRecord(string Name, DateTime Date, decimal Funds, List<SnapshotColony> Colonies, List<SnapshotShip> Ships, List<SnapshotLab> Labs);
 
 public sealed record StuckJobRecord(int ColonyId, string Colony, string Line, string Job, string Status, string WaitReason, string Missing, DateTime Since, int Days);
@@ -209,6 +211,11 @@ public sealed class ScriptRunner
             {
                 RunStep(step);
             }
+            catch (ScriptLookupException e) when (_script.ContinueOnLookupError)
+            {
+                _report.CommandsRefused++;
+                Record(step, null, false, "lookup: " + e.Message);
+            }
             catch (ScriptLookupException e)
             {
                 Stop(step, e.Message);
@@ -312,6 +319,27 @@ public sealed class ScriptRunner
                     : _names.Commander(who);
                 return (colony, new SeatIndustryHeadCommand(colony.Id, person.Id));
             }
+            case "marketHead":
+            {
+                var colony = _names.Colony(a!["colony"]);
+                var who = a["commander"];
+                Entity person = who?.Type == JTokenType.String && who.Value<string>() == "first-available"
+                    ? FirstAvailable(colony, "market head", (c, p) => MarketSeat.SeatRefusal(c, p, p.Id))
+                    : _names.Commander(who);
+                return (colony, new SeatMarketHeadCommand(colony.Id, person.Id));
+            }
+            case "stockRule":
+            {
+                var colony = _names.Colony(a!["colony"]);
+                return (colony, new SetStockRuleCommand(colony.Id, _names.Item(a["item"]), a["min"]?.Value<long?>(), a["max"]?.Value<long?>()));
+            }
+            case "hire":
+            {
+                var colony = _names.Colony(a!["colony"]);
+                var role = Enum.Parse<Pulsar4X.Api.HireRole>(a["role"]?.Value<string>() ?? "Administrator", true);
+                int post = a["post"] is JToken postToken ? _names.Colony(postToken).Id : -1;
+                return (colony, new HireCandidateCommand(colony.Id, _names.Candidate(colony, a["candidate"]), role, post));
+            }
             case "colonise":
             {
                 var body = _names.Body(a != null ? a["body"] : step.Arg);
@@ -328,7 +356,7 @@ public sealed class ScriptRunner
         var colony = _names.Colony(a["colony"]);
         var ship = _names.Ship(a["ship"]);
         var view = _projector.ProjectEntity(colony, _faction.Id).GetView<IndustryView>()
-            ?? throw new ScriptFormatException($"{NameOf(colony, _faction)} has no industry.");
+            ?? throw new ScriptLookupException($"{NameOf(colony, _faction)} has no industry.", Array.Empty<string>());
         var lines = view.ProductionLines.Where(l => l.RefitShips.Any(s => s.EntityId == ship.Id)).ToList();
         if (a["line"] is JToken lineToken)
         {
@@ -372,7 +400,7 @@ public sealed class ScriptRunner
     string Line(Entity colony, JToken? lineToken, Func<IndustryAbilityDB.ProductionLine, bool> accepts, string industryType, string designName)
     {
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
-            throw new ScriptFormatException($"{NameOf(colony, _faction)} has no industry.");
+            throw new ScriptLookupException($"{NameOf(colony, _faction)} has no industry.", Array.Empty<string>());
         var candidates = industry.ProductionLines.Where(kv => accepts(kv.Value)).ToList();
         if (lineToken != null)
         {
@@ -409,6 +437,16 @@ public sealed class ScriptRunner
     }
 
     /// <summary>The first faction person (by id) the seat would take: <see cref="IndustrySeat.SeatRefusal"/> is null.</summary>
+    Entity FirstAvailable(Entity colony, string seat, Func<Entity, Entity, string?> refusal)
+    {
+        var people = AllWith<CommanderDB>().Where(p => p.FactionOwnerID == _faction.Id).OrderBy(p => p.Id).ToList();
+        foreach (var person in people)
+            if (refusal(colony, person) == null)
+                return person;
+        throw new ScriptLookupException($"Nobody can be seated as {seat} of {NameOf(colony, _faction)}.",
+            people.Take(10).Select(p => $"{p.GetDataBlob<CommanderDB>().Name} (#{p.Id}): {refusal(colony, p)}").ToList());
+    }
+
     Entity FirstAvailableHead(Entity colony)
     {
         var people = AllWith<CommanderDB>().Where(p => p.FactionOwnerID == _faction.Id).OrderBy(p => p.Id).ToList();
@@ -468,11 +506,17 @@ public sealed class ScriptRunner
             return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs);
         }).ToList();
         var ships = AllWith<ShipInfoDB>().Where(s => s.FactionOwnerID == _faction.Id).OrderBy(s => s.Id)
-            .Select(s => new SnapshotShip(s.Id, NameOf(s, _faction),
+            .Select(s => new SnapshotShip(s.Id, NameOf(s, _faction), s.GetSOIParentEntity() is { } at ? NameOf(at, _faction) : "",
                 s.TryGetDataBlob<ActionQueueDB>(out var q) ? q.ActionList.ToArray().Select(o => o.Name).ToList() : new List<string>()))
             .ToList();
         var labs = AllWith<ResearcherDB>().Where(l => l.FactionOwnerID == _faction.Id).OrderBy(l => l.Id)
-            .Select(l => { var r = l.GetDataBlob<ResearcherDB>(); return new SnapshotLab(l.Id, r.LocationId, r.TechQueue.ToList().ToList()); })
+            .Select(l =>
+            {
+                var r = l.GetDataBlob<ResearcherDB>();
+                var queue = r.TechQueue.ToList().ToList();
+                string head = queue.Count > 0 && _faction.GetDataBlob<FactionInfoDB>().Data.Techs.TryGetValue(queue[0], out var t) ? $"{t.ResearchProgress}/{t.ResearchCost}" : "";
+                return new SnapshotLab(l.Id, r.LocationId, queue, (int)r.PointsPerDay.GetValue(), ResearchProcessor.ResearchPowerEfficiency(l, r), head);
+            })
             .ToList();
         decimal funds = _faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
         return new SnapshotRecord(name, _game.TimePulse.GameGlobalDateTime, funds, colonies, ships, labs);
