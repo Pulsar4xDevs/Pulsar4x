@@ -1,7 +1,7 @@
-using System.Numerics;
-using ImGuiNET;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 // Engine using: Stringify formatting helpers only.
@@ -10,6 +10,13 @@ namespace Pulsar4X.Client;
 public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
 {
     private const string SystemViewPreferencesKey = "system-viewer";
+
+    // Transfer-window cache: filled on open, origin change, or Refresh — never every frame.
+    bool _wasOpen;
+    int? _requestedOriginId;
+    string? _cachedSystemId;
+    int? _cachedOriginRequest;
+    TransferWindowTable? _cachedTable;
 
     internal static SystemWindow GetInstance() {
         if(_uiState.TryGetUniqueWindow<SystemWindow>(out var window))
@@ -23,6 +30,8 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
     //displays selected entity info
     internal override void Display()
     {
+        bool justOpened = IsActive && !_wasOpen;
+        _wasOpen = IsActive;
         if(!IsActive) return;
 
         ImGui.SetNextWindowSize(new Vector2(1350, 750), ImGuiCond.FirstUseEver);
@@ -69,17 +78,36 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                         .OrderBy(DistanceFromRoot)
                         .ToList();
 
-                    if(ImGui.BeginTable("DesignStatsTables", 9, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                    _requestedOriginId = TransferWindowUi.CoerceOrigin(_requestedOriginId, bodies.Keys);
+                    DrawTransferOriginBar(bodies);
+                    bool refresh = false;
+                    ImGui.SameLine();
+                    if (ImGui.Button("Refresh"))
+                        refresh = true;
+
+                    if (TransferWindowUi.ShouldRefetch(
+                            _cachedSystemId, _cachedOriginRequest, _cachedTable != null,
+                            system.SystemId, _requestedOriginId,
+                            justOpened, refresh)
+                        && _uiState.GameClient != null)
                     {
-                        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.15f);
-                        ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.15f);
-                        ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("GeoSurvey", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Gravity", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Temperature", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Atm Pressure", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Oxygen", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Minerals", ImGuiTableColumnFlags.None, 0.1f);
+                        _cachedTable = _uiState.GameClient.PreviewTransferWindows(system.SystemId, _requestedOriginId);
+                        _cachedSystemId = system.SystemId;
+                        _cachedOriginRequest = _requestedOriginId;
+                    }
+
+                    if(ImGui.BeginTable("DesignStatsTables", 10, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                    {
+                        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.14f);
+                        ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.12f);
+                        ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("GeoSurvey", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Window", ImGuiTableColumnFlags.None, 0.12f);
+                        ImGui.TableSetupColumn("Gravity", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Temperature", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Atm Pressure", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Oxygen", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Minerals", ImGuiTableColumnFlags.None, 0.08f);
                         ImGui.TableHeadersRow();
 
                         foreach (var star in stars)
@@ -92,6 +120,46 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                 }
         
             }
+        }
+    }
+
+    void DrawTransferOriginBar(Dictionary<int, EntitySnapshot> bodies)
+    {
+        ImGui.SameLine();
+        ImGui.Text("Origin:");
+        ImGui.SameLine();
+        string preview = _requestedOriginId is { } selected && bodies.TryGetValue(selected, out var chosen)
+            ? (chosen.GetView<NameView>()?.Name ?? ("body " + selected))
+            : TransferWindowUi.DefaultOriginLabel;
+        if (ImGui.BeginCombo("##transfer-origin", preview))
+        {
+            if (ImGui.Selectable(TransferWindowUi.DefaultOriginLabel, _requestedOriginId == null))
+                _requestedOriginId = null;
+            foreach (var body in bodies.Values.OrderBy(b => b.GetView<NameView>()?.Name ?? ""))
+            {
+                var geo = body.GetView<GeoSurveyView>();
+                bool unsurveyed = TransferWindowUi.IsUnsurveyed(geo != null, geo?.IsSurveyComplete ?? false);
+                string name = body.GetView<NameView>()?.Name ?? ("body " + body.Id);
+                if (unsurveyed)
+                {
+                    ImGui.BeginDisabled();
+                    ImGui.Selectable(name, false);
+                    ImGui.EndDisabled();
+                    continue;
+                }
+                if (ImGui.Selectable(name, _requestedOriginId == body.Id))
+                    _requestedOriginId = body.Id;
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.Text("Using: " + TransferWindowUi.OriginCaption(_cachedTable, id =>
+            bodies.TryGetValue(id, out var origin) ? origin.GetView<NameView>()?.Name : null));
+        if (_cachedTable != null && !string.IsNullOrEmpty(_cachedTable.Reason) && _cachedTable.OriginId > 0
+            && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(_cachedTable.Reason);
         }
     }
 
@@ -130,10 +198,14 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
 
         var geoSurvey = entity.GetView<GeoSurveyView>();
         bool isSurveyComplete = geoSurvey?.IsSurveyComplete ?? false;
+        bool unsurveyed = TransferWindowUi.IsUnsurveyed(geoSurvey != null, isSurveyComplete);
 
         ImGui.TableNextColumn();
         if(depth > 0) ImGui.Indent(16 * depth);
-        ImGui.Text(entity.GetView<NameView>()?.Name ?? "Unknown");
+        if (unsurveyed)
+            ImGui.TextDisabled(entity.GetView<NameView>()?.Name ?? "Unknown");
+        else
+            ImGui.Text(entity.GetView<NameView>()?.Name ?? "Unknown");
         if(depth > 0) ImGui.Unindent(16 * depth);
         ImGui.TableNextColumn();
         ImGui.Text(bodyType);
@@ -197,6 +269,17 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         {
             ImGui.Text("");
         }
+
+        ImGui.TableNextColumn();
+        var estimate = TransferWindowUi.RowFor(_cachedTable, entity.Id);
+        string windowText = TransferWindowUi.FormatCell(estimate, unsurveyed);
+        if (unsurveyed)
+            ImGui.TextDisabled(windowText);
+        else
+            ImGui.Text(windowText);
+        string tip = TransferWindowUi.Tooltip(estimate, unsurveyed);
+        if (!string.IsNullOrEmpty(tip) && ImGui.IsItemHovered())
+            ImGui.SetTooltip(tip);
 
         if(isSurveyComplete)
         {
