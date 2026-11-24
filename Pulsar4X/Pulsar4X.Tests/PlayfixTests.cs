@@ -102,4 +102,12 @@ public class PlayfixTests
         Assert.That(names[1], Is.Not.EqualTo(names[0]));
         Assert.That(names[0], Does.Match(@" [IVXLC]+$"));
     }
+
+    [Test]
+    public void ColonyCreated_IsStampedWithTheDateTheColonyWasFounded()
+    {
+        var report = Run(@"{ ""days"": 20 }, { ""colonise"": { ""body"": ""Luna"" } }, { ""days"": 1 }");
+        var created = report.Events.Single(e => e.Type == "ColonyCreated");
+        Assert.That(created.Date, Is.GreaterThanOrEqualTo(new DateTime(2050, 1, 21)), "was the faction's start date, 2050-01-01");
+    }
 }
