@@ -1189,6 +1189,8 @@ namespace Pulsar4X.Engine.Api
                 {
                     Stock = item != null ? storage.GetUnitsStoredByDesign(item, false) : 0,
                     Queued = queued,
+                    IndustryMax = rule.IndustryMax,
+                    MarketMin = rule.MarketMin,
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();

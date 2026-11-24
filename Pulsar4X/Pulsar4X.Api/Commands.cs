@@ -337,7 +337,17 @@ public sealed record UnseatMarketHeadCommand(int TargetEntityId) : GameCommand(T
 /// </summary>
 public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, long? Min, long? Max) : GameCommand(TargetEntityId);
 
-/// <summary>Clears the warehouse stock rule for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
+/// <summary>
+/// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>:
+/// <see cref="MarketMin"/> (buy below, market seat) &lt;= <see cref="IndustryMin"/> (produce toward, industry seat)
+/// &lt;= <see cref="IndustryMax"/> (recycle above, industry seat) &lt;= <see cref="MarketMax"/> (sell above, market seat).
+/// Nulls are unset and skipped in the ordering; all four null clears the rule. Rejected for a negative bound, a bound
+/// out of order, or an item the faction does not know. <c>SetStockRuleCommand</c> sets IndustryMin/MarketMax only and
+/// keeps the other two.
+/// </summary>
+public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax) : GameCommand(TargetEntityId);
+
+/// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
 
 /// <summary>

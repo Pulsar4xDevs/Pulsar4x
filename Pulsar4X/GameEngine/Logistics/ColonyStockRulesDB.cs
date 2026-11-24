@@ -5,7 +5,11 @@ using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Logistics;
 
-/// <summary>One warehouse rule for one item at one colony. Either bound may be unset (null).</summary>
+/// <summary>
+/// One warehouse rule for one item at one colony: a range MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax, any
+/// bound unset (null). <see cref="Min"/> is the IndustryMin and <see cref="Max"/> the MarketMax; they keep their saved
+/// names so older saves load unchanged (the two newer bounds load as null).
+/// </summary>
 public sealed class StockRule
 {
     /// <summary>Cargo good or industry design id (the same id the warehouse and production use).</summary>
@@ -20,7 +24,23 @@ public sealed class StockRule
     [JsonProperty]
     public long? Max { get; set; }
 
-    public StockRule Copy() => new() { CargoId = CargoId, Min = Min, Max = Max };
+    /// <summary>Recycle if above this many units: with the industry seat filled, surplus components are recycled.</summary>
+    [JsonProperty]
+    public long? IndustryMax { get; set; }
+
+    /// <summary>Buy if below this many units: with the market seat filled, the market bids for the shortfall.</summary>
+    [JsonProperty]
+    public long? MarketMin { get; set; }
+
+    /// <summary>The same bound as <see cref="Min"/>.</summary>
+    [JsonIgnore]
+    public long? IndustryMin => Min;
+
+    /// <summary>The same bound as <see cref="Max"/>.</summary>
+    [JsonIgnore]
+    public long? MarketMax => Max;
+
+    public StockRule Copy() => new() { CargoId = CargoId, Min = Min, Max = Max, IndustryMax = IndustryMax, MarketMin = MarketMin };
 }
 
 /// <summary>

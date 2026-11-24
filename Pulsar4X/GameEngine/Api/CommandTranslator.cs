@@ -96,6 +96,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(UnseatMarketHeadCommand)] = TranslateUnseatMarketHead,
                 [typeof(SetStockRuleCommand)] = TranslateSetStockRule,
                 [typeof(ClearStockRuleCommand)] = TranslateClearStockRule,
+                [typeof(SetStockRangeCommand)] = TranslateSetStockRange,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -2166,6 +2167,13 @@ namespace Pulsar4X.Engine.Api
         {
             var set = (SetStockRuleCommand)command;
             var refusal = Pulsar4X.Logistics.StockRules.Set(commanded, set.CargoId, set.Min, set.Max);
+            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+        }
+
+        private CommandResult TranslateSetStockRange(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetStockRangeCommand)command;
+            var refusal = Pulsar4X.Logistics.StockRules.SetRange(commanded, set.CargoId, set.MarketMin, set.IndustryMin, set.IndustryMax, set.MarketMax);
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
         }
 

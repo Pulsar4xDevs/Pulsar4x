@@ -44,7 +44,37 @@ public static class StockRules
         return null;
     }
 
-    /// <summary>Sets (or, with both bounds null, clears) the item's rule. Returns the refusal, or null when done.</summary>
+    /// <summary>
+    /// Why this range cannot be set, or null when it can. The bounds must run MarketMin &lt;= IndustryMin &lt;= IndustryMax
+    /// &lt;= MarketMax; a null bound is unset and skipped. All four null is a clear and is fine.
+    /// </summary>
+    public static string? RangeRefusal(Entity colony, string? cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
+    {
+        if (!colony.HasDataBlob<ColonyInfoDB>())
+            return "Stock rules belong to a colony.";
+        if (string.IsNullOrEmpty(cargoId))
+            return "Cargo id is required.";
+        var bounds = new (string Name, long? Value)[]
+        {
+            ("Market min", marketMin), ("Industry min", industryMin), ("Industry max", industryMax), ("Market max", marketMax),
+        };
+        if (bounds.Any(b => b.Value < 0))
+            return "Stock bounds cannot be negative.";
+        for (int i = 0; i < bounds.Length; i++)
+            for (int j = i + 1; j < bounds.Length; j++)
+                if (bounds[i].Value is long low && bounds[j].Value is long high && high < low)
+                    return $"{bounds[j].Name} cannot be below {bounds[i].Name.ToLowerInvariant()}.";
+        if (bounds.All(b => b.Value == null))
+            return null;
+        if (Item(colony, cargoId) == null)
+            return $"Unknown item '{cargoId}'.";
+        return null;
+    }
+
+    /// <summary>
+    /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
+    /// IndustryMax and MarketMin; both null clears the whole rule. Returns the refusal, or null when done.
+    /// </summary>
     public static string? Set(Entity colony, string cargoId, long? min, long? max)
     {
         var refusal = Refusal(colony, cargoId, min, max);
@@ -55,15 +85,30 @@ public static class StockRules
             Clear(colony, cargoId);
             return null;
         }
+        var old = Get(colony, cargoId);
+        return SetRange(colony, cargoId, old?.MarketMin, min, old?.IndustryMax, max);
+    }
+
+    /// <summary>Sets (or, with all four bounds null, clears) the item's whole range. Returns the refusal, or null when done.</summary>
+    public static string? SetRange(Entity colony, string cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
+    {
+        var refusal = RangeRefusal(colony, cargoId, marketMin, industryMin, industryMax, marketMax);
+        if (refusal != null)
+            return refusal;
+        if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
+        {
+            Clear(colony, cargoId);
+            return null;
+        }
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
         {
             db = new ColonyStockRulesDB();
             colony.SetDataBlob(db);
         }
-        bool hadMax = db.Rules.TryGetValue(cargoId, out var old) && old.Max != null;
-        db.Rules[cargoId] = new StockRule { CargoId = cargoId, Min = min, Max = max };
-        // A dropped Max no longer sells the surplus: its auto-priced row goes too (the next market pass re-adds one if due).
-        if (hadMax && max == null)
+        bool hadMarket = db.Rules.TryGetValue(cargoId, out var old) && (old.Max != null || old.MarketMin != null);
+        db.Rules[cargoId] = new StockRule { CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin };
+        // With no market bound left, the rule's auto-priced row goes too (the next market pass re-adds one if due).
+        if (hadMarket && marketMax == null && marketMin == null)
             WithdrawAutoRow(colony, cargoId);
         return null;
     }

@@ -1216,6 +1216,18 @@ public sealed record CargoStorageView(
 /// </summary>
 public sealed record StockRuleView(string CargoId, string Name, long? Min, long? Max)
 {
+    /// <summary>The industry floor: the same value as <see cref="Min"/>.</summary>
+    public long? IndustryMin => Min;
+
+    /// <summary>The market ceiling (sell above): the same value as <see cref="Max"/>.</summary>
+    public long? MarketMax => Max;
+
+    /// <summary>Recycle above (with the industry seat). Null = unset.</summary>
+    public long? IndustryMax { get; init; }
+
+    /// <summary>Buy below (with the market seat). Null = unset.</summary>
+    public long? MarketMin { get; init; }
+
     /// <summary>Units in the warehouse now.</summary>
     public long Stock { get; init; }
 
