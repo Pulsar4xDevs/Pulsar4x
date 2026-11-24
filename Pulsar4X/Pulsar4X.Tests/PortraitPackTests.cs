@@ -240,6 +240,9 @@ public class PortraitPackTests
         Assert.That(kzari.Layers.Single(l => l.Id == "mandibles").Anchor, Is.EqualTo("mouth"));
         Assert.That(kzari.Layers.Single(l => l.Id == "crest").Anchor, Is.EqualTo("hairline"));
         Assert.That(kzari.Layers.Single(l => l.Id == "crest-back").Anchor, Is.EqualTo("hairline"));
+        Assert.That(kzari.Layers.Select(l => l.Id), Does.Contain("markings"));
+        Assert.That(kzari.Layers.Single(l => l.Id == "markings").Tint, Is.EqualTo("crest"));
+        Assert.That(kzari.FilesByFolder["markings"].Count, Is.EqualTo(3));
 
         Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "human"), Throws.Nothing);
         Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "kzari"), Throws.Nothing);

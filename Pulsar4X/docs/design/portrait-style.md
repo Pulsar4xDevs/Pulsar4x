@@ -55,9 +55,9 @@ Folder names match `species.json` `folder` / `id`. Variant files are `01.png`, `
 
 Human draw order (back to front): `background` (shared), `back-hair`, `neck`, `uniform`, `head`, `eye-whites`, `eyes`, `brows`, `nose`, `mouth`, `facial-hair`, `hair`, `extras`, `insignia` (shared), `badge` (shared).
 
-Kzari: `background`, `crest-back`, `neck`, `uniform`, `head`, `crest`, `eyes`, `mandibles`, `extras`, `insignia`, `badge`.
+Kzari: `background`, `crest-back`, `neck`, `uniform`, `head`, `markings`, `crest`, `eyes`, `mandibles`, `extras`, `insignia`, `badge`.
 
-Optional layers use `emptyChance` (human back-hair and facial-hair 0.6, hair 0.05, extras 0.5; Kzari crest-back 0.45, crest 0.15, extras 0.55). A seed of 0 or a blank role/species is an empty post, not a face. The picker uses a fixed SplitMix32 PRNG: one colour per palette in `species.json` key order, then each layer (so hair, brows, and facial-hair stay the same hair colour). `byRole` layers pick `{role}.png` and fall back to `civilian.png`.
+Optional layers use `emptyChance` (human back-hair and facial-hair 0.6, hair 0.05, extras 0.5; Kzari crest-back 0.45, crest 0.15, markings 0.55, extras 0.55). A seed of 0 or a blank role/species is an empty post, not a face. The picker uses a fixed SplitMix32 PRNG: one colour per palette in `species.json` key order, then each layer (so hair, brows, and facial-hair stay the same hair colour). `byRole` layers pick `{role}.png` and fall back to `civilian.png`.
 
 The `.csproj` already copies `Resources/Portraits/**/*` (PNG and sidecars). New files in those folders are included; do not add a second copy rule.
 
@@ -77,13 +77,15 @@ The `.csproj` already copies `Resources/Portraits/**/*` (PNG and sidecars). New 
 6. Preview with `compose_preview.py` (or the contact-sheet script) at 256 and at 48px. Check multiply tints on at least two palette colours and that optional layers vanish cleanly when empty.
 7. If you add a role, add `PortraitRoles`, hook `Portraits.RoleOf` (and any view fields the UI needs), ship `{role}.png` for every pack, and extend `PortraitRoles.All` tests.
 
-## Proposed variety (beyond the 2026-11-25 samples)
+## Counts (after the 25 November 2026 pass 2)
 
-Counts after this change are in parentheses. The thin spots are still:
+- Human: back-hair 4, brows / eye-whites / eyes / mouth / nose 9, extras 8, facial-hair 11, hair 14 (slot `11.png` is a fully transparent bald placeholder — do not overwrite it), heads 8, necks 5, uniforms 8.
+- Kzari: crest 5, crest-back 6, extras 7, eyes / heads / mandibles 6, markings 3, necks 5, uniforms 8.
+- Shared: backgrounds 6, insignia 6, badges 6.
 
-- Human back-hair (4): add a bun, a pixie/undercut from behind, and maybe a braid-crown. Necks (2): two or three more widths. Hair is healthier (12); a topknot, tight coils, and shaved sides would still help. Extras now include oval glasses as `07` (the previously skipped number); earrings, an eyepatch, a breathing mask, and a tattoo would add more life than another glasses pair. Facial-hair (9) is fine.
-- Kzari crest (5) and crest-back (3) still lag heads/eyes/mandibles (6). Add two or three crests (a single central ridge, a low fringe) and two more frills. Necks (2) need the same treatment as human. Extras (7) are in good shape; a breathing grill or ceremonial paint would be enough.
-- Shared backgrounds, insignia, and badges are only three each; one or two more of each would help unique factions read at a glance.
+Still thin, if a later pass wants more: human back-hair (a bun-from-behind, pixie, braid-crown), tight coils or shaved-side hair, extras such as earrings / eyepatch / mask, and a couple more Kzari crests (a single central ridge). Necks, shared plates, and Kzari frills are in better shape now.
+
+Adding a PNG to a folder changes which variant a given seed picks for that layer (`rng.Next(fileCount)`). Adding a layer in the middle of `species.json` (as `markings` was, after `head`) also shifts later layer picks for existing seeds. New palette colours would similarly retint existing faces; none were added in pass 2. Palettes were left alone on purpose.
 
 ### Market-head role
 
@@ -97,4 +99,6 @@ Still open, on purpose: `ColonyView` has `MarketHeadId` / `MarketHeadName` but n
 
 ## 2026-11-25 sample layers
 
-Derived with PIL from existing parts (no new generator plates): market-head uniforms (both packs); human `back-hair/04.png` (ponytail from `02`); human `hair/12.png` (horizontal flip of the `10` braid); human `extras/07-glasses-oval.png` (oval warp of the round glasses); Kzari `crest/05.png` (shorter horns from `03`); Kzari `crest-back/03.png` (narrower spikes from `02`). Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_samples.py`.
+Pass 1, derived with PIL from existing parts (no new generator plates): market-head uniforms (both packs); human `back-hair/04.png` (ponytail from `02`); human `hair/12.png` (horizontal flip of the `10` braid); human `extras/07-glasses-oval.png` (oval warp of the round glasses); Kzari `crest/05.png` (shorter horns from `03`); Kzari `crest-back/03.png` (narrower spikes from `02`). Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_samples.py`.
+
+Pass 2: the ponytail nape on `back-hair/04.png` was rebuilt as a pulled-back side ponytail that hangs over the right shoulder (a centred tail sits behind the neck layer and disappears in composites). Also added human necks `03`–`05` (narrower, wider, tapered) and the same for Kzari; Kzari crest-backs `04`–`06` (smaller scallop, longer ruff, central spikes); shared backgrounds / insignia / badges `04`–`06`; human `hair/13.png` (topknot) and `hair/14.png` (flip of the `06` side-puff); facial-hair `10-stubble` and `11-pencil-moustache`; and a new Kzari `markings` layer (spots, stripes, chevron) with `tint: "crest"` and `emptyChance` 0.55, drawn after `head`. Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_pass2.py`.
