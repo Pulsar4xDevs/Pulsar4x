@@ -194,6 +194,15 @@ public class AgentProcessor : IInstanceProcessor
                     break;
                 }
 
+                // A replaced order may still be finishing a burn or coast. Planning now would
+                // plan from where the ship is, not where that line leaves it. Its finish wakes us.
+                if (isShip && FinishingReplacedOrder(managedEntity, goal))
+                {
+                    goal.Message = "waiting for the current manoeuvre to finish";
+                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                    break;
+                }
+
                 // Planners return data only; agent commits status and side effects.
                 // PlanResult.Continue → Status.Active; Done → Completed; Fail → Failed.
                 PlanResult plan = planner.Plan(managedEntity, goal, atDateTime);
@@ -421,6 +430,17 @@ public class AgentProcessor : IInstanceProcessor
             unit.SetDataBlob(goals);
         }
 
+        // A new player order replaces the ship's old one. Without this the old goal's
+        // line kept its goal id after the goal was overwritten: nothing removed it once
+        // it finished, and the new goal planned from where the ship was before that line.
+        var previous = goals.ActiveGoal;
+        if (when == null
+            && previous != null
+            && !ReferenceEquals(previous, goal)
+            && unit.HasDataBlob<ShipInfoDB>()
+            && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+            Replace(unit, previous, unit.StarSysDateTime);
+
         // Ordered intent + current work. Interrupt later can change Active only.
         goals.GivenGoal = goal;
         goals.ActiveGoal = goal;
@@ -448,6 +468,36 @@ public class AgentProcessor : IInstanceProcessor
     }
 
     static readonly HashSet<string> _loggedOrder = new();
+
+    /// <summary>
+    /// Cancel when convenient: a line that has started (a burn, a coast, a warp) finishes,
+    /// the rest is dropped. What is left keeps the old goal id. The action queue removes it
+    /// when it finishes and wakes the agent, which then plans the new goal.
+    /// </summary>
+    static void Replace(Entity ship, Goal previous, DateTime at)
+    {
+        if (_planners.TryGetValue(previous.Type, out var planner))
+            planner.Cancel(ship, previous, at, CancelTiming.WhenConvenient);
+        else
+            GoalCancel.Apply(ship, previous, at, CancelTiming.WhenConvenient);
+        Fail(previous, "replaced by a new order");
+        ShipLogBook.NoteOutcome(ship, previous, at);
+    }
+
+    /// <summary>A blocking line of another goal (one this ship's new order replaced) has not finished.</summary>
+    static bool FinishingReplacedOrder(Entity ship, Goal goal)
+    {
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+            return false;
+        foreach (var action in queue.ActionList)
+        {
+            if (string.IsNullOrEmpty(action.ParentGoalId) || action.ParentGoalId == goal.Id)
+                continue;
+            if (action.IsBlocking && action.Status is not (ActionStatus.Succeeded or ActionStatus.Failed))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// One handed goal: the parent writes To, the child writes From, and the child

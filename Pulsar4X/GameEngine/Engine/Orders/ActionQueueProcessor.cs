@@ -5,6 +5,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Ships;
 
 namespace GameEngine.Engine.Orders
 {
@@ -152,6 +153,20 @@ namespace GameEngine.Engine.Orders
                     e.Status != ActionStatus.Failed
                     && e.IsFinished()
                     && string.IsNullOrEmpty(e.ParentGoalId));
+
+                // A finished line of a goal the ship no longer holds (a new order replaced it)
+                // has no agent to remove it. Left in place it shows as the ship's order forever.
+                if (entity.HasDataBlob<ShipInfoDB>())
+                {
+                    entity.TryGetDataBlob<GoalsDB>(out var goals);
+                    string? active = goals?.ActiveGoal?.Id;
+                    string? given = goals?.GivenGoal?.Id;
+                    orderableDB.ActionList.RemoveAll(e =>
+                        e.Status is ActionStatus.Succeeded or ActionStatus.Failed
+                        && !string.IsNullOrEmpty(e.ParentGoalId)
+                        && e.ParentGoalId != active
+                        && e.ParentGoalId != given);
+                }
 
                 if (wakeAgent)//run the agent to check off goal progression.
                     AgentProcessor.RunAgentNow(entity, atDateTime);
