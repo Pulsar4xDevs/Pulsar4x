@@ -5,6 +5,10 @@ using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Industry;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
 using Pulsar4X.Factions;
 using Pulsar4X.People;
 using Pulsar4X.Playthrough;
@@ -57,5 +61,24 @@ public class PlayfixTests
         var db = person.GetDataBlob<CommanderDB>();
         Assert.That((db.Type, db.Name, db.AssignedTo), Is.EqualTo((CommanderTypes.Scientist, candidate.Name, Lab.Id)));
         Assert.That(_faction.GetDataBlob<FactionInfoDB>().Commanders, Does.Contain(person), "listed with the faction's scientists");
+    }
+
+    [Test]
+    public void SteelBelowItsStockRuleMin_IsRefinedBackUp_AndTheSnapshotShowsTheStockAndNextIndustryPass()
+    {
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        Run(@"{ ""seatHead"": { ""colony"": ""Earth"", ""commander"": ""first-available"" } },
+              { ""stockRule"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""min"": 200, ""max"": 5000 } }, { ""days"": 1 }");
+        var steel = info.Data.CargoGoods.GetAny("stainless-steel")!;
+        var store = _earth.GetDataBlob<CargoStorageDB>();
+        store.RemoveCargoByUnit(steel, CargoMath.GetUnitsStoredByDesign(store, steel, false));
+        Assert.That(CargoMath.GetUnitsStoredByDesign(store, steel, false), Is.Zero, "precondition: drained, as the Fuel Tank left it");
+
+        // Focused home: industry runs daily, so the rule's batches are refined within days (in the slowed
+        // background system the same work took ten times as long and the job sat 'Queued' between passes).
+        var report = Run(@"{ ""days"": 3 }, { ""snapshot"": ""after"" }");
+        var colony = report.Snapshots.Single().Colonies.Single(c => c.Id == _earth.Id);
+        Assert.That(colony.Stock["stainless-steel"], Is.GreaterThanOrEqualTo(200));
+        Assert.That(colony.NextIndustryPass, Is.Not.Null.And.GreaterThan(report.Snapshots.Single().Date));
     }
 }

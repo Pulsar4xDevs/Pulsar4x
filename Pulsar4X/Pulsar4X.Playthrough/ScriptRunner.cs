@@ -30,7 +30,11 @@ public sealed record EventRecord(DateTime Date, string Type, string Message, int
 
 /// <summary><c>Missing</c> is the inputs the job is short of (the UI's missing-inputs list); <c>WaitReason</c> is only set by refit and recycle jobs.</summary>
 public sealed record SnapshotJob(string Line, string Name, string Status, int Done, int Ordered, long PointsLeft, string WaitReason, string Missing);
-public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs);
+/// <summary>
+/// <c>Stock</c>: units stored of each item that has a warehouse stock rule. <c>NextIndustryPass</c>: when the
+/// system's industry processor next runs; a "Queued" job has not been worked yet and is picked up then.
+/// </summary>
+public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs, Dictionary<string, long> Stock, DateTime? NextIndustryPass);
 public sealed record SnapshotShip(int Id, string Name, string At, List<string> Orders);
 /// <summary><c>Efficiency</c> is the power x staffing x needs factor on the lab's points; <c>Head</c> is "progress/cost" of the first tech.</summary>
 public sealed record SnapshotLab(int Id, int LocationId, List<string> Queue, int PointsPerDay, double Efficiency, string Head);
@@ -503,7 +507,14 @@ public sealed class ScriptRunner
                     foreach (var job in line.Jobs.ToList())
                         jobs.Add(new SnapshotJob(line.Name, job.ItemName(), job.Status.ToString(), job.NumberCompleted, job.NumberOrdered, job.ProductionPointsLeft, job.WaitReason, missing.GetValueOrDefault(job.JobID, "")));
             long pop = c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
-            return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs);
+            var stock = new Dictionary<string, long>();
+            if (c.TryGetDataBlob<Pulsar4X.Logistics.ColonyStockRulesDB>(out var rules) && c.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var store))
+                foreach (var id in rules.Rules.Keys)
+                    if (Pulsar4X.Logistics.StockRules.Item(c, id) is { } item)
+                        stock[id] = Pulsar4X.Storage.CargoMath.GetUnitsStoredByDesign(store, item, false);
+            DateTime? nextPass = c.Manager != null
+                && c.Manager.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(IndustryAbilityDB), out var at) ? at : null;
+            return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs, stock, nextPass);
         }).ToList();
         var ships = AllWith<ShipInfoDB>().Where(s => s.FactionOwnerID == _faction.Id).OrderBy(s => s.Id)
             .Select(s => new SnapshotShip(s.Id, NameOf(s, _faction), s.GetSOIParentEntity() is { } at ? NameOf(at, _faction) : "",
