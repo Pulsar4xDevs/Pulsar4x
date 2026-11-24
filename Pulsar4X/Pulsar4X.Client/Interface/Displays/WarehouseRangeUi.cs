@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
 
@@ -16,8 +17,8 @@ public enum WarehouseHandle
 
 /// <summary>
 /// Display state for one item's four-handle slider.
-/// Bound engine fields today: <see cref="IndustryMin"/> is StockRule.Min, <see cref="MarketMax"/> is StockRule.Max.
-/// <see cref="MarketMin"/> and <see cref="IndustryMax"/> are placeholders until the engine has fields for them.
+/// Bound engine fields: <see cref="MarketMin"/>, <see cref="IndustryMin"/> (StockRule.Min),
+/// <see cref="IndustryMax"/>, and <see cref="MarketMax"/> (StockRule.Max).
 /// Ordering is always MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
 /// </summary>
 public readonly record struct WarehouseRangeState(
@@ -31,87 +32,144 @@ public readonly record struct WarehouseRangeState(
     bool IndustryMinSet,
     bool MarketMaxSet,
     bool IndustryMinEnabled,
-    bool MarketMaxEnabled);
+    bool MarketMaxEnabled)
+{
+    public bool MarketMinSet { get; init; }
+    public bool IndustryMaxSet { get; init; }
+    public bool MarketMinEnabled { get; init; }
+    public bool IndustryMaxEnabled { get; init; }
+    public bool CanRecycle { get; init; }
+}
+
+/// <summary>The four warehouse bounds as the engine command takes them. Null is unset.</summary>
+public readonly record struct WarehouseBounds(long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax)
+{
+    public bool AnySet => MarketMin != null || IndustryMin != null || IndustryMax != null || MarketMax != null;
+}
 
 /// <summary>
 /// Pure handle maths for the warehouse four-handle slider: clamping, ordering, value↔pixel mapping,
-/// and which handles are enabled. No ImGui.
+/// command building, and recycle-eligibility gating. No ImGui.
 /// </summary>
 public static class WarehouseRangeUi
 {
-    public const string MarketMinNeedsEngine =
-        "Market min would buy to cover a shortfall automatically. It needs engine support.";
-
-    public const string IndustryMaxNeedsEngine =
-        "Industry max would recycle surplus automatically. It needs engine support.";
+    public const string MineralKind = "Mineral";
+    public const string ProcessedMaterialKind = "Processed Material";
 
     public const string IndustryMinTooltip = "Industry min: queue production when stock falls below this.";
     public const string MarketMaxTooltip = "Market max: sell surplus when stock is above this.";
+    public const string MarketMinTooltip = "Market min: buy when stock falls below this.";
+    public const string IndustryMaxTooltip = "Industry max: recycle surplus when stock is above this.";
+    public const string MarketMinHiddenHint =
+        "Market min is disabled: it buys to cover a shortfall, which needs a market head.";
+    public const string IndustryMaxHiddenHint =
+        "Industry max is disabled: it queues recycling, which needs an industry head.";
+    public const string IndustryMaxNotRecyclable =
+        "Industry max is unused for raw and refined goods: only components and installations can be recycled.";
 
+    /// <summary>Raw minerals and processed (refined) materials cannot be recycled.</summary>
+    public static bool IsRawOrRefined(string? itemKind)
+        => string.Equals(itemKind, MineralKind, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(itemKind, ProcessedMaterialKind, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when IndustryMax may be set: components and installations, or an unknown kind.</summary>
+    public static bool CanRecycle(string? itemKind) => !IsRawOrRefined(itemKind);
+
+    /// <summary>All four handles have engine fields.</summary>
     public static bool IsBound(WarehouseHandle handle)
-        => handle is WarehouseHandle.IndustryMin or WarehouseHandle.MarketMax;
+        => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin
+            or WarehouseHandle.IndustryMax or WarehouseHandle.MarketMax;
 
-    public static bool IsEnabled(WarehouseHandle handle, bool industrySeatFilled, bool marketSeatFilled)
+    public static bool IsEnabled(WarehouseHandle handle, bool industrySeatFilled, bool marketSeatFilled, bool canRecycle = true)
         => handle switch
         {
+            WarehouseHandle.MarketMin => marketSeatFilled,
             WarehouseHandle.IndustryMin => industrySeatFilled,
+            WarehouseHandle.IndustryMax => industrySeatFilled && canRecycle,
             WarehouseHandle.MarketMax => marketSeatFilled,
             _ => false,
         };
 
-    public static string? HandleTooltip(WarehouseHandle handle, bool industrySeatFilled, bool marketSeatFilled)
+    public static string? HandleTooltip(WarehouseHandle handle, bool industrySeatFilled, bool marketSeatFilled, bool canRecycle = true)
         => handle switch
         {
-            WarehouseHandle.MarketMin => MarketMinNeedsEngine,
-            WarehouseHandle.IndustryMax => IndustryMaxNeedsEngine,
+            WarehouseHandle.MarketMin => marketSeatFilled ? MarketMinTooltip : MarketMinHiddenHint,
+            WarehouseHandle.IndustryMax => !canRecycle
+                ? IndustryMaxNotRecyclable
+                : industrySeatFilled ? IndustryMaxTooltip : IndustryMaxHiddenHint,
             WarehouseHandle.IndustryMin => industrySeatFilled ? IndustryMinTooltip : WarehouseStockUi.MinHiddenHint,
             WarehouseHandle.MarketMax => marketSeatFilled ? MarketMaxTooltip : WarehouseStockUi.MaxHiddenHint,
             _ => null,
         };
 
+    public static string? HandleTooltip(WarehouseRangeState state, WarehouseHandle handle)
+        => HandleTooltip(handle, state.IndustryMinEnabled, state.MarketMaxEnabled, state.CanRecycle);
+
     /// <summary>
-    /// Place the four handles on the axis. Unset industry min sits at 0; unset market max sits at the
-    /// ceiling. The unbound market-min and industry-max placeholders sit at 0 and the midpoint of the
-    /// industry-min/market-max span so all four handles are visible and ordered.
+    /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
+    /// sits at the ceiling. An unset recyclable industry max sits at the midpoint of the industry-min /
+    /// market-max span; an unset non-recyclable one parks on market max so it stays out of the way.
     /// </summary>
     public static WarehouseRangeState Layout(
+        long? marketMin,
         long? industryMin,
+        long? industryMax,
         long? marketMax,
         long stock,
         long queued,
         bool industrySeatFilled,
-        bool marketSeatFilled)
+        bool marketSeatFilled,
+        bool canRecycle = true)
     {
         int axisMin = 0;
-        int axisMax = WarehouseStockUi.SliderCeiling(stock, queued, industryMin, marketMax);
+        int axisMax = WarehouseStockUi.SliderCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
         if (industryMin != null && marketMax != null && min > max)
             max = min;
 
-        int marketMin = axisMin;
-        if (marketMin > min)
-            marketMin = min;
-        int industryMax = min + (max - min) / 2;
-        if (industryMax < min)
-            industryMax = min;
-        if (industryMax > max)
-            industryMax = max;
+        int buy = marketMin is long mn ? Clamp(mn, axisMin, axisMax) : axisMin;
+        if (marketMin == null && buy > min)
+            buy = min;
+
+        int recycle;
+        if (industryMax is long ix)
+            recycle = Clamp(ix, axisMin, axisMax);
+        else if (!canRecycle)
+            recycle = max;
+        else
+            recycle = min + (max - min) / 2;
+        if (industryMax == null)
+        {
+            if (recycle < min)
+                recycle = min;
+            if (recycle > max)
+                recycle = max;
+        }
+        if (marketMax == null && max < recycle)
+            max = recycle;
 
         return new WarehouseRangeState(
             axisMin, axisMax,
-            marketMin, min, industryMax, max,
+            buy, min, recycle, max,
             Clamp(stock, axisMin, axisMax),
             industryMin != null,
             marketMax != null,
-            IsEnabled(WarehouseHandle.IndustryMin, industrySeatFilled, marketSeatFilled),
-            IsEnabled(WarehouseHandle.MarketMax, industrySeatFilled, marketSeatFilled));
+            IsEnabled(WarehouseHandle.IndustryMin, industrySeatFilled, marketSeatFilled, canRecycle),
+            IsEnabled(WarehouseHandle.MarketMax, industrySeatFilled, marketSeatFilled, canRecycle))
+        {
+            MarketMinSet = marketMin != null,
+            IndustryMaxSet = industryMax != null,
+            MarketMinEnabled = IsEnabled(WarehouseHandle.MarketMin, industrySeatFilled, marketSeatFilled, canRecycle),
+            IndustryMaxEnabled = IsEnabled(WarehouseHandle.IndustryMax, industrySeatFilled, marketSeatFilled, canRecycle),
+            CanRecycle = canRecycle,
+        };
     }
 
     /// <summary>
-    /// Move one handle, keeping MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
-    /// A bound handle may push the other bound (and the placeholders) to preserve that order.
-    /// Disabled or unbound handles do not move.
+    /// Move one enabled handle, keeping MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
+    /// A handle may push a neighbour to preserve that order. A disabled handle that is already set is a
+    /// wall: other handles stop there instead of moving it. Disabled or ineligible handles do not drag.
     /// </summary>
     public static WarehouseRangeState Drag(WarehouseRangeState state, WarehouseHandle handle, int newValue)
     {
@@ -123,34 +181,72 @@ public static class WarehouseRangeUi
         int industryMin = state.IndustryMin;
         int industryMax = state.IndustryMax;
         int marketMax = state.MarketMax;
+        bool marketMinSet = state.MarketMinSet;
         bool industryMinSet = state.IndustryMinSet;
+        bool industryMaxSet = state.IndustryMaxSet;
         bool marketMaxSet = state.MarketMaxSet;
+
+        int AllowRaise(ref int next, WarehouseHandle nextHandle, int floor)
+        {
+            if (next >= floor)
+                return floor;
+            if (IsFixed(state, nextHandle))
+                return next;
+            next = floor;
+            return floor;
+        }
+
+        int AllowLower(ref int prev, WarehouseHandle prevHandle, int ceiling)
+        {
+            if (prev <= ceiling)
+                return ceiling;
+            if (IsFixed(state, prevHandle))
+                return prev;
+            prev = ceiling;
+            return ceiling;
+        }
 
         switch (handle)
         {
+            case WarehouseHandle.MarketMin:
+                marketMin = value;
+                marketMinSet = true;
+                int buy = marketMin;
+                buy = AllowRaise(ref industryMin, WarehouseHandle.IndustryMin, buy);
+                buy = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, buy);
+                buy = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, buy);
+                marketMin = buy;
+                break;
             case WarehouseHandle.IndustryMin:
                 industryMin = value;
                 industryMinSet = true;
-                if (industryMin < marketMin)
-                    marketMin = industryMin;
-                if (industryMin > industryMax)
-                    industryMax = industryMin;
-                if (industryMin > marketMax)
-                    marketMax = industryMin;
-                marketMaxSet = marketMaxSet || industryMin > state.MarketMax;
+                int up = industryMin;
+                up = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, up);
+                up = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, up);
+                industryMin = up;
+                int down = industryMin;
+                down = AllowLower(ref marketMin, WarehouseHandle.MarketMin, down);
+                industryMin = down;
+                break;
+            case WarehouseHandle.IndustryMax:
+                industryMax = value;
+                industryMaxSet = true;
+                int recUp = industryMax;
+                recUp = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, recUp);
+                industryMax = recUp;
+                int recDown = industryMax;
+                recDown = AllowLower(ref industryMin, WarehouseHandle.IndustryMin, recDown);
+                recDown = AllowLower(ref marketMin, WarehouseHandle.MarketMin, recDown);
+                industryMax = recDown;
                 break;
             case WarehouseHandle.MarketMax:
                 marketMax = value;
                 marketMaxSet = true;
-                if (marketMax > state.AxisMax)
-                    marketMax = state.AxisMax;
-                if (marketMax < industryMax)
-                    industryMax = marketMax;
-                if (marketMax < industryMin)
-                    industryMin = marketMax;
-                if (marketMax < marketMin)
-                    marketMin = marketMax;
-                industryMinSet = industryMinSet || marketMax < state.IndustryMin;
+                int sell = marketMax;
+                sell = AllowLower(ref industryMax, WarehouseHandle.IndustryMax, sell);
+                sell = AllowLower(ref industryMin, WarehouseHandle.IndustryMin, sell);
+                sell = AllowLower(ref marketMin, WarehouseHandle.MarketMin, sell);
+                marketMax = sell;
                 break;
             default:
                 return state;
@@ -162,7 +258,9 @@ public static class WarehouseRangeUi
             IndustryMin = industryMin,
             IndustryMax = industryMax,
             MarketMax = marketMax,
+            MarketMinSet = marketMinSet,
             IndustryMinSet = industryMinSet,
+            IndustryMaxSet = industryMaxSet,
             MarketMaxSet = marketMaxSet,
         };
     }
@@ -170,7 +268,9 @@ public static class WarehouseRangeUi
     public static bool HandleEnabled(WarehouseRangeState state, WarehouseHandle handle)
         => handle switch
         {
+            WarehouseHandle.MarketMin => state.MarketMinEnabled,
             WarehouseHandle.IndustryMin => state.IndustryMinEnabled,
+            WarehouseHandle.IndustryMax => state.IndustryMaxEnabled,
             WarehouseHandle.MarketMax => state.MarketMaxEnabled,
             _ => false,
         };
@@ -185,16 +285,33 @@ public static class WarehouseRangeUi
             _ => state.AxisMin,
         };
 
-    /// <summary>The bound fields to send: industry min is StockRule.Min, market max is StockRule.Max.</summary>
-    public static (long? industryMin, long? marketMax) BoundValues(WarehouseRangeState state)
-        => (state.IndustryMinSet ? state.IndustryMin : null,
+    public static WarehouseBounds BoundValues(WarehouseRangeState state)
+        => new(
+            state.MarketMinSet ? state.MarketMin : null,
+            state.IndustryMinSet ? state.IndustryMin : null,
+            state.IndustryMaxSet ? state.IndustryMax : null,
             state.MarketMaxSet ? state.MarketMax : null);
 
-    public static (long? industryMin, long? marketMax) ClearIndustryMin(WarehouseRangeState state)
-        => (null, state.MarketMaxSet ? state.MarketMax : null);
+    public static WarehouseBounds ClearMarketMin(WarehouseRangeState state)
+        => BoundValues(state) with { MarketMin = null };
 
-    public static (long? industryMin, long? marketMax) ClearMarketMax(WarehouseRangeState state)
-        => (state.IndustryMinSet ? state.IndustryMin : null, null);
+    public static WarehouseBounds ClearIndustryMin(WarehouseRangeState state)
+        => BoundValues(state) with { IndustryMin = null };
+
+    public static WarehouseBounds ClearIndustryMax(WarehouseRangeState state)
+        => BoundValues(state) with { IndustryMax = null };
+
+    public static WarehouseBounds ClearMarketMax(WarehouseRangeState state)
+        => BoundValues(state) with { MarketMax = null };
+
+    /// <summary>All four unset sends <see cref="ClearStockRuleCommand"/>; otherwise <see cref="SetStockRangeCommand"/>.</summary>
+    public static GameCommand Command(int colonyId, string cargoId, WarehouseBounds bounds)
+        => bounds.AnySet
+            ? new SetStockRangeCommand(colonyId, cargoId, bounds.MarketMin, bounds.IndustryMin, bounds.IndustryMax, bounds.MarketMax)
+            : new ClearStockRuleCommand(colonyId, cargoId);
+
+    public static GameCommand Command(int colonyId, string cargoId, WarehouseRangeState state)
+        => Command(colonyId, cargoId, BoundValues(state));
 
     public static double ValueToPx(double value, double axisMin, double axisMax, double trackLeft, double trackWidth)
     {
@@ -219,7 +336,7 @@ public static class WarehouseRangeUi
 
     /// <summary>
     /// The handle under <paramref name="x"/>, if any. Overlapping handles prefer the nearest, then an
-    /// enabled (bound) handle so a click on a stacked pair edits the engine field.
+    /// enabled handle so a click on a stacked pair edits a live bound.
     /// </summary>
     public static WarehouseHandle? HitHandle(
         WarehouseRangeState state,
@@ -253,6 +370,16 @@ public static class WarehouseRangeUi
         }
         return best;
     }
+
+    static bool IsFixed(WarehouseRangeState state, WarehouseHandle handle)
+        => handle switch
+        {
+            WarehouseHandle.MarketMin => state.MarketMinSet && !state.MarketMinEnabled,
+            WarehouseHandle.IndustryMin => state.IndustryMinSet && !state.IndustryMinEnabled,
+            WarehouseHandle.IndustryMax => state.IndustryMaxSet && !state.IndustryMaxEnabled,
+            WarehouseHandle.MarketMax => state.MarketMaxSet && !state.MarketMaxEnabled,
+            _ => false,
+        };
 
     static int Clamp(long value, int min, int max)
     {

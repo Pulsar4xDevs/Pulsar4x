@@ -7,7 +7,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// Warehouse tab: per-item four-handle range slider (industry min / market max bound today).
+/// Warehouse tab: per-item four-handle range slider bound to SetStockRangeCommand.
 /// </summary>
 public static class WarehouseTabDisplay
 {
@@ -56,7 +56,7 @@ public static class WarehouseTabDisplay
         }
 
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-        ImGui.TextUnformatted("One slider per item: buy and recycle handles need engine support. Make and sell follow the industry and market seats. The yellow mark is current stock.");
+        ImGui.TextUnformatted("One slider per item: buy and sell follow the market seat, make and recycle follow the industry seat. Recycle is only for components and installations. The yellow mark is current stock.");
         ImGui.PopStyleColor();
 
         var rows = WarehouseStockUi.Rows(storage, addable);
@@ -90,7 +90,9 @@ public static class WarehouseTabDisplay
         ImGui.TextUnformatted(WarehouseStockUi.StockQueuedText(row.Stock, row.Queued));
 
         var state = WarehouseRangeUi.Layout(
-            row.Min, row.Max, row.Stock, row.Queued, showMin, showMax);
+            row.MarketMin, row.Min, row.IndustryMax, row.Max,
+            row.Stock, row.Queued, showMin, showMax,
+            WarehouseRangeUi.CanRecycle(row.ItemKind));
         if (_edits.TryGetValue(row.CargoId, out var edit))
             state = edit;
 
@@ -98,38 +100,48 @@ public static class WarehouseTabDisplay
         if (moved)
             _edits[row.CargoId] = state;
 
-        long? min = row.Min;
-        long? max = row.Max;
+        var bounds = new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);
         bool changed = false;
         if (ImGui.IsItemDeactivated() && _edits.Remove(row.CargoId, out var finished))
         {
-            (min, max) = WarehouseRangeUi.BoundValues(finished);
-            changed = min != row.Min || max != row.Max;
+            bounds = WarehouseRangeUi.BoundValues(finished);
+            changed = bounds != new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);
         }
 
-        if (showMin && min != null && ClearButton("Clear Min###clear-min"))
+        if (showMax && bounds.MarketMin != null && ClearButton("Clear Buy###clear-buy"))
         {
-            (min, max) = WarehouseRangeUi.ClearIndustryMin(state);
+            bounds = WarehouseRangeUi.ClearMarketMin(state);
             _edits.Remove(row.CargoId);
             changed = true;
         }
-        if (showMax && max != null && ClearButton("Clear Max###clear-max"))
+        if (showMin && bounds.IndustryMin != null && ClearButton("Clear Min###clear-min"))
         {
-            (min, max) = WarehouseRangeUi.ClearMarketMax(state);
+            bounds = WarehouseRangeUi.ClearIndustryMin(state);
+            _edits.Remove(row.CargoId);
+            changed = true;
+        }
+        if (bounds.IndustryMax != null && ClearButton("Clear Recycle###clear-recycle"))
+        {
+            bounds = WarehouseRangeUi.ClearIndustryMax(state);
+            _edits.Remove(row.CargoId);
+            changed = true;
+        }
+        if (showMax && bounds.MarketMax != null && ClearButton("Clear Max###clear-max"))
+        {
+            bounds = WarehouseRangeUi.ClearMarketMax(state);
             _edits.Remove(row.CargoId);
             changed = true;
         }
         if (row.HasRule && ClearButton("Clear rule###clear-rule"))
         {
-            min = null;
-            max = null;
+            bounds = default;
             _edits.Remove(row.CargoId);
             changed = true;
         }
 
         if (changed)
         {
-            Submit(uiState, WarehouseStockUi.Command(colonyId, row.CargoId, min, max));
+            Submit(uiState, WarehouseRangeUi.Command(colonyId, row.CargoId, bounds));
             TakePendingRefusal(ref refusal);
         }
 

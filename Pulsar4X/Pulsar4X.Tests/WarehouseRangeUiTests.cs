@@ -1,62 +1,89 @@
+using System;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Client;
 
 namespace Pulsar4X.Tests;
 
-/// <summary>Handle maths for the warehouse four-handle slider. No ImGui and no game.</summary>
+/// <summary>Client logic for the four-handle warehouse slider. No ImGui and no game.</summary>
 [TestFixture]
 public class WarehouseRangeUiTests
 {
-    [Test]
-    public void Layout_MapsStockRuleMinToIndustryMin_AndMaxToMarketMax()
-    {
-        var state = WarehouseRangeUi.Layout(10, 80, stock: 40, queued: 0, industrySeatFilled: true, marketSeatFilled: true);
-        Assert.That(state.AxisMin, Is.EqualTo(0));
-        Assert.That(state.AxisMax, Is.EqualTo(200));
-        Assert.That(state.IndustryMin, Is.EqualTo(10));
-        Assert.That(state.MarketMax, Is.EqualTo(80));
-        Assert.That(state.IndustryMinSet, Is.True);
-        Assert.That(state.MarketMaxSet, Is.True);
-        Assert.That(state.IndustryMinEnabled, Is.True);
-        Assert.That(state.MarketMaxEnabled, Is.True);
-        Assert.That(state.MarketMin, Is.EqualTo(0));
-        Assert.That(state.IndustryMax, Is.EqualTo(10 + (80 - 10) / 2));
-        Assert.That(state.Stock, Is.EqualTo(40));
-        Assert.That(state.MarketMin <= state.IndustryMin && state.IndustryMin <= state.IndustryMax && state.IndustryMax <= state.MarketMax, Is.True);
-        Assert.That(WarehouseRangeUi.BoundValues(state), Is.EqualTo(((long?)10, (long?)80)));
-    }
+    static WarehouseRangeState Lay(
+        long? industryMin = null,
+        long? marketMax = null,
+        long stock = 40,
+        long queued = 0,
+        bool industry = true,
+        bool market = true,
+        long? marketMin = null,
+        long? industryMax = null,
+        bool canRecycle = true)
+        => WarehouseRangeUi.Layout(marketMin, industryMin, industryMax, marketMax, stock, queued, industry, market, canRecycle);
 
     [Test]
-    public void Layout_ParksPlaceholders_WhenBoundsAreUnset()
+    public void Layout_MapsAllFourStockRuleBounds()
     {
-        var state = WarehouseRangeUi.Layout(null, null, stock: 20, queued: 0, industrySeatFilled: true, marketSeatFilled: true);
-        Assert.That(state.AxisMax, Is.EqualTo(100));
-        Assert.That(state.IndustryMin, Is.EqualTo(0));
-        Assert.That(state.MarketMax, Is.EqualTo(100));
-        Assert.That(state.IndustryMinSet, Is.False);
-        Assert.That(state.MarketMaxSet, Is.False);
-        Assert.That(state.MarketMin, Is.EqualTo(0));
+        var state = Lay(industryMin: 20, marketMax: 80, stock: 40, marketMin: 10, industryMax: 50);
+        Assert.That(state.MarketMin, Is.EqualTo(10));
+        Assert.That(state.IndustryMin, Is.EqualTo(20));
         Assert.That(state.IndustryMax, Is.EqualTo(50));
-        Assert.That(state.Stock, Is.EqualTo(20));
-        Assert.That(WarehouseRangeUi.BoundValues(state), Is.EqualTo(((long?)null, (long?)null)));
+        Assert.That(state.MarketMax, Is.EqualTo(80));
+        Assert.That(state.Stock, Is.EqualTo(40));
+        Assert.That(state.MarketMinSet, Is.True);
+        Assert.That(state.IndustryMinSet, Is.True);
+        Assert.That(state.IndustryMaxSet, Is.True);
+        Assert.That(state.MarketMaxSet, Is.True);
+        Assert.That(state.MarketMinEnabled, Is.True);
+        Assert.That(state.IndustryMinEnabled, Is.True);
+        Assert.That(state.IndustryMaxEnabled, Is.True);
+        Assert.That(state.MarketMaxEnabled, Is.True);
+        Assert.That(WarehouseRangeUi.BoundValues(state),
+            Is.EqualTo(new WarehouseBounds(10, 20, 50, 80)));
     }
 
     [Test]
-    public void SeatsGateTheBoundHandles_UnboundHandlesStayDisabled()
+    public void Layout_ParksUnsetHandles_AndLeavesThemUnset()
     {
-        var none = WarehouseRangeUi.Layout(10, 80, 40, 0, industrySeatFilled: false, marketSeatFilled: false);
-        Assert.That(none.IndustryMinEnabled, Is.False);
-        Assert.That(none.MarketMaxEnabled, Is.False);
+        var state = Lay(stock: 20);
+        Assert.That(state.AxisMin, Is.EqualTo(0));
+        Assert.That(state.AxisMax, Is.EqualTo(100));
+        Assert.That(state.MarketMin, Is.EqualTo(0));
+        Assert.That(state.IndustryMin, Is.EqualTo(0));
+        Assert.That(state.IndustryMax, Is.EqualTo(50), "midpoint of the industry-min / market-max span");
+        Assert.That(state.MarketMax, Is.EqualTo(100));
+        Assert.That(state.MarketMinSet, Is.False);
+        Assert.That(state.IndustryMinSet, Is.False);
+        Assert.That(state.IndustryMaxSet, Is.False);
+        Assert.That(state.MarketMaxSet, Is.False);
+        Assert.That(WarehouseRangeUi.BoundValues(state), Is.EqualTo(new WarehouseBounds(null, null, null, null)));
+    }
+
+    [Test]
+    public void SeatsAndRecycleEligibility_GateTheHandles()
+    {
+        var none = Lay(industryMin: 10, marketMax: 80, industry: false, market: false);
+        Assert.That((none.IndustryMinEnabled, none.MarketMaxEnabled, none.MarketMinEnabled, none.IndustryMaxEnabled),
+            Is.EqualTo((false, false, false, false)));
+
         Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.IndustryMin, true, false), Is.True);
         Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.MarketMax, true, false), Is.False);
-        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.MarketMin, true, true), Is.False);
-        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.IndustryMax, true, true), Is.False);
+        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.MarketMin, true, true), Is.True);
+        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.MarketMin, true, false), Is.False);
+        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.IndustryMax, true, true, canRecycle: true), Is.True);
+        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.IndustryMax, true, true, canRecycle: false), Is.False);
+        Assert.That(WarehouseRangeUi.IsEnabled(WarehouseHandle.IndustryMax, false, true, canRecycle: true), Is.False);
+
         Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.IndustryMin), Is.True);
         Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.MarketMax), Is.True);
-        Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.MarketMin), Is.False);
-        Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.IndustryMax), Is.False);
-        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.MarketMin, true, true), Is.EqualTo(WarehouseRangeUi.MarketMinNeedsEngine));
-        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMax, true, true), Is.EqualTo(WarehouseRangeUi.IndustryMaxNeedsEngine));
+        Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.MarketMin), Is.True);
+        Assert.That(WarehouseRangeUi.IsBound(WarehouseHandle.IndustryMax), Is.True);
+
+        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.MarketMin, true, true), Is.EqualTo(WarehouseRangeUi.MarketMinTooltip));
+        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.MarketMin, true, false), Is.EqualTo(WarehouseRangeUi.MarketMinHiddenHint));
+        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMax, true, true, canRecycle: true), Is.EqualTo(WarehouseRangeUi.IndustryMaxTooltip));
+        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMax, false, true, canRecycle: true), Is.EqualTo(WarehouseRangeUi.IndustryMaxHiddenHint));
+        Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMax, true, true, canRecycle: false), Is.EqualTo(WarehouseRangeUi.IndustryMaxNotRecyclable));
         Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMin, false, true), Is.EqualTo(WarehouseStockUi.MinHiddenHint));
         Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.MarketMax, true, false), Is.EqualTo(WarehouseStockUi.MaxHiddenHint));
         Assert.That(WarehouseRangeUi.HandleTooltip(WarehouseHandle.IndustryMin, true, true), Is.EqualTo(WarehouseRangeUi.IndustryMinTooltip));
@@ -64,44 +91,100 @@ public class WarehouseRangeUiTests
     }
 
     [Test]
-    public void Drag_KeepsMarketMin_IndustryMin_IndustryMax_MarketMax_AndPushesTheOtherBound()
+    public void CanRecycle_IsFalseOnlyForRawAndRefinedGoods()
     {
-        var state = WarehouseRangeUi.Layout(10, 80, 40, 0, true, true);
-        var up = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMin, 90);
-        Assert.That(up.IndustryMin, Is.EqualTo(90));
-        Assert.That(up.MarketMax, Is.EqualTo(90), "industry min may raise market max so the order holds");
-        Assert.That(up.IndustryMax, Is.EqualTo(90));
-        Assert.That(up.MarketMin, Is.EqualTo(0));
-        Assert.That(up.IndustryMinSet && up.MarketMaxSet, Is.True);
+        Assert.That(WarehouseRangeUi.IsRawOrRefined("Mineral"), Is.True);
+        Assert.That(WarehouseRangeUi.IsRawOrRefined("Processed Material"), Is.True);
+        Assert.That(WarehouseRangeUi.IsRawOrRefined("processed material"), Is.True);
+        Assert.That(WarehouseRangeUi.CanRecycle("Mineral"), Is.False);
+        Assert.That(WarehouseRangeUi.CanRecycle("Processed Material"), Is.False);
+        Assert.That(WarehouseRangeUi.CanRecycle("Factory"), Is.True);
+        Assert.That(WarehouseRangeUi.CanRecycle("Cargo Hold"), Is.True);
+        Assert.That(WarehouseRangeUi.CanRecycle(""), Is.True, "unknown kinds stay eligible");
+        Assert.That(WarehouseRangeUi.CanRecycle(null), Is.True);
 
-        var down = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 5);
-        Assert.That(down.MarketMax, Is.EqualTo(5));
-        Assert.That(down.IndustryMin, Is.EqualTo(5), "market max may lower industry min so the order holds");
-        Assert.That(down.IndustryMax, Is.EqualTo(5));
-        Assert.That(down.MarketMin, Is.EqualTo(0));
-
-        var ignored = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 40);
-        Assert.That(ignored, Is.EqualTo(state), "unbound handles are not interactive");
-        var noSeat = WarehouseRangeUi.Layout(10, 80, 40, 0, industrySeatFilled: false, marketSeatFilled: true);
-        Assert.That(WarehouseRangeUi.Drag(noSeat, WarehouseHandle.IndustryMin, 50), Is.EqualTo(noSeat));
+        var raw = Lay(industryMin: 10, marketMax: 80, industry: true, market: true, canRecycle: false);
+        Assert.That(raw.IndustryMaxEnabled, Is.False);
+        Assert.That(raw.IndustryMax, Is.EqualTo(80), "parks on market max so it does not block the span");
+        Assert.That(raw.IndustryMaxSet, Is.False);
+        Assert.That(WarehouseRangeUi.HandleTooltip(raw, WarehouseHandle.IndustryMax),
+            Is.EqualTo(WarehouseRangeUi.IndustryMaxNotRecyclable));
     }
 
     [Test]
-    public void Drag_DoesNotSetTheOtherBound_WhenItWasUnsetAndUnpushed()
+    public void Drag_KeepsMarketMin_IndustryMin_IndustryMax_MarketMax_AndPushesNeighbours()
     {
-        var state = WarehouseRangeUi.Layout(null, null, 20, 0, true, true);
+        var state = Lay(industryMin: 20, marketMax: 80, marketMin: 10, industryMax: 50);
+        var up = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMin, 90);
+        Assert.That(up.IndustryMin, Is.EqualTo(90));
+        Assert.That(up.IndustryMax, Is.EqualTo(90), "industry max is pushed");
+        Assert.That(up.MarketMax, Is.EqualTo(90), "market max is pushed");
+        Assert.That(up.MarketMin, Is.EqualTo(10));
+        Assert.That(up.IndustryMaxSet, Is.True);
+        Assert.That(up.MarketMaxSet, Is.True);
+
+        var down = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 5);
+        Assert.That(down.MarketMax, Is.EqualTo(5));
+        Assert.That(down.IndustryMax, Is.EqualTo(5));
+        Assert.That(down.IndustryMin, Is.EqualTo(5));
+        Assert.That(down.MarketMin, Is.EqualTo(5));
+
+        var buy = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 60);
+        Assert.That(buy.MarketMin, Is.EqualTo(60));
+        Assert.That(buy.IndustryMin, Is.EqualTo(60));
+        Assert.That(buy.IndustryMax, Is.EqualTo(60));
+        Assert.That(buy.MarketMax, Is.EqualTo(80));
+
+        var rec = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMax, 15);
+        Assert.That(rec.IndustryMax, Is.EqualTo(15));
+        Assert.That(rec.IndustryMin, Is.EqualTo(15));
+        Assert.That(rec.MarketMin, Is.EqualTo(10));
+
+        var noSeat = Lay(industryMin: 10, marketMax: 80, industry: false, market: true);
+        Assert.That(WarehouseRangeUi.Drag(noSeat, WarehouseHandle.IndustryMin, 50), Is.EqualTo(noSeat));
+        Assert.That(WarehouseRangeUi.Drag(noSeat, WarehouseHandle.IndustryMax, 50), Is.EqualTo(noSeat));
+    }
+
+    [Test]
+    public void Drag_DoesNotSetANeighbour_WhenItWasUnsetAndOnlyPushedVisually()
+    {
+        var state = Lay(stock: 20);
         var onlyMin = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMin, 30);
         Assert.That(onlyMin.IndustryMin, Is.EqualTo(30));
         Assert.That(onlyMin.IndustryMinSet, Is.True);
         Assert.That(onlyMin.MarketMaxSet, Is.False);
-        Assert.That(onlyMin.MarketMax, Is.EqualTo(100));
-        Assert.That(WarehouseRangeUi.BoundValues(onlyMin), Is.EqualTo(((long?)30, (long?)null)));
+        Assert.That(onlyMin.MarketMinSet, Is.False);
+        Assert.That(onlyMin.IndustryMaxSet, Is.False);
+        Assert.That(WarehouseRangeUi.BoundValues(onlyMin), Is.EqualTo(new WarehouseBounds(null, 30, null, null)));
 
         var onlyMax = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 40);
         Assert.That(onlyMax.MarketMax, Is.EqualTo(40));
         Assert.That(onlyMax.MarketMaxSet, Is.True);
         Assert.That(onlyMax.IndustryMinSet, Is.False);
-        Assert.That(WarehouseRangeUi.BoundValues(onlyMax), Is.EqualTo(((long?)null, (long?)40)));
+        Assert.That(WarehouseRangeUi.BoundValues(onlyMax), Is.EqualTo(new WarehouseBounds(null, null, null, 40)));
+
+        var onlyBuy = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 15);
+        Assert.That(WarehouseRangeUi.BoundValues(onlyBuy), Is.EqualTo(new WarehouseBounds(15, null, null, null)));
+
+        var onlyRecycle = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMax, 70);
+        Assert.That(WarehouseRangeUi.BoundValues(onlyRecycle), Is.EqualTo(new WarehouseBounds(null, null, 70, null)));
+    }
+
+    [Test]
+    public void Drag_StopsAtADisabledSetHandle_InsteadOfMovingIt()
+    {
+        var raw = Lay(industryMin: 10, marketMax: 80, industryMax: 40, canRecycle: false);
+        Assert.That(raw.IndustryMaxEnabled, Is.False);
+        Assert.That(raw.IndustryMaxSet, Is.True);
+
+        var blocked = WarehouseRangeUi.Drag(raw, WarehouseHandle.IndustryMin, 70);
+        Assert.That(blocked.IndustryMin, Is.EqualTo(40), "cannot cross a set recycle bound on a raw good");
+        Assert.That(blocked.IndustryMax, Is.EqualTo(40));
+        Assert.That(WarehouseRangeUi.Drag(raw, WarehouseHandle.IndustryMax, 20), Is.EqualTo(raw), "the recycle handle itself does not drag");
+
+        var sell = WarehouseRangeUi.Drag(raw, WarehouseHandle.MarketMax, 20);
+        Assert.That(sell.MarketMax, Is.EqualTo(40));
+        Assert.That(sell.IndustryMax, Is.EqualTo(40));
     }
 
     [Test]
@@ -116,7 +199,7 @@ public class WarehouseRangeUiTests
         Assert.That(WarehouseRangeUi.PxToValue(90, 0, 100, left, width), Is.EqualTo(0), "clamped to the track");
         Assert.That(WarehouseRangeUi.PxToValue(400, 0, 100, left, width), Is.EqualTo(100));
 
-        var stacked = WarehouseRangeUi.Layout(0, 0, 0, 0, true, true) with
+        var stacked = Lay(industryMin: 0, marketMax: 0, stock: 0, marketMin: 0, industryMax: 0) with
         {
             AxisMax = 100,
             IndustryMin = 0,
@@ -125,19 +208,48 @@ public class WarehouseRangeUiTests
             IndustryMax = 0,
             IndustryMinSet = true,
             MarketMaxSet = true,
+            MarketMinSet = true,
+            IndustryMaxSet = true,
         };
-        // Industry min and market max sit on the same pixel; a click should pick a bound/enabled handle.
         var hit = WarehouseRangeUi.HitHandle(stacked, left, left, width, 8);
-        Assert.That(hit, Is.EqualTo(WarehouseHandle.IndustryMin).Or.EqualTo(WarehouseHandle.MarketMax));
+        Assert.That(hit, Is.Not.Null);
         Assert.That(WarehouseRangeUi.IsBound(hit!.Value), Is.True);
+        Assert.That(WarehouseRangeUi.HandleEnabled(stacked, hit.Value), Is.True);
         Assert.That(WarehouseRangeUi.HitHandle(stacked, left + width / 2, left, width, 8), Is.Null);
     }
 
     [Test]
     public void Clear_DropsOnlyTheNamedBound()
     {
-        var state = WarehouseRangeUi.Layout(10, 80, 40, 0, true, true);
-        Assert.That(WarehouseRangeUi.ClearIndustryMin(state), Is.EqualTo(((long?)null, (long?)80)));
-        Assert.That(WarehouseRangeUi.ClearMarketMax(state), Is.EqualTo(((long?)10, (long?)null)));
+        var state = Lay(industryMin: 20, marketMax: 80, marketMin: 10, industryMax: 50);
+        Assert.That(WarehouseRangeUi.ClearMarketMin(state), Is.EqualTo(new WarehouseBounds(null, 20, 50, 80)));
+        Assert.That(WarehouseRangeUi.ClearIndustryMin(state), Is.EqualTo(new WarehouseBounds(10, null, 50, 80)));
+        Assert.That(WarehouseRangeUi.ClearIndustryMax(state), Is.EqualTo(new WarehouseBounds(10, 20, null, 80)));
+        Assert.That(WarehouseRangeUi.ClearMarketMax(state), Is.EqualTo(new WarehouseBounds(10, 20, 50, null)));
+    }
+
+    [Test]
+    public void Command_SendsSetStockRange_OrClearWhenAllBoundsAreUnset()
+    {
+        var set = WarehouseRangeUi.Command(9, "iron", new WarehouseBounds(5, 10, 30, 40));
+        Assert.That(set, Is.TypeOf<SetStockRangeCommand>());
+        var typed = (SetStockRangeCommand)set;
+        Assert.That((typed.TargetEntityId, typed.CargoId, typed.MarketMin, typed.IndustryMin, typed.IndustryMax, typed.MarketMax),
+            Is.EqualTo((9, "iron", (long?)5, (long?)10, (long?)30, (long?)40)));
+
+        var partial = WarehouseRangeUi.Command(9, "water", new WarehouseBounds(null, null, 7, null));
+        Assert.That(partial, Is.TypeOf<SetStockRangeCommand>());
+        Assert.That(((SetStockRangeCommand)partial).IndustryMax, Is.EqualTo(7));
+
+        var clear = WarehouseRangeUi.Command(9, "iron", new WarehouseBounds(null, null, null, null));
+        Assert.That(clear, Is.TypeOf<ClearStockRuleCommand>());
+        Assert.That(((ClearStockRuleCommand)clear).TargetEntityId, Is.EqualTo(9));
+        Assert.That(((ClearStockRuleCommand)clear).CargoId, Is.EqualTo("iron"));
+
+        var fromState = WarehouseRangeUi.Command(3, "sensor", Lay(industryMin: 2, marketMax: 8, marketMin: 1, industryMax: 4));
+        Assert.That(fromState, Is.TypeOf<SetStockRangeCommand>());
+        var fromTyped = (SetStockRangeCommand)fromState;
+        Assert.That((fromTyped.MarketMin, fromTyped.IndustryMin, fromTyped.IndustryMax, fromTyped.MarketMax),
+            Is.EqualTo(((long?)1, (long?)2, (long?)4, (long?)8)));
     }
 }

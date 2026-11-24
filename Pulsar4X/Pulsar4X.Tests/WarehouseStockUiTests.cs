@@ -53,7 +53,7 @@ public class WarehouseStockUiTests
     [Test]
     public void Rows_UnionRulesAndCargo_AndExtras_OrderedByName()
     {
-        var ironRule = new StockRuleView("iron", "Iron", 10, 20) { Stock = 5, Queued = 3 };
+        var ironRule = new StockRuleView("iron", "Iron", 10, 20) { Stock = 5, Queued = 3, MarketMin = 4, IndustryMax = 15 };
         var storage = Storage(
             rules: new[] { ironRule },
             items: new[]
@@ -69,12 +69,21 @@ public class WarehouseStockUiTests
 
         Assert.That(rows.Select(r => r.CargoId), Is.EqualTo(new[] { "copper", "iron", "water" }));
         var iron = rows.Single(r => r.CargoId == "iron");
-        Assert.That((iron.Min, iron.Max, iron.Stock, iron.Queued, iron.HasRule), Is.EqualTo(((long?)10, (long?)20, 5L, 3L, true)));
+        Assert.That((iron.Min, iron.Max, iron.MarketMin, iron.IndustryMax, iron.Stock, iron.Queued, iron.HasRule, iron.ItemKind),
+            Is.EqualTo(((long?)10, (long?)20, (long?)4, (long?)15, 5L, 3L, true, "material")));
         var water = rows.Single(r => r.CargoId == "water");
         Assert.That((water.Min, water.Max, water.Stock, water.Queued, water.HasRule), Is.EqualTo(((long?)null, (long?)null, 7L, 0L, false)));
         var copper = rows.Single(r => r.CargoId == "copper");
         Assert.That((copper.Stock, copper.HasRule), Is.EqualTo((0L, false)));
         Assert.That(WarehouseStockUi.Rows(null), Is.Empty);
+    }
+
+    [Test]
+    public void HasRule_IsTrueWhenAnyOfTheFourBoundsIsSet()
+    {
+        Assert.That(WarehouseStockUi.HasRule(null, null, 7, null), Is.True);
+        Assert.That(WarehouseStockUi.HasRule(1, null, null, null), Is.True);
+        Assert.That(WarehouseStockUi.HasRule(null, null, null, null), Is.False);
     }
 
     [Test]

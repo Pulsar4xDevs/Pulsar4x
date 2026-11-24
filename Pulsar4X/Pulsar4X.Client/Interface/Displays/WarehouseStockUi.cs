@@ -12,7 +12,12 @@ public readonly record struct WarehouseStockRow(
     long? Max,
     long Stock,
     long Queued,
-    bool HasRule);
+    bool HasRule)
+{
+    public long? MarketMin { get; init; }
+    public long? IndustryMax { get; init; }
+    public string ItemKind { get; init; } = "";
+}
 
 /// <summary>
 /// Decision logic for warehouse Min/Max stock sliders and the market auto-pricing banner. No ImGui.
@@ -46,6 +51,9 @@ public static class WarehouseStockUi
 
     public static bool HasRule(long? min, long? max) => min != null || max != null;
 
+    public static bool HasRule(long? marketMin, long? industryMin, long? industryMax, long? marketMax)
+        => marketMin != null || industryMin != null || industryMax != null || marketMax != null;
+
     /// <summary>
     /// Stock rules plus cargo items not already covered, ordered by name.
     /// Extra choices (for example market-addable goods) are included when their cargo id is new.
@@ -55,14 +63,30 @@ public static class WarehouseStockUi
         IEnumerable<MarketGoodChoice>? extraChoices = null)
     {
         var byId = new Dictionary<string, WarehouseStockRow>(StringComparer.Ordinal);
+        var kinds = new Dictionary<string, string>(StringComparer.Ordinal);
         if (storage != null)
         {
+            foreach (var store in storage.Stores)
+            {
+                foreach (var item in store.Items)
+                {
+                    if (!string.IsNullOrEmpty(item.CargoId) && !string.IsNullOrEmpty(item.ItemKind))
+                        kinds[item.CargoId] = item.ItemKind;
+                }
+            }
             foreach (var rule in storage.StockRules)
             {
                 if (string.IsNullOrEmpty(rule.CargoId))
                     continue;
+                kinds.TryGetValue(rule.CargoId, out var kind);
                 byId[rule.CargoId] = new WarehouseStockRow(
-                    rule.CargoId, rule.Name, rule.Min, rule.Max, rule.Stock, rule.Queued, HasRule(rule.Min, rule.Max));
+                    rule.CargoId, rule.Name, rule.Min, rule.Max, rule.Stock, rule.Queued,
+                    HasRule(rule.MarketMin, rule.IndustryMin, rule.IndustryMax, rule.MarketMax))
+                {
+                    MarketMin = rule.MarketMin,
+                    IndustryMax = rule.IndustryMax,
+                    ItemKind = kind ?? "",
+                };
             }
             foreach (var store in storage.Stores)
             {
@@ -71,7 +95,10 @@ public static class WarehouseStockUi
                     string id = item.CargoId;
                     if (string.IsNullOrEmpty(id) || byId.ContainsKey(id))
                         continue;
-                    byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false);
+                    byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
+                    {
+                        ItemKind = item.ItemKind ?? "",
+                    };
                 }
             }
         }
@@ -94,13 +121,15 @@ public static class WarehouseStockUi
     /// Upper end of the Min/Max sliders: at least 100, at least twice the current figures, rounded
     /// up to a 1/2/5 × 10ⁿ step, and never above <see cref="int.MaxValue"/>.
     /// </summary>
-    public static int SliderCeiling(long stock, long queued, long? min, long? max)
+    public static int SliderCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
     {
         long high = 0;
         if (stock > high) high = stock;
         if (queued > high) high = queued;
         if (min is long minValue && minValue > high) high = minValue;
         if (max is long maxValue && maxValue > high) high = maxValue;
+        if (marketMin is long buy && buy > high) high = buy;
+        if (industryMax is long recycle && recycle > high) high = recycle;
         long target = high <= 50 ? 100 : high * 2;
         return (int)Math.Min(int.MaxValue, NiceCeiling(target));
     }

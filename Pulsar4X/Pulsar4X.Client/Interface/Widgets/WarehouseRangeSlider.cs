@@ -17,8 +17,10 @@ public static class WarehouseRangeSlider
     const float StockMarkerHalf = 5f;
 
     static readonly Vector4 Track = new(0.20f, 0.20f, 0.24f, 1f);
+    static readonly Vector4 BuyZone = new(0.35f, 0.45f, 0.85f, 0.50f);
     static readonly Vector4 MakeZone = new(0.25f, 0.55f, 0.32f, 0.55f);
     static readonly Vector4 HoldZone = new(0.30f, 0.65f, 1.00f, 0.85f);
+    static readonly Vector4 RecycleZone = new(0.75f, 0.35f, 0.40f, 0.50f);
     static readonly Vector4 SellZone = new(0.85f, 0.55f, 0.25f, 0.55f);
     static readonly Vector4 HandleOn = new(0.85f, 0.90f, 1.00f, 1f);
     static readonly Vector4 HandleOff = new(0.55f, 0.58f, 0.65f, 0.70f);
@@ -70,6 +72,14 @@ public static class WarehouseRangeSlider
             new Vector2(trackRight, trackY + TrackHeight * 0.5f),
             Col(Track), 2f);
 
+        if (state.MarketMinSet && state.MarketMin > state.AxisMin)
+        {
+            draw.AddRectFilled(
+                new Vector2(trackLeft, trackY - TrackHeight * 0.5f),
+                new Vector2(Px(state.MarketMin), trackY + TrackHeight * 0.5f),
+                Col(BuyZone), 2f);
+        }
+
         if (state.IndustryMinSet && state.IndustryMin > state.AxisMin)
         {
             draw.AddRectFilled(
@@ -79,13 +89,22 @@ public static class WarehouseRangeSlider
         }
 
         int holdLeft = state.IndustryMinSet ? state.IndustryMin : state.AxisMin;
-        int holdRight = state.MarketMaxSet ? state.MarketMax : state.AxisMax;
+        int holdRight = state.IndustryMaxSet ? state.IndustryMax
+            : state.MarketMaxSet ? state.MarketMax : state.AxisMax;
         if (holdRight > holdLeft)
         {
             draw.AddRectFilled(
                 new Vector2(Px(holdLeft), trackY - TrackHeight * 0.5f),
                 new Vector2(Px(holdRight), trackY + TrackHeight * 0.5f),
                 Col(HoldZone), 2f);
+        }
+
+        if (state.IndustryMaxSet && state.MarketMaxSet && state.MarketMax > state.IndustryMax)
+        {
+            draw.AddRectFilled(
+                new Vector2(Px(state.IndustryMax), trackY - TrackHeight * 0.5f),
+                new Vector2(Px(state.MarketMax), trackY + TrackHeight * 0.5f),
+                Col(RecycleZone), 2f);
         }
 
         if (state.MarketMaxSet && state.MarketMax < state.AxisMax)
@@ -136,8 +155,7 @@ public static class WarehouseRangeSlider
         DrawHandle(draw, state, WarehouseHandle.MarketMax, Px(state.MarketMax), trackY, hoverHandle, "Sell");
 
         if (hovered && hoverHandle is { } tipHandle
-            && WarehouseRangeUi.HandleTooltip(
-                tipHandle, state.IndustryMinEnabled, state.MarketMaxEnabled) is { } tip)
+            && WarehouseRangeUi.HandleTooltip(state, tipHandle) is { } tip)
         {
             ImGui.SetTooltip(tip + "\n" + WarehouseRangeUi.ValueOf(state, tipHandle).ToString("N0"));
         }
