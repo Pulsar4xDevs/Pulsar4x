@@ -345,8 +345,34 @@ public class PortraitSeedTests : ApiTestBase
     {
         Assert.That(PortraitRoles.All, Is.EqualTo(new[]
         {
-            "captain", "administrator", "industry-head", "scientist", "lab-technician", "civilian", "candidate",
+            "captain", "administrator", "industry-head", "market-head", "scientist", "lab-technician", "civilian", "candidate",
         }));
         Assert.That(PortraitRoles.LabTechnician, Is.EqualTo("lab-technician"));
+        Assert.That(PortraitRoles.MarketHead, Is.EqualTo("market-head"));
+    }
+
+    [Test]
+    public void ARoleFollowsThePost_MarketHead()
+    {
+        var session = Connect();
+        var colony = MakeColony(session.FactionId);
+        var head = Hire(colony);
+        int seed = head.GetDataBlob<CommanderDB>().PortraitSeed;
+
+        Assert.That(Roster(_projector, session.FactionId, head).PortraitRole, Is.EqualTo("civilian"), "hired, not seated");
+
+        Assert.That(_server.SubmitCommand(session, new SeatMarketHeadCommand(colony.Id, head.Id)).Accepted, Is.True);
+        var seated = Roster(_projector, session.FactionId, head);
+        Assert.That(seated.PortraitRole, Is.EqualTo("market-head"));
+        Assert.That(seated.PortraitSeed, Is.EqualTo(seed), "the face does not change with the post");
+        var colonyView = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
+        Assert.That((colonyView.MarketHeadPortraitSeed, colonyView.MarketHeadPortraitRole), Is.EqualTo((seed, "market-head")));
+        Assert.That(colonyView.MarketHeadPortraitSpecies, Is.Not.EqualTo(""));
+
+        Assert.That(_server.SubmitCommand(session, new UnseatMarketHeadCommand(colony.Id)).Accepted, Is.True);
+        Assert.That(Roster(_projector, session.FactionId, head).PortraitRole, Is.EqualTo("civilian"), "unseated: a civilian again");
+        Assert.That(Roster(_projector, session.FactionId, head).PortraitSeed, Is.EqualTo(seed));
+        var emptied = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
+        Assert.That((emptied.MarketHeadPortraitSeed, emptied.MarketHeadPortraitRole, emptied.MarketHeadPortraitSpecies), Is.EqualTo((0, "", "")));
     }
 }

@@ -80,6 +80,7 @@ public class PortraitIdentityTests
         var emptyColony = new ColonyView(0, null);
         Assert.That(PortraitIdentity.Administrator(emptyColony).IsEmpty, Is.True);
         Assert.That(PortraitIdentity.IndustryHead(emptyColony).IsEmpty, Is.True);
+        Assert.That(PortraitIdentity.MarketHead(emptyColony).IsEmpty, Is.True);
         Assert.That(PortraitIdentity.Administrator(emptyColony), Is.EqualTo(new PortraitRef(0, "", "")));
         Assert.That(PortraitIdentity.Administrator(emptyColony).Species, Is.EqualTo(""));
 
@@ -91,9 +92,13 @@ public class PortraitIdentityTests
             IndustryHeadPortraitSeed = 22,
             IndustryHeadPortraitRole = PortraitRoles.IndustryHead,
             IndustryHeadPortraitSpecies = "kzari",
+            MarketHeadPortraitSeed = 33,
+            MarketHeadPortraitRole = PortraitRoles.MarketHead,
+            MarketHeadPortraitSpecies = "human",
         };
         Assert.That(PortraitIdentity.Administrator(colony), Is.EqualTo(new PortraitRef(11, PortraitRoles.Administrator, "human")));
         Assert.That(PortraitIdentity.IndustryHead(colony), Is.EqualTo(new PortraitRef(22, PortraitRoles.IndustryHead, "kzari")));
+        Assert.That(PortraitIdentity.MarketHead(colony), Is.EqualTo(new PortraitRef(33, PortraitRoles.MarketHead, "human")));
 
         var industry = new IndustryView(Array.Empty<ProductionLineView>())
         {

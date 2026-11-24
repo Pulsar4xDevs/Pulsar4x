@@ -52,6 +52,9 @@ public static class PortraitIdentity
     public static PortraitRef IndustryHead(IndustryView view)
         => From(view.IndustryHeadPortraitSeed, view.IndustryHeadPortraitRole, view.IndustryHeadPortraitSpecies);
 
+    public static PortraitRef MarketHead(ColonyView view)
+        => From(view.MarketHeadPortraitSeed, view.MarketHeadPortraitRole, view.MarketHeadPortraitSpecies);
+
     public static PortraitRef Commander(ShipView view)
         => From(view.CommanderPortraitSeed, view.CommanderPortraitRole, view.CommanderPortraitSpecies);
 

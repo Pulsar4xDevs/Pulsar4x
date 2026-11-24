@@ -79,7 +79,7 @@ public static class MarketSeatDisplay
         ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
-        var portrait = MarketSeatUi.Portrait(view.MarketHeadId, galaxy?.Commanders);
+        var portrait = PortraitIdentity.MarketHead(view);
         if (!portrait.IsEmpty)
         {
             PortraitRenderer.For(uiState).Draw(portrait, PortraitRenderer.SmallSize);
