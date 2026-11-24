@@ -43,6 +43,13 @@
       "byRole": false
     },
     {
+      "id": "markings",
+      "folder": "markings",
+      "tint": "crest",
+      "emptyChance": 0.55,
+      "byRole": false
+    },
+    {
       "id": "crest",
       "folder": "crest",
       "tint": "crest",

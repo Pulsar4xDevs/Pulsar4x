@@ -44,3 +44,4 @@ Shared method for the art made with the image generator:
 ## 25 November 2026 samples (Bonestell)
 - Derived with PIL from the existing packed parts, same licence as the rest of this folder. No new third-party input.
 - Added: `human` and `kzari` `uniform/market-head.png`; human `back-hair/04.png`, `hair/12.png`, `extras/07-glasses-oval.png`; Kzari `crest/05.png`, `crest-back/03.png`.
+- Pass 2 (same day): smoothed human `back-hair/04.png`; added human and Kzari necks `03`–`05`; Kzari crest-backs `04`–`06` and a `markings/` layer (spots, stripes, chevron); shared backgrounds, insignia and badges `04`–`06`; human `hair/13.png`, `hair/14.png`, `facial-hair/10-stubble.png`, `facial-hair/11-pencil-moustache.png`. Still PIL derivations or flat draws in the existing style; no new third-party input. Hair `11.png` remains the transparent bald slot.
