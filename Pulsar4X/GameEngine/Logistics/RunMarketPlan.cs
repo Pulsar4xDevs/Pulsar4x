@@ -69,7 +69,8 @@ public class RunMarketPlan : IGoalPlanner
             string cargoId = string.IsNullOrEmpty(row.CargoId) ? key : row.CargoId;
             if (string.IsNullOrEmpty(cargoId) || row.Bid <= 0)
                 continue;
-            long short_ = Math.Max(row.Min, Needed(managedEntity, cargoId)) - StockOf(managedEntity, info, cargoId);
+            long short_ = Math.Max(Math.Max(row.Min, Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed))
+                - StockOf(managedEntity, info, cargoId);
             if (short_ > 0)
                 wants.Add((cargoId, short_, row.Bid, row.IsDemand()));
         }
@@ -85,7 +86,8 @@ public class RunMarketPlan : IGoalPlanner
             long stock = StockOf(managedEntity, info, cargoId);
             long needed = Needed(managedEntity, cargoId);
             long queued = AlreadyQueued(managedEntity, cargoId);
-            long hold = Math.Max(row.Min, needed);
+            // Warehouse MarketMin: the managed market bids up to it.
+            long hold = Math.Max(Math.Max(row.Min, needed), StockRules.BuyHold(managedEntity, cargoId, managed));
             // Warehouse rules: Min is never sold; Max is sold above when the market is managed.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
             ranked.Add(new RowWork

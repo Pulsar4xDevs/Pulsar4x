@@ -199,6 +199,50 @@ public static class StockRules
         return queued;
     }
 
+    /// <summary>
+    /// The industry head's work for the IndustryMax rules: for each component or installation above its IndustryMax
+    /// (counting units already queued for recycling), one recycle job for the surplus goes on a factory line that builds
+    /// it (<see cref="Recycling.ComponentJob"/>), tagged with the rule so clearing the rule cancels it while not started.
+    /// Raw and refined goods cannot be recycled and are left. Nothing without a seated industry head. Returns the number
+    /// of jobs queued.
+    /// </summary>
+    public static int RecycleAboveIndustryMax(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
+            || !IndustrySeat.HasHead(colony)
+            || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+            return 0;
+        int queued = 0;
+        foreach (var rule in db.Rules.Values.OrderBy(r => r.CargoId, StringComparer.Ordinal).ToList())
+        {
+            if (rule.IndustryMax is not long max)
+                continue;
+            var design = Recycling.ComponentDesignOf(colony, rule.CargoId);
+            if (design == null)
+                continue; // only components and installations can be taken apart
+            long pending = Recycling.JobsOf(colony)
+                .Where(p => p.Job.Recycle!.Kind == RecycleKind.Component && p.Job.Recycle.DesignId == rule.CargoId)
+                .Sum(p => (long)(p.Job.NumberOrdered - p.Job.NumberCompleted));
+            long surplus = Recycling.Available(colony, storage, design) - pending - max;
+            if (surplus <= 0)
+                continue;
+            ushort quantity = (ushort)Math.Min(surplus, ushort.MaxValue);
+            var lineId = Recycling.LineFor(colony, design);
+            if (lineId == null || Recycling.ComponentRejection(colony, lineId, design.UniqueID, quantity) != null)
+                continue;
+            var job = Recycling.ComponentJob(colony, design, quantity);
+            job.StockRuleCargoId = rule.CargoId;
+            IndustryTools.AddJob(colony, lineId, job);
+            ShipLogBook.NoteIndustryChange(colony, $"queued {job.Name} x{quantity}: above its warehouse industry max");
+            queued++;
+        }
+        return queued;
+    }
+
+    /// <summary>Units the market bids up to for this item: its MarketMin while the market is managed, else 0.</summary>
+    internal static long BuyHold(Entity colony, string cargoId, bool managesMarket)
+        => managesMarket && Get(colony, cargoId)?.MarketMin is long min ? min : 0;
+
     /// <summary>Units of the item the rule keeps from sale: its Min, and its Max when the market manages sales.</summary>
     internal static long SellHold(Entity colony, string cargoId, long hold, bool managesMarket)
     {
@@ -212,23 +256,31 @@ public static class StockRules
     }
 
     /// <summary>
-    /// With the market managed, an item with a Max and no market row gets an auto-priced row (the good's seed ask, no
-    /// bid), so its surplus is listed.
+    /// With the market managed, an item with a Max or a MarketMin and no market row gets an auto-priced row (the good's
+    /// seed ask), so its surplus is listed. A MarketMin gives the market's own row the seed bid if it has none; the market
+    /// then bids up to the MarketMin (<see cref="BuyHold"/>). The player's own priced rows keep their prices.
     /// </summary>
     internal static void AddSellRows(Entity colony, ColonyMarketPolicyDB policy)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || Info(colony) is not { } info)
             return;
+        var game = colony.Manager?.Game;
         foreach (var rule in db.Rules.Values)
         {
-            if (rule.Max == null || policy.Rows.ContainsKey(rule.CargoId))
-                continue;
-            policy.Rows[rule.CargoId] = new MarketPolicyRow
+            if (!policy.Rows.TryGetValue(rule.CargoId, out var row))
             {
-                CargoId = rule.CargoId,
-                Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info.Data, rule.CargoId),
-                AutoPriced = true,
-            };
+                if (rule.Max == null && rule.MarketMin == null)
+                    continue;
+                row = new MarketPolicyRow
+                {
+                    CargoId = rule.CargoId,
+                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info.Data, rule.CargoId),
+                    AutoPriced = true,
+                };
+                policy.Rows[rule.CargoId] = row;
+            }
+            if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
+                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info.Data, rule.CargoId);
         }
     }
 
