@@ -60,7 +60,21 @@ namespace Pulsar4X.People
                 return null;
             if (pool == null || pool.LastRefresh == default)
                 return "First candidates arrive with the next population update.";
-            return "Next candidates on " + pool.LastRefresh.AddDays(30).ToShortDateString() + ".";
+            return "Next candidates on " + NextRefresh(colony, pool).ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".";
+        }
+
+        /// <summary>
+        /// When the population pass that rolls candidates next runs: the system's scheduled run (read only), which
+        /// follows a slowed background system, else the last roll plus the pass interval. Never before today.
+        /// </summary>
+        public static DateTime NextRefresh(Entity colony, CandidatePoolDB pool)
+        {
+            var now = colony.StarSysDateTime;
+            DateTime next = pool.LastRefresh.AddDays(Pulsar4X.Colonies.PopulationProcessor.TickDays);
+            if (colony.Manager?.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(ColonyInfoDB), out var scheduled) == true
+                && scheduled is DateTime at && at > now)
+                next = at;
+            return next > now ? next : now;
         }
 
         /// <summary>

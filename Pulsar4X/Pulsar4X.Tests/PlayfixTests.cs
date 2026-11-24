@@ -110,4 +110,16 @@ public class PlayfixTests
         var created = report.Events.Single(e => e.Type == "ColonyCreated");
         Assert.That(created.Date, Is.GreaterThanOrEqualTo(new DateTime(2050, 1, 21)), "was the faction's start date, 2050-01-01");
     }
+
+    [Test]
+    public void EmptyCandidatePool_SaysTheNextRollDate_InTheFuture_AsDayMonthYear()
+    {
+        var now = _earth.StarSysDateTime;
+        Recruitment.Refresh(_earth, now.AddDays(-90)); // a roll long ago, as in a slowed background system
+        _earth.GetDataBlob<CandidatePoolDB>().Candidates.Clear();
+        string? reason = Recruitment.EmptyReason(_earth);
+        Assert.That(reason, Does.Match(@"^Next candidates on \d{1,2} [A-Z][a-z]{2} \d{4}\.$"));
+        var date = DateTime.ParseExact(reason!["Next candidates on ".Length..^1], "d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(date, Is.GreaterThanOrEqualTo(now.Date));
+    }
 }
