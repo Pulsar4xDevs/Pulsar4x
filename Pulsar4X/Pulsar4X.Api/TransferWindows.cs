@@ -5,14 +5,15 @@ public enum TransferWindowStatus
 {
     /// <summary>The bodies share a parent (or their ancestors do): a phase-angle window, repeating every synodic period.</summary>
     Window,
-    /// <summary>Parent to moon, or moon to parent: a ship can leave on any parking orbit, so the wait is zero.</summary>
+    /// <summary>Parent to moon, or moon to parent: a ship can leave on any parking orbit, so the wait is zero. Also used for a low-thrust spiral, which can usually start any day.</summary>
     AnyTime,
     /// <summary>No estimate. <see cref="TransferWindowEstimate.Reason"/> says why (a star, a hyperbolic orbit, co-orbital bodies...).</summary>
     NotApplicable,
 }
 
 /// <summary>
-/// One target in a transfer-window table: when the next Hohmann-style window from the origin opens.
+/// One target in a transfer-window table: when the next Hohmann-style window from the origin opens,
+/// or a low-thrust spiral estimate when <see cref="LowThrust"/> is set.
 /// Circular-orbit estimate, good enough to pick a next target, not a flight plan.
 /// Times are null when <see cref="Status"/> is <see cref="TransferWindowStatus.NotApplicable"/>.
 /// </summary>
@@ -21,9 +22,10 @@ public enum TransferWindowStatus
 /// <param name="TimeToWindow">From the table's <see cref="TransferWindowTable.AsOf"/> to <paramref name="WindowAt"/>. Zero for AnyTime.</param>
 /// <param name="WindowAt">Game date the window opens.</param>
 /// <param name="DeltaV">Rough total Δv in m/s from a low parking orbit at the origin to a low orbit at the target. Null when not estimated.</param>
-/// <param name="TransferTime">The coast, half the transfer ellipse.</param>
+/// <param name="TransferTime">The coast, half the transfer ellipse; for a low-thrust row, the spiral burn time.</param>
 /// <param name="SynodicPeriod">Time between windows. Null for AnyTime and NotApplicable.</param>
 /// <param name="Reason">Short note: which pair sets the window when it is not the bodies themselves, or why there is none.</param>
+/// <param name="LowThrust">True when this row used an Edelbaum spiral estimate instead of a Hohmann window.</param>
 public sealed record TransferWindowEstimate(
     int TargetId,
     string TargetName,
@@ -33,7 +35,8 @@ public sealed record TransferWindowEstimate(
     double? DeltaV,
     TimeSpan? TransferTime,
     TimeSpan? SynodicPeriod,
-    string Reason);
+    string Reason,
+    bool LowThrust = false);
 
 /// <summary>
 /// Transfer windows from one origin body to every other body in its star system.
@@ -44,13 +47,15 @@ public sealed record TransferWindowEstimate(
 /// <param name="AsOf">The system date the times-to-window count from.</param>
 /// <param name="Targets">One row per other body in the system, in no particular order.</param>
 /// <param name="Reason">Empty on success; why the table is empty otherwise.</param>
+/// <param name="LowThrust">True when the table was computed for a low-thrust ship (Edelbaum). Body-only and high-TWR queries stay false (Hohmann).</param>
 public sealed record TransferWindowTable(
     string SystemId,
     int OriginId,
     DateTime ComputedAt,
     DateTime AsOf,
     IReadOnlyList<TransferWindowEstimate> Targets,
-    string Reason)
+    string Reason,
+    bool LowThrust = false)
 {
     public static TransferWindowTable None(string systemId, int originId, string reason)
         => new(systemId, originId, default, default, Array.Empty<TransferWindowEstimate>(), reason);

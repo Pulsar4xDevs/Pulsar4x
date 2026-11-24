@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Engine;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
@@ -162,6 +163,94 @@ public class TransferWindowQueryTests
         {
             server.Dispose();
         }
+    }
+
+
+    [Test]
+    public void LowThrust_EarthToMars_IsAnyTimeEdelbaum()
+    {
+        var (game, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var mars = Body(sol, "Mars");
+        var luna = Body(sol, "Luna");
+        var now = sol.StarSysDateTime;
+        // 0.001 m/s², 30 km/s exhaust: typical ion-scale, well under the 0.01 m/s² cutoff.
+        const double mass = 10000, thrust = 10, ve = 30000, burn = 10.0 / 30000;
+
+        var hohmann = TransferWindowQuery.Compute(earth, now, parallel: false);
+        var low = TransferWindowQuery.Compute(earth, now, parallel: false, thrust, mass, ve, burn);
+        Assert.That(hohmann.LowThrust, Is.False);
+        Assert.That(low.LowThrust, Is.True);
+
+        var hm = hohmann.Targets.Single(r => r.TargetId == mars.Id);
+        var lm = low.Targets.Single(r => r.TargetId == mars.Id);
+        Assert.That(lm.Status, Is.EqualTo(TransferWindowStatus.AnyTime), lm.Reason);
+        Assert.That(lm.LowThrust, Is.True);
+        Assert.That(lm.TimeToWindow, Is.EqualTo(TimeSpan.Zero));
+        Assert.That(lm.DeltaV, Is.GreaterThan(hm.DeltaV), "parking spirals lose Oberth, so Edelbaum Δv is larger");
+        Assert.That(lm.TransferTime!.Value, Is.EqualTo(
+            TimeSpan.FromSeconds(Edelbaum.TransferSeconds(lm.DeltaV!.Value, mass, thrust, ve, burn))));
+        Assert.That(lm.Reason, Does.Contain("low-thrust spiral"));
+
+        var earthOrbit = earth.GetDataBlob<OrbitDB>();
+        var marsOrbit = mars.GetDataBlob<OrbitDB>();
+        double expected = Edelbaum.DeltaV(
+            earthOrbit.GravitationalParameter_m3S2, earthOrbit.SemiMajorAxis, marsOrbit.SemiMajorAxis,
+            GeneralMath.StandardGravitationalParameter(earth.GetDataBlob<MassVolumeDB>().MassTotal),
+            OrbitMath.LowOrbitRadius(earth.GetDataBlob<MassVolumeDB>().RadiusInM),
+            GeneralMath.StandardGravitationalParameter(mars.GetDataBlob<MassVolumeDB>().MassTotal),
+            OrbitMath.LowOrbitRadius(mars.GetDataBlob<MassVolumeDB>().RadiusInM));
+        Assert.That(lm.DeltaV, Is.EqualTo(expected).Within(1));
+
+        var ll = low.Targets.Single(r => r.TargetId == luna.Id);
+        var hl = hohmann.Targets.Single(r => r.TargetId == luna.Id);
+        Assert.That(ll.Status, Is.EqualTo(TransferWindowStatus.AnyTime));
+        Assert.That(ll.LowThrust, Is.True);
+        Assert.That(ll.DeltaV, Is.GreaterThan(hl.DeltaV));
+
+        // High acceleration still uses the Hohmann table.
+        var high = TransferWindowQuery.Compute(earth, now, parallel: false, 260000, 1_000_000);
+        Assert.That(high.LowThrust, Is.False);
+        var highMars = high.Targets.Single(r => r.TargetId == mars.Id);
+        Assert.That(highMars.Status, Is.EqualTo(TransferWindowStatus.Window));
+        Assert.That(highMars.LowThrust, Is.False);
+        Assert.That(highMars.DeltaV, Is.EqualTo(hm.DeltaV));
+        Assert.That(highMars.WindowAt, Is.EqualTo(hm.WindowAt));
+    }
+
+    [Test]
+    public void LowThrust_IsCachedSeparately_AndInvalidates()
+    {
+        var (game, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var t0 = sol.StarSysDateTime;
+        TransferWindowQuery.Invalidate(game);
+
+        const double mass = 10000, thrust = 10, ve = 30000, burn = 10.0 / 30000;
+        var first = TransferWindowQuery.Get(earth, t0, thrust, mass, ve, burn);
+        Assert.That(first.LowThrust, Is.True);
+        Assert.That(first.ComputedAt, Is.EqualTo(t0));
+        var later = t0 + TimeSpan.FromDays(10);
+        var second = TransferWindowQuery.Get(earth, later, thrust, mass, ve, burn);
+        Assert.That(second.ComputedAt, Is.EqualTo(t0), "low-thrust cache hit");
+        Assert.That(second.AsOf, Is.EqualTo(later));
+
+        var mars = Body(sol, "Mars");
+        var other = TransferWindowQuery.Get(earth, t0, 20, mass, ve, 20.0 / ve);
+        Assert.That(other.ComputedAt, Is.EqualTo(t0), "a different acceleration is its own entry, computed at t0");
+        var firstMars = first.Targets.Single(r => r.TargetId == mars.Id);
+        var otherMars = other.Targets.Single(r => r.TargetId == mars.Id);
+        Assert.That(otherMars.TransferTime, Is.Not.EqualTo(firstMars.TransferTime), "twice the thrust, shorter spiral");
+
+        var hohmann = TransferWindowQuery.Get(earth, t0);
+        Assert.That(hohmann.LowThrust, Is.False);
+        Assert.That(hohmann.ComputedAt, Is.EqualTo(t0));
+
+        TransferWindowQuery.Invalidate(game, sol.ID);
+        Assert.That(TransferWindowQuery.Get(earth, later, thrust, mass, ve, burn).ComputedAt, Is.EqualTo(later),
+            "low-thrust cache dropped by Invalidate");
+        Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(later),
+            "Hohmann cache dropped by the same Invalidate");
     }
 
     static (Game game, StarSystem sol) StartEarlyTech()
