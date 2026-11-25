@@ -12,14 +12,14 @@ Practical rules for adding or revising layers in `Pulsar4X.Client/Resources/Port
 
 ## Line, fill, and consistency
 
-- Flat vector illustration: soft anti-aliased silhouettes, a few large fill shapes, gentle self-shading. Not painterly, not inked comic outlines on skin or hair.
+- Flat vector illustration with a **soft form-shading pass** (v3a): soft anti-aliased silhouettes, a few large fill shapes, then wide-radius lighting so heads, hair-like parts and uniforms read with more volume. Not painterly, not inked comic outlines, no visible pore noise or hard shade blobs.
 - Accessory strokes (glasses, frames) are dark and thin, about 2px (~radius 1–3 at 256). Typical frame colour `#292929`.
-- Uniforms are painted role colours with soft fold shading, not a multiply-tint of grey (the `uniform` palette is near-white and should stay that way).
-- What keeps the set consistent: one template pose per pack, shared grey shading on tintable parts, the same bust crop, and role uniforms that share a cut within a species and differ by colour and a little trim.
+- Uniforms are painted role colours with soft fold shading, not a multiply-tint of grey (the `uniform` palette is near-white and should stay that way). The shading pass deepens existing folds and adds a little collar AO; it must not shift hue (especially gold trim).
+- What keeps the set consistent: one template pose per pack, shared grey shading on tintable parts, a shared light direction, the same bust crop, and role uniforms that share a cut within a species and differ by colour and a little trim.
 
 ## Palettes (from the shipped packs)
 
-Tintable layers are light grey (about 240–250, shaded down to ~197–227) so a **multiply** tint produces the palette colour. Sampled values:
+Tintable layers are light grey so a **multiply** tint produces the palette colour. After the v3a shading pass, values stay in about **150–252** (highlights near 250, the deepest sockets/jaw around 150) so dark skin tints do not go muddy. Base fills were about 240–250 with self-shade around 197–227. Sampled palette colours:
 
 Human (`species.json`):
 
@@ -81,6 +81,17 @@ Optional layers use `emptyChance` (human back-hair and facial-hair 0.6, hair 0.0
 
 The `.csproj` already copies `Resources/Portraits/**/*` (PNG and sidecars). New files in those folders are included; do not add a second copy rule.
 
+## Soft shading (v3a)
+
+A scripted pass is applied on top of the flat fills so the layered packs still composite and multiply-tint, but read with more volume. Approved look: v3a form light (1.6× the v2 amount) on faces, necks and hair-like layers; v2 fold treatment on uniforms.
+
+- **Light direction:** upper-left, slightly in front (vector about `(-0.32, -0.72, 0.62)` in image space, +y down). The same direction is used on every pack and layer so features sit naturally on the shaded head.
+- **Value range:** tintable greys stay in about 150–252. Do not add high-frequency skin noise (it reads as dirt, especially on dark skin and blonde hair).
+- **Method:** form is driven by each layer's own alpha (distance field + a wide Gaussian "plumpness"), plus head-sidecar anchors for sockets, hairline and jaw. All shade maps are blurred with a wide Gaussian — no hard blobs. Socket darkening lives on the **head**, slightly below the eye anchor, so eye layers sit on top. Hair-like parts get a soft volume gradient and a **single** highlight band placed in that layer's own upper third (not a fixed human crown point).
+- **What the script does automatically:** heads, necks, noses and brows (human / human-spacer); Kzari mandibles get shared-light form only (no human jaw priors); hair, back-hair, facial-hair, Kzari crest / crest-back / markings, and Thalox tentacles / tentacle-back (volume + one highlight); all role uniforms (fold/light pass + a little extra fold contrast, hue preserved); a mild vignette on shared backgrounds. Fully transparent slots (human `hair/11.png`) are skipped. Alpha channels are copied through unchanged.
+- **What it does not touch:** mouths, eye-whites, eyes, extras, badges, insignia (fixed colour, or already a small tinted iris). Leave those alone unless you are drawing a new part.
+- **Applying or revising:** run `/workspace/pulsar4x-team/portrait-art/work/apply_shaded_v3a_20261125.py` against a tree of *flat* originals (the script writes in place; snapshot first). It is not in the game repo. After a run, spot-check warped heads (human 07 / 08, spacer heads), a dark-skin tint, a blonde, a Kzari crest and a Thalox tentacle cluster. Unusual silhouettes may still want a short hand pass on the highlight band.
+
 ## How species, roles, and seeds pick a face
 
 - `Portraits.PackFor` chooses the pack from the person's species, else the faction's primary species, else `"human"`.
@@ -131,4 +142,6 @@ Pass 3: two new loadable packs, discovered the same way as Kzari (`PortraitCatal
 - `thalox` ("Thalox"): an original amphibian-cephalopod. Bulbous mantle, large frontal (not compound) eyes, oral tentacles, gilled neck, scoop-neck uniforms recut from the human set. Silhouette is distinct from both the human oval and the Kzari wedge / mandibles / crest. Drawn in PIL at 4× and downsampled so line weight and flat two-tone fills match the existing packs.
 
 Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_pass3.py` (calls `make_portraits_20261125_pass3_fix.py` for the outlined Thalox parts and spacer hair cleanup).
+
+Pass 4 (shading): the approved v3a soft-lighting pass was applied to the shipped `human`, `human-spacer`, `kzari` and `thalox` packs and to shared backgrounds. Layer counts and file names are unchanged (picker seeds stay stable). Regeneration (from a flat snapshot, in place): `/workspace/pulsar4x-team/portrait-art/work/apply_shaded_v3a_20261125.py`.
 
