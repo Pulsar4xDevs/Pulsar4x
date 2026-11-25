@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Components;
@@ -28,6 +29,45 @@ public class LowThrustDriveTests
     const double PlasmaThrust = 400;
     const double PlasmaBurn = 0.008;
     const double PlasmaPower = PlasmaThrust * PlasmaVe / (2 * 0.60) / 1000;
+
+    static JsonSerializerSettings SaveSettings() => new()
+    {
+        Formatting = Formatting.Indented,
+        PreserveReferencesHandling = PreserveReferencesHandling.Objects,
+        TypeNameHandling = TypeNameHandling.Objects,
+        ContractResolver = new NonPublicResolver()
+    };
+
+    [Test]
+    public void OldFormatThrustAtb_DeserializesWithoutPowerDraw()
+    {
+        // Shape of a pre-PowerDraw save: ExhaustVelocity, FuelType, FuelBurnRate only
+        // (RefitStuckWaitingForParts, early-ship-design-starship).
+        const string json = """
+            {"ExhaustVelocity":3615.0,"FuelType":"methalox","FuelBurnRate":600.0}
+            """;
+        var atb = JsonConvert.DeserializeObject<NewtonionThrustAtb>(json, SaveSettings());
+        Assert.That(atb, Is.Not.Null);
+        Assert.That(atb!.ExhaustVelocity, Is.EqualTo(3615.0));
+        Assert.That(atb.FuelType, Is.EqualTo("methalox"));
+        Assert.That(atb.FuelBurnRate, Is.EqualTo(600.0));
+        Assert.That(atb.PowerDraw_kW, Is.EqualTo(0), "missing PowerDraw_kW must default to 0, not throw");
+    }
+
+    [Test]
+    public void ThrustAtb_RoundTripsPowerDraw()
+    {
+        var original = new NewtonionThrustAtb(40000, "xenon-propellant", 0.004, 4571.428);
+        var settings = SaveSettings();
+        string json = JsonConvert.SerializeObject(original, settings);
+        Assert.That(json, Does.Contain("PowerDraw_kW"));
+        var loaded = JsonConvert.DeserializeObject<NewtonionThrustAtb>(json, settings);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.ExhaustVelocity, Is.EqualTo(40000));
+        Assert.That(loaded.FuelType, Is.EqualTo("xenon-propellant"));
+        Assert.That(loaded.FuelBurnRate, Is.EqualTo(0.004).Within(1e-12));
+        Assert.That(loaded.PowerDraw_kW, Is.EqualTo(4571.428).Within(0.001));
+    }
 
     [Test]
     public void ThreeArgConstructor_LeavesPowerDrawZero()

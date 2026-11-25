@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
@@ -33,12 +34,18 @@ namespace Pulsar4X.Movement
         {
         }
 
-        public NewtonionThrustAtb(double exhaustVelocity, string fuelType, double fuelBurnRate, double powerDrawKw)
+        /// <summary>
+        /// Json.NET needs one marked constructor when there are two. The parameter name
+        /// <paramref name="PowerDraw_kW"/> matches the serialized field. Old saves omit it;
+        /// the default 0 is used and does not throw.
+        /// </summary>
+        [JsonConstructor]
+        public NewtonionThrustAtb(double exhaustVelocity, string fuelType, double fuelBurnRate, double PowerDraw_kW = 0)
         {
             ExhaustVelocity = exhaustVelocity;
             FuelType = fuelType;
             FuelBurnRate = fuelBurnRate;
-            PowerDraw_kW = double.IsFinite(powerDrawKw) ? Math.Max(0, powerDrawKw) : 0;
+            this.PowerDraw_kW = double.IsFinite(PowerDraw_kW) ? Math.Max(0, PowerDraw_kW) : 0;
         }
 
 
