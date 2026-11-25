@@ -850,7 +850,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.Text("Thrust to Mass Ratio");
                 ImGui.TableNextColumn();
-                ImGui.Text(_ttwr.ToString(Styles.DecimalFormat));
+                ImGui.Text(ThrustToMassFormat.Format(_ttwr));
 
                 ImGui.TableNextColumn();
                 var fuelName = _fuelType?.Name ?? "Unknown";
