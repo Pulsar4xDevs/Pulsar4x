@@ -7,6 +7,7 @@ using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Energy;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -186,6 +187,23 @@ public class NewtonianTransferTests
         Assert.That(added, Is.EqualTo(_fuelKg).Within(1), name);
         Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.GreaterThan(1000), name);
         return ship;
+    }
+
+
+    static void SetIonDrive(Entity ship, double plantKw)
+    {
+        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        thrust.ExhaustVelocity = 40000;
+        thrust.FuelBurnRate = 0.004;
+        thrust.ThrustInNewtons = 160;
+        thrust.PowerDraw_kW = 160.0 * 40000 / (2 * 0.70) / 1000;
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power))
+        {
+            power = new EnergyGenAbilityDB(ship.StarSysDateTime);
+            ship.SetDataBlob(power);
+        }
+        power.MaxOutputFromReactor = plantKw;
+        power.TotalFuelUseAtMax = ("", 0);
     }
 
     static void SetLowThrust(Entity ship, double acceleration)
@@ -372,6 +390,42 @@ public class NewtonianTransferTests
         Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
         Assert.That(actions, Is.Not.Empty);
         Assert.That(actions[0], Is.TypeOf<MatchOrbitAction>(), "phase 1 still emits the impulsive match");
+    }
+
+
+    [Test]
+    public void IonDriveShip_IsLowTwr_AndPreviewQuotesEdelbaum()
+    {
+        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        var ship = FuelledShip(CircularPosition(earthR * 2, 0), "ion-ship");
+        var buddy = FuelledShip(CircularPosition(earthR * 6, 0.7), "ion-buddy");
+        SetIonDrive(ship, plantKw: 10000);
+
+        var spec = MoveCostShip.FromEntity(ship);
+        Assert.That(spec.ThrustInNewtons, Is.EqualTo(160).Within(0.01));
+        Assert.That(spec.PowerDraw_kW, Is.EqualTo(160 * 40000 / (2 * 0.70) / 1000).Within(1));
+        Assert.That(spec.EffectiveThrustInNewtons, Is.EqualTo(160).Within(0.01), "plant covers the nameplate");
+        Assert.That(Edelbaum.IsLowThrust(spec.EffectiveThrustInNewtons, spec.MassTotal_kg), Is.True,
+            $"a = {spec.EffectiveThrustInNewtons / spec.MassTotal_kg:g} m/s² on a {spec.MassTotal_kg:N0} kg hull");
+
+        MoveOption low = Newtonian(ship, buddy);
+        Assert.That(low.Feasible, Is.True, low.Reason);
+        Assert.That(low.Reason, Does.Contain("Low-thrust spiral"));
+        double mu = OrbitMath.SGP(_earth, ship);
+        double expected = Edelbaum.DeltaV(mu, ship.GetDataBlob<OrbitDB>().SemiMajorAxis, buddy.GetDataBlob<OrbitDB>().SemiMajorAxis);
+        Assert.That(low.DeltaV, Is.EqualTo(expected).Within(1));
+
+        Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
+        Assert.That(actions[0], Is.TypeOf<MatchOrbitAction>());
+
+        // Half the plant: thrust derates to 80 N, the spiral takes about twice as long.
+        SetIonDrive(ship, plantKw: spec.PowerDraw_kW / 2);
+        var half = MoveCostShip.FromEntity(ship);
+        Assert.That(half.EffectiveThrustInNewtons, Is.EqualTo(80).Within(0.5));
+        MoveOption derated = Newtonian(ship, buddy);
+        Assert.That(derated.Feasible, Is.True, derated.Reason);
+        Assert.That(derated.DeltaV, Is.EqualTo(expected).Within(1));
+        Assert.That(derated.EtaSeconds, Is.GreaterThan(low.EtaSeconds * 1.9));
     }
 
     MoveOption Newtonian(Entity ship, Entity target)

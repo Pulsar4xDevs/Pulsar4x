@@ -61,13 +61,12 @@ public static class TransferWindowQuery
         public static bool TryFrom(Entity ship, out ShipThrust spec)
         {
             spec = default;
-            if (ship == null
-                || !ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
-                || !(thrust.ThrustInNewtons > 0)
-                || !ship.TryGetDataBlob<MassVolumeDB>(out var mass)
-                || !(mass.MassTotal > 0))
+            if (ship == null)
                 return false;
-            spec = new ShipThrust(mass.MassTotal, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
+            var cost = MoveCostShip.FromEntity(ship);
+            if (!(cost.EffectiveThrustInNewtons > 0) || !(cost.MassTotal_kg > 0))
+                return false;
+            spec = new ShipThrust(cost.MassTotal_kg, cost.EffectiveThrustInNewtons, cost.ExhaustVelocity, cost.EffectiveFuelBurnRate);
             return true;
         }
 

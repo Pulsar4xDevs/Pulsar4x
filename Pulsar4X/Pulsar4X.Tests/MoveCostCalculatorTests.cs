@@ -87,6 +87,8 @@ public class MoveCostCalculatorTests
         Assert.That(spec.WarpPower, Is.EqualTo(warp.TotalWarpPower));
         Assert.That(spec.BubbleCreationCost, Is.EqualTo(warp.BubbleCreationCost));
         Assert.That(spec.FuelMass_kg, Is.GreaterThan(0));
+        Assert.That(spec.PowerDraw_kW, Is.EqualTo(0), "chemical engines have no Power Draw");
+        Assert.That(spec.EffectiveThrustInNewtons, Is.EqualTo(spec.ThrustInNewtons));
     }
 
     [Test]

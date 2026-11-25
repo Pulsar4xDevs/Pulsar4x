@@ -15,6 +15,8 @@ namespace Pulsar4X.Movement
         /// in Kg/s
         /// </summary>
         public double FuelBurnRate = 0;
+        /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the engines have no Power Draw.</summary>
+        public double PowerDraw_kW = 0;
         public double TotalFuel_kg { get; private set; }
 
         /// <summary>
@@ -96,6 +98,7 @@ namespace Pulsar4X.Movement
             ExhaustVelocity = db.ExhaustVelocity;
             FuelType = db.FuelType;
             FuelBurnRate = db.FuelBurnRate;
+            PowerDraw_kW = db.PowerDraw_kW;
             //DryMass_kg = db.DryMass_kg;
             TotalFuel_kg = db.TotalFuel_kg;
             DeltaV = db.DeltaV;

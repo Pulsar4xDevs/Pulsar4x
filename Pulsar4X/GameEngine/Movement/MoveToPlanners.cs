@@ -800,14 +800,14 @@ public static class MovePlanner
             && (option.Reason.StartsWith("Circularise", StringComparison.Ordinal)
                 || option.Reason.StartsWith("Flip orbit", StringComparison.Ordinal)))
             return option;
-        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !(thrust.ThrustInNewtons > 0)
-            || !ship.TryGetDataBlob<MassVolumeDB>(out var mass) || !(mass.MassTotal > 0)
-            || !Edelbaum.IsLowThrust(thrust.ThrustInNewtons, mass.MassTotal))
+        var spec = MoveCostShip.FromEntity(ship);
+        if (!(spec.MassTotal_kg > 0) || !Edelbaum.IsLowThrust(spec.EffectiveThrustInNewtons, spec.MassTotal_kg))
             return option;
-        if (!TryLowThrustQuote(ship, target, now, thrust, mass.MassTotal, out double dv, out double seconds, out string note))
+        if (!TryLowThrustQuote(ship, target, now, spec, out double dv, out double seconds, out string note))
             return option;
-        if (dv > thrust.DeltaV)
-            return MoveOption.No(option.Mode, $"needs {dv:N0} m/s Δv, have {thrust.DeltaV:N0} m/s");
+        double have = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) ? tank.DeltaV : 0;
+        if (dv > have)
+            return MoveOption.No(option.Mode, $"needs {dv:N0} m/s Δv, have {have:N0} m/s");
         string message = $"{note}, arrive {FormatArrival(now.AddSeconds(seconds))} (estimate; the ship still flies an impulsive burn)";
         return MoveOption.Yes(option.Mode, seconds, dv, option.EnergyCost, option.Manuvers,
             message, option.SoiTransfer, option.Window, option.Interplanetary,
@@ -815,10 +815,11 @@ public static class MovePlanner
     }
 
     static bool TryLowThrustQuote(Entity ship, Entity target, DateTime now,
-        NewtonThrustAbilityDB thrust, double massKg, out double deltaV, out double seconds, out string note)
+        MoveCostShip spec, out double deltaV, out double seconds, out string note)
     {
         deltaV = seconds = 0;
         note = "";
+        double massKg = spec.MassTotal_kg;
         if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit) || shipOrbit.Parent == null)
             return false;
 
@@ -862,7 +863,7 @@ public static class MovePlanner
         if (!(mu > 0) || !(r1 > 0) || !(r2 > 0))
             return false;
         deltaV = Edelbaum.DeltaV(mu, r1, r2, 0, 0, arriveMu, arrivePark);
-        seconds = Edelbaum.TransferSeconds(deltaV, massKg, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
+        seconds = Edelbaum.TransferSeconds(deltaV, massKg, spec.EffectiveThrustInNewtons, spec.ExhaustVelocity, spec.EffectiveFuelBurnRate);
         if (!double.IsFinite(deltaV) || !double.IsFinite(seconds) || seconds < 0)
             return false;
         note = origin == target

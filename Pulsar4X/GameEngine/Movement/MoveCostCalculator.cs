@@ -28,6 +28,41 @@ public record struct MoveCostShip
     public double ExhaustVelocity;
     public double FuelBurnRate;
     public double ThrustInNewtons;
+    /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the engines have no Power Draw.</summary>
+    public double PowerDraw_kW;
+
+    /// <summary>Plant output left after life support, kW. Same leftover the warp uses.</summary>
+    public double AvailablePower_kW => Math.Max(0, EnergyOutputMax - Math.Max(0, LifeSupport_kW));
+
+    /// <summary>
+    /// Thrust after a power shortfall. Nameplate when <see cref="PowerDraw_kW"/> is 0
+    /// (chemical and NTR engines).
+    /// </summary>
+    public double EffectiveThrustInNewtons
+    {
+        get
+        {
+            if (!(ThrustInNewtons > 0))
+                return 0;
+            if (!(PowerDraw_kW > 0))
+                return ThrustInNewtons;
+            if (!(AvailablePower_kW > 0))
+                return 0;
+            return ThrustInNewtons * Math.Min(1, AvailablePower_kW / PowerDraw_kW);
+        }
+    }
+
+    /// <summary>Mass flow scaled with <see cref="EffectiveThrustInNewtons"/> so ve stays consistent.</summary>
+    public double EffectiveFuelBurnRate
+    {
+        get
+        {
+            if (!(FuelBurnRate > 0) || !(ThrustInNewtons > 0))
+                return FuelBurnRate;
+            double thrust = EffectiveThrustInNewtons;
+            return thrust <= 0 ? 0 : FuelBurnRate * (thrust / ThrustInNewtons);
+        }
+    }
 
     // Warp drive, from WarpAbilityDB.
     public bool HasWarp;
@@ -96,6 +131,7 @@ public record struct MoveCostShip
             spec.ExhaustVelocity = thrust.ExhaustVelocity;
             spec.FuelBurnRate = thrust.FuelBurnRate;
             spec.ThrustInNewtons = thrust.ThrustInNewtons;
+            spec.PowerDraw_kW = thrust.PowerDraw_kW;
             spec.FuelMass_kg = thrust.TotalFuel_kg;
         }
         spec.CargoMass_kg = Math.Max(0, total - spec.DryMass_kg - spec.FuelMass_kg);
@@ -318,10 +354,13 @@ public static class MoveCostCalculator
         if (!double.IsFinite(dv1) || !double.IsFinite(dv2) || !double.IsFinite(manuvers[1].timeInSeconds))
             return No(mode, "Hohmann solution did not converge");
 
-        if (Edelbaum.IsLowThrust(ship.ThrustInNewtons, mass))
+        double thrust = ship.EffectiveThrustInNewtons;
+        if (ship.PowerDraw_kW > 0 && !(thrust > 0))
+            return No(mode, "not enough power for the drive");
+        if (Edelbaum.IsLowThrust(thrust, mass))
         {
             double dv = Edelbaum.DeltaV(sgp, fromRadius_m, toRadius_m);
-            double time = Edelbaum.TransferSeconds(dv, mass, ship.ThrustInNewtons, ship.ExhaustVelocity, ship.FuelBurnRate);
+            double time = Edelbaum.TransferSeconds(dv, mass, thrust, ship.ExhaustVelocity, ship.EffectiveFuelBurnRate);
             if (double.IsFinite(dv) && double.IsFinite(time) && time >= 0)
             {
                 double fuel = FuelFor(mass, dv, ship.ExhaustVelocity);

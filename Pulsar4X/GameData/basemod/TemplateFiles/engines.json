@@ -338,7 +338,7 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 70% thruster efficiency: P = F ve / (2 eta). Display-only until Kepler wires it into NewtonionThrustAtb.'",
+          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 70% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Thrust') * PropertyValue('Exhaust Velocity') / (2 * 0.70) / 1000"
         },
@@ -346,7 +346,7 @@
           "Name": "DataBlob",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'), PropertyValue('Power Draw'))",
           "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
         },
         {
@@ -431,7 +431,7 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 60% thruster efficiency: P = F ve / (2 eta). Display-only until Kepler wires it into NewtonionThrustAtb.'",
+          "DescriptionFormula": "'Nameplate electrical draw while thrusting, in kW, at 60% thruster efficiency: P = F ve / (2 eta). Passed to NewtonionThrustAtb so the planner can derate thrust when the plant is short.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Thrust') * PropertyValue('Exhaust Velocity') / (2 * 0.60) / 1000"
         },
@@ -439,7 +439,7 @@
           "Name": "DataBlob",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Exhaust Velocity'), PropertyValue('Fuel Type'), PropertyValue('Fuel Consumption'), PropertyValue('Power Draw'))",
           "AttributeType": "Pulsar4X.Movement.NewtonionThrustAtb"
         },
         {
