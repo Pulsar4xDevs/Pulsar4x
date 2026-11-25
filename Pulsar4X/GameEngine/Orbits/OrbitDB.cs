@@ -647,6 +647,11 @@ namespace Pulsar4X.Orbits
             if (OwningEntity.GetDataBlob<PositionDB>().Parent != Parent)
                 OwningEntity.GetDataBlob<PositionDB>().SetParent(Parent);
 
+            // A system body's orbit is what cached transfer windows are built from.
+            if (OwningEntity.Manager is StarSystem bodySystem && bodySystem.Game != null
+                && OwningEntity.HasDataBlob<SystemBodyInfoDB>())
+                TransferWindowQuery.Invalidate(bodySystem.Game, bodySystem.ID);
+
             // A hyperbola always leaves. A bound ellipse leaves only when its apoapsis
             // crosses the parent's sphere. The star's sphere is infinite, so neither schedules.
             if (TryParentSphere(out double soiRadius)

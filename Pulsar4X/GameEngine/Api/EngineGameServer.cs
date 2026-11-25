@@ -6,7 +6,9 @@ using System.Globalization;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Factions;
 using Pulsar4X.Logistics;
 using Pulsar4X.Messaging;
@@ -361,10 +363,20 @@ namespace Pulsar4X.Engine.Api
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
 
+            // Same notion of "known" as the System window: the system projection's visible entities.
+            var system = _game.Systems.FirstOrDefault(s => s.ID == systemId);
+            if (system == null)
+                return TransferWindowTable.None(systemId, asked, "system not known");
+            system.SetupDefaultNeutralEntitiesForFaction(session.FactionId);
+            var known = new HashSet<int>();
+            foreach (var visible in system.GetFilteredEntities(
+                         EntityFilter.Friendly | EntityFilter.Neutral | EntityFilter.Hostile, session.FactionId))
+                known.Add(visible.Id);
+
             Entity? origin = null;
             if (originBodyId is { } id)
             {
-                if (_game.GlobalManager.TryGetGlobalEntityById(id, out var body) && body.Manager?.ManagerID == systemId)
+                if (known.Contains(id) && _game.GlobalManager.TryGetGlobalEntityById(id, out var body) && body.Manager?.ManagerID == systemId)
                     origin = body;
             }
             else
@@ -383,15 +395,18 @@ namespace Pulsar4X.Engine.Api
             if (origin == null)
                 return TransferWindowTable.None(systemId, asked, originBodyId == null ? "no colony in this system" : "origin body not found in this system");
 
+            // The engine table is faction-neutral body data. Visibility and survey state are applied here,
+            // per faction, so neither belongs in the cache key and a survey shows up on the next call.
             var table = TransferWindowQuery.Get(origin);
-            var rows = new TransferWindowEstimate[table.Targets.Count];
-            for (int i = 0; i < rows.Length; i++)
+            var rows = new List<TransferWindowEstimate>(table.Targets.Count);
+            foreach (var row in table.Targets)
             {
-                var row = table.Targets[i];
-                string name = _game.GlobalManager.TryGetGlobalEntityById(row.TargetId, out var target)
-                    ? target.GetName(session.FactionId)
-                    : "";
-                rows[i] = row with { TargetName = name };
+                if (!known.Contains(row.TargetId) || !_game.GlobalManager.TryGetGlobalEntityById(row.TargetId, out var target))
+                    continue;
+                // Same rule as the System window (TransferWindowUi.IsUnsurveyed): a geo-surveyable body whose survey is not complete.
+                bool surveyed = !target.TryGetDataBlob<GeoSurveyableDB>(out var geo)
+                    || geo.IsSurveyComplete(session.FactionId);
+                rows.Add(row with { TargetName = target.GetName(session.FactionId), Surveyed = surveyed });
             }
             return table with { Targets = rows };
         }
