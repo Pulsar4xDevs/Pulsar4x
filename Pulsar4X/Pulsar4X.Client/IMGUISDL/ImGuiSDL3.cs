@@ -12,11 +12,33 @@ namespace Pulsar4X.Client;
 /// </summary>
 public class ImGuiSDL3 : IDisposable
 {
+    // ImGui 1.92 clipboard hooks are
+    //   void (*)(ImGuiContext* ctx, const char* text) and const char* (*)(ImGuiContext* ctx).
+    // The previous delegates had no ctx parameter (so copy received the context pointer as its text)
+    // and were not kept alive (the GC could collect them while native code still held the pointer).
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate bool ImGuiIOSetClipboardTextFn(string text);
+    public delegate void ImGuiIOSetClipboardTextFn(nint ctx, nint text);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate string ImGuiIOGetClipboardTextFn();
+    public delegate nint ImGuiIOGetClipboardTextFn(nint ctx);
+
+    static readonly ImGuiIOSetClipboardTextFn s_setClipboard = SetClipboardText;
+    static readonly ImGuiIOGetClipboardTextFn s_getClipboard = GetClipboardText;
+    static nint s_clipboardBuffer;
+
+    static void SetClipboardText(nint ctx, nint text)
+    {
+        SDL.SetClipboardText(Marshal.PtrToStringUTF8(text) ?? "");
+    }
+
+    static nint GetClipboardText(nint ctx)
+    {
+        // ImGui only borrows the pointer until the next call, so keep one buffer alive at a time.
+        if (s_clipboardBuffer != 0)
+            Marshal.FreeCoTaskMem(s_clipboardBuffer);
+        s_clipboardBuffer = Marshal.StringToCoTaskMemUTF8(SDL.GetClipboardText() ?? "");
+        return s_clipboardBuffer;
+    }
 
     public readonly nint Window;
     public readonly nint Renderer;
@@ -40,8 +62,8 @@ public class ImGuiSDL3 : IDisposable
         Renderer = renderer;
 
         ImGuiPlatformIOPtr platformIo = ImGui.GetPlatformIO();
-        platformIo.Platform_SetClipboardTextFn = Marshal.GetFunctionPointerForDelegate<ImGuiIOSetClipboardTextFn>(SDL.SetClipboardText);
-        platformIo.Platform_GetClipboardTextFn = Marshal.GetFunctionPointerForDelegate<ImGuiIOGetClipboardTextFn>(SDL.GetClipboardText);
+        platformIo.Platform_SetClipboardTextFn = Marshal.GetFunctionPointerForDelegate(s_setClipboard);
+        platformIo.Platform_GetClipboardTextFn = Marshal.GetFunctionPointerForDelegate(s_getClipboard);
 
         _mouseCursors[(int)ImGuiMouseCursor.Arrow] = SDL.CreateSystemCursor(SDL.SystemCursor.Default);
         _mouseCursors[(int)ImGuiMouseCursor.TextInput] = SDL.CreateSystemCursor(SDL.SystemCursor.Text);
@@ -61,6 +83,11 @@ public class ImGuiSDL3 : IDisposable
     {
         for(int i = 0; i < _mouseCursors.Length; i++)
             SDL.DestroyCursor(_mouseCursors[i]);
+        if (s_clipboardBuffer != 0)
+        {
+            Marshal.FreeCoTaskMem(s_clipboardBuffer);
+            s_clipboardBuffer = 0;
+        }
     }
 
     public void NewFrame()
@@ -355,11 +382,14 @@ public class ImGuiSDL3 : IDisposable
 
     public static void UpdateKeyModifiers(SDL.Keymod keymods)
     {
+        // Since ImGui 1.89 modifiers must be sent as ImGuiMod_* key events (as imgui_impl_sdl3.cpp
+        // does). Writing io.KeyCtrl etc. directly is overwritten by ImGui every frame, so Shift,
+        // Ctrl and Alt never registered.
         ImGuiIOPtr io = ImGui.GetIO();
-        io.KeyCtrl = keymods.HasFlag(SDL.Keymod.LCtrl) || keymods.HasFlag(SDL.Keymod.RCtrl);
-        io.KeyShift = keymods.HasFlag(SDL.Keymod.LShift) || keymods.HasFlag(SDL.Keymod.RShift);
-        io.KeyAlt = keymods.HasFlag(SDL.Keymod.LAlt) || keymods.HasFlag(SDL.Keymod.RAlt);
-        io.KeySuper = keymods.HasFlag(SDL.Keymod.LGUI) || keymods.HasFlag(SDL.Keymod.RGUI);
+        io.AddKeyEvent(ImGuiKey.ModCtrl, keymods.HasFlag(SDL.Keymod.LCtrl) || keymods.HasFlag(SDL.Keymod.RCtrl));
+        io.AddKeyEvent(ImGuiKey.ModShift, keymods.HasFlag(SDL.Keymod.LShift) || keymods.HasFlag(SDL.Keymod.RShift));
+        io.AddKeyEvent(ImGuiKey.ModAlt, keymods.HasFlag(SDL.Keymod.LAlt) || keymods.HasFlag(SDL.Keymod.RAlt));
+        io.AddKeyEvent(ImGuiKey.ModSuper, keymods.HasFlag(SDL.Keymod.LGUI) || keymods.HasFlag(SDL.Keymod.RGUI));
     }
 
     public static ImGuiViewportPtr? GetViewportForWindowId(uint id)

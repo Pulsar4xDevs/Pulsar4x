@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using SDL3;
@@ -22,6 +23,7 @@ public class ImGuiSDL3Renderer : IDisposable
     public SDL.Rect DefaultClipRect = new();
     public readonly nint Renderer;
     private nint _fontTexture = IntPtr.Zero;
+    readonly HashSet<nint> _textures = new();
 
     public ImGuiSDL3Renderer(nint renderer)
     {
@@ -53,44 +55,49 @@ public class ImGuiSDL3Renderer : IDisposable
 
             if (status == ImTextureStatus.WantCreate || status == ImTextureStatus.WantUpdates)
             {
-                // Create or update the texture
                 int width = texData.Width;
                 int height = texData.Height;
                 byte* pixels = (byte*)texData.Pixels;
+                nint existing = texData.TexID;
 
                 if (width > 0 && height > 0 && pixels != null)
                 {
-                    // Create SDL texture
-                    var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
-                    if (surface != IntPtr.Zero)
+                    // WantUpdates: refresh the existing texture in place. Recreating it every time
+                    // (the previous path) leaked the old SDL texture.
+                    if (status == ImTextureStatus.WantUpdates && existing != IntPtr.Zero)
                     {
-                        var texture = SDL.CreateTextureFromSurface(Renderer, surface);
-                        if (texture != IntPtr.Zero)
+                        SDL.UpdateTexture(existing, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                        texData.SetStatus(ImTextureStatus.OK);
+                    }
+                    else
+                    {
+                        var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
+                        if (surface != IntPtr.Zero)
                         {
-                            SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
-                            SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
-                            SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
+                            var texture = SDL.CreateTextureFromSurface(Renderer, surface);
+                            if (texture != IntPtr.Zero)
+                            {
+                                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                                SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
+                                SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
 
-                            // Store the texture ID
-                            texData.SetTexID(texture);
-                            texData.SetStatus(ImTextureStatus.OK);
-
-                            // Track font texture for cleanup
-                            if (i == 0)
-                                _fontTexture = texture;
+                                DestroyTrackedTexture(existing);
+                                _textures.Add(texture);
+                                texData.SetTexID(texture);
+                                texData.SetStatus(ImTextureStatus.OK);
+                                if (i == 0)
+                                    _fontTexture = texture;
+                            }
+                            SDL.DestroySurface(surface);
                         }
-                        SDL.DestroySurface(surface);
                     }
                 }
             }
             else if (status == ImTextureStatus.WantDestroy)
             {
                 var texId = texData.TexID;
-                if (texId != IntPtr.Zero)
-                {
-                    SDL.DestroyTexture(texId);
-                    texData.SetTexID(IntPtr.Zero);
-                }
+                DestroyTrackedTexture(texId);
+                texData.SetTexID(IntPtr.Zero);
                 texData.SetStatus(ImTextureStatus.Destroyed);
             }
         }
@@ -299,10 +306,22 @@ public class ImGuiSDL3Renderer : IDisposable
 
     private void DestroyFontsTexture()
     {
-        if(_fontTexture != IntPtr.Zero)
+        foreach (var texture in _textures)
         {
-            SDL.DestroyTexture(_fontTexture);
-            _fontTexture = IntPtr.Zero;
+            if (texture != IntPtr.Zero)
+                SDL.DestroyTexture(texture);
         }
+        _textures.Clear();
+        _fontTexture = IntPtr.Zero;
+    }
+
+    void DestroyTrackedTexture(nint texture)
+    {
+        if (texture == IntPtr.Zero)
+            return;
+        SDL.DestroyTexture(texture);
+        _textures.Remove(texture);
+        if (_fontTexture == texture)
+            _fontTexture = IntPtr.Zero;
     }
 }
