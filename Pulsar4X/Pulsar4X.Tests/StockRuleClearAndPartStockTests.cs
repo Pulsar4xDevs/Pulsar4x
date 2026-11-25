@@ -203,6 +203,11 @@ public class StockRuleClearAndPartStockTests
 
         // The market lists what it counts: with Max 0 the whole sellable stock is offered.
         SeatMarketHead();
+        // The start colony's own listings already fill its office (20 of 20), and a full book rejects a new item.
+        // Capacity is not what this test checks: start from an empty book.
+        foreach (var id in _earth.GetDataBlob<LogiBaseDB>().Listings.Keys.ToList())
+            MarketBook.RemoveListing(_earth, id);
+        Policy.Rows.Clear();
         Assert.That(StockRules.Set(_earth, design.UniqueID, null, 0), Is.Null);
         MarketPass();
         Assert.That(MarketBook.TryGet(_earth, design.UniqueID, out var listing), Is.True);
