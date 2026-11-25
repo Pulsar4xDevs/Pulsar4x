@@ -53,6 +53,14 @@ namespace Pulsar4X.Movement
         /// <summary>Share of nameplate thrust the last tick got from the power supply (1 with no Power Draw).</summary>
         [JsonProperty] public double LastThrottle { get; internal set; } = 1;
 
+        /// <summary>
+        /// The drive's load booked into the ship plant's must-run demand
+        /// (<see cref="Energy.EnergyGenAbilityDB.Demand"/>, like warp and life support), kW:
+        /// PowerDraw_kW × throttle while burning, 0 otherwise. The processor keeps it in step;
+        /// removing the blob takes it back off the plant.
+        /// </summary>
+        [JsonProperty] public double DriveDemand_kW { get; internal set; }
+
         [JsonConstructor]
         private LowThrustSpiralDB() { }
 
@@ -88,6 +96,7 @@ namespace Pulsar4X.Movement
             EnergyWanted_kJ = db.EnergyWanted_kJ;
             EnergyDrawn_kJ = db.EnergyDrawn_kJ;
             LastThrottle = db.LastThrottle;
+            DriveDemand_kW = db.DriveDemand_kW;
         }
 
         [JsonIgnore]
@@ -95,5 +104,13 @@ namespace Pulsar4X.Movement
             or LowThrustSpiralStatus.OutOfPropellant or LowThrustSpiralStatus.Aborted;
 
         public override object Clone() => new LowThrustSpiralDB(this);
+
+        /// <summary>A leg removed by any path (the order ending, a cancel) takes its drive load off the plant.</summary>
+        internal override void OnRemovedFromEntity()
+        {
+            if (DriveDemand_kW != 0 && OwningEntity is { IsValid: true, Manager: not null } ship)
+                LowThrustSpiralProcessor.SetDriveDemand(ship, this, 0, LastProcessDateTime);
+            DriveDemand_kW = 0;
+        }
     }
 }

@@ -201,6 +201,9 @@ namespace Pulsar4X.Engine.Api
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
+            // Low-thrust spirals re-set their orbit every tick and project as Newtonian thrust.
+            foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>())
+                if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
                 if (beam.FactionOwnerID == sub.FactionId) PushEntityRefresh(beam, sub.FactionId);
         }

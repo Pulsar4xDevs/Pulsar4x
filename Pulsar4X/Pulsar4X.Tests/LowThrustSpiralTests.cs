@@ -244,7 +244,8 @@ public class LowThrustSpiralTests
         double reactorKw = 5_000;
         new EnergyGenerationAtb("fissile-fuels", 0.001, "electricity", reactorKw, 1e9).OnComponentInstallation(ship, null!);
         var power = ship.GetDataBlob<EnergyGenAbilityDB>();
-        double spare = power.TotalOutputMax - Math.Max(0, power.Demand) - power.AuxServed;
+        // The drive is a must-run load: it gets the plant's output beyond life support (and warp).
+        double spare = power.TotalOutputMax - Math.Max(0, power.Demand);
         thrust.PowerDraw_kW = 2 * reactorKw;
         double expected = Math.Min(1, spare / thrust.PowerDraw_kW);
         Assert.That(expected, Is.InRange(0.3, 0.7), $"spare {spare:N0} kW");
