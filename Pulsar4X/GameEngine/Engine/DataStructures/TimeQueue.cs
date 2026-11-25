@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Pulsar4X.Engine
 {
@@ -35,16 +36,18 @@ namespace Pulsar4X.Engine
 
         public TimeQueue(IEnumerable<TimeQueueItem<T>> collection)
         {
-            queue = new List<TimeQueueItem<T>>(collection);
-            queue.Sort(comparer);
+            // List.Sort is unstable, so equal times can swap. OrderBy is stable:
+            // a save/load rebuild, and the InstanceProcessorsQueue copy, keep
+            // the saved order for ties.
+            queue = collection.OrderBy(item => item.Time).ToList();
         }
 
         public TimeQueue(IEnumerable<(DateTime, T)> collection)
         {
-            queue = new List<TimeQueueItem<T>>();
-            foreach (var (time, item) in collection)
-                queue.Add(new TimeQueueItem<T>(time, item));
-            queue.Sort(comparer);
+            queue = collection
+                .Select(pair => new TimeQueueItem<T>(pair.Item1, pair.Item2))
+                .OrderBy(item => item.Time)
+                .ToList();
         }
 
         // Add and sort the queue.
