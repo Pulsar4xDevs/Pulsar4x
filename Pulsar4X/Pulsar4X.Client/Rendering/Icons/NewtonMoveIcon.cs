@@ -328,15 +328,15 @@ namespace Pulsar4X.Client
             //_drawPoints[0] = mtrx.TransformToSDL_Point(_bodyrelativePos.X, _bodyrelativePos.Y);
             // [0] is the position of the object.
             _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y};
+            // Points are built counter-clockwise. Walk opposite the ship's motion
+            // (sign of r × v) so the fade trails behind, matching OrbitEllipseIcon.
+            var rel = _myPosDB.RelativePosition;
+            bool increasing = OrbitTrailOrder.WalkIncreasingIndex(rel.X, rel.Y, _currentVector_ms.X, _currentVector_ms.Y);
             //we should have one less segment than points.
             //we should have more Points than _drawPoints. (Points is a full ellipse, we normaly only draw an arc)
             for (int i = 1; i < _numberOfDrawnPoints; i++)
             {
-                if (index < _numberOfEllipsePoints - 1)
-
-                    index++;
-                else
-                    index = 0;
+                index = OrbitTrailOrder.StepIndex(index, _numberOfEllipsePoints, increasing);
                 _drawPoints[i] = mtrx.TransformToSDL_Point(_points[index].X, -_points[index].Y);
             }
 
