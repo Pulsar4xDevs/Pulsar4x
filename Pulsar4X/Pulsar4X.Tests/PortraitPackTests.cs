@@ -215,7 +215,7 @@ public class PortraitPackTests
         string? dir = PortraitPickerTests.FindShippedPortraitsDir();
         Assert.That(dir, Is.Not.Null, "the shipped Portraits folder should be findable");
         var catalog = PortraitCatalog.Load(dir!);
-        Assert.That(catalog.Packs.Select(p => p.Id), Is.EquivalentTo(new[] { "human", "kzari" }));
+        Assert.That(catalog.Packs.Select(p => p.Id), Is.EquivalentTo(new[] { "human", "human-spacer", "kzari", "thalox" }));
 
         var human = catalog.ResolveSpecies("human");
         Assert.That(human.Name, Is.EqualTo("Human"));
@@ -244,13 +244,46 @@ public class PortraitPackTests
         Assert.That(kzari.Layers.Single(l => l.Id == "markings").Tint, Is.EqualTo("crest"));
         Assert.That(kzari.FilesByFolder["markings"].Count, Is.EqualTo(3));
 
+        var spacer = catalog.ResolveSpecies("human-spacer");
+        Assert.That(spacer.Name, Is.EqualTo("Human (spacer)"));
+        Assert.That(spacer.Layers.Select(l => l.Id), Does.Contain("hair"));
+        Assert.That(spacer.Layers.Select(l => l.Id), Does.Contain("extras"));
+        Assert.That(spacer.Layers.Select(l => l.Id), Does.Not.Contain("back-hair"));
+        Assert.That(spacer.PaletteOrder, Is.EqualTo(new[] { "skin", "hair", "eye", "uniform" }));
+        Assert.That(spacer.FilesByFolder["head"].Count, Is.EqualTo(6));
+        Assert.That(spacer.FilesByFolder["hair"].Count, Is.EqualTo(6));
+        Assert.That(spacer.FilesByFolder["neck"].Count, Is.EqualTo(4));
+        Assert.That(spacer.FilesByFolder["extras"].Count, Is.EqualTo(6));
+        Assert.That(spacer.FilesByFolder["uniform"].Count, Is.EqualTo(8));
+        Assert.That(spacer.HeadAnchors.Count, Is.EqualTo(6));
+
+        var thalox = catalog.ResolveSpecies("thalox");
+        Assert.That(thalox.Name, Is.EqualTo("Thalox"));
+        Assert.That(thalox.Layers.Select(l => l.Id), Does.Contain("tentacles"));
+        Assert.That(thalox.Layers.Select(l => l.Id), Does.Contain("tentacle-back"));
+        Assert.That(thalox.Layers.Select(l => l.Id), Does.Not.Contain("hair"));
+        Assert.That(thalox.Layers.Select(l => l.Id), Does.Not.Contain("mandibles"));
+        Assert.That(thalox.PaletteOrder, Is.EqualTo(new[] { "mantle", "tentacle", "eye", "uniform" }));
+        Assert.That(thalox.Layers.Single(l => l.Id == "tentacles").Tint, Is.EqualTo("tentacle"));
+        Assert.That(thalox.Layers.Single(l => l.Id == "head").Tint, Is.EqualTo("mantle"));
+        Assert.That(thalox.FilesByFolder["head"].Count, Is.EqualTo(6));
+        Assert.That(thalox.FilesByFolder["eyes"].Count, Is.EqualTo(6));
+        Assert.That(thalox.FilesByFolder["tentacles"].Count, Is.EqualTo(6));
+        Assert.That(thalox.FilesByFolder["tentacle-back"].Count, Is.EqualTo(4));
+        Assert.That(thalox.FilesByFolder["neck"].Count, Is.EqualTo(5));
+        Assert.That(thalox.FilesByFolder["extras"].Count, Is.EqualTo(5));
+        Assert.That(thalox.FilesByFolder["uniform"].Count, Is.EqualTo(8));
+        Assert.That(thalox.HeadAnchors.Count, Is.EqualTo(6));
+
         Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "human"), Throws.Nothing);
         Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "kzari"), Throws.Nothing);
+        Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "human-spacer"), Throws.Nothing);
+        Assert.That(() => PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "thalox"), Throws.Nothing);
         var kzariPick = PortraitPicker.Pick(catalog, 7, "captain", Vector4.One, "kzari");
         Assert.That(kzariPick.Count, Is.EqualTo(kzari.Layers.Count));
         Assert.That(catalog.ResolveSpecies("unknown-pack").Id, Is.EqualTo("human"));
 
-        foreach (var pack in new[] { human, kzari })
+        foreach (var pack in catalog.Packs)
         {
             foreach (var role in PortraitRoles.All)
             {

@@ -34,6 +34,20 @@ Kzari:
 - Crest: `#E8A33D` `#D4476B` `#3FB6C9` `#9BCB3C` `#7B5BC9` `#E8E2C8`
 - Eye: `#FFB300` `#8FE03A` `#B06CFF` `#3CE0F0` `#FF4A3D`
 
+Human (spacer) (`species/human-spacer`, display name "Human (spacer)"):
+
+- Skin (paler / cooler than stock human): `#F3E6DC` `#E8D6C8` `#E2D0C6` `#D4C8BC` `#C4B8B0` `#A89690` `#8E7A78` `#6A5A58`
+- Hair (ash, silver, cropped dark): `#1A1A1C` `#2C2A2A` `#4A423C` `#6B6560` `#9A9AA0` `#C8C8CC` `#8A7A6A` `#5A6570`
+- Eye: `#6B7280` `#5A7A8C` `#4A6B4A` `#8A7A4A` `#3A3028`
+- Uniform tint: same near-white set as human
+
+Thalox (`species/thalox`):
+
+- Mantle (sea-greens, teals, violets, pale sand): `#7BAF9E` `#5E9C8F` `#4A7A8A` `#8F7A9E` `#C4B89A` `#3D6B5C` `#A8C4B8` `#6A8B9A`
+- Tentacle: `#3FB6A8` `#D4476B` `#7B5BC9` `#E8C07A` `#2A8B7A` `#C97A5A`
+- Eye: `#FFB300` `#3CE0F0` `#E8F0A0` `#1A3040` `#7EC8FF`
+- Uniform tint: same near-white set as human
+
 Fixed-colour parts (`tint: "none"`): human mouths are mauve around `#A86058` / `#A06058`; eye-whites are near `#F8F8F8`; shared badges are muted gold `#D6C478`; insignia are light grey and take the faction tint.
 
 Painted uniform body colours (approximate, from the assets):
@@ -49,6 +63,8 @@ Painted uniform body colours (approximate, from the assets):
 | civilian | charcoal `#242C38` | charcoal `#2C3038` |
 | candidate | light grey `#949498`, shorter hem | light grey `#A8A8AC`, shorter hem |
 
+`human-spacer` uniforms are the human cuts scaled narrower (shoulders ~0.88) and use the same painted role colours. `thalox` uniforms are the human cuts with a deep scoop neckline so the gilled neck shows; same role colours.
+
 ## Layer naming, order, and transparency
 
 Folder names match `species.json` `folder` / `id`. Variant files are `01.png`, `02.png`, or `NN-slug.png` (extras, facial-hair). **Role uniforms must be `{role}.png`**, exactly the `PortraitRoles` string (`market-head.png`, not `market_head.png`).
@@ -56,6 +72,10 @@ Folder names match `species.json` `folder` / `id`. Variant files are `01.png`, `
 Human draw order (back to front): `background` (shared), `back-hair`, `neck`, `uniform`, `head`, `eye-whites`, `eyes`, `brows`, `nose`, `mouth`, `facial-hair`, `hair`, `extras`, `insignia` (shared), `badge` (shared).
 
 Kzari: `background`, `crest-back`, `neck`, `uniform`, `head`, `markings`, `crest`, `eyes`, `mandibles`, `extras`, `insignia`, `badge`.
+
+Human (spacer): same as human, but there is no `back-hair` layer (cropped / shaved styles only). Close-cropped hair, high `emptyChance` on facial-hair (0.7), slightly lower on extras (0.35) so cybernetics show more often, and hair at 0.12.
+
+Thalox: `background` (shared), `tentacle-back`, `neck`, `uniform`, `head`, `eyes`, `tentacles`, `extras`, `insignia` (shared), `badge` (shared). No hair, nose, mouth, or mandibles. Oral tentacles are required (`emptyChance` 0); tentacle-back is optional (0.35); extras 0.5.
 
 Optional layers use `emptyChance` (human back-hair and facial-hair 0.6, hair 0.05, extras 0.5; Kzari crest-back 0.45, crest 0.15, markings 0.55, extras 0.55). A seed of 0 or a blank role/species is an empty post, not a face. The picker uses a fixed SplitMix32 PRNG: one colour per palette in `species.json` key order, then each layer (so hair, brows, and facial-hair stay the same hair colour). `byRole` layers pick `{role}.png` and fall back to `civilian.png`.
 
@@ -77,13 +97,15 @@ The `.csproj` already copies `Resources/Portraits/**/*` (PNG and sidecars). New 
 6. Preview with `compose_preview.py` (or the contact-sheet script) at 256 and at 48px. Check multiply tints on at least two palette colours and that optional layers vanish cleanly when empty.
 7. If you add a role, add `PortraitRoles`, hook `Portraits.RoleOf` (and any view fields the UI needs), ship `{role}.png` for every pack, and extend `PortraitRoles.All` tests.
 
-## Counts (after the 25 November 2026 pass 2)
+## Counts (after the 25 November 2026 pass 3)
 
 - Human: back-hair 4, brows / eye-whites / eyes / mouth / nose 9, extras 8, facial-hair 11, hair 14 (slot `11.png` is a fully transparent bald placeholder — do not overwrite it), heads 8, necks 5, uniforms 8.
+- Human (spacer): brows / eye-whites / eyes / mouth / nose 6 (reused human parts), extras 6 (ocular implant, cranial port, comm earpiece, visor strip, cheek jack, temple implant), facial-hair 4 (close-cropped only), hair 6 (short caps, mohawk, buzz), heads 6 (taller / narrower warps with sidecars), necks 4, uniforms 8. No back-hair folder.
 - Kzari: crest 5, crest-back 6, extras 7, eyes / heads / mandibles 6, markings 3, necks 5, uniforms 8.
+- Thalox: extras 5 (biolume, moisture visor, circlet, temple filter, slash), eyes 6, heads 6 (bulb / teardrop / wide / lobed, with sidecars), necks 5 (wide, gilled), tentacle-back 4, tentacles 6, uniforms 8.
 - Shared: backgrounds 6, insignia 6, badges 6.
 
-Still thin, if a later pass wants more: human back-hair (a bun-from-behind, pixie, braid-crown), tight coils or shaved-side hair, extras such as earrings / eyepatch / mask, and a couple more Kzari crests (a single central ridge). Necks, shared plates, and Kzari frills are in better shape now.
+Still thin, if a later pass wants more: human back-hair (a bun-from-behind, pixie, braid-crown), tight coils on the stock human pack, extras such as earrings / eyepatch / mask, and a couple more Kzari crests (a single central ridge). The spacer and Thalox packs are new in pass 3 and can take more variants later.
 
 Adding a PNG to a folder changes which variant a given seed picks for that layer (`rng.Next(fileCount)`). Adding a layer in the middle of `species.json` (as `markings` was, after `head`) also shifts later layer picks for existing seeds. New palette colours would similarly retint existing faces; none were added in pass 2. Palettes were left alone on purpose.
 
@@ -102,3 +124,11 @@ Still open, on purpose: `ColonyView` has `MarketHeadId` / `MarketHeadName` but n
 Pass 1, derived with PIL from existing parts (no new generator plates): market-head uniforms (both packs); human `back-hair/04.png` (ponytail from `02`); human `hair/12.png` (horizontal flip of the `10` braid); human `extras/07-glasses-oval.png` (oval warp of the round glasses); Kzari `crest/05.png` (shorter horns from `03`); Kzari `crest-back/03.png` (narrower spikes from `02`). Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_samples.py`.
 
 Pass 2: the ponytail nape on `back-hair/04.png` was rebuilt as a pulled-back side ponytail that hangs over the right shoulder (a centred tail sits behind the neck layer and disappears in composites). Also added human necks `03`–`05` (narrower, wider, tapered) and the same for Kzari; Kzari crest-backs `04`–`06` (smaller scallop, longer ruff, central spikes); shared backgrounds / insignia / badges `04`–`06`; human `hair/13.png` (topknot) and `hair/14.png` (flip of the `06` side-puff); facial-hair `10-stubble` and `11-pencil-moustache`; and a new Kzari `markings` layer (spots, stripes, chevron) with `tint: "crest"` and `emptyChance` 0.55, drawn after `head`. Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_pass2.py`.
+
+Pass 3: two new loadable packs, discovered the same way as Kzari (`PortraitCatalog.Load` scans `species/*/species.json`). They are not wired into `GameData` species (warp-tech-start still maps Human → `human` and Xenos → `kzari`). To use them in a game, set a species blueprint / `SpeciesDB.PortraitPack` to `human-spacer` or `thalox`. That was left out of this change so portrait scope does not include a third playable species or any balance data.
+
+- `human-spacer` ("Human (spacer)"): long-term low-g look — taller / narrower heads warped from the human set, paler or cool-tinted skin, close-cropped or shaved hair, and cybernetic extras. Face parts are copied into the pack (packs do not inherit folders from each other). Uniforms are a narrower recut of the human set. Hanging back-hair was omitted on purpose.
+- `thalox` ("Thalox"): an original amphibian-cephalopod. Bulbous mantle, large frontal (not compound) eyes, oral tentacles, gilled neck, scoop-neck uniforms recut from the human set. Silhouette is distinct from both the human oval and the Kzari wedge / mandibles / crest. Drawn in PIL at 4× and downsampled so line weight and flat two-tone fills match the existing packs.
+
+Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_20261125_pass3.py` (calls `make_portraits_20261125_pass3_fix.py` for the outlined Thalox parts and spacer hair cleanup).
+
