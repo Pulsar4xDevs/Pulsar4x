@@ -60,6 +60,44 @@ public class SubPulseReloadTests
     }
 
     [Test]
+    public void SameTimeInterrupts_KeepTheirSavedOrder_AcrossAReload()
+    {
+        var game = BuildEarth();
+        var sol = game.Systems.Single(s => s.ID == "system-sol");
+        var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
+        var when = sol.StarSysDateTime + TimeSpan.FromDays(30);
+
+        // Enough ties that an unstable List.Sort shuffles them.
+        const int count = 32;
+        for (int i = 0; i < count; i++)
+            sol.ManagerSubpulses.AddEntityInterupt(when, $"StableQueueMarker:{i:D2}", earth);
+
+        string[] OrderOf(EntityManager manager) => manager.ManagerSubpulses.InstanceProcessorsQueue
+            .Where(entry => entry.Time == when)
+            .Select(entry => entry.Item.Item1)
+            .ToArray();
+
+        var before = OrderOf(sol);
+        Assert.That(before, Has.Length.EqualTo(count));
+
+        string json = Game.Save(game);
+        int cursor = 0;
+        foreach (var name in before)
+        {
+            int at = json.IndexOf(name, cursor, StringComparison.Ordinal);
+            Assert.That(at, Is.GreaterThanOrEqualTo(0), name + " missing from the save, or out of order");
+            cursor = at + name.Length;
+        }
+
+        EntityIDGenerator.NextId = 0;
+        Game.EntityIDCounter = 0;
+        var loaded = Game.Load(json);
+        loaded.Settings.EnforceSingleThread = true;
+        var loadedSol = loaded.Systems.Single(s => s.ID == "system-sol");
+        Assert.That(OrderOf(loadedSol), Is.EqualTo(before));
+    }
+
+    [Test]
     public void SettingADataBlob_OnAReloadedSystem_SchedulesAfterTheSavedClock()
     {
         var loaded = Reloaded();

@@ -266,20 +266,16 @@ public class SaveRoundTripTests
             }
             shot.Entities[manager.ManagerID] = string.Join("|", rows);
 
-            // The queue is kept in time order, but entries due at the same instant have no defined order: inserts
-            // land anywhere in a tie, and the load rebuild sorts with an unstable sort. Compare the times exactly
-            // and each instant's entries as a sorted set.
-            var timed = new List<(DateTime Time, string Name)>();
+            // The queue is time-ordered, and equal times keep their saved order across a load
+            // (TimeQueue rebuilds with a stable sort). Compare the sequence exactly.
+            var names = new List<string>();
             var entities = new List<Entity>();
             foreach (var entry in manager.ManagerSubpulses.InstanceProcessorsQueue)
             {
                 var (processor, entity) = entry.Item;
-                timed.Add((entry.Time, processor + ":" + entity.Id));
+                names.Add(entry.Time.ToString("O") + " " + processor + ":" + entity.Id);
                 entities.Add(entity);
             }
-            var names = timed.GroupBy(t => t.Time)
-                .SelectMany(g => g.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).Select(n => g.Key.ToString("O") + " " + n))
-                .ToList();
             shot.Queues[manager.ManagerID] = names;
             shot.QueueEntities[manager.ManagerID] = entities;
         }
