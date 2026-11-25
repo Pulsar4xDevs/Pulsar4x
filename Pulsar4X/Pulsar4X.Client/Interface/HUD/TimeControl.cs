@@ -82,9 +82,9 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.Text(DateDisplay.FormatDate(currenttime));
 
-                // Time span slider
+                // Time span slider. Safe to change while running: SetTickLength is applied
+                // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
                 ImGui.SameLine();
-                ImGui.BeginDisabled(!isPaused);
                 if (ImGui.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
                     AdjustTimeSpan();
 
@@ -92,8 +92,6 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
                     AdjustTimeSpan();
-
-                ImGui.EndDisabled();
 
                 ImGui.SameLine();
 
@@ -134,7 +132,6 @@ namespace Pulsar4X.Client
                     ImGui.Indent();
                     ImGui.Text(DateDisplay.FormatTime(currenttime, seconds: true));
 
-                    ImGui.BeginDisabled(!isPaused);
                     ImGui.SameLine();
                     float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
                     float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
@@ -155,7 +152,6 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
                         ReadFreqency();
-                    ImGui.EndDisabled();
                 }
             
                 }
