@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -17,6 +18,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
     string? _cachedSystemId;
     int? _cachedOriginRequest;
     TransferWindowTable? _cachedTable;
+    DateTime _systemDate;
 
     internal static SystemWindow GetInstance() {
         if(_uiState.TryGetUniqueWindow<SystemWindow>(out var window))
@@ -42,6 +44,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                 var system = _uiState.GameClient?.Galaxy.GetSystem(_uiState.SelectedStarSystemId);
                 if (system != null)
                 {
+                    _systemDate = system.DateTime;
                     ImGui.Text("View Options: ");
                     ImGui.SameLine();
                     SystemViewPreferences.GetInstance().DisplayCombo(SystemViewPreferencesKey, selectedIndex => {});
@@ -138,7 +141,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
             foreach (var body in bodies.Values.OrderBy(b => b.GetView<NameView>()?.Name ?? ""))
             {
                 var geo = body.GetView<GeoSurveyView>();
-                bool unsurveyed = TransferWindowUi.IsUnsurveyed(geo != null, geo?.IsSurveyComplete ?? false);
+                bool unsurveyed = geo != null && !geo.IsSurveyComplete;
                 string name = body.GetView<NameView>()?.Name ?? ("body " + body.Id);
                 if (unsurveyed)
                 {
@@ -198,7 +201,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
 
         var geoSurvey = entity.GetView<GeoSurveyView>();
         bool isSurveyComplete = geoSurvey?.IsSurveyComplete ?? false;
-        bool unsurveyed = TransferWindowUi.IsUnsurveyed(geoSurvey != null, isSurveyComplete);
+        bool unsurveyed = geoSurvey != null && !isSurveyComplete;
 
         ImGui.TableNextColumn();
         if(depth > 0) ImGui.Indent(16 * depth);
@@ -272,12 +275,13 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
 
         ImGui.TableNextColumn();
         var estimate = TransferWindowUi.RowFor(_cachedTable, entity.Id);
-        string windowText = TransferWindowUi.FormatCell(estimate, unsurveyed);
-        if (unsurveyed)
+        bool hideWindow = TransferWindowUi.IsUnsurveyed(estimate);
+        string windowText = TransferWindowUi.FormatCell(estimate, _cachedTable?.AsOf, _systemDate);
+        if (hideWindow)
             ImGui.TextDisabled(windowText);
         else
             ImGui.Text(windowText);
-        string tip = TransferWindowUi.Tooltip(estimate, unsurveyed);
+        string tip = TransferWindowUi.Tooltip(estimate);
         if (!string.IsNullOrEmpty(tip) && ImGui.IsItemHovered())
             ImGui.SetTooltip(tip);
 

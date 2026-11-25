@@ -90,14 +90,29 @@ public class TransferWindowUiTests
     [Test]
     public void Unsurveyed_HidesTheEstimateAndTooltip()
     {
-        var row = Row(timeTo: TimeSpan.FromDays(12), reason: "Earth–Mars");
-        Assert.That(TransferWindowUi.IsUnsurveyed(hasGeoSurvey: true, isSurveyComplete: false), Is.True);
-        Assert.That(TransferWindowUi.IsUnsurveyed(hasGeoSurvey: true, isSurveyComplete: true), Is.False);
-        Assert.That(TransferWindowUi.IsUnsurveyed(hasGeoSurvey: false, isSurveyComplete: false), Is.False, "stars and unsurveyable bodies stay visible");
-        Assert.That(TransferWindowUi.FormatCell(row, unsurveyed: true), Is.EqualTo("-"));
-        Assert.That(TransferWindowUi.Tooltip(row, unsurveyed: true), Is.EqualTo(""));
-        Assert.That(TransferWindowUi.FormatCell(row, unsurveyed: false), Is.EqualTo("12d 0h"));
-        Assert.That(TransferWindowUi.Tooltip(row, unsurveyed: false), Is.EqualTo("Earth–Mars"));
+        var hidden = Row(timeTo: TimeSpan.FromDays(12), reason: "Earth–Mars") with { Surveyed = false };
+        var visible = Row(timeTo: TimeSpan.FromDays(12), reason: "Earth–Mars") with { Surveyed = true };
+        Assert.That(TransferWindowUi.IsUnsurveyed(hidden), Is.True);
+        Assert.That(TransferWindowUi.IsUnsurveyed(visible), Is.False);
+        Assert.That(TransferWindowUi.IsUnsurveyed(null), Is.False, "a missing row is a dash, not an unsurveyed grey-out");
+        Assert.That(TransferWindowUi.FormatCell(hidden), Is.EqualTo("-"));
+        Assert.That(TransferWindowUi.Tooltip(hidden), Is.EqualTo(""));
+        Assert.That(TransferWindowUi.FormatCell(visible), Is.EqualTo("12d 0h"));
+        Assert.That(TransferWindowUi.Tooltip(visible), Is.EqualTo("Earth–Mars"));
+        Assert.That(TransferWindowUi.FormatCell(Row(timeTo: TimeSpan.FromDays(12), reason: "Earth–Mars")),
+            Is.EqualTo("12d 0h"), "Surveyed defaults to true");
+    }
+
+    [Test]
+    public void FormatCell_CountsDownTimeToWindow_WithElapsedGameTime()
+    {
+        var asOf = AsOf;
+        var row = Row(timeTo: TimeSpan.FromDays(2) + TimeSpan.FromHours(4), windowAt: asOf.AddDays(2).AddHours(4));
+        Assert.That(TransferWindowUi.FormatCell(row, asOf, asOf), Is.EqualTo("2d 4h"));
+        Assert.That(TransferWindowUi.FormatCell(row, asOf, asOf.AddDays(1)), Is.EqualTo("1d 4h"));
+        Assert.That(TransferWindowUi.TimeRemaining(row, asOf, asOf.AddDays(3)), Is.EqualTo(TimeSpan.Zero));
+        Assert.That(TransferWindowUi.FormatCell(row, asOf, asOf.AddDays(3)), Is.EqualTo("now"));
+        Assert.That(TransferWindowUi.FormatCell(row), Is.EqualTo("2d 4h"), "no countdown without as-of and now");
     }
 
     [Test]
