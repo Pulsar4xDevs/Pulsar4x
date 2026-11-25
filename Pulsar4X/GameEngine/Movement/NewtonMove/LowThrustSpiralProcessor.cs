@@ -22,10 +22,14 @@ namespace Pulsar4X.Movement
     /// are entity interrupts at the exact instant (the <see cref="WarpMoveProcessor"/> pattern), so
     /// neither is quantised to the hour.
     ///
-    /// Each tick: power first (<see cref="ShipPower.DrawEnergy"/> for PowerDraw_kW over the burn
-    /// span; the share delivered is the throttle, scaling thrust and mass flow together so
-    /// exhaust velocity is unchanged), then propellant (the rocket equation; a short tank cuts the
-    /// burn), then the analytic spiral (<see cref="LowThrustSpiral.Advance"/>).
+    /// Power: the drive is a registered load. While a leg burns, PowerDraw_kW × throttle is booked
+    /// into the plant's must-run demand (<see cref="EnergyGenAbilityDB.Demand"/>, the mechanism
+    /// warp and life support use, so the power tab lists it and the plant follows it); the throttle
+    /// is what the plant can give on top of the ship's other must-run loads, re-booked every tick,
+    /// and it scales thrust and mass flow together so exhaust velocity is unchanged. Batteries do
+    /// not feed the drive (they stay the reserve for life support). Not burning: 0 kW.
+    /// Each tick then books propellant (the rocket equation; a short tank cuts the burn) and the
+    /// analytic spiral (<see cref="LowThrustSpiral.Advance"/>).
     /// </summary>
     public class LowThrustSpiralProcessor : IInstanceProcessor, IHotloopProcessor
     {
@@ -106,9 +110,10 @@ namespace Pulsar4X.Movement
                 db.LastProcessDateTime = db.StartDateTime;
                 SetCircularOrbit(entity, db, db.StartDateTime);
                 entity.Manager?.ManagerSubpulses.AddSystemInterupt(db);
+                BookDrive(entity, db, db.StartDateTime);
                 if (to <= db.StartDateTime)
                 {
-                    ScheduleArrival(entity, db, 1);
+                    ScheduleArrival(entity, db, db.LastThrottle);
                     return;
                 }
             }
@@ -116,6 +121,7 @@ namespace Pulsar4X.Movement
             if (!StillOurs(entity, db))
             {
                 db.Status = LowThrustSpiralStatus.Aborted;
+                SetDriveDemand(entity, db, 0, db.LastProcessDateTime);
                 return;
             }
 
@@ -130,16 +136,13 @@ namespace Pulsar4X.Movement
                 thrust.ThrustInNewtons, thrust.FuelBurnRate);
             double span = double.IsFinite(fullToTarget) ? Math.Min(dt, Math.Max(fullToTarget, 0)) : dt;
 
-            double throttle = 1;
+            // The throttle for this span is the load booked at its start.
+            double throttle = Throttle(thrust, db);
             if (thrust.PowerDraw_kW > 0 && span > 0)
             {
-                double wanted = thrust.PowerDraw_kW * span;
-                double got = ShipPower.DrawEnergy(entity, wanted, span, to);
-                throttle = Math.Clamp(got / wanted, 0, 1);
-                db.EnergyWanted_kJ += wanted;
-                db.EnergyDrawn_kJ += Math.Min(got, wanted);
+                db.EnergyWanted_kJ += thrust.PowerDraw_kW * span;
+                db.EnergyDrawn_kJ += Math.Min(db.DriveDemand_kW, thrust.PowerDraw_kW) * span;
             }
-            db.LastThrottle = throttle;
 
             double force = thrust.ThrustInNewtons * throttle;
             double flow = thrust.FuelBurnRate * throttle;
@@ -173,19 +176,67 @@ namespace Pulsar4X.Movement
             db.LastProcessDateTime = to;
             SetCircularOrbit(entity, db, to);
 
+            var burnEnd = tickStart + TimeSpan.FromSeconds(step.Seconds);
             if (step.Reached)
             {
                 db.Radius_m = db.TargetRadius_m;
-                db.ArrivedAt = tickStart + TimeSpan.FromSeconds(step.Seconds);
+                db.ArrivedAt = burnEnd;
                 db.Status = LowThrustSpiralStatus.Arrived;
+                SetDriveDemand(entity, db, 0, burnEnd);
                 return;
             }
             if (flow > 0 && fuelOnBoard - step.PropellantKg <= 1e-6)
             {
                 db.Status = LowThrustSpiralStatus.OutOfPropellant;
+                SetDriveDemand(entity, db, 0, burnEnd);
                 return;
             }
-            ScheduleArrival(entity, db, throttle);
+            BookDrive(entity, db, to);
+            ScheduleArrival(entity, db, db.LastThrottle);
+        }
+
+        /// <summary>Share of nameplate thrust the booked drive load gives (1 for a drive with no Power Draw).</summary>
+        static double Throttle(NewtonThrustAbilityDB thrust, LowThrustSpiralDB db)
+            => thrust.PowerDraw_kW > 0 ? Math.Clamp(db.DriveDemand_kW / thrust.PowerDraw_kW, 0, 1) : 1;
+
+        /// <summary>
+        /// Books the drive's load for the span starting at <paramref name="at"/>: PowerDraw_kW, cut to
+        /// what the plant makes beyond the ship's other must-run loads (life support, warp). No plant: 0.
+        /// </summary>
+        static void BookDrive(Entity entity, LowThrustSpiralDB db, DateTime at)
+        {
+            var thrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
+            double kw = 0;
+            if (thrust.PowerDraw_kW > 0 && entity.TryGetDataBlob<EnergyGenAbilityDB>(out var energy) && energy.EnergyType != null)
+            {
+                if (entity.Manager != null && at > energy.dateTimeLastProcess)
+                    EnergyGenProcessor.EnergyGen(entity, at);
+                double others = Math.Max(0, energy.Demand - db.DriveDemand_kW);
+                kw = Math.Min(thrust.PowerDraw_kW, Math.Max(0, energy.TotalOutputMax - others));
+            }
+            SetDriveDemand(entity, db, kw, at);
+            db.LastThrottle = Throttle(thrust, db);
+        }
+
+        /// <summary>Moves the drive's booked load to <paramref name="kw"/> at <paramref name="at"/> (never before the plant's last step).</summary>
+        internal static void SetDriveDemand(Entity entity, LowThrustSpiralDB db, double kw, DateTime at)
+        {
+            if (!double.IsFinite(kw) || kw < 0)
+                kw = 0;
+            double delta = kw - db.DriveDemand_kW;
+            if (Math.Abs(delta) < 1e-9)
+                return;
+            db.DriveDemand_kW = kw;
+            if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var energy))
+                return;
+            DateTime when = at < energy.dateTimeLastProcess ? energy.dateTimeLastProcess : at;
+            // AddDemand runs the plant up to `when` at the old demand, then changes it; the zero step
+            // after books the store's next fill or empty interrupt at the new demand.
+            energy.AddDemand(delta, when);
+            if (Math.Abs(energy.Demand) < 1e-9)
+                energy.AddDemand(-energy.Demand, when);
+            if (entity.Manager != null)
+                EnergyGenProcessor.EnergyGen(entity, when);
         }
 
         /// <summary>When the burn will end before the next (possibly background-scaled) tick, pin an interrupt to that instant.</summary>

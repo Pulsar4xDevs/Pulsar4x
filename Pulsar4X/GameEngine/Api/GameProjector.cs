@@ -366,7 +366,9 @@ namespace Pulsar4X.Engine.Api
             // A lab's queue/economics are internal to its owner; other factions just see the entity.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ResearcherDB>(out var r) ? ToResearcherView(r, e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>() ? ToFireControlView(e) : null,
-            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonMoveDB>(out var nm) ? ToNewtonMoveView(nm, e) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonMoveDB>(out var nm) ? ToNewtonMoveView(nm, e)
+                : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
+                : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>() ? new ProjectileView() : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam)
@@ -601,14 +603,34 @@ namespace Pulsar4X.Engine.Api
             demand = Math.Max(0, demand - lifeSupport);
 
             var drives = DesignsWith<Pulsar4X.Movement.WarpDriveAtb>(ship);
-            if (drives.Count > 0 || demand > 0)
+            // Electric (ion, plasma) drives: booked into the must-run demand while a spiral burns.
+            var electric = DesignsWith<Pulsar4X.Movement.NewtonionThrustAtb>(ship).Where(d => d.atb.PowerDraw_kW > 0).ToList();
+            if (drives.Count > 0 || electric.Count > 0 || demand > 0)
             {
                 double share = demand > 0 ? mustRunShare : 1;
                 var rows = drives.Select(d => new ShipPowerLoadRow(d.design.UniqueID, d.design.Name, d.count,
                     d.atb.BubbleSustainCost * d.count, "Bubble sustain; creating a bubble draws more for a moment")).ToList();
+                if (electric.Count > 0)
+                {
+                    var leg = ship.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var l) ? l : null;
+                    double booked = leg?.DriveDemand_kW ?? 0;
+                    double nameplate = electric.Sum(d => d.atb.PowerDraw_kW * d.count);
+                    bool burning = leg?.Status == Pulsar4X.Movement.LowThrustSpiralStatus.Burning;
+                    foreach (var d in electric)
+                    {
+                        double kw = d.atb.PowerDraw_kW * d.count;
+                        string note = !burning ? "Draws only while a low-thrust spiral burns"
+                            : booked <= 1e-9 ? "Burning, no spare power: thrust waits for the plant"
+                            : $"Burning at {Math.Clamp(booked / nameplate, 0, 1):P0} thrust ({booked * kw / nameplate:N0} kW)";
+                        rows.Add(new ShipPowerLoadRow(d.design.UniqueID, d.design.Name, d.count, kw, note));
+                    }
+                }
+                string idle = drives.Count > 0 && electric.Count > 0 ? "Not warping or thrusting; the drives draw nothing"
+                    : electric.Count > 0 ? "Not thrusting; the drives draw nothing"
+                    : "Not warping; the drives draw nothing";
                 groups.Add(new ShipPowerLoadGroup("Engines and warp", demand, demand * share, share,
                     demand > 0 ? StateFor(share) : "Idle", rows,
-                    demand > 0 ? null : "Not warping; the drives draw nothing"));
+                    demand > 0 ? null : idle));
             }
 
             var consumers = DesignsWith<Pulsar4X.Energy.PowerConsumerAtb>(ship).Where(c => c.atb.Draw_kW > 0).ToList();
@@ -687,6 +709,41 @@ namespace Pulsar4X.Engine.Api
                 ToVec3(n.ManuverDeltaV),
                 thrust,
                 ToOrbitView(n.GetElements(), n.SOIParent?.Id));
+        }
+
+        /// <summary>
+        /// A burning low-thrust spiral leg as Newtonian thrust: the trajectory is the osculating
+        /// circle the processor keeps in OrbitDB, and the manoeuvre is the leg's remaining Δv along
+        /// the thrust (prograde climbing, retrograde descending). Without this the ship carries only
+        /// an OrbitView, and the map draws and styles it as a plain elliptical orbit.
+        /// A leg waiting for its window or finished is a coast: no view.
+        /// </summary>
+        internal static NewtonMoveView? ToSpiralNewtonMoveView(Pulsar4X.Movement.LowThrustSpiralDB leg, Entity entity)
+        {
+            if (leg.Status != Pulsar4X.Movement.LowThrustSpiralStatus.Burning || leg.SOIParent == null
+                || !entity.TryGetDataBlob<OrbitDB>(out var orbit) || !entity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var position))
+                return null;
+            double mu = orbit.GravitationalParameter_m3S2;
+            var rel = position.RelativePosition;
+            double r = rel.Length();
+            if (!(mu > 0) || !(r > 0))
+                return null;
+            double speed = Pulsar4X.Orbital.LowThrustSpiral.CircularSpeed(mu, r);
+            var prograde = new Pulsar4X.Orbital.Vector3(-rel.Y / r, rel.X / r, 0) * (leg.Sense >= 0 ? 1 : -1);
+            var velocity = prograde * speed;
+            double remaining = Math.Abs(speed - Pulsar4X.Orbital.LowThrustSpiral.CircularSpeed(mu, leg.TargetRadius_m));
+            // Climbing thrusts prograde, descending retrograde. Never zero while burning (it is the thrust flag).
+            var burn = prograde * (leg.TargetRadius_m >= r ? 1 : -1) * Math.Max(remaining, 1e-3);
+            double thrust = entity.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var thrustAbility)
+                ? thrustAbility.ThrustInNewtons * Math.Clamp(leg.LastThrottle, 0, 1)
+                : 0;
+            return new NewtonMoveView(
+                leg.SOIParent.Id,
+                leg.SOIParent.GetSOI_m(),
+                ToVec3(velocity),
+                ToVec3(burn),
+                thrust,
+                ToOrbitView(orbit));
         }
 
         private static NewtonSimpleMoveView ToNewtonSimpleMoveView(Pulsar4X.Movement.NewtonSimpleMoveDB n)
