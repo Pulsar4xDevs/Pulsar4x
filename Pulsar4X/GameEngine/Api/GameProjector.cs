@@ -1191,6 +1191,7 @@ namespace Pulsar4X.Engine.Api
                     Queued = queued,
                     IndustryMax = rule.IndustryMax,
                     MarketMin = rule.MarketMin,
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.IsRecyclable(colony, rule.CargoId),
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
@@ -1685,7 +1686,10 @@ namespace Pulsar4X.Engine.Api
                 .Where(cargo => !string.IsNullOrEmpty(cargo.UniqueID) && !listed.Contains(cargo.UniqueID))
                 .Select(cargo => new MarketGoodChoice(
                     cargo.UniqueID,
-                    string.IsNullOrEmpty(cargo.Name) ? cargo.UniqueID : cargo.Name))
+                    string.IsNullOrEmpty(cargo.Name) ? cargo.UniqueID : cargo.Name)
+                {
+                    IsRecyclable = owner.ComponentDesigns.ContainsKey(cargo.UniqueID),
+                })
                 .OrderBy(cargo => cargo.Name, StringComparer.Ordinal)
                 .ToList();
         }

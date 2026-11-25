@@ -43,61 +43,82 @@ public abstract class WarehouseRangeFixture
 [NonParallelizable]
 public class WarehouseRangeTests : WarehouseRangeFixture
 {
+    /// <summary>A component design Earth knows: the only kind that can take an IndustryMax.</summary>
+    string Part => _player.GetDataBlob<FactionInfoDB>().ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal)
+        .First(id => StockRules.Item(_earth, id) != null);
+
     StockRuleView View(string id) => new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<CargoStorageView>()!
         .StockRules.Single(r => r.CargoId == id);
 
     [Test]
     public void SetStockRange_EnforcesTheOrder_SkipsNulls_AndShowsAllFourBounds()
     {
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 10, 20, 30, 40)).Accepted, Is.True);
-        var iron = View("iron");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 10, 20, 30, 40)).Accepted, Is.True);
+        var iron = View(Part);
         Assert.That((iron.MarketMin, iron.IndustryMin, iron.IndustryMax, iron.MarketMax), Is.EqualTo(((long?)10, (long?)20, (long?)30, (long?)40)));
         Assert.That((iron.Min, iron.Max), Is.EqualTo(((long?)20, (long?)40)), "Min is IndustryMin, Max is MarketMax");
 
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 10, 10, 10, 10)).Accepted, Is.True, "equal bounds are fine");
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 25, 20, null, null)).RejectionReason, Is.EqualTo("Industry min cannot be below market min."));
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, 20, 15, null)).RejectionReason, Is.EqualTo("Industry max cannot be below industry min."));
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, null, 50, 40)).RejectionReason, Is.EqualTo("Market max cannot be below industry max."));
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 50, null, null, 40)).Accepted, Is.False, "a null between is skipped, not a gap");
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", -1, null, null, null)).Accepted, Is.False, "negative");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 10, 10, 10, 10)).Accepted, Is.True, "equal bounds are fine");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 25, 20, null, null)).RejectionReason, Is.EqualTo("Industry min cannot be below market min."));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, 20, 15, null)).RejectionReason, Is.EqualTo("Industry max cannot be below industry min."));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, null, 50, 40)).RejectionReason, Is.EqualTo("Market max cannot be below industry max."));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 50, null, null, 40)).Accepted, Is.False, "a null between is skipped, not a gap");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, -1, null, null, null)).Accepted, Is.False, "negative");
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "no-such-item", 1, null, null, null)).Accepted, Is.False, "unknown item");
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "water", null, null, 7, null)).Accepted, Is.True, "nulls allowed");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "water", 7, null, null, null)).Accepted, Is.True, "nulls allowed");
 
         // The two-bound command keeps the newer bounds, and is refused when the pair would break the order.
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 5, 10, 30, 40)).Accepted, Is.True);
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 12, 50)).Accepted, Is.True);
-        iron = View("iron");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 5, 10, 30, 40)).Accepted, Is.True);
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 12, 50)).Accepted, Is.True);
+        iron = View(Part);
         Assert.That((iron.MarketMin, iron.IndustryMin, iron.IndustryMax, iron.MarketMax), Is.EqualTo(((long?)5, (long?)12, (long?)30, (long?)50)));
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 3, null)).Accepted, Is.False, "IndustryMin 3 below the kept MarketMin 5");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 3, null)).Accepted, Is.False, "IndustryMin 3 below the kept MarketMin 5");
     }
 
     [Test]
     public void Clear_ClearsAllFourBounds_AndOldSavesLoadWithTheNewBoundsUnset()
     {
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 1, 2, 3, 4)).Accepted, Is.True);
-        Assert.That(Send(new ClearStockRuleCommand(_earth.Id, "iron")).Accepted, Is.True);
-        Assert.That(StockRules.Get(_earth, "iron"), Is.Null);
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 1, 2, 3, 4)).Accepted, Is.True);
+        Assert.That(Send(new ClearStockRuleCommand(_earth.Id, Part)).Accepted, Is.True);
+        Assert.That(StockRules.Get(_earth, Part), Is.Null);
 
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 1, null, 3, null)).Accepted, Is.True);
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, null, null, null)).Accepted, Is.True, "all four null clears");
-        Assert.That(StockRules.Get(_earth, "iron"), Is.Null);
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 1, null, 3, null)).Accepted, Is.True);
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, null, null, null)).Accepted, Is.True, "all four null clears");
+        Assert.That(StockRules.Get(_earth, Part), Is.Null);
 
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 1, null, 3, null)).Accepted, Is.True);
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", null, null)).Accepted, Is.True, "the two-bound clear clears the range too");
-        Assert.That(StockRules.Get(_earth, "iron"), Is.Null);
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 1, null, 3, null)).Accepted, Is.True);
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, null, null)).Accepted, Is.True, "the two-bound clear clears the range too");
+        Assert.That(StockRules.Get(_earth, Part), Is.Null);
 
         // A rule saved before the range existed has only Min and Max.
         var old = JsonConvert.DeserializeObject<StockRule>(@"{ ""CargoId"": ""iron"", ""Min"": 5, ""Max"": 9 }")!;
         Assert.That((old.IndustryMin, old.MarketMax, old.IndustryMax, old.MarketMin), Is.EqualTo(((long?)5, (long?)9, (long?)null, (long?)null)));
 
         // And the new bounds survive a save.
-        Assert.That(StockRules.SetRange(_earth, "iron", 1, 2, 3, 4), Is.Null);
+        Assert.That(StockRules.SetRange(_earth, Part, 1, 2, 3, 4), Is.Null);
         string json = Game.Save(_game);
         int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
         EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var rule = earth.GetDataBlob<ColonyStockRulesDB>().Rules["iron"];
+        var rule = earth.GetDataBlob<ColonyStockRulesDB>().Rules[Part];
         Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)1, (long?)2, (long?)3, (long?)4)));
+    }
+
+    [Test]
+    public void IndustryMax_IsRefusedForMineralsAndProcessedMaterials_AndViewsSayWhatIsRecyclable()
+    {
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, null, 10, null)).RejectionReason,
+            Is.EqualTo("Iron cannot be recycled, so it cannot have an industry max: only components and installations can."));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "stainless-steel", null, 5, 10, null)).Accepted, Is.False, "processed material");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", 1, 2, null, 4)).Accepted, Is.True, "the other bounds stay fine");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, null, 10, null)).Accepted, Is.True, "a component can");
+
+        Assert.That(View("iron").IsRecyclable, Is.False);
+        Assert.That(View(Part).IsRecyclable, Is.True);
+        var choices = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<MarketView>()!.Addable;
+        Assert.That(choices, Is.Not.Empty);
+        foreach (var c in choices)
+            Assert.That(c.IsRecyclable, Is.EqualTo(_player.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey(c.CargoId)), c.CargoId);
     }
 }

@@ -513,7 +513,11 @@ public sealed record MarketGoodHistoryView(string CargoId, IReadOnlyList<PricePo
 public sealed record MarketHistoryView(IReadOnlyList<MarketGoodHistoryView> Goods) : IComponentView;
 
 /// <summary>A cargo id the owner may add to their book.</summary>
-public sealed record MarketGoodChoice(string CargoId, string Name);
+public sealed record MarketGoodChoice(string CargoId, string Name)
+{
+    /// <summary>True for a component or installation (it can be recycled, so it can take an IndustryMax); false for minerals and processed materials.</summary>
+    public bool IsRecyclable { get; init; }
+}
 
 /// <summary>
 /// One intel row a faction is allowed to see on an office.
@@ -1227,6 +1231,9 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
 
     /// <summary>Buy below (with the market seat). Null = unset.</summary>
     public long? MarketMin { get; init; }
+
+    /// <summary>True for a component or installation: only these can be recycled, so only these take an IndustryMax.</summary>
+    public bool IsRecyclable { get; init; }
 
     /// <summary>Units in the warehouse now.</summary>
     public long Stock { get; init; }

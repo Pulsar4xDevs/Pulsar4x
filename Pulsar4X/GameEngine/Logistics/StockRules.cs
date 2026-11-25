@@ -66,10 +66,16 @@ public static class StockRules
                     return $"{bounds[j].Name} cannot be below {bounds[i].Name.ToLowerInvariant()}.";
         if (bounds.All(b => b.Value == null))
             return null;
-        if (Item(colony, cargoId) == null)
+        var item = Item(colony, cargoId);
+        if (item == null)
             return $"Unknown item '{cargoId}'.";
+        if (industryMax != null && !IsRecyclable(colony, cargoId))
+            return $"{item.Name} cannot be recycled, so it cannot have an industry max: only components and installations can.";
         return null;
     }
+
+    /// <summary>True for a component or installation design (what a recycle job can take apart); false for minerals and processed materials.</summary>
+    public static bool IsRecyclable(Entity colony, string cargoId) => Recycling.ComponentDesignOf(colony, cargoId) != null;
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its

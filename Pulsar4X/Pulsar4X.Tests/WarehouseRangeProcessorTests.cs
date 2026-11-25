@@ -56,7 +56,7 @@ public class WarehouseRangeProcessorTests : WarehouseRangeFixture
         Assert.That(StockRules.RecycleAboveIndustryMax(_earth), Is.Zero, "units queued for recycling count: no second job");
 
         // Raw goods cannot be taken apart: an IndustryMax on iron queues nothing.
-        Assert.That(StockRules.SetRange(_earth, "iron", null, null, 0, null), Is.Null);
+        Assert.That(StockRules.SetRange(_earth, "iron", null, null, 0, null), Is.Not.Null, "refused for a raw good");
         Assert.That(StockRules.RecycleAboveIndustryMax(_earth), Is.Zero);
 
         StockRules.Clear(_earth, design.UniqueID);
