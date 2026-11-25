@@ -171,6 +171,11 @@ namespace Pulsar4X.Engine.Api
                 && commanded.HasDataBlob<ShipInfoDB>()
                 && Recycling.TryFindShip(commanded, out _, out _))
                 return CommandResult.Reject(Recycling.QueuedForRecycling);
+            // A fleet order would reach that ship through the fleet, so a fleet holding one takes none either,
+            // except the housekeeping that lets the player cancel, rename, pause or break the fleet up.
+            if (commanded.HasDataBlob<FleetDB>() && !FleetHousekeepingCommands.Contains(command.GetType())
+                && LockedFleetMember(commanded) is { } locked)
+                return CommandResult.Reject($"{locked.GetName(faction.Id)}: {Recycling.QueuedForRecycling}");
 
             if (!_translators.TryGetValue(command.GetType(), out var translate))
                 return CommandResult.Reject($"Unsupported command: {command.GetType().Name}");
@@ -1360,6 +1365,29 @@ namespace Pulsar4X.Engine.Api
 
         private static CommandResult? RejectAutomated(Entity commanded)
             => ShipCrew.Automated(commanded) ? CommandResult.Reject(AutomatedShipNoOrders) : null;
+
+        /// <summary>Fleet commands that issue no orders to the member ships, so a member queued for recycling does not block them.</summary>
+        private static readonly HashSet<Type> FleetHousekeepingCommands = new()
+        {
+            typeof(CancelGoalCommand), typeof(CancelOrderCommand), typeof(SetOrderPauseCommand), typeof(RenameCommand),
+            typeof(SetFlagshipCommand), typeof(DisbandFleetCommand), typeof(ChangeFleetParentCommand), typeof(CreateFleetCommand),
+        };
+
+        /// <summary>The first ship in the fleet (or its sub-fleets) queued for recycling, or null.</summary>
+        private static Entity? LockedFleetMember(Entity fleet)
+        {
+            foreach (var member in fleet.GetDataBlob<FleetDB>().Children)
+            {
+                if (member.HasDataBlob<FleetDB>())
+                {
+                    if (LockedFleetMember(member) is { } nested)
+                        return nested;
+                }
+                else if (member.HasDataBlob<ShipInfoDB>() && Recycling.TryFindShip(member, out _, out _))
+                    return member;
+            }
+            return null;
+        }
 
         /// <summary>Plotted-action commands on one ship: an automated ship takes none of its own.</summary>
         private static readonly HashSet<Type> ShipActionCommands = new()

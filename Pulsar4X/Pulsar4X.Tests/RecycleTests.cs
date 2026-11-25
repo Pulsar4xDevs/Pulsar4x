@@ -317,4 +317,19 @@ public class RecycleTests
         Assert.That(Recycling.JobsOf(colony), Is.Empty, "both finish after the load");
         Assert.That(colony.Manager!.TryGetEntityById(ship.Id, out var gone) && gone.IsValid, Is.False, "the ship is gone");
     }
+
+    [Test]
+    public void AFleetHoldingAShipQueuedForRecycling_RefusesFleetOrders_ButNotHousekeeping()
+    {
+        var ship = NewShip();
+        var fleet = Pulsar4X.Fleets.FleetFactory.Create(ship.Manager!, _faction.Id, "Scrap Flotilla");
+        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().AddChild(ship);
+        var body = _colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id)).Accepted, Is.True);
+
+        var move = Send(fleet, new MoveToBodyCommand(fleet.Id, body.Id));
+        Assert.That(move.Accepted, Is.False);
+        Assert.That(move.RejectionReason, Is.EqualTo("Old Hull: " + Recycling.QueuedForRecycling));
+        Assert.That(Send(fleet, new RenameCommand(fleet.Id, "Breakers")).Accepted, Is.True, "housekeeping still works");
+    }
 }
