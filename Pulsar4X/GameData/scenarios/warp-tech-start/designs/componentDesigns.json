@@ -965,4 +965,38 @@
       ]
     }
   }
+  ,
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-280t",
+      "Name": "9.25MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 280000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-135",
+      "Name": "Fuel Tank 135m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 135 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-450",
+      "Name": "Fuel Tank 450m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 450 }
+      ]
+    }
+  }
 ]

@@ -220,10 +220,13 @@
         "default-design-reactor-7t",
         "default-design-reactor-165t",
         "default-design-reactor-445t",
+        "default-design-reactor-280t",
         "default-design-ion-drive",
         "default-design-plasma-drive",
         "default-design-fuel-tank-25",
         "default-design-fuel-tank-50",
+        "default-design-fuel-tank-135",
+        "default-design-fuel-tank-450",
         "default-design-refinery",
         "default-design-rs-25",
         "default-design-shipyard",
@@ -352,14 +355,14 @@
               "DesignId": "default-ship-design-ion-test",
               "Name": "Ion Test Ship",
               "Cargo": [
-                { "Id": "xenon-propellant", "Amount": 27000, "Type": "byMass" }
+                { "Id": "xenon-propellant", "Amount": 252200, "Type": "byMass" }
               ]
             },
             {
               "DesignId": "default-ship-design-plasma-test",
               "Name": "Plasma Test Ship",
               "Cargo": [
-                { "Id": "argon-propellant", "Amount": 55000, "Type": "byMass" }
+                { "Id": "argon-propellant", "Amount": 588700, "Type": "byMass" }
               ]
             }
           ]
