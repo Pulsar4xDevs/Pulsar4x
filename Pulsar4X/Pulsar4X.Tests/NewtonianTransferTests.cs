@@ -346,7 +346,7 @@ public class NewtonianTransferTests
 
 
     [Test]
-    public void LowTwr_PreviewQuotesEdelbaum_ActionsStayImpulsive()
+    public void LowTwr_PreviewQuotesEdelbaum_AndFliesTheSpiral()
     {
         double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
         var ship = FuelledShip(CircularPosition(earthR * 2, 0), "lowtwr-ship");
@@ -361,10 +361,11 @@ public class NewtonianTransferTests
         MoveOption low = Newtonian(ship, buddy);
         Assert.That(low.Feasible, Is.True, low.Reason);
         Assert.That(low.Reason, Does.Contain("Low-thrust spiral"));
-        Assert.That(low.Reason, Does.Contain("impulsive burn"));
+        Assert.That(low.Reason, Does.Not.Contain("impulsive burn"), "phase 2: the sim flies the spiral it quotes");
         Assert.That(low.DeltaV, Is.GreaterThan(chemical.DeltaV));
         Assert.That(low.EtaSeconds, Is.GreaterThan(chemical.EtaSeconds));
-        Assert.That(low.DepartSeconds, Is.EqualTo(0));
+        // Phase 2 phases the rendezvous: a wait on the parking orbit, then the spiral.
+        Assert.That(low.DepartSeconds, Is.GreaterThanOrEqualTo(0));
 
         double mu = OrbitMath.SGP(_earth, ship);
         double r1 = ship.GetDataBlob<OrbitDB>().SemiMajorAxis;
@@ -374,12 +375,12 @@ public class NewtonianTransferTests
         double expectedDv = Edelbaum.DeltaV(mu, r1, r2);
         double expectedT = Edelbaum.TransferSeconds(expectedDv, mass, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
         Assert.That(low.DeltaV, Is.EqualTo(expectedDv).Within(1));
-        Assert.That(low.EtaSeconds, Is.EqualTo(expectedT).Within(1));
+        Assert.That(low.EtaSeconds - low.DepartSeconds, Is.EqualTo(expectedT).Within(1));
 
         var preview = MovePlanner.Preview(ship, buddy, _now);
         Assert.That(preview.Feasible, Is.True, preview.Reason);
         Assert.That(preview.DeltaV, Is.EqualTo(expectedDv).Within(1));
-        Assert.That(preview.EtaSeconds, Is.EqualTo(expectedT).Within(1));
+        Assert.That(preview.EtaSeconds, Is.EqualTo(low.EtaSeconds).Within(1));
         Assert.That(preview.Reason, Does.Contain("Low-thrust spiral"));
 
         var cost = MoveCostCalculator.Hohmann(ship, r2);
@@ -389,7 +390,7 @@ public class NewtonianTransferTests
 
         Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
         Assert.That(actions, Is.Not.Empty);
-        Assert.That(actions[0], Is.TypeOf<MatchOrbitAction>(), "phase 1 still emits the impulsive match");
+        Assert.That(actions.Single(), Is.TypeOf<LowThrustTransferAction>(), "phase 2 emits the continuous-thrust order");
     }
 
 
@@ -416,7 +417,7 @@ public class NewtonianTransferTests
         Assert.That(low.DeltaV, Is.EqualTo(expected).Within(1));
 
         Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
-        Assert.That(actions[0], Is.TypeOf<MatchOrbitAction>());
+        Assert.That(actions[0], Is.TypeOf<LowThrustTransferAction>());
 
         // Half the plant: thrust derates to 80 N, the spiral takes about twice as long.
         SetIonDrive(ship, plantKw: spec.PowerDraw_kW / 2);
@@ -425,7 +426,7 @@ public class NewtonianTransferTests
         MoveOption derated = Newtonian(ship, buddy);
         Assert.That(derated.Feasible, Is.True, derated.Reason);
         Assert.That(derated.DeltaV, Is.EqualTo(expected).Within(1));
-        Assert.That(derated.EtaSeconds, Is.GreaterThan(low.EtaSeconds * 1.9));
+        Assert.That(derated.EtaSeconds - derated.DepartSeconds, Is.GreaterThan((low.EtaSeconds - low.DepartSeconds) * 1.9));
     }
 
     MoveOption Newtonian(Entity ship, Entity target)

@@ -787,10 +787,10 @@ public static class MovePlanner
     }
 
     /// <summary>
-    /// For a low-TWR ship, replace the quoted Δv and eta with an Edelbaum spiral estimate.
-    /// Keeps the impulsive flags and manoeuvre list so <see cref="TryBuildMoveActions"/> still
-    /// emits the current burns (phase 1: the sim does not fly the spiral).
-    /// Circularise and plane-change setup burns stay impulsive.
+    /// For a low-TWR ship, replace the quoted Δv and eta with the low-thrust plan the sim will fly
+    /// (<see cref="LowThrustPlanner.Quote"/>: phase wait, then continuous-thrust spirals; phase 2).
+    /// Each spiral leg's Δv and time are Edelbaum's circular-orbit numbers. Circularise and
+    /// plane-change setup burns stay impulsive.
     /// </summary>
     static MoveOption QuoteLowThrustTransfer(Entity ship, Entity target, DateTime now, MoveOption option)
     {
@@ -800,76 +800,26 @@ public static class MovePlanner
             && (option.Reason.StartsWith("Circularise", StringComparison.Ordinal)
                 || option.Reason.StartsWith("Flip orbit", StringComparison.Ordinal)))
             return option;
-        var spec = MoveCostShip.FromEntity(ship);
-        if (!(spec.MassTotal_kg > 0) || !Edelbaum.IsLowThrust(spec.EffectiveThrustInNewtons, spec.MassTotal_kg))
+        if (!LowThrustPlanner.IsLowThrustShip(ship))
             return option;
-        if (!TryLowThrustQuote(ship, target, now, spec, out double dv, out double seconds, out string note))
-            return option;
+        var plan = LowThrustPlanner.Quote(ship, target, now);
+        if (!plan.Ok)
+            return MoveOption.No(option.Mode, "low-thrust: " + plan.Reason);
         double have = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) ? tank.DeltaV : 0;
-        if (dv > have)
-            return MoveOption.No(option.Mode, $"needs {dv:N0} m/s Δv, have {have:N0} m/s");
-        string message = $"{note}, arrive {FormatArrival(now.AddSeconds(seconds))} (estimate; the ship still flies an impulsive burn)";
-        return MoveOption.Yes(option.Mode, seconds, dv, option.EnergyCost, option.Manuvers,
-            message, option.SoiTransfer, option.Window, option.Interplanetary,
-            departSeconds: 0, facts: option.Facts);
-    }
-
-    static bool TryLowThrustQuote(Entity ship, Entity target, DateTime now,
-        MoveCostShip spec, out double deltaV, out double seconds, out string note)
-    {
-        deltaV = seconds = 0;
-        note = "";
-        double massKg = spec.MassTotal_kg;
-        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit) || shipOrbit.Parent == null)
-            return false;
-
-        var origin = shipOrbit.Parent;
-        if (origin.HasDataBlob<SystemBodyInfoDB>() && target.HasDataBlob<SystemBodyInfoDB>() && origin.Id != target.Id)
-        {
-            var row = TransferWindowQuery.Get(origin, target, ship);
-            if (row is { DeltaV: { } queried, TransferTime: { } time }
-                && row.Status != TransferWindowStatus.NotApplicable
-                && double.IsFinite(queried) && time >= TimeSpan.Zero)
-            {
-                deltaV = queried;
-                seconds = time.TotalSeconds;
-                note = $"Low-thrust spiral to {NameOf(target, ship)}";
-                return true;
-            }
-        }
-
-        double mu = shipOrbit.GravitationalParameter_m3S2;
-        double r1 = shipOrbit.SemiMajorAxis;
-        double r2;
-        double arriveMu = 0, arrivePark = 0;
-        if (origin == target)
-        {
-            r2 = OrbitMath.LowOrbitRadius(target);
-        }
-        else if (target.TryGetDataBlob<OrbitDB>(out var targetOrbit) && targetOrbit.Parent == origin)
-        {
-            r2 = targetOrbit.SemiMajorAxis;
-            // Capture spiral only for a body with an SOI, not a ship or station rendezvous.
-            if (target.HasDataBlob<SystemBodyInfoDB>()
-                && target.TryGetDataBlob<MassVolumeDB>(out var body) && body.MassTotal > 0)
-            {
-                arriveMu = GeneralMath.StandardGravitationalParameter(body.MassTotal);
-                arrivePark = OrbitMath.LowOrbitRadius(body.RadiusInM);
-            }
-        }
-        else
-            return false;
-
-        if (!(mu > 0) || !(r1 > 0) || !(r2 > 0))
-            return false;
-        deltaV = Edelbaum.DeltaV(mu, r1, r2, 0, 0, arriveMu, arrivePark);
-        seconds = Edelbaum.TransferSeconds(deltaV, massKg, spec.EffectiveThrustInNewtons, spec.ExhaustVelocity, spec.EffectiveFuelBurnRate);
-        if (!double.IsFinite(deltaV) || !double.IsFinite(seconds) || seconds < 0)
-            return false;
-        note = origin == target
-            ? $"Low-thrust spiral to parking at {NameOf(target, ship)}"
-            : $"Low-thrust spiral to {NameOf(target, ship)}";
-        return true;
+        if (plan.DeltaV > have)
+            return MoveOption.No(option.Mode, $"needs {plan.DeltaV:N0} m/s Δv, have {have:N0} m/s");
+        string departs = plan.FirstWaitSeconds > 60
+            ? $", departs {FormatArrival(now.AddSeconds(plan.FirstWaitSeconds))}"
+            : "";
+        string message = $"Low-thrust spiral to {NameOf(target, ship)}{departs}, arrive {FormatArrival(now.AddSeconds(plan.TotalSeconds))}"
+                         + $" ({plan.BurnSeconds / 86400:N1} days of thrust)";
+        // The impulsive option's burns and Hohmann timing rows do not describe this flight.
+        var legs = new TripLeg[plan.Steps.Count];
+        for (int i = 0; i < legs.Length; i++)
+            legs[i] = new TripLeg(plan.Steps[i].kind, plan.Steps[i].deltaV, plan.Steps[i].start, plan.Steps[i].end);
+        return MoveOption.Yes(option.Mode, plan.TotalSeconds, plan.DeltaV, option.EnergyCost,
+            Array.Empty<(Vector3 deltaV, double timeInSeconds)>(), message, false, null, option.Interplanetary,
+            departSeconds: plan.FirstWaitSeconds, facts: new PreviewFacts { Legs = legs });
     }
 
     static MoveOption EvaluateNewtonianImpulsive(Entity ship, Entity target, DateTime now, MoveOrderOptions order)
@@ -1263,6 +1213,16 @@ public static class MovePlanner
         if (chosen.Feasible && chosen.Mode == MoveMode.AlreadyThere)
         {
             reason = chosen.Reason;
+            return true;
+        }
+
+        if (chosen.Feasible && chosen.Mode == MoveMode.NewtonianTransfer
+            && LowThrustPlanner.IsLowThrustShip(ship)
+            && chosen.Reason != null && chosen.Reason.StartsWith("Low-thrust spiral", StringComparison.Ordinal))
+        {
+            // Phase 2: the sim flies the spiral the quote describes.
+            reason = chosen.Reason;
+            actions.Add(LowThrustTransferAction.CreateCommand(ship, target, now));
             return true;
         }
 

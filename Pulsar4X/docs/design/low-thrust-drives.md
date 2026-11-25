@@ -1,6 +1,6 @@
 # Low-thrust drives
 
-Status: design only, 2026-11-25. Jon chose two phases (easier to keep each one small). This file is the movement-side brief for Tweaker's ion and plasma/VASIMR components. Phase 1 is not implemented here.
+Status: phase 1 (planning estimates) and phase 2 (continuous thrust in the sim) are both built, 2026-11-25. Jon chose two phases (easier to keep each one small). This file is the movement-side brief for Tweaker's ion and plasma/VASIMR components; the phase 2 section below describes what the sim does now.
 
 Phase 1 estimates long spirals in the planner and the transfer-window query. The 1 s Newtonian integrator is left alone. Phase 2 puts continuous thrust into the sim; it is scoped here, not built this week.
 
@@ -82,7 +82,9 @@ Use the threshold in one place (`Edelbaum.IsLowThrust`, or a similarly named hel
 
 **TransferWindowQuery**. Today's `Get(origin)` is body-only and cached on `(systemId, originId)`. Keep that table as the Hohmann numbers Uxie already shows (no ship, no threshold). Add an overload that takes a ship, a `MoveCostShip`, or a plain acceleration: when `a` is below the threshold, reuse the same origin/target cases but swap in Edelbaum Δv and spiral time, and mark sibling-planet rows `AnyTime`. The cache key must include a quantized acceleration (or an "impulsive / low-thrust" bucket) so two ships do not share a stale time. `Settings.EnforceSingleThread` and the existing snapshot/`Parallel.For` pattern stay as they are.
 
-## Phase 1 in the sim (the mismatch)
+## Phase 1 in the sim (the mismatch, closed by phase 2)
+
+_Historical: phase 2 replaced the impulsive flight for low-TWR ships. Kept so the reasoning is on record._
 
 Phase 1 does **not** change `NewtonionMovementProcessor`, `NewtonMoveDB`, or `NewtonSimpleMoveDB`. A planned move still emits the current impulsive actions (`NewtonSimpleAction` / short `NewtonThrustAction` burns and a Kepler coast), at the current Hohmann or Lambert epoch.
 
@@ -90,14 +92,55 @@ So a low-TWR ship will be told "414 days and 5.6 km/s" is the wrong story — th
 
 Until phase 2 lands, previews and the ship-specific window query should be honest about this (a short "estimate; the ship still flies an impulsive burn" note is enough). Using Edelbaum Δv as a fuel gate is conservative relative to what the sim will actually spend.
 
-## Phase 2 (scoped, not built)
+## Phase 2 (built): continuous thrust in the sim
 
-Continuous-thrust spirals in the sim. Two options, possibly combined:
+A low-TWR ship (same `Edelbaum.IsLowThrust` test as phase 1, on power-derated thrust) now flies the spiral it is quoted. Chemical and NTR ships are unchanged.
 
-1. **Analytic spiral propagator.** Advance orbital elements under constant thrust (Edelbaum / exponential-sinusoid / Gauss variational equations). Cheap enough for months of burn and for planning. Weak near a sphere crossing, a rendezvous, or a thrust that is no longer "low".
-2. **Adaptive-step Newtonian integration.** Revisit the variable step that was abandoned in `NewtonionMovementProcessor`, with a symplectic or energy-safe scheme, and only while a burn is actually running; coast stays on Kepler. Needed near SOI and for mid-thrust capture. A forced 1 s step for a 90-day ion burn is not a plan.
+### Model
 
-A hybrid is the likely shape: analytic for the long spiral, switch to a short Newton integration inside a sphere or for the final match. That implies: schedule thrust as a first-class energy load (not `AuxDemand`); let `SoiTransfer` / patched-conic entry and exit happen under thrust; and have `MovePlanner` emit a continuous-thrust action instead of a pair of impulses. VASIMR-style thrust/Isp throttle, if Tweaker wants it, belongs here. Plane changes can use the Edelbaum `Δi` term for planning and a yaw profile in the propagator.
+The analytic option from the original scope: tangential thrust on a quasi-circular orbit (`Pulsar4X.OrbitalMath/LowThrustSpiral.cs`). Under low thrust a circular orbit stays circular and its speed changes by exactly the Δv spent (`v = v0 ∓ Δv`, `r = μ / v²`), so a leg's Δv is Edelbaum's coplanar `|v1 − v2|` and its time is the rocket equation — the same numbers `Edelbaum.TransferSeconds` quotes. The angle swept is `∫ v³/μ dt` (Simpson, 64 intervals; the integrand is smooth and monotonic). No adaptive Newtonian integration was needed: nothing in phase 2 thrusts inside a sphere crossing (see hand-overs).
+
+### Legs (`LowThrustPlanner`, `LowThrustTransferAction`)
+
+One order (`LowThrustTransferAction`) asks `LowThrustPlanner.Next` for a leg from the ship's real state, flies it, and repeats:
+
+- target is the ship's parent → **descend** (or climb) to the parent's low orbit;
+- target is not under the parent → **climb** to 0.98 of the parent's sphere, then **hand over up**;
+- otherwise the parent's child toward the target is **phased**: wait on the parking orbit, then spiral to the child's radius *at arrival*, arriving 1.05 spheres behind it (**approach**, then **hand over down** into it) or alongside it for a ship, station or a moon whose sphere is inside it (**rendezvous**). The wait is the first root of the arrival-phase miss (`LowThrustSpiral.TrySolveWait`), within 1.25 synodic periods.
+- No phase solution (already co-orbital, e.g. after a miss) → a **phasing** leg 5% inward (outward if that would hit the parent), then phase again.
+
+`LowThrustPlanner.Quote` dry-runs the same legs on a virtual state, so the planner's Δv, burn time and departure wait are the sim's by construction. The move preview shows one leg row per spiral (`climb`, `approach`, `rendezvous`, `descend`, `phasing`).
+
+### Hand-overs (approximation, on purpose)
+
+Edelbaum spirals to the sphere and treats the ship as circular there in both frames; the sim does the same, so the hand-overs are deliberate position/velocity resets, not physics:
+
+- **Up:** from 0.98 of the sphere, the ship goes to the point 1.05 spheres from the body on the far side for the next leg (outward if it climbs next, inward if it descends), on a circular orbit around the grandparent in the body's sense. The jump is up to about two sphere radii; the leftover circular speed around the body (~0.2 km/s at Earth's sphere) is dropped.
+- **Down:** arriving within 2.5 spheres, the ship goes to 0.98 of the sphere along its bearing from the body, on a circular orbit around it. The relative speed (zero for a co-orbital arrival, up to Mars's `e·v` ≈ 2 km/s for an eccentric target) is not paid for.
+
+Both are documented gaps against a real patched-conic capture; the Δv quoted and spent are Edelbaum's.
+
+### Timing (`LowThrustSpiralProcessor`)
+
+- A coarse **hourly hotloop** on `LowThrustSpiralDB`, not the 1 s Newtonian step (a 1 s hotloop pins the whole system's sub-pulse to one second for months). Waiting legs return 0 so a long phase wait does not keep the hourly tick; the start interrupt re-arms it.
+- **Start and arrival are entity interrupts** at the exact instant (the `WarpMoveProcessor` pattern). Arrival is pinned when it falls before the next tick, scaled by `ManagerSubPulse.FrequencyMultiplier` for background systems. The arrival interrupt wakes the action queue, so the next leg starts at the same instant.
+- Between ticks the ship coasts on the circular `OrbitDB` the last tick set (replaced every tick), so position, the map and SOI scans keep working. Radius drift between ticks is well under a kilometre at ion thrust.
+
+### Propellant and power
+
+- **Propellant:** the rocket equation at constant exhaust velocity; each tick removes `ṁ·t` from the hold (`CargoTransferProcessor.AddRemoveCargoMass`, which also updates mass and tank Δv).
+- **Power:** each tick asks `ShipPower.DrawEnergy` for `PowerDraw_kW × burn span` (spare plant output first, then the batteries; reactor/cell fuel is burned for what the plant gives). Drive power is a ship work load, not `AuxDemand`. The share delivered is the **throttle**: thrust and mass flow scale together, so `ve` is unchanged and the burn simply takes longer.
+- **Power short:** throttled burn, longer spiral; the order shows "thrust N% (power short)". Zero power: the burn **stalls** (no thrust, no propellant) and the order shows "waiting for power"; it resumes when power returns. A planned leg longer than 100 years of thrust is refused ("drive is too weak … check the power supply").
+- **Propellant short:** the leg burns what is left and stops; the ship is left on a **circular orbit at the radius it reached** and the order **fails** ("out of propellant at … km from …"). The planner still refuses up front when the plan's Δv exceeds the tank.
+- **Missed arrival** (the sim ran slower than planned — usually actual spare power below the planner's `EnergyOutputMax − life support` derate): the order replans from where the ship is, at most three times, then fails.
+
+### Saves
+
+`LowThrustSpiralDB` (parent, target radius, sense, start, planned arrival, radius/angle at the last tick, Δv, propellant, energy, throttle, status) and the order's leg bookkeeping are plain `[JsonProperty]` fields with one `[JsonConstructor]` private constructor each, so a save mid-spiral reloads exactly and the order rebinds to the saved leg in `Rehydrate`.
+
+### Limits
+
+Coplanar (the parent's X-Y plane; inclination is flattened), circular-to-circular, constant thrust and `ve` (no VASIMR throttle), no mid-course coast. Orbits are flattened to a circle at the start of each leg (eccentricity above 0.1 is refused). The ship-specific `TransferWindowQuery` rows still report sibling and moon targets as `AnyTime`; the sim (and the planner quote) phase the departure, so the actual wait can be up to about a synodic period. Body-only `TransferWindowQuery` and `PreviewTransferWindows` stay Hohmann.
 
 ## Test plan (phase 1, when it is built)
 
