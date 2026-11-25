@@ -26,6 +26,9 @@ public enum TransferWindowStatus
 /// <param name="SynodicPeriod">Time between windows. Null for AnyTime and NotApplicable.</param>
 /// <param name="Reason">Short note: which pair sets the window when it is not the bodies themselves, or why there is none.</param>
 /// <param name="LowThrust">True when this row used an Edelbaum spiral estimate instead of a Hohmann window.</param>
+/// <param name="Surveyed">False when the asking faction has not finished a geo survey of the target (the System window greys it out).
+/// True for bodies with no geo survey (stars, unsurveyable bodies) and for the faction-neutral engine query.
+/// Bodies the faction does not know at all are left out of the API table.</param>
 public sealed record TransferWindowEstimate(
     int TargetId,
     string TargetName,
@@ -36,7 +39,8 @@ public sealed record TransferWindowEstimate(
     TimeSpan? TransferTime,
     TimeSpan? SynodicPeriod,
     string Reason,
-    bool LowThrust = false);
+    bool LowThrust = false,
+    bool Surveyed = true);
 
 /// <summary>
 /// Transfer windows from one origin body to every other body in its star system.

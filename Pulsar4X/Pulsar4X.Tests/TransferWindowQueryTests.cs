@@ -253,6 +253,63 @@ public class TransferWindowQueryTests
             "Hohmann cache dropped by the same Invalidate");
     }
 
+    [Test]
+    public void Api_HidesUnknownBodies_FlagsUnsurveyed_SurveyShowsWithoutRecompute()
+    {
+        var (game, sol) = StartEarlyTech();
+        var server = new EngineGameServer(game);
+        try
+        {
+            var faction = game.Factions.Values.First(f => f.Id != game.GameMasterFaction.Id
+                && f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Colonies.Count > 0);
+            var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+            var mars = Body(sol, "Mars");
+            var venus = Body(sol, "Venus");
+            var geo = mars.GetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>();
+            geo.GeoSurveyStatus.Remove(faction.Id);
+
+            var before = server.PreviewTransferWindows(session, sol.ID);
+            var m = before.Targets.Single(r => r.TargetId == mars.Id);
+            Assert.That(m.Surveyed, Is.False, "Mars not geo-surveyed yet");
+            Assert.That(m.Status, Is.EqualTo(TransferWindowStatus.Window), "estimate still there; the UI decides to hide it");
+
+            // Survey state is applied per call, outside the faction-neutral cache.
+            geo.GeoSurveyStatus[faction.Id] = 0;
+            var after = server.PreviewTransferWindows(session, sol.ID);
+            Assert.That(after.ComputedAt, Is.EqualTo(before.ComputedAt), "no recompute needed");
+            Assert.That(after.Targets.Single(r => r.TargetId == mars.Id).Surveyed, Is.True);
+
+            sol.HideNeutralEntityFromFaction(faction.Id, venus.Id);
+            var hidden = server.PreviewTransferWindows(session, sol.ID);
+            Assert.That(hidden.Targets.Any(r => r.TargetId == venus.Id), Is.False, "unknown body is left out");
+            Assert.That(server.PreviewTransferWindows(session, sol.ID, venus.Id).Reason,
+                Is.EqualTo("origin body not found in this system"), "unknown body is not an origin");
+            Assert.That(TransferWindowQuery.Get(Body(sol, "Earth")).Targets.Any(r => r.TargetId == venus.Id), Is.True,
+                "engine query stays faction-neutral");
+        }
+        finally
+        {
+            server.Dispose();
+        }
+    }
+
+    [Test]
+    public void BodyOrbitChange_InvalidatesTheSystemCache()
+    {
+        var (game, sol) = StartEarlyTech();
+        var earth = Body(sol, "Earth");
+        var mars = Body(sol, "Mars");
+        var t0 = sol.StarSysDateTime;
+        TransferWindowQuery.Invalidate(game);
+        Assert.That(TransferWindowQuery.Get(earth, t0).ComputedAt, Is.EqualTo(t0));
+        var later = t0 + TimeSpan.FromDays(3);
+        Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(t0), "cached");
+
+        var orbit = mars.GetDataBlob<OrbitDB>();
+        mars.SetDataBlob(OrbitDB.FromKeplerElements(orbit.Parent!, mars.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().MassDry, orbit.GetElements(), t0));
+        Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(later), "a body's new OrbitDB drops the system's tables");
+    }
+
     static (Game game, StarSystem sol) StartEarlyTech()
     {
         ModsState.RefreshModsList("Data");
