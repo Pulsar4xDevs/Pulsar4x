@@ -92,7 +92,7 @@ public static class WarehouseTabDisplay
         var state = WarehouseRangeUi.Layout(
             row.MarketMin, row.Min, row.IndustryMax, row.Max,
             row.Stock, row.Queued, showMin, showMax,
-            WarehouseRangeUi.CanRecycle(row.ItemKind));
+            row.IsRecyclable);
         if (_edits.TryGetValue(row.CargoId, out var edit))
             state = edit;
 

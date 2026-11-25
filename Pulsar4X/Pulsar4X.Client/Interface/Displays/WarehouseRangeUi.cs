@@ -75,6 +75,13 @@ public static class WarehouseRangeUi
     /// <summary>True when IndustryMax may be set: components and installations, or an unknown kind.</summary>
     public static bool CanRecycle(string? itemKind) => !IsRawOrRefined(itemKind);
 
+    /// <summary>
+    /// Prefer <paramref name="isRecyclable"/> from <c>StockRuleView</c> or <c>MarketGoodChoice</c>
+    /// when present; otherwise fall back to <see cref="CanRecycle(string?)"/> for a warehouse item with no rule.
+    /// </summary>
+    public static bool CanRecycle(bool? isRecyclable, string? itemKind)
+        => isRecyclable ?? CanRecycle(itemKind);
+
     /// <summary>All four handles have engine fields.</summary>
     public static bool IsBound(WarehouseHandle handle)
         => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin

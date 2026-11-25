@@ -53,7 +53,7 @@ public class WarehouseStockUiTests
     [Test]
     public void Rows_UnionRulesAndCargo_AndExtras_OrderedByName()
     {
-        var ironRule = new StockRuleView("iron", "Iron", 10, 20) { Stock = 5, Queued = 3, MarketMin = 4, IndustryMax = 15 };
+        var ironRule = new StockRuleView("iron", "Iron", 10, 20) { Stock = 5, Queued = 3, MarketMin = 4, IndustryMax = 15, IsRecyclable = false };
         var storage = Storage(
             rules: new[] { ironRule },
             items: new[]
@@ -65,16 +65,16 @@ public class WarehouseStockUiTests
 
         var rows = WarehouseStockUi.Rows(
             storage,
-            new[] { new MarketGoodChoice("copper", "Copper"), new MarketGoodChoice("iron", "Iron listed") });
+            new[] { new MarketGoodChoice("copper", "Copper") { IsRecyclable = false }, new MarketGoodChoice("iron", "Iron listed") { IsRecyclable = true } });
 
         Assert.That(rows.Select(r => r.CargoId), Is.EqualTo(new[] { "copper", "iron", "water" }));
         var iron = rows.Single(r => r.CargoId == "iron");
-        Assert.That((iron.Min, iron.Max, iron.MarketMin, iron.IndustryMax, iron.Stock, iron.Queued, iron.HasRule, iron.ItemKind),
-            Is.EqualTo(((long?)10, (long?)20, (long?)4, (long?)15, 5L, 3L, true, "material")));
+        Assert.That((iron.Min, iron.Max, iron.MarketMin, iron.IndustryMax, iron.Stock, iron.Queued, iron.HasRule, iron.ItemKind, iron.IsRecyclable),
+            Is.EqualTo(((long?)10, (long?)20, (long?)4, (long?)15, 5L, 3L, true, "material", false)), "rule IsRecyclable wins over ItemKind");
         var water = rows.Single(r => r.CargoId == "water");
-        Assert.That((water.Min, water.Max, water.Stock, water.Queued, water.HasRule), Is.EqualTo(((long?)null, (long?)null, 7L, 0L, false)));
+        Assert.That((water.Min, water.Max, water.Stock, water.Queued, water.HasRule, water.IsRecyclable), Is.EqualTo(((long?)null, (long?)null, 7L, 0L, false, true)), "warehouse row with no rule uses ItemKind");
         var copper = rows.Single(r => r.CargoId == "copper");
-        Assert.That((copper.Stock, copper.HasRule), Is.EqualTo((0L, false)));
+        Assert.That((copper.Stock, copper.HasRule, copper.IsRecyclable), Is.EqualTo((0L, false, false)), "market choice IsRecyclable; empty ItemKind would have been eligible");
         Assert.That(WarehouseStockUi.Rows(null), Is.Empty);
     }
 

@@ -17,6 +17,7 @@ public readonly record struct WarehouseStockRow(
     public long? MarketMin { get; init; }
     public long? IndustryMax { get; init; }
     public string ItemKind { get; init; } = "";
+    public bool IsRecyclable { get; init; }
 }
 
 /// <summary>
@@ -86,6 +87,7 @@ public static class WarehouseStockUi
                     MarketMin = rule.MarketMin,
                     IndustryMax = rule.IndustryMax,
                     ItemKind = kind ?? "",
+                    IsRecyclable = rule.IsRecyclable,
                 };
             }
             foreach (var store in storage.Stores)
@@ -98,6 +100,7 @@ public static class WarehouseStockUi
                     byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
                     {
                         ItemKind = item.ItemKind ?? "",
+                        IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
                     };
                 }
             }
@@ -108,7 +111,10 @@ public static class WarehouseStockUi
             {
                 if (string.IsNullOrEmpty(choice.CargoId) || byId.ContainsKey(choice.CargoId))
                     continue;
-                byId[choice.CargoId] = new WarehouseStockRow(choice.CargoId, choice.Name, null, null, 0, 0, false);
+                byId[choice.CargoId] = new WarehouseStockRow(choice.CargoId, choice.Name, null, null, 0, 0, false)
+                {
+                    IsRecyclable = choice.IsRecyclable,
+                };
             }
         }
 

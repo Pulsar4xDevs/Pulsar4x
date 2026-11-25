@@ -102,6 +102,10 @@ public class WarehouseRangeUiTests
         Assert.That(WarehouseRangeUi.CanRecycle("Cargo Hold"), Is.True);
         Assert.That(WarehouseRangeUi.CanRecycle(""), Is.True, "unknown kinds stay eligible");
         Assert.That(WarehouseRangeUi.CanRecycle(null), Is.True);
+        Assert.That(WarehouseRangeUi.CanRecycle(false, "Factory"), Is.False, "view flag wins over a recyclable kind");
+        Assert.That(WarehouseRangeUi.CanRecycle(true, "Mineral"), Is.True, "view flag wins over a raw kind");
+        Assert.That(WarehouseRangeUi.CanRecycle((bool?)null, "Mineral"), Is.False, "ItemKind is used when there is no view flag");
+        Assert.That(WarehouseRangeUi.CanRecycle((bool?)null, "Factory"), Is.True);
 
         var raw = Lay(industryMin: 10, marketMax: 80, industry: true, market: true, canRecycle: false);
         Assert.That(raw.IndustryMaxEnabled, Is.False);
