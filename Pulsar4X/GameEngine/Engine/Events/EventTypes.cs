@@ -119,5 +119,10 @@ namespace Pulsar4X.Events
         /// <summary>A refit unloaded the overflow of a hold it is removing to the yard colony.</summary>
         ShipRefitUnloaded,
         #endregion
+
+        #region Market digest (appended so saved ordinals stay put)
+        /// <summary>One colony's routine same-body market trades for one day, summed (<see cref="Pulsar4X.Logistics.MarketTradeDigest"/>).</summary>
+        MarketTradesSummary,
+        #endregion
     }
 }

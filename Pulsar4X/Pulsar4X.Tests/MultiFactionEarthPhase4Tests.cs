@@ -188,14 +188,14 @@ public class MultiFactionEarthPhase4Tests
         decimal companyFunds = Info(_company).Money.GetCurrentFunds(), spcFunds = Info(spc).Money.GetCurrentFunds();
         var events = new List<Pulsar4X.Events.Event>();
         Action<Pulsar4X.Events.Event> onTrade = events.Add;
-        Pulsar4X.Events.EventManager.Instance.Subscribe(Pulsar4X.Events.EventType.MarketTradeSettled, onTrade);
-        try { Plan(spc, t0); }
-        finally { Pulsar4X.Events.EventManager.Instance.Unsubscribe(Pulsar4X.Events.EventType.MarketTradeSettled, onTrade); }
+        Pulsar4X.Events.EventManager.Instance.Subscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade);
+        try { Plan(spc, t0); MarketTradeDigest.Flush(_company); }
+        finally { Pulsar4X.Events.EventManager.Instance.Unsubscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade); }
 
-        // Listing is consent, but every auto-cleared sale shows in the player's ledger and event log.
-        var sale = events.Single(e => e.ConcernedFactions.Contains(_player.Id));
-        Assert.That(sale.ConcernedFactions, Does.Contain(spc.FactionOwnerID));
-        Assert.That(sale.Message, Does.Contain("5,000 iron"));
+        // Listing is consent, but every auto-cleared sale shows in the player's ledger, and in the company's daily
+        // market summary in the event log (routine trades are summed per colony per day, not logged one by one).
+        var sale = events.Single(e => e.EntityId == _company.Id);
+        Assert.That(sale.Message, Does.Contain("1 routine market trades").And.Contain("sold 5,000 units for 5,000 cr"));
         Assert.That(Info(_company).Money.GetTransactionsByCategory(TransactionCategory.Trade)
             .Count(t => t.Amount == 5_000m && t.Description.StartsWith("same-body iron")), Is.EqualTo(1));
 

@@ -458,7 +458,14 @@ public static class ShipmentBook
             string item = picked[i].item.UniqueID;
             buyerInfo.Money.AddExpense(now, TransactionCategory.Trade, $"same-body {item} {seller.FactionOwnerID}", amount);
             sellerInfo.Money.AddIncome(now, TransactionCategory.Trade, $"same-body {item} {buyer.FactionOwnerID}", amount);
-            // Every same-body sale, auto-cleared ones included, shows in both factions' event logs.
+            // A sale an item's warehouse stock rule drives (either side) shows in both factions' event logs. Routine
+            // auto-cleared trades are summed into one MarketTradesSummary per colony per day instead.
+            if (StockRules.Get(seller, item) == null && StockRules.Get(buyer, item) == null)
+            {
+                MarketTradeDigest.Note(seller, now, sold: true, units, amount);
+                MarketTradeDigest.Note(buyer, now, sold: false, units, amount);
+                continue;
+            }
             Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
                 Pulsar4X.Events.EventType.MarketTradeSettled,
                 now,
