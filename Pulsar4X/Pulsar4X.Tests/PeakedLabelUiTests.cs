@@ -226,4 +226,22 @@ public class PeakedLabelUiTests
         Assert.That(one, Is.LessThan(PeakedLabelUi.RowHeight(2, 2, boxH, handle)),
             "an unused second row on each side would add spare blank space");
     }
+
+    [Test]
+    public void Place_KeepsTheCallerOrder_NotTheLocalListIndex()
+    {
+        // A market-only band is just Buy and Sell (orders 0 and 3). The placement id must stay
+        // 0 and 3, not 0 and 1, or the slider would paint Sell with Make's text and colour.
+        var box = Box(40f, 8f);
+        var specs = new[]
+        {
+            new PeakedLabelSpec(50f, box, PeakedLabelHang.HangLeft, 0),
+            new PeakedLabelSpec(250f, box, PeakedLabelHang.HangRight, 3),
+        };
+        var placed = PeakedLabelUi.Place(specs, 0f, 400f, 4f);
+        Assert.That(placed, Has.Count.EqualTo(2));
+        Assert.That(placed[0].Index, Is.EqualTo(0));
+        Assert.That(placed[1].Index, Is.EqualTo(3));
+    }
 }
+

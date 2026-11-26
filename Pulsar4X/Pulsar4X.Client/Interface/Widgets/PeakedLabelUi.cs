@@ -26,14 +26,21 @@ public enum PeakedLabelPointing
 
 public readonly record struct PeakedLabelBoxSize(float Width, float Height, float PeakInset);
 
-/// <summary>One tag to place: the handle's pixel X, box size, and how the box hangs off the peak.</summary>
+/// <summary>
+/// One tag to place: the handle's pixel X, box size, and how the box hangs off the peak.
+/// <see cref="Order"/> is the caller's identity (e.g. a handle index) and is copied to
+/// <see cref="PeakedLabelPlacement.Index"/>; it is not the index in the list passed to Place.
+/// </summary>
 public readonly record struct PeakedLabelSpec(
     float PeakX,
     PeakedLabelBoxSize Box,
     PeakedLabelHang Hang,
     int Order = 0);
 
-/// <summary>A placed tag. <see cref="Line"/> is 0 for the first row, 1+ if tags had to wrap.</summary>
+/// <summary>
+/// A placed tag. <see cref="Line"/> is 0 for the first row, 1+ if tags had to wrap.
+/// <see cref="Index"/> is the spec's <see cref="PeakedLabelSpec.Order"/>, not a local list index.
+/// </summary>
 public readonly record struct PeakedLabelPlacement(
     float Left,
     int Line,
@@ -217,7 +224,7 @@ public static class PeakedLabelUi
         if (ResolveRow(items, clipLeft, clipRight, gap))
         {
             foreach (var it in items)
-                result.Add(new PeakedLabelPlacement(it.Left, 0, it.Width, it.PeakX, it.Index));
+                result.Add(new PeakedLabelPlacement(it.Left, 0, it.Width, it.PeakX, it.Order));
             return result;
         }
 
@@ -231,7 +238,7 @@ public static class PeakedLabelUi
             }
             ResolveRow(lines[line], clipLeft, clipRight, gap);
             foreach (var it in lines[line])
-                result.Add(new PeakedLabelPlacement(it.Left, line, it.Width, it.PeakX, it.Index));
+                result.Add(new PeakedLabelPlacement(it.Left, line, it.Width, it.PeakX, it.Order));
         }
 
         return result;

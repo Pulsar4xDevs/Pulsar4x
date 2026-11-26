@@ -65,38 +65,38 @@ public static class WarehouseRangeSlider
         const float labelGap = PeakedLabelUi.DefaultLabelGap;
         const float wrapGap = PeakedLabelUi.WrapGap;
 
-        var tagTexts = new string[AllHandles.Length];
-        var tagBoxes = new PeakedLabelBoxSize[AllHandles.Length];
-        var tagHangs = new PeakedLabelHang[AllHandles.Length];
-        for (int i = 0; i < AllHandles.Length; i++)
+        PeakedLabelBoxSize Measure(string text) => PeakedLabelDraw.Measure(text);
+        var tagBoxes = new Dictionary<WarehouseHandle, PeakedLabelBoxSize>();
+        foreach (var handle in WarehouseTagLayout.Handles)
         {
-            var handle = AllHandles[i];
-            tagTexts[i] = WarehouseRangeUi.FormatBoundLabel(new[] { LabelOf(handle) }, WarehouseRangeUi.ValueOf(state, handle));
-            tagBoxes[i] = PeakedLabelDraw.Measure(tagTexts[i]);
-            tagHangs[i] = handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin
-                ? PeakedLabelHang.HangLeft
-                : PeakedLabelHang.HangRight;
+            tagBoxes[handle] = Measure(WarehouseTagLayout.Caption(handle, WarehouseRangeUi.ValueOf(state, handle)));
         }
 
         // Reserve about one tag-width on each side so a Buy/Make at 0 can hang left and a
         // Sell/Recycle at the ceiling can hang right, without ClampLeft flipping their hand.
+        // ContentRegionAvail already excludes the child scrollbar; a little extra right pad
+        // keeps a HangRight Sell tag from sitting against that bar.
+        const float scrollbarPad = 4f;
+        float rightHang = MathF.Max(
+            PeakedLabelUi.HangOverhang(tagBoxes[WarehouseHandle.MarketMax]),
+            PeakedLabelUi.HangOverhang(tagBoxes[WarehouseHandle.IndustryMax]));
         var (trackLeft, trackRight) = PeakedLabelUi.InsetTrack(
             origin.X, origin.X + width,
-            MathF.Max(PeakedLabelUi.HangOverhang(tagBoxes[IndexOf(WarehouseHandle.MarketMin)]),
-                PeakedLabelUi.HangOverhang(tagBoxes[IndexOf(WarehouseHandle.IndustryMin)])),
-            MathF.Max(PeakedLabelUi.HangOverhang(tagBoxes[IndexOf(WarehouseHandle.MarketMax)]),
-                PeakedLabelUi.HangOverhang(tagBoxes[IndexOf(WarehouseHandle.IndustryMax)])),
+            MathF.Max(PeakedLabelUi.HangOverhang(tagBoxes[WarehouseHandle.MarketMin]),
+                PeakedLabelUi.HangOverhang(tagBoxes[WarehouseHandle.IndustryMin])),
+            rightHang + scrollbarPad,
             minTrack: MathF.Max(40f, HandleRadius * 2f + 4f),
             pad: LabelPad);
         float trackWidth = trackRight - trackLeft;
         float clipLeft = origin.X + LabelPad;
-        float clipRight = origin.X + width - LabelPad;
+        float clipRight = origin.X + width - LabelPad - scrollbarPad;
 
         int topLines = 1;
         int bottomLines = 1;
         if (trackWidth >= 1f)
         {
-            var (market, industry) = PlacePairs(state, tagBoxes, tagHangs, trackLeft, trackWidth, clipLeft, clipRight);
+            var (market, industry) = WarehouseTagLayout.PlaceBands(
+                state, Measure, trackLeft, trackWidth, clipLeft, clipRight);
             topLines = LineCount(market);
             bottomLines = LineCount(industry);
         }
@@ -181,24 +181,19 @@ public static class WarehouseRangeSlider
             _directionLocked = false;
         }
 
-        foreach (var handle in AllHandles)
+        foreach (var handle in WarehouseTagLayout.Handles)
             DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, hot);
 
-        for (int i = 0; i < AllHandles.Length; i++)
-        {
-            var handle = AllHandles[i];
-            tagTexts[i] = WarehouseRangeUi.FormatBoundLabel(new[] { LabelOf(handle) }, WarehouseRangeUi.ValueOf(state, handle));
-            tagBoxes[i] = PeakedLabelDraw.Measure(tagTexts[i]);
-        }
-        var (marketTags, industryTags) = PlacePairs(state, tagBoxes, tagHangs, trackLeft, trackWidth, clipLeft, clipRight);
+        var (marketTags, industryTags) = WarehouseTagLayout.PlaceBands(
+            state, Measure, trackLeft, trackWidth, clipLeft, clipRight);
         topLines = LineCount(marketTags);
         bottomLines = LineCount(industryTags);
         height = PeakedLabelUi.RowHeight(topLines, bottomLines, tagBoxH, HandleRadius * 2f);
 
         float marketEdgeY = trackY - HandleRadius - labelGap;
         float industryEdgeY = trackY + HandleRadius + labelGap;
-        DrawTagRow(draw, Col, state, tagTexts, marketTags, marketEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Down);
-        DrawTagRow(draw, Col, state, tagTexts, industryTags, industryEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Up);
+        DrawTagRow(draw, Col, marketTags, marketEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Down);
+        DrawTagRow(draw, Col, industryTags, industryEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Up);
 
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(new Vector2(width, height));
@@ -206,85 +201,37 @@ public static class WarehouseRangeSlider
 
     }
 
-    static readonly WarehouseHandle[] AllHandles =
-    {
-        WarehouseHandle.MarketMin,
-        WarehouseHandle.IndustryMin,
-        WarehouseHandle.IndustryMax,
-        WarehouseHandle.MarketMax,
-    };
-
-
-    static int IndexOf(WarehouseHandle handle)
-    {
-        for (int i = 0; i < AllHandles.Length; i++)
-        {
-            if (AllHandles[i] == handle)
-                return i;
-        }
-        return 0;
-    }
-
-    static int LineCount(IReadOnlyList<PeakedLabelPlacement> placed)
+    static int LineCount(IReadOnlyList<WarehouseTagLayout.PlacedTag> placed)
     {
         int lines = 1;
         foreach (var p in placed)
         {
-            if (p.Line + 1 > lines)
-                lines = p.Line + 1;
+            if (p.Placement.Line + 1 > lines)
+                lines = p.Placement.Line + 1;
         }
         return lines;
-    }
-
-    static (List<PeakedLabelPlacement> market, List<PeakedLabelPlacement> industry) PlacePairs(
-        WarehouseRangeState state,
-        PeakedLabelBoxSize[] boxes,
-        PeakedLabelHang[] hangs,
-        float trackLeft, float trackWidth,
-        float clipLeft, float clipRight)
-    {
-        var marketSpecs = new List<PeakedLabelSpec>();
-        var industrySpecs = new List<PeakedLabelSpec>();
-        for (int i = 0; i < AllHandles.Length; i++)
-        {
-            var handle = AllHandles[i];
-            float hx = (float)WarehouseRangeUi.ValueToPx(
-                WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
-            var spec = new PeakedLabelSpec(hx, boxes[i], hangs[i], i);
-            if (IsMarket(handle))
-                marketSpecs.Add(spec);
-            else
-                industrySpecs.Add(spec);
-        }
-        return (
-            new List<PeakedLabelPlacement>(PeakedLabelUi.Place(marketSpecs, clipLeft, clipRight, 4f)),
-            new List<PeakedLabelPlacement>(PeakedLabelUi.Place(industrySpecs, clipLeft, clipRight, 4f)));
     }
 
     static void DrawTagRow(
         ImDrawListPtr draw,
         System.Func<Vector4, uint> Col,
-        WarehouseRangeState state,
-        string[] tagTexts,
-        IReadOnlyList<PeakedLabelPlacement> placements,
+        IReadOnlyList<WarehouseTagLayout.PlacedTag> tags,
         float boxEdgeY,
         float tagBoxH,
         float wrapGap,
         PeakedLabelPointing pointing)
     {
-        foreach (var placed in placements)
+        foreach (var tag in tags)
         {
-            var handle = AllHandles[placed.Index];
-            bool enabled = WarehouseRangeUi.HandleEnabled(state, handle);
-            bool market = IsMarket(handle);
+            var placed = tag.Placement;
             uint bg, border, textCol;
-            if (!enabled)
+            if (!tag.Enabled)
             {
                 bg = Col(TagOffBg);
                 border = Col(HandleOff);
                 textCol = Col(LabelOff);
             }
-            else if (market)
+            else if (tag.IsMarket)
             {
                 bg = Col(TagMarketBg);
                 border = Col(MarketHandle);
@@ -304,7 +251,7 @@ public static class WarehouseRangeSlider
             PeakedLabelDraw.Draw(
                 draw, placed.PeakX, edge, PeakedLabelUi.PeakOverhang,
                 PeakedLabelUi.DefaultPadX, PeakedLabelUi.DefaultPadY,
-                placed.Left, tagTexts[placed.Index], bg, border, textCol, pointing);
+                placed.Left, tag.Text, bg, border, textCol, pointing);
         }
     }
 
@@ -354,22 +301,10 @@ public static class WarehouseRangeSlider
             ImGui.SetTooltip(tip + "\n" + WarehouseRangeUi.ValueOf(state, handle).ToString("N0"));
 
         uint fill = ImGui.ColorConvertFloat4ToU32(
-            !enabled ? HandleOff : hot ? HandleHover : IsMarket(handle) ? MarketHandle : IndustryHandle);
+            !enabled ? HandleOff : hot ? HandleHover : WarehouseTagLayout.IsMarket(handle) ? MarketHandle : IndustryHandle);
         uint outline = ImGui.ColorConvertFloat4ToU32(HandleOutline);
         draw.AddCircleFilled(new Vector2(x, trackY), HandleRadius, fill, 16);
         draw.AddCircle(new Vector2(x, trackY), HandleRadius, outline, 16, 1.2f);
     }
 
-    static bool IsMarket(WarehouseHandle handle)
-        => handle is WarehouseHandle.MarketMin or WarehouseHandle.MarketMax;
-
-    static string LabelOf(WarehouseHandle handle)
-        => handle switch
-        {
-            WarehouseHandle.MarketMin => "Buy",
-            WarehouseHandle.IndustryMin => "Make",
-            WarehouseHandle.IndustryMax => "Recycle",
-            WarehouseHandle.MarketMax => "Sell",
-            _ => "",
-        };
 }
