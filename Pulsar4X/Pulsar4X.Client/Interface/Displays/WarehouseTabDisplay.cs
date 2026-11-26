@@ -14,6 +14,8 @@ public static class WarehouseTabDisplay
     static string? _pendingRefusal;
     static volatile bool _pendingReady;
     static readonly Dictionary<string, WarehouseRangeState> _edits = new();
+    static string _search = "";
+    static string _category = "";
 
     public static void TakePendingRefusal(ref string? refusal)
     {
@@ -67,9 +69,35 @@ public static class WarehouseTabDisplay
             return;
         }
 
+        ImGui.SetNextItemWidth(220f);
+        ImGui.InputTextWithHint("##warehouse-search", "Search items...", ref _search, 64);
+        ImGui.SameLine();
+        var categories = WarehouseStockFilter.Categories(rows);
+        string preview = string.IsNullOrEmpty(_category) ? "All categories" : _category;
+        ImGui.SetNextItemWidth(200f);
+        if (ImGui.BeginCombo("##warehouse-category", preview))
+        {
+            if (ImGui.Selectable("All categories", string.IsNullOrEmpty(_category)))
+                _category = "";
+            foreach (var category in categories)
+            {
+                if (ImGui.Selectable(category, string.Equals(_category, category, StringComparison.OrdinalIgnoreCase)))
+                    _category = category;
+            }
+            ImGui.EndCombo();
+        }
+
+        var visible = WarehouseStockFilter.Apply(rows, _search, _category);
+        if (visible.Count == 0)
+        {
+            ImGui.TextUnformatted("No items match the search or category.");
+            DrawRefusal(refusal);
+            return;
+        }
+
         if (ImGui.BeginChild("##warehouse-stock-rows"))
         {
-            foreach (var row in rows)
+            foreach (var row in visible)
                 DrawRow(colonyId, row, showMin, showMax, uiState, ref refusal);
         }
         ImGui.EndChild();
@@ -102,7 +130,7 @@ public static class WarehouseTabDisplay
 
         var bounds = new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);
         bool changed = false;
-        if (ImGui.IsItemDeactivated() && _edits.Remove(row.CargoId, out var finished))
+        if ((ImGui.IsItemDeactivated() || WarehouseRangeSlider.Finished) && _edits.Remove(row.CargoId, out var finished))
         {
             bounds = WarehouseRangeUi.BoundValues(finished);
             changed = bounds != new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);

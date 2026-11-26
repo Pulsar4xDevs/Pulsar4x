@@ -256,4 +256,35 @@ public class WarehouseRangeUiTests
         Assert.That((fromTyped.MarketMin, fromTyped.IndustryMin, fromTyped.IndustryMax, fromTyped.MarketMax),
             Is.EqualTo(((long?)1, (long?)2, (long?)4, (long?)8)));
     }
+
+    [Test]
+    public void Drag_GrowsTheAxis_OnlyInTheLastTenth()
+    {
+        var state = Lay(stock: 20);
+        Assert.That(state.AxisMax, Is.EqualTo(100));
+
+        var mid = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 80);
+        Assert.That(mid.AxisMax, Is.EqualTo(100), "dragging around the middle must not extend the slider");
+        Assert.That(mid.MarketMax, Is.EqualTo(80));
+
+        var edge = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 91);
+        Assert.That(edge.AxisMax, Is.EqualTo(200));
+        Assert.That(edge.MarketMax, Is.EqualTo(91));
+    }
+
+    [Test]
+    public void Drag_CanSeparateStackedMaxHandles()
+    {
+        var state = Lay(industryMin: 20, marketMax: 50, marketMin: 10, industryMax: 50);
+        Assert.That(state.IndustryMax, Is.EqualTo(state.MarketMax));
+
+        var sellRight = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 70);
+        Assert.That(sellRight.MarketMax, Is.EqualTo(70));
+        Assert.That(sellRight.IndustryMax, Is.EqualTo(50), "sell can be pulled off recycle");
+
+        var recycleLeft = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMax, 30);
+        Assert.That(recycleLeft.IndustryMax, Is.EqualTo(30));
+        Assert.That(recycleLeft.MarketMax, Is.EqualTo(50), "recycle can be pulled off sell");
+    }
+
 }
