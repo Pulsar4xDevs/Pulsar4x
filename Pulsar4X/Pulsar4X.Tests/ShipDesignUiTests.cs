@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
 
@@ -120,5 +121,47 @@ public class ShipDesignUiTests
     {
         Assert.That(ShipDesignUi.DirtyName("Tanker", false), Is.EqualTo("Tanker"));
         Assert.That(ShipDesignUi.DirtyName("Tanker", true), Is.EqualTo("Tanker *"));
+    }
+
+    [Test]
+    public void MoveRow_PlainClick_MovesOneStep()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: false), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "a", "c", "b", "d" }));
+        Assert.That(ShipDesignUi.MoveRow(list, 1, up: false, toEnd: false), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "a", "b", "c", "d" }));
+    }
+
+    [Test]
+    public void MoveRow_ToEnd_MovesToTheTopOrBottom()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: true), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "c", "a", "b", "d" }));
+        Assert.That(ShipDesignUi.MoveRow(list, 1, up: false, toEnd: true), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "c", "b", "d", "a" }));
+    }
+
+    [Test]
+    public void MoveRow_AlreadyAtTheEnd_DoesNotChangeTheList()
+    {
+        var list = new List<string> { "a", "b", "c" };
+        var original = list.ToArray();
+        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: false), Is.False);
+        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: true), Is.False);
+        Assert.That(ShipDesignUi.MoveRow(list, 2, up: false, toEnd: false), Is.False);
+        Assert.That(ShipDesignUi.MoveRow(list, 2, up: false, toEnd: true), Is.False);
+        Assert.That(list, Is.EqualTo(original));
+    }
+
+    [Test]
+    public void MoveRow_SingleItem_DoesNotChangeTheList()
+    {
+        var list = new List<string> { "only" };
+        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: true), Is.False);
+        Assert.That(ShipDesignUi.MoveRow(list, 0, up: false, toEnd: true), Is.False);
+        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: false), Is.False);
+        Assert.That(list, Is.EqualTo(new[] { "only" }));
     }
 }

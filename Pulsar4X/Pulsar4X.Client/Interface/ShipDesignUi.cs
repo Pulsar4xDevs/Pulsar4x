@@ -7,14 +7,37 @@ public readonly record struct CargoTypeCapacity(string TypeName, double Volume);
 
 /// <summary>
 /// Pure helpers for the ship designer: increment-or-add, available-component name search,
-/// cargo-capacity grouping, and which stats-panel sections are worth showing.
+/// cargo-capacity grouping, installed-row reordering, and which stats-panel sections are worth showing.
 /// </summary>
 public static class ShipDesignUi
 {
     public const int NameBufferSize = 128;
 
+    public const string MoveRowTooltip = "Shift-click: move to top/bottom.";
+
     public static string DirtyName(string name, bool dirty)
         => dirty ? name + " *" : name;
+
+    /// <summary>
+    /// Moves the item at <paramref name="index"/> up or down. A one-step move swaps with the neighbour.
+    /// A jump (<paramref name="toEnd"/>) sends it to the start (up) or end (down). Returns false when
+    /// the index is already at that end, out of range, or the list has fewer than two items.
+    /// </summary>
+    public static bool MoveRow<T>(IList<T> list, int index, bool up, bool toEnd)
+    {
+        if (list == null) throw new ArgumentNullException(nameof(list));
+        if (index < 0 || index >= list.Count)
+            return false;
+        int target = up
+            ? (toEnd ? 0 : index - 1)
+            : (toEnd ? list.Count - 1 : index + 1);
+        if (target < 0 || target >= list.Count || target == index)
+            return false;
+        T item = list[index];
+        list.RemoveAt(index);
+        list.Insert(target, item);
+        return true;
+    }
 
     /// <summary>
     /// If a row with the same identity already exists, raise (or lower) its count.
