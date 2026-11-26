@@ -1249,9 +1249,26 @@ namespace Pulsar4X.Engine.Api
                     IndustryMax = rule.IndustryMax,
                     MarketMin = rule.MarketMin,
                     IsRecyclable = Pulsar4X.Logistics.StockRules.IsRecyclable(colony, rule.CargoId),
+                    VolumePerUnit = item?.VolumePerUnit ?? 0,
+                    MassPerUnitKg = item?.MassPerUnit ?? 0,
+                    StoreTypeId = item?.CargoTypeID ?? "",
+                    ListingState = ListingStateOf(colony, rule),
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
+        }
+
+        private static StockListingState ListingStateOf(Entity colony, Pulsar4X.Logistics.StockRule rule)
+        {
+            if (rule.Max == null && rule.MarketMin == null)
+                return StockListingState.Idle;
+            if (!MarketSeat.ManagesMarket(colony))
+                return StockListingState.NoHead;
+            if (Pulsar4X.Logistics.MarketBook.TryGet(colony, rule.CargoId, out var listing) && !listing.Relocation)
+                return StockListingState.Listed;
+            return colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>(out var policy)
+                && policy.Rows.TryGetValue(rule.CargoId, out var row) && row.NoSlot
+                ? StockListingState.NoSlot : StockListingState.Idle;
         }
 
         // The colony's seated market head, for the owning faction only. (-1, null) when empty.
@@ -1912,6 +1929,9 @@ namespace Pulsar4X.Engine.Api
                 InstallColonyIds = installColonies.Select(colony => colony.Id).ToList(),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
+                MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
+                    ? office.Listings.Values.Count(l => !l.Relocation) : 0,
+                MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
                 MarketSeatFilled = isColony && MarketSeat.ManagesMarket(holder),
             };
         }

@@ -3,7 +3,9 @@ using System.Linq;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Logistics;
@@ -126,5 +128,33 @@ public class MarketSlotsTests : WarehouseRangeFixture
         Assert.That(Policy.Rows.ContainsKey("tungsten"), Is.True, "the ruled item got its row");
         Assert.That(Policy.Rows.Values.Count(r => r.AutoPriced && StockRules.Get(_earth, r.CargoId) == null), Is.LessThanOrEqualTo(2),
             "pile rows took only the spare slots");
+    }
+
+    [Test]
+    public void Views_ShowVolumeMassStoreAndListingState_AndTheSlotCount()
+    {
+        Clean(1);
+        Stock("tungsten", 50); Stock("titanium", 50);
+        Assert.That(StockRules.SetRange(_earth, "tungsten", null, null, null, 0), Is.Null);
+        Assert.That(StockRules.SetRange(_earth, "titanium", null, null, null, 0), Is.Null);
+        Assert.That(StockRules.SetRange(_earth, "stainless-steel", null, 5, null, null), Is.Null, "industry only");
+        Row("tungsten", autoPriced: true, ask: 20m);
+        Row("titanium", autoPriced: true, ask: 10m);
+        Pass(post: true);
+
+        CargoStorageView View() => new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<CargoStorageView>()!;
+        var view = View();
+        var water = view.StockRules.Single(r => r.CargoId == "tungsten");
+        var good = Info.Data.CargoGoods.GetAny("tungsten")!;
+        Assert.That((water.VolumePerUnit, water.MassPerUnitKg, water.StoreTypeId), Is.EqualTo((good.VolumePerUnit, good.MassPerUnit, good.CargoTypeID)));
+        Assert.That(water.ListingState, Is.EqualTo(StockListingState.Listed), "higher value: listed");
+        Assert.That(view.StockRules.Single(r => r.CargoId == "titanium").ListingState, Is.EqualTo(StockListingState.NoSlot));
+        Assert.That(view.StockRules.Single(r => r.CargoId == "stainless-steel").ListingState, Is.EqualTo(StockListingState.Idle));
+        Assert.That((view.MarketSlotsUsed, view.MarketSlotsMax), Is.EqualTo((1, 1)));
+
+        Assert.That(MarketSeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
+        if (_game.LocalHumanFactionId != _player.Id)
+            Assert.Ignore("the start faction manages its market without a head");
+        Assert.That(View().StockRules.Single(r => r.CargoId == "tungsten").ListingState, Is.EqualTo(StockListingState.NoHead));
     }
 }
