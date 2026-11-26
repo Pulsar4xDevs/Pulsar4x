@@ -29,14 +29,11 @@ public readonly record struct WarehouseFillReport(
 public static class WarehouseFillUi
 {
     /// <summary>
-    /// Volume per unit for a ruled item that has no stock today. Always null until
-    /// <see cref="StockRuleView"/> carries volume (Progex E4). Replace the body with a
-    /// one-line read of that field when it lands; <see cref="Project"/> will then include
-    /// zero-stock rules instead of marking the report partial.
-    /// TODO(warehouse-fill-e4): return the volume from StockRuleView once Progex adds it.
+    /// Volume per unit for a ruled item that has no stock today. Null when the rule is
+    /// missing or <see cref="StockRuleView.VolumePerUnit"/> is 0.
     /// </summary>
     public static double? VolumePerUnitForUnstockedRule(StockRuleView? rule)
-        => null;
+        => rule is { VolumePerUnit: > 0 } ? rule.VolumePerUnit : null;
 
     public static long AfterBuyMakeUnits(long stock, long? marketMin, long? industryMin)
     {
@@ -59,10 +56,10 @@ public static class WarehouseFillUi
     }
 
     /// <summary>
-    /// Project fill for each store on <paramref name="storage"/>. Items with zero stock are
-    /// skipped (no volume is available today) unless <see cref="VolumePerUnitForUnstockedRule"/>
-    /// returns a volume. <paramref name="edits"/> overrides a row's bounds for a live drag.
-    /// Does not change stored rules.
+    /// Project fill for each store on <paramref name="storage"/>. A ruled item with no stock
+    /// is included when <see cref="VolumePerUnitForUnstockedRule"/> returns a volume; otherwise
+    /// the report is marked partial. <paramref name="edits"/> overrides a row's bounds for a
+    /// live drag. Does not change stored rules.
     /// </summary>
     public static WarehouseFillReport Project(
         CargoStorageView? storage,
@@ -89,30 +86,17 @@ public static class WarehouseFillUi
         }
 
         var inStock = new HashSet<string>(StringComparer.Ordinal);
-        var totals = new List<WarehouseFillTotals>(storage.Stores.Count);
         foreach (var store in storage.Stores)
         {
-            double afterBuy = 0;
-            double afterSell = 0;
             foreach (var item in store.Items)
             {
                 if (item.Units > 0 && !string.IsNullOrEmpty(item.CargoId))
                     inStock.Add(item.CargoId);
-                if (item.Units <= 0 || item.VolumePerUnit <= 0)
-                    continue;
-                boundsById.TryGetValue(item.CargoId ?? "", out var bounds);
-                afterBuy += AfterBuyMakeUnits(item.Units, bounds.MarketMin, bounds.IndustryMin) * item.VolumePerUnit;
-                afterSell += AfterSellRecycleUnits(item.Units, bounds.MarketMax, bounds.IndustryMax) * item.VolumePerUnit;
             }
-            totals.Add(new WarehouseFillTotals(
-                store.TypeId ?? "",
-                string.IsNullOrEmpty(store.TypeName) ? "Store" : store.TypeName,
-                store.MaxVolume,
-                store.MaxVolume - store.FreeVolume,
-                afterBuy,
-                afterSell));
         }
 
+        var extraBuy = new Dictionary<string, double>(StringComparer.Ordinal);
+        var extraSell = new Dictionary<string, double>(StringComparer.Ordinal);
         bool partial = false;
         if (rows != null)
         {
@@ -134,13 +118,40 @@ public static class WarehouseFillUi
                         break;
                     }
                 }
-                // Hook: when VolumePerUnitForUnstockedRule returns a volume, include the item
-                // in the matching store. Today it is always null (E4 has not landed).
-                if (VolumePerUnitForUnstockedRule(rule) is double)
+                if (VolumePerUnitForUnstockedRule(rule) is not double volume
+                    || string.IsNullOrEmpty(rule?.StoreTypeId))
+                {
+                    partial = true;
                     continue;
-                partial = true;
-                break;
+                }
+                boundsById.TryGetValue(row.CargoId, out var bounds);
+                extraBuy[rule.StoreTypeId] = (extraBuy.TryGetValue(rule.StoreTypeId, out var buy) ? buy : 0)
+                    + AfterBuyMakeUnits(0, bounds.MarketMin, bounds.IndustryMin) * volume;
+                extraSell[rule.StoreTypeId] = (extraSell.TryGetValue(rule.StoreTypeId, out var sell) ? sell : 0)
+                    + AfterSellRecycleUnits(0, bounds.MarketMax, bounds.IndustryMax) * volume;
             }
+        }
+
+        var totals = new List<WarehouseFillTotals>(storage.Stores.Count);
+        foreach (var store in storage.Stores)
+        {
+            double afterBuy = extraBuy.TryGetValue(store.TypeId ?? "", out var buyExtra) ? buyExtra : 0;
+            double afterSell = extraSell.TryGetValue(store.TypeId ?? "", out var sellExtra) ? sellExtra : 0;
+            foreach (var item in store.Items)
+            {
+                if (item.Units <= 0 || item.VolumePerUnit <= 0)
+                    continue;
+                boundsById.TryGetValue(item.CargoId ?? "", out var bounds);
+                afterBuy += AfterBuyMakeUnits(item.Units, bounds.MarketMin, bounds.IndustryMin) * item.VolumePerUnit;
+                afterSell += AfterSellRecycleUnits(item.Units, bounds.MarketMax, bounds.IndustryMax) * item.VolumePerUnit;
+            }
+            totals.Add(new WarehouseFillTotals(
+                store.TypeId ?? "",
+                string.IsNullOrEmpty(store.TypeName) ? "Store" : store.TypeName,
+                store.MaxVolume,
+                store.MaxVolume - store.FreeVolume,
+                afterBuy,
+                afterSell));
         }
 
         return new WarehouseFillReport(totals, partial);

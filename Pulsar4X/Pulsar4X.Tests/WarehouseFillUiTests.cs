@@ -15,8 +15,19 @@ public class WarehouseFillUiTests
             CargoId = cargoId,
         };
 
+    static CargoStorageView Storage(CargoTypeStoreView[] stores, params StockRuleView[] rules)
+        => new(0, 0, 0) { Stores = stores, StockRules = rules };
+
     static CargoStorageView Storage(params CargoTypeStoreView[] stores)
-        => new(0, 0, 0) { Stores = stores };
+        => Storage(stores);
+
+    static StockRuleView Rule(string cargoId, string name, double volumePerUnit, string storeTypeId, long? marketMin = null)
+        => new(cargoId, name, null, null)
+        {
+            MarketMin = marketMin,
+            VolumePerUnit = volumePerUnit,
+            StoreTypeId = storeTypeId,
+        };
 
     static CargoTypeStoreView Store(string typeId, string name, double max, double free, params CargoItemView[] items)
         => new(typeId, name, max, free) { Items = items };
@@ -84,22 +95,47 @@ public class WarehouseFillUiTests
     }
 
     [Test]
-    public void Project_SkipsZeroStockItems_AndMarksPartial_UntilTheVolumeHookLands()
+    public void VolumePerUnitForUnstockedRule_ReturnsTheRuleVolume_AndTreatsZeroOrMissingAsNull()
     {
-        Assert.That(WarehouseFillUi.VolumePerUnitForUnstockedRule(null), Is.Null,
-            "hook stays null until StockRuleView carries volume");
+        Assert.That(WarehouseFillUi.VolumePerUnitForUnstockedRule(null), Is.Null);
+        Assert.That(WarehouseFillUi.VolumePerUnitForUnstockedRule(Rule("ghost", "Ghost", 0, "general")), Is.Null);
+        Assert.That(WarehouseFillUi.VolumePerUnitForUnstockedRule(Rule("ghost", "Ghost", 1.5, "general")), Is.EqualTo(1.5));
+    }
 
-        var storage = Storage(Store("general", "General", max: 100, free: 80,
-            Item("battery", "Battery", 10, 2)));
+    [Test]
+    public void Project_IncludesAZeroStockRuledItem_WhenVolumePerUnitIsKnown()
+    {
+        var storage = Storage(
+            new[] { Store("general", "General", max: 100, free: 80, Item("battery", "Battery", 10, 2)) },
+            Rule("ghost", "Ghost", 1.5, "general", marketMin: 50));
         var rows = new[]
         {
             Row("battery", 10, marketMin: 20),
             Row("ghost", 0, marketMin: 50),
         };
         var report = WarehouseFillUi.Project(storage, rows);
-        Assert.That(report.Partial, Is.True, "a ruled item with no stock is omitted today");
-        Assert.That(report.Stores[0].AfterBuyMake, Is.EqualTo(40), "only the in-stock battery is projected");
+        Assert.That(report.Partial, Is.False);
+        // battery max(10,20)*2 = 40; ghost max(0,50)*1.5 = 75
+        Assert.That(report.Stores[0].AfterBuyMake, Is.EqualTo(115));
         Assert.That(report.Stores[0].StoredNow, Is.EqualTo(20));
+        // battery min(10) with no max stays 10*2 = 20; ghost stock 0 stays 0
+        Assert.That(report.Stores[0].AfterSellRecycle, Is.EqualTo(20));
+    }
+
+    [Test]
+    public void Project_MarksPartial_WhenAZeroStockRuleHasNoVolume()
+    {
+        var storage = Storage(
+            new[] { Store("general", "General", max: 100, free: 80, Item("battery", "Battery", 10, 2)) },
+            Rule("ghost", "Ghost", 0, "general", marketMin: 50));
+        var rows = new[]
+        {
+            Row("battery", 10, marketMin: 20),
+            Row("ghost", 0, marketMin: 50),
+        };
+        var report = WarehouseFillUi.Project(storage, rows);
+        Assert.That(report.Partial, Is.True);
+        Assert.That(report.Stores[0].AfterBuyMake, Is.EqualTo(40), "only the in-stock battery is projected");
     }
 
     [Test]
