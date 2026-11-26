@@ -538,4 +538,80 @@ public class WarehouseRangeUiTests
             Assert.That(back, Is.EqualTo(value).Within(1), handle + " must invert through AxisMax " + state.AxisMax);
         }
     }
+
+
+    [Test]
+    public void Layout_Stock50000_WithSell100000_LeavesSell100000()
+    {
+        var set = Lay(stock: 50_000, marketMax: 100_000, canRecycle: false);
+        Assert.That(set.MarketMax, Is.EqualTo(100_000));
+        Assert.That(set.MarketMaxSet, Is.True);
+        Assert.That(set.AxisMax, Is.EqualTo(100_000));
+        Assert.That(WarehouseRangeUi.BoundValues(set).MarketMax, Is.EqualTo(100_000));
+
+        // Quickstart Chromium/Aluminium: unset Sell must only park at the 100,000 display
+        // ceiling; Layout must not invent a stored bound or shrink the park to TightCeiling(50,000).
+        var unset = Lay(stock: 50_000, canRecycle: false);
+        Assert.That(unset.MarketMaxSet, Is.False);
+        Assert.That(unset.MarketMax, Is.EqualTo(100_000));
+        Assert.That(unset.AxisMax, Is.EqualTo(100_000));
+        Assert.That(WarehouseRangeUi.BoundValues(unset).MarketMax, Is.Null, "Layout must not write a stored Sell");
+    }
+
+    [Test]
+    public void DragAndRelease_OnOneRow_DoesNotChangeAnotherRowOrItsCommand()
+    {
+        // Playtest of 4646563d: only Battery 25kg was dragged, but Aluminium received Sell 1,090
+        // because every row called Draw("range") and shared static drag/release fields.
+        const double left = 253, width = 519;
+        const string aluminium = "aluminium-refined";
+        const string battery = "battery-25kg";
+        const int colonyId = 1;
+
+        var alumEngine = Lay(stock: 50_000, canRecycle: false);
+        var alum = alumEngine;
+        var battEngine = Lay(stock: 0, queued: 0);
+        var batt = battEngine;
+        Assert.That(alum.MarketMax, Is.EqualTo(100_000));
+        Assert.That(alum.MarketMaxSet, Is.False);
+
+        var drag = new WarehouseRangeDrag();
+        float rightX = (float)WarehouseRangeUi.ValueToPx(batt.AxisMax, batt.AxisMin, batt.AxisMax, left, width);
+        drag.Begin(battery, rightX, batt.AxisMax, WarehouseHandle.MarketMax);
+        batt = drag.Move(battery, batt, rightX, (float)left, (float)width, 8f);
+        float midX = (float)(left + 0.54 * width);
+        batt = drag.Move(battery, batt, midX, (float)left, (float)width, 8f);
+
+        // A second row must not apply the pointer or finish, even if it sees a mouse-up.
+        var alumBefore = alum;
+        alum = drag.Move(aluminium, alum, midX, (float)left, (float)width, 8f);
+        Assert.That(alum, Is.EqualTo(alumBefore), "Move on another CargoId must be a no-op");
+        Assert.That(drag.TryRelease(aluminium, ref alum, (float)left, (float)width), Is.False);
+        Assert.That(drag.FinishedId, Is.Null);
+        Assert.That(alum, Is.EqualTo(alumBefore));
+        Assert.That(alum.MarketMax, Is.EqualTo(100_000));
+        Assert.That(alum.MarketMaxSet, Is.False);
+
+        Assert.That(drag.TryRelease(battery, ref batt, (float)left, (float)width), Is.True);
+        Assert.That(drag.FinishedId, Is.EqualTo(battery));
+        Assert.That(batt.MarketMaxSet, Is.True);
+        Assert.That(batt.MarketMax, Is.Not.EqualTo(100_000));
+
+        var alumEngineBounds = WarehouseRangeUi.BoundValues(alumEngine);
+        var battEngineBounds = WarehouseRangeUi.BoundValues(battEngine);
+        var alumCmd = WarehouseRangeUi.ReleaseCommand(drag.FinishedId, colonyId, aluminium, alumEngineBounds, alum);
+        var battCmd = WarehouseRangeUi.ReleaseCommand(drag.FinishedId, colonyId, battery, battEngineBounds, batt);
+
+        Assert.That(alumCmd, Is.Null, "Aluminium must not receive a command from Battery's release");
+        Assert.That(battCmd, Is.TypeOf<SetStockRangeCommand>());
+        var typed = (SetStockRangeCommand)battCmd!;
+        Assert.That(typed.CargoId, Is.EqualTo(battery));
+        Assert.That(typed.TargetEntityId, Is.EqualTo(colonyId));
+        Assert.That(typed.MarketMax, Is.EqualTo(batt.MarketMax));
+        Assert.That(typed.MarketMax, Is.Not.EqualTo(alum.MarketMax));
+
+        // A leftover FinishedId must never commit a different row, even if that row has an edit.
+        var leaked = WarehouseRangeUi.ReleaseCommand(battery, colonyId, aluminium, alumEngineBounds, batt);
+        Assert.That(leaked, Is.Null, "Battery's finished id must not commit Aluminium, even with Battery's edit");
+    }
 }

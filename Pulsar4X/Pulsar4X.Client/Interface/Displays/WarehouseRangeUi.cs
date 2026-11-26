@@ -133,7 +133,7 @@ public static class WarehouseRangeUi
         bool canRecycle = true)
     {
         int axisMin = 0;
-        int axisMax = WarehouseStockUi.TightCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
+        int axisMax = WarehouseStockUi.LayoutCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
 
@@ -319,6 +319,26 @@ public static class WarehouseRangeUi
 
     public static GameCommand Command(int colonyId, string cargoId, WarehouseRangeState state)
         => Command(colonyId, cargoId, BoundValues(state));
+
+    /// <summary>
+    /// Command to send when a slider drag ends, or null. Only the widget whose id matches
+    /// <paramref name="finishedId"/> may commit, and only when its edit actually changes the
+    /// engine bounds. Layout never calls this; fitting the axis does not write bounds.
+    /// </summary>
+    public static GameCommand? ReleaseCommand(
+        string? finishedId,
+        int colonyId,
+        string cargoId,
+        WarehouseBounds engineBounds,
+        WarehouseRangeState? edit)
+    {
+        if (finishedId != cargoId || edit is not { } state)
+            return null;
+        var bounds = BoundValues(state);
+        if (bounds == engineBounds)
+            return null;
+        return Command(colonyId, cargoId, bounds);
+    }
 
     public static double ValueToPx(double value, double axisMin, double axisMax, double trackLeft, double trackWidth)
     {

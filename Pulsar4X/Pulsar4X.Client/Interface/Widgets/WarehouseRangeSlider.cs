@@ -38,23 +38,20 @@ public static class WarehouseRangeSlider
     static readonly Vector4 TagIndustryBg = new(0.10f, 0.14f, 0.22f, 0.95f);
     static readonly Vector4 TagOffBg = new(0.16f, 0.16f, 0.18f, 0.90f);
 
-    static WarehouseHandle? _dragHandle;
-    static string? _dragId;
-    static float _clickX;
-    static int _axisAtDragStart;
-    static float _lastDragX;
-    static bool _directionLocked;
-    static bool _finished;
+    static readonly WarehouseRangeDrag _drag = new();
+
+    /// <summary>The CargoId whose drag ended in the last <see cref="Draw"/> call; otherwise null.</summary>
+    public static string? FinishedId => _drag.FinishedId;
 
     /// <summary>True when a drag on this slider ended this frame (the tab commits on release).</summary>
-    public static bool Finished => _finished;
+    public static bool Finished => FinishedId != null;
 
     /// <summary>
     /// Draw the four-handle track. Returns true when a bound handle was moved to a new value this frame.
     /// </summary>
     public static bool Draw(string id, ref WarehouseRangeState state)
     {
-        _finished = false;
+        _drag.ClearFinished();
         var io = ImGui.GetIO();
         float width = ImGui.GetContentRegionAvail().X;
         if (width < 80f)
@@ -120,64 +117,34 @@ public static class WarehouseRangeSlider
         bool deactivated = ImGui.IsItemDeactivated();
         bool hot = ImGui.IsItemHovered();
 
-        if (activated && _dragId != id)
+        if (activated)
         {
             // Freeze the axis baseline for this press. A layout flicker that deactivates and
-            // reactivates the button must not start a second growth step mid-gesture.
-            _dragId = id;
-            _clickX = io.MousePos.X;
-            _lastDragX = io.MousePos.X;
-            _axisAtDragStart = state.AxisMax;
-            _directionLocked = false;
-            _dragHandle = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius);
+            // reactivates the same widget must not start a second growth step mid-gesture,
+            // and a second row cannot steal an in-flight drag.
+            _drag.Begin(
+                id, io.MousePos.X, state.AxisMax,
+                WarehouseRangeUi.HitHandle(state, io.MousePos.X, trackLeft, trackWidth, HandleRadius));
         }
 
         bool changed = false;
-        if (_dragId == id && active)
+        if (_drag.IsDragging(id) && active)
         {
-            _lastDragX = io.MousePos.X;
-            int dir = 0;
-            if (Math.Abs(io.MousePos.X - _clickX) >= 2f)
-                dir = io.MousePos.X >= _clickX ? 1 : -1;
-
-            if (!_directionLocked && dir != 0)
+            var dragged = _drag.Move(id, state, io.MousePos.X, trackLeft, trackWidth, HandleRadius);
+            if (dragged != state)
             {
-                var picked = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius, dir);
-                if (picked != null)
-                    _dragHandle = picked;
-                _directionLocked = true;
-            }
-
-            if (_dragHandle is { } dragging && WarehouseRangeUi.HandleEnabled(state, dragging))
-            {
-                var dragged = WarehouseRangeUi.DragAt(
-                    state, dragging, _lastDragX, trackLeft, trackWidth, _axisAtDragStart);
-                if (dragged != state)
-                {
-                    state = dragged;
-                    changed = true;
-                }
+                state = dragged;
+                changed = true;
             }
         }
 
-        // On release, commit the last press-time pointer (not a mouse that has already moved away)
-        // through the fitted axis so the stored value is the one under the cursor at release.
-        if (_dragId == id && !io.MouseDown[0] && (deactivated || !active))
+        // On release, only this widget may apply the last press-time pointer and finish.
+        // A later (or earlier) row must not see the mouse-up and commit with shared state.
+        if (_drag.IsDragging(id) && !io.MouseDown[0] && (deactivated || !active))
         {
-            if (_dragHandle is { } releasing && WarehouseRangeUi.HandleEnabled(state, releasing))
-            {
-                var dragged = WarehouseRangeUi.DragAt(
-                    state, releasing, _lastDragX, trackLeft, trackWidth, _axisAtDragStart);
-                if (dragged != state)
-                {
-                    state = dragged;
-                    changed = true;
-                }
-            }
-            _finished = true;
-            _dragId = null;
-            _dragHandle = null;
-            _directionLocked = false;
+            var before = state;
+            if (_drag.TryRelease(id, ref state, trackLeft, trackWidth) && state != before)
+                changed = true;
         }
 
         var draw = ImGui.GetWindowDrawList();
@@ -305,7 +272,7 @@ public static class WarehouseRangeSlider
         bool widgetHot)
     {
         bool enabled = WarehouseRangeUi.HandleEnabled(state, handle);
-        bool dragging = _dragId == id && _dragHandle == handle;
+        bool dragging = _drag.IsDragging(id) && _drag.Handle == handle;
         float x = (float)WarehouseRangeUi.ValueToPx(
             WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
 

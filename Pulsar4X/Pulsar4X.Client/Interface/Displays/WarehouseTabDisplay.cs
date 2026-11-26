@@ -124,16 +124,20 @@ public static class WarehouseTabDisplay
         if (_edits.TryGetValue(row.CargoId, out var edit))
             state = edit;
 
-        bool moved = WarehouseRangeSlider.Draw("range", ref state);
+        bool moved = WarehouseRangeSlider.Draw(row.CargoId, ref state);
         if (moved)
             _edits[row.CargoId] = state;
 
         var bounds = new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);
         bool changed = false;
-        if ((ImGui.IsItemDeactivated() || WarehouseRangeSlider.Finished) && _edits.Remove(row.CargoId, out var finished))
+        WarehouseRangeState? pending = _edits.TryGetValue(row.CargoId, out var held) ? held : null;
+        var release = WarehouseRangeUi.ReleaseCommand(
+            WarehouseRangeSlider.FinishedId, colonyId, row.CargoId, bounds, pending);
+        if (release != null)
         {
-            bounds = WarehouseRangeUi.BoundValues(finished);
-            changed = bounds != new WarehouseBounds(row.MarketMin, row.Min, row.IndustryMax, row.Max);
+            _edits.Remove(row.CargoId);
+            bounds = WarehouseRangeUi.BoundValues(pending!.Value);
+            changed = true;
         }
 
         if (showMax && bounds.MarketMin != null && ClearButton("Clear Buy###clear-buy"))

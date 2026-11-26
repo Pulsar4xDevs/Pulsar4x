@@ -101,6 +101,9 @@ public class WarehouseStockUiTests
         Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, 91), Is.EqualTo(100), "91 fits on the default 100 axis");
         Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, 1000), Is.EqualTo(1000));
         Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, null), Is.EqualTo(100));
+        Assert.That(WarehouseStockUi.LayoutCeiling(0, 0, null, 195), Is.EqualTo(200), "committed 195 stays on 200");
+        Assert.That(WarehouseStockUi.LayoutCeiling(50_000, 0, null, null), Is.EqualTo(100_000), "untouched 50k stock keeps 100k headroom");
+        Assert.That(WarehouseStockUi.LayoutCeiling(50_000, 0, null, 100_000), Is.EqualTo(100_000));
         Assert.That(WarehouseStockUi.StockQueuedText(1200, 400), Is.EqualTo("Stock 1,200   Queued 400"));
     }
 

@@ -172,6 +172,20 @@ public static class WarehouseStockUi
         return (int)Math.Min(int.MaxValue, NiceCeiling(Math.Max(high, floor)));
     }
 
+
+    /// <summary>
+    /// Axis used when laying out a row. Takes the larger of the stock/queued headroom
+    /// ceiling (so an untouched 50,000-stock row still has a 100,000 axis and an unset
+    /// Sell parks there) and <see cref="TightCeiling"/> of the set bounds (so a committed
+    /// Sell of 195 stays on 200 instead of jumping to 500). Does not write bounds.
+    /// </summary>
+    public static int LayoutCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
+    {
+        int stockAxis = SliderCeiling(stock, queued, null, null);
+        int tight = TightCeiling(stock, queued, min, max, marketMin, industryMax);
+        return Math.Max(stockAxis, tight);
+    }
+
     static long Highest(long stock, long queued, long? min, long? max, long? marketMin, long? industryMax)
     {
         long high = 0;
