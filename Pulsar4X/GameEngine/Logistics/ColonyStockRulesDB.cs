@@ -6,8 +6,9 @@ using Pulsar4X.Datablobs;
 namespace Pulsar4X.Logistics;
 
 /// <summary>
-/// One warehouse rule for one item at one colony: a range MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax, any
-/// bound unset (null). <see cref="Min"/> is the IndustryMin and <see cref="Max"/> the MarketMax; they keep their saved
+/// One warehouse rule for one item at one colony: an industry range (IndustryMin &lt;= IndustryMax) and a market range
+/// (MarketMin &lt;= MarketMax), independent of each other (either may sit inside, overlap or lie outside the other); any
+/// bound unset (null). See <see cref="StockRules"/> for which side acts first. <see cref="Min"/> is the IndustryMin and <see cref="Max"/> the MarketMax; they keep their saved
 /// names so older saves load unchanged (the two newer bounds load as null).
 /// </summary>
 public sealed class StockRule
@@ -40,7 +41,23 @@ public sealed class StockRule
     [JsonIgnore]
     public long? MarketMax => Max;
 
-    public StockRule Copy() => new() { CargoId = CargoId, Min = Min, Max = Max, IndustryMax = IndustryMax, MarketMin = MarketMin };
+    /// <summary>
+    /// When the managed market started bidding for this item without a break (null when it is not bidding). While the
+    /// bid is younger than <see cref="StockRules.MarketFallbackDays"/> and the market goes first on the shortfall, the
+    /// industry head waits for it. Older saves load it as null.
+    /// </summary>
+    [JsonProperty]
+    public DateTime? BuySince { get; set; }
+
+    /// <summary>When the managed market started offering this item for sale without a break (null when it is not). The mirror of <see cref="BuySince"/> for recycling.</summary>
+    [JsonProperty]
+    public DateTime? SellSince { get; set; }
+
+    public StockRule Copy() => new()
+    {
+        CargoId = CargoId, Min = Min, Max = Max, IndustryMax = IndustryMax, MarketMin = MarketMin,
+        BuySince = BuySince, SellSince = SellSince,
+    };
 }
 
 /// <summary>

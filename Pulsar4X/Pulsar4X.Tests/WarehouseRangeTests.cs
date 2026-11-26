@@ -51,7 +51,7 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         .StockRules.Single(r => r.CargoId == id);
 
     [Test]
-    public void SetStockRange_EnforcesTheOrder_SkipsNulls_AndShowsAllFourBounds()
+    public void SetStockRange_EnforcesEachRangesOrder_SkipsNulls_AndShowsAllFourBounds()
     {
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 10, 20, 30, 40)).Accepted, Is.True);
         var iron = View(Part);
@@ -59,20 +59,20 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         Assert.That((iron.Min, iron.Max), Is.EqualTo(((long?)20, (long?)40)), "Min is IndustryMin, Max is MarketMax");
 
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 10, 10, 10, 10)).Accepted, Is.True, "equal bounds are fine");
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 25, 20, null, null)).RejectionReason, Is.EqualTo("Industry min cannot be below market min."));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 25, 20, null, null)).Accepted, Is.True, "the ranges are independent");
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, 20, 15, null)).RejectionReason, Is.EqualTo("Industry max cannot be below industry min."));
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, null, null, 50, 40)).RejectionReason, Is.EqualTo("Market max cannot be below industry max."));
-        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 50, null, null, 40)).Accepted, Is.False, "a null between is skipped, not a gap");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 50, null, null, 40)).RejectionReason, Is.EqualTo("Market max cannot be below market min."));
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, -1, null, null, null)).Accepted, Is.False, "negative");
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "no-such-item", 1, null, null, null)).Accepted, Is.False, "unknown item");
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "water", 7, null, null, null)).Accepted, Is.True, "nulls allowed");
 
-        // The two-bound command keeps the newer bounds, and is refused when the pair would break the order.
+        // The two-bound command keeps the newer bounds; its Min (IndustryMin) may sit below the MarketMin.
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 5, 10, 30, 40)).Accepted, Is.True);
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 12, 50)).Accepted, Is.True);
         iron = View(Part);
         Assert.That((iron.MarketMin, iron.IndustryMin, iron.IndustryMax, iron.MarketMax), Is.EqualTo(((long?)5, (long?)12, (long?)30, (long?)50)));
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 3, null)).Accepted, Is.False, "IndustryMin 3 below the kept MarketMin 5");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 3, null)).Accepted, Is.True, "IndustryMin 3 below the kept MarketMin 5");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, 3, 2)).Accepted, Is.False, "MarketMax 2 below the kept MarketMin 5");
     }
 
     [Test]

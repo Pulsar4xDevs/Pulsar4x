@@ -34,6 +34,8 @@ public class RunMarketPlan : IGoalPlanner
 
         // Auto-pricing and the warehouse Max sale need a managed market (a seated market head, or an NPC's).
         bool managed = GameEngine.People.MarketSeat.ManagesMarket(managedEntity);
+        if (!managed)
+            StockRules.ClearMarketActivity(managedEntity);
         if (managed && managedEntity.HasDataBlob<ColonyStockRulesDB>())
         {
             if (!managedEntity.TryGetDataBlob<ColonyMarketPolicyDB>(out var rulePolicy))
@@ -151,12 +153,14 @@ public class RunMarketPlan : IGoalPlanner
             var desired = new MarketListing
             {
                 CargoId = item.CargoId,
-                SellQuantity = Math.Max(0, item.Stock - item.SellHold),
+                // Units already queued for recycling are leaving: they are not offered as well.
+                SellQuantity = Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId)),
                 Ask = item.Row.Ask,
                 BuyQuantity = BuyQuantityOf(managedEntity, item),
                 Bid = item.Row.Bid,
                 Reserve = item.Row.Min,
             };
+            StockRules.NoteMarketActivity(managedEntity, item.CargoId, desired.BuyQuantity, desired.SellQuantity, atDateTime);
             if (!ListingMatches(managedEntity, desired))
                 actions.Add(PostMarketListingAction.Create(managedEntity, desired));
         }

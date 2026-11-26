@@ -35,8 +35,7 @@ public static class StockRules
             return "Cargo id is required.";
         if (min < 0 || max < 0)
             return "Min and max cannot be negative.";
-        if (min != null && max != null && max < min)
-            return "Max cannot be below min.";
+        // Min is the IndustryMin and Max the MarketMax: different ranges, so either may be above the other.
         if (min == null && max == null)
             return null;
         if (Item(colony, cargoId) == null)
@@ -45,8 +44,8 @@ public static class StockRules
     }
 
     /// <summary>
-    /// Why this range cannot be set, or null when it can. The bounds must run MarketMin &lt;= IndustryMin &lt;= IndustryMax
-    /// &lt;= MarketMax; a null bound is unset and skipped. All four null is a clear and is fine.
+    /// Why this range cannot be set, or null when it can. Each range keeps its own order (MarketMin &lt;= MarketMax,
+    /// IndustryMin &lt;= IndustryMax); the two ranges are independent. A null bound is unset. All four null is a clear.
     /// </summary>
     public static string? RangeRefusal(Entity colony, string? cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
     {
@@ -54,17 +53,13 @@ public static class StockRules
             return "Stock rules belong to a colony.";
         if (string.IsNullOrEmpty(cargoId))
             return "Cargo id is required.";
-        var bounds = new (string Name, long? Value)[]
-        {
-            ("Market min", marketMin), ("Industry min", industryMin), ("Industry max", industryMax), ("Market max", marketMax),
-        };
-        if (bounds.Any(b => b.Value < 0))
+        if (marketMin < 0 || industryMin < 0 || industryMax < 0 || marketMax < 0)
             return "Stock bounds cannot be negative.";
-        for (int i = 0; i < bounds.Length; i++)
-            for (int j = i + 1; j < bounds.Length; j++)
-                if (bounds[i].Value is long low && bounds[j].Value is long high && high < low)
-                    return $"{bounds[j].Name} cannot be below {bounds[i].Name.ToLowerInvariant()}.";
-        if (bounds.All(b => b.Value == null))
+        if (marketMin is long mMin && marketMax is long mMax && mMax < mMin)
+            return "Market max cannot be below market min.";
+        if (industryMin is long iMin && industryMax is long iMax && iMax < iMin)
+            return "Industry max cannot be below industry min.";
+        if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
             return null;
         var item = Item(colony, cargoId);
         if (item == null)
@@ -112,7 +107,11 @@ public static class StockRules
             colony.SetDataBlob(db);
         }
         bool hadMarket = db.Rules.TryGetValue(cargoId, out var old) && (old.Max != null || old.MarketMin != null);
-        db.Rules[cargoId] = new StockRule { CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin };
+        db.Rules[cargoId] = new StockRule
+        {
+            CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin,
+            BuySince = old?.BuySince, SellSince = old?.SellSince,
+        };
         // With no market bound left, the rule's auto-priced row goes too (the next market pass re-adds one if due).
         if (hadMarket && marketMax == null && marketMin == null)
             WithdrawAutoRow(colony, cargoId);
@@ -193,6 +192,13 @@ public static class StockRules
             long toMake = min - storage.GetUnitsStoredByDesign(item, false) - IndustryTools.QueuedOutput(colony, design);
             if (toMake <= 0)
                 continue;
+            // The market goes first on this shortfall (higher min): wait for its bid until it is stale. The wait starts
+            // when either side first sees the shortfall, so an item the market cannot list is made after the wait too.
+            if (MarketBuysFirst(colony, rule))
+            {
+                rule.BuySince ??= colony.StarSysDateTime;
+                continue;
+            }
             long perBatch = IndustryTools.OutputPerItem(design);
             var job = new IndustryJob(design) { StockRuleCargoId = rule.CargoId };
             job.InitialiseJob((ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue), false);
@@ -229,9 +235,18 @@ public static class StockRules
             long pending = Recycling.JobsOf(colony)
                 .Where(p => p.Job.Recycle!.Kind == RecycleKind.Component && p.Job.Recycle.DesignId == rule.CargoId)
                 .Sum(p => (long)(p.Job.NumberOrdered - p.Job.NumberCompleted));
-            long surplus = Recycling.Available(colony, storage, design) - pending - max;
+            // Never below the market's floor: units the market wants to hold are not taken apart.
+            long floor = Math.Max(max, rule.MarketMin ?? 0);
+            long surplus = Recycling.Available(colony, storage, design) - pending - floor;
             if (surplus <= 0)
                 continue;
+            // The market goes first on this surplus (lower max): wait for its sale until it is stale (the wait starts
+            // when either side first sees the surplus).
+            if (MarketSellsFirst(colony, rule))
+            {
+                rule.SellSince ??= colony.StarSysDateTime;
+                continue;
+            }
             ushort quantity = (ushort)Math.Min(surplus, ushort.MaxValue);
             var lineId = Recycling.LineFor(colony, design);
             if (lineId == null || Recycling.ComponentRejection(colony, lineId, design.UniqueID, quantity) != null)
@@ -245,11 +260,71 @@ public static class StockRules
         return queued;
     }
 
-    /// <summary>Units the market bids up to for this item: its MarketMin while the market is managed, else 0.</summary>
-    internal static long BuyHold(Entity colony, string cargoId, bool managesMarket)
-        => managesMarket && Get(colony, cargoId)?.MarketMin is long min ? min : 0;
+    /// <summary>Days an unfilled bid (or unsold offer) the market goes first with is counted before the industry head acts.</summary>
+    public const int MarketFallbackDays = 30;
 
-    /// <summary>Units of the item the rule keeps from sale: its Min, and its Max when the market manages sales.</summary>
+    /// <summary>
+    /// Shortfall order: the side with the higher min goes first (a tie goes to industry). True when the market goes
+    /// first, its market is managed, and its bid is not yet <see cref="MarketFallbackDays"/> old (or not posted yet).
+    /// </summary>
+    internal static bool MarketBuysFirst(Entity colony, StockRule rule)
+        => rule.MarketMin is long mMin && mMin > (rule.Min ?? 0)
+           && GameEngine.People.MarketSeat.ManagesMarket(colony)
+           && !Stale(rule.BuySince, colony.StarSysDateTime);
+
+    /// <summary>
+    /// Surplus order: the side with the lower max goes first (a tie goes to recycling). True when the market goes
+    /// first, its market is managed, and its offer is not yet <see cref="MarketFallbackDays"/> old (or not posted yet).
+    /// </summary>
+    internal static bool MarketSellsFirst(Entity colony, StockRule rule)
+        => rule.Max is long mMax && rule.IndustryMax is long iMax && mMax < iMax
+           && GameEngine.People.MarketSeat.ManagesMarket(colony)
+           && !Stale(rule.SellSince, colony.StarSysDateTime);
+
+    static bool Stale(DateTime? since, DateTime now) => since is DateTime at && (now - at).TotalDays >= MarketFallbackDays;
+
+    /// <summary>Component units of the item already queued for recycling on the colony's lines.</summary>
+    internal static long PendingRecycle(Entity colony, string cargoId)
+        => Recycling.JobsOf(colony)
+            .Where(p => p.Job.Recycle!.Kind == RecycleKind.Component && p.Job.Recycle.DesignId == cargoId)
+            .Sum(p => (long)(p.Job.NumberOrdered - p.Job.NumberCompleted));
+
+    /// <summary>
+    /// Units the market bids up to for this item while the market is managed: its MarketMin, less what the colony's
+    /// queued jobs will still make (production in progress counts as supply). 0 otherwise.
+    /// </summary>
+    internal static long BuyHold(Entity colony, string cargoId, bool managesMarket)
+    {
+        if (!managesMarket || Get(colony, cargoId)?.MarketMin is not long min)
+            return 0;
+        long queued = Info(colony) is { } info && info.IndustryDesigns.TryGetValue(cargoId, out var design) && design != null
+            ? IndustryTools.QueuedOutput(colony, design) : 0;
+        return Math.Max(0, min - queued);
+    }
+
+    /// <summary>Records when the managed market's bid and offer for a ruled item started (or clears them when they stop).</summary>
+    internal static void NoteMarketActivity(Entity colony, string cargoId, long buyQuantity, long sellQuantity, DateTime now)
+    {
+        var rule = Get(colony, cargoId);
+        if (rule == null)
+            return;
+        rule.BuySince = buyQuantity > 0 ? rule.BuySince ?? now : null;
+        rule.SellSince = sellQuantity > 0 ? rule.SellSince ?? now : null;
+    }
+
+    /// <summary>The market has stopped managing: no bid or offer is running for any rule.</summary>
+    internal static void ClearMarketActivity(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            return;
+        foreach (var rule in db.Rules.Values)
+            rule.BuySince = rule.SellSince = null;
+    }
+
+    /// <summary>
+    /// Units of the item the rule keeps from sale: its Min (the market never sells below the industry floor), and its
+    /// Max when the market manages sales.
+    /// </summary>
     internal static long SellHold(Entity colony, string cargoId, long hold, bool managesMarket)
     {
         var rule = Get(colony, cargoId);

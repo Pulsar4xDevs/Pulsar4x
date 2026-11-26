@@ -91,8 +91,9 @@ public class MarketSeatStockRulesTests
         var industry = _earth.GetDataBlob<IndustryAbilityDB>();
         foreach (var (id, design) in Info.IndustryDesigns.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            if (design == null || !Info.Data.CargoGoods.Contains(id) || string.IsNullOrEmpty(design.IndustryTypeID))
-                continue;
+            if (design == null || !Info.Data.CargoGoods.Contains(id) || string.IsNullOrEmpty(design.IndustryTypeID)
+                || design.ResourceCosts == null || design.ResourceCosts.Values.Sum() == 0)
+                continue; // a good that costs nothing (argon propellant) is not made on a line
             if (IndustryTools.FastestLineId(industry, design.IndustryTypeID) != null)
                 return (id, design);
         }
@@ -216,7 +217,8 @@ public class MarketSeatStockRulesTests
     {
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 10, 20)).Accepted, Is.True);
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "water", null, 50)).Accepted, Is.True);
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 30, 20)).Accepted, Is.False, "max below min");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 30, 20)).Accepted, Is.True, "Min is the industry floor, Max the market ceiling: independent");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 10, 20)).Accepted, Is.True);
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", -1, null)).Accepted, Is.False, "negative");
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "no-such-item", 1, null)).Accepted, Is.False, "unknown item");
 
