@@ -144,6 +144,10 @@ public enum GoalType
 
     // The fleet order behind DeliverShipment: hands whole lines of the package to free cargo ships. Appended so saved values stay put.
     FleetDeliverShipment,
+
+    // Colony administrator keeps its admin-set warehouse rules up to date (warehouse phase 2, E5). Run by Offer
+    // stock, like RunIndustry. Appended so saved values stay put.
+    ManageWarehouse,
 }
 
 public enum MoveGoodsLeg

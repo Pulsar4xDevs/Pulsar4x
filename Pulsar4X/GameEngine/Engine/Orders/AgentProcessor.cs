@@ -727,6 +727,7 @@ public class AgentProcessor : IInstanceProcessor
                     && entity.HasDataBlob<CargoStorageDB>()
                     && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
                 GoalType.MakeProfit or GoalType.HelpOwn => true,
+                GoalType.ManageWarehouse => entity.HasDataBlob<ColonyInfoDB>(),
                 GoalType.RunMarket => entity.HasDataBlob<ColonyInfoDB>()
                     && entity.HasDataBlob<LogiBaseDB>()
                     && entity.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)

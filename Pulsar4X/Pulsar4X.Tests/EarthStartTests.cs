@@ -68,20 +68,14 @@ public class EarthStartTests
             decimal seed = Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager!.Game,
                 colony.GetFactionOwner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data, cargoId);
             Assert.That(book.Listings[cargoId].Ask, Is.EqualTo(row.Ask), cargoId);
-            Assert.That(row.Ask, Is.EqualTo(cargoId == "stainless-steel" ? 0m : seed), cargoId);
+            Assert.That(row.Ask, Is.EqualTo(seed), cargoId);
         }
 
-        long steel = StockOf(colony, "stainless-steel");
-        var steelRow = colony.GetDataBlob<ColonyMarketPolicyDB>().Rows["stainless-steel"];
-        Assert.That(steelRow.Max, Is.EqualTo(steel + 100));
-        Assert.That(steelRow.AutoProduce, Is.False);
-        Assert.That(steelRow.Bid, Is.EqualTo(0));
-        var jobs = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
-            .SelectMany(line => line.Jobs)
-            .ToList();
-        Assert.That(jobs, Has.Count.EqualTo(1));
-        Assert.That(jobs[0].ItemGuid, Is.EqualTo("stainless-steel"));
-        Assert.That(jobs[0].NumberOrdered, Is.EqualTo(1));
+        // No local player is set here, so this Earth is an NPC colony: its warehouse admin (E5) manages it, and the
+        // thinnest-pile refining batch (and its 0-ask stainless-steel row) no longer runs.
+        Assert.That(Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(colony), Is.True);
+        Assert.That(colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(line => line.Jobs)
+            .Where(job => job.ItemGuid == "stainless-steel" && job.StockRuleCargoId == null), Is.Empty);
 
         var hermes = colony.GetDataBlob<LaunchComplexDB>().LaunchQueue
             .Single(entry => entry.ShipName == "ISS Hermes");

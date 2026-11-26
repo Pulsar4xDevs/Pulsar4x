@@ -93,7 +93,8 @@ public static class StockRules
     /// <summary>Sets (or, with all four bounds null, clears) the item's whole range. Returns the refusal, or null when done.</summary>
     public static string? SetRange(Entity colony, string cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
     {
-        var refusal = RangeRefusal(colony, cargoId, marketMin, industryMin, industryMax, marketMax);
+        var refusal = RangeRefusal(colony, cargoId, marketMin, industryMin, industryMax, marketMax)
+            ?? FillRefusal(colony, cargoId, Math.Max(marketMin ?? 0, industryMin ?? 0));
         if (refusal != null)
             return refusal;
         if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
@@ -111,16 +112,7 @@ public static class StockRules
         {
             CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin,
         };
-        // A running wait carries over only while the market bounds and which side goes first are unchanged; any
-        // other edit restarts it, so a retuned rule gets its full 30 days.
-        if (old != null && old.MarketMin == marketMin && old.Max == marketMax)
-        {
-            var rule = db.Rules[cargoId];
-            if (BuysFirstByRange(old) == BuysFirstByRange(rule))
-                rule.BuySince = old.BuySince;
-            if (SellsFirstByRange(old) == SellsFirstByRange(rule))
-                rule.SellSince = old.SellSince;
-        }
+        KeepWaits(old, db.Rules[cargoId]);
         // With no market bound left, the rule's auto-priced row goes too (the next market pass re-adds one if due).
         if (hadMarket && marketMax == null && marketMin == null)
             WithdrawAutoRow(colony, cargoId);
@@ -381,6 +373,114 @@ public static class StockRules
                 row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info.Data, rule.CargoId);
         }
     }
+
+    /// <summary>
+    /// Writes an administrator rule straight into the colony's rules (no player checks): used for the NPC starter rules
+    /// and by the warehouse admin. Null bounds are unset; all four null removes the rule.
+    /// </summary>
+    internal static void WriteAdminRule(Entity colony, string cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
+    {
+        if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
+        {
+            Clear(colony, cargoId);
+            return;
+        }
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            colony.SetDataBlob(db = new ColonyStockRulesDB());
+        db.Rules.TryGetValue(cargoId, out var old);
+        var rule = new StockRule
+        {
+            CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin, AdminSet = true,
+        };
+        KeepWaits(old, rule);
+        db.Rules[cargoId] = rule;
+    }
+
+    /// <summary>
+    /// A running wait carries over only while the market bounds and which side goes first are unchanged; any other
+    /// edit restarts it, so a retuned rule gets its full 30 days.
+    /// </summary>
+    static void KeepWaits(StockRule? old, StockRule rule)
+    {
+        if (old == null || old.MarketMin != rule.MarketMin || old.Max != rule.Max)
+            return;
+        if (BuysFirstByRange(old) == BuysFirstByRange(rule))
+            rule.BuySince = old.BuySince;
+        if (SellsFirstByRange(old) == SellsFirstByRange(rule))
+            rule.SellSince = old.SellSince;
+    }
+
+    /// <summary>
+    /// The largest min (IndustryMin or MarketMin, units) this item's rule may have without the buys and makes the
+    /// warehouse rules ask for overfilling its store type: what is stored now (every item, ruled or not), plus for
+    /// each other rule of that store type its gap max(IndustryMin, MarketMin) - stock, must fit the store's
+    /// MaxVolume. Never below the current stock (a min at or under stock adds nothing). Null = unlimited (an item
+    /// with no volume, or one the faction does not know).
+    /// </summary>
+    public static long? MaxAllowedMin(Entity colony, string cargoId)
+    {
+        var item = Item(colony, cargoId);
+        if (item == null || item.VolumePerUnit <= 0 || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+            return null;
+        double budget = FreeAfterRules(colony, storage, item.CargoTypeID, cargoId);
+        long stock = storage.GetUnitsStoredByDesign(item, false);
+        return stock + Math.Max(0, (long)Math.Floor(budget / item.VolumePerUnit + 1e-9));
+    }
+
+    /// <summary>
+    /// Why a rule asking for this min would overfill the warehouse, or null. Lowering (or keeping) a rule's min is
+    /// always allowed, even in a store that is already over.
+    /// </summary>
+    internal static string? FillRefusal(Entity colony, string cargoId, long newMin)
+    {
+        var old = Get(colony, cargoId);
+        long oldMin = old == null ? 0 : Math.Max(old.MarketMin ?? 0, old.Min ?? 0);
+        if (newMin <= oldMin || MaxAllowedMin(colony, cargoId) is not long cap || newMin <= cap)
+            return null;
+        var item = Item(colony, cargoId)!;
+        return $"Not enough {item.CargoTypeID} storage for {item.Name}: a min of {newMin:N0} would overfill it. At most {cap:N0}.";
+    }
+
+    /// <summary>Volume left in the store type after what is stored now and the other rules' gaps to their mins.</summary>
+    static double FreeAfterRules(Entity colony, CargoStorageDB storage, string typeId, string exceptCargoId)
+    {
+        if (!storage.TypeStores.TryGetValue(typeId, out var store))
+            return 0;
+        double budget = store.FreeVolume;
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            return budget;
+        foreach (var rule in db.Rules.Values)
+        {
+            if (rule.CargoId == exceptCargoId || Item(colony, rule.CargoId) is not { } item
+                || item.CargoTypeID != typeId || item.VolumePerUnit <= 0)
+                continue;
+            long gap = Math.Max(rule.Min ?? 0, rule.MarketMin ?? 0) - storage.GetUnitsStoredByDesign(item, false);
+            if (gap > 0)
+                budget -= gap * item.VolumePerUnit;
+        }
+        return budget;
+    }
+
+    /// <summary>True when the colony administrator manages the warehouse: the colony's setting, else on for NPCs, off for the player.</summary>
+    public static bool AdminManagesWarehouse(Entity colony)
+        => colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.AdminManages is bool set ? set : !IsPlayerColony(colony);
+
+    /// <summary>Turns the warehouse admin on or off for the colony. Turning it on runs it on the next pass. Null on success.</summary>
+    public static string? SetAdminManagesWarehouse(Entity colony, bool enabled)
+    {
+        if (!colony.HasDataBlob<ColonyInfoDB>())
+            return "The warehouse administrator belongs to a colony.";
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            colony.SetDataBlob(db = new ColonyStockRulesDB());
+        if (enabled && db.AdminManages != true)
+            db.LastAdminPass = null;
+        db.AdminManages = enabled;
+        return null;
+    }
+
+    /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>
+    public static bool IsPlayerColony(Entity colony)
+        => colony.Manager?.Game is { } game && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID == game.LocalHumanFactionId;
 
     /// <summary>The faction's cargo good or industry design for this id, or null.</summary>
     internal static ICargoable? Item(Entity colony, string cargoId)

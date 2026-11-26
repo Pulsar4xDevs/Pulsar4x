@@ -353,6 +353,13 @@ public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, lon
 /// </summary>
 public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Turns the colony administrator's warehouse management on or off for the colony <c>ColonyEntityId</c>. While on, the
+/// admin sets and adjusts admin-set rules every 10 days from the colony's needs; player-set rules are never touched
+/// (a player SetStockRange / SetStockRule makes a rule player-set). On by default for NPC colonies, off for the player.
+/// </summary>
+public sealed record SetAdminManagesWarehouse(int ColonyEntityId, bool Enabled) : GameCommand(ColonyEntityId);
+
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
 

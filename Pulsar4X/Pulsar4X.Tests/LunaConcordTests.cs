@@ -114,16 +114,15 @@ public class LunaConcordTests
 
         Assert.That(colony.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.OfferStock));
         Assert.That(colony.TryGetDataBlob<LogiBaseDB>(out var book), Is.True);
-        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "food", "water", "consumer-goods", "medical-supplies", "luxury-goods", "iron", "titanium", "silicon", "methalox", "fissile-fuels" }),
-            "fissile fuel is the seeded reactor's runway (energy phase 2); food and water are the phase 7a gap rows; the goods are the phase 7b rows");
+        // Fissile fuel is the seeded reactor's runway (energy phase 2). Since warehouse E2 a row with nothing to buy or
+        // sell posts no listing, so the phase 7a/7b gap rows (held at 180 days of the gap, full at the start) keep
+        // their priced rows but take no slot until stock dips and they bid.
+        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "iron", "titanium", "silicon", "methalox", "fissile-fuels" }));
+        var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
+        foreach (var gap in new[] { "food", "water", "consumer-goods", "medical-supplies", "luxury-goods" })
+            Assert.That(policy.Rows[gap].Bid, Is.GreaterThan(0m), gap);
         foreach (var listing in book.Listings.Values)
         {
-            // Phase 7a gap rows: held at 180 days of the gap, so nothing to sell yet; they bid once stock dips.
-            if (listing.CargoId is "food" or "water" or "consumer-goods" or "medical-supplies" or "luxury-goods")
-            {
-                Assert.That(listing.Bid, Is.GreaterThan(0m), listing.CargoId);
-                continue;
-            }
             if (listing.CargoId == "fissile-fuels")
             {
                 // The reactor's runway is held back. A placed faction starts with every tech at level 1,

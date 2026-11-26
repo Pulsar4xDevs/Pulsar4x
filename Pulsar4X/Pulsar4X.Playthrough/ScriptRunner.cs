@@ -34,7 +34,11 @@ public sealed record SnapshotJob(string Line, string Name, string Status, int Do
 /// <c>Stock</c>: units stored of each item that has a warehouse stock rule. <c>NextIndustryPass</c>: when the
 /// system's industry processor next runs; a "Queued" job has not been worked yet and is picked up then.
 /// </summary>
-public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs, Dictionary<string, long> Stock, DateTime? NextIndustryPass);
+public sealed record SnapshotColony(int Id, string Name, long Population, List<SnapshotJob> Jobs, Dictionary<string, long> Stock, DateTime? NextIndustryPass)
+{
+    /// <summary>The colony's own market listings (relocations left out), by cargo id.</summary>
+    public List<string> Listings { get; init; } = new();
+}
 public sealed record SnapshotShip(int Id, string Name, string At, List<string> Orders);
 /// <summary><c>Efficiency</c> is the power x staffing x needs factor on the lab's points; <c>Head</c> is "progress/cost" of the first tech.</summary>
 public sealed record SnapshotLab(int Id, int LocationId, List<string> Queue, int PointsPerDay, double Efficiency, string Head);
@@ -514,7 +518,10 @@ public sealed class ScriptRunner
                         stock[id] = Pulsar4X.Storage.CargoMath.GetUnitsStoredByDesign(store, item, false);
             DateTime? nextPass = c.Manager != null
                 && c.Manager.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(IndustryAbilityDB), out var at) ? at : null;
-            return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs, stock, nextPass);
+            var listings = c.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
+                ? office.Listings.Where(p => !p.Value.Relocation).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList()
+                : new List<string>();
+            return new SnapshotColony(c.Id, NameOf(c, _faction), pop, jobs, stock, nextPass) { Listings = listings };
         }).ToList();
         var ships = AllWith<ShipInfoDB>().Where(s => s.FactionOwnerID == _faction.Id).OrderBy(s => s.Id)
             .Select(s => new SnapshotShip(s.Id, NameOf(s, _faction), s.GetSOIParentEntity() is { } at ? NameOf(at, _faction) : "",

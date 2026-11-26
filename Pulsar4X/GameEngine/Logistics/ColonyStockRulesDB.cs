@@ -53,10 +53,18 @@ public sealed class StockRule
     [JsonProperty]
     public DateTime? SellSince { get; set; }
 
+    /// <summary>
+    /// True when the colony administrator set this rule (an NPC starter rule, or the warehouse admin): the admin may
+    /// adjust or drop it. A player edit (SetStockRange / SetStockRule) clears it, and the admin then never touches the
+    /// rule. Older saves load false (player-set).
+    /// </summary>
+    [JsonProperty]
+    public bool AdminSet { get; set; }
+
     public StockRule Copy() => new()
     {
         CargoId = CargoId, Min = Min, Max = Max, IndustryMax = IndustryMax, MarketMin = MarketMin,
-        BuySince = BuySince, SellSince = SellSince,
+        BuySince = BuySince, SellSince = SellSince, AdminSet = AdminSet,
     };
 }
 
@@ -69,9 +77,20 @@ public class ColonyStockRulesDB : BaseDataBlob
     [JsonProperty]
     public Dictionary<string, StockRule> Rules { get; private set; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether the colony administrator manages the warehouse (sets and adjusts admin-set rules). Null = the default:
+    /// on for NPC colonies, off for the player's. Older saves load null.
+    /// </summary>
+    [JsonProperty]
+    public bool? AdminManages { get; set; }
+
+    /// <summary>When the warehouse admin last ran (null = never). Older saves load null, so it runs on the next pass.</summary>
+    [JsonProperty]
+    public DateTime? LastAdminPass { get; set; }
+
     public override object Clone()
     {
-        var copy = new ColonyStockRulesDB();
+        var copy = new ColonyStockRulesDB { AdminManages = AdminManages, LastAdminPass = LastAdminPass };
         foreach (var (id, rule) in Rules)
             copy.Rules[id] = rule.Copy();
         return copy;
