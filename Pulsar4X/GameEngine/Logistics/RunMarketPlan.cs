@@ -38,6 +38,12 @@ public class RunMarketPlan : IGoalPlanner
             StockRules.ClearMarketActivity(managedEntity);
         if (managed && managedEntity.HasDataBlob<ColonyStockRulesDB>())
         {
+            // The industry head's share first, whichever of the two passes the scheduler runs first today: jobs and
+            // recycling queued here are counted below (queued output as supply, pending recycling as leaving), so a
+            // tie is never both made and bought, or both recycled and sold. Both are idempotent, so the daily
+            // industry pass queues nothing twice.
+            StockRules.QueueTowardMin(managedEntity);
+            StockRules.RecycleAboveIndustryMax(managedEntity);
             if (!managedEntity.TryGetDataBlob<ColonyMarketPolicyDB>(out var rulePolicy))
             {
                 rulePolicy = new ColonyMarketPolicyDB();
