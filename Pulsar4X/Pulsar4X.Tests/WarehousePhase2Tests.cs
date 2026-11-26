@@ -45,4 +45,32 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         Assert.That(Policy.Rows.TryGetValue("stainless-steel", out var row) && !row.AutoPriced && row.Max == 120, Is.False,
             "the stray refining row is gone");
     }
+
+    [Test]
+    public void E3_NpcColoniesStartWithAdminRulesFromTheirMarketList_ThePlayerStartsEmpty()
+    {
+        Assert.That(StockRules.Get(_earth, "iron"), Is.Null);
+        Assert.That(!_earth.TryGetDataBlob<ColonyStockRulesDB>(out var mine) || mine.Rules.Count == 0, Is.True, "no starter rules for the player");
+        Assert.That(MarketSeat.HasHead(_earth), Is.True, "Earth starts with a market head");
+        Offer();
+        Assert.That(Policy.Rows.Values.Where(r => r.AutoPriced), Is.Empty, "no pile rows on the player's market");
+        Assert.That(_earth.GetDataBlob<LogiBaseDB>().Listings.Values.Where(l => !l.Relocation), Is.Empty, "the player's market starts empty");
+
+        var npcs = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID != _player.Id && c.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.Rules.Count > 0).ToList();
+        Assert.That(npcs, Is.Not.Empty, "NPC colonies got starter rules");
+        foreach (var npc in npcs)
+        {
+            var rules = npc.GetDataBlob<ColonyStockRulesDB>().Rules.Values;
+            var rows = npc.GetDataBlob<ColonyMarketPolicyDB>().Rows;
+            foreach (var rule in rules)
+            {
+                Assert.That(rule.AdminSet, Is.True, rule.CargoId);
+                Assert.That(rows.ContainsKey(rule.CargoId), Is.True, $"{rule.CargoId}: a market row for each ruled item");
+                var row = rows[rule.CargoId];
+                if (row.Bid > 0 && row.UsePerDay > 0)
+                    Assert.That(rule.MarketMin, Is.GreaterThan(0), $"{rule.CargoId}: a buy row holds hold-days x use");
+            }
+        }
+    }
 }

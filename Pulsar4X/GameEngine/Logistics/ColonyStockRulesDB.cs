@@ -53,10 +53,18 @@ public sealed class StockRule
     [JsonProperty]
     public DateTime? SellSince { get; set; }
 
+    /// <summary>
+    /// True when the colony administrator set this rule (an NPC starter rule, or the warehouse admin): the admin may
+    /// adjust or drop it. A player edit (SetStockRange / SetStockRule) clears it, and the admin then never touches the
+    /// rule. Older saves load false (player-set).
+    /// </summary>
+    [JsonProperty]
+    public bool AdminSet { get; set; }
+
     public StockRule Copy() => new()
     {
         CargoId = CargoId, Min = Min, Max = Max, IndustryMax = IndustryMax, MarketMin = MarketMin,
-        BuySince = BuySince, SellSince = SellSince,
+        BuySince = BuySince, SellSince = SellSince, AdminSet = AdminSet,
     };
 }
 

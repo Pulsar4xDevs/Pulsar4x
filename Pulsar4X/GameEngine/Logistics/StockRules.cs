@@ -111,16 +111,7 @@ public static class StockRules
         {
             CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin,
         };
-        // A running wait carries over only while the market bounds and which side goes first are unchanged; any
-        // other edit restarts it, so a retuned rule gets its full 30 days.
-        if (old != null && old.MarketMin == marketMin && old.Max == marketMax)
-        {
-            var rule = db.Rules[cargoId];
-            if (BuysFirstByRange(old) == BuysFirstByRange(rule))
-                rule.BuySince = old.BuySince;
-            if (SellsFirstByRange(old) == SellsFirstByRange(rule))
-                rule.SellSince = old.SellSince;
-        }
+        KeepWaits(old, db.Rules[cargoId]);
         // With no market bound left, the rule's auto-priced row goes too (the next market pass re-adds one if due).
         if (hadMarket && marketMax == null && marketMin == null)
             WithdrawAutoRow(colony, cargoId);
@@ -380,6 +371,42 @@ public static class StockRules
             if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
                 row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info.Data, rule.CargoId);
         }
+    }
+
+    /// <summary>
+    /// Writes an administrator rule straight into the colony's rules (no player checks): used for the NPC starter rules
+    /// and by the warehouse admin. Null bounds are unset; all four null removes the rule.
+    /// </summary>
+    internal static void WriteAdminRule(Entity colony, string cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
+    {
+        if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
+        {
+            Clear(colony, cargoId);
+            return;
+        }
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            colony.SetDataBlob(db = new ColonyStockRulesDB());
+        db.Rules.TryGetValue(cargoId, out var old);
+        var rule = new StockRule
+        {
+            CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin, AdminSet = true,
+        };
+        KeepWaits(old, rule);
+        db.Rules[cargoId] = rule;
+    }
+
+    /// <summary>
+    /// A running wait carries over only while the market bounds and which side goes first are unchanged; any other
+    /// edit restarts it, so a retuned rule gets its full 30 days.
+    /// </summary>
+    static void KeepWaits(StockRule? old, StockRule rule)
+    {
+        if (old == null || old.MarketMin != rule.MarketMin || old.Max != rule.Max)
+            return;
+        if (BuysFirstByRange(old) == BuysFirstByRange(rule))
+            rule.BuySince = old.BuySince;
+        if (SellsFirstByRange(old) == SellsFirstByRange(rule))
+            rule.SellSince = old.SellSince;
     }
 
     /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>

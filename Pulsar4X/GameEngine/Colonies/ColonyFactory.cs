@@ -225,6 +225,9 @@ namespace Pulsar4X.Colonies
             // Multi-faction phase 5: staff start at min(population, required).
             Workforce.Ensure(colonyEntity);
             ColonyNeeds.Ensure(colonyEntity);
+            // Every market office has a (possibly empty) policy: the player's starts empty (warehouse phase 2, E3).
+            if (colonyEntity.HasDataBlob<LogiBaseDB>() && !colonyEntity.HasDataBlob<ColonyMarketPolicyDB>())
+                colonyEntity.SetDataBlob(new ColonyMarketPolicyDB());
             if (colonyEntity.HasDataBlob<LogiBaseDB>())
                 AgentProcessor.AssignGoal(colonyEntity, new Goal(GoalType.OfferStock) { Name = "Offer stock" });
 
@@ -396,6 +399,34 @@ namespace Pulsar4X.Colonies
                 };
             }
             colony.SetDataBlob(policy);
+            SeedStockRules(colony, blueprint, info);
+        }
+
+        /// <summary>
+        /// Warehouse phase 2 (E3): an NPC colony's blueprint Market list becomes admin-set warehouse rules, so the
+        /// warehouse and the market agree from day 1. Buy: MarketMin = hold days x use. Sell: MarketMax = Max.
+        /// GapPerDay: IndustryMin = hold days x gap. The player's colonies get no starter rules.
+        /// </summary>
+        static void SeedStockRules(Entity colony, ColonyBlueprint blueprint, FactionInfoDB info)
+        {
+            if (Pulsar4X.Logistics.StockRules.IsPlayerColony(colony) || blueprint.Market == null)
+                return;
+            double millions = (blueprint.StartingPopulation ?? 0) / 1_000_000.0;
+            foreach (var spec in blueprint.Market)
+            {
+                if (string.IsNullOrEmpty(spec.CargoId) || !info.Data.CargoGoods.Contains(spec.CargoId))
+                    continue;
+                bool buy = !string.Equals(spec.Role, "Sell", StringComparison.OrdinalIgnoreCase);
+                long marketMin = buy ? (long)Math.Ceiling(spec.HoldDays * spec.UsePerDayPerMillion * millions) : 0;
+                long industryMin = spec.GapPerDay > 0 ? (long)Math.Ceiling(spec.HoldDays * spec.GapPerDay) : 0;
+                long? marketMax = buy ? null : spec.Max;
+                if (marketMin <= 0 && industryMin <= 0 && marketMax == null)
+                    continue;
+                if (marketMax is long max && marketMin > max)
+                    marketMin = max;
+                Pulsar4X.Logistics.StockRules.WriteAdminRule(colony, spec.CargoId,
+                    marketMin > 0 ? marketMin : null, industryMin > 0 ? industryMin : null, null, marketMax);
+            }
         }
 
         static MarketPolicyRow Priced(string cargoId, decimal ask, decimal bid) => new()

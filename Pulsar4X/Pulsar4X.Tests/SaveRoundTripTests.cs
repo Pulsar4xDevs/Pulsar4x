@@ -27,6 +27,10 @@ public class SaveRoundTripTests
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         sol.UpdateActivityState();
+        // The player's colony refines only toward its warehouse Make settings (no automatic refining): ask for steel.
+        var colony = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First();
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(colony, "stainless-steel", 1_000_000, null), Is.Null);
+        Assert.That(Pulsar4X.Logistics.StockRules.QueueTowardMin(colony), Is.GreaterThan(0));
         game.TimePulse.TimeStep();
 
         var saved = TakeSnapshot(game);

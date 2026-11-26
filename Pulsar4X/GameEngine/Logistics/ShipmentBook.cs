@@ -460,7 +460,8 @@ public static class ShipmentBook
             sellerInfo.Money.AddIncome(now, TransactionCategory.Trade, $"same-body {item} {buyer.FactionOwnerID}", amount);
             // A sale an item's warehouse stock rule drives (either side) shows in both factions' event logs. Routine
             // auto-cleared trades are summed into one MarketTradesSummary per colony per day instead.
-            if (StockRules.Get(seller, item) == null && StockRules.Get(buyer, item) == null)
+            // Admin starter rules (NPC markets) are routine too; only a player-set warehouse rule is logged on its own.
+            if (StockRules.Get(seller, item) is not { AdminSet: false } && StockRules.Get(buyer, item) is not { AdminSet: false })
             {
                 MarketTradeDigest.Note(seller, now, sold: true, units, amount);
                 MarketTradeDigest.Note(buyer, now, sold: false, units, amount);

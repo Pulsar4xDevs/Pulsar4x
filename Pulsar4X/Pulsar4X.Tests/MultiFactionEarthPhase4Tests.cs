@@ -124,6 +124,8 @@ public class MultiFactionEarthPhase4Tests
         Assert.That(GameEngine.People.MarketSeat.Seat(_company, head, _company.StarSysDateTime), Is.Null);
         SetStock(_company, "iron", 5_000);
         _company.GetDataBlob<ColonyMarketPolicyDB>().Rows.Remove("iron");
+        // The player's market prices only what the warehouse asks to trade.
+        Assert.That(StockRules.Set(_company, "iron", null, 0), Is.Null);
         Plan(_company, _company.StarSysDateTime);
         Assert.That(Row(_company, "iron").Ask, Is.EqualTo(Ask(_company, "iron")).And.GreaterThan(0));
         Assert.That(MarketBook.TryGet(_company, "iron", out var listing), Is.True);
@@ -180,6 +182,8 @@ public class MultiFactionEarthPhase4Tests
         var t0 = spc.StarSysDateTime;
         // The company lists 5,000 iron below the bloc's base bid; SPC is short.
         SetStock(_company, "iron", 5_000);
+        // A row the player priced (the player's market has no automatic pile rows).
+        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = 1m };
         Plan(_company, t0);
         Assert.That(MarketBook.SetListing(_company, new MarketListing { CargoId = "iron", SellQuantity = 5_000, Ask = 1m }), Is.True);
         SetStock(spc, "iron", 0);

@@ -110,6 +110,8 @@ public class MarketSeatStockRulesTests
         SetStock("iron", 5_000);
         Policy.Rows.Remove("iron");
         MarketBook.RemoveListing(_earth, "iron");
+        // The player's market prices only what the warehouse asks to trade: sell all iron.
+        Assert.That(StockRules.Set(_earth, "iron", null, 0), Is.Null);
 
         MarketPass();
         Assert.That(Policy.Rows.ContainsKey("iron"), Is.False, "no head: stock is not priced");
@@ -162,7 +164,7 @@ public class MarketSeatStockRulesTests
     {
         SeatMarketHead();
         SetStock("iron", 1_000_000);
-        Assert.That(StockRules.Set(_earth, "iron", 950_000, null), Is.Null);
+        Assert.That(StockRules.Set(_earth, "iron", 950_000, 0), Is.Null, "sell everything above the Min");
         MarketPass();
         Assert.That(MarketBook.TryGet(_earth, "iron", out var listing), Is.True);
         Assert.That(listing.SellQuantity, Is.LessThanOrEqualTo(50_000));
@@ -282,11 +284,9 @@ public class MarketSeatStockRulesTests
         Assert.That(StockRules.Set(_earth, "water", null, 7), Is.Null);
         Assert.That(StockRules.Set(_earth, "methalox", 3, 8), Is.Null);
         SetStock("iron", 5_000);
-        // Automatic pile rows fill only spare slots: clear them so iron (and the ruled water and methalox) fit.
-        foreach (var key in Policy.Rows.Where(p => p.Value.AutoPriced).Select(p => p.Key).ToList())
-            Policy.Rows.Remove(key);
+        // The player's market has no pile rows: water's sell rule brings its auto-priced row.
         MarketPass();
-        Assert.That(Policy.Rows["iron"].AutoPriced, Is.True);
+        Assert.That(Policy.Rows["water"].AutoPriced, Is.True);
 
         string json = Game.Save(_game);
         int next = EntityIDGenerator.NextId;
@@ -300,6 +300,6 @@ public class MarketSeatStockRulesTests
         Assert.That((rules["water"].Min, rules["water"].Max), Is.EqualTo(((long?)null, (long?)7)));
         Assert.That((rules["methalox"].Min, rules["methalox"].Max, rules["methalox"].CargoId), Is.EqualTo(((long?)3, (long?)8, "methalox")));
         Assert.That(MarketSeat.HeadId(earth), Is.EqualTo(head.Id));
-        Assert.That(earth.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"].AutoPriced, Is.True);
+        Assert.That(earth.GetDataBlob<ColonyMarketPolicyDB>().Rows["water"].AutoPriced, Is.True);
     }
 }

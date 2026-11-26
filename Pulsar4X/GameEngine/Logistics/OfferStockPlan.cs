@@ -24,7 +24,8 @@ public class OfferStockPlan : IGoalPlanner
 
         // Automatic refining is for NPC colonies only: on the player's colonies only the warehouse Make settings
         // (StockRules.QueueTowardMin) refine. The row an older pass wrote there is cleaned up.
-        if (StockRules.IsPlayerColony(managedEntity))
+        bool player = StockRules.IsPlayerColony(managedEntity);
+        if (player)
             DropRefiningRows(managedEntity);
         else
         {
@@ -35,7 +36,11 @@ public class OfferStockPlan : IGoalPlanner
         }
 
         // Offering stock prices it: only a managed market (a seated market head, or an NPC's) does that.
-        if (managedEntity.HasDataBlob<LogiBaseDB>() && GameEngine.People.MarketSeat.ManagesMarket(managedEntity))
+        // The player's market lists only what the warehouse rules (and the player's own priced rows) ask for: no pile
+        // rows there, and ones an older pass added are dropped.
+        if (player)
+            DropPileRows(managedEntity);
+        else if (managedEntity.HasDataBlob<LogiBaseDB>() && GameEngine.People.MarketSeat.ManagesMarket(managedEntity))
             Offer(managedEntity, notes);
 
         // Multi-faction phase 4: bloc demand rows consume, and their bids follow the shortage premium.
@@ -68,6 +73,21 @@ public class OfferStockPlan : IGoalPlanner
                 MarketBook.RemoveListing(colony, key);
         }
         return stray.Count;
+    }
+
+    /// <summary>Removes automatic pile rows (auto-priced, no warehouse rule) and their listings. Returns the number removed.</summary>
+    internal static int DropPileRows(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+            return 0;
+        var piles = policy.Rows.Where(pair => pair.Value.AutoPriced && StockRules.Get(colony, pair.Key) == null).Select(pair => pair.Key).ToList();
+        foreach (var key in piles)
+        {
+            policy.Rows.Remove(key);
+            if (MarketBook.TryGet(colony, key, out var listing) && !listing.Relocation)
+                MarketBook.RemoveListing(colony, key);
+        }
+        return piles.Count;
     }
 
     static bool IsRefiningRow(MarketPolicyRow row)
