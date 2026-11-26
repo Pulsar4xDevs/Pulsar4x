@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
@@ -49,23 +48,6 @@ public readonly record struct WarehouseBounds(long? MarketMin, long? IndustryMin
 {
     public bool AnySet => MarketMin != null || IndustryMin != null || IndustryMax != null || MarketMax != null;
 }
-
-/// <summary>One handle caption to be placed: name ("Buy"), value, handle pixel X, and solo text width.</summary>
-public readonly record struct WarehouseLabelSpec(
-    WarehouseHandle Handle,
-    string Name,
-    int Value,
-    double HandleX,
-    double Width);
-
-/// <summary>A placed (and possibly merged) caption. <see cref="Line"/> is 0 for the first label row, 1 for the overflow row.</summary>
-public readonly record struct WarehouseLabelPlacement(
-    string Text,
-    double X,
-    int Line,
-    double Width,
-    WarehouseHandle[] Handles,
-    int Value);
 
 /// <summary>
 /// Pure handle maths for the warehouse four-handle slider: clamping, per-row ordering, value↔pixel mapping,
@@ -135,7 +117,8 @@ public static class WarehouseRangeUi
     /// <summary>
     /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
     /// sits at the ceiling. An unset recyclable industry max sits at the midpoint of the industry-min /
-    /// axis-max span; an unset non-recyclable one parks on industry min so the unused handle is collapsed.
+    /// default (stock/queued) ceiling, not the grown axis, so dragging Sell cannot slide Recycle;
+    /// an unset non-recyclable one parks on industry min so the unused handle is collapsed.
     /// Set values are shown as given (clamped only to the axis), including when the two ranges overlap or sit apart.
     /// </summary>
     public static WarehouseRangeState Layout(
@@ -162,7 +145,13 @@ public static class WarehouseRangeUi
         else if (!canRecycle)
             recycle = min;
         else
-            recycle = min + (axisMax - min) / 2;
+        {
+            // Midpoint of the default stock/queued axis, not the grown ceiling (which includes
+            // other handles). A market-only drag must not move an unset Recycle tag.
+            int defaultMax = WarehouseStockUi.SliderCeiling(stock, queued, null, null);
+            int parkMax = Math.Min(Math.Max(defaultMax, min), axisMax);
+            recycle = min + (parkMax - min) / 2;
+        }
 
         return new WarehouseRangeState(
             axisMin, axisMax,
@@ -395,85 +384,6 @@ public static class WarehouseRangeUi
     /// </summary>
     public static string FormatBoundLabel(IEnumerable<string> names, int value)
         => string.Join("/", names) + " " + value.ToString("N0");
-
-    /// <summary>
-    /// Place handle captions so they never overprint. Same-value handles whose labels would
-    /// overlap are merged ("Buy/Make 0"); otherwise overlapping labels are packed side by side
-    /// or onto a second line, then clamped into [clipLeft, clipRight].
-    /// </summary>
-    public static IReadOnlyList<WarehouseLabelPlacement> LayoutLabels(
-        IReadOnlyList<WarehouseLabelSpec> specs,
-        double clipLeft,
-        double clipRight,
-        Func<string, double> measureWidth,
-        double gap = 2)
-    {
-        var result = new List<WarehouseLabelPlacement>();
-        if (specs == null || specs.Count == 0)
-            return result;
-
-        var ordered = specs.OrderBy(s => s.HandleX).ThenBy(s => (int)s.Handle).ToList();
-        var clusters = new List<List<WarehouseLabelSpec>>();
-        foreach (var spec in ordered)
-        {
-            double left = ClampLabelX(spec.HandleX - spec.Width * 0.5, spec.Width, clipLeft, clipRight);
-            if (clusters.Count == 0)
-            {
-                clusters.Add(new List<WarehouseLabelSpec> { spec });
-                continue;
-            }
-            var last = clusters[clusters.Count - 1];
-            double lastRight = last.Max(s =>
-                ClampLabelX(s.HandleX - s.Width * 0.5, s.Width, clipLeft, clipRight) + s.Width);
-            if (left < lastRight + gap)
-                last.Add(spec);
-            else
-                clusters.Add(new List<WarehouseLabelSpec> { spec });
-        }
-
-        foreach (var cluster in clusters)
-        {
-            var items = new List<(string Text, double Width, double PreferredX, int Value, WarehouseHandle[] Handles)>();
-            foreach (var group in cluster.GroupBy(s => s.Value).OrderBy(g => g.Min(s => s.HandleX)))
-            {
-                var members = group.OrderBy(s => (int)s.Handle).ToList();
-                string text = FormatBoundLabel(members.Select(m => m.Name), members[0].Value);
-                double width = members.Count == 1 ? members[0].Width : measureWidth(text);
-                double pref = members.Average(m => m.HandleX);
-                items.Add((text, width, pref, members[0].Value, members.Select(m => m.Handle).ToArray()));
-            }
-
-            var lines = new List<List<(string Text, double Width, double PreferredX, int Value, WarehouseHandle[] Handles)>>();
-            foreach (var item in items.OrderBy(i => i.PreferredX).ThenBy(i => (int)i.Handles[0]))
-            {
-                if (lines.Count == 0)
-                {
-                    lines.Add(new List<(string, double, double, int, WarehouseHandle[])> { item });
-                    continue;
-                }
-                var row = lines[lines.Count - 1];
-                double used = row.Sum(i => i.Width) + gap * (row.Count - 1);
-                if (used + gap + item.Width <= clipRight - clipLeft)
-                    row.Add(item);
-                else
-                    lines.Add(new List<(string, double, double, int, WarehouseHandle[])> { item });
-            }
-
-            foreach (var (row, line) in lines.Select((row, line) => (row, line)))
-            {
-                double total = row.Sum(i => i.Width) + gap * (row.Count - 1);
-                double pref = row.Average(i => i.PreferredX);
-                double x = ClampLabelX(pref - total * 0.5, total, clipLeft, clipRight);
-                foreach (var item in row)
-                {
-                    result.Add(new WarehouseLabelPlacement(item.Text, x, line, item.Width, item.Handles, item.Value));
-                    x += item.Width + gap;
-                }
-            }
-        }
-
-        return result;
-    }
 
     /// <summary>
     /// Sign a handle opens in: mins open left (-1), maxes open right (+1).

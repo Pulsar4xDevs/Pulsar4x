@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -52,7 +50,7 @@ public class WarehouseRangeUiTests
         Assert.That(state.AxisMax, Is.EqualTo(100));
         Assert.That(state.MarketMin, Is.EqualTo(0));
         Assert.That(state.IndustryMin, Is.EqualTo(0));
-        Assert.That(state.IndustryMax, Is.EqualTo(50), "midpoint of the industry-min / axis-max span");
+        Assert.That(state.IndustryMax, Is.EqualTo(50), "midpoint of the industry-min / default-axis span");
         Assert.That(state.MarketMax, Is.EqualTo(100));
         Assert.That(state.MarketMinSet, Is.False);
         Assert.That(state.IndustryMinSet, Is.False);
@@ -314,102 +312,6 @@ public class WarehouseRangeUiTests
         Assert.That(WarehouseRangeUi.ClampLabelX(0, 40, 0, 200), Is.EqualTo(0));
     }
 
-    static double MeasureLen(string text) => text.Length;
-
-    static void AssertNoOverlap(IReadOnlyList<WarehouseLabelPlacement> placed, double gap = 2)
-    {
-        for (int i = 0; i < placed.Count; i++)
-        {
-            for (int j = i + 1; j < placed.Count; j++)
-            {
-                if (placed[i].Line != placed[j].Line)
-                    continue;
-                double a0 = placed[i].X, a1 = placed[i].X + placed[i].Width;
-                double b0 = placed[j].X, b1 = placed[j].X + placed[j].Width;
-                Assert.That(a1 <= b0 + 0.01 || b1 <= a0 + 0.01, Is.True,
-                    $"'{placed[i].Text}' overlaps '{placed[j].Text}' on line {placed[i].Line}");
-                Assert.That(Math.Abs(a1 - b0) >= gap - 0.01 || Math.Abs(b1 - a0) >= gap - 0.01 || a1 <= b0 || b1 <= a0, Is.True);
-            }
-        }
-    }
-
-    [Test]
-    public void LayoutLabels_MergesEqualValuesThatWouldOverlap()
-    {
-        var specs = new[]
-        {
-            new WarehouseLabelSpec(WarehouseHandle.MarketMin, "Buy", 0, 10, 6),   // "Buy 0"
-            new WarehouseLabelSpec(WarehouseHandle.IndustryMin, "Make", 0, 10, 7), // "Make 0"
-            new WarehouseLabelSpec(WarehouseHandle.IndustryMax, "Recycle", 0, 10, 10),
-        };
-        // widths above are solo widths; merged text is measured by length
-        var placed = WarehouseRangeUi.LayoutLabels(specs, 0, 200, MeasureLen);
-        Assert.That(placed, Has.Count.EqualTo(1));
-        Assert.That(placed[0].Text, Is.EqualTo("Buy/Make/Recycle 0"));
-        Assert.That(placed[0].Line, Is.EqualTo(0));
-        Assert.That(placed[0].X, Is.GreaterThanOrEqualTo(0));
-        Assert.That(placed[0].X + placed[0].Width, Is.LessThanOrEqualTo(200));
-        Assert.That(placed[0].Handles, Is.EqualTo(new[]
-        {
-            WarehouseHandle.MarketMin, WarehouseHandle.IndustryMin, WarehouseHandle.IndustryMax,
-        }));
-    }
-
-    [Test]
-    public void LayoutLabels_PlacesDifferentValuesSideBySideOrOnASecondLine()
-    {
-        // Close handles, different values, labels 6 and 7 wide around x=10 — they overlap if centered.
-        var close = new[]
-        {
-            new WarehouseLabelSpec(WarehouseHandle.MarketMin, "Buy", 0, 10, 6),
-            new WarehouseLabelSpec(WarehouseHandle.IndustryMin, "Make", 5, 12, 7),
-        };
-        var placed = WarehouseRangeUi.LayoutLabels(close, 0, 200, MeasureLen, gap: 2);
-        Assert.That(placed, Has.Count.EqualTo(2));
-        Assert.That(placed[0].Text, Is.EqualTo("Buy 0"));
-        Assert.That(placed[1].Text, Is.EqualTo("Make 5"));
-        AssertNoOverlap(placed);
-        foreach (var p in placed)
-        {
-            Assert.That(p.X, Is.GreaterThanOrEqualTo(0));
-            Assert.That(p.X + p.Width, Is.LessThanOrEqualTo(200));
-        }
-
-        // Too narrow to sit side by side: 20+20+2 > 30, so the second label drops to line 1.
-        var tight = new[]
-        {
-            new WarehouseLabelSpec(WarehouseHandle.MarketMin, "Buy", 0, 5, 20),
-            new WarehouseLabelSpec(WarehouseHandle.IndustryMin, "Make", 2, 8, 20),
-        };
-        var stacked = WarehouseRangeUi.LayoutLabels(tight, 0, 30, MeasureLen, gap: 2);
-        Assert.That(stacked, Has.Count.EqualTo(2));
-        Assert.That(stacked.Select(p => p.Text), Is.EquivalentTo(new[] { "Buy 0", "Make 2" }));
-        Assert.That(stacked.Select(p => p.Line).Distinct().Count(), Is.EqualTo(2), "overflow uses a second line");
-        AssertNoOverlap(stacked);
-        foreach (var p in stacked)
-        {
-            Assert.That(p.X, Is.GreaterThanOrEqualTo(0));
-            Assert.That(p.X + p.Width, Is.LessThanOrEqualTo(30));
-        }
-    }
-
-    [Test]
-    public void LayoutLabels_LeavesFarApartCaptionsOnTheirHandles()
-    {
-        var specs = new[]
-        {
-            new WarehouseLabelSpec(WarehouseHandle.MarketMin, "Buy", 0, 10, 6),
-            new WarehouseLabelSpec(WarehouseHandle.MarketMax, "Sell", 80, 160, 7),
-        };
-        var placed = WarehouseRangeUi.LayoutLabels(specs, 0, 200, MeasureLen);
-        Assert.That(placed, Has.Count.EqualTo(2));
-        Assert.That(placed[0].Text, Is.EqualTo("Buy 0"));
-        Assert.That(placed[1].Text, Is.EqualTo("Sell 80"));
-        Assert.That(placed[0].Line, Is.EqualTo(0));
-        Assert.That(placed[1].Line, Is.EqualTo(0));
-        AssertNoOverlap(placed);
-    }
-
     [Test]
     public void Clear_DropsOnlyTheNamedBound()
     {
@@ -484,6 +386,53 @@ public class WarehouseRangeUiTests
         var back = WarehouseRangeUi.Drag(held, WarehouseHandle.MarketMax, 50, gesture);
         Assert.That(back.AxisMax, Is.EqualTo(100), "pulling the handle back shrinks toward the default ceiling");
         Assert.That(back.MarketMax, Is.EqualTo(50));
+
+        // A gesture that starts on a 200 axis may grow once to 500 (the next 1-2-5 step, ~2x),
+        // never to 1000 (two steps) while the handle is held at the right end.
+        var from200 = Lay(stock: 20, marketMax: 91);
+        Assert.That(from200.AxisMax, Is.EqualTo(200));
+        var held200 = from200;
+        for (int i = 0; i < 30; i++)
+            held200 = WarehouseRangeUi.Drag(held200, WarehouseHandle.MarketMax, held200.AxisMax, from200.AxisMax);
+        Assert.That(held200.AxisMax, Is.EqualTo(500), "one gesture from 200 is one nice step (~2x), not 1000");
+        Assert.That(held200.MarketMax, Is.LessThanOrEqualTo(500));
+    }
+
+    [Test]
+    public void LayoutAndDrag_MovingSellDoesNotMoveRecycle()
+    {
+        // Battery-style: stock 25, Recycle starts parked at 50 and is not set.
+        var start = Lay(stock: 25);
+        Assert.That(start.AxisMax, Is.EqualTo(100));
+        Assert.That(start.IndustryMax, Is.EqualTo(50));
+        Assert.That(start.IndustryMaxSet, Is.False);
+
+        var grown = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 1000, start.AxisMax);
+        Assert.That(grown.AxisMax, Is.EqualTo(200), "one step from 100");
+        Assert.That(grown.IndustryMax, Is.EqualTo(50), "Sell must not push or re-park Recycle during the drag");
+        Assert.That(grown.IndustryMaxSet, Is.False);
+
+        // After a committed high Sell, Layout must still park unset Recycle on the default axis.
+        var laid = Lay(stock: 25, marketMax: 1000);
+        Assert.That(laid.AxisMax, Is.EqualTo(2000));
+        Assert.That(laid.IndustryMax, Is.EqualTo(50), "unset Recycle stays at the default midpoint, not halfway up the grown axis");
+        Assert.That(laid.IndustryMaxSet, Is.False);
+        Assert.That(laid.MarketMax, Is.EqualTo(1000));
+
+        // A set Recycle is also left alone while Sell grows the axis over several gestures
+        // and is then pulled back to the middle (Sell 1,000 on a ~2,000 axis).
+        var set = Lay(stock: 25, industryMax: 50, marketMax: 80);
+        Assert.That(set.IndustryMax, Is.EqualTo(50));
+        var after = set;
+        foreach (int request in new[] { 200, 500, 1000, 2000 })
+            after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, request, after.AxisMax);
+        Assert.That(after.AxisMax, Is.EqualTo(2000));
+        Assert.That(after.IndustryMax, Is.EqualTo(50));
+        Assert.That(after.IndustryMaxSet, Is.True);
+        after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, 1000, after.AxisMax);
+        Assert.That(after.AxisMax, Is.EqualTo(2000), "axis shrinks only to the fitted ceiling of current values");
+        Assert.That(after.IndustryMax, Is.EqualTo(50), "shrinking the axis to fit Sell must not clamp Recycle");
+        Assert.That(after.MarketMax, Is.EqualTo(1000));
     }
 
     [Test]

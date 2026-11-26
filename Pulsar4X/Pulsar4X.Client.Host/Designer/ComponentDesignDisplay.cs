@@ -756,38 +756,31 @@ namespace Pulsar4X.Client
 
             string lowText = ThrustToMassFormat.Format(lowVal);
             string highText = ThrustToMassFormat.Format(highVal);
-            PeakedLabelBox(lowText, labelPadX, labelPadY, out float lowBoxW, out float lowBoxH, out float lowInset);
-            PeakedLabelBox(highText, labelPadX, labelPadY, out float highBoxW, out float highBoxH, out float highInset);
+            var lowBox = PeakedLabelDraw.Measure(lowText, labelPadX, labelPadY);
+            var highBox = PeakedLabelDraw.Measure(highText, labelPadX, labelPadY);
+            float lowBoxW = lowBox.Width;
+            float lowBoxH = lowBox.Height;
+            float highBoxW = highBox.Width;
+            float highBoxH = highBox.Height;
 
             // Left-handed min: peak on the right edge of the box. Right-handed max: peak on the left.
             // A narrow band still overlaps after that hang, so push the min left and the max right.
-            float lowLeft = lowPx - lowBoxW + lowInset;
-            float highLeft = highPx - highInset;
             float widgetLeftX = widgetLeftAnchorX;
             float widgetRightX = widgetLeftAnchorX + width;
-            float lowLimit = MathF.Max(widgetLeftX, widgetRightX - lowBoxW);
-            float highLimit = MathF.Max(widgetLeftX, widgetRightX - highBoxW);
-            lowLeft = MathF.Max(widgetLeftX, MathF.Min(lowLimit, lowLeft));
-            highLeft = MathF.Max(widgetLeftX, MathF.Min(highLimit, highLeft));
+            float lowLeft = PeakedLabelUi.ClampLeft(
+                PeakedLabelUi.PreferredLeft(lowPx, lowBox, PeakedLabelHang.HangLeft),
+                lowBoxW, widgetLeftX, widgetRightX);
+            float highLeft = PeakedLabelUi.ClampLeft(
+                PeakedLabelUi.PreferredLeft(highPx, highBox, PeakedLabelHang.HangRight),
+                highBoxW, widgetLeftX, widgetRightX);
 
             // The slot between the labels is the center triangle plus a hair of air on each side.
             const float midTriW = 8f;
             const float midTriH = 6f;
             const float labelGapX = midTriW + 4f;
-            float overlap = lowLeft + lowBoxW + labelGapX - highLeft;
-            if (overlap > 0f)
-            {
-                float half = overlap * 0.5f;
-                float minCanMoveLeft = MathF.Max(0f, lowLeft - widgetLeftX);
-                float maxCanMoveRight = MathF.Max(0f, highLimit - highLeft);
-                float pushLeft = MathF.Min(half, minCanMoveLeft);
-                float pushRight = MathF.Min(overlap - pushLeft, maxCanMoveRight);
-                float still = overlap - pushLeft - pushRight;
-                if (still > 0f)
-                    pushLeft += MathF.Min(still, minCanMoveLeft - pushLeft);
-                lowLeft -= pushLeft;
-                highLeft += pushRight;
-            }
+            PeakedLabelUi.PushPairApart(
+                ref lowLeft, lowBoxW, ref highLeft, highBoxW,
+                widgetLeftX, widgetRightX, labelGapX);
 
             float gapLeft = lowLeft + lowBoxW;
             float gapRight = highLeft;
@@ -904,12 +897,14 @@ namespace Pulsar4X.Client
                 highHot ? colHandleHover : colHandle);
             drawList.AddCircle(new Vector2(highPx, trackY), HandleRadius, colHandleOutline, 16, 1.5f);
 
-            DrawPeakedLabel(drawList, lowPx, labelTopY, peakOverhang, labelPadX, labelPadY,
+            float lowLabelBottomY = PeakedLabelDraw.Draw(
+                drawList, lowPx, labelTopY, peakOverhang, labelPadX, labelPadY,
                 lowLeft, lowText, lowHot ? colLabelBgHot : colLabelBg, lowHot ? colHandleHover : colLabelBorder,
-                colLabelText, out float lowLabelBottomY);
-            DrawPeakedLabel(drawList, highPx, labelTopY, peakOverhang, labelPadX, labelPadY,
+                colLabelText);
+            float highLabelBottomY = PeakedLabelDraw.Draw(
+                drawList, highPx, labelTopY, peakOverhang, labelPadX, labelPadY,
                 highLeft, highText, highHot ? colLabelBgHot : colLabelBg, highHot ? colHandleHover : colLabelBorder,
-                colLabelText, out float highLabelBottomY);
+                colLabelText);
 
             if (showMidTri)
             {
@@ -970,55 +965,6 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Maximum. " + DesignerModifierStep.Tooltip);
             }
             ImGui.NewLine();
-        }
-
-        private static void PeakedLabelBox(string text, float padX, float padY,
-            out float boxW, out float boxH, out float peakInset)
-        {
-            var textSize = ImGui.CalcTextSize(text);
-            boxW = MathF.Max(textSize.X + padX * 2f, 26f);
-            boxH = textSize.Y + padY * 2f;
-            // Keep the peak inside the box (with a small inset so the slope reads).
-            peakInset = MathF.Min(8f, boxW * 0.5f - 2f);
-        }
-
-        private static void DrawPeakedLabel(
-            ImDrawListPtr drawList, float peakX, float labelTopY,
-            float peakOverhang, float padX, float padY,
-            float boxLeftX,
-            string text, uint colBg, uint colBorder, uint colText,
-            out float bottomY)
-        {
-            var textSize = ImGui.CalcTextSize(text);
-            PeakedLabelBox(text, padX, padY, out float boxW, out float boxH, out float peakInset);
-            float boxTopY = labelTopY;
-            float boxBottomY = boxTopY + boxH;
-            float peakY = boxTopY - peakOverhang;
-            float boxRightX = boxLeftX + boxW;
-            float clampedPeakX = MathF.Max(boxLeftX + peakInset, MathF.Min(boxRightX - peakInset, peakX));
-
-            // Fill: rectangle body + triangle pointer share the same color, so the seam is invisible.
-            drawList.AddRectFilled(new Vector2(boxLeftX, boxTopY), new Vector2(boxRightX, boxBottomY), colBg, 2f);
-            drawList.AddTriangleFilled(
-                new Vector2(clampedPeakX, peakY),
-                new Vector2(boxLeftX, boxTopY),
-                new Vector2(boxRightX, boxTopY),
-                colBg);
-
-            // Border: only the outer pentagon edges (no internal box-top line).
-            float t = 1.2f;
-            drawList.AddLine(new Vector2(boxLeftX, boxBottomY), new Vector2(boxLeftX, boxTopY), colBorder, t);
-            drawList.AddLine(new Vector2(boxLeftX, boxTopY), new Vector2(clampedPeakX, peakY), colBorder, t);
-            drawList.AddLine(new Vector2(clampedPeakX, peakY), new Vector2(boxRightX, boxTopY), colBorder, t);
-            drawList.AddLine(new Vector2(boxRightX, boxTopY), new Vector2(boxRightX, boxBottomY), colBorder, t);
-            drawList.AddLine(new Vector2(boxRightX, boxBottomY), new Vector2(boxLeftX, boxBottomY), colBorder, t);
-
-            // Centered text.
-            drawList.AddText(
-                new Vector2(boxLeftX + (boxW - textSize.X) * 0.5f, boxTopY + padY),
-                colText, text);
-
-            bottomY = boxBottomY;
         }
 
         private void GuiHintTechSelection(ComponentDesignProperty property, FactionInfoDB designInfo)

@@ -32,6 +32,9 @@ public static class WarehouseRangeSlider
     static readonly Vector4 StockMark = new(0.98f, 0.92f, 0.35f, 1f);
     static readonly Vector4 LabelOn = new(0.92f, 0.96f, 1f, 1f);
     static readonly Vector4 LabelOff = new(0.70f, 0.72f, 0.78f, 0.80f);
+    static readonly Vector4 TagMarketBg = new(0.22f, 0.14f, 0.06f, 0.95f);
+    static readonly Vector4 TagIndustryBg = new(0.10f, 0.14f, 0.22f, 0.95f);
+    static readonly Vector4 TagOffBg = new(0.16f, 0.16f, 0.18f, 0.90f);
 
     static WarehouseHandle? _dragHandle;
     static string? _dragId;
@@ -61,17 +64,20 @@ public static class WarehouseRangeSlider
         float trackRight = origin.X + width - HandleRadius - 2f;
         float trackWidth = trackRight - trackLeft;
         float labelH = ImGui.GetTextLineHeight();
+        const float labelTopGap = 6f;
+        float tagBoxH = labelH + PeakedLabelUi.DefaultPadY * 2f;
+        float tagRowH = PeakedLabelUi.PeakOverhang + tagBoxH + 4f;
+        // Always reserve two tag rows so wrapping cannot change the hit-target size mid-drag.
+        float height = HandleRadius * 2f + 8f + labelTopGap + 2f * tagRowH;
         if (trackWidth < 1f)
         {
-            ImGui.Dummy(new Vector2(width, HandleRadius * 2f + 8f + 2f * (labelH + 2f) + 4f));
+            ImGui.Dummy(new Vector2(width, height));
             return false;
         }
 
         float trackY = origin.Y + HandleRadius + 4f;
         var draw = ImGui.GetWindowDrawList();
         uint Col(Vector4 c) => ImGui.ColorConvertFloat4ToU32(c);
-        // Always reserve two label rows so a split or merge cannot change the hit-target size mid-drag.
-        float height = HandleRadius * 2f + 8f + 2f * (labelH + 2f) + 4f;
 
         draw.AddRectFilled(
             new Vector2(trackLeft, trackY - TrackHeight * 0.5f),
@@ -96,8 +102,10 @@ public static class WarehouseRangeSlider
         bool deactivated = ImGui.IsItemDeactivated();
         bool hot = ImGui.IsItemHovered();
 
-        if (activated)
+        if (activated && _dragId != id)
         {
+            // Freeze the axis baseline for this press. A layout flicker that deactivates and
+            // reactivates the button must not start a second growth step mid-gesture.
             _dragId = id;
             _clickX = io.MousePos.X;
             _axisAtDragStart = state.AxisMax;
@@ -133,7 +141,7 @@ public static class WarehouseRangeSlider
             }
         }
 
-        if (_dragId == id && deactivated)
+        if (_dragId == id && !io.MouseDown[0] && (deactivated || !active))
         {
             _finished = true;
             _dragId = null;
@@ -144,30 +152,53 @@ public static class WarehouseRangeSlider
         foreach (var handle in AllHandles)
             DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, hot);
 
-        var labelSpecs = new List<WarehouseLabelSpec>();
-        foreach (var handle in AllHandles)
+        var tagTexts = new string[AllHandles.Length];
+        var tagSpecs = new List<PeakedLabelSpec>(AllHandles.Length);
+        for (int i = 0; i < AllHandles.Length; i++)
         {
+            var handle = AllHandles[i];
             float hx = (float)WarehouseRangeUi.ValueToPx(
                 WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
-            string solo = WarehouseRangeUi.FormatBoundLabel(new[] { LabelOf(handle) }, WarehouseRangeUi.ValueOf(state, handle));
-            labelSpecs.Add(new WarehouseLabelSpec(handle, LabelOf(handle), WarehouseRangeUi.ValueOf(state, handle), hx, ImGui.CalcTextSize(solo).X));
+            string text = WarehouseRangeUi.FormatBoundLabel(new[] { LabelOf(handle) }, WarehouseRangeUi.ValueOf(state, handle));
+            tagTexts[i] = text;
+            var box = PeakedLabelDraw.Measure(text);
+            var hang = handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin
+                ? PeakedLabelHang.HangLeft
+                : PeakedLabelHang.HangRight;
+            tagSpecs.Add(new PeakedLabelSpec(hx, box, hang, i));
         }
-        var placements = WarehouseRangeUi.LayoutLabels(
-            labelSpecs, origin.X + LabelPad, origin.X + width - LabelPad, caption => ImGui.CalcTextSize(caption).X, 4);
-        float textY = trackY + HandleRadius + 3f;
+        var placements = PeakedLabelUi.Place(
+            tagSpecs, origin.X + LabelPad, origin.X + width - LabelPad, 4f);
+        float labelTopY = trackY + HandleRadius + labelTopGap;
         foreach (var placed in placements)
         {
-            bool anyEnabled = false;
-            foreach (var handle in placed.Handles)
+            var handle = AllHandles[placed.Index];
+            bool enabled = WarehouseRangeUi.HandleEnabled(state, handle);
+            bool market = IsMarket(handle);
+            uint bg, border, textCol;
+            if (!enabled)
             {
-                if (WarehouseRangeUi.HandleEnabled(state, handle))
-                {
-                    anyEnabled = true;
-                    break;
-                }
+                bg = Col(TagOffBg);
+                border = Col(HandleOff);
+                textCol = Col(LabelOff);
             }
-            float y = textY + placed.Line * (labelH + 2f);
-            draw.AddText(new Vector2((float)placed.X, y), Col(anyEnabled ? LabelOn : LabelOff), placed.Text);
+            else if (market)
+            {
+                bg = Col(TagMarketBg);
+                border = Col(MarketHandle);
+                textCol = Col(LabelOn);
+            }
+            else
+            {
+                bg = Col(TagIndustryBg);
+                border = Col(IndustryHandle);
+                textCol = Col(LabelOn);
+            }
+            float top = labelTopY + placed.Line * tagRowH;
+            PeakedLabelDraw.Draw(
+                draw, placed.PeakX, top, PeakedLabelUi.PeakOverhang,
+                PeakedLabelUi.DefaultPadX, PeakedLabelUi.DefaultPadY,
+                placed.Left, tagTexts[placed.Index], bg, border, textCol);
         }
 
         ImGui.SetCursorScreenPos(origin);
