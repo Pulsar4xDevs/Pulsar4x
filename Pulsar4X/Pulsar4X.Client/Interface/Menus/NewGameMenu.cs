@@ -19,7 +19,7 @@ static class Helper
 public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 {
     private const int NAME_BUFFER_SIZE = 32;
-    private const int SHORTNAME_BUFFER_SIZE = 5;
+    private const int SHORTNAME_BUFFER_SIZE = 6;
 
     // The mod list, the scenario list and the option catalog come from the lifecycle seam
     // (composition-root work); this window only holds the player's selections.
