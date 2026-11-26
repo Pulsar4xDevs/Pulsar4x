@@ -433,6 +433,93 @@ public static class WarehouseRangeUi
         => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin ? -1 : 1;
 
     /// <summary>
+    /// The filled band under the pointer, if the pointer is on the track between a pair whose
+    /// span is shorter than the full axis and at least one of that pair is set. Overlapping
+    /// market and industry bands prefer the narrower span. Handles themselves are not a band hit.
+    /// </summary>
+    public static WarehouseDragKind? HitBand(
+        WarehouseRangeState state,
+        double x,
+        double y,
+        double trackLeft,
+        double trackWidth,
+        double trackY,
+        double trackHalfHeight,
+        double handleRadius)
+    {
+        if (Math.Abs(y - trackY) > trackHalfHeight + 1)
+            return null;
+        if (HitHandle(state, x, trackLeft, trackWidth, handleRadius) != null)
+            return null;
+
+        WarehouseDragKind? best = null;
+        double bestSpan = double.MaxValue;
+        Consider(state.MarketMinSet || state.MarketMaxSet, state.MarketMin, state.MarketMax, WarehouseDragKind.MarketBand);
+        Consider(state.IndustryMinSet || state.IndustryMaxSet, state.IndustryMin, state.IndustryMax, WarehouseDragKind.IndustryBand);
+        return best;
+
+        void Consider(bool anySet, int low, int high, WarehouseDragKind kind)
+        {
+            if (!anySet || high <= low)
+                return;
+            double lowPx = ValueToPx(low, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+            double highPx = ValueToPx(high, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+            if (x <= lowPx + handleRadius || x >= highPx - handleRadius)
+                return;
+            double span = highPx - lowPx;
+            if (span < bestSpan)
+            {
+                bestSpan = span;
+                best = kind;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shift a min/max pair by <paramref name="delta"/>, keeping the gap and staying on the axis.
+    /// Both handles become set. Does not grow the axis.
+    /// </summary>
+    public static WarehouseRangeState ShiftPair(WarehouseRangeState state, bool market, int delta)
+    {
+        int min = market ? state.MarketMin : state.IndustryMin;
+        int max = market ? state.MarketMax : state.IndustryMax;
+        int gap = max - min;
+        if (gap < 0)
+            gap = 0;
+        int newMin = min + delta;
+        int newMax = max + delta;
+        if (newMin < state.AxisMin)
+        {
+            newMin = state.AxisMin;
+            newMax = newMin + gap;
+        }
+        if (newMax > state.AxisMax)
+        {
+            newMax = state.AxisMax;
+            newMin = newMax - gap;
+        }
+        if (newMin < state.AxisMin)
+            newMin = state.AxisMin;
+        if (market)
+        {
+            return state with
+            {
+                MarketMin = newMin,
+                MarketMax = newMax,
+                MarketMinSet = true,
+                MarketMaxSet = true,
+            };
+        }
+        return state with
+        {
+            IndustryMin = newMin,
+            IndustryMax = newMax,
+            IndustryMinSet = true,
+            IndustryMaxSet = true,
+        };
+    }
+
+    /// <summary>
     /// The handle under <paramref name="x"/>, if any. Overlapping handles prefer the nearest, then an
     /// enabled handle so a click on a stacked pair edits a live bound. When
     /// <paramref name="dragDirection"/> is -1 (left) or +1 (right), a stacked pair prefers the handle

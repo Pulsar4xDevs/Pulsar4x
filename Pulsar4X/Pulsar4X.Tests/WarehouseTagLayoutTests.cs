@@ -71,4 +71,55 @@ public class WarehouseTagLayoutTests
         Assert.That(sell.Placement.PeakX, Is.GreaterThan(buy.Placement.PeakX));
         Assert.That(recycle.Placement.PeakX, Is.GreaterThan(make.Placement.PeakX));
     }
+
+    [Test]
+    public void HitTag_PrefersTheTagUnderThePointer_AndIgnoresDisabledTags()
+    {
+        var state = Lay(stock: 25, marketMax: 100, industryMax: 50);
+        const float left = 0f, width = 400f, clipLeft = 0f, clipRight = 400f;
+        const float marketEdgeY = 80f, industryEdgeY = 120f;
+        var (market, industry) = WarehouseTagLayout.PlaceBands(
+            state, Measure, left, width, clipLeft, clipRight);
+        var sell = market.Single(t => t.Handle == WarehouseHandle.MarketMax);
+        var recycle = industry.Single(t => t.Handle == WarehouseHandle.IndustryMax);
+        float tagH = Measure("Sell 100").Height;
+
+        var sellRect = WarehouseTagLayout.TagRect(sell, marketEdgeY, tagH, PeakedLabelPointing.Down);
+        float sellX = (sellRect.left + sellRect.right) * 0.5f;
+        float sellY = (sellRect.top + sellRect.bottom) * 0.5f;
+        var hitSell = WarehouseTagLayout.HitTag(
+            market, industry, sellX, sellY, marketEdgeY, industryEdgeY, tagH);
+        Assert.That(hitSell, Is.Not.Null);
+        Assert.That(hitSell!.Value.Handle, Is.EqualTo(WarehouseHandle.MarketMax));
+        Assert.That(hitSell.Value.Value, Is.EqualTo(100));
+
+        var recRect = WarehouseTagLayout.TagRect(recycle, industryEdgeY, tagH, PeakedLabelPointing.Up);
+        var hitRecycle = WarehouseTagLayout.HitTag(
+            market, industry, (recRect.left + recRect.right) * 0.5f,
+            (recRect.top + recRect.bottom) * 0.5f, marketEdgeY, industryEdgeY, tagH);
+        Assert.That(hitRecycle, Is.Not.Null);
+        Assert.That(hitRecycle!.Value.Handle, Is.EqualTo(WarehouseHandle.IndustryMax));
+
+        Assert.That(
+            WarehouseTagLayout.HitTag(market, industry, 10f, 10f, marketEdgeY, industryEdgeY, tagH),
+            Is.Null);
+
+        // A non-recyclable row disables Recycle: enabledOnly must not return it.
+        var raw = WarehouseRangeUi.Layout(null, null, null, 100, 25, 0, true, true, canRecycle: false);
+        var placed = WarehouseTagLayout.PlaceBands(raw, Measure, left, width, clipLeft, clipRight);
+        var rawRecycle = placed.industry.Single(t => t.Handle == WarehouseHandle.IndustryMax);
+        Assert.That(rawRecycle.Enabled, Is.False);
+        var rawRect = WarehouseTagLayout.TagRect(rawRecycle, industryEdgeY, tagH, PeakedLabelPointing.Up);
+        float rx = (rawRect.left + rawRect.right) * 0.5f;
+        float ry = (rawRect.top + rawRect.bottom) * 0.5f;
+        Assert.That(
+            WarehouseTagLayout.HitTag(placed.market, placed.industry, rx, ry, marketEdgeY, industryEdgeY, tagH, enabledOnly: true),
+            Is.Null,
+            "a disabled Recycle tag is not grabbable");
+        var disabled = WarehouseTagLayout.HitTag(
+            placed.market, placed.industry, rx, ry, marketEdgeY, industryEdgeY, tagH, enabledOnly: false);
+        Assert.That(disabled, Is.Not.Null);
+        Assert.That(disabled!.Value.Handle, Is.EqualTo(WarehouseHandle.IndustryMax));
+        Assert.That(disabled.Value.Enabled, Is.False);
+    }
 }

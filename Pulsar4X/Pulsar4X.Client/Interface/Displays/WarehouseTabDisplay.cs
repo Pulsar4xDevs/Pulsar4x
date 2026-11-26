@@ -62,6 +62,7 @@ public static class WarehouseTabDisplay
         ImGui.PopStyleColor();
 
         var rows = WarehouseStockUi.Rows(storage, addable);
+        DrawFill(storage, rows);
         if (rows.Count == 0)
         {
             ImGui.TextUnformatted("No warehouse items yet. Cargo and stock rules will appear here.");
@@ -179,6 +180,44 @@ public static class WarehouseTabDisplay
 
         ImGui.PopID();
         ImGui.Separator();
+    }
+
+    static void DrawFill(CargoStorageView storage, IReadOnlyList<WarehouseStockRow> rows)
+    {
+        Dictionary<string, WarehouseBounds>? edits = null;
+        if (_edits.Count > 0)
+        {
+            edits = new Dictionary<string, WarehouseBounds>(_edits.Count);
+            foreach (var pair in _edits)
+                edits[pair.Key] = WarehouseRangeUi.BoundValues(pair.Value);
+        }
+        var report = WarehouseFillUi.Project(storage, rows, edits);
+        foreach (var store in report.Stores)
+        {
+            ImGui.TextUnformatted(store.TypeName + "  cap " + Stringify.VolumeLtr(store.MaxVolume));
+            ImGui.SameLine(0, 16f);
+            FillNumber("now", store.StoredNow, store.StoredNowOver);
+            ImGui.SameLine(0, 12f);
+            FillNumber("after buy/make", store.AfterBuyMake, store.AfterBuyMakeOver);
+            ImGui.SameLine(0, 12f);
+            FillNumber("after sell/recycle", store.AfterSellRecycle, store.AfterSellRecycleOver);
+        }
+        if (report.Partial)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextUnformatted(
+                "Buy/make and sell/recycle figures skip items with no stock (volume for those rules is not available yet).");
+            ImGui.PopStyleColor();
+        }
+    }
+
+    static void FillNumber(string label, double volume, bool over)
+    {
+        if (over)
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+        ImGui.TextUnformatted(label + " " + Stringify.VolumeLtr(volume));
+        if (over)
+            ImGui.PopStyleColor();
     }
 
     static bool ClearButton(string label)
