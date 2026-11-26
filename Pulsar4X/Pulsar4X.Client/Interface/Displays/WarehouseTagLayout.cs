@@ -97,4 +97,83 @@ public static class WarehouseTagLayout
         }
         return result;
     }
+
+    /// <summary>
+    /// Screen rectangle of a placed tag, including the peak overhang toward the track.
+    /// <paramref name="boxEdgeY"/> is the track-facing edge of line 0 (market above, industry below).
+    /// </summary>
+    public static (float left, float top, float right, float bottom) TagRect(
+        PlacedTag tag,
+        float boxEdgeY,
+        float tagBoxH,
+        PeakedLabelPointing pointing,
+        float wrapGap = PeakedLabelUi.WrapGap,
+        float peakOverhang = PeakedLabelUi.PeakOverhang)
+    {
+        var placed = tag.Placement;
+        float edge = pointing == PeakedLabelPointing.Down
+            ? boxEdgeY - placed.Line * (tagBoxH + wrapGap)
+            : boxEdgeY + placed.Line * (tagBoxH + wrapGap);
+        float top = pointing == PeakedLabelPointing.Down
+            ? edge - tagBoxH
+            : edge - peakOverhang;
+        float bottom = pointing == PeakedLabelPointing.Down
+            ? edge + peakOverhang
+            : edge + tagBoxH;
+        return (placed.Left, top, placed.Left + placed.Width, bottom);
+    }
+
+    public static bool TagContains(
+        PlacedTag tag,
+        float mouseX,
+        float mouseY,
+        float boxEdgeY,
+        float tagBoxH,
+        PeakedLabelPointing pointing,
+        float wrapGap = PeakedLabelUi.WrapGap,
+        float peakOverhang = PeakedLabelUi.PeakOverhang)
+    {
+        var (left, top, right, bottom) = TagRect(tag, boxEdgeY, tagBoxH, pointing, wrapGap, peakOverhang);
+        return mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom;
+    }
+
+    /// <summary>
+    /// The tag under the pointer, if any. Market (above) and industry (below) are both tested.
+    /// When <paramref name="enabledOnly"/> is true, disabled tags (e.g. Recycle when not
+    /// applicable) are not returned. Overlapping tags prefer the closer peak.
+    /// </summary>
+    public static PlacedTag? HitTag(
+        IReadOnlyList<PlacedTag> market,
+        IReadOnlyList<PlacedTag> industry,
+        float mouseX,
+        float mouseY,
+        float marketEdgeY,
+        float industryEdgeY,
+        float tagBoxH,
+        float wrapGap = PeakedLabelUi.WrapGap,
+        bool enabledOnly = true)
+    {
+        PlacedTag? best = null;
+        float bestDist = float.MaxValue;
+        Consider(market, marketEdgeY, PeakedLabelPointing.Down);
+        Consider(industry, industryEdgeY, PeakedLabelPointing.Up);
+        return best;
+
+        void Consider(IReadOnlyList<PlacedTag> tags, float edgeY, PeakedLabelPointing pointing)
+        {
+            foreach (var tag in tags)
+            {
+                if (enabledOnly && !tag.Enabled)
+                    continue;
+                if (!TagContains(tag, mouseX, mouseY, edgeY, tagBoxH, pointing, wrapGap))
+                    continue;
+                float dist = Math.Abs(mouseX - tag.Placement.PeakX);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = tag;
+                }
+            }
+        }
+    }
 }

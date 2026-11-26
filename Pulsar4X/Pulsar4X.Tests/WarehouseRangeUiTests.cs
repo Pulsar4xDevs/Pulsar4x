@@ -614,4 +614,75 @@ public class WarehouseRangeUiTests
         var leaked = WarehouseRangeUi.ReleaseCommand(battery, colonyId, aluminium, alumEngineBounds, batt);
         Assert.That(leaked, Is.Null, "Battery's finished id must not commit Aluminium, even with Battery's edit");
     }
+
+    [Test]
+    public void TagGrab_LocksTheHandle_AndDoesNotJumpToThePointer()
+    {
+        const double left = 0, width = 400;
+        var state = Lay(stock: 40, marketMax: 50);
+        Assert.That(state.AxisMax, Is.EqualTo(100));
+        Assert.That(state.MarketMax, Is.EqualTo(50));
+        float handlePx = (float)WarehouseRangeUi.ValueToPx(
+            state.MarketMax, state.AxisMin, state.AxisMax, left, width);
+        // Sell hangs right of its handle, so a tag click is to the right of the peak.
+        float clickX = handlePx + 30f;
+        float grabOffset = handlePx - clickX;
+        var drag = new WarehouseRangeDrag();
+        drag.Begin("battery", clickX, state.AxisMax, WarehouseHandle.MarketMax,
+            grabOffset, WarehouseDragKind.Tag);
+        Assert.That(drag.DirectionLocked, Is.True);
+        Assert.That(drag.Kind, Is.EqualTo(WarehouseDragKind.Tag));
+
+        // A move that would re-pick Buy if DirectionLocked were false keeps Sell.
+        var moved = drag.Move("battery", state, clickX - 80f, (float)left, (float)width, 8f);
+        Assert.That(drag.Handle, Is.EqualTo(WarehouseHandle.MarketMax));
+        Assert.That(moved.MarketMaxSet, Is.True);
+
+        // The value under the tag click (without offset) would snap; with offset it stays on Sell's peak.
+        var snapped = WarehouseRangeUi.DragAt(state, WarehouseHandle.MarketMax, clickX, left, width, state.AxisMax);
+        var held = WarehouseRangeUi.DragAt(state, WarehouseHandle.MarketMax, clickX + grabOffset, left, width, state.AxisMax);
+        Assert.That(held.MarketMax, Is.EqualTo(state.MarketMax), "pressing the tag must not jump the handle");
+        Assert.That(snapped.MarketMax, Is.Not.EqualTo(state.MarketMax));
+
+        // After dragging the pointer, the stored value follows the handle (click + offset), not the raw X.
+        var midTag = drag.Move("battery", state, (float)(left + 0.5 * width + 30f), (float)left, (float)width, 8f);
+        int expected = WarehouseRangeUi.PxToValueUnclamped(left + 0.5 * width, midTag.AxisMin, midTag.AxisMax, left, width);
+        Assert.That(midTag.MarketMax, Is.EqualTo(expected).Within(1));
+    }
+
+    [Test]
+    public void ShiftPair_MovesBothHandles_AndStaysOnTheAxis()
+    {
+        var state = Lay(marketMin: 20, marketMax: 80, stock: 40);
+        var shifted = WarehouseRangeUi.ShiftPair(state, market: true, delta: 10);
+        Assert.That(shifted.MarketMin, Is.EqualTo(30));
+        Assert.That(shifted.MarketMax, Is.EqualTo(90));
+        Assert.That(shifted.IndustryMin, Is.EqualTo(state.IndustryMin), "industry is untouched");
+
+        var againstEnd = WarehouseRangeUi.ShiftPair(state, market: true, delta: 1000);
+        Assert.That(againstEnd.MarketMax, Is.EqualTo(state.AxisMax));
+        Assert.That(againstEnd.MarketMax - againstEnd.MarketMin, Is.EqualTo(60));
+
+        const double left = 0, width = 200;
+        // 60 sits on the market band and not on the parked Recycle handle at 50.
+        double midX = WarehouseRangeUi.ValueToPx(60, state.AxisMin, state.AxisMax, left, width);
+        var mid = WarehouseRangeUi.HitBand(state, midX, y: 10, trackLeft: left, trackWidth: width, trackY: 10, trackHalfHeight: 8, handleRadius: 8);
+        Assert.That(mid, Is.EqualTo(WarehouseDragKind.MarketBand));
+
+        double buyX = WarehouseRangeUi.ValueToPx(20, state.AxisMin, state.AxisMax, left, width);
+        var onHandle = WarehouseRangeUi.HitBand(state, buyX, y: 10, trackLeft: left, trackWidth: width, trackY: 10, trackHalfHeight: 8, handleRadius: 8);
+        Assert.That(onHandle, Is.Null, "a handle is not a band hit");
+
+        var unset = Lay(stock: 0);
+        var full = WarehouseRangeUi.HitBand(unset, left + width * 0.5, y: 10, trackLeft: left, trackWidth: width, trackY: 10, trackHalfHeight: 8, handleRadius: 8);
+        Assert.That(full, Is.Null, "an unset full-width pair is not a band grab");
+
+        var drag = new WarehouseRangeDrag();
+        int clickVal = WarehouseRangeUi.PxToValueUnclamped(100, state.AxisMin, state.AxisMax, left, width);
+        drag.Begin("battery", 100f, state.AxisMax, null, 0f, WarehouseDragKind.MarketBand,
+            state.MarketMin, state.MarketMax, clickVal);
+        var moved = drag.Move("battery", state, 120f, (float)left, (float)width, 8f);
+        Assert.That(moved.MarketMax - moved.MarketMin, Is.EqualTo(60));
+        Assert.That(moved.MarketMin, Is.GreaterThan(state.MarketMin));
+    }
 }

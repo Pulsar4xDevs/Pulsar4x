@@ -91,9 +91,11 @@ public static class WarehouseRangeSlider
 
         int topLines = 1;
         int bottomLines = 1;
+        IReadOnlyList<WarehouseTagLayout.PlacedTag> market = Array.Empty<WarehouseTagLayout.PlacedTag>();
+        IReadOnlyList<WarehouseTagLayout.PlacedTag> industry = Array.Empty<WarehouseTagLayout.PlacedTag>();
         if (trackWidth >= 1f)
         {
-            var (market, industry) = WarehouseTagLayout.PlaceBands(
+            (market, industry) = WarehouseTagLayout.PlaceBands(
                 state, Measure, trackLeft, trackWidth, clipLeft, clipRight);
             topLines = LineCount(market);
             bottomLines = LineCount(industry);
@@ -106,6 +108,8 @@ public static class WarehouseRangeSlider
         }
 
         float trackY = origin.Y + PeakedLabelUi.BandHeight(topLines, tagBoxH, labelGap, wrapGap) + HandleRadius;
+        float marketEdgeY = trackY - HandleRadius - labelGap;
+        float industryEdgeY = trackY + HandleRadius + labelGap;
 
         // One hit target for the whole widget. A covering button submitted *before* per-handle
         // buttons would win ImGui's first-item hover test and make every handle un-draggable.
@@ -117,14 +121,49 @@ public static class WarehouseRangeSlider
         bool deactivated = ImGui.IsItemDeactivated();
         bool hot = ImGui.IsItemHovered();
 
+        var hoverTag = WarehouseTagLayout.HitTag(
+            market, industry, io.MousePos.X, io.MousePos.Y,
+            marketEdgeY, industryEdgeY, tagBoxH, wrapGap, enabledOnly: false);
+        var grabTag = hoverTag is { } ht && ht.Enabled ? hoverTag : null;
+        var hoverHandle = WarehouseRangeUi.HitHandle(
+            state, io.MousePos.X, trackLeft, trackWidth, HandleRadius);
+        var hoverBand = grabTag == null && hoverHandle == null
+            ? WarehouseRangeUi.HitBand(
+                state, io.MousePos.X, io.MousePos.Y, trackLeft, trackWidth,
+                trackY, TrackHeight, HandleRadius)
+            : null;
+
+        if (hot)
+        {
+            if (grabTag != null || hoverHandle != null || hoverBand != null)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEW);
+            if (hoverTag is { } tipTag)
+            {
+                string? tip = WarehouseRangeUi.HandleTooltip(state, tipTag.Handle);
+                if (tipTag.Enabled)
+                    tip = (tip ?? "Drag to set this bound.") + "\n" + tipTag.Value.ToString("N0");
+                if (tip != null)
+                    ImGui.SetTooltip(tip);
+            }
+            else if (hoverBand == WarehouseDragKind.MarketBand)
+                ImGui.SetTooltip("Drag to shift buy and sell together");
+            else if (hoverBand == WarehouseDragKind.IndustryBand)
+                ImGui.SetTooltip("Drag to shift make and recycle together");
+        }
+        if (_drag.IsDragging(id))
+            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEW);
+
         if (activated)
         {
             // Freeze the axis baseline for this press. A layout flicker that deactivates and
             // reactivates the same widget must not start a second growth step mid-gesture,
-            // and a second row cannot steal an in-flight drag.
+            // and a second row cannot steal an in-flight drag. Tags are tested before handles
+            // so a hanging label grabs its own handle; a tag grab locks that handle.
+            var pick = PickDrag(state, grabTag, hoverHandle, hoverBand,
+                io.MousePos.X, trackLeft, trackWidth);
             _drag.Begin(
-                id, io.MousePos.X, state.AxisMax,
-                WarehouseRangeUi.HitHandle(state, io.MousePos.X, trackLeft, trackWidth, HandleRadius));
+                id, io.MousePos.X, state.AxisMax, pick.handle,
+                pick.grabOffset, pick.kind, pick.pairMin, pick.pairMax, pick.clickValue);
         }
 
         bool changed = false;
@@ -173,8 +212,6 @@ public static class WarehouseRangeSlider
         bottomLines = LineCount(industryTags);
         height = PeakedLabelUi.RowHeight(topLines, bottomLines, tagBoxH, HandleRadius * 2f);
 
-        float marketEdgeY = trackY - HandleRadius - labelGap;
-        float industryEdgeY = trackY + HandleRadius + labelGap;
         DrawTagRow(draw, Col, marketTags, marketEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Down);
         DrawTagRow(draw, Col, industryTags, industryEdgeY, tagBoxH, wrapGap, PeakedLabelPointing.Up);
 
@@ -182,6 +219,41 @@ public static class WarehouseRangeSlider
         ImGui.Dummy(new Vector2(width, height));
         return changed;
 
+    }
+
+    static (WarehouseHandle? handle, float grabOffset, WarehouseDragKind kind, int pairMin, int pairMax, int clickValue)
+        PickDrag(
+            WarehouseRangeState state,
+            WarehouseTagLayout.PlacedTag? grabTag,
+            WarehouseHandle? hoverHandle,
+            WarehouseDragKind? hoverBand,
+            float clickX,
+            float trackLeft,
+            float trackWidth)
+    {
+        int clickValue = WarehouseRangeUi.PxToValueUnclamped(
+            clickX, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        if (grabTag is { } tag)
+        {
+            float handlePx = (float)WarehouseRangeUi.ValueToPx(
+                WarehouseRangeUi.ValueOf(state, tag.Handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+            return (tag.Handle, handlePx - clickX, WarehouseDragKind.Tag, 0, 0, clickValue);
+        }
+        if (hoverHandle is { } handle && WarehouseRangeUi.HandleEnabled(state, handle))
+        {
+            float handlePx = (float)WarehouseRangeUi.ValueToPx(
+                WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+            return (handle, handlePx - clickX, WarehouseDragKind.Handle, 0, 0, clickValue);
+        }
+        if (hoverBand == WarehouseDragKind.MarketBand)
+        {
+            return (null, 0f, WarehouseDragKind.MarketBand, state.MarketMin, state.MarketMax, clickValue);
+        }
+        if (hoverBand == WarehouseDragKind.IndustryBand)
+        {
+            return (null, 0f, WarehouseDragKind.IndustryBand, state.IndustryMin, state.IndustryMax, clickValue);
+        }
+        return (hoverHandle, 0f, WarehouseDragKind.Handle, 0, 0, clickValue);
     }
 
     static int LineCount(IReadOnlyList<WarehouseTagLayout.PlacedTag> placed)
