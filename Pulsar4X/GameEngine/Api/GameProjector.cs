@@ -1253,6 +1253,7 @@ namespace Pulsar4X.Engine.Api
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
                     StoreTypeId = item?.CargoTypeID ?? "",
                     ListingState = ListingStateOf(colony, rule),
+                    MaxAllowedMin = Pulsar4X.Logistics.StockRules.MaxAllowedMin(colony, rule.CargoId),
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();

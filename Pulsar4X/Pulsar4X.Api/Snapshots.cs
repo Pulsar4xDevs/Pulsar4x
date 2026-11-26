@@ -1258,6 +1258,13 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
 
     /// <summary>Where the item stands on the colony's market as of the last market pass.</summary>
     public StockListingState ListingState { get; init; }
+
+    /// <summary>
+    /// The largest IndustryMin / MarketMin (units) the engine accepts for this item before the warehouse rules would
+    /// overfill its store type (what is stored now plus every rule's gap to its min). Null = unlimited. Lowering a min
+    /// is always accepted.
+    /// </summary>
+    public long? MaxAllowedMin { get; init; }
 }
 
 /// <summary>A warehouse rule's market standing.</summary>

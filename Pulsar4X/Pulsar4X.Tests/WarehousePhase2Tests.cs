@@ -73,4 +73,35 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
             }
         }
     }
+
+    [Test]
+    public void Q4_ARuleThatWouldOverfillItsStoreIsRefused_LoweringIsAlwaysAllowed_AndTheCapIsShown()
+    {
+        var store = _earth.GetDataBlob<CargoStorageDB>();
+        var iron = _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron")!;
+        long cap = StockRules.MaxAllowedMin(_earth, "iron")!.Value;
+        long stock = store.GetUnitsStoredByDesign(iron, false);
+        Assert.That(cap, Is.GreaterThanOrEqualTo(stock));
+        Assert.That(cap - stock, Is.EqualTo((long)Math.Floor(store.TypeStores[iron.CargoTypeID].FreeVolume / iron.VolumePerUnit + 1e-9)), "all free space");
+
+        var refused = Send(new SetStockRangeCommand(_earth.Id, "iron", cap + 1, null, null, null));
+        Assert.That(refused.Accepted, Is.False);
+        Assert.That(refused.RejectionReason, Does.StartWith("Not enough").And.Contain($"At most {cap:N0}"));
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", cap + 1, null)).Accepted, Is.False, "the make side too");
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", cap, null, null, null)).Accepted, Is.True, "exactly full is fine");
+
+        // The store is now spoken for: another good of the same store type cannot ask for more than it holds.
+        var other = new[] { "titanium", "aluminium", "copper" }.Select(id => _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!)
+            .First(g => g.CargoTypeID == iron.CargoTypeID);
+        long otherStock = store.GetUnitsStoredByDesign(other, false);
+        Assert.That(StockRules.MaxAllowedMin(_earth, other.UniqueID), Is.EqualTo(otherStock));
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, other.UniqueID, otherStock + 1, null, null, null)).Accepted, Is.False);
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, other.UniqueID, otherStock, null, null, null)).Accepted, Is.True, "at stock adds nothing");
+
+        // Lowering is always allowed, even while over: shrink the store under the rules, then lower iron by one.
+        store.TypeStores[iron.CargoTypeID].FreeVolume = 0;
+        Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", cap - 1, null, null, null)).Accepted, Is.True);
+        var view = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<CargoStorageView>()!;
+        Assert.That(view.StockRules.Single(r => r.CargoId == "iron").MaxAllowedMin, Is.Not.Null);
+    }
 }

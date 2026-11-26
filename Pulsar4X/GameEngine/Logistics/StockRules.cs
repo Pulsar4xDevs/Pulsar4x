@@ -93,7 +93,8 @@ public static class StockRules
     /// <summary>Sets (or, with all four bounds null, clears) the item's whole range. Returns the refusal, or null when done.</summary>
     public static string? SetRange(Entity colony, string cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
     {
-        var refusal = RangeRefusal(colony, cargoId, marketMin, industryMin, industryMax, marketMax);
+        var refusal = RangeRefusal(colony, cargoId, marketMin, industryMin, industryMax, marketMax)
+            ?? FillRefusal(colony, cargoId, Math.Max(marketMin ?? 0, industryMin ?? 0));
         if (refusal != null)
             return refusal;
         if (marketMin == null && industryMin == null && industryMax == null && marketMax == null)
@@ -407,6 +408,57 @@ public static class StockRules
             rule.BuySince = old.BuySince;
         if (SellsFirstByRange(old) == SellsFirstByRange(rule))
             rule.SellSince = old.SellSince;
+    }
+
+    /// <summary>
+    /// The largest min (IndustryMin or MarketMin, units) this item's rule may have without the buys and makes the
+    /// warehouse rules ask for overfilling its store type: what is stored now (every item, ruled or not), plus for
+    /// each other rule of that store type its gap max(IndustryMin, MarketMin) - stock, must fit the store's
+    /// MaxVolume. Never below the current stock (a min at or under stock adds nothing). Null = unlimited (an item
+    /// with no volume, or one the faction does not know).
+    /// </summary>
+    public static long? MaxAllowedMin(Entity colony, string cargoId)
+    {
+        var item = Item(colony, cargoId);
+        if (item == null || item.VolumePerUnit <= 0 || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+            return null;
+        double budget = FreeAfterRules(colony, storage, item.CargoTypeID, cargoId);
+        long stock = storage.GetUnitsStoredByDesign(item, false);
+        return stock + Math.Max(0, (long)Math.Floor(budget / item.VolumePerUnit + 1e-9));
+    }
+
+    /// <summary>
+    /// Why a rule asking for this min would overfill the warehouse, or null. Lowering (or keeping) a rule's min is
+    /// always allowed, even in a store that is already over.
+    /// </summary>
+    internal static string? FillRefusal(Entity colony, string cargoId, long newMin)
+    {
+        var old = Get(colony, cargoId);
+        long oldMin = old == null ? 0 : Math.Max(old.MarketMin ?? 0, old.Min ?? 0);
+        if (newMin <= oldMin || MaxAllowedMin(colony, cargoId) is not long cap || newMin <= cap)
+            return null;
+        var item = Item(colony, cargoId)!;
+        return $"Not enough {item.CargoTypeID} storage for {item.Name}: a min of {newMin:N0} would overfill it. At most {cap:N0}.";
+    }
+
+    /// <summary>Volume left in the store type after what is stored now and the other rules' gaps to their mins.</summary>
+    static double FreeAfterRules(Entity colony, CargoStorageDB storage, string typeId, string exceptCargoId)
+    {
+        if (!storage.TypeStores.TryGetValue(typeId, out var store))
+            return 0;
+        double budget = store.FreeVolume;
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            return budget;
+        foreach (var rule in db.Rules.Values)
+        {
+            if (rule.CargoId == exceptCargoId || Item(colony, rule.CargoId) is not { } item
+                || item.CargoTypeID != typeId || item.VolumePerUnit <= 0)
+                continue;
+            long gap = Math.Max(rule.Min ?? 0, rule.MarketMin ?? 0) - storage.GetUnitsStoredByDesign(item, false);
+            if (gap > 0)
+                budget -= gap * item.VolumePerUnit;
+        }
+        return budget;
     }
 
     /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>
