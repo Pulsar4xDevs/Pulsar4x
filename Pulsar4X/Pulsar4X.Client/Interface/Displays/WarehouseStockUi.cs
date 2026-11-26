@@ -147,6 +147,47 @@ public static class WarehouseStockUi
     /// </summary>
     public static int SliderCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
     {
+        long high = Highest(stock, queued, min, max, marketMin, industryMax);
+        const int floor = 100;
+        if (high <= 0)
+            return floor;
+        long hold = (long)(floor * GrowFromFraction);
+        long target = high <= hold ? floor : (high * 10 + 8) / 9;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(target));
+    }
+
+    /// <summary>
+    /// Axis used to display current values: the smallest 1/2/5 × 10ⁿ ceiling that holds them
+    /// (at least 100). Unlike <see cref="SliderCeiling"/> this does not add 10% headroom, so a
+    /// Sell of 195 that already fits on 200 is not remapped onto a 500 axis after release.
+    /// Interactive growth in the last 10% still goes through <see cref="SliderCeiling"/> and
+    /// <see cref="GrowOneStep"/>.
+    /// </summary>
+    public static int TightCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
+    {
+        long high = Highest(stock, queued, min, max, marketMin, industryMax);
+        const int floor = 100;
+        if (high <= 0)
+            return floor;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(Math.Max(high, floor)));
+    }
+
+
+    /// <summary>
+    /// Axis used when laying out a row. Takes the larger of the stock/queued headroom
+    /// ceiling (so an untouched 50,000-stock row still has a 100,000 axis and an unset
+    /// Sell parks there) and <see cref="TightCeiling"/> of the set bounds (so a committed
+    /// Sell of 195 stays on 200 instead of jumping to 500). Does not write bounds.
+    /// </summary>
+    public static int LayoutCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
+    {
+        int stockAxis = SliderCeiling(stock, queued, null, null);
+        int tight = TightCeiling(stock, queued, min, max, marketMin, industryMax);
+        return Math.Max(stockAxis, tight);
+    }
+
+    static long Highest(long stock, long queued, long? min, long? max, long? marketMin, long? industryMax)
+    {
         long high = 0;
         if (stock > high) high = stock;
         if (queued > high) high = queued;
@@ -154,12 +195,20 @@ public static class WarehouseStockUi
         if (max is long maxValue && maxValue > high) high = maxValue;
         if (marketMin is long buy && buy > high) high = buy;
         if (industryMax is long recycle && recycle > high) high = recycle;
-        const int floor = 100;
-        if (high <= 0)
-            return floor;
-        long hold = (long)(floor * GrowFromFraction);
-        long target = high <= hold ? floor : (high * 10 + 8) / 9;
-        return (int)Math.Min(int.MaxValue, NiceCeiling(target));
+        return high;
+    }
+
+    /// <summary>
+    /// One bounded growth step from an existing axis: about 2×, rounded up to a 1/2/5 × 10ⁿ step.
+    /// </summary>
+    public static int GrowOneStep(int axisMax)
+    {
+        if (axisMax <= 0)
+            return 100;
+        long doubled = (long)axisMax * 2;
+        if (doubled > int.MaxValue)
+            return int.MaxValue;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(doubled));
     }
 
     static long NiceCeiling(long value)

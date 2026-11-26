@@ -96,7 +96,24 @@ public class WarehouseStockUiTests
         Assert.That(WarehouseStockUi.SliderCeiling(91, 0, null, null), Is.EqualTo(200), "past the last 10% grows to the next nice step");
         Assert.That(WarehouseStockUi.SliderCeiling(0, 0, 300, null), Is.EqualTo(500));
         Assert.That(WarehouseStockUi.SliderCeiling(0, 0, null, 600), Is.EqualTo(1000));
+        Assert.That(WarehouseStockUi.SliderCeiling(0, 0, null, 195), Is.EqualTo(500), "headroom from 195 still asks for 500 during a drag into the last 10%");
+        Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, 195), Is.EqualTo(200), "195 already fits on 200; display must not jump to 500 after release");
+        Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, 91), Is.EqualTo(100), "91 fits on the default 100 axis");
+        Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, 1000), Is.EqualTo(1000));
+        Assert.That(WarehouseStockUi.TightCeiling(0, 0, null, null), Is.EqualTo(100));
+        Assert.That(WarehouseStockUi.LayoutCeiling(0, 0, null, 195), Is.EqualTo(200), "committed 195 stays on 200");
+        Assert.That(WarehouseStockUi.LayoutCeiling(50_000, 0, null, null), Is.EqualTo(100_000), "untouched 50k stock keeps 100k headroom");
+        Assert.That(WarehouseStockUi.LayoutCeiling(50_000, 0, null, 100_000), Is.EqualTo(100_000));
         Assert.That(WarehouseStockUi.StockQueuedText(1200, 400), Is.EqualTo("Stock 1,200   Queued 400"));
+    }
+
+    [Test]
+    public void GrowOneStep_DoublesToANiceStep()
+    {
+        Assert.That(WarehouseStockUi.GrowOneStep(100), Is.EqualTo(200));
+        Assert.That(WarehouseStockUi.GrowOneStep(200), Is.EqualTo(500));
+        Assert.That(WarehouseStockUi.GrowOneStep(500), Is.EqualTo(1000));
+        Assert.That(WarehouseStockUi.GrowOneStep(0), Is.EqualTo(100));
     }
 
     [Test]

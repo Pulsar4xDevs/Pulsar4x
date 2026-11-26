@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
@@ -116,7 +117,8 @@ public static class WarehouseRangeUi
     /// <summary>
     /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
     /// sits at the ceiling. An unset recyclable industry max sits at the midpoint of the industry-min /
-    /// axis-max span; an unset non-recyclable one parks on industry min so the unused handle is collapsed.
+    /// default (stock/queued) ceiling, not the grown axis, so dragging Sell cannot slide Recycle;
+    /// an unset non-recyclable one parks on industry min so the unused handle is collapsed.
     /// Set values are shown as given (clamped only to the axis), including when the two ranges overlap or sit apart.
     /// </summary>
     public static WarehouseRangeState Layout(
@@ -131,7 +133,7 @@ public static class WarehouseRangeUi
         bool canRecycle = true)
     {
         int axisMin = 0;
-        int axisMax = WarehouseStockUi.SliderCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
+        int axisMax = WarehouseStockUi.LayoutCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
 
@@ -143,7 +145,13 @@ public static class WarehouseRangeUi
         else if (!canRecycle)
             recycle = min;
         else
-            recycle = min + (axisMax - min) / 2;
+        {
+            // Midpoint of the default stock/queued axis, not the grown ceiling (which includes
+            // other handles). A market-only drag must not move an unset Recycle tag.
+            int defaultMax = WarehouseStockUi.SliderCeiling(stock, queued, null, null);
+            int parkMax = Math.Min(Math.Max(defaultMax, min), axisMax);
+            recycle = min + (parkMax - min) / 2;
+        }
 
         return new WarehouseRangeState(
             axisMin, axisMax,
@@ -168,12 +176,12 @@ public static class WarehouseRangeUi
     /// partner that is already set is a wall on that row only. The other row is not moved.
     /// Disabled or ineligible handles do not drag.
     /// </summary>
-    public static WarehouseRangeState Drag(WarehouseRangeState state, WarehouseHandle handle, int newValue)
+    public static WarehouseRangeState Drag(WarehouseRangeState state, WarehouseHandle handle, int newValue, int? gestureAxisMax = null)
     {
         if (!HandleEnabled(state, handle))
             return state;
 
-        state = GrowAxis(state, handle, newValue);
+        state = GrowAxis(state, handle, newValue, gestureAxisMax);
         int value = Clamp(newValue, state.AxisMin, state.AxisMax);
         int marketMin = state.MarketMin;
         int industryMin = state.IndustryMin;
@@ -232,15 +240,36 @@ public static class WarehouseRangeUi
 
         return state with
         {
-            MarketMin = marketMin,
-            IndustryMin = industryMin,
-            IndustryMax = industryMax,
-            MarketMax = marketMax,
+            MarketMin = Clamp(marketMin, state.AxisMin, state.AxisMax),
+            IndustryMin = Clamp(industryMin, state.AxisMin, state.AxisMax),
+            IndustryMax = Clamp(industryMax, state.AxisMin, state.AxisMax),
+            MarketMax = Clamp(marketMax, state.AxisMin, state.AxisMax),
             MarketMinSet = marketMinSet,
             IndustryMinSet = industryMinSet,
             IndustryMaxSet = industryMaxSet,
             MarketMaxSet = marketMaxSet,
         };
+    }
+
+    /// <summary>
+    /// Move a handle to the value under a pointer on the track. The axis may grow or shrink
+    /// first; the pointer is then read again on that updated axis so the stored value is
+    /// whatever sits under the cursor and every handle is mapped through the same AxisMax.
+    /// </summary>
+    public static WarehouseRangeState DragAt(
+        WarehouseRangeState state,
+        WarehouseHandle handle,
+        double x,
+        double trackLeft,
+        double trackWidth,
+        int? gestureAxisMax = null)
+    {
+        if (!HandleEnabled(state, handle))
+            return state;
+        int requested = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        state = GrowAxis(state, handle, requested, gestureAxisMax);
+        int value = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        return Drag(state, handle, value, gestureAxisMax);
     }
 
     public static bool HandleEnabled(WarehouseRangeState state, WarehouseHandle handle)
@@ -291,6 +320,26 @@ public static class WarehouseRangeUi
     public static GameCommand Command(int colonyId, string cargoId, WarehouseRangeState state)
         => Command(colonyId, cargoId, BoundValues(state));
 
+    /// <summary>
+    /// Command to send when a slider drag ends, or null. Only the widget whose id matches
+    /// <paramref name="finishedId"/> may commit, and only when its edit actually changes the
+    /// engine bounds. Layout never calls this; fitting the axis does not write bounds.
+    /// </summary>
+    public static GameCommand? ReleaseCommand(
+        string? finishedId,
+        int colonyId,
+        string cargoId,
+        WarehouseBounds engineBounds,
+        WarehouseRangeState? edit)
+    {
+        if (finishedId != cargoId || edit is not { } state)
+            return null;
+        var bounds = BoundValues(state);
+        if (bounds == engineBounds)
+            return null;
+        return Command(colonyId, cargoId, bounds);
+    }
+
     public static double ValueToPx(double value, double axisMin, double axisMax, double trackLeft, double trackWidth)
     {
         if (trackWidth <= 0 || axisMax <= axisMin)
@@ -302,10 +351,13 @@ public static class WarehouseRangeUi
     }
 
     /// <summary>
-    /// Extend the axis only when <paramref name="requestedValue"/> sits in the last 10% of the
-    /// current track or off its right end, using <see cref="WarehouseStockUi.SliderCeiling"/>.
+    /// Fit the axis to the current values via <see cref="WarehouseStockUi.SliderCeiling"/>.
+    /// Growth is at most one <see cref="WarehouseStockUi.GrowOneStep"/> past
+    /// <paramref name="gestureAxisMax"/> (the axis when the drag started, or the current axis
+    /// when omitted), so holding a handle in the last 10% cannot compound every frame.
+    /// When handles are pulled back, the axis may shrink toward the fitted ceiling (at least 100).
     /// </summary>
-    public static WarehouseRangeState GrowAxis(WarehouseRangeState state, WarehouseHandle handle, int requestedValue)
+    public static WarehouseRangeState GrowAxis(WarehouseRangeState state, WarehouseHandle handle, int requestedValue, int? gestureAxisMax = null)
     {
         long? buy = state.MarketMinSet ? state.MarketMin : null;
         long? make = state.IndustryMinSet ? state.IndustryMin : null;
@@ -318,9 +370,11 @@ public static class WarehouseRangeUi
             case WarehouseHandle.IndustryMax: recycle = requestedValue; break;
             case WarehouseHandle.MarketMax: sell = requestedValue; break;
         }
-        int axisMax = WarehouseStockUi.SliderCeiling(state.Stock, 0, make, sell, buy, recycle);
-        if (axisMax < state.AxisMax)
-            axisMax = state.AxisMax;
+        int natural = WarehouseStockUi.SliderCeiling(state.Stock, 0, make, sell, buy, recycle);
+        int start = gestureAxisMax ?? state.AxisMax;
+        int axisMax = natural;
+        if (axisMax > start)
+            axisMax = Math.Min(axisMax, WarehouseStockUi.GrowOneStep(start));
         return axisMax == state.AxisMax ? state : state with { AxisMax = axisMax };
     }
 
@@ -350,19 +404,53 @@ public static class WarehouseRangeUi
     }
 
     /// <summary>
+    /// Left edge for a label of <paramref name="labelWidth"/> that should sit at
+    /// <paramref name="desiredX"/>, clamped so the whole label stays inside [left, right].
+    /// </summary>
+    public static double ClampLabelX(double desiredX, double labelWidth, double left, double right)
+    {
+        if (right - left <= 0)
+            return left;
+        if (labelWidth >= right - left)
+            return left;
+        if (desiredX < left)
+            return left;
+        if (desiredX + labelWidth > right)
+            return right - labelWidth;
+        return desiredX;
+    }
+
+    /// <summary>
+    /// Caption for one handle or a merged same-value group, e.g. "Buy 0" or "Buy/Make 0".
+    /// </summary>
+    public static string FormatBoundLabel(IEnumerable<string> names, int value)
+        => string.Join("/", names) + " " + value.ToString("N0");
+
+    /// <summary>
+    /// Sign a handle opens in: mins open left (-1), maxes open right (+1).
+    /// </summary>
+    public static int OutwardSign(WarehouseHandle handle)
+        => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin ? -1 : 1;
+
+    /// <summary>
     /// The handle under <paramref name="x"/>, if any. Overlapping handles prefer the nearest, then an
-    /// enabled handle so a click on a stacked pair edits a live bound.
+    /// enabled handle so a click on a stacked pair edits a live bound. When
+    /// <paramref name="dragDirection"/> is -1 (left) or +1 (right), a stacked pair prefers the handle
+    /// that opens in that direction so the ranges can be pulled apart.
     /// </summary>
     public static WarehouseHandle? HitHandle(
         WarehouseRangeState state,
         double x,
         double trackLeft,
         double trackWidth,
-        double handleRadius)
+        double handleRadius,
+        int dragDirection = 0)
     {
         WarehouseHandle? best = null;
         double bestDist = handleRadius;
         bool bestEnabled = false;
+        int bestOutward = 0;
+        double tie = Math.Min(3.0, handleRadius * 0.5);
         foreach (WarehouseHandle handle in new[]
                  {
                      WarehouseHandle.MarketMin,
@@ -376,11 +464,42 @@ public static class WarehouseRangeUi
             if (dist > handleRadius)
                 continue;
             bool enabled = HandleEnabled(state, handle);
-            if (best == null || dist < bestDist - 0.01 || (Math.Abs(dist - bestDist) <= 0.01 && enabled && !bestEnabled))
+            int outward = OutwardSign(handle);
+            if (best == null)
             {
                 best = handle;
                 bestDist = dist;
                 bestEnabled = enabled;
+                bestOutward = outward;
+                continue;
+            }
+
+            if (enabled != bestEnabled)
+            {
+                if (enabled)
+                {
+                    best = handle;
+                    bestDist = dist;
+                    bestEnabled = true;
+                    bestOutward = outward;
+                }
+                continue;
+            }
+
+            bool closer = dist < bestDist - 0.01;
+            bool tied = Math.Abs(dist - bestDist) <= tie;
+            if (closer)
+            {
+                best = handle;
+                bestDist = dist;
+                bestOutward = outward;
+                continue;
+            }
+            if (tied && dragDirection != 0 && outward == dragDirection && bestOutward != dragDirection)
+            {
+                best = handle;
+                bestDist = dist;
+                bestOutward = outward;
             }
         }
         return best;
