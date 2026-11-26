@@ -42,6 +42,12 @@ public sealed class MarketPolicyRow
     /// <summary>True for a data-driven bloc demand row (bid follows the shortage premium, capped by the reserve).</summary>
     public bool IsDemand() => BidFactor > 0;
 
+    /// <summary>
+    /// Set by the last market pass when the row had something to buy or sell but no listing slot was left (the
+    /// warehouse view shows it as "no slot"). Older saves load false.
+    /// </summary>
+    public bool NoSlot;
+
     public MarketPolicyRow Copy() => new()
     {
         CargoId = CargoId,
@@ -58,6 +64,7 @@ public sealed class MarketPolicyRow
         OutputPerDay = OutputPerDay,
         OutputPerDayPerMillion = OutputPerDayPerMillion,
         OutputOwed = OutputOwed,
+        NoSlot = NoSlot,
     };
 }
 
