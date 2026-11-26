@@ -19,7 +19,7 @@ public class WarehouseFillUiTests
         => new(0, 0, 0) { Stores = stores, StockRules = rules };
 
     static CargoStorageView Storage(params CargoTypeStoreView[] stores)
-        => Storage(stores);
+        => Storage(stores, []);
 
     static StockRuleView Rule(string cargoId, string name, double volumePerUnit, string storeTypeId, long? marketMin = null)
         => new(cargoId, name, null, null)

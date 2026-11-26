@@ -20,6 +20,9 @@ public readonly record struct WarehouseStockRow(
     /// <summary>Cargo type store name (General, Fuel, …) when the item is in a store.</summary>
     public string TypeName { get; init; } = "";
     public bool IsRecyclable { get; init; }
+    public StockListingState ListingState { get; init; }
+    public bool AdminSet { get; init; }
+    public long? MaxAllowedMin { get; init; }
 }
 
 /// <summary>
@@ -51,6 +54,36 @@ public static class WarehouseStockUi
 
     public static string StockQueuedText(long stock, long queued)
         => "Stock " + stock.ToString("N0") + "   Queued " + queued.ToString("N0");
+
+    public static string MarketSlotsText(int used, int max)
+        => "Market slots " + used.ToString("N0") + "/" + max.ToString("N0");
+
+    public static string ListingMarker(StockListingState state)
+        => state switch
+        {
+            StockListingState.Listed => "Listed",
+            StockListingState.NoSlot => "No slot",
+            StockListingState.NoHead => "No market head",
+            StockListingState.Idle => "Idle",
+            _ => state.ToString(),
+        };
+
+    public static string ListingTooltip(StockListingState state)
+        => state switch
+        {
+            StockListingState.Listed => "This item has a market listing.",
+            StockListingState.NoSlot => "This item has something to trade, but every market slot is taken by higher-ranked rows.",
+            StockListingState.NoHead => "This item has a market bound, but no market head is seated, so the market does not act on it.",
+            StockListingState.Idle => "Nothing to buy or sell right now (or the rule has no market bound): no listing, and no slot used.",
+            _ => "",
+        };
+
+    /// <summary>
+    /// The admin badge is shown when the engine still flags the rule as admin-set
+    /// and the player has not edited the row this session (optimistic hide).
+    /// </summary>
+    public static bool ShowAdminBadge(bool adminSet, bool playerEdited)
+        => adminSet && !playerEdited;
 
     public static bool HasRule(long? min, long? max) => min != null || max != null;
 
@@ -91,6 +124,9 @@ public static class WarehouseStockUi
                     ItemKind = kind ?? "",
                     TypeName = "",
                     IsRecyclable = rule.IsRecyclable,
+                    ListingState = rule.ListingState,
+                    AdminSet = WarehousePhase2.ReadAdminSet(rule),
+                    MaxAllowedMin = WarehousePhase2.ReadMaxAllowedMin(rule),
                 };
             }
             foreach (var store in storage.Stores)

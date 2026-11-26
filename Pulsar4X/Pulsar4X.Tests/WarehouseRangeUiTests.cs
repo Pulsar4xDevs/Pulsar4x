@@ -19,8 +19,9 @@ public class WarehouseRangeUiTests
         bool market = true,
         long? marketMin = null,
         long? industryMax = null,
-        bool canRecycle = true)
-        => WarehouseRangeUi.Layout(marketMin, industryMin, industryMax, marketMax, stock, queued, industry, market, canRecycle);
+        bool canRecycle = true,
+        long? maxAllowedMin = null)
+        => WarehouseRangeUi.Layout(marketMin, industryMin, industryMax, marketMax, stock, queued, industry, market, canRecycle, maxAllowedMin);
 
     [Test]
     public void Layout_MapsAllFourStockRuleBounds()
@@ -110,10 +111,16 @@ public class WarehouseRangeUiTests
 
         var raw = Lay(industryMin: 10, marketMax: 80, industry: true, market: true, canRecycle: false);
         Assert.That(raw.IndustryMaxEnabled, Is.False);
-        Assert.That(raw.IndustryMax, Is.EqualTo(10), "parks on industry min so the unused recycle handle is collapsed");
         Assert.That(raw.IndustryMaxSet, Is.False);
+        Assert.That(raw.IndustryMax, Is.EqualTo(0), "unset Recycle is not parked on Make");
+        Assert.That(WarehouseRangeUi.ShowHandle(raw, WarehouseHandle.IndustryMax), Is.False);
+        Assert.That(WarehouseRangeUi.ShowHandle(raw, WarehouseHandle.IndustryMin), Is.True);
         Assert.That(WarehouseRangeUi.HandleTooltip(raw, WarehouseHandle.IndustryMax),
             Is.EqualTo(WarehouseRangeUi.IndustryMaxNotRecyclable));
+        var leftover = Lay(industryMin: 10, marketMax: 80, industryMax: 40, canRecycle: false);
+        Assert.That(leftover.IndustryMax, Is.EqualTo(40), "a stored leftover value is kept, but still not shown");
+        Assert.That(leftover.IndustryMaxSet, Is.True);
+        Assert.That(WarehouseRangeUi.ShowHandle(leftover, WarehouseHandle.IndustryMax), Is.False);
     }
 
     [Test]
@@ -211,21 +218,28 @@ public class WarehouseRangeUiTests
     }
 
     [Test]
-    public void Drag_StopsAtADisabledSetHandle_OnTheSameRowOnly()
+    public void Drag_MakeMovesFreely_WhenTheRowCannotBeRecycled()
     {
         var raw = Lay(industryMin: 10, marketMax: 80, industryMax: 40, canRecycle: false);
         Assert.That(raw.IndustryMaxEnabled, Is.False);
         Assert.That(raw.IndustryMaxSet, Is.True);
 
-        var blocked = WarehouseRangeUi.Drag(raw, WarehouseHandle.IndustryMin, 70);
-        Assert.That(blocked.IndustryMin, Is.EqualTo(40), "cannot cross a set recycle bound on the same industry row");
-        Assert.That(blocked.IndustryMax, Is.EqualTo(40));
+        var free = WarehouseRangeUi.Drag(raw, WarehouseHandle.IndustryMin, 70);
+        Assert.That(free.IndustryMin, Is.EqualTo(70), "Make is not constrained by a hidden Recycle handle");
+        Assert.That(free.IndustryMax, Is.EqualTo(40), "a leftover IndustryMax is not pushed or cleared");
+        Assert.That(WarehouseRangeUi.BoundValues(free), Is.EqualTo(new WarehouseBounds(null, 70, 40, 80)));
         Assert.That(WarehouseRangeUi.Drag(raw, WarehouseHandle.IndustryMax, 20), Is.EqualTo(raw), "the recycle handle itself does not drag");
 
         var sell = WarehouseRangeUi.Drag(raw, WarehouseHandle.MarketMax, 20);
-        Assert.That(sell.MarketMax, Is.EqualTo(20), "a disabled industry max is not a wall for the market row");
+        Assert.That(sell.MarketMax, Is.EqualTo(20), "a hidden industry max is not a wall for the market row");
         Assert.That(sell.IndustryMax, Is.EqualTo(40));
         Assert.That(sell.IndustryMin, Is.EqualTo(10));
+
+        var unset = Lay(industryMin: 10, marketMax: 80, canRecycle: false);
+        var raised = WarehouseRangeUi.Drag(unset, WarehouseHandle.IndustryMin, 70);
+        Assert.That(raised.IndustryMin, Is.EqualTo(70));
+        Assert.That(raised.IndustryMaxSet, Is.False);
+        Assert.That(WarehouseRangeUi.BoundValues(raised), Is.EqualTo(new WarehouseBounds(null, 70, null, 80)));
     }
 
     [Test]
@@ -684,5 +698,100 @@ public class WarehouseRangeUiTests
         var moved = drag.Move("battery", state, 120f, (float)left, (float)width, 8f);
         Assert.That(moved.MarketMax - moved.MarketMin, Is.EqualTo(60));
         Assert.That(moved.MarketMin, Is.GreaterThan(state.MarketMin));
+    }
+
+    [Test]
+    public void HitHandle_IgnoresRecycle_WhenTheRowCannotBeRecycled()
+    {
+        const double left = 100;
+        const double width = 200;
+        var raw = Lay(industryMin: 10, marketMax: 80, industryMax: 40, canRecycle: false);
+        double recX = WarehouseRangeUi.ValueToPx(40, raw.AxisMin, raw.AxisMax, left, width);
+        Assert.That(WarehouseRangeUi.HitHandle(raw, recX, left, width, 8), Is.Null,
+            "a hidden Recycle handle is not hit even when a leftover value sits there");
+
+        var parked = Lay(industryMin: 10, marketMax: 80, canRecycle: false);
+        double makeX = WarehouseRangeUi.ValueToPx(10, parked.AxisMin, parked.AxisMax, left, width);
+        Assert.That(WarehouseRangeUi.HitHandle(parked, makeX, left, width, 8),
+            Is.EqualTo(WarehouseHandle.IndustryMin));
+
+        // Only industry bounds are set, so a mid-track click would have been an industry band
+        // on a recyclable row. Without Recycle, there is no pair to drag.
+        var industryOnly = Lay(industryMin: 10, industryMax: 80, canRecycle: false);
+        double midX = WarehouseRangeUi.ValueToPx(40, industryOnly.AxisMin, industryOnly.AxisMax, left, width);
+        Assert.That(
+            WarehouseRangeUi.HitBand(industryOnly, midX, y: 10, trackLeft: left, trackWidth: width, trackY: 10, trackHalfHeight: 8, handleRadius: 8),
+            Is.Null,
+            "there is no industry band without a Recycle handle");
+        var recyclable = Lay(industryMin: 10, industryMax: 80, canRecycle: true);
+        Assert.That(
+            WarehouseRangeUi.HitBand(recyclable, midX, y: 10, trackLeft: left, trackWidth: width, trackY: 10, trackHalfHeight: 8, handleRadius: 8),
+            Is.EqualTo(WarehouseDragKind.IndustryBand));
+        Assert.That(WarehouseRangeUi.ShiftPair(raw, market: false, delta: 10), Is.EqualTo(raw));
+    }
+
+    [Test]
+    public void CapMinHandle_AllowsLowering_AndNeverForcesUp()
+    {
+        Assert.That(WarehouseRangeUi.CapMinHandle(80, 40, null), Is.EqualTo(80), "null cap is unlimited");
+        Assert.That(WarehouseRangeUi.CapMinHandle(80, 40, 50), Is.EqualTo(50), "a raise is capped");
+        Assert.That(WarehouseRangeUi.CapMinHandle(45, 40, 50), Is.EqualTo(45), "a raise under the cap is kept");
+        Assert.That(WarehouseRangeUi.CapMinHandle(30, 80, 50), Is.EqualTo(30), "lowering is always allowed");
+        Assert.That(WarehouseRangeUi.CapMinHandle(70, 80, 50), Is.EqualTo(70), "lowering toward the cap, still above it, is allowed");
+        Assert.That(WarehouseRangeUi.CapMinHandle(90, 80, 50), Is.EqualTo(80), "already above the cap: cannot raise, and is not forced down");
+        Assert.That(WarehouseRangeUi.CapMinHandle(80, 80, 50), Is.EqualTo(80), "holding an over-cap value is allowed");
+    }
+
+    [Test]
+    public void Drag_CapsBuyAndMakeAtMaxAllowedMin_ButAlwaysAllowsLowering()
+    {
+        var state = Lay(marketMin: 10, industryMin: 20, industryMax: 80, marketMax: 90, stock: 40, maxAllowedMin: 50);
+        Assert.That(state.MaxAllowedMin, Is.EqualTo(50));
+
+        var buyUp = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 80);
+        Assert.That(buyUp.MarketMin, Is.EqualTo(50), "Buy cannot rise past the cap");
+        Assert.That(buyUp.IndustryMin, Is.EqualTo(20), "Make is not moved by a Buy cap");
+
+        var makeUp = WarehouseRangeUi.Drag(state, WarehouseHandle.IndustryMin, 80);
+        Assert.That(makeUp.IndustryMin, Is.EqualTo(50), "Make cannot rise past the cap");
+        Assert.That(makeUp.IndustryMax, Is.EqualTo(80), "Recycle is not pulled in by the cap");
+
+        var buyDown = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 0);
+        Assert.That(buyDown.MarketMin, Is.EqualTo(0));
+
+        var alreadyOver = Lay(marketMin: 80, industryMin: 80, marketMax: 100, stock: 40, maxAllowedMin: 50);
+        var hold = WarehouseRangeUi.Drag(alreadyOver, WarehouseHandle.MarketMin, 90);
+        Assert.That(hold.MarketMin, Is.EqualTo(80), "an over-cap Buy cannot be raised");
+        var lower = WarehouseRangeUi.Drag(alreadyOver, WarehouseHandle.MarketMin, 60);
+        Assert.That(lower.MarketMin, Is.EqualTo(60), "an over-cap Buy can be lowered, including still above the cap");
+        var makeHold = WarehouseRangeUi.Drag(alreadyOver, WarehouseHandle.IndustryMin, 90);
+        Assert.That(makeHold.IndustryMin, Is.EqualTo(80));
+        var makeLower = WarehouseRangeUi.Drag(alreadyOver, WarehouseHandle.IndustryMin, 40);
+        Assert.That(makeLower.IndustryMin, Is.EqualTo(40));
+
+        var sell = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 100);
+        Assert.That(sell.MarketMax, Is.GreaterThanOrEqualTo(90), "Sell is not capped by MaxAllowedMin");
+
+        var unlimited = Lay(marketMin: 10, industryMin: 20, marketMax: 90, maxAllowedMin: null);
+        Assert.That(WarehouseRangeUi.Drag(unlimited, WarehouseHandle.MarketMin, 80).MarketMin, Is.EqualTo(80));
+    }
+
+    [Test]
+    public void ShiftPair_CapsTheBuyHandle_WhenRaisingPastMaxAllowedMin()
+    {
+        var state = Lay(marketMin: 20, marketMax: 80, stock: 200, maxAllowedMin: 50);
+        Assert.That(state.AxisMax, Is.GreaterThanOrEqualTo(110));
+        var shifted = WarehouseRangeUi.ShiftPair(state, market: true, delta: 40);
+        Assert.That(shifted.MarketMin, Is.EqualTo(50), "Buy stops at the cap");
+        Assert.That(shifted.MarketMax, Is.EqualTo(110));
+        Assert.That(shifted.MarketMax - shifted.MarketMin, Is.EqualTo(60), "the pair keeps its gap");
+
+        var alreadyOver = Lay(marketMin: 80, marketMax: 100, stock: 40, maxAllowedMin: 50);
+        var held = WarehouseRangeUi.ShiftPair(alreadyOver, market: true, delta: 10);
+        Assert.That(held.MarketMin, Is.EqualTo(80), "an over-cap Buy cannot be shifted up");
+        Assert.That(held.MarketMax, Is.EqualTo(100));
+        var down = WarehouseRangeUi.ShiftPair(alreadyOver, market: true, delta: -20);
+        Assert.That(down.MarketMin, Is.EqualTo(60));
+        Assert.That(down.MarketMax, Is.EqualTo(80));
     }
 }

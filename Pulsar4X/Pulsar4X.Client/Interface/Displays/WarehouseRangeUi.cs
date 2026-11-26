@@ -41,6 +41,8 @@ public readonly record struct WarehouseRangeState(
     public bool MarketMinEnabled { get; init; }
     public bool IndustryMaxEnabled { get; init; }
     public bool CanRecycle { get; init; }
+    /// <summary>Cap for buy/make (MarketMin, IndustryMin). Null means unlimited.</summary>
+    public long? MaxAllowedMin { get; init; }
 }
 
 /// <summary>The four warehouse bounds as the engine command takes them. Null is unset.</summary>
@@ -117,9 +119,11 @@ public static class WarehouseRangeUi
     /// <summary>
     /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
     /// sits at the ceiling. An unset recyclable industry max sits at the midpoint of the industry-min /
-    /// default (stock/queued) ceiling, not the grown axis, so dragging Sell cannot slide Recycle;
-    /// an unset non-recyclable one parks on industry min so the unused handle is collapsed.
+    /// default (stock/queued) ceiling, not the grown axis, so dragging Sell cannot slide Recycle.
+    /// A non-recyclable row does not lay out Recycle at all (no parked ghost on Make).
     /// Set values are shown as given (clamped only to the axis), including when the two ranges overlap or sit apart.
+    /// Existing buy/make values above <paramref name="maxAllowedMin"/> are left as they are; the cap
+    /// only limits raising a handle.
     /// </summary>
     public static WarehouseRangeState Layout(
         long? marketMin,
@@ -130,7 +134,8 @@ public static class WarehouseRangeUi
         long queued,
         bool industrySeatFilled,
         bool marketSeatFilled,
-        bool canRecycle = true)
+        bool canRecycle = true,
+        long? maxAllowedMin = null)
     {
         int axisMin = 0;
         int axisMax = WarehouseStockUi.LayoutCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
@@ -140,10 +145,15 @@ public static class WarehouseRangeUi
         int buy = marketMin is long mn ? Clamp(mn, axisMin, axisMax) : axisMin;
 
         int recycle;
-        if (industryMax is long ix)
+        if (!canRecycle)
+        {
+            // Recycle is not drawn or hit-tested on this row. Keep a stored value if the
+            // engine still has one; otherwise leave the unused field at the axis min so it
+            // cannot glue a ghost tag onto Make.
+            recycle = industryMax is long ix ? Clamp(ix, axisMin, axisMax) : axisMin;
+        }
+        else if (industryMax is long ix)
             recycle = Clamp(ix, axisMin, axisMax);
-        else if (!canRecycle)
-            recycle = min;
         else
         {
             // Midpoint of the default stock/queued axis, not the grown ceiling (which includes
@@ -167,7 +177,37 @@ public static class WarehouseRangeUi
             MarketMinEnabled = IsEnabled(WarehouseHandle.MarketMin, industrySeatFilled, marketSeatFilled, canRecycle),
             IndustryMaxEnabled = IsEnabled(WarehouseHandle.IndustryMax, industrySeatFilled, marketSeatFilled, canRecycle),
             CanRecycle = canRecycle,
+            MaxAllowedMin = maxAllowedMin,
         };
+    }
+
+    /// <summary>
+    /// Recycle is omitted on raw minerals and processed/refined materials.
+    /// Components and installations keep all four handles.
+    /// </summary>
+    public static bool ShowHandle(WarehouseRangeState state, WarehouseHandle handle)
+        => handle != WarehouseHandle.IndustryMax || state.CanRecycle;
+
+    /// <summary>
+    /// Cap a buy or make request at <paramref name="maxAllowedMin"/>. Lowering is always
+    /// allowed, including when the current value already exceeds the cap. A raise is
+    /// limited to the cap; if the current value is already above the cap, it cannot
+    /// go higher, and it is never forced down.
+    /// </summary>
+    public static int CapMinHandle(int requested, int current, long? maxAllowedMin)
+    {
+        if (maxAllowedMin is not long cap)
+            return requested;
+        if (requested <= current)
+            return requested;
+        long ceiling = current > cap ? current : cap;
+        if (requested <= ceiling)
+            return requested;
+        if (ceiling > int.MaxValue)
+            return int.MaxValue;
+        if (ceiling < int.MinValue)
+            return int.MinValue;
+        return (int)ceiling;
     }
 
     /// <summary>
@@ -181,6 +221,7 @@ public static class WarehouseRangeUi
         if (!HandleEnabled(state, handle))
             return state;
 
+        newValue = CappedRequest(state, handle, newValue);
         state = GrowAxis(state, handle, newValue, gestureAxisMax);
         int value = Clamp(newValue, state.AxisMin, state.AxisMax);
         int marketMin = state.MarketMin;
@@ -222,7 +263,9 @@ public static class WarehouseRangeUi
             case WarehouseHandle.IndustryMin:
                 industryMin = value;
                 industryMinSet = true;
-                industryMin = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, industryMin);
+                // Make is not constrained by Recycle on a non-recyclable row (the handle is hidden).
+                if (state.CanRecycle)
+                    industryMin = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, industryMin);
                 break;
             case WarehouseHandle.IndustryMax:
                 industryMax = value;
@@ -266,11 +309,18 @@ public static class WarehouseRangeUi
     {
         if (!HandleEnabled(state, handle))
             return state;
-        int requested = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        int requested = CappedRequest(
+            state, handle, PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth));
         state = GrowAxis(state, handle, requested, gestureAxisMax);
-        int value = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        int value = CappedRequest(
+            state, handle, PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth));
         return Drag(state, handle, value, gestureAxisMax);
     }
+
+    static int CappedRequest(WarehouseRangeState state, WarehouseHandle handle, int requested)
+        => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin
+            ? CapMinHandle(requested, ValueOf(state, handle), state.MaxAllowedMin)
+            : requested;
 
     public static bool HandleEnabled(WarehouseRangeState state, WarehouseHandle handle)
         => handle switch
@@ -455,7 +505,8 @@ public static class WarehouseRangeUi
         WarehouseDragKind? best = null;
         double bestSpan = double.MaxValue;
         Consider(state.MarketMinSet || state.MarketMaxSet, state.MarketMin, state.MarketMax, WarehouseDragKind.MarketBand);
-        Consider(state.IndustryMinSet || state.IndustryMaxSet, state.IndustryMin, state.IndustryMax, WarehouseDragKind.IndustryBand);
+        if (state.CanRecycle)
+            Consider(state.IndustryMinSet || state.IndustryMaxSet, state.IndustryMin, state.IndustryMax, WarehouseDragKind.IndustryBand);
         return best;
 
         void Consider(bool anySet, int low, int high, WarehouseDragKind kind)
@@ -481,6 +532,8 @@ public static class WarehouseRangeUi
     /// </summary>
     public static WarehouseRangeState ShiftPair(WarehouseRangeState state, bool market, int delta)
     {
+        if (!market && !state.CanRecycle)
+            return state;
         int min = market ? state.MarketMin : state.IndustryMin;
         int max = market ? state.MarketMax : state.IndustryMax;
         int gap = max - min;
@@ -500,6 +553,20 @@ public static class WarehouseRangeUi
         }
         if (newMin < state.AxisMin)
             newMin = state.AxisMin;
+        int cappedMin = CapMinHandle(newMin, min, state.MaxAllowedMin);
+        if (cappedMin != newMin)
+        {
+            newMin = cappedMin;
+            newMax = newMin + gap;
+            if (newMax > state.AxisMax)
+            {
+                newMax = state.AxisMax;
+                newMin = newMax - gap;
+                if (newMin < state.AxisMin)
+                    newMin = state.AxisMin;
+                newMin = CapMinHandle(newMin, min, state.MaxAllowedMin);
+            }
+        }
         if (market)
         {
             return state with
@@ -549,6 +616,8 @@ public static class WarehouseRangeUi
             double px = ValueToPx(ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
             double dist = Math.Abs(x - px);
             if (dist > handleRadius)
+                continue;
+            if (!ShowHandle(state, handle))
                 continue;
             bool enabled = HandleEnabled(state, handle);
             int outward = OutwardSign(handle);
