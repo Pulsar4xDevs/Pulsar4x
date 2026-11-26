@@ -162,6 +162,19 @@ public static class WarehouseStockUi
         return (int)Math.Min(int.MaxValue, NiceCeiling(target));
     }
 
+    /// <summary>
+    /// One bounded growth step from an existing axis: about 2×, rounded up to a 1/2/5 × 10ⁿ step.
+    /// </summary>
+    public static int GrowOneStep(int axisMax)
+    {
+        if (axisMax <= 0)
+            return 100;
+        long doubled = (long)axisMax * 2;
+        if (doubled > int.MaxValue)
+            return int.MaxValue;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(doubled));
+    }
+
     static long NiceCeiling(long value)
     {
         if (value <= 100)

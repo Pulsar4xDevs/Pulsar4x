@@ -100,6 +100,15 @@ public class WarehouseStockUiTests
     }
 
     [Test]
+    public void GrowOneStep_DoublesToANiceStep()
+    {
+        Assert.That(WarehouseStockUi.GrowOneStep(100), Is.EqualTo(200));
+        Assert.That(WarehouseStockUi.GrowOneStep(200), Is.EqualTo(500));
+        Assert.That(WarehouseStockUi.GrowOneStep(500), Is.EqualTo(1000));
+        Assert.That(WarehouseStockUi.GrowOneStep(0), Is.EqualTo(100));
+    }
+
+    [Test]
     public void WithMinOrMax_ClampsSoMaxIsNeverBelowMin()
     {
         Assert.That(WarehouseStockUi.WithMin(10, 20, 30), Is.EqualTo(((long?)30, (long?)30)));

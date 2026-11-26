@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Client;
@@ -35,6 +36,7 @@ public static class WarehouseRangeSlider
     static WarehouseHandle? _dragHandle;
     static string? _dragId;
     static float _clickX;
+    static int _axisAtDragStart;
     static bool _directionLocked;
     static bool _finished;
 
@@ -52,23 +54,24 @@ public static class WarehouseRangeSlider
         if (width < 80f)
             width = 80f;
 
-        float labelH = ImGui.GetTextLineHeight();
-        float height = HandleRadius * 2f + 8f + labelH + 4f;
         var origin = ImGui.GetCursorScreenPos();
         // Inset only enough for the handle to sit on the end of the track; labels are
         // clamped into [origin, origin+width] so "Buy 0" stays fully visible.
         float trackLeft = origin.X + HandleRadius + 2f;
         float trackRight = origin.X + width - HandleRadius - 2f;
         float trackWidth = trackRight - trackLeft;
+        float labelH = ImGui.GetTextLineHeight();
         if (trackWidth < 1f)
         {
-            ImGui.Dummy(new Vector2(width, height));
+            ImGui.Dummy(new Vector2(width, HandleRadius * 2f + 8f + 2f * (labelH + 2f) + 4f));
             return false;
         }
 
         float trackY = origin.Y + HandleRadius + 4f;
         var draw = ImGui.GetWindowDrawList();
         uint Col(Vector4 c) => ImGui.ColorConvertFloat4ToU32(c);
+        // Always reserve two label rows so a split or merge cannot change the hit-target size mid-drag.
+        float height = HandleRadius * 2f + 8f + 2f * (labelH + 2f) + 4f;
 
         draw.AddRectFilled(
             new Vector2(trackLeft, trackY - TrackHeight * 0.5f),
@@ -97,6 +100,7 @@ public static class WarehouseRangeSlider
         {
             _dragId = id;
             _clickX = io.MousePos.X;
+            _axisAtDragStart = state.AxisMax;
             _directionLocked = false;
             _dragHandle = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius);
         }
@@ -120,7 +124,7 @@ public static class WarehouseRangeSlider
             {
                 int next = WarehouseRangeUi.PxToValueUnclamped(
                     io.MousePos.X, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
-                var dragged = WarehouseRangeUi.Drag(state, dragging, next);
+                var dragged = WarehouseRangeUi.Drag(state, dragging, next, _axisAtDragStart);
                 if (dragged != state)
                 {
                     state = dragged;
@@ -137,21 +141,47 @@ public static class WarehouseRangeSlider
             _directionLocked = false;
         }
 
-        foreach (var handle in new[]
-                 {
-                     WarehouseHandle.MarketMin,
-                     WarehouseHandle.IndustryMin,
-                     WarehouseHandle.IndustryMax,
-                     WarehouseHandle.MarketMax,
-                 })
+        foreach (var handle in AllHandles)
+            DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, hot);
+
+        var labelSpecs = new List<WarehouseLabelSpec>();
+        foreach (var handle in AllHandles)
         {
-            DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, origin.X, origin.X + width, hot);
+            float hx = (float)WarehouseRangeUi.ValueToPx(
+                WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+            string solo = WarehouseRangeUi.FormatBoundLabel(new[] { LabelOf(handle) }, WarehouseRangeUi.ValueOf(state, handle));
+            labelSpecs.Add(new WarehouseLabelSpec(handle, LabelOf(handle), WarehouseRangeUi.ValueOf(state, handle), hx, ImGui.CalcTextSize(solo).X));
+        }
+        var placements = WarehouseRangeUi.LayoutLabels(
+            labelSpecs, origin.X + LabelPad, origin.X + width - LabelPad, caption => ImGui.CalcTextSize(caption).X, 4);
+        float textY = trackY + HandleRadius + 3f;
+        foreach (var placed in placements)
+        {
+            bool anyEnabled = false;
+            foreach (var handle in placed.Handles)
+            {
+                if (WarehouseRangeUi.HandleEnabled(state, handle))
+                {
+                    anyEnabled = true;
+                    break;
+                }
+            }
+            float y = textY + placed.Line * (labelH + 2f);
+            draw.AddText(new Vector2((float)placed.X, y), Col(anyEnabled ? LabelOn : LabelOff), placed.Text);
         }
 
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(new Vector2(width, height));
         return changed;
     }
+
+    static readonly WarehouseHandle[] AllHandles =
+    {
+        WarehouseHandle.MarketMin,
+        WarehouseHandle.IndustryMin,
+        WarehouseHandle.IndustryMax,
+        WarehouseHandle.MarketMax,
+    };
 
     static void DrawBand(
         ImDrawListPtr draw,
@@ -184,8 +214,6 @@ public static class WarehouseRangeSlider
         float trackY,
         float trackLeft,
         float trackWidth,
-        float clipLeft,
-        float clipRight,
         bool widgetHot)
     {
         bool enabled = WarehouseRangeUi.HandleEnabled(state, handle);
@@ -193,15 +221,9 @@ public static class WarehouseRangeSlider
         float x = (float)WarehouseRangeUi.ValueToPx(
             WarehouseRangeUi.ValueOf(state, handle), state.AxisMin, state.AxisMax, trackLeft, trackWidth);
 
-        string text = LabelOf(handle) + " " + WarehouseRangeUi.ValueOf(state, handle).ToString("N0");
-        var size = ImGui.CalcTextSize(text);
-        float desiredX = x - size.X * 0.5f;
-        float textX = (float)WarehouseRangeUi.ClampLabelX(desiredX, size.X, clipLeft + LabelPad, clipRight - LabelPad);
-        float textY = trackY + HandleRadius + 3f;
-
         bool overHandle = widgetHot && Math.Abs(ImGui.GetIO().MousePos.X - x) <= HandleRadius
                           && Math.Abs(ImGui.GetIO().MousePos.Y - trackY) <= HandleRadius;
-        bool hot = dragging || overHandle || (_dragId == id && _dragHandle == handle);
+        bool hot = dragging || overHandle;
 
         if (hot && WarehouseRangeUi.HandleTooltip(state, handle) is { } tip)
             ImGui.SetTooltip(tip + "\n" + WarehouseRangeUi.ValueOf(state, handle).ToString("N0"));
@@ -211,7 +233,6 @@ public static class WarehouseRangeSlider
         uint outline = ImGui.ColorConvertFloat4ToU32(HandleOutline);
         draw.AddCircleFilled(new Vector2(x, trackY), HandleRadius, fill, 16);
         draw.AddCircle(new Vector2(x, trackY), HandleRadius, outline, 16, 1.2f);
-        draw.AddText(new Vector2(textX, textY), ImGui.ColorConvertFloat4ToU32(enabled ? LabelOn : LabelOff), text);
     }
 
     static bool IsMarket(WarehouseHandle handle)
