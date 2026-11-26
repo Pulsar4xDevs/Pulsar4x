@@ -70,7 +70,8 @@ public class StockRuleClearAndPartStockTests
     {
         foreach (var (id, design) in Info.IndustryDesigns.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            if (design == null || !Info.Data.CargoGoods.Contains(id) || string.IsNullOrEmpty(design.IndustryTypeID))
+            if (design == null || !Info.Data.CargoGoods.Contains(id) || string.IsNullOrEmpty(design.IndustryTypeID)
+                || design.ResourceCosts == null || design.ResourceCosts.Values.Sum() == 0) // costless goods are not made on a line
                 continue;
             if (IndustryTools.FastestLineId(Industry, design.IndustryTypeID) != null)
                 return (id, design);

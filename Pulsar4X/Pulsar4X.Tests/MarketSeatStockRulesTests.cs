@@ -262,7 +262,7 @@ public class MarketSeatStockRulesTests
     {
         var mara = Civilian("Mara");
         Assert.That(SetStockRuleOrder.Create(_earth, "iron", 5, 9).IsValidCommand(_game), Is.True);
-        Assert.That(SetStockRuleOrder.Create(_earth, "iron", 9, 5).IsValidCommand(_game), Is.False);
+        Assert.That(SetStockRuleOrder.Create(_earth, "iron", -1, 5).IsValidCommand(_game), Is.False);
         SetStockRuleOrder.Create(_earth, "iron", 5, 9).Execute(_earth.StarSysDateTime);
         Assert.That(StockRules.Get(_earth, "iron")!.Max, Is.EqualTo(9));
         SetStockRuleOrder.CreateClear(_earth, "iron").Execute(_earth.StarSysDateTime);

@@ -186,6 +186,8 @@ public static class StockRules
                 continue;
             if (!info.IndustryDesigns.TryGetValue(rule.CargoId, out var design) || design == null)
                 continue; // nothing here builds it
+            if (design.ResourceCosts == null || design.ResourceCosts.Values.Sum() == 0)
+                continue; // costs nothing (argon propellant): a line cannot build it, and the daily pass would throw
             var item = Item(colony, rule.CargoId);
             if (item == null)
                 continue;
