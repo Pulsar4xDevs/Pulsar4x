@@ -70,12 +70,9 @@ public static class WarehouseTabDisplay
         }
 
         ImGui.TextUnformatted(WarehouseStockUi.MarketSlotsText(storage.MarketSlotsUsed, storage.MarketSlotsMax));
-        bool adminManages = WarehousePhase2.ReadAdminManagesWarehouse(storage);
+        bool adminManages = storage.AdminManagesWarehouse;
         if (ImGui.Checkbox("Administrator manages warehouse", ref adminManages))
-        {
-            if (WarehousePhase2.CreateSetAdminManagesWarehouse(colonyId, adminManages) is { } adminCmd)
-                Submit(uiState, adminCmd);
-        }
+            Submit(uiState, new SetAdminManagesWarehouse(colonyId, adminManages));
 
         var rows = WarehouseStockUi.Rows(storage, addable);
         DrawFill(storage, rows);

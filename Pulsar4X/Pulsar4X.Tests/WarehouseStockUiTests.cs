@@ -77,8 +77,8 @@ public class WarehouseStockUiTests
         Assert.That((copper.Stock, copper.HasRule, copper.IsRecyclable), Is.EqualTo((0L, false, false)), "market choice IsRecyclable; empty ItemKind would have been eligible");
         Assert.That(iron.ListingState, Is.EqualTo(StockListingState.Idle), "ListingState is copied from the rule (default Idle)");
         Assert.That(water.ListingState, Is.EqualTo(StockListingState.Idle));
-        Assert.That(iron.AdminSet, Is.False, "stub AdminSet is false until the engine field lands");
-        Assert.That(iron.MaxAllowedMin, Is.Null, "stub MaxAllowedMin is unlimited until the engine field lands");
+        Assert.That(iron.AdminSet, Is.False);
+        Assert.That(iron.MaxAllowedMin, Is.Null);
         Assert.That(WarehouseStockUi.Rows(null), Is.Empty);
     }
 
@@ -184,5 +184,42 @@ public class WarehouseStockUiTests
         Assert.That(WarehouseStockUi.ShowAdminBadge(true, playerEdited: true), Is.False, "a player edit hides the badge immediately");
         Assert.That(WarehouseStockUi.ShowAdminBadge(false, playerEdited: false), Is.False);
         Assert.That(WarehouseStockUi.ShowAdminBadge(false, playerEdited: true), Is.False);
+    }
+
+    [Test]
+    public void Rows_CarryAdminSetAndMaxAllowedMin_AndTheyDriveTheBadgeAndCap()
+    {
+        var rule = new StockRuleView("iron", "Iron", 10, 80)
+        {
+            MarketMin = 10,
+            AdminSet = true,
+            MaxAllowedMin = 50,
+        };
+        var row = WarehouseStockUi.Rows(Storage(rules: new[] { rule })).Single();
+        Assert.That(row.AdminSet, Is.True);
+        Assert.That(row.MaxAllowedMin, Is.EqualTo(50));
+        Assert.That(WarehouseStockUi.ShowAdminBadge(row.AdminSet, playerEdited: false), Is.True);
+        Assert.That(WarehouseStockUi.ShowAdminBadge(row.AdminSet, playerEdited: true), Is.False);
+
+        var state = WarehouseRangeUi.Layout(
+            row.MarketMin, row.Min, row.IndustryMax, row.Max, row.Stock, row.Queued,
+            industrySeatFilled: true, marketSeatFilled: true, canRecycle: row.IsRecyclable,
+            maxAllowedMin: row.MaxAllowedMin);
+        Assert.That(WarehouseRangeUi.CapMinHandle(80, 10, row.MaxAllowedMin), Is.EqualTo(50));
+        var raised = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMin, 80);
+        Assert.That(raised.MarketMin, Is.EqualTo(50), "a raise is capped by the rule's MaxAllowedMin");
+    }
+
+    [Test]
+    public void AdminManagesWarehouse_AndSetAdminManagesWarehouse_UseTheRealFields()
+    {
+        Assert.That(Storage().AdminManagesWarehouse, Is.False);
+        var managed = new CargoStorageView(0, 0, 0) { AdminManagesWarehouse = true };
+        Assert.That(managed.AdminManagesWarehouse, Is.True);
+
+        var on = new SetAdminManagesWarehouse(9, true);
+        Assert.That((on.ColonyEntityId, on.Enabled, on.TargetEntityId), Is.EqualTo((9, true, 9)));
+        var off = new SetAdminManagesWarehouse(9, false);
+        Assert.That(off.Enabled, Is.False);
     }
 }

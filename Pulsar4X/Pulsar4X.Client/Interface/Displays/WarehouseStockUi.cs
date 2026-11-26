@@ -125,8 +125,8 @@ public static class WarehouseStockUi
                     TypeName = "",
                     IsRecyclable = rule.IsRecyclable,
                     ListingState = rule.ListingState,
-                    AdminSet = WarehousePhase2.ReadAdminSet(rule),
-                    MaxAllowedMin = WarehousePhase2.ReadMaxAllowedMin(rule),
+                    AdminSet = rule.AdminSet,
+                    MaxAllowedMin = rule.MaxAllowedMin,
                 };
             }
             foreach (var store in storage.Stores)
