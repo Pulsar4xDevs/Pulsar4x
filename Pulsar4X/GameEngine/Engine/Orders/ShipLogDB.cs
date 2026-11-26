@@ -105,6 +105,10 @@ static class ShipLogBook
     public static void NoteIndustryChange(Entity colony, string what)
         => Append(colony, colony.StarSysDateTime, ShipLogKind.Action, "Industry: " + what + ".", allowRepeat: true);
 
+    /// <summary>The colony's market changed its book on its own: "Market: dropped Iron to free a slot for Steel."</summary>
+    public static void NoteMarketChange(Entity colony, string what)
+        => Append(colony, colony.StarSysDateTime, ShipLogKind.Action, "Market: " + what + ".", allowRepeat: true);
+
     public static void NoteOrdered(Entity entity, Goal goal, DateTime at)
         => Append(entity, at, ShipLogKind.Own, "Ordered: " + Phrase(entity, goal) + ".");
 

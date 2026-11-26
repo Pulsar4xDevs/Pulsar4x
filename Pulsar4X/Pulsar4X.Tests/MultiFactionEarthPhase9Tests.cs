@@ -97,8 +97,10 @@ public class MultiFactionEarthPhase9Tests
             Assert.That(info.Stances[_player.Id], Is.EqualTo(FactionStance.Friendly));
             Assert.That(Info(_player).Stances[company.Id], Is.EqualTo(FactionStance.Friendly));
             Assert.That(FactionStanceRules.CanTrade(info, _player.Id, Info(_player), company.Id), Is.True);
-            Assert.That(MarketBook.TryGet(colony, Iron, out var listing), Is.True);
-            Assert.That(listing.Ask, Is.GreaterThan(0));
+            // It sells iron: the row is priced. With nothing mined yet there is nothing to offer, so no listing takes a slot.
+            Assert.That(colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[Iron].Ask, Is.GreaterThan(0));
+            if (MarketBook.TryGet(colony, Iron, out var listing))
+                Assert.That(listing.SellQuantity, Is.GreaterThan(0), "a listing only when there is iron to sell");
 
             Assert.That(seen, Has.Count.EqualTo(1));
             Assert.That(seen[0].Message, Does.Contain("Americas Compact has chartered Americas Iron Co."));

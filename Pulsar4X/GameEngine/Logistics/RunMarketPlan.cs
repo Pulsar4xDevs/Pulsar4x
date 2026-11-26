@@ -108,29 +108,50 @@ public class RunMarketPlan : IGoalPlanner
                 SellHold = sellHold,
                 Deficit = hold - stock,
                 Surplus = Math.Max(0, stock - sellHold),
+                Tier = SlotTier(managedEntity, row, cargoId),
             });
         }
 
+        // Slots go by tier (rows with set prices, then warehouse-ruled rows, then automatic pile rows), then by trade
+        // value: the larger of the shortfall at the bid and the surplus at the ask, so big sellers rank as high as
+        // big buyers.
         ranked.Sort(static (a, b) =>
         {
-            int byDeficit = b.Deficit.CompareTo(a.Deficit);
-            if (byDeficit != 0)
-                return byDeficit;
-            int bySurplus = b.Surplus.CompareTo(a.Surplus);
-            if (bySurplus != 0)
-                return bySurplus;
+            int byTier = a.Tier.CompareTo(b.Tier);
+            if (byTier != 0)
+                return byTier;
+            int byValue = b.Value.CompareTo(a.Value);
+            if (byValue != 0)
+                return byValue;
             return string.CompareOrdinal(a.CargoId, b.CargoId);
         });
 
+        // Listings no row here owns (none in practice) keep their slots; relocations never take one.
         int capacity = book.Capacity < 0 ? 0 : book.Capacity;
+        int free = capacity - book.Listings.Count(pair => !pair.Value.Relocation && !policy.Rows.ContainsKey(pair.Key));
         var actions = new List<EntityAction>();
         var notes = new List<string>();
+        string? lastSeated = null;
 
-        for (int i = 0; i < ranked.Count; i++)
+        foreach (var item in ranked)
         {
-            var item = ranked[i];
-            if (i >= capacity)
+            item.Row.NoSlot = false;
+            long sellQuantity = Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId));
+            long buyQuantity = BuyQuantityOf(managedEntity, item);
+            // A bid at 0 never trades, so a row with only that has nothing to buy either.
+            bool empty = sellQuantity == 0 && (buyQuantity == 0 || item.Row.Bid <= 0);
+            if (!empty && free <= 0)
             {
+                // Past capacity: its old listing goes so the book matches the ranking. An automatic pile row that held
+                // a listing is evicted outright (row and listing) to make room for the higher tiers, and logged.
+                item.Row.NoSlot = true;
+                if (item.Tier == 2 && MarketBook.TryGet(managedEntity, item.CargoId, out var held) && !held.Relocation)
+                {
+                    policy.Rows.Remove(item.CargoId);
+                    ShipLogBook.NoteMarketChange(managedEntity,
+                        $"dropped the automatic {NameOf(info, item.CargoId)} listing to free a slot{(lastSeated == null ? "" : " for " + NameOf(info, lastSeated))}");
+                }
+                RemoveOwnListing(managedEntity, item.CargoId);
                 notes.Add($"{item.CargoId} skipped for capacity");
                 continue;
             }
@@ -156,17 +177,26 @@ public class RunMarketPlan : IGoalPlanner
                 }
             }
 
+            StockRules.NoteMarketActivity(managedEntity, item.CargoId, buyQuantity, sellQuantity, atDateTime);
+            if (empty)
+            {
+                // Nothing to buy or sell: no listing, so the slot is free for a row that trades.
+                RemoveOwnListing(managedEntity, item.CargoId);
+                continue;
+            }
+            free--;
+            if (item.Tier < 2)
+                lastSeated = item.CargoId;
             var desired = new MarketListing
             {
                 CargoId = item.CargoId,
                 // Units already queued for recycling are leaving: they are not offered as well.
-                SellQuantity = Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId)),
+                SellQuantity = sellQuantity,
                 Ask = item.Row.Ask,
-                BuyQuantity = BuyQuantityOf(managedEntity, item),
+                BuyQuantity = buyQuantity,
                 Bid = item.Row.Bid,
                 Reserve = item.Row.Min,
             };
-            StockRules.NoteMarketActivity(managedEntity, item.CargoId, desired.BuyQuantity, desired.SellQuantity, atDateTime);
             if (!ListingMatches(managedEntity, desired))
                 actions.Add(PostMarketListingAction.Create(managedEntity, desired));
         }
@@ -184,6 +214,25 @@ public class RunMarketPlan : IGoalPlanner
         if (want > 0 && item.Row.IsDemand())
             want = Math.Min(want, BlocDemand.Affordable(colony, item.Row.Bid));
         return want;
+    }
+
+    /// <summary>0: a row with prices set by hand or a blueprint (not auto-priced); 1: warehouse-ruled; 2: automatic pile row.</summary>
+    internal static int SlotTier(Entity colony, MarketPolicyRow row, string cargoId)
+        => !row.AutoPriced ? 0 : StockRules.Get(colony, cargoId) != null ? 1 : 2;
+
+    /// <summary>Trade value of a row: the larger of its shortfall at the bid and its surplus at the ask.</summary>
+    internal static decimal TradeValue(long deficit, long surplus, decimal bid, decimal ask)
+        => Math.Max(Math.Max(0, deficit) * Math.Max(0, bid), surplus * Math.Max(0, ask));
+
+    static string NameOf(FactionInfoDB? info, string cargoId)
+        => info?.Data.CargoGoods.Contains(cargoId) == true && info.Data.CargoGoods.GetAny(cargoId) is { } good ? good.Name
+            : info != null && info.IndustryDesigns.TryGetValue(cargoId, out var design) && design != null ? design.Name : cargoId;
+
+    /// <summary>Drops the colony's ordinary listing for the item (a relocation listing stays).</summary>
+    static void RemoveOwnListing(Entity colony, string cargoId)
+    {
+        if (MarketBook.TryGet(colony, cargoId, out var existing) && !existing.Relocation)
+            MarketBook.RemoveListing(colony, cargoId);
     }
 
     static bool ListingMatches(Entity colony, MarketListing desired)
@@ -283,5 +332,7 @@ public class RunMarketPlan : IGoalPlanner
         public long SellHold;
         public long Deficit;
         public long Surplus;
+        public int Tier;
+        public decimal Value => TradeValue(Deficit, Surplus, Row.Bid, Row.Ask);
     }
 }

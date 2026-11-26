@@ -282,7 +282,9 @@ public class MarketSeatStockRulesTests
         Assert.That(StockRules.Set(_earth, "water", null, 7), Is.Null);
         Assert.That(StockRules.Set(_earth, "methalox", 3, 8), Is.Null);
         SetStock("iron", 5_000);
-        Policy.Rows.Remove("iron");
+        // Automatic pile rows fill only spare slots: clear them so iron (and the ruled water and methalox) fit.
+        foreach (var key in Policy.Rows.Where(p => p.Value.AutoPriced).Select(p => p.Key).ToList())
+            Policy.Rows.Remove(key);
         MarketPass();
         Assert.That(Policy.Rows["iron"].AutoPriced, Is.True);
 

@@ -259,10 +259,8 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Market_HoldsThePlantRunway_AndBidsForTheShortfall()
     {
-        var full = PlannedListing("fissile-fuels");
-        Assert.That(full, Is.Not.Null, "the fuel pile is listed");
-        Assert.That(full!.SellQuantity, Is.EqualTo(0), "the whole stock is the runway");
-        Assert.That(full.BuyQuantity, Is.EqualTo(0));
+        // The whole stock is the runway: nothing to sell or buy, so no listing takes a slot.
+        Assert.That(PlannedListing("fissile-fuels"), Is.Null, "nothing to trade: not listed");
 
         SetStock("fissile-fuels", 100);
         var low = PlannedListing("fissile-fuels");

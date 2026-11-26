@@ -1203,6 +1203,12 @@ public sealed record CargoStorageView(
     /// <summary>A colony's warehouse stock rules, one per item, ordered by name. Empty for a ship.</summary>
     public IReadOnlyList<StockRuleView> StockRules { get; init; } = Array.Empty<StockRuleView>();
 
+    /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
+    public int MarketSlotsUsed { get; init; }
+
+    /// <summary>Market listing slots the colony's offices give. 0 without a logistics office.</summary>
+    public int MarketSlotsMax { get; init; }
+
     /// <summary>True when the colony's industry seat is filled, so Min rules queue production.</summary>
     public bool IndustrySeatFilled { get; init; }
 
@@ -1240,6 +1246,31 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
 
     /// <summary>Units the colony's queued production jobs will still make of it.</summary>
     public long Queued { get; init; }
+
+    /// <summary>Volume of one unit (m³), so a ruled item with no stock can still be drawn against its store.</summary>
+    public double VolumePerUnit { get; init; }
+
+    /// <summary>Mass of one unit in kg.</summary>
+    public long MassPerUnitKg { get; init; }
+
+    /// <summary>The store type the item goes in (matches <see cref="CargoTypeStoreView.TypeId"/>). Empty when unknown.</summary>
+    public string StoreTypeId { get; init; } = "";
+
+    /// <summary>Where the item stands on the colony's market as of the last market pass.</summary>
+    public StockListingState ListingState { get; init; }
+}
+
+/// <summary>A warehouse rule's market standing.</summary>
+public enum StockListingState
+{
+    /// <summary>Nothing to buy or sell right now (or the rule has no market bound): no listing, no slot used.</summary>
+    Idle,
+    /// <summary>The colony has a listing for it.</summary>
+    Listed,
+    /// <summary>It has something to trade but every market slot is taken by higher-ranked rows.</summary>
+    NoSlot,
+    /// <summary>It has a market bound but no market head is seated, so the market does not act on it.</summary>
+    NoHead,
 }
 
 public sealed record CargoTypeStoreView(

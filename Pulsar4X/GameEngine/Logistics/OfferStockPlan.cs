@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -58,14 +59,27 @@ public class OfferStockPlan : IGoalPlanner
             return string.CompareOrdinal(a.Id, b.Id);
         });
 
+        // Pile rows fill only spare slots: those no priced row, warehouse-ruled row or ruled item still waiting for
+        // a row will want. Ruled items get their rows from the warehouse (StockRules.AddSellRows), and a pile with
+        // nothing above its hold is not offered.
         int capacity = office.Capacity < 0 ? 0 : office.Capacity;
+        colony.TryGetDataBlob<ColonyStockRulesDB>(out var rules);
+        colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy);
+        int reserved = rules?.Rules.Values.Count(r => (r.Max != null || r.MarketMin != null) && policy?.Rows.ContainsKey(r.CargoId) != true) ?? 0;
+        int spare = capacity - (policy?.Rows.Count ?? 0) - reserved;
         int skipped = 0;
         foreach (var pile in piles)
         {
-            if (HasRow(colony, pile.Id))
+            if (HasRow(colony, pile.Id) || StockRules.Get(colony, pile.Id) is { } rule && (rule.Max != null || rule.MarketMin != null))
                 continue;
-            if (!TryAddRow(colony, pile.Id, capacity))
+            if (pile.Stock <= StockRules.SellHold(colony, pile.Id, 0, true))
+                continue;
+            if (spare <= 0 || !TryAddRow(colony, pile.Id, capacity))
+            {
                 skipped++;
+                continue;
+            }
+            spare--;
         }
         if (skipped > 0)
             notes.Add($"{skipped} skipped for capacity");
