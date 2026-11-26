@@ -22,10 +22,17 @@ public class OfferStockPlan : IGoalPlanner
         var notes = new List<string>();
         var actions = new List<EntityAction>();
 
-        var industry = new RunIndustryPlan().Plan(managedEntity, goal, atDateTime);
-        actions.AddRange(industry.Actions);
-        if (!string.IsNullOrEmpty(industry.Message))
-            notes.Add(industry.Message);
+        // Automatic refining is for NPC colonies only: on the player's colonies only the warehouse Make settings
+        // (StockRules.QueueTowardMin) refine. The row an older pass wrote there is cleaned up.
+        if (StockRules.IsPlayerColony(managedEntity))
+            DropRefiningRows(managedEntity);
+        else
+        {
+            var industry = new RunIndustryPlan().Plan(managedEntity, goal, atDateTime);
+            actions.AddRange(industry.Actions);
+            if (!string.IsNullOrEmpty(industry.Message))
+                notes.Add(industry.Message);
+        }
 
         // Offering stock prices it: only a managed market (a seated market head, or an NPC's) does that.
         if (managedEntity.HasDataBlob<LogiBaseDB>() && GameEngine.People.MarketSeat.ManagesMarket(managedEntity))
@@ -44,6 +51,28 @@ public class OfferStockPlan : IGoalPlanner
             SubGoals = Array.Empty<(Entity, Goal)>(),
         };
     }
+
+    /// <summary>
+    /// Removes the rows <see cref="RunIndustryPlan"/> wrote (no prices, no demand, a Max only: the refine-to target)
+    /// and their listings. Returns the number removed.
+    /// </summary>
+    internal static int DropRefiningRows(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+            return 0;
+        var stray = policy.Rows.Where(pair => IsRefiningRow(pair.Value)).Select(pair => pair.Key).ToList();
+        foreach (var key in stray)
+        {
+            policy.Rows.Remove(key);
+            if (MarketBook.TryGet(colony, key, out var listing) && !listing.Relocation)
+                MarketBook.RemoveListing(colony, key);
+        }
+        return stray.Count;
+    }
+
+    static bool IsRefiningRow(MarketPolicyRow row)
+        => !row.AutoPriced && !row.AutoProduce && row.Ask == 0 && row.Bid == 0 && row.Min == 0 && row.Max > 0
+           && row.UsePerDay == 0 && row.BidFactor == 0 && row.OutputPerDay == 0 && row.OutputPerDayPerMillion == 0;
 
     static void Offer(Entity colony, List<string> notes)
     {
