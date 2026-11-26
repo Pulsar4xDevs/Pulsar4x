@@ -110,8 +110,17 @@ public static class StockRules
         db.Rules[cargoId] = new StockRule
         {
             CargoId = cargoId, Min = industryMin, Max = marketMax, IndustryMax = industryMax, MarketMin = marketMin,
-            BuySince = old?.BuySince, SellSince = old?.SellSince,
         };
+        // A running wait carries over only while the market bounds and which side goes first are unchanged; any
+        // other edit restarts it, so a retuned rule gets its full 30 days.
+        if (old != null && old.MarketMin == marketMin && old.Max == marketMax)
+        {
+            var rule = db.Rules[cargoId];
+            if (BuysFirstByRange(old) == BuysFirstByRange(rule))
+                rule.BuySince = old.BuySince;
+            if (SellsFirstByRange(old) == SellsFirstByRange(rule))
+                rule.SellSince = old.SellSince;
+        }
         // With no market bound left, the rule's auto-priced row goes too (the next market pass re-adds one if due).
         if (hadMarket && marketMax == null && marketMin == null)
             WithdrawAutoRow(colony, cargoId);
@@ -270,7 +279,7 @@ public static class StockRules
     /// first, its market is managed, and its bid is not yet <see cref="MarketFallbackDays"/> old (or not posted yet).
     /// </summary>
     internal static bool MarketBuysFirst(Entity colony, StockRule rule)
-        => rule.MarketMin is long mMin && mMin > (rule.Min ?? 0)
+        => BuysFirstByRange(rule)
            && GameEngine.People.MarketSeat.ManagesMarket(colony)
            && !Stale(rule.BuySince, colony.StarSysDateTime);
 
@@ -279,9 +288,15 @@ public static class StockRules
     /// first, its market is managed, and its offer is not yet <see cref="MarketFallbackDays"/> old (or not posted yet).
     /// </summary>
     internal static bool MarketSellsFirst(Entity colony, StockRule rule)
-        => rule.Max is long mMax && rule.IndustryMax is long iMax && mMax < iMax
+        => SellsFirstByRange(rule)
            && GameEngine.People.MarketSeat.ManagesMarket(colony)
            && !Stale(rule.SellSince, colony.StarSysDateTime);
+
+    /// <summary>The market's min is above the industry's: on a shortfall the market goes first.</summary>
+    static bool BuysFirstByRange(StockRule rule) => rule.MarketMin is long mMin && mMin > (rule.Min ?? 0);
+
+    /// <summary>The market's max is below the industry's: on a surplus the market goes first.</summary>
+    static bool SellsFirstByRange(StockRule rule) => rule.Max is long mMax && rule.IndustryMax is long iMax && mMax < iMax;
 
     static bool Stale(DateTime? since, DateTime now) => since is DateTime at && (now - at).TotalDays >= MarketFallbackDays;
 

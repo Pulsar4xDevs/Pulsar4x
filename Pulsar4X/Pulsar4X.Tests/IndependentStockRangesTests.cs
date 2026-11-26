@@ -216,4 +216,37 @@ public class IndependentStockRangesTests : WarehouseRangeFixture
                 "units queued for recycling are not offered");
         Assert.That(StockRules.RecycleAboveIndustryMax(_earth), Is.Zero, "the later industry pass queues nothing twice");
     }
+
+    [Test]
+    public void ChangingTheMarketBoundsOrWhoGoesFirst_RestartsTheWait_OtherEditsKeepIt()
+    {
+        SeatMarketHead();
+        var (id, design) = BuildableGood();
+        long supply = Supply(id, design);
+        Assert.That(StockRules.SetRange(_earth, id, supply + 100, supply + 10, null, null), Is.Null, "market first");
+        StockRules.QueueTowardMin(_earth);
+        var almost = Now.AddDays(-(StockRules.MarketFallbackDays - 1));
+        StockRules.Get(_earth, id)!.BuySince = almost;
+
+        Assert.That(StockRules.SetRange(_earth, id, supply + 100, supply + 20, null, null), Is.Null);
+        Assert.That(StockRules.Get(_earth, id)!.BuySince, Is.EqualTo(almost), "an industry edit that keeps the market first keeps the wait");
+        Assert.That(StockRules.SetRange(_earth, id, supply + 90, supply + 20, null, null), Is.Null);
+        Assert.That(StockRules.Get(_earth, id)!.BuySince, Is.Null, "a new market min restarts it");
+
+        StockRules.Get(_earth, id)!.BuySince = almost;
+        Assert.That(StockRules.SetRange(_earth, id, supply + 90, supply + 95, null, null), Is.Null);
+        Assert.That(StockRules.Get(_earth, id)!.BuySince, Is.Null, "industry now goes first: the wait is gone");
+
+        var part = StockedComponent();
+        long have = Recycling.Available(_earth, Store, part);
+        Assert.That(StockRules.SetRange(_earth, part.UniqueID, null, null, have - 4, have - 6), Is.Null, "market sells first");
+        StockRules.Get(_earth, part.UniqueID)!.SellSince = almost;
+        Assert.That(StockRules.SetRange(_earth, part.UniqueID, null, null, have - 3, have - 6), Is.Null);
+        Assert.That(StockRules.Get(_earth, part.UniqueID)!.SellSince, Is.EqualTo(almost), "still market first: kept");
+        Assert.That(StockRules.SetRange(_earth, part.UniqueID, null, null, have - 3, have - 5), Is.Null);
+        Assert.That(StockRules.Get(_earth, part.UniqueID)!.SellSince, Is.Null, "a new market max restarts it");
+        StockRules.Get(_earth, part.UniqueID)!.SellSince = almost;
+        Assert.That(StockRules.SetRange(_earth, part.UniqueID, null, null, have - 7, have - 5), Is.Null);
+        Assert.That(StockRules.Get(_earth, part.UniqueID)!.SellSince, Is.Null, "recycling now goes first: the wait is gone");
+    }
 }
