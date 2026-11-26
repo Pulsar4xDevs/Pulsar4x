@@ -1271,6 +1271,12 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
 
     /// <summary>True when the colony administrator set this rule (it may adjust it); false once the player sets it.</summary>
     public bool AdminSet { get; init; }
+
+    /// <summary>
+    /// How the last market pass scored this item for a listing slot, e.g. "value 1,200 x fills 1.25 x holding 1.25 =
+    /// 1,875". Null when it has no market row or no pass has run since load.
+    /// </summary>
+    public string? SlotScore { get; init; }
 }
 
 /// <summary>A warehouse rule's market standing.</summary>

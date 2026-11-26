@@ -104,7 +104,11 @@ public class OfferStockPlan : IGoalPlanner
         if (!colony.TryGetDataBlob<LogiBaseDB>(out var office))
             return;
 
-        var piles = Piles(colony);
+        // A pile is offered only when it is a real surplus worth selling (MarketRotation.PileMinValue at the seed ask,
+        // above what the warehouse, plant fuel, needs and queued jobs hold back). Pile rows that fell below that and
+        // hold no listing are dropped, freeing their slot.
+        DropPetty(colony);
+        var piles = Piles(colony).Where(p => SurplusValue(colony, p.Id, p.Stock) >= MarketRotation.PileMinValue).ToList();
         piles.Sort(static (a, b) =>
         {
             int byStock = b.Stock.CompareTo(a.Stock);
@@ -137,6 +141,30 @@ public class OfferStockPlan : IGoalPlanner
         }
         if (skipped > 0)
             notes.Add($"{skipped} skipped for capacity");
+    }
+
+    /// <summary>The surplus of a pile above everything held back, at the good's seed ask.</summary>
+    internal static decimal SurplusValue(Entity colony, string cargoId, long stock)
+    {
+        long hold = Math.Max(StockRules.SellHold(colony, cargoId, 0, true), RunMarketPlan.Needed(colony, cargoId));
+        long surplus = stock - hold;
+        if (surplus <= 0)
+            return 0;
+        var data = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info.Data : null;
+        decimal ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, data, cargoId);
+        return surplus * ask;
+    }
+
+    static void DropPetty(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+            return;
+        foreach (var key in policy.Rows.Where(p => p.Value.AutoPriced && StockRules.Get(colony, p.Key) == null).Select(p => p.Key).ToList())
+        {
+            if (MarketBook.TryGet(colony, key, out _) || SurplusValue(colony, key, StockOf(colony, key)) >= MarketRotation.PileMinValue)
+                continue;
+            policy.Rows.Remove(key);
+        }
     }
 
     static List<(string Id, long Stock)> Piles(Entity colony)

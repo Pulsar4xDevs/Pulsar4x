@@ -43,7 +43,8 @@ public class OfferStockTests
     {
         var world = NewSystem();
         var colony = Colony(world, Body(world.System), capacity: 5);
-        Stock(world, colony, world.Iron, 40);
+        long units = Worth(colony, "iron");
+        Stock(world, colony, world.Iron, units);
 
         AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
 
@@ -58,11 +59,15 @@ public class OfferStockTests
         Assert.That(row.Ask, Is.EqualTo(SeedAsk(colony, "iron")).And.GreaterThan(0));
         Assert.That(row.Bid, Is.EqualTo(Pulsar4X.Energy.EnergyPricing.SeedBid(Game, Data(colony), "iron")));
         Assert.That(MarketBook.TryGet(colony, "iron", out var listing), Is.True);
-        Assert.That(listing.SellQuantity, Is.EqualTo(40));
+        Assert.That(listing.SellQuantity, Is.EqualTo(units));
         Assert.That(listing.BuyQuantity, Is.EqualTo(0));
         Assert.That(listing.Reserve, Is.EqualTo(0));
         Assert.That(listing.Ask, Is.EqualTo(row.Ask));
     }
+
+    /// <summary>A pile worth offering: NPCs list piles worth at least MarketRotation.PileMinValue at the seed ask.</summary>
+    static long Worth(Entity colony, string cargoId, decimal times = 1m)
+        => (long)Math.Ceiling(MarketRotation.PileMinValue * times / SeedAsk(colony, cargoId));
 
     static FactionDataStore Data(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
     static decimal SeedAsk(Entity colony, string cargoId) => Pulsar4X.Energy.EnergyPricing.SeedAsk(Game, Data(colony), cargoId);
@@ -91,8 +96,9 @@ public class OfferStockTests
     {
         var world = NewSystem();
         var colony = Colony(world, Body(world.System), capacity: 1);
-        Stock(world, colony, world.Iron, 100);
-        Stock(world, colony, world.Titanium, 10);
+        long titanium = Worth(colony, "titanium");
+        Stock(world, colony, world.Iron, Math.Max(Worth(colony, "iron"), titanium) * 2);
+        Stock(world, colony, world.Titanium, titanium);
 
         var plan = new OfferStockPlan().Plan(colony, new Goal(GoalType.OfferStock), colony.StarSysDateTime);
 
@@ -108,7 +114,7 @@ public class OfferStockTests
     {
         var world = NewSystem();
         var colony = Colony(world, Body(world.System), capacity: 5);
-        Stock(world, colony, world.Iron, 40);
+        Stock(world, colony, world.Iron, Worth(colony, "iron"));
         AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
         colony.GetDataBlob<ColonyMarketPolicyDB>().Rows.Remove("iron");
 

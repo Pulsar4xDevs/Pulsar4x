@@ -48,6 +48,16 @@ public sealed class MarketPolicyRow
     /// </summary>
     public bool NoSlot;
 
+    /// <summary>When this row's current listing started (null when it holds none). Older saves load null.</summary>
+    public DateTime? ListedSince;
+
+    /// <summary>When this row started waiting for a slot without a break (null when it has one). Older saves load null.</summary>
+    public DateTime? NoSlotSince;
+
+    /// <summary>The last market pass's slot score breakdown (<see cref="MarketRotation"/>). Not saved.</summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public string? SlotScore;
+
     public MarketPolicyRow Copy() => new()
     {
         CargoId = CargoId,
@@ -65,6 +75,9 @@ public sealed class MarketPolicyRow
         OutputPerDayPerMillion = OutputPerDayPerMillion,
         OutputOwed = OutputOwed,
         NoSlot = NoSlot,
+        ListedSince = ListedSince,
+        NoSlotSince = NoSlotSince,
+        SlotScore = SlotScore,
     };
 }
 

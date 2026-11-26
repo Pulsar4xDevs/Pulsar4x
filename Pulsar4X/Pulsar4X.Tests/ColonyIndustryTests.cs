@@ -257,6 +257,9 @@ public class ColonyIndustryTests
         PayForSteel(world, colony);
         // The legacy thinnest-pile refining runs only where the warehouse admin is off (E5).
         Assert.That(StockRules.SetAdminManagesWarehouse(colony, false), Is.Null);
+        // A pile worth selling (NPCs offer piles worth MarketRotation.PileMinValue or more).
+        var data = world.Info.Data;
+        Stock(colony, world.Iron, (long)Math.Ceiling(MarketRotation.PileMinValue / Pulsar4X.Energy.EnergyPricing.SeedAsk(Game, data, "iron")) * 2);
         var goal = new Goal(GoalType.OfferStock);
 
         var plan = new OfferStockPlan().Plan(colony, goal, colony.StarSysDateTime);

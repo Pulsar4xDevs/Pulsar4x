@@ -1255,6 +1255,8 @@ namespace Pulsar4X.Engine.Api
                     ListingState = ListingStateOf(colony, rule),
                     MaxAllowedMin = Pulsar4X.Logistics.StockRules.MaxAllowedMin(colony, rule.CargoId),
                     AdminSet = rule.AdminSet,
+                    SlotScore = colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>(out var slotPolicy)
+                        && slotPolicy.Rows.TryGetValue(rule.CargoId, out var slotRow) ? slotRow.SlotScore : null,
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();

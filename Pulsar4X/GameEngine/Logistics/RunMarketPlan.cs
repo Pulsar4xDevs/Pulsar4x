@@ -109,20 +109,28 @@ public class RunMarketPlan : IGoalPlanner
                 Deficit = hold - stock,
                 Surplus = Math.Max(0, stock - sellHold),
                 Tier = SlotTier(managedEntity, row, cargoId),
+                Holder = MarketBook.TryGet(managedEntity, cargoId, out var standing) && !standing.Relocation,
             });
         }
+        foreach (var item in ranked)
+        {
+            (item.Score, item.Row.SlotScore) = MarketRotation.Score(managedEntity, item.Row, item.CargoId, item.Value,
+                item.Tier, item.Holder, atDateTime);
+        }
 
-        // Slots go by tier (rows with set prices, then warehouse-ruled rows, then automatic pile rows), then by trade
-        // value: the larger of the shortfall at the bid and the surplus at the ask, so big sellers rank as high as
-        // big buyers.
+        // Slots go by tier (rows with set prices, then warehouse-ruled rows, then automatic pile rows), then by the
+        // rotation score (MarketRotation): trade value weighted by fills, admin goals, waiting time and holding.
         ranked.Sort(static (a, b) =>
         {
             int byTier = a.Tier.CompareTo(b.Tier);
             if (byTier != 0)
                 return byTier;
-            int byValue = b.Value.CompareTo(a.Value);
-            if (byValue != 0)
-                return byValue;
+            int byScore = b.Score.CompareTo(a.Score);
+            if (byScore != 0)
+                return byScore;
+            int byHolder = b.Holder.CompareTo(a.Holder);
+            if (byHolder != 0)
+                return byHolder;
             return string.CompareOrdinal(a.CargoId, b.CargoId);
         });
 
@@ -131,7 +139,7 @@ public class RunMarketPlan : IGoalPlanner
         int free = capacity - book.Listings.Count(pair => !pair.Value.Relocation && !policy.Rows.ContainsKey(pair.Key));
         var actions = new List<EntityAction>();
         var notes = new List<string>();
-        string? lastSeated = null;
+        RowWork? lastSeated = null;
 
         foreach (var item in ranked)
         {
@@ -145,12 +153,17 @@ public class RunMarketPlan : IGoalPlanner
                 // Past capacity: its old listing goes so the book matches the ranking. An automatic pile row that held
                 // a listing is evicted outright (row and listing) to make room for the higher tiers, and logged.
                 item.Row.NoSlot = true;
-                if (item.Tier == 2 && MarketBook.TryGet(managedEntity, item.CargoId, out var held) && !held.Relocation)
+                item.Row.NoSlotSince ??= atDateTime;
+                item.Row.ListedSince = null;
+                string by = lastSeated == null ? "" : $" for {NameOf(info, lastSeated.CargoId)} ({lastSeated.Row.SlotScore})";
+                if (item.Holder && item.Tier == 2)
                 {
                     policy.Rows.Remove(item.CargoId);
                     ShipLogBook.NoteMarketChange(managedEntity,
-                        $"dropped the automatic {NameOf(info, item.CargoId)} listing to free a slot{(lastSeated == null ? "" : " for " + NameOf(info, lastSeated))}");
+                        $"dropped the automatic {NameOf(info, item.CargoId)} listing ({item.Row.SlotScore}) to free a slot{by}");
                 }
+                else if (item.Holder)
+                    ShipLogBook.NoteMarketChange(managedEntity, $"{NameOf(info, item.CargoId)} ({item.Row.SlotScore}) lost its slot{by}");
                 RemoveOwnListing(managedEntity, item.CargoId);
                 notes.Add($"{item.CargoId} skipped for capacity");
                 continue;
@@ -182,11 +195,15 @@ public class RunMarketPlan : IGoalPlanner
             {
                 // Nothing to buy or sell: no listing, so the slot is free for a row that trades.
                 RemoveOwnListing(managedEntity, item.CargoId);
+                item.Row.ListedSince = null;
+                item.Row.NoSlotSince = null;
                 continue;
             }
             free--;
-            if (item.Tier < 2)
-                lastSeated = item.CargoId;
+            if (!item.Holder || item.Row.ListedSince == null)
+                item.Row.ListedSince = atDateTime;
+            item.Row.NoSlotSince = null;
+            lastSeated = item;
             var desired = new MarketListing
             {
                 CargoId = item.CargoId,
@@ -267,7 +284,7 @@ public class RunMarketPlan : IGoalPlanner
         return false;
     }
 
-    static long Needed(Entity colony, string cargoId)
+    internal static long Needed(Entity colony, string cargoId)
     {
         // Power plant fuel is held back for the plants' runway, and bid for when short.
         long sum = Pulsar4X.Energy.ColonyPowerProcessor.FuelReserveUnits(colony, cargoId);
@@ -333,6 +350,8 @@ public class RunMarketPlan : IGoalPlanner
         public long Deficit;
         public long Surplus;
         public int Tier;
+        public bool Holder;
+        public double Score;
         public decimal Value => TradeValue(Deficit, Surplus, Row.Bid, Row.Ask);
     }
 }
