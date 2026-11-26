@@ -119,12 +119,20 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                     bool selected = _selectedId == person.Id;
                     ImGui.PushID(person.Id);
                     PortraitRenderer.For(_uiState).DrawPerson(person, PortraitRenderer.SmallSize);
+                    bool portraitDouble = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
                     ImGui.SameLine();
                     string label = _rowLabel != null ? _rowLabel(person) : person.Name;
                     if (ImGui.Selectable(label + "###row", selected, ImGuiSelectableFlags.AllowOverlap, new Vector2(0, PortraitRenderer.SmallSize)))
                         _selectedId = person.Id;
+                    bool nameDouble = ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
                     if (ImGui.IsItemHovered() && person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
                         ImGui.SetTooltip("Currently " + person.AssignmentName + ". Choosing them moves them.");
+                    if (portraitDouble || nameDouble)
+                    {
+                        _selectedId = person.Id;
+                        ConfirmAssign();
+                        break;
+                    }
                     ImGui.PopID();
                 }
             }
@@ -134,11 +142,7 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             if (!canAssign)
                 ImGui.BeginDisabled();
             if (ImGui.Button("Assign") && canAssign)
-            {
-                int assigned = _selectedId;
-                _onAssign?.Invoke(assigned);
-                CloseAndDeactivate();
-            }
+                ConfirmAssign();
             if (!canAssign)
                 ImGui.EndDisabled();
 
@@ -175,6 +179,15 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
     }
 
     string FilterText() => FilterText(_filterBuffer);
+
+    void ConfirmAssign()
+    {
+        if (_selectedId < 0)
+            return;
+        int assigned = _selectedId;
+        _onAssign?.Invoke(assigned);
+        CloseAndDeactivate();
+    }
 
     public void Dismiss() => CloseAndDeactivate();
 

@@ -4,8 +4,9 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The four warehouse-slider handles, left to right:
-/// Market min (buy below), industry min (make below), industry max (recycle above), market max (sell above).
+/// The four warehouse-slider handles. Market is a left/right range (buy … sell) and industry is a
+/// left/right range (make … recycle). The engine still requires
+/// MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
 /// </summary>
 public enum WarehouseHandle
 {
@@ -19,7 +20,7 @@ public enum WarehouseHandle
 /// Display state for one item's four-handle slider.
 /// Bound engine fields: <see cref="MarketMin"/>, <see cref="IndustryMin"/> (StockRule.Min),
 /// <see cref="IndustryMax"/>, and <see cref="MarketMax"/> (StockRule.Max).
-/// Ordering is always MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
+/// Dragging keeps MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax, which the engine requires.
 /// </summary>
 public readonly record struct WarehouseRangeState(
     int AxisMin,
@@ -183,6 +184,7 @@ public static class WarehouseRangeUi
         if (!HandleEnabled(state, handle))
             return state;
 
+        state = GrowAxis(state, handle, newValue);
         int value = Clamp(newValue, state.AxisMin, state.AxisMax);
         int marketMin = state.MarketMin;
         int industryMin = state.IndustryMin;
@@ -328,6 +330,43 @@ public static class WarehouseRangeUi
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         return trackLeft + t * trackWidth;
+    }
+
+    /// <summary>
+    /// Extend the axis only when <paramref name="requestedValue"/> sits in the last 10% of the
+    /// current track or off its right end, using <see cref="WarehouseStockUi.SliderCeiling"/>.
+    /// </summary>
+    public static WarehouseRangeState GrowAxis(WarehouseRangeState state, WarehouseHandle handle, int requestedValue)
+    {
+        long? buy = state.MarketMinSet ? state.MarketMin : null;
+        long? make = state.IndustryMinSet ? state.IndustryMin : null;
+        long? recycle = state.IndustryMaxSet ? state.IndustryMax : null;
+        long? sell = state.MarketMaxSet ? state.MarketMax : null;
+        switch (handle)
+        {
+            case WarehouseHandle.MarketMin: buy = requestedValue; break;
+            case WarehouseHandle.IndustryMin: make = requestedValue; break;
+            case WarehouseHandle.IndustryMax: recycle = requestedValue; break;
+            case WarehouseHandle.MarketMax: sell = requestedValue; break;
+        }
+        int axisMax = WarehouseStockUi.SliderCeiling(state.Stock, 0, make, sell, buy, recycle);
+        if (axisMax < state.AxisMax)
+            axisMax = state.AxisMax;
+        return axisMax == state.AxisMax ? state : state with { AxisMax = axisMax };
+    }
+
+    /// <summary>Pixel to value, not clamped to the current axis, so a drag past the right end can grow it.</summary>
+    public static int PxToValueUnclamped(double x, double axisMin, double axisMax, double trackLeft, double trackWidth)
+    {
+        if (trackWidth <= 0 || axisMax <= axisMin)
+            return (int)Math.Round(axisMin);
+        double t = (x - trackLeft) / trackWidth;
+        if (t < 0)
+            t = 0;
+        double value = axisMin + t * (axisMax - axisMin);
+        if (value > int.MaxValue)
+            return int.MaxValue;
+        return (int)Math.Round(value, MidpointRounding.AwayFromZero);
     }
 
     public static int PxToValue(double x, double axisMin, double axisMax, double trackLeft, double trackWidth)

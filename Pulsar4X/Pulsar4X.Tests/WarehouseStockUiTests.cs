@@ -91,9 +91,11 @@ public class WarehouseStockUiTests
     {
         Assert.That(WarehouseStockUi.SliderCeiling(0, 0, null, null), Is.EqualTo(100));
         Assert.That(WarehouseStockUi.SliderCeiling(40, 0, null, null), Is.EqualTo(100));
-        Assert.That(WarehouseStockUi.SliderCeiling(80, 0, null, null), Is.EqualTo(200));
-        Assert.That(WarehouseStockUi.SliderCeiling(0, 0, 300, null), Is.EqualTo(1000));
-        Assert.That(WarehouseStockUi.SliderCeiling(0, 0, null, 600), Is.EqualTo(2000));
+        Assert.That(WarehouseStockUi.SliderCeiling(80, 0, null, null), Is.EqualTo(100), "80 sits left of the last 10% on a 100 axis");
+        Assert.That(WarehouseStockUi.SliderCeiling(90, 0, null, null), Is.EqualTo(100), "exactly 90% does not grow");
+        Assert.That(WarehouseStockUi.SliderCeiling(91, 0, null, null), Is.EqualTo(200), "past the last 10% grows to the next nice step");
+        Assert.That(WarehouseStockUi.SliderCeiling(0, 0, 300, null), Is.EqualTo(500));
+        Assert.That(WarehouseStockUi.SliderCeiling(0, 0, null, 600), Is.EqualTo(1000));
         Assert.That(WarehouseStockUi.StockQueuedText(1200, 400), Is.EqualTo("Stock 1,200   Queued 400"));
     }
 

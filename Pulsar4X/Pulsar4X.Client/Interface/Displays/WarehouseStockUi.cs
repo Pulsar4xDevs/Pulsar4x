@@ -17,6 +17,8 @@ public readonly record struct WarehouseStockRow(
     public long? MarketMin { get; init; }
     public long? IndustryMax { get; init; }
     public string ItemKind { get; init; } = "";
+    /// <summary>Cargo type store name (General, Fuel, …) when the item is in a store.</summary>
+    public string TypeName { get; init; } = "";
     public bool IsRecyclable { get; init; }
 }
 
@@ -87,6 +89,7 @@ public static class WarehouseStockUi
                     MarketMin = rule.MarketMin,
                     IndustryMax = rule.IndustryMax,
                     ItemKind = kind ?? "",
+                    TypeName = "",
                     IsRecyclable = rule.IsRecyclable,
                 };
             }
@@ -95,11 +98,19 @@ public static class WarehouseStockUi
                 foreach (var item in store.Items)
                 {
                     string id = item.CargoId;
-                    if (string.IsNullOrEmpty(id) || byId.ContainsKey(id))
+                    if (string.IsNullOrEmpty(id))
                         continue;
+                    string typeName = store.TypeName ?? "";
+                    if (byId.TryGetValue(id, out var existing))
+                    {
+                        if (string.IsNullOrEmpty(existing.TypeName) && typeName.Length > 0)
+                            byId[id] = existing with { TypeName = typeName };
+                        continue;
+                    }
                     byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
                     {
                         ItemKind = item.ItemKind ?? "",
+                        TypeName = typeName,
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
                     };
                 }
@@ -124,8 +135,15 @@ public static class WarehouseStockUi
     }
 
     /// <summary>
-    /// Upper end of the Min/Max sliders: at least 100, at least twice the current figures, rounded
-    /// up to a 1/2/5 × 10ⁿ step, and never above <see cref="int.MaxValue"/>.
+    /// Fraction of the axis at which a value sits on the right-end grow band.
+    /// Dragging or a bound past this point extends the slider; values at or below it keep the axis.
+    /// </summary>
+    public const double GrowFromFraction = 0.9;
+
+    /// <summary>
+    /// Upper end of the sliders: at least 100, rounded up to a 1/2/5 × 10ⁿ step, never above
+    /// <see cref="int.MaxValue"/>. Grows only when the highest figure sits past the last 10% of
+    /// that axis, leaving about 10% of headroom on the right.
     /// </summary>
     public static int SliderCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
     {
@@ -136,7 +154,11 @@ public static class WarehouseStockUi
         if (max is long maxValue && maxValue > high) high = maxValue;
         if (marketMin is long buy && buy > high) high = buy;
         if (industryMax is long recycle && recycle > high) high = recycle;
-        long target = high <= 50 ? 100 : high * 2;
+        const int floor = 100;
+        if (high <= 0)
+            return floor;
+        long hold = (long)(floor * GrowFromFraction);
+        long target = high <= hold ? floor : (high * 10 + 8) / 9;
         return (int)Math.Min(int.MaxValue, NiceCeiling(target));
     }
 
