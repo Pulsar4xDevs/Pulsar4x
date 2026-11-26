@@ -140,6 +140,11 @@ public class ComponentUpgradeHelperTests
 
         Assert.That(ComponentUpgradeHelper.FormatValue(0.001, "W"), Is.EqualTo("0.001 W"));
         Assert.That(ComponentUpgradeHelper.FormatValue(1.2345, "W"), Is.EqualTo(1.2345.ToString("G4") + " W"));
+
+        // Fallback units and unit-less values reuse ThrustToMassFormat so small figures are not rounded to 0.
+        Assert.That(ComponentUpgradeHelper.FormatValue(2.50e-4, null), Is.EqualTo(ThrustToMassFormat.Format(2.50e-4)));
+        Assert.That(ComponentUpgradeHelper.FormatValue(2.50e-4, "g"), Is.EqualTo(ThrustToMassFormat.Format(2.50e-4) + " g"));
+        Assert.That(ComponentUpgradeHelper.FormatValue(0.15, "g"), Is.EqualTo(0.15.ToString(Styles.DecimalFormat) + " g"));
     }
 
     [Test]

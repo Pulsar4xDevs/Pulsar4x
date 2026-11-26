@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Pulsar4X.Client;
+
+namespace Pulsar4X.Tests;
+
+[TestFixture]
+public class ShipDesignUiTests
+{
+    [Test]
+    public void AddOrIncrement_AddsANewRowWhenTheComponentIsNew()
+    {
+        var list = new List<(string design, int count)>();
+        ShipDesignUi.AddOrIncrement(list, "engine-a", 1, (a, b) => a == b);
+        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 1) }));
+    }
+
+    [Test]
+    public void AddOrIncrement_RaisesTheExistingRowInsteadOfDuplicating()
+    {
+        var list = new List<(string design, int count)> { ("engine-a", 2), ("tank-b", 1) };
+        ShipDesignUi.AddOrIncrement(list, "engine-a", 1, (a, b) => a == b);
+        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 3), ("tank-b", 1) }));
+    }
+
+    [Test]
+    public void AddOrIncrement_CanStepByMoreThanOneAndRemovesAZeroCount()
+    {
+        var list = new List<(string design, int count)> { ("engine-a", 5) };
+        ShipDesignUi.AddOrIncrement(list, "engine-a", 10, (a, b) => a == b);
+        Assert.That(list[0].count, Is.EqualTo(15));
+        ShipDesignUi.AddOrIncrement(list, "engine-a", -15, (a, b) => a == b);
+        Assert.That(list, Is.Empty);
+    }
+
+    [Test]
+    public void NameMatches_IsCaseInsensitiveAndTreatsABlankSearchAsAMatch()
+    {
+        Assert.That(ShipDesignUi.NameMatches("Ion Drive", ""), Is.True);
+        Assert.That(ShipDesignUi.NameMatches("Ion Drive", "  "), Is.True);
+        Assert.That(ShipDesignUi.NameMatches("Ion Drive", "ion"), Is.True);
+        Assert.That(ShipDesignUi.NameMatches("Ion Drive", "DRIVE"), Is.True);
+        Assert.That(ShipDesignUi.NameMatches("Ion Drive", "warp"), Is.False);
+        Assert.That(ShipDesignUi.NameMatches(null, "ion"), Is.False);
+    }
+
+    [Test]
+    public void FilterByName_KeepsOnlyMatchingItems()
+    {
+        var names = new[] { "Ion Drive", "Warp Core", "Ion Battery" };
+        var hits = ShipDesignUi.FilterByName(names, n => n, "ion");
+        Assert.That(hits, Is.EqualTo(new[] { "Ion Drive", "Ion Battery" }));
+        Assert.That(ShipDesignUi.FilterByName(names, n => n, ""), Is.EqualTo(names));
+    }
+
+    [Test]
+    public void SectionVisibility_HidesEmptyStatsButIsIndependentOfWarnings()
+    {
+        Assert.That(ShipDesignUi.ShowWarp(false), Is.False);
+        Assert.That(ShipDesignUi.ShowWarp(true), Is.True);
+        Assert.That(ShipDesignUi.ShowNewtonian(false), Is.False);
+        Assert.That(ShipDesignUi.ShowNewtonian(true), Is.True);
+        Assert.That(ShipDesignUi.ShowFuel(false), Is.False);
+        Assert.That(ShipDesignUi.ShowFuel(true), Is.True);
+        Assert.That(ShipDesignUi.ShowCargo(false), Is.False);
+        Assert.That(ShipDesignUi.ShowCargo(true), Is.True);
+        Assert.That(ShipDesignUi.ShowPower(false), Is.False);
+        Assert.That(ShipDesignUi.ShowPower(true), Is.True);
+    }
+
+    [Test]
+    public void HasPowerStats_IsTrueWhenAnyGenerationStorageOrDrawExists()
+    {
+        Assert.That(ShipDesignUi.HasPowerStats(0, 0, 0, 0, 0), Is.False);
+        Assert.That(ShipDesignUi.HasPowerStats(10, 0, 0, 0, 0), Is.True);
+        Assert.That(ShipDesignUi.HasPowerStats(0, 5, 0, 0, 0), Is.True);
+        Assert.That(ShipDesignUi.HasPowerStats(0, 0, 1, 0, 0), Is.True, "life-support draw must keep the section (and its deficit warning) visible");
+        Assert.That(ShipDesignUi.HasPowerStats(0, 0, 0, 2, 0), Is.True);
+        Assert.That(ShipDesignUi.HasPowerStats(0, 0, 0, 0, 1), Is.True);
+        Assert.That(ShipDesignUi.HasPowerStats(0, 0, 0, 0, double.NaN), Is.True);
+    }
+
+    [Test]
+    public void CapacitiesByType_GroupsNamedVolumesAndSkipsEmptyStores()
+    {
+        var stores = new Dictionary<string, double>
+        {
+            ["fuel"] = 12.5,
+            ["general"] = 100,
+            ["ordnance"] = 0,
+            ["battery"] = 3,
+        };
+        var names = new Dictionary<string, string>
+        {
+            ["fuel"] = "Fuel",
+            ["general"] = "General",
+            ["ordnance"] = "Ordnance",
+            ["battery"] = "Battery",
+        };
+
+        var rows = ShipDesignUi.CapacitiesByType(stores, id => names[id]);
+        Assert.That(rows, Is.EqualTo(new[]
+        {
+            new CargoTypeCapacity("Battery", 3),
+            new CargoTypeCapacity("Fuel", 12.5),
+            new CargoTypeCapacity("General", 100),
+        }));
+    }
+
+    [Test]
+    public void CapacitiesByType_FallsBackToTheTypeIdWhenTheNameIsMissing()
+    {
+        var stores = new Dictionary<string, double> { ["mystery"] = 8 };
+        var rows = ShipDesignUi.CapacitiesByType(stores, _ => null);
+        Assert.That(rows, Is.EqualTo(new[] { new CargoTypeCapacity("mystery", 8) }));
+    }
+
+    [Test]
+    public void DirtyName_MarksAnUnsavedDesign()
+    {
+        Assert.That(ShipDesignUi.DirtyName("Tanker", false), Is.EqualTo("Tanker"));
+        Assert.That(ShipDesignUi.DirtyName("Tanker", true), Is.EqualTo("Tanker *"));
+    }
+}
