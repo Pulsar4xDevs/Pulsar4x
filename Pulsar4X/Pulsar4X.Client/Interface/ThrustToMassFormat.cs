@@ -4,9 +4,10 @@ using System.Globalization;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// Formats the ship-design "Thrust to Mass Ratio" value (an acceleration in m/s²).
-/// Values below 0.01 use 3-significant-figure scientific notation so low-thrust
-/// ships do not display as 0; larger values keep <see cref="Styles.DecimalFormat"/>.
+/// Formats small numeric values so they stay readable instead of rounding to 0.
+/// Values below 0.01 use 3-significant-figure scientific notation; larger values
+/// keep <see cref="Styles.DecimalFormat"/>. Used for thrust-to-mass (m/s²) and
+/// for component-designer stats that have no Stringify unit helper.
 /// </summary>
 public static class ThrustToMassFormat
 {

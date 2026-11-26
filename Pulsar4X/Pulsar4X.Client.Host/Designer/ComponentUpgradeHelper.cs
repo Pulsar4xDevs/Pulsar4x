@@ -167,7 +167,7 @@ public static class ComponentUpgradeHelper
     {
         string u = (unit ?? "").Trim();
         if (u.Length == 0)
-            return value.ToString(Styles.DecimalFormat);
+            return ThrustToMassFormat.Format(value);
 
         if (EqualsUnit(u, "kW") || EqualsUnit(u, "Kw") || EqualsUnit(u, "KW"))
             return Stringify.Power(value);
@@ -194,7 +194,7 @@ public static class ComponentUpgradeHelper
         if (EqualsUnit(u, "s"))
             return TimeSpan.FromSeconds(value).ToString();
 
-        return value.ToString(Styles.DecimalFormat) + " " + unit;
+        return ThrustToMassFormat.Format(value) + " " + unit;
     }
 
     /// <summary>A signed delta such as <c>(+ 15 kW)</c> or <c>(- 200 kg)</c>. Safe to pass to TextUnformatted (may contain %).</summary>

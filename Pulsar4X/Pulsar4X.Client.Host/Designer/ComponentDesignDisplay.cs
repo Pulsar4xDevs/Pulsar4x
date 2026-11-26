@@ -167,7 +167,7 @@ namespace Pulsar4X.Client
 
                 DisplayHelpers.Header("Finalize the Design");
                 ImGui.Text("Name");
-                ImGui.InputText("###designname", _nameInputBuffer, 32);
+                ImGui.InputText("###designname", _nameInputBuffer, (uint)_nameInputBuffer.Length);
                 if (_saveError != null)
                     ImGui.TextColored(Styles.BadColor, _saveError);
                 ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
@@ -291,10 +291,10 @@ namespace Pulsar4X.Client
             {
                 DisplayHelpers.Header("Statistics");
 
-                if(ImGui.BeginTable("DesignStatsTables", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg))
+                if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 {
-                    ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.None);
-                    ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.None);
+                    ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+                    ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch, 0.45f);
                     ImGui.TableHeadersRow();
 
                     ImGui.TableNextColumn();
@@ -381,13 +381,11 @@ namespace Pulsar4X.Client
                             try { value = attribute.Value; }
                             catch { continue; }
 
-                            string displayStr = attribute.Unit.IsNotNullOrEmpty()
-                                ? ComponentUpgradeHelper.FormatValue(value, attribute.Unit)
-                                : value.ToString(Styles.IntFormat);
+                            string displayStr = ComponentUpgradeHelper.FormatValue(value, attribute.Unit);
 
                             string fallbackTooltip = attribute.Unit.IsNotNullOrEmpty()
-                                ? value.ToString(Styles.DecimalFormat) + " " + attribute.Unit
-                                : value.ToString(Styles.DecimalFormat);
+                                ? ThrustToMassFormat.Format(value) + " " + attribute.Unit
+                                : ThrustToMassFormat.Format(value);
 
                             double? oldVal = null;
                             if (_baselineDesign?.DisplayStats != null
@@ -417,7 +415,7 @@ namespace Pulsar4X.Client
                 ImGui.NewLine();
                 DisplayHelpers.Header("Costs");
 
-                if(ImGui.BeginTable("DesignCostsTables", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg))
+                if(ImGui.BeginTable("DesignCostsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 {
                     ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None);
                     ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.None);
@@ -479,7 +477,7 @@ namespace Pulsar4X.Client
                 ImGui.NewLine();
                 DisplayHelpers.Header("Resources Required");
 
-                if(ImGui.BeginTable("DesignResourceCostsTables", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg))
+                if(ImGui.BeginTable("DesignResourceCostsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 {
                     ImGui.TableSetupColumn("Resource", ImGuiTableColumnFlags.None);
                     ImGui.TableSetupColumn("Quantity Needed", ImGuiTableColumnFlags.None);
@@ -604,8 +602,9 @@ namespace Pulsar4X.Client
             var max = property.MaxValue;
             var min = property.MinValue;
             double val = property.Value;
-            double step = property.StepValue;
-            double fstep = step * 10;
+            var io = ImGui.GetIO();
+            double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
+            double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
             IntPtr valPtr;
             IntPtr maxPtr;
             IntPtr minPtr;
@@ -630,6 +629,8 @@ namespace Pulsar4X.Client
             ImGui.SetNextItemWidth(sizeAvailable.X);
             if (ImGui.InputScalar("##input" + property.Name, ImGuiDataType.Double, valPtr, stepPtr, fstepPtr))
                 property.SetValueFromInput(val);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
             ImGui.NewLine();
         }
 
@@ -645,8 +646,9 @@ namespace Pulsar4X.Client
             var max = property.MaxValue;
             var min = property.MinValue;
             int val = (int)property.Value;
-            double step = property.StepValue;
-            double fstep = step * 10;
+            var io = ImGui.GetIO();
+            double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
+            double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
@@ -660,6 +662,8 @@ namespace Pulsar4X.Client
             {
                 property.SetValueFromInput(val);
             }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
             ImGui.NewLine();
         }
 
@@ -750,8 +754,8 @@ namespace Pulsar4X.Client
             float labelPadX = 6f;
             float labelPadY = 3f;
 
-            string lowText = lowVal.ToString("0.0");
-            string highText = highVal.ToString("0.0");
+            string lowText = ThrustToMassFormat.Format(lowVal);
+            string highText = ThrustToMassFormat.Format(highVal);
             PeakedLabelBox(lowText, labelPadX, labelPadY, out float lowBoxW, out float lowBoxH, out float lowInset);
             PeakedLabelBox(highText, labelPadX, labelPadY, out float highBoxW, out float highBoxH, out float highInset);
 
@@ -923,6 +927,42 @@ namespace Pulsar4X.Client
             float widgetHeight = labelsBottomY - ImGui.GetCursorScreenPos().Y + 14f;
             ImGui.SetCursorPos(startCursor);
             ImGui.Dummy(new Vector2(width, widgetHeight));
+
+            // Typed and stepped fields so a value can be entered precisely, not only dragged.
+            float gap = ImGui.GetStyle().ItemSpacing.X;
+            float inputW = MathF.Max(40f, (width - gap) * 0.5f);
+            double baseStep = lowProperty.StepValue != 0 ? lowProperty.StepValue : (axisMax - axisMin) / 100.0;
+            var rangeIo = ImGui.GetIO();
+            double rangeStep = DesignerModifierStep.Amount(baseStep, rangeIo.KeyShift, rangeIo.KeyCtrl);
+            double rangeFast = DesignerModifierStep.Amount(baseStep, false, true);
+            double lowEdit = lowVal;
+            double highEdit = highVal;
+            unsafe
+            {
+                double* lowPtr = &lowEdit;
+                double* highPtr = &highEdit;
+                double* stepPtr = &rangeStep;
+                double* fastPtr = &rangeFast;
+                ImGui.SetNextItemWidth(inputW);
+                if (ImGui.InputScalar("##range-low" + lowProperty.Name, ImGuiDataType.Double,
+                        new IntPtr(lowPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
+                {
+                    double lowFloor = Math.Max(axisMin, highVal - maxGap);
+                    lowProperty.SetValueFromInput(Math.Clamp(lowEdit, lowFloor, highVal));
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Minimum. " + DesignerModifierStep.Tooltip);
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(inputW);
+                if (ImGui.InputScalar("##range-high" + lowProperty.Name, ImGuiDataType.Double,
+                        new IntPtr(highPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
+                {
+                    double highCeil = Math.Min(axisMax, lowVal + maxGap);
+                    highProperty.SetValueFromInput(Math.Clamp(highEdit, lowVal, highCeil));
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Maximum. " + DesignerModifierStep.Tooltip);
+            }
             ImGui.NewLine();
         }
 
