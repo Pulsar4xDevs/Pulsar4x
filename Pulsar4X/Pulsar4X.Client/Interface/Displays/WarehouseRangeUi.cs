@@ -5,8 +5,8 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// The four warehouse-slider handles. Market is a left/right range (buy … sell) and industry is a
-/// left/right range (make … recycle). The engine still requires
-/// MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
+/// left/right range (make … recycle). Each row keeps only its own order (buy &lt;= sell, make &lt;= recycle);
+/// the two ranges are independent of each other.
 /// </summary>
 public enum WarehouseHandle
 {
@@ -20,7 +20,7 @@ public enum WarehouseHandle
 /// Display state for one item's four-handle slider.
 /// Bound engine fields: <see cref="MarketMin"/>, <see cref="IndustryMin"/> (StockRule.Min),
 /// <see cref="IndustryMax"/>, and <see cref="MarketMax"/> (StockRule.Max).
-/// Dragging keeps MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax, which the engine requires.
+/// Dragging keeps each row's own min &lt;= max. Either range may sit left of, right of, inside or outside the other.
 /// </summary>
 public readonly record struct WarehouseRangeState(
     int AxisMin,
@@ -49,7 +49,7 @@ public readonly record struct WarehouseBounds(long? MarketMin, long? IndustryMin
 }
 
 /// <summary>
-/// Pure handle maths for the warehouse four-handle slider: clamping, ordering, value↔pixel mapping,
+/// Pure handle maths for the warehouse four-handle slider: clamping, per-row ordering, value↔pixel mapping,
 /// command building, and recycle-eligibility gating. No ImGui.
 /// </summary>
 public static class WarehouseRangeUi
@@ -116,7 +116,8 @@ public static class WarehouseRangeUi
     /// <summary>
     /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
     /// sits at the ceiling. An unset recyclable industry max sits at the midpoint of the industry-min /
-    /// market-max span; an unset non-recyclable one parks on market max so it stays out of the way.
+    /// axis-max span; an unset non-recyclable one parks on industry min so the unused handle is collapsed.
+    /// Set values are shown as given (clamped only to the axis), including when the two ranges overlap or sit apart.
     /// </summary>
     public static WarehouseRangeState Layout(
         long? marketMin,
@@ -133,29 +134,16 @@ public static class WarehouseRangeUi
         int axisMax = WarehouseStockUi.SliderCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
-        if (industryMin != null && marketMax != null && min > max)
-            max = min;
 
         int buy = marketMin is long mn ? Clamp(mn, axisMin, axisMax) : axisMin;
-        if (marketMin == null && buy > min)
-            buy = min;
 
         int recycle;
         if (industryMax is long ix)
             recycle = Clamp(ix, axisMin, axisMax);
         else if (!canRecycle)
-            recycle = max;
+            recycle = min;
         else
-            recycle = min + (max - min) / 2;
-        if (industryMax == null)
-        {
-            if (recycle < min)
-                recycle = min;
-            if (recycle > max)
-                recycle = max;
-        }
-        if (marketMax == null && max < recycle)
-            max = recycle;
+            recycle = min + (axisMax - min) / 2;
 
         return new WarehouseRangeState(
             axisMin, axisMax,
@@ -175,9 +163,10 @@ public static class WarehouseRangeUi
     }
 
     /// <summary>
-    /// Move one enabled handle, keeping MarketMin &lt;= IndustryMin &lt;= IndustryMax &lt;= MarketMax.
-    /// A handle may push a neighbour to preserve that order. A disabled handle that is already set is a
-    /// wall: other handles stop there instead of moving it. Disabled or ineligible handles do not drag.
+    /// Move one enabled handle, keeping only that row's order (MarketMin &lt;= MarketMax, or
+    /// IndustryMin &lt;= IndustryMax). A handle may push its partner on the same row. A disabled
+    /// partner that is already set is a wall on that row only. The other row is not moved.
+    /// Disabled or ineligible handles do not drag.
     /// </summary>
     public static WarehouseRangeState Drag(WarehouseRangeState state, WarehouseHandle handle, int newValue)
     {
@@ -220,42 +209,22 @@ public static class WarehouseRangeUi
             case WarehouseHandle.MarketMin:
                 marketMin = value;
                 marketMinSet = true;
-                int buy = marketMin;
-                buy = AllowRaise(ref industryMin, WarehouseHandle.IndustryMin, buy);
-                buy = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, buy);
-                buy = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, buy);
-                marketMin = buy;
+                marketMin = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, marketMin);
                 break;
             case WarehouseHandle.IndustryMin:
                 industryMin = value;
                 industryMinSet = true;
-                int up = industryMin;
-                up = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, up);
-                up = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, up);
-                industryMin = up;
-                int down = industryMin;
-                down = AllowLower(ref marketMin, WarehouseHandle.MarketMin, down);
-                industryMin = down;
+                industryMin = AllowRaise(ref industryMax, WarehouseHandle.IndustryMax, industryMin);
                 break;
             case WarehouseHandle.IndustryMax:
                 industryMax = value;
                 industryMaxSet = true;
-                int recUp = industryMax;
-                recUp = AllowRaise(ref marketMax, WarehouseHandle.MarketMax, recUp);
-                industryMax = recUp;
-                int recDown = industryMax;
-                recDown = AllowLower(ref industryMin, WarehouseHandle.IndustryMin, recDown);
-                recDown = AllowLower(ref marketMin, WarehouseHandle.MarketMin, recDown);
-                industryMax = recDown;
+                industryMax = AllowLower(ref industryMin, WarehouseHandle.IndustryMin, industryMax);
                 break;
             case WarehouseHandle.MarketMax:
                 marketMax = value;
                 marketMaxSet = true;
-                int sell = marketMax;
-                sell = AllowLower(ref industryMax, WarehouseHandle.IndustryMax, sell);
-                sell = AllowLower(ref industryMin, WarehouseHandle.IndustryMin, sell);
-                sell = AllowLower(ref marketMin, WarehouseHandle.MarketMin, sell);
-                marketMax = sell;
+                marketMax = AllowLower(ref marketMin, WarehouseHandle.MarketMin, marketMax);
                 break;
             default:
                 return state;
