@@ -6,7 +6,7 @@ namespace Pulsar4X.Client;
 public readonly record struct CargoTypeCapacity(string TypeName, double Volume);
 
 /// <summary>
-/// Pure helpers for the ship designer: increment-or-add, available-component name search,
+/// Pure helpers for the ship designer: adding a component as a new row, available-component name search,
 /// cargo-capacity grouping, installed-row reordering, and which stats-panel sections are worth showing.
 /// </summary>
 public static class ShipDesignUi
@@ -40,30 +40,13 @@ public static class ShipDesignUi
     }
 
     /// <summary>
-    /// If a row with the same identity already exists, raise (or lower) its count.
-    /// Otherwise append a new row when <paramref name="amount"/> is positive.
-    /// A count that drops to zero or below is removed.
+    /// Appends a new installed-component row. A design already in the list is still added as a
+    /// separate group, so two copies can sit in different places and change the ship's shape.
     /// </summary>
-    public static void AddOrIncrement<T>(IList<(T design, int count)> list, T design, int amount, Func<T, T, bool> same)
+    public static void AddRow<T>(IList<(T design, int count)> list, T design, int count = 1)
     {
         if (list == null) throw new ArgumentNullException(nameof(list));
-        if (same == null) throw new ArgumentNullException(nameof(same));
-        if (amount == 0) return;
-
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (!same(list[i].design, design))
-                continue;
-            int next = list[i].count + amount;
-            if (next <= 0)
-                list.RemoveAt(i);
-            else
-                list[i] = (list[i].design, next);
-            return;
-        }
-
-        if (amount > 0)
-            list.Add((design, amount));
+        list.Add((design, count));
     }
 
     public static bool NameMatches(string? name, string? search)

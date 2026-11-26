@@ -9,29 +9,20 @@ namespace Pulsar4X.Tests;
 public class ShipDesignUiTests
 {
     [Test]
-    public void AddOrIncrement_AddsANewRowWhenTheComponentIsNew()
+    public void AddRow_AppendsANewRowWhenTheComponentIsNew()
     {
         var list = new List<(string design, int count)>();
-        ShipDesignUi.AddOrIncrement(list, "engine-a", 1, (a, b) => a == b);
+        ShipDesignUi.AddRow(list, "engine-a");
         Assert.That(list, Is.EqualTo(new[] { ("engine-a", 1) }));
     }
 
     [Test]
-    public void AddOrIncrement_RaisesTheExistingRowInsteadOfDuplicating()
+    public void AddRow_AddsASecondGroupWhenTheComponentIsAlreadyInTheDesign()
     {
         var list = new List<(string design, int count)> { ("engine-a", 2), ("tank-b", 1) };
-        ShipDesignUi.AddOrIncrement(list, "engine-a", 1, (a, b) => a == b);
-        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 3), ("tank-b", 1) }));
-    }
-
-    [Test]
-    public void AddOrIncrement_CanStepByMoreThanOneAndRemovesAZeroCount()
-    {
-        var list = new List<(string design, int count)> { ("engine-a", 5) };
-        ShipDesignUi.AddOrIncrement(list, "engine-a", 10, (a, b) => a == b);
-        Assert.That(list[0].count, Is.EqualTo(15));
-        ShipDesignUi.AddOrIncrement(list, "engine-a", -15, (a, b) => a == b);
-        Assert.That(list, Is.Empty);
+        ShipDesignUi.AddRow(list, "engine-a");
+        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 2), ("tank-b", 1), ("engine-a", 1) }),
+            "a second group is intentional: it can sit in a different place and change the ship's shape");
     }
 
     [Test]
@@ -163,5 +154,19 @@ public class ShipDesignUiTests
         Assert.That(ShipDesignUi.MoveRow(list, 0, up: false, toEnd: true), Is.False);
         Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: false), Is.False);
         Assert.That(list, Is.EqualTo(new[] { "only" }));
+    }
+
+    [Test]
+    public void MoveRow_MovesTheClickedRow_WhenTwoRowsShareTheSameComponent()
+    {
+        var list = new List<(string design, int count)>
+        {
+            ("engine-a", 2),
+            ("tank-b", 1),
+            ("engine-a", 1),
+        };
+        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: true), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 1), ("engine-a", 2), ("tank-b", 1) }),
+            "the clicked second group moves; the first match is left in place");
     }
 }

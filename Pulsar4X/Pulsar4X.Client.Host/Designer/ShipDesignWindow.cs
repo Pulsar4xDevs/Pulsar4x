@@ -785,8 +785,7 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if(ImGui.SmallButton("+ Add###add-component-" + i))
                     {
-                        ShipDesignUi.AddOrIncrement(SelectedComponents, AvailableShipComponents[i], 1,
-                            (a, b) => a.UniqueID == b.UniqueID);
+                        ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
                         MarkEdited();
                     }
                 }
