@@ -77,9 +77,20 @@ public class ColonyStockRulesDB : BaseDataBlob
     [JsonProperty]
     public Dictionary<string, StockRule> Rules { get; private set; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether the colony administrator manages the warehouse (sets and adjusts admin-set rules). Null = the default:
+    /// on for NPC colonies, off for the player's. Older saves load null.
+    /// </summary>
+    [JsonProperty]
+    public bool? AdminManages { get; set; }
+
+    /// <summary>When the warehouse admin last ran (null = never). Older saves load null, so it runs on the next pass.</summary>
+    [JsonProperty]
+    public DateTime? LastAdminPass { get; set; }
+
     public override object Clone()
     {
-        var copy = new ColonyStockRulesDB();
+        var copy = new ColonyStockRulesDB { AdminManages = AdminManages, LastAdminPass = LastAdminPass };
         foreach (var (id, rule) in Rules)
             copy.Rules[id] = rule.Copy();
         return copy;

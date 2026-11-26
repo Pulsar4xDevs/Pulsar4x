@@ -461,6 +461,23 @@ public static class StockRules
         return budget;
     }
 
+    /// <summary>True when the colony administrator manages the warehouse: the colony's setting, else on for NPCs, off for the player.</summary>
+    public static bool AdminManagesWarehouse(Entity colony)
+        => colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.AdminManages is bool set ? set : !IsPlayerColony(colony);
+
+    /// <summary>Turns the warehouse admin on or off for the colony. Turning it on runs it on the next pass. Null on success.</summary>
+    public static string? SetAdminManagesWarehouse(Entity colony, bool enabled)
+    {
+        if (!colony.HasDataBlob<ColonyInfoDB>())
+            return "The warehouse administrator belongs to a colony.";
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
+            colony.SetDataBlob(db = new ColonyStockRulesDB());
+        if (enabled && db.AdminManages != true)
+            db.LastAdminPass = null;
+        db.AdminManages = enabled;
+        return null;
+    }
+
     /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>
     public static bool IsPlayerColony(Entity colony)
         => colony.Manager?.Game is { } game && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID == game.LocalHumanFactionId;

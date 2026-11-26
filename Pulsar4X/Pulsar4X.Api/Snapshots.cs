@@ -1203,6 +1203,9 @@ public sealed record CargoStorageView(
     /// <summary>A colony's warehouse stock rules, one per item, ordered by name. Empty for a ship.</summary>
     public IReadOnlyList<StockRuleView> StockRules { get; init; } = Array.Empty<StockRuleView>();
 
+    /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
+    public bool AdminManagesWarehouse { get; init; }
+
     /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 
@@ -1265,6 +1268,9 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
     /// is always accepted.
     /// </summary>
     public long? MaxAllowedMin { get; init; }
+
+    /// <summary>True when the colony administrator set this rule (it may adjust it); false once the player sets it.</summary>
+    public bool AdminSet { get; init; }
 }
 
 /// <summary>A warehouse rule's market standing.</summary>

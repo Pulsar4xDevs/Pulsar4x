@@ -1254,6 +1254,7 @@ namespace Pulsar4X.Engine.Api
                     StoreTypeId = item?.CargoTypeID ?? "",
                     ListingState = ListingStateOf(colony, rule),
                     MaxAllowedMin = Pulsar4X.Logistics.StockRules.MaxAllowedMin(colony, rule.CargoId),
+                    AdminSet = rule.AdminSet,
                 });
             }
             return rows.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
@@ -1930,6 +1931,7 @@ namespace Pulsar4X.Engine.Api
                 InstallColonyIds = installColonies.Select(colony => colony.Id).ToList(),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
+                AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,

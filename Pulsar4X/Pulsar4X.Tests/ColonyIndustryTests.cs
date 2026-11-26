@@ -255,6 +255,8 @@ public class ColonyIndustryTests
         var world = NewSystem();
         var colony = Colony(world, withRefinery: true);
         PayForSteel(world, colony);
+        // The legacy thinnest-pile refining runs only where the warehouse admin is off (E5).
+        Assert.That(StockRules.SetAdminManagesWarehouse(colony, false), Is.Null);
         var goal = new Goal(GoalType.OfferStock);
 
         var plan = new OfferStockPlan().Plan(colony, goal, colony.StarSysDateTime);
@@ -277,6 +279,8 @@ public class ColonyIndustryTests
         var world = NewSystem();
         var colony = Colony(world, withRefinery: true);
         PayForSteel(world, colony);
+        // The legacy thinnest-pile refining runs only where the warehouse admin is off (E5).
+        Assert.That(StockRules.SetAdminManagesWarehouse(colony, false), Is.Null);
 
         AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
         var goal = colony.GetDataBlob<GoalsDB>().ActiveGoal!;

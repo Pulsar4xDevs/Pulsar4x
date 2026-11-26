@@ -25,9 +25,14 @@ public class OfferStockPlan : IGoalPlanner
         // Automatic refining is for NPC colonies only: on the player's colonies only the warehouse Make settings
         // (StockRules.QueueTowardMin) refine. The row an older pass wrote there is cleaned up.
         bool player = StockRules.IsPlayerColony(managedEntity);
+        // The warehouse admin (E5) keeps its rules up to date (it throttles itself to every 10 days). Where it runs,
+        // its IndustryMin rules drive refining instead of the thinnest-pile heuristic.
+        var admin = new ManageWarehousePlan().Plan(managedEntity, goal, atDateTime);
+        if (!string.IsNullOrEmpty(admin.Message))
+            notes.Add(admin.Message);
         if (player)
             DropRefiningRows(managedEntity);
-        else
+        else if (!StockRules.AdminManagesWarehouse(managedEntity))
         {
             var industry = new RunIndustryPlan().Plan(managedEntity, goal, atDateTime);
             actions.AddRange(industry.Actions);

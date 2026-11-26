@@ -36,7 +36,7 @@ public class RunMarketPlan : IGoalPlanner
         bool managed = GameEngine.People.MarketSeat.ManagesMarket(managedEntity);
         if (!managed)
             StockRules.ClearMarketActivity(managedEntity);
-        if (managed && managedEntity.HasDataBlob<ColonyStockRulesDB>())
+        if (managed && managedEntity.TryGetDataBlob<ColonyStockRulesDB>(out var ruleBook) && ruleBook.Rules.Count > 0)
         {
             // The industry head's share first, whichever of the two passes the scheduler runs first today: jobs and
             // recycling queued here are counted below (queued output as supply, pending recycling as leaving), so a
