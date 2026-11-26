@@ -133,7 +133,7 @@ public static class WarehouseRangeUi
         bool canRecycle = true)
     {
         int axisMin = 0;
-        int axisMax = WarehouseStockUi.SliderCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
+        int axisMax = WarehouseStockUi.TightCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
 
@@ -249,6 +249,27 @@ public static class WarehouseRangeUi
             IndustryMaxSet = industryMaxSet,
             MarketMaxSet = marketMaxSet,
         };
+    }
+
+    /// <summary>
+    /// Move a handle to the value under a pointer on the track. The axis may grow or shrink
+    /// first; the pointer is then read again on that updated axis so the stored value is
+    /// whatever sits under the cursor and every handle is mapped through the same AxisMax.
+    /// </summary>
+    public static WarehouseRangeState DragAt(
+        WarehouseRangeState state,
+        WarehouseHandle handle,
+        double x,
+        double trackLeft,
+        double trackWidth,
+        int? gestureAxisMax = null)
+    {
+        if (!HandleEnabled(state, handle))
+            return state;
+        int requested = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        state = GrowAxis(state, handle, requested, gestureAxisMax);
+        int value = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        return Drag(state, handle, value, gestureAxisMax);
     }
 
     public static bool HandleEnabled(WarehouseRangeState state, WarehouseHandle handle)

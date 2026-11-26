@@ -42,6 +42,7 @@ public static class WarehouseRangeSlider
     static string? _dragId;
     static float _clickX;
     static int _axisAtDragStart;
+    static float _lastDragX;
     static bool _directionLocked;
     static bool _finished;
 
@@ -108,6 +109,77 @@ public static class WarehouseRangeSlider
         }
 
         float trackY = origin.Y + PeakedLabelUi.BandHeight(topLines, tagBoxH, labelGap, wrapGap) + HandleRadius;
+
+        // One hit target for the whole widget. A covering button submitted *before* per-handle
+        // buttons would win ImGui's first-item hover test and make every handle un-draggable.
+        // Apply the pointer before painting so fills, handles, and tags share one axis this frame.
+        ImGui.SetCursorScreenPos(origin);
+        ImGui.InvisibleButton("##" + id, new Vector2(width, height));
+        bool active = ImGui.IsItemActive();
+        bool activated = ImGui.IsItemActivated();
+        bool deactivated = ImGui.IsItemDeactivated();
+        bool hot = ImGui.IsItemHovered();
+
+        if (activated && _dragId != id)
+        {
+            // Freeze the axis baseline for this press. A layout flicker that deactivates and
+            // reactivates the button must not start a second growth step mid-gesture.
+            _dragId = id;
+            _clickX = io.MousePos.X;
+            _lastDragX = io.MousePos.X;
+            _axisAtDragStart = state.AxisMax;
+            _directionLocked = false;
+            _dragHandle = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius);
+        }
+
+        bool changed = false;
+        if (_dragId == id && active)
+        {
+            _lastDragX = io.MousePos.X;
+            int dir = 0;
+            if (Math.Abs(io.MousePos.X - _clickX) >= 2f)
+                dir = io.MousePos.X >= _clickX ? 1 : -1;
+
+            if (!_directionLocked && dir != 0)
+            {
+                var picked = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius, dir);
+                if (picked != null)
+                    _dragHandle = picked;
+                _directionLocked = true;
+            }
+
+            if (_dragHandle is { } dragging && WarehouseRangeUi.HandleEnabled(state, dragging))
+            {
+                var dragged = WarehouseRangeUi.DragAt(
+                    state, dragging, _lastDragX, trackLeft, trackWidth, _axisAtDragStart);
+                if (dragged != state)
+                {
+                    state = dragged;
+                    changed = true;
+                }
+            }
+        }
+
+        // On release, commit the last press-time pointer (not a mouse that has already moved away)
+        // through the fitted axis so the stored value is the one under the cursor at release.
+        if (_dragId == id && !io.MouseDown[0] && (deactivated || !active))
+        {
+            if (_dragHandle is { } releasing && WarehouseRangeUi.HandleEnabled(state, releasing))
+            {
+                var dragged = WarehouseRangeUi.DragAt(
+                    state, releasing, _lastDragX, trackLeft, trackWidth, _axisAtDragStart);
+                if (dragged != state)
+                {
+                    state = dragged;
+                    changed = true;
+                }
+            }
+            _finished = true;
+            _dragId = null;
+            _dragHandle = null;
+            _directionLocked = false;
+        }
+
         var draw = ImGui.GetWindowDrawList();
         uint Col(Vector4 c) => ImGui.ColorConvertFloat4ToU32(c);
 
@@ -124,62 +196,6 @@ public static class WarehouseRangeSlider
             new Vector2(stockX, trackY - TrackHeight * 0.5f - StockMarkerHalf),
             new Vector2(stockX, trackY + TrackHeight * 0.5f + StockMarkerHalf),
             Col(StockMark), 2f);
-
-        // One hit target for the whole widget. A covering button submitted *before* per-handle
-        // buttons would win ImGui's first-item hover test and make every handle un-draggable.
-        ImGui.SetCursorScreenPos(origin);
-        ImGui.InvisibleButton("##" + id, new Vector2(width, height));
-        bool active = ImGui.IsItemActive();
-        bool activated = ImGui.IsItemActivated();
-        bool deactivated = ImGui.IsItemDeactivated();
-        bool hot = ImGui.IsItemHovered();
-
-        if (activated && _dragId != id)
-        {
-            // Freeze the axis baseline for this press. A layout flicker that deactivates and
-            // reactivates the button must not start a second growth step mid-gesture.
-            _dragId = id;
-            _clickX = io.MousePos.X;
-            _axisAtDragStart = state.AxisMax;
-            _directionLocked = false;
-            _dragHandle = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius);
-        }
-
-        bool changed = false;
-        if (_dragId == id && active)
-        {
-            int dir = 0;
-            if (Math.Abs(io.MousePos.X - _clickX) >= 2f)
-                dir = io.MousePos.X >= _clickX ? 1 : -1;
-
-            if (!_directionLocked && dir != 0)
-            {
-                var picked = WarehouseRangeUi.HitHandle(state, _clickX, trackLeft, trackWidth, HandleRadius, dir);
-                if (picked != null)
-                    _dragHandle = picked;
-                _directionLocked = true;
-            }
-
-            if (_dragHandle is { } dragging && WarehouseRangeUi.HandleEnabled(state, dragging))
-            {
-                int next = WarehouseRangeUi.PxToValueUnclamped(
-                    io.MousePos.X, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
-                var dragged = WarehouseRangeUi.Drag(state, dragging, next, _axisAtDragStart);
-                if (dragged != state)
-                {
-                    state = dragged;
-                    changed = true;
-                }
-            }
-        }
-
-        if (_dragId == id && !io.MouseDown[0] && (deactivated || !active))
-        {
-            _finished = true;
-            _dragId = null;
-            _dragHandle = null;
-            _directionLocked = false;
-        }
 
         foreach (var handle in WarehouseTagLayout.Handles)
             DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, hot);

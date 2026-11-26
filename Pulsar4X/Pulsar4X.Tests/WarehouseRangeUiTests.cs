@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -389,8 +390,8 @@ public class WarehouseRangeUiTests
 
         // A gesture that starts on a 200 axis may grow once to 500 (the next 1-2-5 step, ~2x),
         // never to 1000 (two steps) while the handle is held at the right end.
-        var from200 = Lay(stock: 20, marketMax: 91);
-        Assert.That(from200.AxisMax, Is.EqualTo(200));
+        var from200 = Lay(stock: 20, marketMax: 180);
+        Assert.That(from200.AxisMax, Is.EqualTo(200), "180 already fits on a 200 axis");
         var held200 = from200;
         for (int i = 0; i < 30; i++)
             held200 = WarehouseRangeUi.Drag(held200, WarehouseHandle.MarketMax, held200.AxisMax, from200.AxisMax);
@@ -414,7 +415,7 @@ public class WarehouseRangeUiTests
 
         // After a committed high Sell, Layout must still park unset Recycle on the default axis.
         var laid = Lay(stock: 25, marketMax: 1000);
-        Assert.That(laid.AxisMax, Is.EqualTo(2000));
+        Assert.That(laid.AxisMax, Is.EqualTo(1000), "Layout uses the tight ceiling, not 10% headroom (that would jump to 2000)");
         Assert.That(laid.IndustryMax, Is.EqualTo(50), "unset Recycle stays at the default midpoint, not halfway up the grown axis");
         Assert.That(laid.IndustryMaxSet, Is.False);
         Assert.That(laid.MarketMax, Is.EqualTo(1000));
@@ -450,4 +451,91 @@ public class WarehouseRangeUiTests
         Assert.That(recycleLeft.MarketMax, Is.EqualTo(50), "recycle can be pulled off sell");
     }
 
+
+    [Test]
+    public void DragAt_ThenLayout_MapsEveryHandleThroughTheSameAxis_AndKeepsTheValueUnderTheCursor()
+    {
+        // Playtest of bda635ed: drag Sell from the right end of a grown 200-axis to the middle
+        // and release. Recycle 50 sat at 25% (axis 200) while Sell 195 sat at ~53% (as if the
+        // axis were ~370). All four handles and tags must share one AxisMax, and the value
+        // written at release must be the one under the cursor on that axis — not a pre-shrink
+        // or pre-remap leftover.
+        const double left = 253, width = 519;
+        var start = Lay(stock: 0, queued: 0);
+        Assert.That(start.AxisMax, Is.EqualTo(100));
+        Assert.That(start.IndustryMax, Is.EqualTo(50));
+        Assert.That(start.IndustryMaxSet, Is.False);
+
+        int gesture = start.AxisMax;
+        double rightX = WarehouseRangeUi.ValueToPx(start.AxisMax, start.AxisMin, start.AxisMax, left, width);
+        var atEnd = WarehouseRangeUi.DragAt(start, WarehouseHandle.MarketMax, rightX, left, width, gesture);
+        Assert.That(atEnd.AxisMax, Is.EqualTo(200), "dragging to the right end grows one step");
+        Assert.That(atEnd.MarketMax, Is.EqualTo(200), "value under the right end is the new axis max");
+        Assert.That(atEnd.IndustryMax, Is.EqualTo(50));
+        AssertMappedOnOneAxis(atEnd, left, width);
+
+        // Mid-track on the same pixels. GrowAxis may shrink; DragAt must re-read the pointer
+        // on the fitted axis so the handle stays under the cursor.
+        double midX = left + 0.53 * width;
+        var atMid = WarehouseRangeUi.DragAt(atEnd, WarehouseHandle.MarketMax, midX, left, width, gesture);
+        int expected = WarehouseRangeUi.PxToValueUnclamped(midX, atMid.AxisMin, atMid.AxisMax, left, width);
+        Assert.That(atMid.MarketMax, Is.EqualTo(expected), "stored Sell is the value under the cursor at release");
+        Assert.That(atMid.MarketMax, Is.Not.EqualTo(195).And.Not.EqualTo(200), "must not keep the right-end value after a drag to the middle");
+        Assert.That(atMid.IndustryMax, Is.EqualTo(50));
+        AssertMappedOnOneAxis(atMid, left, width);
+
+        double sellFrac = (WarehouseRangeUi.ValueToPx(atMid.MarketMax, atMid.AxisMin, atMid.AxisMax, left, width) - left) / width;
+        double recycleFrac = (WarehouseRangeUi.ValueToPx(atMid.IndustryMax, atMid.AxisMin, atMid.AxisMax, left, width) - left) / width;
+        Assert.That(sellFrac, Is.EqualTo(0.53).Within(0.01));
+        Assert.That(recycleFrac, Is.EqualTo(atMid.IndustryMax / (double)atMid.AxisMax).Within(0.001));
+        Assert.That(atMid.MarketMax / (double)atMid.AxisMax, Is.EqualTo(sellFrac).Within(0.001));
+
+        // After the tab commits, Layout must keep that same mapping: no jump to a 500 axis
+        // that would leave Recycle at 25% of 200 and Sell at ~53% of a different scale.
+        var bounds = WarehouseRangeUi.BoundValues(atMid);
+        var laid = Lay(stock: 0, queued: 0, marketMax: bounds.MarketMax, industryMax: bounds.IndustryMax);
+        Assert.That(laid.AxisMax, Is.EqualTo(atMid.AxisMax), "Layout must not jump the axis after release");
+        Assert.That(laid.MarketMax, Is.EqualTo(atMid.MarketMax));
+        Assert.That(laid.IndustryMax, Is.EqualTo(50));
+        AssertMappedOnOneAxis(laid, left, width);
+
+        var (market, industry) = WarehouseTagLayout.PlaceBands(
+            laid, text => PeakedLabelUi.Measure(text.Length * 7f, 10f),
+            (float)left, (float)width, (float)(left - 20), (float)(left + width + 20));
+        var sellTag = market.Single(t => t.Handle == WarehouseHandle.MarketMax);
+        var recycleTag = industry.Single(t => t.Handle == WarehouseHandle.IndustryMax);
+        Assert.That(sellTag.Value, Is.EqualTo(laid.MarketMax));
+        Assert.That(recycleTag.Value, Is.EqualTo(50));
+        Assert.That(sellTag.Placement.PeakX, Is.EqualTo(left + sellFrac * width).Within(0.6));
+        Assert.That(recycleTag.Placement.PeakX, Is.EqualTo(left + recycleFrac * width).Within(0.6));
+    }
+
+    [Test]
+    public void Layout_Sell195_StaysOnA200Axis_WithRecycleAt25Percent()
+    {
+        // The 9058/bda635ed playtest value: Sell 195 must not be laid out on a 500 axis
+        // (SliderCeiling headroom) while Recycle 50 is still read as 25% of 200.
+        var state = Lay(stock: 0, marketMax: 195);
+        Assert.That(state.AxisMax, Is.EqualTo(200));
+        Assert.That(state.MarketMax, Is.EqualTo(195));
+        Assert.That(state.IndustryMax, Is.EqualTo(50));
+        const double left = 253, width = 519;
+        AssertMappedOnOneAxis(state, left, width);
+        double sellX = WarehouseRangeUi.ValueToPx(195, 0, state.AxisMax, left, width);
+        double recycleX = WarehouseRangeUi.ValueToPx(50, 0, state.AxisMax, left, width);
+        Assert.That((sellX - left) / width, Is.EqualTo(195 / 200.0).Within(0.001));
+        Assert.That((recycleX - left) / width, Is.EqualTo(0.25).Within(0.001));
+        Assert.That((sellX - left) / width, Is.Not.EqualTo(0.53).Within(0.05), "Sell 195 is near the right end of a 200 axis, not the middle");
+    }
+
+    static void AssertMappedOnOneAxis(WarehouseRangeState state, double left, double width)
+    {
+        foreach (var handle in WarehouseTagLayout.Handles)
+        {
+            int value = WarehouseRangeUi.ValueOf(state, handle);
+            double px = WarehouseRangeUi.ValueToPx(value, state.AxisMin, state.AxisMax, left, width);
+            double back = WarehouseRangeUi.PxToValue(px, state.AxisMin, state.AxisMax, left, width);
+            Assert.That(back, Is.EqualTo(value).Within(1), handle + " must invert through AxisMax " + state.AxisMax);
+        }
+    }
 }

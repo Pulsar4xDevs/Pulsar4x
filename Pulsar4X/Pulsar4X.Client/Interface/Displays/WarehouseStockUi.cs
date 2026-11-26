@@ -147,6 +147,33 @@ public static class WarehouseStockUi
     /// </summary>
     public static int SliderCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
     {
+        long high = Highest(stock, queued, min, max, marketMin, industryMax);
+        const int floor = 100;
+        if (high <= 0)
+            return floor;
+        long hold = (long)(floor * GrowFromFraction);
+        long target = high <= hold ? floor : (high * 10 + 8) / 9;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(target));
+    }
+
+    /// <summary>
+    /// Axis used to display current values: the smallest 1/2/5 × 10ⁿ ceiling that holds them
+    /// (at least 100). Unlike <see cref="SliderCeiling"/> this does not add 10% headroom, so a
+    /// Sell of 195 that already fits on 200 is not remapped onto a 500 axis after release.
+    /// Interactive growth in the last 10% still goes through <see cref="SliderCeiling"/> and
+    /// <see cref="GrowOneStep"/>.
+    /// </summary>
+    public static int TightCeiling(long stock, long queued, long? min, long? max, long? marketMin = null, long? industryMax = null)
+    {
+        long high = Highest(stock, queued, min, max, marketMin, industryMax);
+        const int floor = 100;
+        if (high <= 0)
+            return floor;
+        return (int)Math.Min(int.MaxValue, NiceCeiling(Math.Max(high, floor)));
+    }
+
+    static long Highest(long stock, long queued, long? min, long? max, long? marketMin, long? industryMax)
+    {
         long high = 0;
         if (stock > high) high = stock;
         if (queued > high) high = queued;
@@ -154,12 +181,7 @@ public static class WarehouseStockUi
         if (max is long maxValue && maxValue > high) high = maxValue;
         if (marketMin is long buy && buy > high) high = buy;
         if (industryMax is long recycle && recycle > high) high = recycle;
-        const int floor = 100;
-        if (high <= 0)
-            return floor;
-        long hold = (long)(floor * GrowFromFraction);
-        long target = high <= hold ? floor : (high * 10 + 8) / 9;
-        return (int)Math.Min(int.MaxValue, NiceCeiling(target));
+        return high;
     }
 
     /// <summary>
