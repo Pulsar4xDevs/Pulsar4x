@@ -6,41 +6,47 @@ namespace Pulsar4X.Client;
 public readonly record struct CargoTypeCapacity(string TypeName, double Volume);
 
 /// <summary>
-/// Pure helpers for the ship designer: increment-or-add, available-component name search,
-/// cargo-capacity grouping, and which stats-panel sections are worth showing.
+/// Pure helpers for the ship designer: adding a component as a new row, available-component name search,
+/// cargo-capacity grouping, installed-row reordering, and which stats-panel sections are worth showing.
 /// </summary>
 public static class ShipDesignUi
 {
     public const int NameBufferSize = 128;
 
+    public const string MoveRowTooltip = "Shift-click: move to top/bottom.";
+
     public static string DirtyName(string name, bool dirty)
         => dirty ? name + " *" : name;
 
     /// <summary>
-    /// If a row with the same identity already exists, raise (or lower) its count.
-    /// Otherwise append a new row when <paramref name="amount"/> is positive.
-    /// A count that drops to zero or below is removed.
+    /// Moves the item at <paramref name="index"/> up or down. A one-step move swaps with the neighbour.
+    /// A jump (<paramref name="toEnd"/>) sends it to the start (up) or end (down). Returns false when
+    /// the index is already at that end, out of range, or the list has fewer than two items.
     /// </summary>
-    public static void AddOrIncrement<T>(IList<(T design, int count)> list, T design, int amount, Func<T, T, bool> same)
+    public static bool MoveRow<T>(IList<T> list, int index, bool up, bool toEnd)
     {
         if (list == null) throw new ArgumentNullException(nameof(list));
-        if (same == null) throw new ArgumentNullException(nameof(same));
-        if (amount == 0) return;
+        if (index < 0 || index >= list.Count)
+            return false;
+        int target = up
+            ? (toEnd ? 0 : index - 1)
+            : (toEnd ? list.Count - 1 : index + 1);
+        if (target < 0 || target >= list.Count || target == index)
+            return false;
+        T item = list[index];
+        list.RemoveAt(index);
+        list.Insert(target, item);
+        return true;
+    }
 
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (!same(list[i].design, design))
-                continue;
-            int next = list[i].count + amount;
-            if (next <= 0)
-                list.RemoveAt(i);
-            else
-                list[i] = (list[i].design, next);
-            return;
-        }
-
-        if (amount > 0)
-            list.Add((design, amount));
+    /// <summary>
+    /// Appends a new installed-component row. A design already in the list is still added as a
+    /// separate group, so two copies can sit in different places and change the ship's shape.
+    /// </summary>
+    public static void AddRow<T>(IList<(T design, int count)> list, T design, int count = 1)
+    {
+        if (list == null) throw new ArgumentNullException(nameof(list));
+        list.Add((design, count));
     }
 
     public static bool NameMatches(string? name, string? search)

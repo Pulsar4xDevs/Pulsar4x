@@ -689,24 +689,23 @@ namespace Pulsar4X.Client
                         ImGui.SameLine();
                         if (ImGui.SmallButton("^##" + i)) //todo: imagebutton
                         {
-
-                            (ComponentDesign design, int count) item = SelectedComponents[i];
-                            SelectedComponents.RemoveAt(i);
-                            SelectedComponents.Insert(i - 1, item);
-
-                            MarkEdited();
+                            // Shift jumps to the top; it is not the +/- 10x step used on the count buttons.
+                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
+                                MarkEdited();
                         }
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
                     if (i < SelectedComponents.Count - 1)
                     {
                         ImGui.SameLine();
                         if (ImGui.SmallButton("v##" + i)) //todo: imagebutton
                         {
-                            (ComponentDesign design, int count) item = SelectedComponents[i];
-                            SelectedComponents.RemoveAt(i);
-                            SelectedComponents.Insert(i + 1, item);
-                            MarkEdited();
+                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
+                                MarkEdited();
                         }
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
                 }
 
@@ -786,8 +785,7 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if(ImGui.SmallButton("+ Add###add-component-" + i))
                     {
-                        ShipDesignUi.AddOrIncrement(SelectedComponents, AvailableShipComponents[i], 1,
-                            (a, b) => a.UniqueID == b.UniqueID);
+                        ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
                         MarkEdited();
                     }
                 }
