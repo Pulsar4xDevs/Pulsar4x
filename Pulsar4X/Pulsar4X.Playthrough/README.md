@@ -46,7 +46,7 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 | `{"colonise": body}` or `{"colonise": {"body"}}` | `CreateColonyCommand` |
 | `{"raw": "TypeName", "args": {...}}` | Any Api command by type name. `args` is read into the command record. `TargetEntityId` defaults to the faction. |
 | `{"days": N, "until"?: "jobs-idle" or "event:<EventType>"}` | Steps day by day, stopping early when the condition is met. |
-| `{"snapshot": name}` | Records funds, colonies (jobs, missing inputs, stock of stock-rule items, next industry pass), ships (orders) and lab queues. |
+| `{"snapshot": name}` | Records funds, colonies (jobs, missing inputs, stock of stock-rule items, next industry pass, market listings), ships (orders) and lab queues. |
 | `{"save": path}` | Writes a save (about 100 MB). A relative path is relative to the report's folder. Keep saves out of the repo. |
 
 **Name lookup.** A number is an entity id. A string matches the exact name, then the name ignoring case, then a unique prefix. A colony also matches by its planet's name. Designs and techs match their id first, then their name. If nothing matches, or more than one thing does, the run stops and the report lists the candidates. A refused command is recorded with its reason and the run continues. With `"continueOnLookupError": true` at the top level, a failed lookup is also recorded as a refusal (with the reason prefixed `lookup:`) instead of stopping the run. Long play scripts use this.
