@@ -104,22 +104,34 @@ public class WarehouseTagLayoutTests
             WarehouseTagLayout.HitTag(market, industry, 10f, 10f, marketEdgeY, industryEdgeY, tagH),
             Is.Null);
 
-        // A non-recyclable row disables Recycle: enabledOnly must not return it.
+        // A non-recyclable row omits Recycle entirely: no handle and no tag.
         var raw = WarehouseRangeUi.Layout(null, null, null, 100, 25, 0, true, true, canRecycle: false);
         var placed = WarehouseTagLayout.PlaceBands(raw, Measure, left, width, clipLeft, clipRight);
-        var rawRecycle = placed.industry.Single(t => t.Handle == WarehouseHandle.IndustryMax);
-        Assert.That(rawRecycle.Enabled, Is.False);
-        var rawRect = WarehouseTagLayout.TagRect(rawRecycle, industryEdgeY, tagH, PeakedLabelPointing.Up);
-        float rx = (rawRect.left + rawRect.right) * 0.5f;
-        float ry = (rawRect.top + rawRect.bottom) * 0.5f;
-        Assert.That(
-            WarehouseTagLayout.HitTag(placed.market, placed.industry, rx, ry, marketEdgeY, industryEdgeY, tagH, enabledOnly: true),
-            Is.Null,
-            "a disabled Recycle tag is not grabbable");
-        var disabled = WarehouseTagLayout.HitTag(
-            placed.market, placed.industry, rx, ry, marketEdgeY, industryEdgeY, tagH, enabledOnly: false);
-        Assert.That(disabled, Is.Not.Null);
-        Assert.That(disabled!.Value.Handle, Is.EqualTo(WarehouseHandle.IndustryMax));
-        Assert.That(disabled.Value.Enabled, Is.False);
+        Assert.That(placed.industry.Select(t => t.Handle), Is.EqualTo(new[] { WarehouseHandle.IndustryMin }));
+        Assert.That(placed.industry.Any(t => t.Handle == WarehouseHandle.IndustryMax), Is.False);
+        Assert.That(placed.market.Select(t => t.Handle), Is.EqualTo(new[] { WarehouseHandle.MarketMin, WarehouseHandle.MarketMax }));
+        Assert.That(WarehouseTagLayout.HandlesFor(false), Is.EqualTo(new[]
+        {
+            WarehouseHandle.MarketMin, WarehouseHandle.IndustryMin, WarehouseHandle.MarketMax
+        }));
+        Assert.That(WarehouseTagLayout.HandlesFor(true), Is.EqualTo(WarehouseTagLayout.Handles));
+    }
+
+    [Test]
+    public void PlaceBands_OmitsRecycle_WhenTheRowCannotBeRecycled()
+    {
+        const float left = 100f, width = 400f, clipLeft = 80f, clipRight = 540f;
+        var recyclable = WarehouseRangeUi.Layout(10, 20, 50, 80, 40, 0, true, true, canRecycle: true);
+        var (market, industry) = WarehouseTagLayout.PlaceBands(recyclable, Measure, left, width, clipLeft, clipRight);
+        Assert.That(industry.Select(t => t.Handle).ToArray(),
+            Is.EqualTo(new[] { WarehouseHandle.IndustryMin, WarehouseHandle.IndustryMax }));
+        Assert.That(industry.Single(t => t.Handle == WarehouseHandle.IndustryMax).Text, Does.StartWith("Recycle"));
+
+        var raw = WarehouseRangeUi.Layout(10, 20, 50, 80, 40, 0, true, true, canRecycle: false);
+        var placed = WarehouseTagLayout.PlaceBands(raw, Measure, left, width, clipLeft, clipRight);
+        Assert.That(placed.industry.Select(t => t.Handle).ToArray(),
+            Is.EqualTo(new[] { WarehouseHandle.IndustryMin }));
+        Assert.That(placed.industry.Single().Text, Does.StartWith("Make"));
+        Assert.That(placed.market.Count, Is.EqualTo(2));
     }
 }

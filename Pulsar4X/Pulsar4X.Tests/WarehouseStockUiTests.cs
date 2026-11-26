@@ -75,7 +75,23 @@ public class WarehouseStockUiTests
         Assert.That((water.Min, water.Max, water.Stock, water.Queued, water.HasRule, water.IsRecyclable), Is.EqualTo(((long?)null, (long?)null, 7L, 0L, false, true)), "warehouse row with no rule uses ItemKind");
         var copper = rows.Single(r => r.CargoId == "copper");
         Assert.That((copper.Stock, copper.HasRule, copper.IsRecyclable), Is.EqualTo((0L, false, false)), "market choice IsRecyclable; empty ItemKind would have been eligible");
+        Assert.That(iron.ListingState, Is.EqualTo(StockListingState.Idle), "ListingState is copied from the rule (default Idle)");
+        Assert.That(water.ListingState, Is.EqualTo(StockListingState.Idle));
+        Assert.That(iron.AdminSet, Is.False, "stub AdminSet is false until the engine field lands");
+        Assert.That(iron.MaxAllowedMin, Is.Null, "stub MaxAllowedMin is unlimited until the engine field lands");
         Assert.That(WarehouseStockUi.Rows(null), Is.Empty);
+    }
+
+    [Test]
+    public void Rows_CarryListingStateFromTheRule()
+    {
+        var listed = new StockRuleView("iron", "Iron", 10, 20) { ListingState = StockListingState.Listed };
+        var noSlot = new StockRuleView("copper", "Copper", null, 5) { ListingState = StockListingState.NoSlot };
+        var noHead = new StockRuleView("water", "Water", null, 5) { ListingState = StockListingState.NoHead };
+        var rows = WarehouseStockUi.Rows(Storage(rules: new[] { listed, noSlot, noHead }));
+        Assert.That(rows.Single(r => r.CargoId == "iron").ListingState, Is.EqualTo(StockListingState.Listed));
+        Assert.That(rows.Single(r => r.CargoId == "copper").ListingState, Is.EqualTo(StockListingState.NoSlot));
+        Assert.That(rows.Single(r => r.CargoId == "water").ListingState, Is.EqualTo(StockListingState.NoHead));
     }
 
     [Test]
@@ -146,5 +162,27 @@ public class WarehouseStockUiTests
         Assert.That(WarehouseStockUi.RefusalMessage(CommandResult.Ok("ok")), Is.Null);
         Assert.That(WarehouseStockUi.RefusalMessage(CommandResult.Reject("Max cannot be below min.")), Is.EqualTo("Max cannot be below min."));
         Assert.That(WarehouseStockUi.RefusalMessage(new CommandResult(false)), Is.EqualTo("The command was refused."));
+        Assert.That(WarehouseStockUi.RefusalMessage(CommandResult.Reject("Buy would overfill the warehouse.")),
+            Is.EqualTo("Buy would overfill the warehouse."),
+            "a SetStockRange refusal reason is already shown via this hook");
+    }
+
+    [Test]
+    public void MarketSlotsAndListingMarker_DescribeEachState()
+    {
+        Assert.That(WarehouseStockUi.MarketSlotsText(2, 8), Is.EqualTo("Market slots 2/8"));
+        Assert.That(WarehouseStockUi.MarketSlotsText(0, 0), Is.EqualTo("Market slots 0/0"));
+        Assert.That(WarehouseStockUi.ListingMarker(StockListingState.Listed), Is.EqualTo("Listed"));
+        Assert.That(WarehouseStockUi.ListingMarker(StockListingState.NoSlot), Is.EqualTo("No slot"));
+        Assert.That(WarehouseStockUi.ListingMarker(StockListingState.NoHead), Is.EqualTo("No market head"));
+        Assert.That(WarehouseStockUi.ListingMarker(StockListingState.Idle), Is.EqualTo("Idle"));
+        Assert.That(WarehouseStockUi.ListingTooltip(StockListingState.Listed), Does.Contain("listing"));
+        Assert.That(WarehouseStockUi.ListingTooltip(StockListingState.NoSlot), Does.Contain("slot"));
+        Assert.That(WarehouseStockUi.ListingTooltip(StockListingState.NoHead), Does.Contain("market head"));
+        Assert.That(WarehouseStockUi.ListingTooltip(StockListingState.Idle), Does.Contain("no slot used").IgnoreCase);
+        Assert.That(WarehouseStockUi.ShowAdminBadge(true, playerEdited: false), Is.True);
+        Assert.That(WarehouseStockUi.ShowAdminBadge(true, playerEdited: true), Is.False, "a player edit hides the badge immediately");
+        Assert.That(WarehouseStockUi.ShowAdminBadge(false, playerEdited: false), Is.False);
+        Assert.That(WarehouseStockUi.ShowAdminBadge(false, playerEdited: true), Is.False);
     }
 }

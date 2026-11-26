@@ -14,6 +14,8 @@ public static class WarehouseTabDisplay
     static string? _pendingRefusal;
     static volatile bool _pendingReady;
     static readonly Dictionary<string, WarehouseRangeState> _edits = new();
+    static readonly HashSet<string> _playerEdited = new();
+    static int _badgeColonyId;
     static string _search = "";
     static string _category = "";
 
@@ -60,6 +62,20 @@ public static class WarehouseTabDisplay
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
         ImGui.TextUnformatted("One slider per item: buy and sell follow the market seat, make and recycle follow the industry seat. Recycle is only for components and installations. The yellow mark is current stock.");
         ImGui.PopStyleColor();
+
+        if (_badgeColonyId != colonyId)
+        {
+            _playerEdited.Clear();
+            _badgeColonyId = colonyId;
+        }
+
+        ImGui.TextUnformatted(WarehouseStockUi.MarketSlotsText(storage.MarketSlotsUsed, storage.MarketSlotsMax));
+        bool adminManages = WarehousePhase2.ReadAdminManagesWarehouse(storage);
+        if (ImGui.Checkbox("Administrator manages warehouse", ref adminManages))
+        {
+            if (WarehousePhase2.CreateSetAdminManagesWarehouse(colonyId, adminManages) is { } adminCmd)
+                Submit(uiState, adminCmd);
+        }
 
         var rows = WarehouseStockUi.Rows(storage, addable);
         DrawFill(storage, rows);
@@ -117,13 +133,26 @@ public static class WarehouseTabDisplay
         ImGui.TextUnformatted(row.Name);
         ImGui.SameLine();
         ImGui.TextUnformatted(WarehouseStockUi.StockQueuedText(row.Stock, row.Queued));
+        ImGui.SameLine();
+        DrawListingMarker(row.ListingState);
+        if (!row.AdminSet)
+            _playerEdited.Remove(row.CargoId);
+        if (WarehouseStockUi.ShowAdminBadge(row.AdminSet, _playerEdited.Contains(row.CargoId)))
+        {
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
+            ImGui.TextUnformatted("admin");
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("This stock rule was set by the administrator. Editing it makes it a player rule.");
+        }
 
         var state = WarehouseRangeUi.Layout(
             row.MarketMin, row.Min, row.IndustryMax, row.Max,
             row.Stock, row.Queued, showMin, showMax,
-            row.IsRecyclable);
+            row.IsRecyclable, row.MaxAllowedMin);
         if (_edits.TryGetValue(row.CargoId, out var edit))
-            state = edit;
+            state = edit with { MaxAllowedMin = row.MaxAllowedMin, CanRecycle = row.IsRecyclable };
 
         bool moved = WarehouseRangeSlider.Draw(row.CargoId, ref state);
         if (moved)
@@ -153,7 +182,7 @@ public static class WarehouseTabDisplay
             _edits.Remove(row.CargoId);
             changed = true;
         }
-        if (bounds.IndustryMax != null && ClearButton("Clear Recycle###clear-recycle"))
+        if (row.IsRecyclable && bounds.IndustryMax != null && ClearButton("Clear Recycle###clear-recycle"))
         {
             bounds = WarehouseRangeUi.ClearIndustryMax(state);
             _edits.Remove(row.CargoId);
@@ -174,6 +203,7 @@ public static class WarehouseTabDisplay
 
         if (changed)
         {
+            _playerEdited.Add(row.CargoId);
             Submit(uiState, WarehouseRangeUi.Command(colonyId, row.CargoId, bounds));
             TakePendingRefusal(ref refusal);
         }
@@ -224,6 +254,22 @@ public static class WarehouseTabDisplay
     {
         ImGui.SameLine();
         return ImGui.SmallButton(label);
+    }
+
+    static void DrawListingMarker(StockListingState state)
+    {
+        var color = state switch
+        {
+            StockListingState.Listed => Styles.GoodColor,
+            StockListingState.NoSlot => Styles.MediocreColor,
+            StockListingState.NoHead => Styles.OkColor,
+            _ => Styles.DescriptiveColor,
+        };
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextUnformatted(WarehouseStockUi.ListingMarker(state));
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(WarehouseStockUi.ListingTooltip(state));
     }
 
     static void DrawRefusal(string? refusal)

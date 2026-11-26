@@ -195,7 +195,8 @@ public static class WarehouseRangeSlider
             Col(Track), 2f);
 
         DrawBand(draw, state, WarehouseHandle.MarketMin, WarehouseHandle.MarketMax, trackY, trackLeft, trackWidth, MarketFill);
-        DrawBand(draw, state, WarehouseHandle.IndustryMin, WarehouseHandle.IndustryMax, trackY, trackLeft, trackWidth, IndustryFill);
+        if (state.CanRecycle)
+            DrawBand(draw, state, WarehouseHandle.IndustryMin, WarehouseHandle.IndustryMax, trackY, trackLeft, trackWidth, IndustryFill);
 
         float stockX = (float)WarehouseRangeUi.ValueToPx(state.Stock, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
         draw.AddLine(
@@ -203,7 +204,7 @@ public static class WarehouseRangeSlider
             new Vector2(stockX, trackY + TrackHeight * 0.5f + StockMarkerHalf),
             Col(StockMark), 2f);
 
-        foreach (var handle in WarehouseTagLayout.Handles)
+        foreach (var handle in WarehouseTagLayout.HandlesFor(state))
             DrawHandle(draw, id, state, handle, trackY, trackLeft, trackWidth, hot);
 
         var (marketTags, industryTags) = WarehouseTagLayout.PlaceBands(

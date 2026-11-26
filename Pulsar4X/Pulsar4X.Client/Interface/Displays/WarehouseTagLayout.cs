@@ -16,6 +16,23 @@ public static class WarehouseTagLayout
         WarehouseHandle.MarketMax,
     };
 
+    static readonly WarehouseHandle[] HandlesWithoutRecycle =
+    {
+        WarehouseHandle.MarketMin,
+        WarehouseHandle.IndustryMin,
+        WarehouseHandle.MarketMax,
+    };
+
+    /// <summary>
+    /// Handles to draw and lay out for a row. Recycle is omitted for raw minerals
+    /// and processed/refined materials.
+    /// </summary>
+    public static IReadOnlyList<WarehouseHandle> HandlesFor(bool canRecycle)
+        => canRecycle ? Handles : HandlesWithoutRecycle;
+
+    public static IReadOnlyList<WarehouseHandle> HandlesFor(WarehouseRangeState state)
+        => HandlesFor(state.CanRecycle);
+
     public readonly record struct PlacedTag(
         WarehouseHandle Handle,
         string Text,
@@ -63,7 +80,7 @@ public static class WarehouseTagLayout
         var industrySpecs = new List<PeakedLabelSpec>();
         var byId = new Dictionary<int, (WarehouseHandle Handle, string Text, int Value, bool IsMarket, bool Enabled)>();
 
-        foreach (var handle in Handles)
+        foreach (var handle in HandlesFor(state))
         {
             int value = WarehouseRangeUi.ValueOf(state, handle);
             string text = Caption(handle, value);
