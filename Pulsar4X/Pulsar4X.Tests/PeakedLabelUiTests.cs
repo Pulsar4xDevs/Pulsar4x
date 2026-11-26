@@ -119,4 +119,111 @@ public class PeakedLabelUiTests
         Assert.That(placed[1].Left, Is.EqualTo(PeakedLabelUi.ClampLeft(PeakedLabelUi.PreferredLeft(180f, box, PeakedLabelHang.HangRight), 30f, 0f, 200f)));
         AssertNoOverlap(placed);
     }
+
+    [Test]
+    public void SideMargin_IsTheHangOverhangPlusPad()
+    {
+        var buy = Box(50f, 8f);
+        var make = Box(40f, 8f);
+        Assert.That(PeakedLabelUi.HangOverhang(buy), Is.EqualTo(42f));
+        Assert.That(PeakedLabelUi.SideMargin(buy, make, 2f), Is.EqualTo(44f));
+    }
+
+    [Test]
+    public void ClampLeft_WithoutSideMargin_FlipsAMinTagAtTheLeftEdge()
+    {
+        // The live 63e2f2c8 bug: a HangLeft tag at a left-end handle is pushed into the clip
+        // so its peak sits on the left edge and it looks right-handed.
+        var box = Box(50f, 8f);
+        const float peak = 10f;
+        float left = PeakedLabelUi.ClampLeft(PeakedLabelUi.PreferredLeft(peak, box, PeakedLabelHang.HangLeft), 50f, 0f, 200f);
+        Assert.That(PeakedLabelUi.KeepsHang(left, box, PeakedLabelHang.HangLeft, peak), Is.False);
+    }
+
+    [Test]
+    public void InsetTrack_LeavesRoomForTrueHangAtBothEnds()
+    {
+        var minBox = Box(50f, 8f);
+        var maxBox = Box(60f, 8f);
+        const float clipLeft = 0f, clipRight = 400f, pad = 2f;
+        var (trackLeft, trackRight) = PeakedLabelUi.InsetTrack(
+            clipLeft, clipRight,
+            PeakedLabelUi.HangOverhang(minBox), PeakedLabelUi.HangOverhang(maxBox),
+            minTrack: 40f, pad: pad);
+
+        float minLeft = PeakedLabelUi.ClampLeft(
+            PeakedLabelUi.PreferredLeft(trackLeft, minBox, PeakedLabelHang.HangLeft),
+            minBox.Width, clipLeft + pad, clipRight - pad);
+        Assert.That(PeakedLabelUi.KeepsHang(minLeft, minBox, PeakedLabelHang.HangLeft, trackLeft), Is.True,
+            "Buy/Make at 0 keeps a left-hanging tag");
+        Assert.That(minLeft, Is.GreaterThanOrEqualTo(clipLeft + pad - 0.01f));
+
+        float maxLeft = PeakedLabelUi.ClampLeft(
+            PeakedLabelUi.PreferredLeft(trackRight, maxBox, PeakedLabelHang.HangRight),
+            maxBox.Width, clipLeft + pad, clipRight - pad);
+        Assert.That(PeakedLabelUi.KeepsHang(maxLeft, maxBox, PeakedLabelHang.HangRight, trackRight), Is.True,
+            "Sell/Recycle at the ceiling keeps a right-hanging tag");
+        Assert.That(maxLeft + maxBox.Width, Is.LessThanOrEqualTo(clipRight - pad + 0.01f));
+    }
+
+    [Test]
+    public void Place_OnAnInsetTrack_DoesNotFlipEndTags()
+    {
+        var box = Box(50f, 8f);
+        const float clipLeft = 0f, clipRight = 400f, pad = 2f;
+        var (trackLeft, trackRight) = PeakedLabelUi.InsetTrack(
+            clipLeft, clipRight, PeakedLabelUi.HangOverhang(box), PeakedLabelUi.HangOverhang(box), 40f, pad);
+        var specs = new[]
+        {
+            new PeakedLabelSpec(trackLeft, box, PeakedLabelHang.HangLeft, 0),
+            new PeakedLabelSpec(trackRight, box, PeakedLabelHang.HangRight, 1),
+        };
+        var placed = PeakedLabelUi.Place(specs, clipLeft + pad, clipRight - pad, 4f);
+        Assert.That(placed, Has.Count.EqualTo(2));
+        Assert.That(placed[0].Line, Is.EqualTo(0));
+        Assert.That(placed[1].Line, Is.EqualTo(0));
+        AssertNoOverlap(placed);
+        foreach (var p in placed)
+        {
+            var spec = specs[p.Index];
+            Assert.That(PeakedLabelUi.KeepsHang(p.Left, spec.Box, spec.Hang, p.PeakX), Is.True,
+                $"tag {p.Index} flipped");
+            Assert.That(p.Left, Is.GreaterThanOrEqualTo(clipLeft + pad - 0.01f));
+            Assert.That(p.Left + p.Width, Is.LessThanOrEqualTo(clipRight - pad + 0.01f));
+        }
+    }
+
+    [Test]
+    public void Place_PushesACoincidentPairApart_WithoutFlippingHands()
+    {
+        var minBox = Box(40f, 8f);
+        var maxBox = Box(44f, 8f);
+        const float peak = 200f;
+        var specs = new[]
+        {
+            new PeakedLabelSpec(peak, minBox, PeakedLabelHang.HangLeft, 0),
+            new PeakedLabelSpec(peak, maxBox, PeakedLabelHang.HangRight, 1),
+        };
+        var placed = PeakedLabelUi.Place(specs, 0f, 400f, 4f);
+        Assert.That(placed, Has.Count.EqualTo(2));
+        Assert.That(placed[0].Line, Is.EqualTo(0));
+        Assert.That(placed[1].Line, Is.EqualTo(0));
+        AssertNoOverlap(placed);
+        var byIndex = new PeakedLabelBoxSize[] { minBox, maxBox };
+        var hang = new[] { PeakedLabelHang.HangLeft, PeakedLabelHang.HangRight };
+        foreach (var p in placed)
+            Assert.That(PeakedLabelUi.KeepsHang(p.Left, byIndex[p.Index], hang[p.Index], peak), Is.True);
+    }
+
+    [Test]
+    public void RowHeight_FitsTagsAboveAndBelow_WithoutSpareRows()
+    {
+        const float boxH = 16f;
+        const float handle = 16f;
+        float one = PeakedLabelUi.RowHeight(1, 1, boxH, handle);
+        Assert.That(one, Is.EqualTo(PeakedLabelUi.BandHeight(1, boxH) * 2f + handle));
+        Assert.That(PeakedLabelUi.BandHeight(1, boxH), Is.EqualTo(boxH + PeakedLabelUi.DefaultLabelGap));
+        Assert.That(one, Is.LessThan(PeakedLabelUi.RowHeight(2, 2, boxH, handle)),
+            "an unused second row on each side would add spare blank space");
+    }
 }

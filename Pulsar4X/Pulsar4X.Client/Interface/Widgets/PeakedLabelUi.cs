@@ -14,6 +14,16 @@ public enum PeakedLabelHang
     HangRight,
 }
 
+/// <summary>
+/// Which way the pointer aims. The designer and warehouse industry tags sit below the track
+/// and point up; warehouse market tags sit above the track and point down.
+/// </summary>
+public enum PeakedLabelPointing
+{
+    Up,
+    Down,
+}
+
 public readonly record struct PeakedLabelBoxSize(float Width, float Height, float PeakInset);
 
 /// <summary>One tag to place: the handle's pixel X, box size, and how the box hangs off the peak.</summary>
@@ -47,6 +57,12 @@ public static class PeakedLabelUi
     /// <summary>The designer's reserved gap between the min and max tags (mid triangle plus air).</summary>
     public const float DesignerPairGap = 12f;
 
+    /// <summary>Air between the handle and the tag box; the peak overhang sits in this gap.</summary>
+    public const float DefaultLabelGap = 6f;
+
+    /// <summary>Gap between wrapped tag rows on the same side of the track.</summary>
+    public const float WrapGap = 2f;
+
     public static PeakedLabelBoxSize Measure(float textWidth, float textHeight, float padX = DefaultPadX, float padY = DefaultPadY)
     {
         float boxW = MathF.Max(textWidth + padX * 2f, MinBoxWidth);
@@ -60,6 +76,77 @@ public static class PeakedLabelUi
         => hang == PeakedLabelHang.HangLeft
             ? peakX - box.Width + box.PeakInset
             : peakX - box.PeakInset;
+
+    /// <summary>How far a hanging tag extends past its peak, toward the outside of the track.</summary>
+    public static float HangOverhang(PeakedLabelBoxSize box)
+        => MathF.Max(0f, box.Width - box.PeakInset);
+
+    /// <summary>
+    /// Horizontal margin to reserve beside the track so a min tag at 0 (or a max at the ceiling)
+    /// can keep its true hang without being clamped over to the other hand.
+    /// </summary>
+    public static float SideMargin(PeakedLabelBoxSize a, PeakedLabelBoxSize b, float pad = 2f)
+        => MathF.Max(HangOverhang(a), HangOverhang(b)) + pad;
+
+    /// <summary>
+    /// Inset the track inside <paramref name="clipLeft"/>..<paramref name="clipRight"/> by the
+    /// hanging overhang of the end tags, shrinking the margins only if the track would be narrower
+    /// than <paramref name="minTrack"/>.
+    /// </summary>
+    public static (float trackLeft, float trackRight) InsetTrack(
+        float clipLeft, float clipRight,
+        float leftOverhang, float rightOverhang,
+        float minTrack = 40f,
+        float pad = 2f)
+    {
+        float left = MathF.Max(0f, leftOverhang) + pad;
+        float right = MathF.Max(0f, rightOverhang) + pad;
+        float width = clipRight - clipLeft;
+        if (left + right + minTrack > width && left + right > 0f)
+        {
+            float budget = MathF.Max(0f, width - minTrack);
+            float scale = budget / (left + right);
+            left *= scale;
+            right *= scale;
+        }
+        return (clipLeft + left, clipRight - right);
+    }
+
+    public static float ClampedPeakX(float boxLeft, PeakedLabelBoxSize box, float peakX)
+    {
+        float lo = boxLeft + box.PeakInset;
+        float hi = boxLeft + box.Width - box.PeakInset;
+        if (peakX < lo)
+            return lo;
+        if (peakX > hi)
+            return hi;
+        return peakX;
+    }
+
+    /// <summary>
+    /// True when the peak still sits on the hanging edge: right edge for a min (HangLeft),
+    /// left edge for a max (HangRight). False if clamping flipped the tag's hand.
+    /// </summary>
+    public static bool KeepsHang(float boxLeft, PeakedLabelBoxSize box, PeakedLabelHang hang, float peakX, float slop = 1.5f)
+    {
+        float clamped = ClampedPeakX(boxLeft, box, peakX);
+        float expected = hang == PeakedLabelHang.HangLeft
+            ? boxLeft + box.Width - box.PeakInset
+            : boxLeft + box.PeakInset;
+        return MathF.Abs(clamped - expected) <= slop;
+    }
+
+    /// <summary>Height of the tag band on one side of the track, including the handle gap.</summary>
+    public static float BandHeight(int lines, float boxHeight, float labelGap = DefaultLabelGap, float wrapGap = WrapGap)
+    {
+        if (lines < 1)
+            lines = 1;
+        return lines * boxHeight + (lines - 1) * wrapGap + labelGap;
+    }
+
+    /// <summary>Total widget height: tag band above + handle diameter + tag band below.</summary>
+    public static float RowHeight(int topLines, int bottomLines, float boxHeight, float handleDiameter)
+        => BandHeight(topLines, boxHeight) + handleDiameter + BandHeight(bottomLines, boxHeight);
 
     public static float ClampLeft(float left, float boxWidth, float clipLeft, float clipRight)
     {
