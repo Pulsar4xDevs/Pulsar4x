@@ -259,6 +259,60 @@ public class WarehouseRangeUiTests
     }
 
     [Test]
+    public void HitHandle_WhenStacked_PrefersTheHandleThatOpensInTheDragDirection()
+    {
+        const double left = 100;
+        const double width = 200;
+        // Market buy and sell stacked at 50; industry is out of the way.
+        var state = Lay(industryMin: 0, marketMax: 50, stock: 40, marketMin: 50, industryMax: 0);
+        double x = WarehouseRangeUi.ValueToPx(50, state.AxisMin, state.AxisMax, left, width);
+
+        Assert.That(WarehouseRangeUi.OutwardSign(WarehouseHandle.MarketMin), Is.EqualTo(-1));
+        Assert.That(WarehouseRangeUi.OutwardSign(WarehouseHandle.IndustryMin), Is.EqualTo(-1));
+        Assert.That(WarehouseRangeUi.OutwardSign(WarehouseHandle.IndustryMax), Is.EqualTo(1));
+        Assert.That(WarehouseRangeUi.OutwardSign(WarehouseHandle.MarketMax), Is.EqualTo(1));
+
+        Assert.That(WarehouseRangeUi.HitHandle(state, x, left, width, 8, dragDirection: 1),
+            Is.EqualTo(WarehouseHandle.MarketMax), "drag right pulls sell off buy");
+        Assert.That(WarehouseRangeUi.HitHandle(state, x, left, width, 8, dragDirection: -1),
+            Is.EqualTo(WarehouseHandle.MarketMin), "drag left pulls buy off sell");
+    }
+
+    [Test]
+    public void HitHandle_NearestWinsWhenHandlesAreNotStacked()
+    {
+        const double left = 100;
+        const double width = 200;
+        var state = Lay(industryMin: 20, marketMax: 80, stock: 40, marketMin: 10, industryMax: 50);
+        double buyX = WarehouseRangeUi.ValueToPx(10, state.AxisMin, state.AxisMax, left, width);
+        // Click is clearly on buy, even if the user is starting a rightward drag.
+        Assert.That(WarehouseRangeUi.HitHandle(state, buyX, left, width, 8, dragDirection: 1),
+            Is.EqualTo(WarehouseHandle.MarketMin));
+    }
+
+    [Test]
+    public void HitHandle_PrefersAnEnabledHandleOverADisabledNeighbour()
+    {
+        const double left = 100;
+        const double width = 200;
+        var raw = Lay(industryMin: 40, marketMax: 40, industryMax: 40, canRecycle: false, marketMin: 10);
+        Assert.That(raw.IndustryMaxEnabled, Is.False);
+        double x = WarehouseRangeUi.ValueToPx(40, raw.AxisMin, raw.AxisMax, left, width);
+        var hit = WarehouseRangeUi.HitHandle(raw, x, left, width, 8, dragDirection: 1);
+        Assert.That(hit, Is.EqualTo(WarehouseHandle.MarketMax));
+        Assert.That(WarehouseRangeUi.HandleEnabled(raw, hit!.Value), Is.True);
+    }
+
+    [Test]
+    public void ClampLabelX_KeepsTheWholeLabelInsideTheClip()
+    {
+        Assert.That(WarehouseRangeUi.ClampLabelX(80, 40, 0, 200), Is.EqualTo(80));
+        Assert.That(WarehouseRangeUi.ClampLabelX(-10, 40, 0, 200), Is.EqualTo(0), "left clip");
+        Assert.That(WarehouseRangeUi.ClampLabelX(180, 40, 0, 200), Is.EqualTo(160), "right clip");
+        Assert.That(WarehouseRangeUi.ClampLabelX(0, 40, 0, 200), Is.EqualTo(0));
+    }
+
+    [Test]
     public void Clear_DropsOnlyTheNamedBound()
     {
         var state = Lay(industryMin: 20, marketMax: 80, marketMin: 10, industryMax: 50);

@@ -804,6 +804,7 @@ namespace Pulsar4X.Client
             // so it does not cover the dots. The triangle is submitted after the
             // labels so a label keeps the click where they meet.
             var startCursor = ImGui.GetCursorPos();
+            var startScreen = ImGui.GetCursorScreenPos();
 
             float midLeft = lowPx + HandleRadius;
             float midRight = highPx - HandleRadius;
@@ -924,13 +925,18 @@ namespace Pulsar4X.Client
             }
 
             float labelsBottomY = Math.Max(lowLabelBottomY, highLabelBottomY);
-            float widgetHeight = labelsBottomY - ImGui.GetCursorScreenPos().Y + 14f;
+            // Height is from the reserved start of the widget, not the cursor left by the last
+            // InvisibleButton (which sits in the label band and made this Dummy too short, so the
+            // typed inputs overlapped the peaked labels).
+            float widgetHeight = MathF.Max(1f, labelsBottomY - startScreen.Y + 8f);
             ImGui.SetCursorPos(startCursor);
             ImGui.Dummy(new Vector2(width, widgetHeight));
+            ImGui.Spacing();
 
             // Typed and stepped fields so a value can be entered precisely, not only dragged.
             float gap = ImGui.GetStyle().ItemSpacing.X;
-            float inputW = MathF.Max(40f, (width - gap) * 0.5f);
+            float rowW = ImGui.GetContentRegionAvail().X;
+            float inputW = MathF.Max(40f, (rowW - gap) * 0.5f);
             double baseStep = lowProperty.StepValue != 0 ? lowProperty.StepValue : (axisMax - axisMin) / 100.0;
             var rangeIo = ImGui.GetIO();
             double rangeStep = DesignerModifierStep.Amount(baseStep, rangeIo.KeyShift, rangeIo.KeyCtrl);

@@ -350,19 +350,47 @@ public static class WarehouseRangeUi
     }
 
     /// <summary>
+    /// Left edge for a label of <paramref name="labelWidth"/> that should sit at
+    /// <paramref name="desiredX"/>, clamped so the whole label stays inside [left, right].
+    /// </summary>
+    public static double ClampLabelX(double desiredX, double labelWidth, double left, double right)
+    {
+        if (right - left <= 0)
+            return left;
+        if (labelWidth >= right - left)
+            return left;
+        if (desiredX < left)
+            return left;
+        if (desiredX + labelWidth > right)
+            return right - labelWidth;
+        return desiredX;
+    }
+
+    /// <summary>
+    /// Sign a handle opens in: mins open left (-1), maxes open right (+1).
+    /// </summary>
+    public static int OutwardSign(WarehouseHandle handle)
+        => handle is WarehouseHandle.MarketMin or WarehouseHandle.IndustryMin ? -1 : 1;
+
+    /// <summary>
     /// The handle under <paramref name="x"/>, if any. Overlapping handles prefer the nearest, then an
-    /// enabled handle so a click on a stacked pair edits a live bound.
+    /// enabled handle so a click on a stacked pair edits a live bound. When
+    /// <paramref name="dragDirection"/> is -1 (left) or +1 (right), a stacked pair prefers the handle
+    /// that opens in that direction so the ranges can be pulled apart.
     /// </summary>
     public static WarehouseHandle? HitHandle(
         WarehouseRangeState state,
         double x,
         double trackLeft,
         double trackWidth,
-        double handleRadius)
+        double handleRadius,
+        int dragDirection = 0)
     {
         WarehouseHandle? best = null;
         double bestDist = handleRadius;
         bool bestEnabled = false;
+        int bestOutward = 0;
+        double tie = Math.Min(3.0, handleRadius * 0.5);
         foreach (WarehouseHandle handle in new[]
                  {
                      WarehouseHandle.MarketMin,
@@ -376,11 +404,42 @@ public static class WarehouseRangeUi
             if (dist > handleRadius)
                 continue;
             bool enabled = HandleEnabled(state, handle);
-            if (best == null || dist < bestDist - 0.01 || (Math.Abs(dist - bestDist) <= 0.01 && enabled && !bestEnabled))
+            int outward = OutwardSign(handle);
+            if (best == null)
             {
                 best = handle;
                 bestDist = dist;
                 bestEnabled = enabled;
+                bestOutward = outward;
+                continue;
+            }
+
+            if (enabled != bestEnabled)
+            {
+                if (enabled)
+                {
+                    best = handle;
+                    bestDist = dist;
+                    bestEnabled = true;
+                    bestOutward = outward;
+                }
+                continue;
+            }
+
+            bool closer = dist < bestDist - 0.01;
+            bool tied = Math.Abs(dist - bestDist) <= tie;
+            if (closer)
+            {
+                best = handle;
+                bestDist = dist;
+                bestOutward = outward;
+                continue;
+            }
+            if (tied && dragDirection != 0 && outward == dragDirection && bestOutward != dragDirection)
+            {
+                best = handle;
+                bestDist = dist;
+                bestOutward = outward;
             }
         }
         return best;
