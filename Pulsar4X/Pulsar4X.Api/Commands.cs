@@ -330,20 +330,26 @@ public sealed record SeatMarketHeadCommand(int TargetEntityId, int CommanderId) 
 public sealed record UnseatMarketHeadCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
 /// <summary>
-/// Sets the warehouse stock rule for one item at the colony <c>TargetEntityId</c>. <see cref="Min"/>: keep at least this
-/// many units (never sold; with the industry seat filled, production is queued toward it). <see cref="Max"/>: sell if
-/// above (with the market seat filled, the surplus is listed). Null leaves a bound unset; both null clears the rule.
-/// Rejected for a negative bound, Max below Min, or an item the faction does not know.
+/// Sets the warehouse IndustryMin and MarketMax for one item at the colony <c>TargetEntityId</c>, keeping its
+/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin: keep at least this many units (the market never
+/// sells below it; with the industry seat filled, production is queued toward it). <see cref="Max"/> is the MarketMax:
+/// with the market seat filled, stock above it is listed for sale. These two bounds are independent of each other and
+/// of the kept pair, so Max may sit below Min; each pair only needs its own min &lt;= max. Industry never recycles
+/// below MarketMin. Where the ranges overlap, the higher min / lower max acts first, with a 30-day wait. Null leaves
+/// a bound unset; both null clears the whole rule. Rejected for a negative bound or an item the faction does not know.
 /// </summary>
 public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, long? Min, long? Max) : GameCommand(TargetEntityId);
 
 /// <summary>
-/// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>:
-/// <see cref="MarketMin"/> (buy below, market seat) &lt;= <see cref="IndustryMin"/> (produce toward, industry seat)
-/// &lt;= <see cref="IndustryMax"/> (recycle above, industry seat) &lt;= <see cref="MarketMax"/> (sell above, market seat).
-/// Nulls are unset and skipped in the ordering; all four null clears the rule. Rejected for a negative bound, a bound
-/// out of order, or an item the faction does not know. <c>SetStockRuleCommand</c> sets IndustryMin/MarketMax only and
-/// keeps the other two.
+/// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>. The market range
+/// (<see cref="MarketMin"/> buy below, market seat; <see cref="MarketMax"/> sell above, market seat) and the
+/// industry range (<see cref="IndustryMin"/> produce toward, industry seat; <see cref="IndustryMax"/> recycle
+/// above, industry seat) are independent: each pair only needs its own min &lt;= max, and either range may sit
+/// inside, overlap or lie outside the other. The market never sells below IndustryMin; industry never recycles
+/// below MarketMin. Where the ranges overlap, the higher min / lower max acts first; the other side waits 30 days
+/// for an unfilled bid or unsold offer, then acts on what's left. Nulls are unset; all four null clears the rule.
+/// Rejected for a negative bound, a pair out of order, an IndustryMax on a good that cannot be recycled, or an item
+/// the faction does not know. <see cref="SetStockRuleCommand"/> sets IndustryMin/MarketMax only and keeps the other two.
 /// </summary>
 public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax) : GameCommand(TargetEntityId);
 
