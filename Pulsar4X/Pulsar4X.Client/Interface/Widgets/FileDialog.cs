@@ -1,17 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Client;
 
 namespace Pulsar4X.Client.Interface.Widgets;
 
-
-/*TODO:
- *Conformation Dialog if overwriting.
- *Ability to filter by file extension
- *Proper colomn sizing
- *Filter by colomns
- */
-
+/// <summary>
+/// Save/load file dialog: sidebar shortcuts, a path bar, a sortable table, and
+/// confirm popups for delete and overwrite.
+/// </summary>
 public static class FileDialog
 {
     public enum SaveOrLoad
@@ -19,196 +18,428 @@ public static class FileDialog
         Save,
         Load
     }
-    private static byte[] _strInputBuffer = new byte[128];
-    private static string _pathString;
-    private static string _curDir = Directory.GetCurrentDirectory();
-    private static int _selectedIndex = -1;
-    private static int _i = 0;
-    private static bool _b = false;
-    private static SaveOrLoad DialogType = SaveOrLoad.Save;
+
+    const float SidebarWidth = 132f;
+    const string DeletePopup = "Delete file?";
+    const string OverwritePopup = "Overwrite file?";
+
+    static readonly Vector4 FolderColor = new(0.70f, 0.85f, 1f, 1f);
+
+    static string _pathString = Directory.GetCurrentDirectory();
+    static string _curDir = Directory.GetCurrentDirectory();
+    static string? _selectedName;
+    static bool _selectedIsDirectory;
+    static bool _showAllFiles;
+    static FileDialogLogic.SortColumn _sortColumn = FileDialogLogic.SortColumn.Name;
+    static FileDialogLogic.SortOrder _sortOrder = FileDialogLogic.SortOrder.Ascending;
+    static string? _inlineError;
+    static string? _pendingDeleteName;
+    static string? _pendingOverwriteName;
+    static bool _openDeletePopup;
+    static bool _openOverwritePopup;
+    static SaveOrLoad _dialogType = SaveOrLoad.Save;
 
     public static bool DisplaySave(ref string path, ref string fileName, ref bool IsActive, string? error = null)
     {
-        DialogType = SaveOrLoad.Save;
+        _dialogType = SaveOrLoad.Save;
         return Display(ref path, ref fileName, ref IsActive, error);
     }
 
     public static bool DisplayLoad(ref string path, ref string fileName, ref bool IsActive, string? error = null)
     {
-        DialogType = SaveOrLoad.Load;
+        _dialogType = SaveOrLoad.Load;
         return Display(ref path, ref fileName, ref IsActive, error);
     }
 
-    private static bool Display(ref string path, ref string fileName, ref bool IsActive, string? error)
+    static bool Display(ref string path, ref string fileName, ref bool IsActive, string? error)
     {
-        bool isok = false;
+        bool accepted = false;
         if (string.IsNullOrEmpty(path))
             _pathString = _curDir;
         else
             _pathString = path;
-        _strInputBuffer = Utils.BytesFromString(fileName);
-        ImGui.Begin("File Dialog", ref IsActive);
-        ImGui.Text("Name:");
+
+        TryNormalizePath();
+
+        string title = _dialogType == SaveOrLoad.Save ? "Save Game" : "Load Game";
+        ImGui.SetNextWindowSize(new Vector2(760, 480), ImGuiCond.FirstUseEver);
+        ImGui.Begin(title, ref IsActive);
+
+        var listed = LoadListing(out var listError);
+        var visibleFiles = listed.Where(e => !e.IsDirectory).Select(e => e.Name).ToList();
+        string? displayError = _inlineError ?? listError ?? error;
+
+        float bottom = BottomReserve(displayError);
+        var avail = ImGui.GetContentRegionAvail();
+        float bodyHeight = Math.Max(80f, avail.Y - bottom);
+
+        if (ImGui.BeginChild("##file-dialog-sidebar", new Vector2(SidebarWidth, bodyHeight), ImGuiChildFlags.Borders))
+            DrawSidebar();
+        ImGui.EndChild();
+
         ImGui.SameLine();
-        if (ImGui.InputText("##Name", _strInputBuffer, 128))
+        if (ImGui.BeginChild("##file-dialog-main", new Vector2(0, bodyHeight), ImGuiChildFlags.Borders))
         {
-            fileName = Utils.StringFromBytes(_strInputBuffer);
+            DrawPathBar();
+            accepted |= DrawTable(listed, ref fileName);
+        }
+        ImGui.EndChild();
+
+        DrawFooter(visibleFiles, displayError, ref fileName, ref IsActive, ref accepted);
+
+        if (_openDeletePopup)
+        {
+            ImGui.OpenPopup(DeletePopup);
+            _openDeletePopup = false;
+        }
+        if (_openOverwritePopup)
+        {
+            ImGui.OpenPopup(OverwritePopup);
+            _openOverwritePopup = false;
         }
 
-        ImGui.Columns(2, "##file-dialog", true);
-        ImGui.SetColumnWidth(0,128);
+        accepted |= DrawDeletePopup(visibleFiles, ref fileName);
+        accepted |= DrawOverwritePopup(ref IsActive);
 
+        ImGui.End();
+        path = _pathString;
+        return accepted && !IsActive;
+    }
 
-        if (ImGui.Button("Docs"))
+    static void TryNormalizePath()
+    {
+        try
         {
-            _pathString = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
+            if (!string.IsNullOrWhiteSpace(_pathString))
+                _pathString = Path.GetFullPath(_pathString);
         }
-
-        if (ImGui.Button("Desktop"))
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
         {
-            _pathString = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            // Keep the raw string; listing will report the error.
         }
+    }
 
-        //this is Editor specific TODO: add a way to add specific dir to the LH colomn
-        if (ImGui.Button("Data/basemod"))
-        {
-            _pathString = "Data/basemod";
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Save to Binary location");
-        
-        //this is Editor specific TODO: add a way to add specific dir to the LH colomn
-        if (ImGui.Button("GameData/basemod"))
-        {
-            var dir = new DirectoryInfo(_curDir);
-            while (dir.Name != "Pulsar4X")
-            {
-                dir = Directory.GetParent(dir.FullName);
-            }
-            _pathString = Path.Combine(dir.FullName, "GameData/basemod");
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Save to Source location");
-
-
-        ImGui.NextColumn();
-
-        if (ImGui.BeginTable("table", 4))
-        {
-        ImGui.TableNextColumn();
-        ImGui.TableHeader("Name");
-        ImGui.TableNextColumn();
-        ImGui.TableHeader("Size");
-        ImGui.TableNextColumn();
-        ImGui.TableHeader("Type");
-        ImGui.TableNextColumn();
-        ImGui.TableHeader("Modified");
-        ImGui.TableNextColumn();
-
-        if (ImGui.Selectable("..", _b, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick))
-        {
-            if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-            {
-                _pathString = Directory.GetParent(_pathString).FullName;
-            }
-        }
-        ImGui.TableNextRow();
-
-        var dirs = Directory.EnumerateDirectories(_pathString);
-        _i = 0;
-        foreach (var dir in dirs)
-        {
-            DirectoryInfo di = new DirectoryInfo(dir);
-
-            _b = _i == _selectedIndex;
-            ImGui.TableNextColumn();
-            if (ImGui.Selectable(di.Name, _b, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick))
-            {
-                _selectedIndex = _i;
-                if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-                {
-                    _pathString = di.FullName;
-                }
-            }
-
-            ImGui.TableNextColumn();
-
-            ImGui.Text("");
-            ImGui.TableNextColumn();
-
-            ImGui.Text(di.Extension);
-            ImGui.TableNextColumn();
-
-            ImGui.Text(di.LastWriteTime.ToString());
-            _i++;
-        }
-
-        var files = Directory.EnumerateFiles(_pathString);
-        foreach (var file in files)
-        {
-
-            FileInfo fi = new FileInfo(file);
-
-            _b = _i == _selectedIndex;
-            ImGui.TableNextColumn();
-            if (ImGui.Selectable(fi.Name, _b, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick))
-            {
-                _selectedIndex = _i;
-                _strInputBuffer = Utils.BytesFromString(fi.Name);
-                fileName = fi.Name;
-
-                if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-                {
-                    isok = true;
-                    IsActive = false;
-                }
-            }
-            _i++;
-            ImGui.TableNextColumn();
-
-            ImGui.Text(fi.Length.ToString());
-            ImGui.TableNextColumn();
-
-            ImGui.Text(fi.Extension);
-            ImGui.TableNextColumn();
-
-            ImGui.Text(fi.LastWriteTime.ToString());
-        }
-            ImGui.EndTable();
-        }
-
-
-        ImGui.Columns(1);
+    static float BottomReserve(string? error)
+    {
+        float row = ImGui.GetFrameHeightWithSpacing();
+        float h = row * 2 + 6;
         if (!string.IsNullOrEmpty(error))
+            h += ImGui.GetTextLineHeightWithSpacing() * 2;
+        return h;
+    }
+
+    static System.Collections.Generic.List<FileDialogLogic.Entry> LoadListing(out string? listError)
+    {
+        if (!FileDialogLogic.TryListFolder(_pathString, _showAllFiles, out var entries, out listError))
+            entries = new System.Collections.Generic.List<FileDialogLogic.Entry>();
+        return FileDialogLogic.SortEntries(entries, _sortColumn, _sortOrder);
+    }
+
+    static void DrawSidebar()
+    {
+        ImGui.PushItemWidth(SidebarWidth - 16);
+        if (ImGui.Button("Docs", new Vector2(-1, 0)))
+            SetFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        if (ImGui.Button("Desktop", new Vector2(-1, 0)))
+            SetFolder(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
+        if (ImGui.Button("Data/basemod", new Vector2(-1, 0)))
+            SetFolder("Data/basemod");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Save to Binary location");
+        if (ImGui.Button("GameData/basemod", new Vector2(-1, 0)))
         {
+            var found = FindSourceBasemod(_curDir);
+            if (found != null)
+                SetFolder(found);
+            else
+                _inlineError = "Could not find GameData/basemod.";
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Save to Source location");
+        ImGui.PopItemWidth();
+    }
+
+    static string? FindSourceBasemod(string start)
+    {
+        DirectoryInfo? dir = new DirectoryInfo(start);
+        while (dir != null)
+        {
+            if (dir.Name == "Pulsar4X")
+                return Path.Combine(dir.FullName, "GameData", "basemod");
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    static void SetFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+            return;
+        _pathString = folder;
+        TryNormalizePath();
+        _selectedName = null;
+        _selectedIsDirectory = false;
+        _inlineError = null;
+    }
+
+    static void DrawPathBar()
+    {
+        string? parent = FileDialogLogic.ParentPath(_pathString);
+        ImGui.BeginDisabled(parent == null);
+        if (ImGui.Button("Up"))
+            SetFolder(parent!);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Go to the parent folder");
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(_pathString);
+    }
+
+    static bool DrawTable(System.Collections.Generic.List<FileDialogLogic.Entry> listed, ref string fileName)
+    {
+        bool accepted = false;
+        var flags = Styles.TableFlags
+            | ImGuiTableFlags.Sortable
+            | ImGuiTableFlags.ScrollY
+            | ImGuiTableFlags.Resizable
+            | ImGuiTableFlags.PadOuterX;
+        var tableSize = new Vector2(-1, -1);
+        if (!ImGui.BeginTable("##file-dialog-table", 3, flags, tableSize))
+            return false;
+
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.DefaultSort | ImGuiTableColumnFlags.WidthStretch, 0.55f, 0);
+        ImGui.TableSetupColumn("Modified", ImGuiTableColumnFlags.WidthFixed, 150f, 1);
+        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, 80f, 2);
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableHeadersRow();
+        ApplySortSpecs();
+
+        foreach (var entry in listed)
+        {
+            bool selected = string.Equals(_selectedName, entry.Name, StringComparison.Ordinal);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            if (entry.IsDirectory)
+                ImGui.PushStyleColor(ImGuiCol.Text, FolderColor);
+            string label = FileDialogLogic.DisplayName(entry) + "##" + entry.Name;
+            if (ImGui.Selectable(label, selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick | ImGuiSelectableFlags.AllowOverlap))
+            {
+                _selectedName = entry.Name;
+                _selectedIsDirectory = entry.IsDirectory;
+                if (!entry.IsDirectory)
+                    fileName = entry.Name;
+                if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                {
+                    if (entry.IsDirectory)
+                        SetFolder(Path.Combine(_pathString, entry.Name));
+                    else
+                        accepted = RequestAccept(entry.Name);
+                }
+            }
+            if (entry.IsDirectory)
+                ImGui.PopStyleColor();
+
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(FileDialogLogic.FormatModified(entry.Modified));
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(entry.IsDirectory ? "" : FileDialogLogic.FormatSize(entry.SizeBytes));
+        }
+
+        ImGui.EndTable();
+
+        if (ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows) && !ImGui.GetIO().WantTextInput
+            && ImGui.IsKeyPressed(ImGuiKey.Enter, false))
+        {
+            accepted |= RequestEnter(ref fileName);
+        }
+
+        return accepted;
+    }
+
+    static unsafe void ApplySortSpecs()
+    {
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.NativePtr == null || !specs.SpecsDirty)
+            return;
+        if (specs.SpecsCount > 0)
+        {
+            var spec = specs.Specs;
+            _sortColumn = spec.ColumnIndex switch
+            {
+                1 => FileDialogLogic.SortColumn.Modified,
+                2 => FileDialogLogic.SortColumn.Size,
+                _ => FileDialogLogic.SortColumn.Name,
+            };
+            _sortOrder = spec.SortDirection == ImGuiSortDirection.Descending
+                ? FileDialogLogic.SortOrder.Descending
+                : FileDialogLogic.SortOrder.Ascending;
+        }
+        specs.SpecsDirty = false;
+    }
+
+    static void DrawFooter(
+        System.Collections.Generic.List<string> visibleFiles,
+        string? displayError,
+        ref string fileName,
+        ref bool IsActive,
+        ref bool accepted)
+    {
+        ImGui.Checkbox("Show all files", ref _showAllFiles);
+        ImGui.SameLine();
+        bool canDelete = _selectedName != null
+            && !_selectedIsDirectory
+            && FileDialogLogic.TryGetDeletableFile(_pathString, _selectedName, visibleFiles, out _, out _);
+        ImGui.BeginDisabled(!canDelete);
+        if (ImGui.Button("Delete"))
+        {
+            _pendingDeleteName = _selectedName;
+            _openDeletePopup = true;
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(canDelete
+                ? "Delete the selected file from this folder"
+                : "Select a file in this folder to delete it");
+
+        if (!string.IsNullOrEmpty(displayError))
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
             ImGui.PushTextWrapPos(0);
-            ImGui.TextUnformatted(error);
+            ImGui.TextUnformatted(displayError);
             ImGui.PopTextWrapPos();
+            ImGui.PopStyleColor();
         }
-        if (DialogType == SaveOrLoad.Load)
-        {
-            if (ImGui.Button("Load"))
-            {
-                isok = true;
-                IsActive = false;
-            }
-        }
-        else
-        {
-            if (ImGui.Button("Save"))
-            {
-                isok = true;
-                IsActive = false;
-            }
-        }
+
+        string action = _dialogType == SaveOrLoad.Save ? "Save" : "Load";
+        var style = ImGui.GetStyle();
+        float avail = ImGui.GetContentRegionAvail().X;
+        float saveW = ImGui.CalcTextSize(action).X + style.FramePadding.X * 2 + 8;
+        float cancelW = ImGui.CalcTextSize("Cancel").X + style.FramePadding.X * 2 + 8;
+        float spacing = style.ItemSpacing.X;
+        ImGui.SetNextItemWidth(Math.Max(80f, avail - saveW - cancelW - spacing * 2));
+        if (ImGui.InputText("##filename", ref fileName, 255, ImGuiInputTextFlags.EnterReturnsTrue))
+            accepted |= RequestAccept(fileName);
+        ImGui.SameLine();
+        if (ImGui.Button(action))
+            accepted |= RequestAccept(fileName);
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
             IsActive = false;
-            isok = false;
+            accepted = false;
         }
 
-        ImGui.End();
-        path = _pathString;
-        return isok;
+        if (accepted && _pendingOverwriteName == null)
+            IsActive = false;
+    }
+
+    static bool RequestEnter(ref string fileName)
+    {
+        if (_selectedName != null && _selectedIsDirectory)
+        {
+            SetFolder(Path.Combine(_pathString, _selectedName));
+            return false;
+        }
+
+        if (_selectedName != null && !_selectedIsDirectory)
+            fileName = _selectedName;
+        return RequestAccept(fileName);
+    }
+
+    static bool RequestAccept(string fileName)
+    {
+        if (!FileDialogLogic.TryResolveInFolder(_pathString, fileName, out var full))
+        {
+            _inlineError = string.IsNullOrWhiteSpace(fileName)
+                ? "Enter a file name."
+                : "That file name is not valid in this folder.";
+            return false;
+        }
+
+        if (Directory.Exists(full))
+        {
+            SetFolder(full);
+            return false;
+        }
+
+        if (_dialogType == SaveOrLoad.Save && FileDialogLogic.WouldOverwrite(_pathString, fileName))
+        {
+            _pendingOverwriteName = fileName;
+            _openOverwritePopup = true;
+            return false;
+        }
+
+        if (_dialogType == SaveOrLoad.Load && !File.Exists(full))
+        {
+            _inlineError = "That file does not exist.";
+            return false;
+        }
+
+        _inlineError = null;
+        return true;
+    }
+
+    static bool DrawDeletePopup(System.Collections.Generic.List<string> visibleFiles, ref string fileName)
+    {
+        bool open = true;
+        if (!ImGui.BeginPopupModal(DeletePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+            return false;
+        string name = _pendingDeleteName ?? "";
+        ImGui.TextUnformatted(FileDialogLogic.DeleteConfirmMessage(name));
+        if (ImGui.Button("Delete"))
+        {
+            if (FileDialogLogic.TryDeleteFile(_pathString, name, visibleFiles, out var error))
+            {
+                _inlineError = null;
+                if (string.Equals(fileName, name, StringComparison.Ordinal))
+                    fileName = "";
+                if (string.Equals(_selectedName, name, StringComparison.Ordinal))
+                    _selectedName = null;
+            }
+            else
+            {
+                _inlineError = error;
+            }
+            _pendingDeleteName = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            _pendingDeleteName = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+        if (!open)
+            _pendingDeleteName = null;
+        return false;
+    }
+
+    static bool DrawOverwritePopup(ref bool IsActive)
+    {
+        bool open = true;
+        if (!ImGui.BeginPopupModal(OverwritePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+            return false;
+        string name = _pendingOverwriteName ?? "";
+        ImGui.TextUnformatted(FileDialogLogic.OverwriteConfirmMessage(name));
+        bool accepted = false;
+        if (ImGui.Button("Overwrite"))
+        {
+            accepted = true;
+            IsActive = false;
+            _pendingOverwriteName = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            _pendingOverwriteName = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+        if (!open)
+            _pendingOverwriteName = null;
+        return accepted;
     }
 }

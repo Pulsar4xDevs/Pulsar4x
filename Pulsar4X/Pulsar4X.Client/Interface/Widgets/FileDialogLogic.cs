@@ -1,0 +1,388 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace Pulsar4X.Client.Interface.Widgets;
+
+/// <summary>
+/// Pure save/load dialog rules: listing, sorting, the .sav filter, delete-path
+/// validation, and overwrite detection. No ImGui.
+/// </summary>
+public static class FileDialogLogic
+{
+    /// <summary>The extension used by <c>SaveGame</c> / <c>LoadGame</c>.</summary>
+    public const string SaveExtension = ".sav";
+
+    /// <summary>ASCII folder marker. The default font has no icon glyphs.</summary>
+    public const string DirectoryMarker = "[DIR]";
+
+    public readonly record struct Entry(string Name, bool IsDirectory, DateTime Modified, long? SizeBytes);
+
+    public enum SortColumn
+    {
+        Name = 0,
+        Modified = 1,
+        Size = 2,
+    }
+
+    public enum SortOrder
+    {
+        Ascending,
+        Descending,
+    }
+
+    /// <summary>
+    /// True when <paramref name="name"/> is a single path segment that cannot
+    /// walk out of the current folder (no slashes, no <c>.</c>/<c>..</c>, not rooted).
+    /// </summary>
+    public static bool IsPlainEntryName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+        if (name is "." or "..")
+            return false;
+        if (name.IndexOfAny(['/', '\\']) >= 0)
+            return false;
+        if (Path.IsPathRooted(name))
+            return false;
+        return true;
+    }
+
+    public static bool PathsEqual(string a, string b)
+    {
+        a = Path.TrimEndingDirectorySeparator(a);
+        b = Path.TrimEndingDirectorySeparator(b);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(a, b, comparison);
+    }
+
+    /// <summary>
+    /// Resolve <paramref name="name"/> inside <paramref name="folder"/> and
+    /// confirm the parent of the result is still that folder.
+    /// </summary>
+    public static bool TryResolveInFolder(string? folder, string? name, out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(folder) || !IsPlainEntryName(name))
+            return false;
+        string folderFull;
+        string combined;
+        try
+        {
+            folderFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            combined = Path.GetFullPath(Path.Combine(folderFull, name!));
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
+        {
+            return false;
+        }
+
+        var parent = Path.GetDirectoryName(combined);
+        if (parent == null)
+            return false;
+        parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent));
+        if (!PathsEqual(parent, folderFull))
+            return false;
+        fullPath = combined;
+        return true;
+    }
+
+    /// <summary>The parent of <paramref name="folder"/>, or null at a filesystem root.</summary>
+    public static string? ParentPath(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+            return null;
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            return Directory.GetParent(full)?.FullName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException or IOException)
+        {
+            return null;
+        }
+    }
+
+    public static bool MatchesSaveFilter(string fileName, bool isDirectory, bool showAllFiles, string extension = SaveExtension)
+    {
+        if (isDirectory)
+            return true;
+        if (showAllFiles || string.IsNullOrEmpty(extension))
+            return true;
+        return fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static List<Entry> SortEntries(IEnumerable<Entry> entries, SortColumn column, SortOrder order)
+    {
+        int dir = order == SortOrder.Descending ? -1 : 1;
+        var list = new List<Entry>(entries);
+        list.Sort((a, b) =>
+        {
+            int byKind = a.IsDirectory.CompareTo(b.IsDirectory);
+            if (byKind != 0)
+                return -byKind; // directories first
+            int cmp = column switch
+            {
+                SortColumn.Modified => a.Modified.CompareTo(b.Modified),
+                SortColumn.Size => Nullable.Compare(a.SizeBytes, b.SizeBytes),
+                _ => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+            };
+            if (cmp == 0)
+                cmp = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            return cmp * dir;
+        });
+        return list;
+    }
+
+    public static bool TryListFolder(
+        string? folder,
+        bool showAllFiles,
+        out List<Entry> entries,
+        out string? error,
+        string extension = SaveExtension)
+    {
+        entries = new List<Entry>();
+        error = null;
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            error = "No folder is selected.";
+            return false;
+        }
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(folder);
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
+        {
+            error = "That path is not valid.";
+            return false;
+        }
+
+        DirectoryInfo dir;
+        try
+        {
+            dir = new DirectoryInfo(full);
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException)
+        {
+            error = "That path is not valid.";
+            return false;
+        }
+
+        if (!dir.Exists)
+        {
+            error = "That folder does not exist.";
+            return false;
+        }
+
+        FileSystemInfo[] infos;
+        try
+        {
+            infos = dir.GetFileSystemInfos();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return false;
+        }
+
+        foreach (var info in infos)
+        {
+            bool isDir;
+            try
+            {
+                isDir = IsDirectoryEntry(info);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            if (!MatchesSaveFilter(info.Name, isDir, showAllFiles, extension))
+                continue;
+
+            long? size = null;
+            if (!isDir && info is FileInfo file)
+            {
+                try { size = file.Length; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            DateTime modified = default;
+            try { modified = info.LastWriteTime; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+            entries.Add(new Entry(info.Name, isDir, modified, size));
+        }
+
+        return true;
+    }
+
+    static bool IsDirectoryEntry(FileSystemInfo info)
+    {
+        if (info is DirectoryInfo)
+            return true;
+        try
+        {
+            return (info.Attributes & FileAttributes.Directory) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A file in <paramref name="folder"/> may be deleted only when it is a regular
+    /// file (not a directory, including a symlinked directory) whose name is in the
+    /// current listing and whose resolved parent is that folder.
+    /// </summary>
+    public static bool TryGetDeletableFile(
+        string? folder,
+        string? name,
+        IReadOnlyCollection<string> listingFileNames,
+        out string fullPath,
+        out string? refusal)
+    {
+        fullPath = "";
+        if (!TryResolveInFolder(folder, name, out fullPath))
+        {
+            refusal = "That item cannot be deleted.";
+            return false;
+        }
+
+        if (!ContainsName(listingFileNames, name!))
+        {
+            refusal = "That item is not in the current folder listing.";
+            return false;
+        }
+
+        if (IsDirectoryOrDirectoryLink(fullPath))
+        {
+            refusal = "Folders cannot be deleted from this dialog.";
+            return false;
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            refusal = "That file is no longer in this folder.";
+            return false;
+        }
+
+        refusal = null;
+        return true;
+    }
+
+    public static bool TryDeleteFile(
+        string? folder,
+        string? name,
+        IReadOnlyCollection<string> listingFileNames,
+        out string? error)
+    {
+        if (!TryGetDeletableFile(folder, name, listingFileNames, out var path, out error))
+            return false;
+        try
+        {
+            File.Delete(path);
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = "Could not delete '" + name + "': " + ex.Message;
+            return false;
+        }
+    }
+
+    public static bool WouldOverwrite(string? folder, string? fileName)
+    {
+        if (!TryResolveInFolder(folder, fileName, out var path))
+            return false;
+        return File.Exists(path) && !IsDirectoryOrDirectoryLink(path);
+    }
+
+    public static string DeleteConfirmMessage(string fileName)
+        => "Delete '" + fileName + "'? This cannot be undone.";
+
+    public static string OverwriteConfirmMessage(string fileName)
+        => "'" + fileName + "' already exists. Overwrite it?";
+
+    public static string FormatSize(long? bytes)
+    {
+        if (bytes == null)
+            return "-";
+        long n = bytes.Value;
+        if (n < 1024)
+            return n + " B";
+        double kb = n / 1024.0;
+        if (kb < 1024)
+            return kb.ToString("0.#") + " KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024)
+            return mb.ToString("0.#") + " MB";
+        return (mb / 1024.0).ToString("0.#") + " GB";
+    }
+
+    public static string FormatModified(DateTime value)
+        => value == default ? "" : value.ToString("yyyy-MM-dd HH:mm");
+
+    public static string DisplayName(Entry entry)
+        => entry.IsDirectory ? DirectoryMarker + " " + entry.Name : entry.Name;
+
+    static bool ContainsName(IReadOnlyCollection<string> names, string name)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        foreach (var n in names)
+        {
+            if (string.Equals(n, name, comparison))
+                return true;
+        }
+        return false;
+    }
+
+    static bool IsDirectoryOrDirectoryLink(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                return true;
+            if (!File.Exists(path) && !Directory.Exists(path))
+            {
+                // ResolveLinkTarget works even when Exists is ambiguous.
+            }
+
+            FileAttributes attr;
+            try { attr = File.GetAttributes(path); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+
+            if ((attr & FileAttributes.Directory) != 0)
+                return true;
+
+            if ((attr & FileAttributes.ReparsePoint) != 0)
+            {
+                var target = File.ResolveLinkTarget(path, returnFinalTarget: true);
+                if (target is DirectoryInfo)
+                    return true;
+                if (target != null && Directory.Exists(target.FullName))
+                    return true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // If we cannot tell, treat an existing directory-looking path as a directory.
+            try { return Directory.Exists(path); }
+            catch { return true; }
+        }
+
+        return false;
+    }
+}

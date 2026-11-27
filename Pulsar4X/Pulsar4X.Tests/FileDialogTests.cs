@@ -1,0 +1,258 @@
+using System;
+using System.IO;
+using NUnit.Framework;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>Pure file-dialog rules. No ImGui and no game.</summary>
+[TestFixture]
+public class FileDialogTests
+{
+    string _dir = "";
+
+    [SetUp]
+    public void SetUp()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "p4x-filedialog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (string.IsNullOrEmpty(_dir) || !Directory.Exists(_dir))
+            return;
+        try
+        {
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        catch (Exception)
+        {
+            // still try to delete
+        }
+
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (Exception) { }
+    }
+
+    [Test]
+    public void SaveExtension_MatchesSaveGame()
+    {
+        Assert.That(FileDialogLogic.SaveExtension, Is.EqualTo(".sav"));
+    }
+
+    [Test]
+    public void IsPlainEntryName_RejectsTraversalAndRootedPaths()
+    {
+        Assert.That(FileDialogLogic.IsPlainEntryName("savegame.sav"), Is.True);
+        Assert.That(FileDialogLogic.IsPlainEntryName("my save.sav"), Is.True);
+        Assert.That(FileDialogLogic.IsPlainEntryName(null), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName(""), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("   "), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("."), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName(".."), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("../secret.sav"), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("..\\secret.sav"), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("folder/file.sav"), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("folder\\file.sav"), Is.False);
+        Assert.That(FileDialogLogic.IsPlainEntryName("/tmp/file.sav"), Is.False);
+    }
+
+    [Test]
+    public void TryResolveInFolder_AcceptsAFileInTheFolder_AndRejectsTraversal()
+    {
+        Assert.That(FileDialogLogic.TryResolveInFolder(_dir, "a.sav", out var path), Is.True);
+        Assert.That(FileDialogLogic.PathsEqual(Path.GetDirectoryName(path)!, _dir), Is.True);
+        Assert.That(Path.GetFileName(path), Is.EqualTo("a.sav"));
+
+        Assert.That(FileDialogLogic.TryResolveInFolder(_dir, "../escape.sav", out _), Is.False);
+        Assert.That(FileDialogLogic.TryResolveInFolder(_dir, "..", out _), Is.False);
+        Assert.That(FileDialogLogic.TryResolveInFolder(_dir, "sub/a.sav", out _), Is.False);
+        Assert.That(FileDialogLogic.TryResolveInFolder(null, "a.sav", out _), Is.False);
+    }
+
+    [Test]
+    public void TryGetDeletableFile_AllowsOnlyListedFilesInTheCurrentFolder()
+    {
+        string file = Path.Combine(_dir, "keep.sav");
+        File.WriteAllText(file, "ok");
+        Directory.CreateDirectory(Path.Combine(_dir, "subdir"));
+        var listing = new[] { "keep.sav" };
+
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "keep.sav", listing, out var full, out var refusal), Is.True);
+        Assert.That(FileDialogLogic.PathsEqual(full, file), Is.True);
+        Assert.That(refusal, Is.Null);
+
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "subdir", listing, out _, out refusal), Is.False,
+            "directories are never deletable");
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "subdir", new[] { "subdir" }, out _, out _), Is.False,
+            "a directory in the listing is still refused");
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "keep.sav", Array.Empty<string>(), out _, out _), Is.False,
+            "a file not in the current listing must be refused");
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "missing.sav", new[] { "missing.sav" }, out _, out _), Is.False,
+            "listing cannot vouch for a file that is not on disk");
+        Assert.That(FileDialogLogic.TryGetDeletableFile(_dir, "../keep.sav", listing, out _, out _), Is.False);
+    }
+
+    [Test]
+    public void TryGetDeletableFile_RefusesADirectorySymlink()
+    {
+        string target = Path.Combine(_dir, "realdir");
+        Directory.CreateDirectory(target);
+        string link = Path.Combine(_dir, "linkdir");
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or NotSupportedException)
+        {
+            Assert.Ignore("Symbolic links are not permitted in this environment: " + ex.Message);
+        }
+
+        if (!Directory.Exists(link) && !File.Exists(link))
+            Assert.Ignore("The created symlink is not visible.");
+
+        Assert.That(
+            FileDialogLogic.TryGetDeletableFile(_dir, "linkdir", new[] { "linkdir" }, out _, out var refusal),
+            Is.False);
+        Assert.That(refusal, Does.Contain("Folder").IgnoreCase);
+    }
+
+    [Test]
+    public void TryDeleteFile_RemovesAListedFile_AndReportsFailureAfterwards()
+    {
+        string name = "gone.sav";
+        File.WriteAllText(Path.Combine(_dir, name), "bye");
+        var listing = new[] { name };
+
+        Assert.That(FileDialogLogic.TryDeleteFile(_dir, name, listing, out var error), Is.True);
+        Assert.That(error, Is.Null);
+        Assert.That(File.Exists(Path.Combine(_dir, name)), Is.False);
+
+        Assert.That(FileDialogLogic.TryDeleteFile(_dir, name, listing, out error), Is.False);
+        Assert.That(error, Is.Not.Null);
+    }
+
+    [Test]
+    public void TryDeleteFile_ReportsAnErrorWhenTheDirectoryIsNotWritable()
+    {
+        if (OperatingSystem.IsWindows())
+            Assert.Ignore("Unix permission bits are used for this case.");
+
+        string name = "locked.sav";
+        File.WriteAllText(Path.Combine(_dir, name), "x");
+        var listing = new[] { name };
+        try
+        {
+            File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+        catch (Exception ex)
+        {
+            Assert.Ignore("Could not revoke directory write permission: " + ex.Message);
+        }
+
+        try
+        {
+            Assert.That(FileDialogLogic.TryDeleteFile(_dir, name, listing, out var error), Is.False);
+            Assert.That(error, Does.Contain("Could not delete"));
+            Assert.That(File.Exists(Path.Combine(_dir, name)), Is.True, "the file should still be there");
+        }
+        finally
+        {
+            File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Test]
+    public void WouldOverwrite_IsTrueOnlyForAnExistingFileInTheFolder()
+    {
+        File.WriteAllText(Path.Combine(_dir, "exists.sav"), "1");
+        Directory.CreateDirectory(Path.Combine(_dir, "folder.sav"));
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, "exists.sav"), Is.True);
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, "missing.sav"), Is.False);
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, "folder.sav"), Is.False, "a directory must not count as an overwrite");
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, "../exists.sav"), Is.False);
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, ""), Is.False);
+    }
+
+    [Test]
+    public void MatchesSaveFilter_KeepsFolders_AndHidesNonSavFilesUntilShowAll()
+    {
+        Assert.That(FileDialogLogic.MatchesSaveFilter("saves", isDirectory: true, showAllFiles: false), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("game.sav", isDirectory: false, showAllFiles: false), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("GAME.SAV", isDirectory: false, showAllFiles: false), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: false), Is.False);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: true), Is.True);
+    }
+
+    [Test]
+    public void TryListFolder_FiltersToSavByDefault_AndListsFoldersFirstAfterSort()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "zeta"));
+        Directory.CreateDirectory(Path.Combine(_dir, "alpha"));
+        File.WriteAllText(Path.Combine(_dir, "b.sav"), "bb");
+        File.WriteAllText(Path.Combine(_dir, "a.sav"), "a");
+        File.WriteAllText(Path.Combine(_dir, "readme.txt"), "no");
+
+        Assert.That(FileDialogLogic.TryListFolder(_dir, showAllFiles: false, out var entries, out var error), Is.True);
+        Assert.That(error, Is.Null);
+        Assert.That(entries, Has.None.Matches<FileDialogLogic.Entry>(e => e.Name == "readme.txt"));
+        Assert.That(entries, Has.Some.Matches<FileDialogLogic.Entry>(e => e.Name == "a.sav" && !e.IsDirectory));
+        Assert.That(entries, Has.Some.Matches<FileDialogLogic.Entry>(e => e.Name == "alpha" && e.IsDirectory));
+
+        var sorted = FileDialogLogic.SortEntries(entries, FileDialogLogic.SortColumn.Name, FileDialogLogic.SortOrder.Ascending);
+        Assert.That(sorted[0].Name, Is.EqualTo("alpha"));
+        Assert.That(sorted[1].Name, Is.EqualTo("zeta"));
+        Assert.That(sorted[2].Name, Is.EqualTo("a.sav"));
+        Assert.That(sorted[3].Name, Is.EqualTo("b.sav"));
+
+        var bySizeDesc = FileDialogLogic.SortEntries(entries, FileDialogLogic.SortColumn.Size, FileDialogLogic.SortOrder.Descending);
+        Assert.That(bySizeDesc[0].IsDirectory, Is.True, "folders stay above files when sorting by size");
+        Assert.That(bySizeDesc[1].IsDirectory, Is.True);
+        Assert.That(bySizeDesc[2].Name, Is.EqualTo("b.sav"), "larger file first");
+        Assert.That(bySizeDesc[3].Name, Is.EqualTo("a.sav"));
+    }
+
+    [Test]
+    public void SortEntries_ByModified_KeepsFoldersFirst()
+    {
+        var older = DateTime.Now.AddDays(-2);
+        var newer = DateTime.Now;
+        var entries = new[]
+        {
+            new FileDialogLogic.Entry("new.sav", false, newer, 1),
+            new FileDialogLogic.Entry("old.sav", false, older, 1),
+            new FileDialogLogic.Entry("dir", true, older, null),
+        };
+        var asc = FileDialogLogic.SortEntries(entries, FileDialogLogic.SortColumn.Modified, FileDialogLogic.SortOrder.Ascending);
+        Assert.That(asc[0].Name, Is.EqualTo("dir"));
+        Assert.That(asc[1].Name, Is.EqualTo("old.sav"));
+        Assert.That(asc[2].Name, Is.EqualTo("new.sav"));
+    }
+
+    [Test]
+    public void FormatSize_AndConfirmMessages()
+    {
+        Assert.That(FileDialogLogic.FormatSize(null), Is.EqualTo("-"));
+        Assert.That(FileDialogLogic.FormatSize(0), Is.EqualTo("0 B"));
+        Assert.That(FileDialogLogic.FormatSize(512), Is.EqualTo("512 B"));
+        Assert.That(FileDialogLogic.FormatSize(2048), Is.EqualTo("2 KB"));
+        Assert.That(FileDialogLogic.DeleteConfirmMessage("x.sav"), Is.EqualTo("Delete 'x.sav'? This cannot be undone."));
+        Assert.That(FileDialogLogic.OverwriteConfirmMessage("x.sav"), Is.EqualTo("'x.sav' already exists. Overwrite it?"));
+        Assert.That(FileDialogLogic.DisplayName(new FileDialogLogic.Entry("saves", true, default, null)),
+            Is.EqualTo("[DIR] saves"));
+        Assert.That(FileDialogLogic.DisplayName(new FileDialogLogic.Entry("x.sav", false, default, 1)),
+            Is.EqualTo("x.sav"));
+    }
+
+    [Test]
+    public void ParentPath_ReturnsTheParent_AndNullAtRoot()
+    {
+        var parent = FileDialogLogic.ParentPath(_dir);
+        Assert.That(parent, Is.EqualTo(Directory.GetParent(_dir)!.FullName));
+        var root = Path.GetPathRoot(_dir);
+        Assert.That(FileDialogLogic.ParentPath(root), Is.Null);
+    }
+}

@@ -56,6 +56,6 @@ public class SaveGame : UniquePulsarGuiWindow<SaveGame>
 
     public void UpdateSaveName(string name)
     {
-        _fileName = name + ".sav";
+        _fileName = name + FileDialogLogic.SaveExtension;
     }
 }
