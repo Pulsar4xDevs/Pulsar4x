@@ -214,6 +214,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-refinery-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-warehouse",
           "Amount": 1
         },

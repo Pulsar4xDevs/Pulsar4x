@@ -502,12 +502,19 @@
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
+          "Name": "Manufacturing Points",
+          "DescriptionFormula": "'Daily production towards manufactured goods'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
           "Name": "Construction Points",
           "GuiHint": "None",
           "DataDict": {
             "component-construction": "PropertyValue('Component Construction Points')",
             "installation-construction": "PropertyValue('Installation Construction Points')",
-            "ordnance-construction": "PropertyValue('Ordnance Construction Points')"
+            "ordnance-construction": "PropertyValue('Ordnance Construction Points')",
+            "manufacturing": "PropertyValue('Manufacturing Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
@@ -588,12 +595,19 @@
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
+          "Name": "Manufacturing Points",
+          "DescriptionFormula": "'Daily production towards manufactured goods'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
           "Name": "Construction Points",
           "GuiHint": "None",
           "DataDict": {
             "component-construction": "PropertyValue('Component Construction Points')",
             "installation-construction": "PropertyValue('Installation Construction Points')",
-            "ordnance-construction": "PropertyValue('Ordnance Construction Points')"
+            "ordnance-construction": "PropertyValue('Ordnance Construction Points')",
+            "manufacturing": "PropertyValue('Manufacturing Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"

@@ -174,7 +174,7 @@
       },
       "IndustryPointCosts": 100,
       "EnergyCost": 1000,
-      "IndustryTypeID": "refining",
+      "IndustryTypeID": "manufacturing",
       "WealthCost": 2,
       "OutputAmount": 5
     }
@@ -251,7 +251,7 @@
       },
       "IndustryPointCosts": 50,
       "EnergyCost": 400,
-      "IndustryTypeID": "refining",
+      "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 50
     }
@@ -271,7 +271,7 @@
       },
       "IndustryPointCosts": 100,
       "EnergyCost": 540,
-      "IndustryTypeID": "refining",
+      "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 20
     }
@@ -292,7 +292,7 @@
       },
       "IndustryPointCosts": 100,
       "EnergyCost": 1120,
-      "IndustryTypeID": "refining",
+      "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 20
     }
