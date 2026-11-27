@@ -66,7 +66,14 @@ public class PerformanceStopwatch
         _fullIntervalStopwatch.Stop();
         _currentData.FullIntervalTime = _fullIntervalStopwatch.ElapsedMilliseconds;
         _history.Add(_currentData);
+        // Keep the newest intervals only: the history is read for the latest entries and would otherwise grow for
+        // as long as the game runs.
+        while (_history.Count > MaxHistory)
+            _history.RemoveAt(0);
     }
+
+    /// <summary>How many intervals the history keeps (the oldest are dropped).</summary>
+    public const int MaxHistory = 1000;
 
     public void BeingSubInterval()
     {
