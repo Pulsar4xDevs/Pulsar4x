@@ -809,7 +809,7 @@
         { "CargoId": "tungsten", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 17 },
         { "CargoId": "lithium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 83 },
         { "CargoId": "methalox", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1667 },
-        { "CargoId": "stainless-steel", "Role": "Sell", "OutputPerDayPerMillion": 2000 },
+        { "CargoId": "stainless-steel", "Role": "Sell", "OutputPerDayPerMillion": 2500 },
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [

@@ -20,7 +20,7 @@ public static class BlocProductionMigration
     public static readonly IReadOnlyList<(string Colony, string CargoId, double PerMillion)> Outputs = new[]
     {
         ("Americas Compact", "food", 6000.0),
-        ("Sino-Pacific Coalition", "stainless-steel", 2000.0),
+        ("Sino-Pacific Coalition", "stainless-steel", 2500.0),
     };
 
     internal static void AfterLoad(Game game)

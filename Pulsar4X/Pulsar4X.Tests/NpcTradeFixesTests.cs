@@ -208,7 +208,7 @@ public class NpcTradeFixesTests
         var amc = Named("Americas Compact");
         var spc = Named("Sino-Pacific Coalition");
         Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
-        Assert.That(Row(spc, "stainless-steel").OutputPerDayPerMillion, Is.EqualTo(2000));
+        Assert.That(Row(spc, "stainless-steel").OutputPerDayPerMillion, Is.EqualTo(2500));
 
         // An older save seeded the rows without output: the load step gives them the data's output, once.
         foreach (var (colony, id) in new[] { (amc, "food"), (spc, "stainless-steel") })
