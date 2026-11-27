@@ -15,9 +15,12 @@ namespace Pulsar4X.Logistics;
 
 /// <summary>
 /// Per-colony, per-item warehouse rules (<see cref="ColonyStockRulesDB"/>).
-/// Min: keep at least this much. It is held back from sale, and with the industry seat filled
-/// (<see cref="IndustrySeat.HasHead"/>) production is queued toward it each day, counting jobs already queued as supply.
-/// Max: sell if above. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
+/// The industry range (Make = Min, Recycle = IndustryMax) and the market range (Buy = MarketMin, Sell = Max) are fully
+/// independent: neither side holds stock back for the other.
+/// Min (Make): make up to this much. With the industry seat filled (<see cref="IndustrySeat.HasHead"/>) production is
+/// queued toward it each day, counting jobs already queued as supply (a bloc's output and farms stop there too). It is
+/// not held back from sale: the market sells above its own Max even when Make is higher.
+/// Max (Sell): sell if above. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
 /// stock above it for sale (<see cref="RunMarketPlan"/>).
 /// </summary>
 public static class StockRules
@@ -185,6 +188,8 @@ public static class StockRules
         {
             if (rule.Min is not long min || min <= 0)
                 continue;
+            if (rule.CargoId == Pulsar4X.Colonies.ColonyNeeds.FoodId)
+                continue; // farms grow food up to the Make (ColonyNeeds.FarmDays); it is never a job
             if (!info.IndustryDesigns.TryGetValue(rule.CargoId, out var design) || design == null)
                 continue; // nothing here builds it
             if (design.ResourceCosts == null || design.ResourceCosts.Values.Sum() == 0)
@@ -238,9 +243,9 @@ public static class StockRules
             long pending = Recycling.JobsOf(colony)
                 .Where(p => p.Job.Recycle!.Kind == RecycleKind.Component && p.Job.Recycle.DesignId == rule.CargoId)
                 .Sum(p => (long)(p.Job.NumberOrdered - p.Job.NumberCompleted));
-            // Never below the market's floor: units the market wants to hold are not taken apart.
-            long floor = Math.Max(max, rule.MarketMin ?? 0);
-            long surplus = Recycling.Available(colony, storage, design) - pending - floor;
+            // The ranges are independent: recycling takes the stock down to the IndustryMax even when the market's
+            // MarketMin is higher (the market may then buy units back to recycle).
+            long surplus = Recycling.Available(colony, storage, design) - pending - max;
             if (surplus <= 0)
                 continue;
             // The market goes first on this surplus (lower max): wait for its sale until it is stale (the wait starts
@@ -331,15 +336,14 @@ public static class StockRules
     }
 
     /// <summary>
-    /// Units of the item the rule keeps from sale: its Min (the market never sells below the industry floor), and its
-    /// Max when the market manages sales.
+    /// Units of the item the rule keeps from sale: its Max (Sell) when the market manages sales. The Min (Make) is the
+    /// industry's target only and is not held back: the ranges are independent.
     /// </summary>
     internal static long SellHold(Entity colony, string cargoId, long hold, bool managesMarket)
     {
         var rule = Get(colony, cargoId);
         if (rule == null)
             return hold;
-        hold = Math.Max(hold, rule.Min ?? 0);
         if (managesMarket && rule.Max is long max)
             hold = Math.Max(hold, max);
         return hold;
@@ -364,13 +368,17 @@ public static class StockRules
                 row = new MarketPolicyRow
                 {
                     CargoId = rule.CargoId,
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info.Data, rule.CargoId),
+                    // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
+                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;
             }
+            // An auto-priced row left at ask 0 (a part row from before parts had a price) gets its build-cost ask.
+            if (row.AutoPriced && row.Ask <= 0)
+                row.Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
             if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
-                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info.Data, rule.CargoId);
+                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
         }
     }
 

@@ -300,7 +300,8 @@ public class AgentProcessor : IInstanceProcessor
                         SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                     }
 
-                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                    // The market goals pass once a game day (the reorder point makes an extra wake harmless).
+                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.ColonyRecheckInterval(managedEntity, goal));
                     break;
                 }
 

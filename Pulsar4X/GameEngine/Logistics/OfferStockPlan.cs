@@ -30,6 +30,8 @@ public class OfferStockPlan : IGoalPlanner
         var admin = new ManageWarehousePlan().Plan(managedEntity, goal, atDateTime);
         if (!string.IsNullOrEmpty(admin.Message))
             notes.Add(admin.Message);
+        if (!player)
+            PriceRefiningRows(managedEntity);
         if (player)
             DropRefiningRows(managedEntity);
         else if (!StockRules.AdminManagesWarehouse(managedEntity))
@@ -78,6 +80,28 @@ public class OfferStockPlan : IGoalPlanner
                 MarketBook.RemoveListing(colony, key);
         }
         return stray.Count;
+    }
+
+    /// <summary>
+    /// An older save's refining rows (written with ask 0) get the seed ask, so they sell their surplus instead of giving
+    /// it away. Returns the number repaired.
+    /// </summary>
+    internal static int PriceRefiningRows(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)
+            || !colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info))
+            return 0;
+        int repaired = 0;
+        foreach (var row in policy.Rows.Values.Where(IsRefiningRow))
+        {
+            string id = row.CargoId;
+            decimal ask = string.IsNullOrEmpty(id) ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info, id);
+            if (ask <= 0)
+                continue;
+            row.Ask = ask;
+            repaired++;
+        }
+        return repaired;
     }
 
     /// <summary>Removes automatic pile rows (auto-priced, no warehouse rule) and their listings. Returns the number removed.</summary>
@@ -150,8 +174,8 @@ public class OfferStockPlan : IGoalPlanner
         long surplus = stock - hold;
         if (surplus <= 0)
             return 0;
-        var data = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info.Data : null;
-        decimal ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, data, cargoId);
+        var faction = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info : null;
+        decimal ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, faction, cargoId);
         return surplus * ask;
     }
 
@@ -201,7 +225,7 @@ public class OfferStockPlan : IGoalPlanner
             return false;
 
         var game = colony.Manager?.Game;
-        var data = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info.Data : null;
+        var faction = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info : null;
         policy.Rows[cargoId] = new MarketPolicyRow
         {
             CargoId = cargoId,
@@ -209,8 +233,8 @@ public class OfferStockPlan : IGoalPlanner
             Max = 0,
             AutoProduce = false,
             AutoPriced = true,
-            Ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, data, cargoId),
-            Bid = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedBid(game, data, cargoId),
+            Ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, faction, cargoId),
+            Bid = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedBid(game, faction, cargoId),
         };
         return true;
     }

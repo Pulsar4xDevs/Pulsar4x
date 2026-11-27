@@ -15,6 +15,17 @@ public static class CommanderSkills
     public static readonly TimeSpan DefaultRelayDelay = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan DefaultRecheckInterval = TimeSpan.FromMinutes(30);
 
+    /// <summary>
+    /// How often a colony's standing market goal (Offer stock / Run the market) plans again on its own: once a game
+    /// day. Player commands and finished actions still wake it at once.
+    /// </summary>
+    public static readonly TimeSpan ColonyMarketInterval = TimeSpan.FromDays(1);
+
+    /// <summary>The colony's recheck for its active goal: <see cref="ColonyMarketInterval"/> for the market goals,
+    /// else <see cref="RecheckInterval(Entity)"/>.</summary>
+    public static TimeSpan ColonyRecheckInterval(Entity colony, Goal goal)
+        => goal.Type is GoalType.OfferStock or GoalType.RunMarket ? ColonyMarketInterval : RecheckInterval(colony);
+
     const int DefaultCap = 100;
 
     public static int Get(CommanderDB db, SkillDomain domain)

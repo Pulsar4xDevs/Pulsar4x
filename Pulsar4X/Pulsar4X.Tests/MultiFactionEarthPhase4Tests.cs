@@ -83,6 +83,20 @@ public class MultiFactionEarthPhase4Tests
         Assert.That(money.GetCurrentFunds(), Is.EqualTo(funds));
     }
 
+    /// <summary>
+    /// Withdraws every other colony's sell listing for <paramref name="cargoId"/> on Earth, so a test controls the only
+    /// seller. A short bloc bids the seed ask (premium floor), so a bloc pile at the seed ask would otherwise fill it.
+    /// </summary>
+    void OnlySeller(string cargoId, Entity? seller = null)
+    {
+        foreach (var c in Colonies().Where(c => c != seller && c.HasDataBlob<LogiBaseDB>()
+                     && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == _earthBody))
+        {
+            if (MarketBook.TryGet(c, cargoId, out var l) && l.SellQuantity > 0)
+                MarketBook.RemoveListing(c, cargoId);
+        }
+    }
+
     /// <summary>Runs the colony's OfferStock market pass now and applies its listings (the agent path).</summary>
     static void Plan(Entity colony, DateTime at)
     {
@@ -133,19 +147,22 @@ public class MultiFactionEarthPhase4Tests
     }
 
     [Test]
-    public void DemandRow_DrainsStock_AndPostsABuyAtThreeQuartersOfTheAsk()
+    public void DemandRow_DrainsStock_AndPostsABuyAtTheSeedAskWhileShort()
     {
         var spc = Named("Sino-Pacific Coalition");
         var row = Row(spc, "iron");
         var t0 = spc.StarSysDateTime;
         SetStock(spc, "iron", 100_000);
         row.LastConsumption(spc, t0.AddDays(-4));
+        OnlySeller("iron");
 
         Plan(spc, t0);
         Assert.That(Units(spc, "iron"), Is.EqualTo(80_000), "4 days x 5,000/day");
         Assert.That(row.ShortSince, Is.EqualTo(t0));
         Assert.That(MarketBook.TryGet(spc, "iron", out var listing), Is.True);
-        decimal bid = Math.Round(Ask(spc, "iron") * 0.75m, 2, MidpointRounding.AwayFromZero);
+        // NPC trade fixes: while short the bid is 0.75 x ask x premium with a floor of 1 / 0.75, i.e. the seed ask.
+        decimal bid = Math.Round(Ask(spc, "iron") * 0.75m * (decimal)(1 / 0.75), 2, MidpointRounding.AwayFromZero);
+        Assert.That(bid, Is.EqualTo(Ask(spc, "iron")));
         Assert.That(listing.Bid, Is.EqualTo(bid));
         Assert.That(listing.BuyQuantity, Is.EqualTo(150_000 - 80_000));
         Assert.That(listing.SellQuantity, Is.EqualTo(0));
@@ -163,7 +180,10 @@ public class MultiFactionEarthPhase4Tests
         row.LastConsumption(spc, t0);
 
         BlocDemand.Run(spc, t0);
-        Assert.That(row.Bid, Is.EqualTo(At(1)));
+        // NPC trade fixes: a short row starts at the seed ask (premium floor 1 / 0.75), then the 90-day ramp takes over.
+        Assert.That(row.Bid, Is.EqualTo(At(1 / 0.75)).And.EqualTo(ask));
+        BlocDemand.Run(spc, t0.AddDays(15));
+        Assert.That(row.Bid, Is.EqualTo(ask), "the ramp (1.17) is still under the floor");
         BlocDemand.Run(spc, t0.AddDays(45));
         Assert.That(row.Bid, Is.EqualTo(At(1.5)));
         BlocDemand.Run(spc, t0.AddDays(200));
@@ -189,6 +209,7 @@ public class MultiFactionEarthPhase4Tests
         SetStock(spc, "iron", 0);
         var row = Row(spc, "iron");
         row.LastConsumption(spc, t0);
+        OnlySeller("iron", _company);
         decimal companyFunds = Info(_company).Money.GetCurrentFunds(), spcFunds = Info(spc).Money.GetCurrentFunds();
         var events = new List<Pulsar4X.Events.Event>();
         Action<Pulsar4X.Events.Event> onTrade = events.Add;
@@ -237,6 +258,8 @@ public class MultiFactionEarthPhase4Tests
         SetStock(spc, "iron", 0);
         Row(spc, "iron").LastConsumption(spc, t0);
         SetFunds(spc, reserve + 1_000m);
+        // No seller: the spare 1,000 cr stays in the bid (a short bid is the seed ask, so a bloc pile would fill it).
+        OnlySeller("iron");
 
         Plan(spc, t0);
         Assert.That(MarketBook.TryGet(spc, "iron", out var listing), Is.True);

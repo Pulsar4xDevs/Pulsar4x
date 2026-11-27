@@ -30,6 +30,13 @@ public class Transaction
     public TransactionCategory Category { get; set; }
     public string Description { get; set; }
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// How many trades this row sums: <see cref="TransactionCategory.Trade"/> rows with the same day, description (item
+    /// and counterparty) and direction are combined into one. 1 for every other row, and for rows from older saves.
+    /// </summary>
+    public int Count { get; set; } = 1;
+
     public bool IsExpense => Amount < 0;
     public bool IsIncome => Amount > 0;
     public string Month => Date.ToString("yyyy-MM");
@@ -64,9 +71,35 @@ public class Ledger
 
     public void AddTransaction(DateTime date, TransactionCategory category, string description, decimal amount)
     {
+        // Trade rows are combined per day, description (item and counterparty) and direction, so routine market fills
+        // add one row a day each instead of one per fill. The row keeps the first fill's time and counts the fills.
+        if (category == TransactionCategory.Trade && amount != 0 && SameDayTrade(date, description, amount > 0) is { } same)
+        {
+            same.Amount += amount;
+            same.Count = Math.Max(1, same.Count) + 1;
+            _currentFunds += amount;
+            return;
+        }
         var transaction = new Transaction(date, category, description, amount);
         _transactions.Add(transaction);
         _currentFunds += transaction.Amount;
+    }
+
+    /// <summary>The newest Trade row of <paramref name="date"/>'s day with this description and direction, or null.
+    /// Rows are appended in time order, so the scan stops at the first row of an earlier day.</summary>
+    Transaction? SameDayTrade(DateTime date, string description, bool income)
+    {
+        var day = date.Date;
+        for (int i = _transactions.Count - 1; i >= 0; i--)
+        {
+            var t = _transactions[i];
+            if (t.Date.Date < day)
+                return null;
+            if (t.Date.Date == day && t.Category == TransactionCategory.Trade && t.Amount != 0 && (t.Amount > 0) == income
+                && string.Equals(t.Description, description, StringComparison.Ordinal))
+                return t;
+        }
+        return null;
     }
 
     public void AddExpense(DateTime date, TransactionCategory category, string description, decimal amount)

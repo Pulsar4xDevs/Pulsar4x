@@ -203,7 +203,10 @@ namespace Pulsar4X.Logistics
                 return best;
             if (!data.CargoGoods.Contains(cargoId) && !data.LockedCargoGoods.Contains(cargoId))
                 return null;
-            decimal seed = EnergyPricing.SeedAsk(game, data, cargoId);
+            // A design input (a part in a part) is priced from its build cost: the goods-only seed ask is 0 for it.
+            decimal seed = colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var faction) && faction.Data == data
+                ? EnergyPricing.SeedAsk(game, faction, cargoId)
+                : EnergyPricing.SeedAsk(game, data, cargoId);
             return seed > 0 ? seed : null;
         }
 

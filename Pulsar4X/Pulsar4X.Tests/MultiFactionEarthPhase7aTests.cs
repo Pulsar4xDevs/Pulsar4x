@@ -260,7 +260,11 @@ public class MultiFactionEarthPhase7aTests
             var amc = Named("Americas Compact");
             Assert.That(AgriculturePoints(amc), Is.EqualTo(5000), scenario);
             var amcRow = amc.GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
-            Assert.That(amcRow.Max, Is.EqualTo(450_000));
+            // The 450k Max (equal to where output stopped, so nothing sold) is gone: the warehouse rule's Make stops the
+            // farms and output above its Sell line.
+            Assert.That(amcRow.Max, Is.EqualTo(0));
+            var amcRule = StockRules.Get(amc, "food")!;
+            Assert.That(amcRule.Min, Is.GreaterThan(amcRule.Max), scenario);
             Assert.That(amcRow.Bid, Is.EqualTo(0m), "AMC sells food");
             Assert.That(amcRow.Ask, Is.EqualTo(5.94m));
             foreach (var name in new[] { "Sino-Pacific Coalition", "Euro Consortium" })
@@ -268,7 +272,13 @@ public class MultiFactionEarthPhase7aTests
                 var row = Named(name).GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
                 Assert.That(row.UsePerDay, Is.EqualTo(3000).Within(1e-9), name);
                 Assert.That(row.Min, Is.EqualTo(90_000), name);
-                Assert.That(row.Bid, Is.EqualTo(Math.Round(5.94m * 0.75m, 2, MidpointRounding.AwayFromZero)), name);
+                Assert.That(row.BidFactor, Is.EqualTo(0.75), name);
+                // The bid is 0.75 x the 5.94 ask when supplied; a bloc that starts below its reorder point is short, and
+                // a short row bids at least the seed ask (NPC trade fixes: premium floor 1 / bid factor).
+                bool isShort = ColonyNeeds.Stock(Named(name), "food") < BlocDemand.ReorderPoint(row, row.Min);
+                Assert.That(row.ShortSince.HasValue, Is.EqualTo(isShort), name);
+                decimal expected = isShort ? 5.94m : Math.Round(5.94m * 0.75m, 2, MidpointRounding.AwayFromZero);
+                Assert.That(row.Bid, Is.EqualTo(expected), name);
             }
             // Earth's own people are fed by the world: no bloc draws from stock.
             Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(0));
