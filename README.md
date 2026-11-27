@@ -37,6 +37,8 @@ Pulsar4x is a fan-made 4X space simulation game developed in C#, inspired by Aur
    ```
 4. Build the solution following our [Compilation Guide](https://github.com/Pulsar4xDevs/Pulsar4x/wiki/Compilation)
 
+ImGui.NET, SDL3-CS and the native ImGui and SDL3 libraries are checked in under `Pulsar4X/Pulsar4X.Client/Libs` (the managed DLLs at the top level, natives in `linux-x64` and `win-x64`), so a normal build needs nothing else. The Linux natives are rebuilt by hand, only when updating ImGui or SDL3, with the Docker scripts in `Pulsar4X/Dependancies` (`Imgui_LinuxDeps/Build-Imgui.sh`, `Pulsar4x-SDL3_LinuxDeps/Build-SDL3.sh`). There are no macOS natives.
+
 ## Documentation
 
 - [Wiki](https://github.com/Pulsar4xDevs/Pulsar4x/wiki) - Comprehensive documentation

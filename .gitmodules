@@ -1,6 +1,3 @@
-[submodule "Pulsar4X/external/ImGui.NET"]
-	path = Pulsar4X/external/ImGui.NET
-	url = https://github.com/behindcurtain3/ImGui.NET.git
 [submodule "Pulsar4X/external/OrbitalMath"]
 	path = Pulsar4X/external/OrbitalMath
 	url = https://github.com/Pulsar4xDevs/OrbitalMath

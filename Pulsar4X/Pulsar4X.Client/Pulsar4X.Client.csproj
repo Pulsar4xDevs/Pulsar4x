@@ -96,12 +96,6 @@
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
     <ProjectReference Include="..\external\OrbitalMath\Pulsar4X.Orbital.csproj" />
   </ItemGroup>
-  <ItemGroup Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX)))' ">
-    <Content Include="..\external\ImGui.NET\deps\cimgui\osx\cimgui.dylib">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>cimgui.dylib</Link>
-    </Content>
-  </ItemGroup>
 
   <ItemGroup>
     <!-- Copy all resource files with PreserveNewest -->
@@ -130,10 +124,10 @@
 
   <ItemGroup>
     <Reference Include="ImGui.NET">
-      <HintPath>Libs\linux-x64\ImGui.NET.dll</HintPath>
+      <HintPath>Libs\ImGui.NET.dll</HintPath>
     </Reference>
     <Reference Include="SDL3-CS">
-      <HintPath>Libs\linux-x64\SDL3-CS.dll</HintPath>
+      <HintPath>Libs\SDL3-CS.dll</HintPath>
     </Reference>
   </ItemGroup>
 
