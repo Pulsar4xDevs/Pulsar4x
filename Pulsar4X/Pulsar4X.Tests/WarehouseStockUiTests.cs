@@ -133,12 +133,16 @@ public class WarehouseStockUiTests
     }
 
     [Test]
-    public void WithMinOrMax_ClampsSoMaxIsNeverBelowMin()
+    public void WithMinOrMax_DoNotClampAcrossTheIndustryAndMarketRanges()
     {
-        Assert.That(WarehouseStockUi.WithMin(10, 20, 30), Is.EqualTo(((long?)30, (long?)30)));
-        Assert.That(WarehouseStockUi.WithMax(10, 20, 5), Is.EqualTo(((long?)5, (long?)5)));
+        // Previously these raised Sell to 30 / lowered Make to 5 so Max was never below Min.
+        // Make (IndustryMin) and Sell (MarketMax) are independent, so a cross-range pair is kept.
+        Assert.That(WarehouseStockUi.WithMin(10, 20, 30), Is.EqualTo(((long?)30, (long?)20)), "Make may sit above Sell");
+        Assert.That(WarehouseStockUi.WithMax(10, 20, 5), Is.EqualTo(((long?)10, (long?)5)), "Sell may sit below Make");
         Assert.That(WarehouseStockUi.WithMin(10, 20, null), Is.EqualTo(((long?)null, (long?)20)));
         Assert.That(WarehouseStockUi.WithMax(10, 20, null), Is.EqualTo(((long?)10, (long?)null)));
+        Assert.That(WarehouseStockUi.WithMin(null, 20, 30), Is.EqualTo(((long?)30, (long?)20)));
+        Assert.That(WarehouseStockUi.WithMax(10, null, 5), Is.EqualTo(((long?)10, (long?)5)));
     }
 
     [Test]
@@ -153,6 +157,10 @@ public class WarehouseStockUiTests
         Assert.That(set, Is.TypeOf<SetStockRuleCommand>());
         var typed = (SetStockRuleCommand)set;
         Assert.That((typed.TargetEntityId, typed.CargoId, typed.Min, typed.Max), Is.EqualTo((9, "water", (long?)null, (long?)50)));
+
+        var crossed = (SetStockRuleCommand)WarehouseStockUi.Command(9, "iron", 30, 10);
+        Assert.That((crossed.Min, crossed.Max), Is.EqualTo(((long?)30, (long?)10)),
+            "the legacy two-field command does not clamp Make above Sell");
     }
 
     [Test]

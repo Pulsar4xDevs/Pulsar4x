@@ -26,14 +26,16 @@ public readonly record struct WarehouseStockRow(
 }
 
 /// <summary>
-/// Decision logic for warehouse Min/Max stock sliders and the market auto-pricing banner. No ImGui.
-/// Min is shown only with a filled industry seat (it queues production). Max is shown only with a
-/// filled market seat (it sells surplus).
+/// Decision logic for warehouse stock sliders and the market auto-pricing banner. No ImGui.
+/// Make is shown only with a filled industry seat (it is a production target, not held back from
+/// sale). Sell is shown only with a filled market seat (the market sells above it).
 /// </summary>
 public static class WarehouseStockUi
 {
-    public const string MinHiddenHint = "Min is hidden: it queues production, which needs an industry head.";
-    public const string MaxHiddenHint = "Max is hidden: it sells surplus, which needs a market head.";
+    public const string MinHiddenHint =
+        "Make is hidden: it is a production target that isn't held back from sale, and it needs an industry head.";
+    public const string MaxHiddenHint =
+        "Sell is hidden: the market sells above this, which needs a market head.";
     public const string AutoPricingOffHint =
         "Auto-pricing is off without a market head. Auto-priced listings are withdrawn; only prices you set stay listed.";
 
@@ -263,22 +265,17 @@ public static class WarehouseStockUi
         return 10 * pow;
     }
 
-    /// <summary>Clamp so Max is never below Min when both are set.</summary>
+    /// <summary>
+    /// Legacy two-field path for IndustryMin (min) and MarketMax (max). The ranges are
+    /// independent, so setting one never moves the other: Make may sit above Sell.
+    /// Within-range order (MarketMin &lt;= MarketMax, IndustryMin &lt;= IndustryMax) is
+    /// enforced by <c>WarehouseRangeUi.Drag</c>, not here.
+    /// </summary>
     public static (long? min, long? max) WithMin(long? min, long? max, long? newMin)
-    {
-        min = newMin;
-        if (min is long a && max is long b && b < a)
-            max = a;
-        return (min, max);
-    }
+        => (newMin, max);
 
     public static (long? min, long? max) WithMax(long? min, long? max, long? newMax)
-    {
-        max = newMax;
-        if (min is long a && max is long b && b < a)
-            min = b;
-        return (min, max);
-    }
+        => (min, newMax);
 
     /// <summary>Both null clears the rule; otherwise it is set.</summary>
     public static GameCommand Command(int colonyId, string cargoId, long? min, long? max)

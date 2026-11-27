@@ -60,8 +60,10 @@ public static class WarehouseRangeUi
     public const string MineralKind = "Mineral";
     public const string ProcessedMaterialKind = "Processed Material";
 
-    public const string IndustryMinTooltip = "Industry min: queue production when stock falls below this.";
-    public const string MarketMaxTooltip = "Market max: sell surplus when stock is above this.";
+    public const string IndustryMinTooltip =
+        "Make: a production target that isn't held back from sale. Production is queued when stock falls below this.";
+    public const string MarketMaxTooltip =
+        "Sell: the market sells when stock is above this, even if Make is higher.";
     public const string MarketMinTooltip = "Market min: buy when stock falls below this.";
     public const string IndustryMaxTooltip = "Industry max: recycle surplus when stock is above this.";
     public const string MarketMinHiddenHint =
