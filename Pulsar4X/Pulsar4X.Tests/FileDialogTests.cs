@@ -255,4 +255,68 @@ public class FileDialogTests
         var root = Path.GetPathRoot(_dir);
         Assert.That(FileDialogLogic.ParentPath(root), Is.Null);
     }
+    [Test]
+    public void NormalizeSaveName_AppendsSavWhenThereIsNoExtension()
+    {
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("  foo  "), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.sav"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("FOO.SAV"), Is.EqualTo("FOO.SAV"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.txt"), Is.EqualTo("foo.txt"),
+            "a name that already has another extension is kept as typed");
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo."), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName(""), Is.EqualTo(""));
+        Assert.That(FileDialogLogic.NormalizeSaveName(null), Is.EqualTo(""));
+    }
+
+    [Test]
+    public void NormalizeSaveName_MakesWouldOverwriteSeeAnExistingSav()
+    {
+        File.WriteAllText(Path.Combine(_dir, "foo.sav"), "1");
+        string name = FileDialogLogic.NormalizeSaveName("foo");
+        Assert.That(name, Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, name), Is.True,
+            "typing foo when foo.sav exists must go through the overwrite confirm");
+        Assert.That(FileDialogLogic.WouldOverwrite(_dir, "foo"), Is.False,
+            "the un-normalized name must not be used for the exists check");
+    }
+
+    [Test]
+    public void ConfirmState_ResetClearsPendingAndOpenFlags()
+    {
+        var state = new FileDialogConfirmState();
+        state.RequestOverwrite("a.sav");
+        Assert.That(state.HoldsDialogOpen, Is.True);
+        Assert.That(state.PendingOverwriteName, Is.EqualTo("a.sav"));
+        Assert.That(state.TakeOpenOverwrite(), Is.True);
+        Assert.That(state.TakeOpenOverwrite(), Is.False, "OpenPopup is requested only once");
+
+        state.RequestDelete("b.sav");
+        Assert.That(state.PendingDeleteName, Is.EqualTo("b.sav"));
+        Assert.That(state.TakeOpenDelete(), Is.True);
+
+        state.Reset();
+        Assert.That(state.PendingOverwriteName, Is.Null);
+        Assert.That(state.PendingDeleteName, Is.Null);
+        Assert.That(state.HoldsDialogOpen, Is.False);
+        Assert.That(state.OpenOverwriteRequested, Is.False);
+        Assert.That(state.OpenDeleteRequested, Is.False);
+        Assert.That(state.EnterLatched, Is.False);
+        Assert.That(state.TakeOpenOverwrite(), Is.False);
+        Assert.That(state.TakeOpenDelete(), Is.False);
+    }
+
+    [Test]
+    public void ConfirmState_AllowDestructive_IgnoresEnterUntilItHasBeenReleased()
+    {
+        var state = new FileDialogConfirmState();
+        state.RequestOverwrite("a.sav");
+        Assert.That(state.AllowDestructive(openedThisFrame: true, enterHeld: true), Is.False);
+        Assert.That(state.AllowDestructive(openedThisFrame: false, enterHeld: true), Is.False,
+            "a held Enter from the opening press must not confirm");
+        Assert.That(state.AllowDestructive(openedThisFrame: false, enterHeld: false), Is.True,
+            "once Enter is released the button may be used");
+        Assert.That(state.AllowDestructive(openedThisFrame: false, enterHeld: true), Is.True,
+            "a later Enter press is allowed");
+    }
 }

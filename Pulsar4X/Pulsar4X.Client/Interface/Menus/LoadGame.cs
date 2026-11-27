@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client.Interface.Menus;
@@ -26,7 +27,8 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
     {
         try
         {
-            var files = Directory.EnumerateFiles(_filePath);
+            var files = Directory.EnumerateFiles(_filePath)
+                .Where(f => f.EndsWith(FileDialogLogic.SaveExtension, StringComparison.OrdinalIgnoreCase));
             DateTime date = DateTime.UnixEpoch;
             string? fileToLoad = null;
             foreach (var file in files)

@@ -33,10 +33,8 @@ public static class FileDialog
     static FileDialogLogic.SortColumn _sortColumn = FileDialogLogic.SortColumn.Name;
     static FileDialogLogic.SortOrder _sortOrder = FileDialogLogic.SortOrder.Ascending;
     static string? _inlineError;
-    static string? _pendingDeleteName;
-    static string? _pendingOverwriteName;
-    static bool _openDeletePopup;
-    static bool _openOverwritePopup;
+    static readonly FileDialogConfirmState _confirm = new();
+    static bool _wasOpen;
     static SaveOrLoad _dialogType = SaveOrLoad.Save;
 
     public static bool DisplaySave(ref string path, ref string fileName, ref bool IsActive, string? error = null)
@@ -60,6 +58,13 @@ public static class FileDialog
             _pathString = path;
 
         TryNormalizePath();
+
+        if (!_wasOpen)
+        {
+            _confirm.Reset();
+            _inlineError = null;
+            _wasOpen = true;
+        }
 
         string title = _dialogType == SaveOrLoad.Save ? "Save Game" : "Load Game";
         ImGui.SetNextWindowSize(new Vector2(760, 480), ImGuiCond.FirstUseEver);
@@ -87,21 +92,24 @@ public static class FileDialog
 
         DrawFooter(visibleFiles, displayError, ref fileName, ref IsActive, ref accepted);
 
-        if (_openDeletePopup)
-        {
+        bool deleteOpened = _confirm.TakeOpenDelete();
+        if (deleteOpened)
             ImGui.OpenPopup(DeletePopup);
-            _openDeletePopup = false;
-        }
-        if (_openOverwritePopup)
-        {
+        bool overwriteOpened = _confirm.TakeOpenOverwrite();
+        if (overwriteOpened)
             ImGui.OpenPopup(OverwritePopup);
-            _openOverwritePopup = false;
-        }
 
-        accepted |= DrawDeletePopup(visibleFiles, ref fileName);
-        accepted |= DrawOverwritePopup(ref IsActive);
+        DrawDeletePopup(visibleFiles, ref fileName, deleteOpened);
+        accepted |= DrawOverwritePopup(ref IsActive, overwriteOpened);
 
         ImGui.End();
+
+        // Any close path (Cancel, title-bar X via p_open, confirm) drops confirm state.
+        if (!IsActive)
+        {
+            _confirm.Reset();
+            _wasOpen = false;
+        }
         path = _pathString;
         return accepted && !IsActive;
     }
@@ -234,7 +242,7 @@ public static class FileDialog
                     if (entry.IsDirectory)
                         SetFolder(Path.Combine(_pathString, entry.Name));
                     else
-                        accepted = RequestAccept(entry.Name);
+                        accepted = RequestAccept(ref fileName);
                 }
             }
             if (entry.IsDirectory)
@@ -293,8 +301,7 @@ public static class FileDialog
         ImGui.BeginDisabled(!canDelete);
         if (ImGui.Button("Delete"))
         {
-            _pendingDeleteName = _selectedName;
-            _openDeletePopup = true;
+            _confirm.RequestDelete(_selectedName!);
         }
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
@@ -319,10 +326,10 @@ public static class FileDialog
         float spacing = style.ItemSpacing.X;
         ImGui.SetNextItemWidth(Math.Max(80f, avail - saveW - cancelW - spacing * 2));
         if (ImGui.InputText("##filename", ref fileName, 255, ImGuiInputTextFlags.EnterReturnsTrue))
-            accepted |= RequestAccept(fileName);
+            accepted |= RequestAccept(ref fileName);
         ImGui.SameLine();
         if (ImGui.Button(action))
-            accepted |= RequestAccept(fileName);
+            accepted |= RequestAccept(ref fileName);
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
@@ -330,7 +337,7 @@ public static class FileDialog
             accepted = false;
         }
 
-        if (accepted && _pendingOverwriteName == null)
+        if (accepted && !_confirm.HoldsDialogOpen)
             IsActive = false;
     }
 
@@ -344,11 +351,14 @@ public static class FileDialog
 
         if (_selectedName != null && !_selectedIsDirectory)
             fileName = _selectedName;
-        return RequestAccept(fileName);
+        return RequestAccept(ref fileName);
     }
 
-    static bool RequestAccept(string fileName)
+    static bool RequestAccept(ref string fileName)
     {
+        if (_dialogType == SaveOrLoad.Save)
+            fileName = FileDialogLogic.NormalizeSaveName(fileName);
+
         if (!FileDialogLogic.TryResolveInFolder(_pathString, fileName, out var full))
         {
             _inlineError = string.IsNullOrWhiteSpace(fileName)
@@ -365,8 +375,7 @@ public static class FileDialog
 
         if (_dialogType == SaveOrLoad.Save && FileDialogLogic.WouldOverwrite(_pathString, fileName))
         {
-            _pendingOverwriteName = fileName;
-            _openOverwritePopup = true;
+            _confirm.RequestOverwrite(fileName);
             return false;
         }
 
@@ -380,14 +389,27 @@ public static class FileDialog
         return true;
     }
 
-    static bool DrawDeletePopup(System.Collections.Generic.List<string> visibleFiles, ref string fileName)
+    static bool EnterHeld()
+        => ImGui.IsKeyDown(ImGuiKey.Enter) || ImGui.IsKeyDown(ImGuiKey.KeypadEnter);
+
+    static void DrawDeletePopup(System.Collections.Generic.List<string> visibleFiles, ref string fileName, bool openedThisFrame)
     {
         bool open = true;
         if (!ImGui.BeginPopupModal(DeletePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
-            return false;
-        string name = _pendingDeleteName ?? "";
+            return;
+        string name = _confirm.PendingDeleteName ?? "";
         ImGui.TextUnformatted(FileDialogLogic.DeleteConfirmMessage(name));
-        if (ImGui.Button("Delete"))
+        bool allow = _confirm.AllowDestructive(openedThisFrame, EnterHeld());
+
+        if (ImGui.Button("Cancel"))
+        {
+            _confirm.ClearDelete();
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.SetItemDefaultFocus();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!allow);
+        if (ImGui.Button("Delete") && allow)
         {
             if (FileDialogLogic.TryDeleteFile(_pathString, name, visibleFiles, out var error))
             {
@@ -401,45 +423,44 @@ public static class FileDialog
             {
                 _inlineError = error;
             }
-            _pendingDeleteName = null;
+            _confirm.ClearDelete();
             ImGui.CloseCurrentPopup();
         }
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            _pendingDeleteName = null;
-            ImGui.CloseCurrentPopup();
-        }
+        ImGui.EndDisabled();
         ImGui.EndPopup();
         if (!open)
-            _pendingDeleteName = null;
-        return false;
+            _confirm.ClearDelete();
     }
 
-    static bool DrawOverwritePopup(ref bool IsActive)
+    static bool DrawOverwritePopup(ref bool IsActive, bool openedThisFrame)
     {
         bool open = true;
         if (!ImGui.BeginPopupModal(OverwritePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return false;
-        string name = _pendingOverwriteName ?? "";
+        string name = _confirm.PendingOverwriteName ?? "";
         ImGui.TextUnformatted(FileDialogLogic.OverwriteConfirmMessage(name));
+        bool allow = _confirm.AllowDestructive(openedThisFrame, EnterHeld());
         bool accepted = false;
-        if (ImGui.Button("Overwrite"))
+
+        if (ImGui.Button("Cancel"))
+        {
+            _confirm.ClearOverwrite();
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.SetItemDefaultFocus();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!allow);
+        if (ImGui.Button("Overwrite") && allow)
         {
             accepted = true;
             IsActive = false;
-            _pendingOverwriteName = null;
+            _confirm.ClearOverwrite();
             ImGui.CloseCurrentPopup();
         }
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            _pendingOverwriteName = null;
-            ImGui.CloseCurrentPopup();
-        }
+        ImGui.EndDisabled();
         ImGui.EndPopup();
         if (!open)
-            _pendingOverwriteName = null;
+            _confirm.ClearOverwrite();
         return accepted;
     }
 }

@@ -298,6 +298,24 @@ public static class FileDialogLogic
         }
     }
 
+    /// <summary>
+    /// Save-mode file name: trimmed, and <see cref="SaveExtension"/> appended when the
+    /// name has no extension ("foo" and "foo." become "foo.sav"). A name that already
+    /// has an extension, .sav or another one, is kept as typed.
+    /// </summary>
+    public static string NormalizeSaveName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "";
+        string trimmed = name.Trim();
+        if (trimmed is "." or "..")
+            return trimmed;
+        if (Path.HasExtension(trimmed))
+            return trimmed;
+        trimmed = trimmed.TrimEnd('.');
+        return trimmed.Length == 0 ? "" : trimmed + SaveExtension;
+    }
+
     public static bool WouldOverwrite(string? folder, string? fileName)
     {
         if (!TryResolveInFolder(folder, fileName, out var path))
