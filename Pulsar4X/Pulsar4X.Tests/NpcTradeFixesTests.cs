@@ -347,12 +347,11 @@ public class NpcTradeFixesTests
 
         ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
         var rule = StockRules.Get(spc, "stainless-steel")!;
-        long runway = (long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays);
+        long runway = (long)Math.Ceiling(row.OutputPerDay * ManageWarehousePlan.RunwayDays);
         long stop = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMaxDays);
         Assert.That(rule.AdminSet, Is.True);
         Assert.That(rule.Max, Is.EqualTo(runway), "MarketMax: sold above 30 days of output");
-        Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(row.OutputPerDay * ManageWarehousePlan.RunwayDays)),
-            "the make target is the runway, not stacked on the new MarketMax");
+        Assert.That(rule.Min, Is.EqualTo(runway), "the make target is the runway, not stacked on the new MarketMax");
         Assert.That(rule.IndustryMax, Is.Null, "a good cannot carry an industry max");
         Assert.That(StockRules.RangeRefusal(spc, "stainless-steel", rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.Null);
         Assert.That(ManageWarehousePlan.OutputStop(spc, row, perDay), Is.EqualTo(stop));
@@ -389,8 +388,7 @@ public class NpcTradeFixesTests
     public void Admin_OutputMarketMax_FitsTheWarehouse()
     {
         var spc = Named("Sino-Pacific Coalition");
-        double perDay = BlocDemand.LiveOutputPerDay(Row(spc, "stainless-steel"), spc);
-        long runway = (long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays);
+        long runway = (long)Math.Ceiling(Row(spc, "stainless-steel").OutputPerDay * ManageWarehousePlan.RunwayDays);
         var steel = Good(spc, "stainless-steel");
         var storage = spc.GetDataBlob<CargoStorageDB>();
         SetStock(spc, "stainless-steel", 0);

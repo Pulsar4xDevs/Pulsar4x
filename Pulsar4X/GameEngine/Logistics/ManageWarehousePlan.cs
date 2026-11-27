@@ -22,7 +22,7 @@ namespace Pulsar4X.Logistics;
 /// </list>
 /// Each min is capped at <see cref="StockRules.MaxAllowedMin"/> so the warehouse is not overfilled.
 /// <para>A bloc output good with no output cap of its own (a Sell row with live output and Max 0, e.g. Sino-Pacific's
-/// stainless steel) is also bounded above: MarketMax = <see cref="RunwayDays"/> days of output (stock above it is sold;
+/// stainless steel) is also bounded above: MarketMax = <see cref="RunwayDays"/> days of output (the make target's runway; stock above it is sold;
 /// capped at what the warehouse can hold), and the bloc's output stops at <see cref="OutputMaxDays"/> days of output
 /// (<see cref="OutputStop"/>, used by <see cref="BlocDemand"/>) instead of the default 90. A good cannot carry an
 /// IndustryMax (<see cref="StockRules.RangeRefusal"/>: only recyclable items can), so the stop lives on the output, not
@@ -98,8 +98,10 @@ public class ManageWarehousePlan : IGoalPlanner
                     Raise(make, id, row.Min);
                 double rate = BlocDemand.LiveOutputPerDay(row, colony);
                 bool bounded = AdminBoundsOutput(colony, row, rate) && !StockRules.IsRecyclable(colony, id);
+                // The sale line is the same runway as the make target (row.OutputPerDay when set), so the stock the
+                // market keeps back does not grow with it.
                 if (bounded)
-                    sellAbove[id] = (long)Math.Ceiling(rate * RunwayDays);
+                    sellAbove[id] = (long)Math.Ceiling((row.OutputPerDay > 0 ? row.OutputPerDay : rate) * RunwayDays);
                 // The make target sits a runway above the sale line; a bounded good's own MarketMax is that runway
                 // already, so it is not stacked on it.
                 if (row.OutputPerDay > 0 && CanMake(colony, id))
