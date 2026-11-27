@@ -9,6 +9,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Client.Feedback;
 
 namespace Pulsar4X.Tests;
@@ -40,7 +42,7 @@ public class FeedbackServiceTests
         public DateTime? GameDate => new DateTime(2045, 3, 4, 5, 6, 7);
         public string? Faction => "Terran Federation";
 
-        public void SaveTo(string path)
+        public void SaveTo(string path, bool forExit)
         {
             Interlocked.Increment(ref Saves);
             if (Delay > TimeSpan.Zero)
@@ -461,6 +463,103 @@ public class FeedbackServiceTests
         var s = FeedbackSettings.Load(_dir);
         Assert.That(s.ExitPromptDisabled, Is.False);
         Assert.That(s.FeedbackEndpoint, Is.EqualTo(""));
+    }
+
+    // ---- run state around the save (FeedbackGame) ----
+
+    /// <summary>Stands in for the host lifecycle: SaveGame pauses the clock like the real one.</summary>
+    sealed class FakeLifecycle : IGameLifecycle
+    {
+        public bool Running;
+        public bool Fail;
+        public int Saves;
+
+        public void SaveGame(string filePath)
+        {
+            Saves++;
+            Running = false; // the normal save pauses the clock and leaves it paused
+            if (Fail)
+                throw new IOException("disk full");
+            File.WriteAllText(filePath, "{}");
+        }
+
+        public IReadOnlyList<ModOption> GetAvailableMods() => throw new NotSupportedException();
+        public IReadOnlyList<ScenarioOption> GetAvailableScenarios() => throw new NotSupportedException();
+        public NewGameCatalog LoadMods(IReadOnlyList<string> m, string? s = null, string? p = null) => throw new NotSupportedException();
+        public GameActivation? CreateNewGame(NewGameRequest request) => throw new NotSupportedException();
+        public GameActivation? Quickstart() => throw new NotSupportedException();
+        public GameActivation? LoadGame(string filePath) => throw new NotSupportedException();
+        public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
+        public GameRules? GetGameRules() => null;
+        public void ApplyGameRules(GameRules rules) { }
+    }
+
+    static (FakeLifecycle Life, FeedbackGame Game, Func<int> Resumes) GameWithClock(bool running, bool fail = false)
+    {
+        var life = new FakeLifecycle { Running = running, Fail = fail };
+        int resumes = 0;
+        var game = new FeedbackGame(life, null, "F", clockWasRunning: running, resumeClock: () => { resumes++; life.Running = true; });
+        return (life, game, () => resumes);
+    }
+
+    [Test]
+    public void RunState_RunningStaysRunning()
+    {
+        var (life, game, resumes) = GameWithClock(running: true);
+        game.SaveTo(Path.Combine(_dir, "s.json"), forExit: false);
+        Assert.That(life.Saves, Is.EqualTo(1));
+        Assert.That(life.Running, Is.True);
+        Assert.That(resumes(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void RunState_PausedStaysPaused()
+    {
+        var (life, game, resumes) = GameWithClock(running: false);
+        game.SaveTo(Path.Combine(_dir, "s.json"), forExit: false);
+        Assert.That(life.Running, Is.False);
+        Assert.That(resumes(), Is.Zero);
+    }
+
+    [Test]
+    public void RunState_FailedSaveStillRestores()
+    {
+        var (life, game, resumes) = GameWithClock(running: true, fail: true);
+        Assert.Throws<IOException>(() => game.SaveTo(Path.Combine(_dir, "s.json"), forExit: false));
+        Assert.That(life.Running, Is.True);
+        Assert.That(resumes(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void RunState_FailedSaveThroughPackager_RestoresAndNotesReason()
+    {
+        var (life, game, _) = GameWithClock(running: true, fail: true);
+        string zip = FeedbackPackager.Build(new FeedbackReport { Text = "x", IncludeSave = true }, game, Outbox, Array.Empty<string>());
+        Assert.That(life.Running, Is.True);
+        StringAssert.StartsWith("save failed", (string?)ReadReport(zip)["saveOmittedReason"]);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RunState_ExitSaveNeverRestartsClock(bool fail)
+    {
+        var (life, game, resumes) = GameWithClock(running: true, fail: fail);
+        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, game));
+        Assert.That(life.Saves, Is.EqualTo(1));
+        Assert.That(life.Running, Is.False);
+        Assert.That(resumes(), Is.Zero);
+    }
+
+    [Test]
+    public void RunState_InGameSubmit_RestoresRunningClock()
+    {
+        var (life, game, resumes) = GameWithClock(running: true);
+        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        FeedbackService.Submit(new FeedbackReport { Text = "hi", IncludeSave = true }, game);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        Assert.That(life.Running, Is.True);
+        Assert.That(resumes(), Is.EqualTo(1));
     }
 
     [Test]

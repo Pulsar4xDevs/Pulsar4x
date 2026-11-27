@@ -142,7 +142,7 @@ public static class FeedbackPackager
             if (deadline is DateTime until)
             {
                 // Exit: the save runs on its own task; past the deadline the package goes without it.
-                var task = Task.Run(() => game.SaveTo(raw));
+                var task = Task.Run(() => game.SaveTo(raw, forExit: true));
                 var left = until - DateTime.UtcNow;
                 if (left <= TimeSpan.Zero || !task.Wait(left))
                 {
@@ -151,7 +151,7 @@ public static class FeedbackPackager
                 }
             }
             else
-                game.SaveTo(raw);
+                game.SaveTo(raw, forExit: false);
 
             if (!File.Exists(raw))
             {

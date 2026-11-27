@@ -45,7 +45,12 @@ public static class FeedbackService
         get { lock (Gate) return _last; }
     }
 
-    /// <summary>True while a package is being built or uploaded.</summary>
+    /// <summary>
+    /// True while a package is being built or uploaded (including the outbox retry at launch). While it is true the
+    /// feedback window stays modal and game commands are blocked (Uxie's UI does this): an included save serializes
+    /// the engine on the worker thread, and UI commands have no lock, so a command issued mid-save could change engine
+    /// state under the serializer.
+    /// </summary>
     public static bool IsBusy => Volatile.Read(ref _busy) > 0;
 
     /// <summary>The client settings folder used (null before <see cref="Initialize"/>).</summary>
