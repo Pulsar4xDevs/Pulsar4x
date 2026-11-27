@@ -94,7 +94,17 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
             return;
         window._pendingCapture = false;
         FeedbackWindowCapture.DestroyThumbnail(ref window._thumbnail);
-        window._capturedPng = FeedbackWindowCapture.CapturePng(renderer, out window._thumbnail, out window._thumbW, out window._thumbH);
+        try
+        {
+            window._capturedPng = FeedbackWindowCapture.CapturePng(renderer, out window._thumbnail, out window._thumbW, out window._thumbH);
+        }
+        catch (Exception ex)
+        {
+            // CapturePng has already freed the thumbnail; open the form without a screenshot.
+            window._capturedPng = null;
+            window._thumbnail = IntPtr.Zero;
+            Console.WriteLine($"Feedback: screenshot capture failed: {ex.Message}");
+        }
         window.Open(window._pendingMode);
     }
 
@@ -119,8 +129,12 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         _saveSubmitInFlight = false;
     }
 
-    void ConfirmQuit()
+    /// <param name="exitReportWritten">From <see cref="FeedbackService.SubmitForExit"/>; null when nothing was sent (Skip).
+    /// A false return is logged and the quit goes ahead.</param>
+    void ConfirmQuit(bool? exitReportWritten = null)
     {
+        if (exitReportWritten is bool written && FeedbackWindowLogic.ExitSubmitLogMessage(written, FeedbackService.LastResult) is { } message)
+            Console.WriteLine(message);
         _quitConfirmed = true;
         CloseForm();
         if (_uiState.ViewPort != null)
@@ -182,8 +196,8 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
             _capturedPng,
             _wantSave,
             game);
-        FeedbackService.SubmitForExit(_report, game);
-        ConfirmQuit();
+        bool written = FeedbackService.SubmitForExit(_report, game);
+        ConfirmQuit(written);
     }
 
     internal override void Display()

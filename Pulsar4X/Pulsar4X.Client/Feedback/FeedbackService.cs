@@ -12,8 +12,9 @@ namespace Pulsar4X.Client.Feedback;
 /// The tester feedback backend. The UI fills a <see cref="FeedbackReport"/> and calls <see cref="Submit"/> (in game) or
 /// <see cref="SubmitForExit"/> (the exit prompt). Packages are built on a background worker, one at a time, into the
 /// outbox (<see cref="OutboxDirectory"/>); with a <see cref="FeedbackEndpoint"/> set they are uploaded and removed on a
-/// 2xx (4xx other than 429 moves them to <c>feedback-outbox/failed</c>; 429, 5xx and network errors keep them for the
-/// next launch), else they wait there. <see cref="Initialize"/> once at startup: it loads the settings, starts the log capture and
+/// 2xx (4xx other than 403 and 429 moves them to <c>feedback-outbox/failed</c>; 403, 429, 5xx and network errors keep
+/// them for the next launch), else they wait there. The endpoint defaults to the live relay
+/// (<see cref="FeedbackSettings.DefaultEndpoint"/>); tests must inject a handler and their own endpoint. <see cref="Initialize"/> once at startup: it loads the settings, starts the log capture and
 /// retries the outbox in the background.
 /// <para>Results: <see cref="LastResult"/> (poll it from the UI each frame) and <see cref="SendCompleted"/> (raised on the
 /// worker thread, never the UI thread: marshal before touching UI state). <see cref="IsBusy"/> is true while a package
@@ -35,6 +36,8 @@ public static class FeedbackService
     static int _busy;
     static long _saveCapBytes = FeedbackPackager.DefaultSaveCapBytes;
     static FeedbackSendResult? _last;
+    static CancellationTokenSource _uploadCts = new();
+    static readonly List<Task> _exitJobs = new();
 
     /// <summary>Raised on a background thread after each package is written, uploaded or fails.</summary>
     public static event Action<FeedbackSendResult>? SendCompleted;
@@ -83,15 +86,20 @@ public static class FeedbackService
         }
     }
 
-    /// <summary>Persisted: the relay URL (empty = keep packages in the outbox). Setting it saves the settings file.</summary>
+    /// <summary>
+    /// Persisted: the relay URL uploads go to. Defaults to <see cref="FeedbackSettings.DefaultEndpoint"/> when the
+    /// settings file does not set it. Set "" to turn uploads off (packages stay in the outbox; kept across restarts),
+    /// a URL to override, or null to go back to the default. Setting it saves the settings file.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.AllowNull]
     public static string FeedbackEndpoint
     {
-        get { lock (Gate) return _settings.FeedbackEndpoint; }
+        get { lock (Gate) return _settings.EffectiveEndpoint; }
         set
         {
             lock (Gate)
             {
-                _settings.FeedbackEndpoint = value?.Trim() ?? "";
+                _settings.FeedbackEndpoint = value?.Trim();
                 SaveSettingsLocked();
             }
         }
@@ -112,8 +120,7 @@ public static class FeedbackService
             _settingsDir = dir;
             _settings = dir == null ? new FeedbackSettings() : FeedbackSettings.Load(dir);
             _http?.Dispose();
-            _http = httpHandler == null ? new HttpClient() : new HttpClient(httpHandler, disposeHandler: false);
-            _http.Timeout = TimeSpan.FromSeconds(60);
+            _http = CreateHttpClient(httpHandler);
             _saveCapBytes = saveCapBytes;
             _last = null;
         }
@@ -139,36 +146,75 @@ public static class FeedbackService
     /// <summary>
     /// The exit prompt's submit: writes the zip to the outbox and waits up to <paramref name="wait"/> (default 2 s) for
     /// it. No upload now (the next launch retries the outbox). A save that is not done within the wait is left out
-    /// (noted in report.json). Returns true when the zip is on disk.
+    /// (noted in report.json). Returns true when the zip is on disk; on false the zip may still be written during the
+    /// exit <see cref="Flush"/>.
+    /// <para>This does not queue behind the worker: any in-flight upload is cancelled (its zip stays in the outbox for
+    /// the next launch) and the exit package is built on its own task, so a hanging relay cannot starve it. Only the
+    /// save step waits for a feedback save already running (bounded by the same deadline).</para>
     /// </summary>
     public static bool SubmitForExit(FeedbackReport report, IFeedbackGame? game, TimeSpan? wait = null)
     {
         if (report == null)
             throw new ArgumentNullException(nameof(report));
         var budget = wait ?? DefaultExitWait;
+        var started = DateTime.UtcNow;
         var copy = Copy(report);
         copy.Source = FeedbackReport.SourceExit;
         var log = FeedbackLog.Snapshot();
+        CancelUploads();
         // Leave a little of the budget for the zip itself after the save.
-        var saveDeadline = DateTime.UtcNow + TimeSpan.FromTicks((long)(budget.Ticks * 0.75));
-        FeedbackSendResult? result = null;
-        var job = Enqueue(() => result = Process(copy, game, log, upload: false, saveDeadline));
-        return job.Wait(budget) && result?.Saved == true;
-    }
-
-    /// <summary>Waits up to <paramref name="timeout"/> for queued packages (call before the process exits). True when idle.</summary>
-    public static bool Flush(TimeSpan timeout)
-    {
-        Task tail;
+        var saveDeadline = started + TimeSpan.FromTicks((long)(budget.Ticks * 0.75));
+        Interlocked.Increment(ref _busy);
+        var job = Task.Run(() =>
+        {
+            try { return Process(copy, game, log, upload: false, saveDeadline); }
+            finally { Interlocked.Decrement(ref _busy); }
+        });
         lock (Gate)
-            tail = _tail;
-        try { return tail.Wait(timeout); }
-        catch { return true; }
+        {
+            _exitJobs.RemoveAll(t => t.IsCompleted);
+            _exitJobs.Add(job);
+        }
+        var left = budget - (DateTime.UtcNow - started);
+        return left > TimeSpan.Zero && job.Wait(left) && job.Result.Saved;
     }
 
     /// <summary>
-    /// Uploads every package in the outbox (a 2xx deletes it, anything else keeps it). Nothing without an endpoint.
-    /// Runs after any queued submit. Returns the number uploaded.
+    /// Cancels in-flight uploads (their zips stay in the outbox and are retried next launch). Later uploads are not
+    /// affected. <see cref="SubmitForExit"/> calls this.
+    /// </summary>
+    public static void CancelUploads()
+    {
+        CancellationTokenSource old;
+        lock (Gate)
+        {
+            old = _uploadCts;
+            _uploadCts = new CancellationTokenSource();
+        }
+        try { old.Cancel(); } catch { }
+    }
+
+    /// <summary>
+    /// Waits up to <paramref name="timeout"/> for queued packages and exit packages (call before the process exits).
+    /// True when idle.
+    /// </summary>
+    public static bool Flush(TimeSpan timeout)
+    {
+        var tasks = new List<Task>();
+        lock (Gate)
+        {
+            tasks.Add(_tail);
+            tasks.AddRange(_exitJobs);
+        }
+        try { return Task.WaitAll(tasks.ToArray(), timeout); }
+        catch { return tasks.TrueForAll(t => t.IsCompleted); }
+    }
+
+    /// <summary>
+    /// Uploads every package in the outbox (2xx deletes it; 4xx other than 429, or an oversized package, moves it to
+    /// <c>failed/</c>; anything else keeps it). Nothing without an endpoint. Runs after any queued submit, under the
+    /// outbox lock (skipped when another launch holds it); also prunes <c>failed/</c> to the newest
+    /// <see cref="FeedbackOutbox.FailedKeep"/> and removes stale work. Returns the number uploaded.
     /// </summary>
     public static Task<int> RetryOutboxAsync(CancellationToken ct = default)
     {
@@ -183,7 +229,8 @@ public static class FeedbackService
                     done.TrySetResult(0);
                     return;
                 }
-                var results = Uploader().RetryOutboxAsync(OutboxDirectory, endpoint, ct).GetAwaiter().GetResult();
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, UploadToken());
+                var results = Uploader().RetryOutboxAsync(OutboxDirectory, endpoint, linked.Token).GetAwaiter().GetResult();
                 foreach (var r in results)
                     Publish(r);
                 done.TrySetResult(results.Count(r => r.Status == FeedbackSendStatus.Uploaded));
@@ -206,9 +253,15 @@ public static class FeedbackService
                 cap = _saveCapBytes;
             string zip = FeedbackPackager.Build(report, game, OutboxDirectory, log, cap, saveDeadline);
             string endpoint = FeedbackEndpoint;
-            result = upload && !string.IsNullOrEmpty(endpoint)
-                ? Uploader().UploadAsync(zip, endpoint).GetAwaiter().GetResult()
-                : new FeedbackSendResult(FeedbackSendStatus.Queued, zip, "saved in the outbox");
+            if (!upload || string.IsNullOrEmpty(endpoint))
+                result = new FeedbackSendResult(FeedbackSendStatus.Queued, zip, "saved in the outbox");
+            else
+            {
+                using var outboxLock = FeedbackOutbox.TryLock(OutboxDirectory);
+                result = outboxLock == null
+                    ? new FeedbackSendResult(FeedbackSendStatus.Queued, zip, "saved in the outbox; another Pulsar4X is uploading it")
+                    : Uploader().UploadAsync(zip, endpoint, UploadToken()).GetAwaiter().GetResult();
+            }
         }
         catch (Exception ex)
         {
@@ -240,10 +293,25 @@ public static class FeedbackService
         catch (Exception ex) { Console.WriteLine($"Feedback result handler failed: {ex.Message}"); }
     }
 
+    static CancellationToken UploadToken()
+    {
+        lock (Gate)
+            return _uploadCts.Token;
+    }
+
     static FeedbackUploader Uploader()
     {
         lock (Gate)
-            return new FeedbackUploader(_http ??= new HttpClient { Timeout = TimeSpan.FromSeconds(60) });
+            return new FeedbackUploader(_http ??= CreateHttpClient(null));
+    }
+
+    static HttpClient CreateHttpClient(HttpMessageHandler? handler)
+    {
+        var http = handler == null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        http.Timeout = TimeSpan.FromSeconds(60);
+        // The uploader also sets it per request; set here too so every request from this client carries it.
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", FeedbackUploader.UserAgent());
+        return http;
     }
 
     static void SaveSettingsLocked()

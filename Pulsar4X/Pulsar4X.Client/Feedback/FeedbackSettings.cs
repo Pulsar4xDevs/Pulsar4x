@@ -15,8 +15,21 @@ public sealed class FeedbackSettings
     /// <summary>The tester asked not to be prompted for feedback on exit.</summary>
     public bool ExitPromptDisabled { get; set; }
 
-    /// <summary>Relay URL packages are POSTed to (multipart). Empty (the default): packages stay in the outbox.</summary>
-    public string FeedbackEndpoint { get; set; } = "";
+    /// <summary>The live feedback relay, used when the settings file does not name one.</summary>
+    public const string DefaultEndpoint = "https://pulsar4x-feedback-relay.pulsar4x.workers.dev/feedback";
+
+    /// <summary>
+    /// The relay URL as stored: null when the file has no <c>FeedbackEndpoint</c> key (or no file), meaning
+    /// <see cref="DefaultEndpoint"/>; an explicit empty string turns uploads off (packages stay in the outbox); any
+    /// other value overrides the default. Null is not written, so an unset endpoint keeps following the default and
+    /// a user's empty string survives a save/load round trip.
+    /// </summary>
+    [JsonProperty("FeedbackEndpoint", NullValueHandling = NullValueHandling.Ignore)]
+    public string? FeedbackEndpoint { get; set; }
+
+    /// <summary>The URL uploads go to: <see cref="FeedbackEndpoint"/>, or the default when unset. Empty = uploads off.</summary>
+    [JsonIgnore]
+    public string EffectiveEndpoint => FeedbackEndpoint ?? DefaultEndpoint;
 
     public static FeedbackSettings Load(string directory)
     {

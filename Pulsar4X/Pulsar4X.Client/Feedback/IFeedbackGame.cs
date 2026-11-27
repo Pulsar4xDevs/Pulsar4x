@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Feedback;
 
@@ -78,20 +79,33 @@ public sealed class FeedbackGame : IFeedbackGame
     }
 
     /// <summary>
-    /// The loaded game from the UI state (call on the UI thread), or null when no game is loaded. Date, faction and
-    /// the clock's run state are read now, so the background package does not touch UI state. The clock counts as
-    /// running only if it is running and has no pending pause. The restart is a normal Start time-control request;
-    /// the in-process adapter queues the resulting clock update for the UI thread, so the worker never touches the
-    /// galaxy.
+    /// The loaded game from the UI state (call on the UI thread), or null when no game is loaded. See
+    /// <see cref="FromClient"/>.
     /// </summary>
     public static FeedbackGame? FromUiState(GlobalUIState? state)
     {
         if (state?.Lifecycle is not { } lifecycle || state.GameClient is not { } client)
             return null;
-        DateTime date = state.PrimarySystemDateTime;
+        return FromClient(lifecycle, client, state.PrimarySystemDateTime);
+    }
+
+    /// <summary>
+    /// The game over <paramref name="client"/> (call on the UI thread). Date, faction and the clock's run state are
+    /// read now, so the background package does not touch UI state. The clock counts as running only if it is running
+    /// and has no pending pause.
+    /// <para>The restart after the save is a normal Start time-control request sent to the unwrapped client
+    /// (<see cref="FeedbackWindowCommands.Unwrap"/>): the bound client is the feedback command guard, which drops time
+    /// control while the save submit is in flight, and the restart runs inside that window. The guard exists to stop
+    /// player input changing the game under the serializer; the restart is sent only after the save has finished, so
+    /// it does not need guarding. The in-process adapter queues the resulting clock update for the UI thread, so the
+    /// worker never touches the galaxy.</para>
+    /// </summary>
+    public static FeedbackGame FromClient(IGameLifecycle lifecycle, IGameClient client, DateTime gameDate)
+    {
         var time = client.Galaxy.Time;
         bool running = time is { IsRunning: true, IsStopping: false };
-        return new FeedbackGame(lifecycle, date == default ? null : date, client.Galaxy.Faction?.Name, running,
-            () => client.SetTimeControlAsync(new Pulsar4X.Api.TimeControlRequest(Pulsar4X.Api.TimeControlAction.Start)).GetAwaiter().GetResult());
+        var raw = FeedbackWindowCommands.Unwrap(client);
+        return new FeedbackGame(lifecycle, gameDate == default ? null : gameDate, client.Galaxy.Faction?.Name, running,
+            () => raw.SetTimeControlAsync(new TimeControlRequest(TimeControlAction.Start)).GetAwaiter().GetResult());
     }
 }

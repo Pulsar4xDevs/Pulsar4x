@@ -101,6 +101,23 @@ public class FeedbackWindowTests
         Assert.That(FeedbackWindowLogic.ShouldKeepWindowOpenForSave(true, false), Is.False);
     }
 
+    [Test]
+    public void IncludeNote_ListsEverythingTheReportCarries()
+    {
+        string note = FeedbackWindowLogic.IncludeNote;
+        foreach (var part in new[] { "text", "contact", "optional", "OS", "game version", "last 500 log lines", "screenshot", "save" })
+            StringAssert.Contains(part, note);
+    }
+
+    [Test]
+    public void ExitSubmitLogMessage_LogsOnlyAFalseReturn()
+    {
+        Assert.That(FeedbackWindowLogic.ExitSubmitLogMessage(true, null), Is.Null);
+        StringAssert.Contains("not written within the exit wait", FeedbackWindowLogic.ExitSubmitLogMessage(false, null));
+        StringAssert.Contains("disk full", FeedbackWindowLogic.ExitSubmitLogMessage(false,
+            new FeedbackSendResult(FeedbackSendStatus.Failed, null, "could not write the feedback package: disk full")));
+    }
+
     sealed class StubGame : IFeedbackGame
     {
         public System.DateTime? GameDate => null;

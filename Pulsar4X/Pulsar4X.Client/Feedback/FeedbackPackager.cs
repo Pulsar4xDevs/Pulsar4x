@@ -59,6 +59,7 @@ public static class FeedbackPackager
         string name = $"feedback-{now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}";
         string work = Path.Combine(outbox, ".work-" + name);
         Directory.CreateDirectory(work);
+        Task? detachedSave = null;
         try
         {
             var save = new SaveInfo { Requested = report.IncludeSave };
@@ -73,7 +74,7 @@ public static class FeedbackPackager
                 {
                     // report.json is small; reserve 64 KB for it and the multipart overhead.
                     long others = (png?.Length ?? 0) + System.Text.Encoding.UTF8.GetByteCount(logText) + 64 * 1024;
-                    gz = SaveGzipped(game, work, save, Math.Min(saveCapBytes, UploadBudgetBytes - others), saveCapBytes, saveDeadline);
+                    gz = SaveGzipped(game, work, save, Math.Min(saveCapBytes, UploadBudgetBytes - others), saveCapBytes, saveDeadline, out detachedSave);
                 }
             }
 
@@ -116,7 +117,12 @@ public static class FeedbackPackager
         }
         finally
         {
-            try { Directory.Delete(work, recursive: true); } catch { /* a save still being written past an exit deadline */ }
+            if (detachedSave == null)
+                TryDeleteDirectory(work);
+            else
+                // An exit save past its deadline is still writing into the work folder: remove the folder when it
+                // finishes (or on the next launch's stale-work clean-up if the process exits first).
+                detachedSave.ContinueWith(t => { _ = t.Exception; TryDeleteDirectory(work); }, TaskScheduler.Default);
         }
     }
 
@@ -133,25 +139,54 @@ public static class FeedbackPackager
         return files;
     }
 
-    static string? SaveGzipped(IFeedbackGame game, string work, SaveInfo save, long cap, long configuredCap, DateTime? deadline)
+    /// <summary>
+    /// One feedback save at a time. An exit save that misses its deadline keeps the gate until it really finishes, so
+    /// a later save never runs alongside it.
+    /// </summary>
+    static readonly SemaphoreSlim SaveGate = new(1, 1);
+
+    /// <summary>
+    /// Saves and gzips. An exit save (<paramref name="deadline"/> set) runs on its own task: past the deadline the
+    /// package goes without it, and the task is returned in <paramref name="detached"/> (the engine save cannot be
+    /// cancelled part-way, so it is left to finish; the caller must not delete its folder until then).
+    /// </summary>
+    static string? SaveGzipped(IFeedbackGame game, string work, SaveInfo save, long cap, long configuredCap, DateTime? deadline, out Task? detached)
     {
+        detached = null;
         string raw = Path.Combine(work, "save.json");
         string gz = raw + ".gz";
         try
         {
             if (deadline is DateTime until)
             {
-                // Exit: the save runs on its own task; past the deadline the package goes without it.
-                var task = Task.Run(() => game.SaveTo(raw, forExit: true));
                 var left = until - DateTime.UtcNow;
-                if (left <= TimeSpan.Zero || !task.Wait(left))
+                if (left <= TimeSpan.Zero || !SaveGate.Wait(left))
+                {
+                    save.OmittedReason = "save not finished within the exit time budget (another feedback save was running)";
+                    return null;
+                }
+                var task = Task.Run(() =>
+                {
+                    try { game.SaveTo(raw, forExit: true); }
+                    finally { SaveGate.Release(); }
+                });
+                left = until - DateTime.UtcNow;
+                bool finished;
+                try { finished = left > TimeSpan.Zero && task.Wait(left); }
+                catch (AggregateException ae) { throw ae.InnerException ?? ae; }
+                if (!finished)
                 {
                     save.OmittedReason = "save not finished within the exit time budget";
+                    detached = task;
                     return null;
                 }
             }
             else
-                game.SaveTo(raw, forExit: false);
+            {
+                SaveGate.Wait();
+                try { game.SaveTo(raw, forExit: false); }
+                finally { SaveGate.Release(); }
+            }
 
             if (!File.Exists(raw))
             {
@@ -192,6 +227,11 @@ public static class FeedbackPackager
         {
             return null;
         }
+    }
+
+    static void TryDeleteDirectory(string dir)
+    {
+        try { Directory.Delete(dir, recursive: true); } catch { }
     }
 
     static void WriteText(ZipArchive zip, string entry, string text)

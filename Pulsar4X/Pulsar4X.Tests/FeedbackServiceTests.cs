@@ -32,6 +32,23 @@ public class FeedbackServiceTests
     {
         FeedbackService.Flush(TimeSpan.FromSeconds(5));
         try { Directory.Delete(_dir, true); } catch { }
+        Assert.That(FakeHandler.LiveHits, Is.Zero, "a test sent a request to the live relay URL");
+    }
+
+    const string TestEndpoint = "https://relay.example/f";
+
+    /// <summary>
+    /// Initialize for tests: always a fake handler, and the settings file is written first with an explicit endpoint
+    /// ("" = uploads off by default, or a test URL), so the live default relay is never in effect.
+    /// </summary>
+    void Init(HttpMessageHandler handler, string endpoint = "", bool retryOutbox = false, string? dir = null)
+    {
+        string d = dir ?? _dir;
+        var existing = FeedbackSettings.Load(d);
+        existing.FeedbackEndpoint = endpoint;
+        existing.Save(d);
+        FeedbackService.Initialize(d, handler, captureLog: false, retryOutbox: retryOutbox);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.Not.EqualTo(FeedbackSettings.DefaultEndpoint));
     }
 
     sealed class FakeGame : IFeedbackGame
@@ -55,20 +72,33 @@ public class FeedbackServiceTests
 
     sealed class FakeHandler : HttpMessageHandler
     {
+        static readonly string LiveHost = new Uri(FeedbackSettings.DefaultEndpoint).Host;
+        public static int LiveHits;
+
         public Func<HttpStatusCode> Status = () => HttpStatusCode.OK;
         public Exception? Throw;
+        public bool Hang;
         public int Calls;
         public Uri? Uri;
         public string? ClientHeader;
+        public string? UserAgent;
         public List<Captured> Parts = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Calls++;
+            if (string.Equals(request.RequestUri?.Host, LiveHost, StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref LiveHits);
+                throw new InvalidOperationException("test request to the live relay");
+            }
+            Interlocked.Increment(ref Calls);
             if (Throw != null)
                 throw Throw;
+            if (Hang)
+                await Task.Delay(Timeout.Infinite, ct);
             Uri = request.RequestUri;
             ClientHeader = request.Headers.TryGetValues(FeedbackUploader.ClientHeader, out var v) ? v.Single() : null;
+            UserAgent = request.Headers.TryGetValues("User-Agent", out var ua) ? string.Join(" ", ua) : null;
             Parts.Clear();
             if (request.Content is MultipartFormDataContent multi)
                 foreach (var part in multi)
@@ -227,6 +257,7 @@ public class FeedbackServiceTests
         Assert.That(result.Status, Is.EqualTo(FeedbackSendStatus.Uploaded));
         Assert.That(handler.Uri, Is.EqualTo(new Uri("https://relay.example/feedback")));
         Assert.That(handler.ClientHeader, Is.EqualTo("1.2.3-test"));
+        Assert.That(handler.UserAgent, Is.EqualTo("Pulsar4X/1.2.3-test (+https://github.com/Pulsar4xDevs/Pulsar4x)"));
         var byName = handler.Parts.ToDictionary(p => p.Name!, p => p);
         Assert.That(byName.Keys, Is.EquivalentTo(new[] { "report", "log", "screenshot", "save" }));
         Assert.That(byName["report"].ContentType, Is.EqualTo("application/json"));
@@ -291,17 +322,19 @@ public class FeedbackServiceTests
         Assert.That(handler.Calls, Is.EqualTo(1));
     }
 
+    [TestCase(HttpStatusCode.Forbidden)]
     [TestCase(HttpStatusCode.TooManyRequests)]
     [TestCase(HttpStatusCode.InternalServerError)]
     [TestCase(HttpStatusCode.BadGateway)]
     [TestCase(HttpStatusCode.ServiceUnavailable)]
-    public async Task Status429And5xx_KeepsZipForRetry(HttpStatusCode code)
+    public async Task Status403And429And5xx_KeepsZipForRetry(HttpStatusCode code)
     {
         string zip = BuildZip(save: false);
         var r = await new FeedbackUploader(new HttpClient(new FakeHandler { Status = () => code }), "v").UploadAsync(zip, "https://relay.example/f");
         Assert.That(r.Status, Is.EqualTo(FeedbackSendStatus.UploadFailed));
         Assert.That(r.HttpStatus, Is.EqualTo((int)code));
         Assert.That(FeedbackPackager.Pending(Outbox), Is.EqualTo(new[] { zip }));
+        Assert.That(Directory.Exists(Path.Combine(Outbox, FeedbackUploader.FailedFolderName)), Is.False);
     }
 
     [Test]
@@ -344,8 +377,7 @@ public class FeedbackServiceTests
     public async Task Service_RetryOutbox_2xxDeletes_5xxKeeps()
     {
         var handler = new FakeHandler { Status = () => HttpStatusCode.ServiceUnavailable };
-        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
-        FeedbackService.FeedbackEndpoint = "https://relay.example/f";
+        Init(handler, TestEndpoint);
         BuildZip(save: false);
         BuildZip(save: false);
 
@@ -375,7 +407,7 @@ public class FeedbackServiceTests
     public void Service_NoEndpoint_SubmitQueuesInOutbox_NoUpload()
     {
         var handler = new FakeHandler();
-        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
+        Init(handler);
         var results = new List<FeedbackSendResult>();
         void OnSend(FeedbackSendResult r) { lock (results) results.Add(r); }
         FeedbackService.SendCompleted += OnSend;
@@ -395,8 +427,7 @@ public class FeedbackServiceTests
     public void Service_WithEndpoint_SubmitUploads()
     {
         var handler = new FakeHandler();
-        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
-        FeedbackService.FeedbackEndpoint = "https://relay.example/f";
+        Init(handler, TestEndpoint);
         FeedbackService.Submit(new FeedbackReport { Text = "hi" }, null);
         Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
         Assert.That(handler.Calls, Is.EqualTo(1));
@@ -408,8 +439,7 @@ public class FeedbackServiceTests
     public void Service_SubmitForExit_WritesZipWithinWait_NoUpload()
     {
         var handler = new FakeHandler();
-        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
-        FeedbackService.FeedbackEndpoint = "https://relay.example/f";
+        Init(handler, TestEndpoint);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         bool ok = FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, new FakeGame());
         Assert.That(ok);
@@ -422,8 +452,8 @@ public class FeedbackServiceTests
     [Test]
     public void Service_SubmitForExit_SlowSave_LeftOutWithinBudget()
     {
-        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
-        var game = new FakeGame { Delay = TimeSpan.FromSeconds(4) };
+        Init(new FakeHandler());
+        var game = new FakeGame { Delay = TimeSpan.FromSeconds(2) };
         var sw = System.Diagnostics.Stopwatch.StartNew();
         bool ok = FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, game, TimeSpan.FromSeconds(1));
         Assert.That(ok);
@@ -435,15 +465,14 @@ public class FeedbackServiceTests
     [Test]
     public void Settings_RoundTrip()
     {
-        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        Init(new FakeHandler());
         Assert.That(FeedbackService.ExitPromptDisabled, Is.False);
-        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(""));
 
         FeedbackService.ExitPromptDisabled = true;
         FeedbackService.FeedbackEndpoint = " https://relay.example/f ";
         Assert.That(File.Exists(Path.Combine(_dir, FeedbackSettings.FileName)));
 
-        FeedbackService.Initialize(Path.Combine(_dir, "other"), new FakeHandler(), captureLog: false, retryOutbox: false);
+        Init(new FakeHandler(), dir: Path.Combine(_dir, "other"));
         Assert.That(FeedbackService.ExitPromptDisabled, Is.False);
 
         FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
@@ -457,12 +486,72 @@ public class FeedbackServiceTests
     }
 
     [Test]
+    public void Endpoint_DefaultsToLiveRelay_WhenFileOrKeyMissing()
+    {
+        Assert.That(FeedbackSettings.DefaultEndpoint, Is.EqualTo("https://pulsar4x-feedback-relay.pulsar4x.workers.dev/feedback"));
+        // No file: the default. (Initialize with no retry and a fake handler; nothing is sent.)
+        Assert.That(FeedbackSettings.Load(_dir).EffectiveEndpoint, Is.EqualTo(FeedbackSettings.DefaultEndpoint));
+        var handler = new FakeHandler();
+        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(FeedbackSettings.DefaultEndpoint));
+        Assert.That(handler.Calls, Is.Zero);
+
+        // A file without the key: still the default.
+        File.WriteAllText(Path.Combine(_dir, FeedbackSettings.FileName), "{ \"ExitPromptDisabled\": true }");
+        var s = FeedbackSettings.Load(_dir);
+        Assert.That(s.FeedbackEndpoint, Is.Null);
+        Assert.That(s.EffectiveEndpoint, Is.EqualTo(FeedbackSettings.DefaultEndpoint));
+        Assert.That(s.ExitPromptDisabled, Is.True);
+
+        // Saving an unset endpoint does not pin the default into the file.
+        s.Save(_dir);
+        StringAssert.DoesNotContain("FeedbackEndpoint", File.ReadAllText(Path.Combine(_dir, FeedbackSettings.FileName)));
+    }
+
+    [Test]
+    public void Endpoint_ExplicitEmpty_TurnsUploadsOff_AndSurvivesReload()
+    {
+        File.WriteAllText(Path.Combine(_dir, FeedbackSettings.FileName), "{ \"FeedbackEndpoint\": \"\" }");
+        Assert.That(FeedbackSettings.Load(_dir).EffectiveEndpoint, Is.EqualTo(""));
+
+        var handler = new FakeHandler();
+        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(""));
+        FeedbackService.ExitPromptDisabled = true; // re-saves the file
+        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(""), "a user's empty string is not replaced by the default");
+
+        // Set through the service, then reload.
+        FeedbackService.FeedbackEndpoint = TestEndpoint;
+        FeedbackService.FeedbackEndpoint = "";
+        FeedbackService.Initialize(_dir, handler, captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(""));
+
+        FeedbackService.Submit(new FeedbackReport { Text = "offline" }, null);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        Assert.That(handler.Calls, Is.Zero, "uploads off");
+        Assert.That(FeedbackService.LastResult!.Status, Is.EqualTo(FeedbackSendStatus.Queued));
+    }
+
+    [Test]
+    public void Endpoint_OverrideAndResetToDefault()
+    {
+        File.WriteAllText(Path.Combine(_dir, FeedbackSettings.FileName), "{ \"FeedbackEndpoint\": \"https://relay.example/custom\" }");
+        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo("https://relay.example/custom"));
+        FeedbackService.FeedbackEndpoint = null;
+        Assert.That(FeedbackService.FeedbackEndpoint, Is.EqualTo(FeedbackSettings.DefaultEndpoint));
+        Assert.That(FeedbackSettings.Load(_dir).FeedbackEndpoint, Is.Null);
+    }
+
+    [Test]
     public void Settings_CorruptFile_FallsBackToDefaults()
     {
         File.WriteAllText(Path.Combine(_dir, FeedbackSettings.FileName), "{ not json");
         var s = FeedbackSettings.Load(_dir);
         Assert.That(s.ExitPromptDisabled, Is.False);
-        Assert.That(s.FeedbackEndpoint, Is.EqualTo(""));
+        Assert.That(s.FeedbackEndpoint, Is.Null);
+        Assert.That(s.EffectiveEndpoint, Is.EqualTo(FeedbackSettings.DefaultEndpoint));
     }
 
     // ---- run state around the save (FeedbackGame) ----
@@ -544,22 +633,299 @@ public class FeedbackServiceTests
     public void RunState_ExitSaveNeverRestartsClock(bool fail)
     {
         var (life, game, resumes) = GameWithClock(running: true, fail: fail);
-        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        Init(new FakeHandler());
         Assert.That(FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, game));
         Assert.That(life.Saves, Is.EqualTo(1));
         Assert.That(life.Running, Is.False);
         Assert.That(resumes(), Is.Zero);
     }
 
-    [Test]
-    public void RunState_InGameSubmit_RestoresRunningClock()
+    // ---- P2-1: restart through the real command guard ----
+
+    sealed class FakeGalaxy : IClientGalaxy
     {
-        var (life, game, resumes) = GameWithClock(running: true);
-        FeedbackService.Initialize(_dir, new FakeHandler(), captureLog: false, retryOutbox: false);
+        public TimeState Time { get; set; } = new(default, false, false, TimeSpan.FromHours(1), TimeSpan.FromSeconds(1));
+        public IReadOnlyCollection<SystemSummary> KnownSystems => Array.Empty<SystemSummary>();
+        public IClientSystem? GetSystem(string systemId) => null;
+        public IReadOnlyList<FleetSnapshot> Fleets => Array.Empty<FleetSnapshot>();
+        public IReadOnlyList<ShipSnapshot> UnattachedShips => Array.Empty<ShipSnapshot>();
+        public FactionSnapshot? Faction => null;
+        public ResearchSnapshot? Research => null;
+        public ComponentDesignsSnapshot? ComponentDesigns => null;
+        public IReadOnlyList<CommanderSnapshot> Commanders => Array.Empty<CommanderSnapshot>();
+        public IReadOnlyList<FactionStanceRow> Stances => Array.Empty<FactionStanceRow>();
+        public IReadOnlyList<LogEvent> EventLog => Array.Empty<LogEvent>();
+    }
+
+    /// <summary>The engine side of the client: Start/Pause drive the fake lifecycle's clock, like the in-process adapter.</summary>
+    sealed class FakeGameClient : IGameClient
+    {
+        readonly FakeLifecycle _life;
+        public readonly FakeGalaxy FakeGalaxy = new();
+        public readonly List<TimeControlAction> TimeRequests = new();
+
+        public FakeGameClient(FakeLifecycle life)
+        {
+            _life = life;
+            FakeGalaxy.Time = FakeGalaxy.Time with { IsRunning = life.Running };
+        }
+
+        public IClientGalaxy Galaxy => FakeGalaxy;
+
+        public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default)
+        {
+            lock (TimeRequests)
+                TimeRequests.Add(request.Action);
+            if (request.Action == TimeControlAction.Start) _life.Running = true;
+            if (request.Action == TimeControlAction.Pause) _life.Running = false;
+            return Task.CompletedTask;
+        }
+
+        public PlayerSession Session => throw new NotSupportedException();
+        public bool IsConnected => true;
+        public Task<ConnectResult> ConnectAsync(ConnectRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<CommandResult> SubmitCommandAsync(GameCommand command, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null) => throw new NotSupportedException();
+        public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
+        public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+        public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Update() { }
+        public event Action<GameEventEnvelope>? EventReceived { add { } remove { } }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void RunState_InGameSubmit_ThroughCommandGuard_RestoresRunState(bool running)
+    {
+        var life = new FakeLifecycle { Running = running };
+        var inner = new FakeGameClient(life);
+        // The guard blocks for the whole submit, as FeedbackWindow.BlocksCommands does while the save submit is in flight.
+        bool blocking = true;
+        var guarded = new FeedbackWindowCommands(inner, () => blocking);
+        var game = FeedbackGame.FromClient(life, guarded, new DateTime(2045, 1, 1));
+        Assert.That(game.ClockWasRunning, Is.EqualTo(running));
+
+        Init(new FakeHandler());
+        FeedbackService.Submit(new FeedbackReport { Text = "hi", IncludeSave = true }, game);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        blocking = false;
+
+        Assert.That(life.Saves, Is.EqualTo(1));
+        Assert.That(life.Running, Is.EqualTo(running), running ? "running stays running" : "paused stays paused");
+        Assert.That(inner.TimeRequests, Is.EqualTo(running ? new[] { TimeControlAction.Start } : Array.Empty<TimeControlAction>()));
+    }
+
+    [Test]
+    public void CommandGuard_DropsPlayerTimeControlWhileBlocking()
+    {
+        // Why the restart goes to the unwrapped client: the guard drops time control (the original P2-1 bug).
+        var inner = new FakeGameClient(new FakeLifecycle());
+        var guarded = new FeedbackWindowCommands(inner, () => true);
+        guarded.SetTimeControlAsync(new TimeControlRequest(TimeControlAction.Start)).Wait();
+        Assert.That(inner.TimeRequests, Is.Empty);
+        Assert.That(FeedbackWindowCommands.Unwrap(guarded), Is.SameAs(inner));
+    }
+
+    [Test]
+    public void RunState_FailedSave_ThroughCommandGuard_StillRestores()
+    {
+        var life = new FakeLifecycle { Running = true, Fail = true };
+        var inner = new FakeGameClient(life);
+        var game = FeedbackGame.FromClient(life, new FeedbackWindowCommands(inner, () => true), default);
+        Init(new FakeHandler());
         FeedbackService.Submit(new FeedbackReport { Text = "hi", IncludeSave = true }, game);
         Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
         Assert.That(life.Running, Is.True);
-        Assert.That(resumes(), Is.EqualTo(1));
+        StringAssert.StartsWith("save failed", (string?)ReadReport(FeedbackPackager.Pending(Outbox).Single())["saveOmittedReason"]);
+    }
+
+    // ---- P2-2: exit submit not starved by a hanging upload ----
+
+    [Test]
+    public void ExitSubmit_WithHangingUpload_WritesZipWithinWait_AndKeepsHungZip()
+    {
+        var handler = new FakeHandler { Hang = true };
+        Init(handler, TestEndpoint);
+        FeedbackService.Submit(new FeedbackReport { Text = "in game" }, null);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (Volatile.Read(ref handler.Calls) == 0 && DateTime.UtcNow < until)
+            Thread.Sleep(10);
+        Assert.That(handler.Calls, Is.EqualTo(1), "the in-game upload is hanging");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool ok = FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, new FakeGame());
+        Assert.That(ok, "the exit zip is written despite the hanging upload");
+        Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(2.2)));
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(2)), "the hung upload was cancelled");
+
+        var pending = FeedbackPackager.Pending(Outbox);
+        Assert.That(pending.Count, Is.EqualTo(2), "the cancelled upload's zip stays for the next launch");
+        Assert.That(pending.Select(z => (string?)ReadReport(z)["source"]), Is.EquivalentTo(new[] { "ingame", "exit" }));
+        Assert.That(handler.Calls, Is.EqualTo(1), "exit does not upload");
+    }
+
+    // ---- P3a: exit save past its deadline ----
+
+    [Test]
+    public void ExitSave_PastDeadline_WorkFolderKeptUntilSaveFinishes()
+    {
+        Init(new FakeHandler());
+        var game = new FakeGame { Delay = TimeSpan.FromMilliseconds(1500) };
+        Assert.That(FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye", IncludeSave = true }, game, TimeSpan.FromMilliseconds(400)));
+        StringAssert.Contains("exit time budget", (string?)ReadReport(FeedbackPackager.Pending(Outbox).Single())["saveOmittedReason"]);
+        Assert.That(Directory.GetDirectories(Outbox, ".work-*"), Has.Length.EqualTo(1), "the save is still writing there");
+
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (Directory.GetDirectories(Outbox, ".work-*").Length > 0 && DateTime.UtcNow < until)
+            Thread.Sleep(20);
+        Assert.That(Directory.GetDirectories(Outbox, ".work-*"), Is.Empty, "removed once the detached save finished");
+        Assert.That(game.Saves, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void StaleWork_FromADeadProcess_IsCleaned()
+    {
+        Directory.CreateDirectory(Outbox);
+        string oldWork = Path.Combine(Outbox, ".work-old");
+        string newWork = Path.Combine(Outbox, ".work-new");
+        string oldPartial = Path.Combine(Outbox, "x.zip.partial");
+        Directory.CreateDirectory(oldWork);
+        Directory.CreateDirectory(newWork);
+        File.WriteAllText(oldPartial, "");
+        Directory.SetLastWriteTimeUtc(oldWork, DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(oldPartial, DateTime.UtcNow.AddHours(-2));
+        Assert.That(FeedbackOutbox.CleanStaleWork(Outbox), Is.EqualTo(2));
+        Assert.That(Directory.Exists(oldWork), Is.False);
+        Assert.That(File.Exists(oldPartial), Is.False);
+        Assert.That(Directory.Exists(newWork), "a live work folder is left alone");
+    }
+
+    // ---- P3b: size checks before reading ----
+
+    string RawZip(params (string Name, byte[] Bytes)[] entries) => RawZip(CompressionLevel.NoCompression, entries);
+
+    string RawZip(CompressionLevel level, params (string Name, byte[] Bytes)[] entries)
+    {
+        Directory.CreateDirectory(Outbox);
+        string zip = Path.Combine(Outbox, "feedback-raw-" + Guid.NewGuid().ToString("N")[..6] + ".zip");
+        using var z = ZipFile.Open(zip, ZipArchiveMode.Create);
+        foreach (var (name, bytes) in entries)
+        {
+            using var s = z.CreateEntry(name, level).Open();
+            s.Write(bytes, 0, bytes.Length);
+        }
+        return zip;
+    }
+
+    async Task AssertOversizedMovedToFailed(string zip, string expect)
+    {
+        var handler = new FakeHandler();
+        var r = await new FeedbackUploader(new HttpClient(handler), "v").UploadAsync(zip, TestEndpoint);
+        Assert.That(r.Status, Is.EqualTo(FeedbackSendStatus.Rejected));
+        StringAssert.Contains(expect, r.Message);
+        Assert.That(handler.Calls, Is.Zero, "never sent");
+        Assert.That(File.Exists(Path.Combine(Outbox, FeedbackUploader.FailedFolderName, Path.GetFileName(zip))));
+        Assert.That(FeedbackPackager.Pending(Outbox), Is.Empty);
+    }
+
+    [Test]
+    public Task Oversized_PartOverItsCap_MovedToFailed()
+        => AssertOversizedMovedToFailed(RawZip(("report.json", new byte[10]), ("save.json.gz", Random(9 * 1024 * 1024))), "part save.json.gz too large");
+
+    [Test]
+    public Task Oversized_PartsTotalOverLimit_MovedToFailed()
+        => AssertOversizedMovedToFailed(RawZip(CompressionLevel.Optimal, ("report.json", new byte[10]), ("screenshot.png", new byte[6_000_000]), ("save.json.gz", new byte[5_000_000])), "parts total");
+
+    [Test]
+    public Task Oversized_ZipFileOverLimit_MovedToFailed()
+        => AssertOversizedMovedToFailed(RawZip(("report.json", new byte[10]), ("extra.bin", Random(10_200_000))), "package too large");
+
+    // ---- P3c: outbox lock and failed/ pruning ----
+
+    [Test]
+    public async Task OutboxLock_SecondLaunchSkipsRetry()
+    {
+        string zip = BuildZip(save: false);
+        var handler = new FakeHandler();
+        var up = new FeedbackUploader(new HttpClient(handler), "v");
+        using (var held = FeedbackOutbox.TryLock(Outbox))
+        {
+            Assert.That(held, Is.Not.Null);
+            Assert.That(FeedbackOutbox.TryLock(Outbox), Is.Null, "a second taker is refused");
+            Assert.That(await up.RetryOutboxAsync(Outbox, TestEndpoint), Is.Empty);
+            Assert.That(handler.Calls, Is.Zero);
+            Assert.That(File.Exists(zip));
+        }
+        var results = await up.RetryOutboxAsync(Outbox, TestEndpoint);
+        Assert.That(results.Single().Status, Is.EqualTo(FeedbackSendStatus.Uploaded));
+        using var again = FeedbackOutbox.TryLock(Outbox);
+        Assert.That(again, Is.Not.Null, "released after the retry");
+    }
+
+    [Test]
+    public void OutboxLock_InGameSubmitWhileLocked_StaysQueued()
+    {
+        var handler = new FakeHandler();
+        Init(handler, TestEndpoint);
+        using (FeedbackOutbox.TryLock(Outbox))
+        {
+            FeedbackService.Submit(new FeedbackReport { Text = "hi" }, null);
+            Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        }
+        Assert.That(handler.Calls, Is.Zero);
+        Assert.That(FeedbackService.LastResult!.Status, Is.EqualTo(FeedbackSendStatus.Queued));
+        Assert.That(FeedbackPackager.Pending(Outbox).Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FailedFolder_PrunedToNewest20()
+    {
+        string failed = Path.Combine(Outbox, FeedbackUploader.FailedFolderName);
+        Directory.CreateDirectory(failed);
+        var t0 = DateTime.UtcNow.AddDays(-30);
+        for (int i = 0; i < 25; i++)
+        {
+            string f = Path.Combine(failed, $"feedback-{i:D2}.zip");
+            File.WriteAllText(f, "x");
+            File.SetLastWriteTimeUtc(f, t0.AddHours(i));
+        }
+        Assert.That(FeedbackOutbox.PruneFailed(Outbox), Is.EqualTo(5));
+        var left = Directory.GetFiles(failed).Select(Path.GetFileName).OrderBy(n => n).ToArray();
+        Assert.That(left.Length, Is.EqualTo(FeedbackOutbox.FailedKeep));
+        Assert.That(left.First(), Is.EqualTo("feedback-05.zip"), "the oldest five went");
+    }
+
+    [Test]
+    public async Task FailedFolder_PrunedWhenAZipIsRejected()
+    {
+        string failed = Path.Combine(Outbox, FeedbackUploader.FailedFolderName);
+        Directory.CreateDirectory(failed);
+        for (int i = 0; i < 20; i++)
+        {
+            string f = Path.Combine(failed, $"old-{i:D2}.zip");
+            File.WriteAllText(f, "x");
+            File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-10).AddMinutes(i));
+        }
+        string zip = BuildZip(save: false);
+        await new FeedbackUploader(new HttpClient(new FakeHandler { Status = () => HttpStatusCode.BadRequest }), "v").UploadAsync(zip, TestEndpoint);
+        var names = Directory.GetFiles(failed).Select(Path.GetFileName).ToArray();
+        Assert.That(names.Length, Is.EqualTo(20));
+        Assert.That(names, Does.Contain(Path.GetFileName(zip)));
+        Assert.That(names, Does.Not.Contain("old-00.zip"));
+    }
+
+    [Test]
+    public void UserAgent_IsExplicit_OnServiceUploads()
+    {
+        var handler = new FakeHandler();
+        Init(handler, TestEndpoint);
+        FeedbackService.Submit(new FeedbackReport { Text = "hi" }, null);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        Assert.That(handler.UserAgent, Is.EqualTo(FeedbackUploader.UserAgent()));
+        StringAssert.StartsWith("Pulsar4X/", handler.UserAgent);
+        StringAssert.EndsWith("(+https://github.com/Pulsar4xDevs/Pulsar4x)", handler.UserAgent);
+        Assert.That(handler.ClientHeader, Is.EqualTo(FeedbackPackager.ClientVersion));
     }
 
     [Test]

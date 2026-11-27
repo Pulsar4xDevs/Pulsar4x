@@ -19,7 +19,22 @@ public static class FeedbackWindowLogic
     public const string ToastFailed = "Feedback could not be saved.";
 
     public const string IncludeNote =
-        "Your note, game logs, and (if ticked) a screenshot are included. A save is attached only if you tick that box.";
+        "The report includes your text, the contact you give (optional), your OS, the game version and the last 500 "
+        + "log lines. If ticked, it also includes a screenshot and a savegame.";
+
+    /// <summary>
+    /// What to log when the exit report was not on disk within the exit wait (null when it was). The quit still goes
+    /// ahead: the package may still finish during the exit flush, and holding the player in the app would be worse.
+    /// </summary>
+    public static string? ExitSubmitLogMessage(bool written, FeedbackSendResult? last)
+    {
+        if (written)
+            return null;
+        if (last is { Status: FeedbackSendStatus.Failed } failed)
+            return "Feedback: the exit report could not be written: " + failed.Message;
+        return "Feedback: the exit report was not written within the exit wait; it may still finish while the game closes"
+            + " (it is retried from the outbox next launch if it does).";
+    }
 
     /// <summary>The attach-save checkbox is enabled only when a game is loaded.</summary>
     public static bool CanAttachSave(IFeedbackGame? game) => game != null;

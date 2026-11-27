@@ -9,12 +9,19 @@ namespace Pulsar4X.Client.Feedback;
 /// Forwards <see cref="IGameClient"/> and rejects <see cref="IGameClient.SubmitCommandAsync"/>
 /// (and time-control writes) while a feedback submit with a save attached is packing the zip.
 /// Installed around the bound client in <see cref="GlobalUIState.OnGameClientBound"/>.
+/// The guard is for player input only: the feedback backend's own clock restore after a save goes to
+/// <see cref="Unwrap"/>'s inner client (see <see cref="FeedbackGame.FromClient"/>).
 /// </summary>
 public sealed class FeedbackWindowCommands : IGameClient
 {
-    public FeedbackWindowCommands(IGameClient inner)
+    readonly Func<bool> _blocksCommands;
+
+    /// <param name="blocksCommands">When writes are dropped; defaults to <see cref="FeedbackWindow.BlocksCommands"/>
+    /// (tests pass their own, since the window needs the SDL-backed UI state).</param>
+    public FeedbackWindowCommands(IGameClient inner, Func<bool>? blocksCommands = null)
     {
         Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+        _blocksCommands = blocksCommands ?? (() => FeedbackWindow.BlocksCommands);
     }
 
     public IGameClient Inner { get; }
@@ -43,7 +50,7 @@ public sealed class FeedbackWindowCommands : IGameClient
 
     public Task<CommandResult> SubmitCommandAsync(GameCommand command, CancellationToken cancellationToken = default)
     {
-        if (FeedbackWindow.BlocksCommands)
+        if (_blocksCommands())
             return Task.FromResult(CommandResult.Reject("Feedback is saving the game; wait a moment."));
         return Inner.SubmitCommandAsync(command, cancellationToken);
     }
@@ -59,7 +66,7 @@ public sealed class FeedbackWindowCommands : IGameClient
 
     public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default)
     {
-        if (FeedbackWindow.BlocksCommands)
+        if (_blocksCommands())
             return Task.CompletedTask;
         return Inner.SetTimeControlAsync(request, cancellationToken);
     }

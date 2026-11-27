@@ -20,6 +20,7 @@ public static class FeedbackWindowCapture
         if (surface == IntPtr.Zero)
             return null;
         IntPtr io = IntPtr.Zero;
+        bool ok = false;
         try
         {
             thumbnail = SDL.CreateTextureFromSurface(renderer, surface);
@@ -46,10 +47,19 @@ public static class FeedbackWindowCapture
                 if (read != (ulong)size)
                     return null;
             }
+            ok = true;
             return bytes;
         }
         finally
         {
+            // On any failure (an early return or an exception) the thumbnail is freed too: the caller gets no PNG, so a
+            // preview would show a screenshot that will not be sent, and the texture would leak.
+            if (!ok)
+            {
+                DestroyThumbnail(ref thumbnail);
+                width = 0;
+                height = 0;
+            }
             if (io != IntPtr.Zero)
                 SDL.CloseIO(io);
             SDL.DestroySurface(surface);
