@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Pulsar4X.Client.Interface.Widgets;
 
 /// <summary>
@@ -7,7 +11,8 @@ namespace Pulsar4X.Client.Interface.Widgets;
 /// </summary>
 public sealed class FileDialogConfirmState
 {
-    public string? PendingDeleteName { get; private set; }
+    public IReadOnlyList<string> PendingDeleteNames { get; private set; } = Array.Empty<string>();
+    public string? PendingDeleteName => PendingDeleteNames.Count == 0 ? null : PendingDeleteNames[0];
     public string? PendingOverwriteName { get; private set; }
     public bool OpenDeleteRequested { get; private set; }
     public bool OpenOverwriteRequested { get; private set; }
@@ -18,9 +23,11 @@ public sealed class FileDialogConfirmState
     /// <summary>A Save that waits for the overwrite confirm must not close the dialog.</summary>
     public bool HoldsDialogOpen => PendingOverwriteName != null;
 
-    public void RequestDelete(string name)
+    public void RequestDelete(string name) => RequestDelete(new[] { name });
+
+    public void RequestDelete(IReadOnlyList<string> names)
     {
-        PendingDeleteName = name;
+        PendingDeleteNames = names.ToArray();
         OpenDeleteRequested = true;
         EnterLatched = true;
     }
@@ -66,7 +73,7 @@ public sealed class FileDialogConfirmState
 
     public void ClearDelete()
     {
-        PendingDeleteName = null;
+        PendingDeleteNames = Array.Empty<string>();
         OpenDeleteRequested = false;
     }
 
@@ -79,7 +86,7 @@ public sealed class FileDialogConfirmState
     /// <summary>Drop every pending and open flag (dialog opened or closed by any path).</summary>
     public void Reset()
     {
-        PendingDeleteName = null;
+        PendingDeleteNames = Array.Empty<string>();
         PendingOverwriteName = null;
         OpenDeleteRequested = false;
         OpenOverwriteRequested = false;

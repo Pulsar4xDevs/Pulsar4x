@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Pulsar4X.Client.Interface.Widgets;
 
@@ -321,6 +322,62 @@ public static class FileDialogLogic
         if (!TryResolveInFolder(folder, fileName, out var path))
             return false;
         return File.Exists(path) && !IsDirectoryOrDirectoryLink(path);
+    }
+
+    public readonly record struct DeleteItemResult(string Name, bool Ok, string? Error);
+
+    /// <summary>Delete each name through <see cref="TryDeleteFile"/> and collect the results.</summary>
+    public static List<DeleteItemResult> DeleteFiles(
+        string? folder,
+        IReadOnlyList<string> names,
+        IReadOnlyCollection<string> listingFileNames)
+    {
+        var results = new List<DeleteItemResult>(names.Count);
+        foreach (var name in names)
+        {
+            bool ok = TryDeleteFile(folder, name, listingFileNames, out var error);
+            results.Add(new DeleteItemResult(name, ok, error));
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// e.g. "2 deleted", or "2 deleted, 1 failed: x.sav (reason)".
+    /// </summary>
+    public static string FormatDeleteSummary(IReadOnlyList<DeleteItemResult> results)
+    {
+        int deleted = 0;
+        var failed = new List<DeleteItemResult>();
+        foreach (var r in results)
+        {
+            if (r.Ok)
+                deleted++;
+            else
+                failed.Add(r);
+        }
+        if (failed.Count == 0)
+            return deleted + " deleted";
+        var parts = new List<string>(failed.Count);
+        foreach (var f in failed)
+            parts.Add(f.Name + " (" + ShortDeleteReason(f.Name, f.Error) + ")");
+        return deleted + " deleted, " + failed.Count + " failed: " + string.Join("; ", parts);
+    }
+
+    public static string DeleteConfirmHeader(IReadOnlyList<string> names)
+    {
+        if (names.Count == 1)
+            return DeleteConfirmMessage(names[0]);
+        return "Delete " + names.Count + " files? This cannot be undone.";
+    }
+
+    static string ShortDeleteReason(string name, string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+            return "failed";
+        string prefix = "Could not delete '" + name + "': ";
+        if (error.StartsWith(prefix, StringComparison.Ordinal))
+            return error.Substring(prefix.Length);
+        return error;
     }
 
     public static string DeleteConfirmMessage(string fileName)

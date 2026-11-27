@@ -27,8 +27,7 @@ public static class FileDialog
 
     static string _pathString = Directory.GetCurrentDirectory();
     static string _curDir = Directory.GetCurrentDirectory();
-    static string? _selectedName;
-    static bool _selectedIsDirectory;
+    static readonly FileDialogSelection _selection = new();
     static bool _showAllFiles;
     static FileDialogLogic.SortColumn _sortColumn = FileDialogLogic.SortColumn.Name;
     static FileDialogLogic.SortOrder _sortOrder = FileDialogLogic.SortOrder.Ascending;
@@ -62,6 +61,7 @@ public static class FileDialog
         if (!_wasOpen)
         {
             _confirm.Reset();
+            _selection.Clear();
             _inlineError = null;
             _wasOpen = true;
         }
@@ -108,6 +108,7 @@ public static class FileDialog
         if (!IsActive)
         {
             _confirm.Reset();
+            _selection.Clear();
             _wasOpen = false;
         }
         path = _pathString;
@@ -146,6 +147,16 @@ public static class FileDialog
     static void DrawSidebar()
     {
         ImGui.PushItemWidth(SidebarWidth - 16);
+        string? saves = DefaultSavesFolder();
+        bool savesOk = saves != null && Directory.Exists(saves);
+        ImGui.BeginDisabled(!savesOk);
+        if (ImGui.Button("Saves", new Vector2(-1, 0)) && savesOk)
+            SetFolder(saves!);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(savesOk
+                ? "The default saves folder"
+                : "The default saves folder is not available");
         if (ImGui.Button("Docs", new Vector2(-1, 0)))
             SetFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
         if (ImGui.Button("Desktop", new Vector2(-1, 0)))
@@ -167,6 +178,19 @@ public static class FileDialog
         ImGui.PopItemWidth();
     }
 
+    /// <summary>
+    /// The folder SaveGame and LoadGame open in: <see cref="PulsarMainWindow.GetAppDataPath"/>
+    /// plus <see cref="PulsarMainWindow.SavesPath"/>. The folder is created at startup;
+    /// this button does not create it, and is disabled if it is missing.
+    /// </summary>
+    static string? DefaultSavesFolder()
+    {
+        string? app = PulsarMainWindow.GetAppDataPath();
+        if (string.IsNullOrEmpty(app))
+            return null;
+        return Path.Combine(app, PulsarMainWindow.SavesPath);
+    }
+
     static string? FindSourceBasemod(string start)
     {
         DirectoryInfo? dir = new DirectoryInfo(start);
@@ -185,8 +209,7 @@ public static class FileDialog
             return;
         _pathString = folder;
         TryNormalizePath();
-        _selectedName = null;
-        _selectedIsDirectory = false;
+        _selection.Clear();
         _inlineError = null;
     }
 
@@ -225,7 +248,8 @@ public static class FileDialog
 
         foreach (var entry in listed)
         {
-            bool selected = string.Equals(_selectedName, entry.Name, StringComparison.Ordinal);
+            bool selected = _selection.Contains(entry.Name)
+                || (entry.IsDirectory && string.Equals(_selection.LastClickedName, entry.Name, StringComparison.Ordinal));
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             if (entry.IsDirectory)
@@ -233,16 +257,22 @@ public static class FileDialog
             string label = FileDialogLogic.DisplayName(entry) + "##" + entry.Name;
             if (ImGui.Selectable(label, selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick | ImGuiSelectableFlags.AllowOverlap))
             {
-                _selectedName = entry.Name;
-                _selectedIsDirectory = entry.IsDirectory;
-                if (!entry.IsDirectory)
-                    fileName = entry.Name;
+                var io = ImGui.GetIO();
+                var kind = io.KeyShift ? FileDialogClickKind.Range
+                    : io.KeyCtrl ? FileDialogClickKind.Toggle
+                    : FileDialogClickKind.Plain;
+                _selection.Click(entry.Name, entry.IsDirectory, listed, kind);
+                if (_selection.SingleFileName != null)
+                    fileName = _selection.SingleFileName;
                 if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 {
                     if (entry.IsDirectory)
                         SetFolder(Path.Combine(_pathString, entry.Name));
                     else
+                    {
+                        fileName = entry.Name;
                         accepted = RequestAccept(ref fileName);
+                    }
                 }
             }
             if (entry.IsDirectory)
@@ -295,19 +325,17 @@ public static class FileDialog
     {
         ImGui.Checkbox("Show all files", ref _showAllFiles);
         ImGui.SameLine();
-        bool canDelete = _selectedName != null
-            && !_selectedIsDirectory
-            && FileDialogLogic.TryGetDeletableFile(_pathString, _selectedName, visibleFiles, out _, out _);
+        bool canDelete = _selection.CanDelete;
         ImGui.BeginDisabled(!canDelete);
         if (ImGui.Button("Delete"))
-        {
-            _confirm.RequestDelete(_selectedName!);
-        }
+            _confirm.RequestDelete(_selection.SelectedNames);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(canDelete
-                ? "Delete the selected file from this folder"
-                : "Select a file in this folder to delete it");
+                ? (_selection.Count == 1
+                    ? "Delete the selected file from this folder"
+                    : "Delete the " + _selection.Count + " selected files")
+                : "Select one or more files in this folder to delete them");
 
         if (!string.IsNullOrEmpty(displayError))
         {
@@ -343,14 +371,14 @@ public static class FileDialog
 
     static bool RequestEnter(ref string fileName)
     {
-        if (_selectedName != null && _selectedIsDirectory)
+        if (_selection.LastClickedIsDirectory && _selection.LastClickedName != null)
         {
-            SetFolder(Path.Combine(_pathString, _selectedName));
+            SetFolder(Path.Combine(_pathString, _selection.LastClickedName));
             return false;
         }
 
-        if (_selectedName != null && !_selectedIsDirectory)
-            fileName = _selectedName;
+        if (_selection.SingleFileName != null)
+            fileName = _selection.SingleFileName;
         return RequestAccept(ref fileName);
     }
 
@@ -397,8 +425,19 @@ public static class FileDialog
         bool open = true;
         if (!ImGui.BeginPopupModal(DeletePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize))
             return;
-        string name = _confirm.PendingDeleteName ?? "";
-        ImGui.TextUnformatted(FileDialogLogic.DeleteConfirmMessage(name));
+        var names = _confirm.PendingDeleteNames;
+        ImGui.TextUnformatted(FileDialogLogic.DeleteConfirmHeader(names));
+        if (names.Count > 1)
+        {
+            float line = ImGui.GetTextLineHeightWithSpacing();
+            float height = Math.Min(line * 10 + 8, line * names.Count + 8);
+            if (ImGui.BeginChild("##delete-list", new Vector2(360, height), ImGuiChildFlags.Borders))
+            {
+                foreach (var n in names)
+                    ImGui.TextUnformatted(n);
+            }
+            ImGui.EndChild();
+        }
         bool allow = _confirm.AllowDestructive(openedThisFrame, EnterHeld());
 
         if (ImGui.Button("Cancel"))
@@ -411,18 +450,20 @@ public static class FileDialog
         ImGui.BeginDisabled(!allow);
         if (ImGui.Button("Delete") && allow)
         {
-            if (FileDialogLogic.TryDeleteFile(_pathString, name, visibleFiles, out var error))
+            var results = FileDialogLogic.DeleteFiles(_pathString, names, visibleFiles);
+            _inlineError = FileDialogLogic.FormatDeleteSummary(results);
+            if (fileName.Length > 0)
             {
-                _inlineError = null;
-                if (string.Equals(fileName, name, StringComparison.Ordinal))
-                    fileName = "";
-                if (string.Equals(_selectedName, name, StringComparison.Ordinal))
-                    _selectedName = null;
+                foreach (var r in results)
+                {
+                    if (r.Ok && string.Equals(fileName, r.Name, StringComparison.Ordinal))
+                    {
+                        fileName = "";
+                        break;
+                    }
+                }
             }
-            else
-            {
-                _inlineError = error;
-            }
+            _selection.Clear();
             _confirm.ClearDelete();
             ImGui.CloseCurrentPopup();
         }

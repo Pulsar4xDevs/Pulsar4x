@@ -319,4 +319,118 @@ public class FileDialogTests
         Assert.That(state.AllowDestructive(openedThisFrame: false, enterHeld: true), Is.True,
             "a later Enter press is allowed");
     }
+
+    static FileDialogLogic.Entry FileRow(string name, DateTime? modified = null, long size = 1)
+        => new(name, IsDirectory: false, modified ?? default, size);
+
+    static FileDialogLogic.Entry DirRow(string name)
+        => new(name, IsDirectory: true, default, null);
+
+    [Test]
+    public void Selection_PlainClick_SelectsOnlyThatFile_AndSetsTheFilename()
+    {
+        var rows = new[] { DirRow("alpha"), FileRow("a.sav"), FileRow("b.sav") };
+        var sel = new FileDialogSelection();
+        sel.Click("a.sav", isDirectory: false, rows, FileDialogClickKind.Plain);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "a.sav" }));
+        Assert.That(sel.SingleFileName, Is.EqualTo("a.sav"));
+        Assert.That(sel.CanDelete, Is.True);
+
+        sel.Click("b.sav", isDirectory: false, rows, FileDialogClickKind.Plain);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "b.sav" }), "a plain click replaces the selection");
+        Assert.That(sel.SingleFileName, Is.EqualTo("b.sav"));
+    }
+
+    [Test]
+    public void Selection_CtrlClick_TogglesAFileWithoutClearingTheOthers()
+    {
+        var rows = new[] { FileRow("a.sav"), FileRow("b.sav"), FileRow("c.sav") };
+        var sel = new FileDialogSelection();
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Plain);
+        sel.Click("c.sav", false, rows, FileDialogClickKind.Toggle);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "a.sav", "c.sav" }));
+        Assert.That(sel.SingleFileName, Is.Null, "more than one file: the box is not driven by the selection");
+
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Toggle);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "c.sav" }));
+        Assert.That(sel.SingleFileName, Is.EqualTo("c.sav"));
+    }
+
+    [Test]
+    public void Selection_ShiftClick_SelectsTheRangeInBothDirections_SkippingFolders()
+    {
+        var rows = new[] { DirRow("alpha"), FileRow("a.sav"), DirRow("mid"), FileRow("b.sav"), FileRow("c.sav") };
+        var sel = new FileDialogSelection();
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Plain);
+        sel.Click("c.sav", false, rows, FileDialogClickKind.Range);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "a.sav", "b.sav", "c.sav" }),
+            "folders in the range are not selected");
+
+        sel.Clear();
+        sel.Click("c.sav", false, rows, FileDialogClickKind.Plain);
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Range);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "a.sav", "b.sav", "c.sav" }),
+            "a range from c back to a is the same set");
+    }
+
+    [Test]
+    public void Selection_ExcludesFoldersAndDotDot()
+    {
+        var rows = new[] { DirRow("alpha"), FileRow(".."), FileRow("a.sav") };
+        var sel = new FileDialogSelection();
+        sel.Click("alpha", true, rows, FileDialogClickKind.Plain);
+        Assert.That(sel.SelectedNames, Is.Empty);
+        Assert.That(sel.SingleFileName, Is.Null);
+        Assert.That(sel.LastClickedIsDirectory, Is.True);
+        Assert.That(sel.CanDelete, Is.False);
+
+        sel.Click("..", false, rows, FileDialogClickKind.Plain);
+        Assert.That(sel.SelectedNames, Is.Empty);
+        Assert.That(FileDialogSelection.CanSelectForDelete("..", isDirectory: false), Is.False);
+
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Plain);
+        sel.Click("alpha", true, rows, FileDialogClickKind.Toggle);
+        Assert.That(sel.SelectedNames, Is.EqualTo(new[] { "a.sav" }), "Ctrl+click on a folder does not change the file set");
+    }
+
+    [Test]
+    public void Selection_Clear_DropsTheSelectionOnRefresh()
+    {
+        var rows = new[] { FileRow("a.sav"), FileRow("b.sav") };
+        var sel = new FileDialogSelection();
+        sel.Click("a.sav", false, rows, FileDialogClickKind.Plain);
+        sel.Click("b.sav", false, rows, FileDialogClickKind.Toggle);
+        sel.Clear();
+        Assert.That(sel.SelectedNames, Is.Empty);
+        Assert.That(sel.SingleFileName, Is.Null);
+        Assert.That(sel.CanDelete, Is.False);
+        Assert.That(sel.AnchorName, Is.Null);
+        Assert.That(sel.LastClickedName, Is.Null);
+    }
+
+    [Test]
+    public void DeleteFiles_AndFormatDeleteSummary_ReportMixedSuccessAndFailure()
+    {
+        File.WriteAllText(Path.Combine(_dir, "ok.sav"), "1");
+        File.WriteAllText(Path.Combine(_dir, "also.sav"), "2");
+        Directory.CreateDirectory(Path.Combine(_dir, "folder"));
+        var listing = new[] { "ok.sav", "also.sav", "folder", "ghost.sav" };
+        var results = FileDialogLogic.DeleteFiles(_dir, new[] { "ok.sav", "folder", "ghost.sav" }, listing);
+
+        Assert.That(results[0].Ok, Is.True);
+        Assert.That(results[1].Ok, Is.False);
+        Assert.That(results[2].Ok, Is.False);
+        Assert.That(File.Exists(Path.Combine(_dir, "ok.sav")), Is.False);
+        Assert.That(File.Exists(Path.Combine(_dir, "also.sav")), Is.True);
+
+        Assert.That(FileDialogLogic.FormatDeleteSummary(new[] { new FileDialogLogic.DeleteItemResult("a.sav", true, null) }),
+            Is.EqualTo("1 deleted"));
+        Assert.That(
+            FileDialogLogic.FormatDeleteSummary(results),
+            Is.EqualTo("1 deleted, 2 failed: folder (Folders cannot be deleted from this dialog.); ghost.sav (That file is no longer in this folder.)"));
+        Assert.That(FileDialogLogic.DeleteConfirmHeader(new[] { "a.sav" }),
+            Is.EqualTo("Delete 'a.sav'? This cannot be undone."));
+        Assert.That(FileDialogLogic.DeleteConfirmHeader(new[] { "a.sav", "b.sav" }),
+            Is.EqualTo("Delete 2 files? This cannot be undone."));
+    }
 }
