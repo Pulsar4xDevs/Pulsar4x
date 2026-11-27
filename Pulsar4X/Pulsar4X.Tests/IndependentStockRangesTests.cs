@@ -157,18 +157,21 @@ public class IndependentStockRangesTests : WarehouseRangeFixture
     }
 
     [Test]
-    public void DisjointRanges_NeitherSideCrossesTheOthersFloor()
+    public void DisjointRanges_AreFullyIndependent()
     {
         var design = StockedComponent();
         long have = Recycling.Available(_earth, Store, design);
-        // Industry keeps at most have-6, the market wants at least have-2: recycling stops at the market's floor.
+        // Industry keeps at most have-6, the market wants at least have-2: recycling still goes down to the IndustryMax
+        // (the market may buy units back to recycle).
         Assert.That(StockRules.SetRange(_earth, design.UniqueID, have - 2, null, have - 6, null), Is.Null, "disjoint");
         Assert.That(StockRules.RecycleAboveIndustryMax(_earth), Is.EqualTo(1));
-        Assert.That(StockRules.PendingRecycle(_earth, design.UniqueID), Is.EqualTo(2), "never below MarketMin");
+        Assert.That(StockRules.PendingRecycle(_earth, design.UniqueID), Is.EqualTo(6), "down to the IndustryMax, past the MarketMin");
 
-        // Industry wants at least 50, the market keeps at most 10: the market sells nothing below the industry floor.
+        // Industry makes up to 50, the market sells above 10: the market sells above 10, Make is not held back.
         Assert.That(StockRules.SetRange(_earth, "iron", null, 50, null, 10), Is.Null, "disjoint");
-        Assert.That(StockRules.SellHold(_earth, "iron", 0, true), Is.EqualTo(50));
+        Assert.That(StockRules.SellHold(_earth, "iron", 0, true), Is.EqualTo(10));
+        Assert.That(StockRules.SellHold(_earth, "iron", 0, false), Is.EqualTo(0), "no market head: the rule holds nothing back");
+        Assert.That(StockRules.SellHold(_earth, "iron", 30, true), Is.EqualTo(30), "the row's own hold still counts");
     }
 
     [Test]

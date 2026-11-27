@@ -1226,13 +1226,14 @@ public sealed record CargoStorageView(
 }
 
 /// <summary>
-/// One warehouse stock rule. <see cref="Min"/>: keep at least this much (with the industry seat, production is queued
-/// toward it). <see cref="Max"/>: sell if above (with the market seat). Null = unset. Set with
+/// One warehouse stock rule. <see cref="Min"/>: make up to this much (with the industry seat, production is queued
+/// toward it; not held back from sale). <see cref="Max"/>: sell if above (with the market seat). The industry and market
+/// ranges are independent. Null = unset. Set with
 /// <c>SetStockRuleCommand</c>, clear with <c>ClearStockRuleCommand</c>.
 /// </summary>
 public sealed record StockRuleView(string CargoId, string Name, long? Min, long? Max)
 {
-    /// <summary>The industry floor: the same value as <see cref="Min"/>.</summary>
+    /// <summary>Make up to (the industry's production target, not held back from sale): the same value as <see cref="Min"/>.</summary>
     public long? IndustryMin => Min;
 
     /// <summary>The market ceiling (sell above): the same value as <see cref="Max"/>.</summary>

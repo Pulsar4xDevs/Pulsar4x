@@ -160,14 +160,15 @@ public class MarketSeatStockRulesTests
     }
 
     [Test]
-    public void Min_IsNeverSold()
+    public void Min_IsNotHeldBack_TheMarketSellsAboveItsOwnMax()
     {
+        // The ranges are independent: Make (Min) only drives production; the market sells above Sell (Max).
         SeatMarketHead();
         SetStock("iron", 1_000_000);
-        Assert.That(StockRules.Set(_earth, "iron", 950_000, 0), Is.Null, "sell everything above the Min");
+        Assert.That(StockRules.Set(_earth, "iron", 950_000, 900_000), Is.Null, "Make above Sell");
         MarketPass();
         Assert.That(MarketBook.TryGet(_earth, "iron", out var listing), Is.True);
-        Assert.That(listing.SellQuantity, Is.LessThanOrEqualTo(50_000));
+        Assert.That(listing.SellQuantity, Is.GreaterThan(50_000).And.LessThanOrEqualTo(100_000), "above Sell, below Make too");
     }
 
     [Test]
@@ -219,7 +220,7 @@ public class MarketSeatStockRulesTests
     {
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 10, 20)).Accepted, Is.True);
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "water", null, 50)).Accepted, Is.True);
-        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 30, 20)).Accepted, Is.True, "Min is the industry floor, Max the market ceiling: independent");
+        Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 30, 20)).Accepted, Is.True, "Min is the industry target, Max the market ceiling: independent");
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", 10, 20)).Accepted, Is.True);
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "iron", -1, null)).Accepted, Is.False, "negative");
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, "no-such-item", 1, null)).Accepted, Is.False, "unknown item");

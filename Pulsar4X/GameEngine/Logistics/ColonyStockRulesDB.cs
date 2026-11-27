@@ -17,7 +17,8 @@ public sealed class StockRule
     [JsonProperty]
     public string CargoId { get; set; } = "";
 
-    /// <summary>Keep at least this many units. Never sold; with the industry seat filled, production is queued toward it.</summary>
+    /// <summary>Make up to this many units: with the industry seat filled, production is queued toward it (a bloc's
+    /// output and farms stop there). Not held back from sale: the market range is independent.</summary>
     [JsonProperty]
     public long? Min { get; set; }
 

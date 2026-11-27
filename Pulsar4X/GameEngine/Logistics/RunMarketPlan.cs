@@ -103,7 +103,7 @@ public class RunMarketPlan : IGoalPlanner
             long queued = AlreadyQueued(managedEntity, cargoId);
             // Warehouse MarketMin: the managed market bids up to it.
             long hold = Math.Max(Math.Max(row.Min, needed), StockRules.BuyHold(managedEntity, cargoId, managed));
-            // Warehouse rules: Min is never sold; Max is sold above when the market is managed.
+            // Warehouse rules: Max is sold above when the market is managed. Min (Make) is the industry's and is not held back.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
             ranked.Add(new RowWork
             {
