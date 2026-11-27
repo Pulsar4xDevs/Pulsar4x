@@ -150,11 +150,41 @@ public class NpcTradeFixesTests
     }
 
     [Test]
+    public void Fix2_AShortRowBidsAtLeastTheSeedAsk_RampsToDouble_AndIsNormalWhenSupplied()
+    {
+        var t0 = new DateTime(2050, 1, 1);
+        var row = new MarketPolicyRow { CargoId = "x", Min = 1_000, UsePerDay = 10, BidFactor = 0.75 };
+        Assert.That(BlocDemand.Premium(row, t0), Is.EqualTo(1), "supplied: 0.75 x ask");
+        row.ShortSince = t0;
+        Assert.That(BlocDemand.Premium(row, t0) * row.BidFactor, Is.EqualTo(1).Within(1e-12), "short: the seed ask at once");
+        Assert.That(BlocDemand.Premium(row, t0.AddDays(29)) * row.BidFactor, Is.EqualTo(1).Within(1e-12), "the floor holds until the ramp passes it (30 days)");
+        Assert.That(BlocDemand.Premium(row, t0.AddDays(45)), Is.EqualTo(1.5).Within(1e-12));
+        Assert.That(BlocDemand.Premium(row, t0.AddDays(500)), Is.EqualTo(2).Within(1e-12), "caps at double");
+        Assert.That(BlocDemand.Premium(new MarketPolicyRow { ShortSince = t0, BidFactor = 0 }, t0), Is.EqualTo(1), "no bid factor: the ramp only");
+
+        // In a pass: a short row's bid is the seed ask, and it returns to 0.75 x ask once supplied.
+        var spc = Named("Sino-Pacific Coalition");
+        var iron = Row(spc, "iron");
+        decimal ask = Ask(spc, "iron");
+        SetStock(spc, "iron", 0);
+        iron.LastConsumption(spc, spc.StarSysDateTime);
+        BlocDemand.Run(spc, spc.StarSysDateTime);
+        Assert.That(iron.Bid, Is.EqualTo(ask));
+        SetStock(spc, "iron", iron.Min);
+        BlocDemand.Run(spc, spc.StarSysDateTime);
+        Assert.That(iron.Bid, Is.EqualTo(Math.Round(ask * 0.75m, 2, MidpointRounding.AwayFromZero)));
+    }
+
+    [Test]
     public void Fix3_NothingSellsAtAnAskOfZero()
     {
         var spc = Named("Sino-Pacific Coalition");
         var t0 = spc.StarSysDateTime;
         CompanySellsIron(50_000, 0m);
+        // The company is the only iron seller (a short bloc bids the seed ask, which a bloc pile would fill).
+        foreach (var c in Colonies().Where(c => c != _company && c.HasDataBlob<LogiBaseDB>()))
+            if (MarketBook.TryGet(c, "iron", out var other) && other.SellQuantity > 0)
+                MarketBook.RemoveListing(c, "iron");
         SetStock(spc, "iron", 0);
         Row(spc, "iron").LastConsumption(spc, t0);
         Pass(spc);

@@ -268,7 +268,13 @@ public class MultiFactionEarthPhase7aTests
                 var row = Named(name).GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
                 Assert.That(row.UsePerDay, Is.EqualTo(3000).Within(1e-9), name);
                 Assert.That(row.Min, Is.EqualTo(90_000), name);
-                Assert.That(row.Bid, Is.EqualTo(Math.Round(5.94m * 0.75m, 2, MidpointRounding.AwayFromZero)), name);
+                Assert.That(row.BidFactor, Is.EqualTo(0.75), name);
+                // The bid is 0.75 x the 5.94 ask when supplied; a bloc that starts below its reorder point is short, and
+                // a short row bids at least the seed ask (NPC trade fixes: premium floor 1 / bid factor).
+                bool isShort = ColonyNeeds.Stock(Named(name), "food") < BlocDemand.ReorderPoint(row, row.Min);
+                Assert.That(row.ShortSince.HasValue, Is.EqualTo(isShort), name);
+                decimal expected = isShort ? 5.94m : Math.Round(5.94m * 0.75m, 2, MidpointRounding.AwayFromZero);
+                Assert.That(row.Bid, Is.EqualTo(expected), name);
             }
             // Earth's own people are fed by the world: no bloc draws from stock.
             Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(0));

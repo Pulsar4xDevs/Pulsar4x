@@ -172,9 +172,13 @@ public static class BlocDemand
         }
     }
 
-    /// <summary>1 when filled, rising linearly to 2 after <see cref="PremiumDays"/> short.</summary>
+    /// <summary>
+    /// 1 when supplied. While short (set below the reorder point, cleared back at Min) at least 1 / bid factor, so the
+    /// bid starts at the seed ask and a seed-ask seller fills the reorder at once; rising linearly to 2 after
+    /// <see cref="PremiumDays"/> short.
+    /// </summary>
     public static double Premium(MarketPolicyRow row, DateTime now)
-        => row.ShortSince is DateTime since ? 1 + Math.Min(1, Math.Max(0, (now - since).TotalDays) / PremiumDays) : 1;
+        => row.ShortSince is DateTime since ? Math.Max(row.BidFactor > 0 ? 1 / row.BidFactor : 1, 1 + Math.Min(1, Math.Max(0, (now - since).TotalDays) / PremiumDays)) : 1;
 
     /// <summary>Units the colony's faction can pay for at <paramref name="price"/> above the reserve.</summary>
     public static long Affordable(Entity colony, decimal price)

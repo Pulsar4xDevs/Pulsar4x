@@ -112,11 +112,13 @@ public class MultiFactionEarthBlocDataTests
         Assert.That(_game.TimePulse.LastFault, Is.Null);
         double spcRate = (ColonyNeeds.Stock(spc, "plastic") - spcBefore) / days;
         double ecnRate = (ColonyNeeds.Stock(_ecn, "plastic") - ecnBefore) / days;
-        Assert.That(spcRate, Is.GreaterThanOrEqualTo(100), "SPC keeps making plastic: its stock grows a hundred or more a day");
+        // NPC trade fixes: a short bloc now bids the seed ask, so AMC (10 a day) buys from SPC too, not only ECN
+        // (50 a day): SPC's 150 a day less both blocs' use is 90 a day.
+        Assert.That(spcRate, Is.GreaterThanOrEqualTo(150 - 50 - 10), "SPC keeps making plastic: its stock grows by its output less both blocs' use");
         Assert.That(ecnRate, Is.GreaterThanOrEqualTo(-60), "ECN uses about 50 plastic a day, not more");
         Assert.That(spcRate + ecnRate, Is.GreaterThan(0), "SPC's output covers ECN's use, so the stock the blocs draw on only grows");
         Assert.That(ColonyNeeds.Stock(_ecn, "plastic"), Is.GreaterThanOrEqualTo(1500), "ECN keeps its working stock of plastic");
         Assert.That(ColonyNeeds.Stock(_ecn, "hydrocarbons"), Is.GreaterThanOrEqualTo(750), "ECN keeps its working stock of hydrocarbons");
-        Assert.That(ColonyNeeds.Stock(amc, "plastic"), Is.GreaterThanOrEqualTo(0));
+        Assert.That(ColonyNeeds.Stock(amc, "plastic"), Is.GreaterThan(0), "AMC gets plastic too");
     }
 }
