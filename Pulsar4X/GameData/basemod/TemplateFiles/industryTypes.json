@@ -46,5 +46,13 @@
       "Name": "Agriculture",
       "EnergyPerPoint": 1
     }
+  },
+  {
+    "Type": "IndustryType",
+    "Payload": {
+      "UniqueID": "manufacturing",
+      "Name": "Manufacturing",
+      "EnergyPerPoint": 10
+    }
   }
 ]
