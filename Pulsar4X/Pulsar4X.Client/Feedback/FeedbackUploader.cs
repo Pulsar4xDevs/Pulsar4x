@@ -193,6 +193,8 @@ public sealed class FeedbackUploader
                         continue;
                     var body = new ByteArrayContent(ReadBounded(entry));
                     body.Headers.ContentType = new MediaTypeHeaderValue(type);
+                    // workerd's formData() rejects the unquoted name=report tokens Add() would emit.
+                    SetQuotedDisposition(body, part, entryName);
                     content.Add(body, part, entryName);
                 }
             }
@@ -208,6 +210,23 @@ public sealed class FeedbackUploader
             throw;
         }
     }
+
+    /// <summary>
+    /// Quoted <c>name</c>/<c>filename</c> on a part, with no <c>filename*</c>. Must be set before
+    /// <see cref="MultipartFormDataContent.Add"/>, which would otherwise write unquoted tokens that
+    /// Cloudflare Workers' formData() parser rejects (HTTP 400, "could not parse multipart body").
+    /// </summary>
+    internal static void SetQuotedDisposition(HttpContent content, string name, string fileName)
+    {
+        if (name.Length == 0 || fileName.Length == 0
+            || name.IndexOfAny(DispositionUnsafe) >= 0 || fileName.IndexOfAny(DispositionUnsafe) >= 0)
+            throw new ArgumentException("invalid multipart part name");
+        string header = "form-data; name=\"" + name + "\"; filename=\"" + fileName + "\"";
+        if (!content.Headers.TryAddWithoutValidation("Content-Disposition", header))
+            throw new InvalidOperationException("could not set Content-Disposition for " + name);
+    }
+
+    static readonly char[] DispositionUnsafe = { '"', '\r', '\n', ';' };
 
     /// <summary>Reads an entry, refusing more bytes than its recorded size (a zip that lies about it is unreadable).</summary>
     static byte[] ReadBounded(ZipArchiveEntry entry)

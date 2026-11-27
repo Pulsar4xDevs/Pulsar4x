@@ -916,6 +916,21 @@ public class FeedbackServiceTests
     }
 
     [Test]
+    public async Task Upload_Request_QuotesMultipartDispositionNames()
+    {
+        string zip = BuildZip(save: false);
+        using var req = new FeedbackUploader(new HttpClient()).BuildRequest(zip, TestEndpoint);
+        using var ms = new MemoryStream();
+        await req.Content!.CopyToAsync(ms);
+        string body = System.Text.Encoding.UTF8.GetString(ms.ToArray());
+        StringAssert.Contains("name=\"report\"", body);
+        StringAssert.Contains("filename=\"report.json\"", body);
+        StringAssert.Contains("name=\"log\"", body);
+        Assert.That(body.Contains("name=report;"), Is.False);
+        Assert.That(body.Contains("filename*="), Is.False);
+    }
+
+    [Test]
     public void UserAgent_IsExplicit_OnServiceUploads()
     {
         var handler = new FakeHandler();
