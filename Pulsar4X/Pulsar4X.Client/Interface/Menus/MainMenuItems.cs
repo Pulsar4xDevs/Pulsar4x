@@ -4,6 +4,7 @@ using System.IO;
 using Pulsar4X.Client.Interface.Menus;
 using System.Numerics;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Feedback;
 using System.Diagnostics;
 
 namespace Pulsar4X.Client
@@ -145,9 +146,17 @@ namespace Pulsar4X.Client
                         }
                     }
 
+                    if (ImGui.Button("Send Feedback... (F8)", _buttonSize))
+                    {
+                        FeedbackWindow.GetInstance().RequestOpenInGame();
+                        SetActive(false);
+                    }
+
                     if(ImGui.Button("Exit to Desktop", _buttonSize))
                     {
-                        _uiState.ViewPort.IsAlive = false;
+                        SetActive(false);
+                        if (!FeedbackWindow.TryHoldQuit())
+                            _uiState.ViewPort.IsAlive = false;
                     }
 
                     if (!string.IsNullOrEmpty(_quickstartError))

@@ -1,5 +1,6 @@
 ﻿using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Feedback;
 using Pulsar4X.Client.Rendering;
 using Pulsar4X.Input;
 using Pulsar4X.Orbital;
@@ -423,15 +424,15 @@ namespace Pulsar4X.Client
         {
             // A rebind may reuse the same client (reconnected to another faction) — only a
             // different instance means there's an old connection to tear down.
-            if (!ReferenceEquals(GameClient, gameClient))
+            if (!ReferenceEquals(FeedbackWindowCommands.Unwrap(GameClient), gameClient))
             {
                 if (GameClient != null)
                 {
-                    GameClient.EventReceived -= OnGameEvent;
+                    FeedbackWindowCommands.Unwrap(GameClient).EventReceived -= OnGameEvent;
                     GameClient.DisconnectAsync();
                 }
 
-                GameClient = gameClient;
+                GameClient = FeedbackWindowCommands.Wrap(gameClient);
                 gameClient.EventReceived += OnGameEvent;
             }
 

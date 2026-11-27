@@ -11,6 +11,7 @@ using ImGuiNET;
 using SDL3;
 using Microsoft.Extensions.Configuration;
 using Pulsar4X.Client.Interface.Themes;
+using Pulsar4X.Client.Feedback;
 using Newtonsoft.Json;
 using System.Collections.Generic;
 
@@ -139,6 +140,14 @@ namespace Pulsar4X.Client
 
         public override void HandleEvent(SDL.Event e)
         {
+            if (e.Type == (uint)SDL.EventType.KeyUp
+                && e.Key.Key == SDL.Keycode.F8
+                && !ImGui.GetIO().WantTextInput)
+            {
+                FeedbackWindow.GetInstance().RequestOpenInGame();
+                return;
+            }
+
             (float mX, float mY, SDL.MouseButtonFlags mouseFlags) = GetMouseState();
 
             if (mX != mouseX || mY != mouseY)
@@ -178,6 +187,18 @@ namespace Pulsar4X.Client
 
             // The top of the hotkey stack should list for hotkeys
             _state.HotKeys.Peek().HandleEvent(e);
+        }
+
+        public override void PollEvents()
+        {
+            base.PollEvents();
+            if (!IsAlive && FeedbackWindow.TryHoldQuit())
+                IsAlive = true;
+        }
+
+        protected override void OnBeforePresent()
+        {
+            FeedbackWindow.CaptureIfPending(Renderer);
         }
 
         public override void Update()
@@ -248,6 +269,7 @@ namespace Pulsar4X.Client
 
             // Render any windows that have registered themselves
             _state.WindowManager.RenderActiveWindows();
+            FeedbackWindow.GetInstance().DrawOverlay();
             DisplaySimulationFault();
 
             // Render the maneuver node panel overlay (if active)

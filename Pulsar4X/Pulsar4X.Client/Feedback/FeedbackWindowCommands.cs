@@ -1,0 +1,71 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Pulsar4X.Api;
+
+namespace Pulsar4X.Client.Feedback;
+
+/// <summary>
+/// Forwards <see cref="IGameClient"/> and rejects <see cref="IGameClient.SubmitCommandAsync"/>
+/// (and time-control writes) while a feedback submit with a save attached is packing the zip.
+/// Installed around the bound client in <see cref="GlobalUIState.OnGameClientBound"/>.
+/// </summary>
+public sealed class FeedbackWindowCommands : IGameClient
+{
+    public FeedbackWindowCommands(IGameClient inner)
+    {
+        Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+    }
+
+    public IGameClient Inner { get; }
+
+    public static IGameClient Unwrap(IGameClient? client)
+        => client is FeedbackWindowCommands guarded ? guarded.Inner : client!;
+
+    public static IGameClient Wrap(IGameClient client)
+        => client is FeedbackWindowCommands ? client : new FeedbackWindowCommands(client);
+
+    public PlayerSession Session => Inner.Session;
+    public bool IsConnected => Inner.IsConnected;
+    public IClientGalaxy Galaxy => Inner.Galaxy;
+
+    public event Action<GameEventEnvelope>? EventReceived
+    {
+        add => Inner.EventReceived += value;
+        remove => Inner.EventReceived -= value;
+    }
+
+    public Task<ConnectResult> ConnectAsync(ConnectRequest request, CancellationToken cancellationToken = default)
+        => Inner.ConnectAsync(request, cancellationToken);
+
+    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+        => Inner.DisconnectAsync(cancellationToken);
+
+    public Task<CommandResult> SubmitCommandAsync(GameCommand command, CancellationToken cancellationToken = default)
+    {
+        if (FeedbackWindow.BlocksCommands)
+            return Task.FromResult(CommandResult.Reject("Feedback is saving the game; wait a moment."));
+        return Inner.SubmitCommandAsync(command, cancellationToken);
+    }
+
+    public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null)
+        => Inner.PreviewMove(shipId, bodyId, options);
+
+    public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1)
+        => Inner.AppraiseGood(colonyId, cargoId, quantity);
+
+    public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
+        => Inner.PreviewTransferWindows(systemId, originBodyId);
+
+    public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default)
+    {
+        if (FeedbackWindow.BlocksCommands)
+            return Task.CompletedTask;
+        return Inner.SetTimeControlAsync(request, cancellationToken);
+    }
+
+    public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
+        => Inner.SetSystemFocusAsync(systemId, cancellationToken);
+
+    public void Update() => Inner.Update();
+}

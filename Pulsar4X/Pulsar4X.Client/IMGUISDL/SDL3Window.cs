@@ -260,11 +260,18 @@ namespace Pulsar4X.Client
             ImGui.Render();
             ImGuiRenderer.RenderDrawData(ImGui.GetDrawData());
 
+            // After the frame is drawn, before the swap — used to capture a screenshot
+            // that does not include a window opened at the start of the next frame.
+            OnBeforePresent();
+
             // Swap the buffer to screen
             SDL.RenderPresent(Renderer);
         }
 
         public virtual void PostFrameUpdate() {}
+
+        /// <summary>Called after ImGui has been drawn to the renderer and before <c>RenderPresent</c>.</summary>
+        protected virtual void OnBeforePresent() {}
 
         public virtual void Exit() {}
 
