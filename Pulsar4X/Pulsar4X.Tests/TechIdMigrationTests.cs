@@ -91,8 +91,11 @@ public class TechIdMigrationTests
         Assert.That(after.Techs.ContainsKey("tech-jumppoint-stabilization"), Is.True);
         Assert.That(after.Techs["tech-jumppoint-stabilization"].UniqueID, Is.EqualTo("tech-jumppoint-stabilization"));
         Assert.That(after.Techs["tech-jumppoint-stabilization"].Level, Is.EqualTo(1), "progress is kept");
-        Assert.That(after.LockedTechs.ContainsKey("tech-jumppoint-stabilization-size-reduction"), Is.True);
-        Assert.That(after.LockedTechs["tech-jumppoint-stabilization-time-reduction"].UniqueID, Is.EqualTo("tech-jumppoint-stabilization-time-reduction"));
+        // The researched level-1 parent unlocks both under the new ids: the load-time unlock re-check
+        // (TechUnlockRecheck) applies it, since the test researched the parent without running its unlocks.
+        Assert.That(after.Techs.ContainsKey("tech-jumppoint-stabilization-size-reduction"), Is.True);
+        Assert.That(after.Techs["tech-jumppoint-stabilization-time-reduction"].UniqueID, Is.EqualTo("tech-jumppoint-stabilization-time-reduction"));
+        Assert.That(after.Techs["tech-jumppoint-stabilization-time-reduction"].Level, Is.EqualTo(0), "researchable, not researched");
         var allIds = after.Techs.Keys.Concat(after.LockedTechs.Keys)
             .Concat(after.Techs.Values.Concat(after.LockedTechs.Values).SelectMany(t => t.Unlocks.Values.SelectMany(l => l)));
         Assert.That(allIds.Where(id => id.Contains("jumpoint")), Is.Empty);

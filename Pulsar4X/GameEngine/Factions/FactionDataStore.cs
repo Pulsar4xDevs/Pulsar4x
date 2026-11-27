@@ -108,37 +108,46 @@ namespace Pulsar4X.Factions
             CargoGoods = new CargoDefinitionsLibrary(other.CargoGoods);
         }
 
-        public void Unlock(string id)
+        /// <summary>
+        /// Moves <paramref name="id"/> from its locked list to its unlocked one. Only adds: an id that is already unlocked
+        /// (or researched), or unknown, is left alone. Returns true when something was unlocked.
+        /// </summary>
+        public bool Unlock(string id)
         {
             if(LockedArmor.ContainsKey(id))
             {
                 var thing = LockedArmor[id];
                 LockedArmor.Remove(id);
                 Armor.Add(id, thing);
+                return true;
             }
             else if(LockedCargoTypes.ContainsKey(id))
             {
                 var thing = LockedCargoTypes[id];
                 LockedCargoTypes.Remove(id);
                 CargoTypes.Add(id, thing);
+                return true;
             }
             else if(LockedComponentTemplates.ContainsKey(id))
             {
                 var thing = LockedComponentTemplates[id];
                 LockedComponentTemplates.Remove(id);
                 ComponentTemplates.Add(id, thing);
+                return true;
             }
             else if(LockedIndustryTypes.ContainsKey(id))
             {
                 var thing = LockedIndustryTypes[id];
                 LockedIndustryTypes.Remove(id);
                 IndustryTypes.Add(id, thing);
+                return true;
             }
             else if(LockedTechs.ContainsKey(id))
             {
                 var thing = LockedTechs[id];
                 LockedTechs.Remove(id);
                 Techs.Add(id, thing);
+                return true;
             }
             else if(LockedCargoGoods.Contains(id))
             {
@@ -160,7 +169,9 @@ namespace Pulsar4X.Factions
                     LockedCargoGoods.Remove(thing);
                     CargoGoods.Add(thing);
                 }
+                return true;
             }
+            return false;
         }
 
         /// <summary>
@@ -215,18 +226,56 @@ namespace Pulsar4X.Factions
             tech.ResearchCost = tech.TechCostFormula();
 
             if(tech.Unlocks.ContainsKey(tech.Level))
-            {
-                foreach(var item in tech.Unlocks[tech.Level])
-                {
-                    Unlock(item);
+                ApplyUnlocks(tech.Unlocks[tech.Level]);
+        }
 
-                    if(Techs.ContainsKey(item))
-                    {
-                        var unlockedTech = (Tech)Techs[item];
-                        unlockedTech.ResearchCost = unlockedTech.TechCostFormula();
-                    }
+        /// <summary>
+        /// What researching a level unlocks: each id is unlocked (<see cref="Unlock"/>: only adds, already unlocked or
+        /// researched ids are left alone) and an unlocked tech's research cost is set from its level. The research path
+        /// (<see cref="IncrementTechLevel(Tech)"/>) and the load-time re-check (<see cref="TechUnlockRecheck"/>) share it.
+        /// Returns how many ids were newly unlocked.
+        /// </summary>
+        internal int ApplyUnlocks(IEnumerable<string> ids)
+        {
+            int unlocked = 0;
+            foreach(var item in ids)
+            {
+                if (Unlock(item))
+                    unlocked++;
+
+                if(Techs.ContainsKey(item))
+                {
+                    var unlockedTech = (Tech)Techs[item];
+                    unlockedTech.ResearchCost = unlockedTech.TechCostFormula();
                 }
             }
+            return unlocked;
+        }
+
+        /// <summary>True when the faction's data has <paramref name="id"/> at all, locked or unlocked.</summary>
+        internal bool Knows(string id)
+            => LockedArmor.ContainsKey(id) || Armor.ContainsKey(id)
+            || LockedCargoTypes.ContainsKey(id) || CargoTypes.ContainsKey(id)
+            || LockedComponentTemplates.ContainsKey(id) || ComponentTemplates.ContainsKey(id)
+            || LockedIndustryTypes.ContainsKey(id) || IndustryTypes.ContainsKey(id)
+            || LockedTechs.ContainsKey(id) || Techs.ContainsKey(id)
+            || LockedCargoGoods.Contains(id) || CargoGoods.Contains(id);
+
+        /// <summary>
+        /// Adds an id the faction's data has never seen (added to the mod data after the game started) to its locked list,
+        /// from <paramref name="current"/>. Techs, armor, cargo types, component templates and industry types; cargo goods
+        /// are not added. Returns true when it was added.
+        /// </summary>
+        internal bool AddLockedFrom(ModDataStore current, string id)
+        {
+            if (Knows(id))
+                return false;
+            if (current.Techs.TryGetValue(id, out var tech)) { LockedTechs.Add(id, new Tech(tech) { Unlocks = TechUnlockRecheck.CopyUnlocks(tech.Unlocks) }); return true; }
+            if (current.ComponentTemplates.TryGetValue(id, out var template)) { LockedComponentTemplates.Add(id, template); return true; }
+            if (current.IndustryTypes.TryGetValue(id, out var industry)) { LockedIndustryTypes.Add(id, industry); return true; }
+            if (current.Armor.TryGetValue(id, out var armor)) { LockedArmor.Add(id, armor); return true; }
+            if (current.CargoTypes.TryGetValue(id, out var cargoType)) { LockedCargoTypes.Add(id, cargoType); return true; }
+            return false;
         }
 
         internal void AddTechPoints(Tech tech, int pointsToAdd)

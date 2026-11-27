@@ -342,6 +342,10 @@ namespace Pulsar4X.Engine
             // A save from before a tech id was renamed: the old ids in its tech trees and research queues become the new ones.
             Pulsar4X.Technology.TechIdMigration.AfterLoad(loadedGame);
 
+            // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
+            // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
+            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
