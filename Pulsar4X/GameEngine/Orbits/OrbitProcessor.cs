@@ -61,22 +61,46 @@ namespace Pulsar4X.Orbits
 
             // Pre-calculate true anomalies once to avoid triple calculation
             var trueAnomalies = new double[orbits.Count];
+            // Bodies on the slow cadence are refreshed by OrbitUpdateSlowProcessor. One that moves to
+            // it in this pass still gets this pass's update, so its cache starts fresh. One whose
+            // marker came from the save does not, so a reloaded game matches a continuous one.
+            var skip = new bool[orbits.Count];
             for (int i = 0; i < orbits.Count; i++)
             {
-                trueAnomalies[i] = OrbitMath.GetTrueAnomaly(orbits[i], toDate);
-                Vector3 newPosition = OrbitMath.GetPosition(orbits[i], trueAnomalies[i]);
-                if (!IsUsableRelative(newPosition) && orbits[i].Epoch != toDate)
+                var orbit = orbits[i];
+                bool justMarked = !orbit.SlowChecked && SlowOrbits.Classify(orbit);
+                if (orbit.UpdateSlow && !justMarked)
                 {
-                    trueAnomalies[i] = OrbitMath.GetTrueAnomaly(orbits[i], orbits[i].Epoch);
-                    newPosition = OrbitMath.GetPosition(orbits[i], trueAnomalies[i]);
-                }
-                if (!IsUsableRelative(newPosition))
+                    skip[i] = true;
                     continue;
-                orbits[i]._position = (Vector2)newPosition;
+                }
+                if (TryRelativePosition(orbit, toDate, out var newPosition, out trueAnomalies[i]))
+                    orbit._position = (Vector2)newPosition;
             }
 
-            MoveStateProcessor.ProcessForType(orbits, toDate, trueAnomalies);
+            for (int i = 0; i < orbits.Count; i++)
+            {
+                if (!skip[i] && orbits[i].OwningEntity is not null)
+                    MoveStateProcessor.ProcessForType(orbits[i], toDate, trueAnomalies[i]);
+            }
             return orbits.Count;
+        }
+
+        /// <summary>
+        /// Parent-relative position at <paramref name="at"/>, falling back to the epoch position when
+        /// that one is not finite or out of range. False when neither is usable (keep the old position).
+        /// Shared by both orbit cadences and the exact position getter of a slow body.
+        /// </summary>
+        internal static bool TryRelativePosition(OrbitDB orbit, DateTime at, out Vector3 position, out double trueAnomaly)
+        {
+            trueAnomaly = OrbitMath.GetTrueAnomaly(orbit, at);
+            position = OrbitMath.GetPosition(orbit, trueAnomaly);
+            if (!IsUsableRelative(position) && orbit.Epoch != at)
+            {
+                trueAnomaly = OrbitMath.GetTrueAnomaly(orbit, orbit.Epoch);
+                position = OrbitMath.GetPosition(orbit, trueAnomaly);
+            }
+            return IsUsableRelative(position);
         }
 
         /// <summary>

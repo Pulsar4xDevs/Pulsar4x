@@ -29,7 +29,100 @@ public class PositionDB : TreeHierarchyDB, IPosition
 
     public KeplerElements GetKeplerElements { get; internal set; }
 
-    public Vector3 RelativePosition { get; internal set; }
+    [JsonIgnore]
+    private Vector3 _relativePosition;
+
+    /// <summary>
+    /// Position relative to <see cref="TreeHierarchyDB.Parent"/>, in m.
+    /// A body on the slow orbit cadence (<see cref="OrbitUpdateSlowDB"/>) is not refreshed every
+    /// 5 minutes; its getter solves the orbit for the system's current time instead, so readers
+    /// (sensors, map, planners) never see an hour-old cache.
+    /// </summary>
+    public Vector3 RelativePosition
+    {
+        get
+        {
+            var orbit = ExactOrbit;
+            if (orbit != null)
+                return ExactRelativePosition(orbit);
+            return _relativePosition;
+        }
+        internal set
+        {
+            var lk = _exactLock;
+            if (lk == null)
+            {
+                _relativePosition = value;
+                return;
+            }
+            lock (lk)
+            {
+                _relativePosition = value;
+                _exactValid = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Set while the owning body is on the slow orbit cadence. Not saved: the orbit
+    /// processor relinks it on its first pass after a load.
+    /// </summary>
+    [JsonIgnore]
+    internal OrbitDB? ExactOrbit { get; private set; }
+    [JsonIgnore]
+    private DateTime _exactAt;
+    [JsonIgnore]
+    private bool _exactValid;
+    [JsonIgnore]
+    private object? _exactLock;
+
+    internal void LinkExactOrbit(OrbitDB orbit)
+    {
+        _exactLock ??= new object();
+        lock (_exactLock)
+        {
+            ExactOrbit = orbit;
+            _exactValid = false;
+        }
+    }
+
+    internal void UnlinkExactOrbit()
+    {
+        var lk = _exactLock;
+        if (lk == null)
+        {
+            ExactOrbit = null;
+            return;
+        }
+        lock (lk)
+        {
+            // Keep the last solved value as the plain cached position.
+            ExactOrbit = null;
+            _exactValid = false;
+        }
+    }
+
+    private Vector3 ExactRelativePosition(OrbitDB orbit)
+    {
+        var owner = _owningEntity_;
+        var manager = owner?.Manager;
+        // A replaced or removed orbit (OrbitDB.OwningEntity cleared) falls back to the cache.
+        if (owner == null || manager == null || orbit.OwningEntity != owner || manager.ManagerSubpulses == null)
+            return _relativePosition;
+        // The time hotloops and instance processors are working at; StarSysDateTime when idle.
+        DateTime at = manager.ManagerSubpulses.NextSafeInterruptTime;
+        lock (_exactLock!)
+        {
+            if (_exactValid && _exactAt == at)
+                return _relativePosition;
+            // Same maths and fallbacks as the 5-minute pass, flattened to the plane like it.
+            if (OrbitProcessor.TryRelativePosition(orbit, at, out var rel, out _))
+                _relativePosition = (Vector3)(Vector2)rel;
+            _exactAt = at;
+            _exactValid = true;
+            return _relativePosition;
+        }
+    }
 
     [JsonIgnore]
     public Vector2 RelativePosition2

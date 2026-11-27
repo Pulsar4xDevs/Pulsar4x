@@ -123,6 +123,16 @@ namespace Pulsar4X.Orbits
 
         internal Vector2 _position;
 
+        /// <summary>
+        /// On the slow (hourly) cadence: <see cref="OrbitUpdateSlowProcessor"/> refreshes it and the
+        /// 5-minute <see cref="OrbitProcessor"/> skips it. Not saved; <see cref="SlowOrbits.Classify"/>
+        /// sets it on the first orbit pass (new game, after a load, or for a replacement orbit).
+        /// </summary>
+        [JsonIgnore]
+        internal bool UpdateSlow;
+        [JsonIgnore]
+        internal bool SlowChecked;
+
         // Cached trigonometric values for performance
         private double _cachedCosLoAN;
         private double _cachedSinLoAN;
@@ -643,6 +653,12 @@ namespace Pulsar4X.Orbits
             {
                 OwningEntity.RemoveDataBlob<WarpMovingDB>();
             }
+
+            // A replacement orbit on a slow body: the position getter stops solving the old one.
+            // The next orbit pass classifies this instance (OrbitUpdateSlowDB) and relinks it.
+            if (OwningEntity.TryGetDataBlob<PositionDB>(out var exactPos)
+                && exactPos.ExactOrbit != null && exactPos.ExactOrbit != this)
+                exactPos.UnlinkExactOrbit();
 
             if (OwningEntity.GetDataBlob<PositionDB>().Parent != Parent)
                 OwningEntity.GetDataBlob<PositionDB>().SetParent(Parent);
