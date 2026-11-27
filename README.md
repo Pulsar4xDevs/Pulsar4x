@@ -79,10 +79,15 @@ See also the list of [contributors](https://github.com/Pulsar4xDevs/Pulsar4x/gra
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Pulsar4X is licensed under the **GNU General Public License v3.0 or later** (GPL-3.0-or-later); see [LICENSE](LICENSE) and [COPYING](COPYING). That covers the engine, the API contracts, the client, tools, tests, game data and project art.
+
+- The [OrbitalMath](https://github.com/Pulsar4xDevs/OrbitalMath) library (the `Pulsar4X/external/OrbitalMath` submodule) is a separate repository and keeps its own licence, LGPL-3.0-or-later with the LGPL-3.0 linking exception.
+- Code mods or programs that link against the engine and are distributed must be under a GPL-compatible licence. Data-only mods (JSON) are not code.
+- Pulsar4X was MIT-licensed up to DevBranch commit `49199d479` (28 November 2026). Code from then is also available under the MIT License; see [LICENSES/MIT.txt](LICENSES/MIT.txt).
+- Bundled libraries, fonts and data keep their own licences; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Acknowledgments
 
-- Steve Walmsley for creating Aurora, the inspiration for this project
+- Steve Walmsley for creating Aurora, the inspiration for this project. Aurora is Copyright Steve Walmsley.
 - All contributors who have helped make Pulsar4x possible
 - The community for their continued support and feedback

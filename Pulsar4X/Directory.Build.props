@@ -1,0 +1,12 @@
+<Project>
+  <!-- Licence and package metadata for every Pulsar4X project. See LICENSE at the repo root.
+       external/OrbitalMath (LGPL-3.0-or-later) has its own Directory.Build.props, so MSBuild
+       stops there and does not read this file for the submodule. -->
+  <PropertyGroup>
+    <Authors>Pulsar4XDevs</Authors>
+    <Copyright>Copyright (c) Pulsar4X contributors</Copyright>
+    <PackageProjectUrl>https://github.com/Pulsar4xDevs/Pulsar4x</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Pulsar4xDevs/Pulsar4x</RepositoryUrl>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+</Project>
