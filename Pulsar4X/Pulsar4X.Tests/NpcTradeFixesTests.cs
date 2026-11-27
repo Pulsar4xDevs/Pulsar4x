@@ -311,8 +311,9 @@ public class NpcTradeFixesTests
         Assert.That(BlocProductionMigration.Apply(_company), Is.EqualTo(0), "never the player's colonies");
 
         // Farms grow food, so the warehouse admin keeps no make target for it: the output is sold, not held back.
+        // The admin sizes food like any output good: Make (where farms and output stop) above Sell, so it is sold.
         ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
-        Assert.That(StockRules.Get(amc, "food")?.Min ?? 0, Is.EqualTo(0), "no IndustryMin on food");
+        Assert.That(StockRules.Get(amc, "food")!.Min, Is.GreaterThan(StockRules.Get(amc, "food")!.Max), "food: Make above Sell");
         ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
         Assert.That(StockRules.Get(spc, "stainless-steel")?.Min, Is.GreaterThan(0), "a refined good keeps its runway");
 
@@ -326,7 +327,7 @@ public class NpcTradeFixesTests
         Assert.That(Units(spc, "stainless-steel"), Is.EqualTo((long)Math.Floor(perDay * 10)).Within(1));
     }
 
-    // --- The warehouse admin bounds its output goods (MarketMax, and where the output stops). ---
+    // --- Make-level output: a bloc's output stops at its rule's Make (IndustryMin), as a player colony's industry. ---
 
     /// <summary>Runs <paramref name="days"/> days of the colony's bloc output and use.</summary>
     static void RunDays(Entity colony, MarketPolicyRow anyRow, int days)
@@ -336,94 +337,139 @@ public class NpcTradeFixesTests
         BlocDemand.Run(colony, t0.AddDays(days));
     }
 
+    static double SteelPerDay(Entity spc) => BlocDemand.LiveOutputPerDay(Row(spc, "stainless-steel"), spc);
+
     [Test]
-    public void Admin_BoundsAnOutputGoodWithNoMax_SellAboveARunway_StopAt75Days()
+    public void Produce_StopsAtTheRulesMake_AndARuleWithNoMakeMakesNothing()
     {
         var spc = Named("Sino-Pacific Coalition");
-        var row = Row(spc, "stainless-steel");
-        Assert.That(row.Max, Is.EqualTo(0), "the blueprint's stainless Sell row has no Max");
-        double perDay = BlocDemand.LiveOutputPerDay(row, spc);
-        Assert.That(perDay, Is.GreaterThan(0));
-
-        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
-        var rule = StockRules.Get(spc, "stainless-steel")!;
-        long runway = (long)Math.Ceiling(row.OutputPerDay * ManageWarehousePlan.RunwayDays);
-        long stop = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMaxDays);
-        Assert.That(rule.AdminSet, Is.True);
-        Assert.That(rule.Max, Is.EqualTo(runway), "MarketMax: sold above 30 days of output");
-        Assert.That(rule.Min, Is.EqualTo(runway), "the make target is the runway, not stacked on the new MarketMax");
-        Assert.That(rule.IndustryMax, Is.Null, "a good cannot carry an industry max");
-        Assert.That(StockRules.RangeRefusal(spc, "stainless-steel", rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.Null);
-        Assert.That(ManageWarehousePlan.OutputStop(spc, row, perDay), Is.EqualTo(stop));
-        Assert.That(ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true), Is.EqualTo(0), "a second pass changes nothing");
-
-        // The bloc's output stops at 75 days of output (not the default 90).
-        SetStock(spc, "stainless-steel", stop - 10);
+        StockRules.WriteAdminRule(spc, "stainless-steel", null, 50_000, null, 20_000);
+        SetStock(spc, "stainless-steel", 50_000 - 10);
         RunDays(spc, Row(spc, "iron"), 10);
-        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(stop));
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(50_000), "stops at Make");
+
+        StockRules.WriteAdminRule(spc, "stainless-steel", null, null, null, 20_000);
+        SetStock(spc, "stainless-steel", 0);
+        RunDays(spc, Row(spc, "iron"), 10);
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(0), "a rule with no Make: nothing is made (as a player's industry)");
     }
 
     [Test]
-    public void Admin_LeavesAPlayerRuleOnAnOutputGoodAlone_AndItsOutputKeepsTheDefaultCap()
+    public void Produce_WithNoRule_KeepsThe90DayHold()
     {
         var spc = Named("Sino-Pacific Coalition");
-        Assert.That(StockRules.SetRange(spc, "stainless-steel", null, 5, null, null), Is.Null);
-        Assert.That(StockRules.Get(spc, "stainless-steel")!.AdminSet, Is.False);
+        StockRules.Clear(spc, "stainless-steel");
+        Assert.That(StockRules.Get(spc, "stainless-steel"), Is.Null);
+        long hold = (long)Math.Ceiling(BlocDemand.PremiumDays * SteelPerDay(spc));
+        SetStock(spc, "stainless-steel", hold - 10);
+        RunDays(spc, Row(spc, "iron"), 10);
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(hold));
+    }
 
+    [Test]
+    public void Admin_SetsMake75DaysAndSell30Days_AndTheBandBetweenIsSold()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        double perDay = SteelPerDay(spc);
+        long make = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMakeDays);
+        long sell = (long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays);
+
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        var rule = StockRules.Get(spc, "stainless-steel")!;
+        Assert.That(rule.AdminSet, Is.True);
+        Assert.That((rule.Min, rule.Max, rule.IndustryMax), Is.EqualTo(((long?)make, (long?)sell, (long?)null)), "Make 75 days, Sell 30 days, no IndustryMax");
+        Assert.That(StockRules.RangeRefusal(spc, "stainless-steel", rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.Null, "Make above Sell is a valid rule");
+        Assert.That(ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true), Is.EqualTo(0), "a second pass changes nothing");
+
+        // Made up to Make; the market sells what is above Sell.
+        SetStock(spc, "stainless-steel", make - 10);
+        RunDays(spc, Row(spc, "iron"), 10);
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(make));
+        Assert.That(StockRules.SellHold(spc, "stainless-steel", 0, true), Is.EqualTo(sell), "Make is not held back");
+        Pass(spc);
+        Assert.That(MarketBook.TryGet(spc, "stainless-steel", out var listing), Is.True);
+        Assert.That(listing.SellQuantity, Is.EqualTo(make - sell));
+    }
+
+    [Test]
+    public void Admin_LeavesAPlayerRuleAlone_AndTheOutputStopsAtThePlayersMake()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        Assert.That(StockRules.SetRange(spc, "stainless-steel", null, 5_000, null, null), Is.Null);
         ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
         var rule = StockRules.Get(spc, "stainless-steel")!;
         Assert.That(rule.AdminSet, Is.False);
-        Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)null, (long?)5, (long?)null, (long?)null)));
+        Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)null, (long?)5_000, (long?)null, (long?)null)));
 
-        var row = Row(spc, "stainless-steel");
-        double perDay = BlocDemand.LiveOutputPerDay(row, spc);
-        Assert.That(ManageWarehousePlan.OutputStop(spc, row, perDay), Is.Null, "the player's rule wins");
-        long stop = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMaxDays);
-        SetStock(spc, "stainless-steel", stop);
-        RunDays(spc, Row(spc, "iron"), 5);
-        Assert.That(Units(spc, "stainless-steel"), Is.GreaterThan(stop), "made past 75 days, up to the default 90");
+        SetStock(spc, "stainless-steel", 0);
+        RunDays(spc, Row(spc, "iron"), 10);
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(5_000), "the player's Make");
     }
 
     [Test]
-    public void Admin_OutputMarketMax_FitsTheWarehouse()
+    public void APlayerEdit_AfterTheAdminSetMakeAboveSell_Works()
     {
         var spc = Named("Sino-Pacific Coalition");
-        long runway = (long)Math.Ceiling(Row(spc, "stainless-steel").OutputPerDay * ManageWarehousePlan.RunwayDays);
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        var admin = StockRules.Get(spc, "stainless-steel")!.Copy();
+        Assert.That(admin.Min, Is.GreaterThan(admin.Max), "Make above Sell");
+
+        // The two-bound edit carries the other bounds forward (no IndustryMax on a good): accepted, now the player's.
+        Assert.That(StockRules.Set(spc, "stainless-steel", admin.Min - 1000, admin.Max - 1000), Is.Null);
+        var rule = StockRules.Get(spc, "stainless-steel")!;
+        Assert.That((rule.AdminSet, rule.Min, rule.Max, rule.IndustryMax), Is.EqualTo((false, admin.Min - 1000, admin.Max - 1000, (long?)null)));
+        Assert.That(StockRules.SetRange(spc, "stainless-steel", rule.MarketMin, rule.Min, null, rule.Max), Is.Null, "the full edit too");
+        Assert.That(ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true), Is.EqualTo(0), "the admin leaves it");
+    }
+
+    [Test]
+    public void Admin_OutputBounds_FitTheWarehouse()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        long sell = (long)Math.Ceiling(SteelPerDay(spc) * ManageWarehousePlan.RunwayDays);
         var steel = Good(spc, "stainless-steel");
         var storage = spc.GetDataBlob<CargoStorageDB>();
+        StockRules.Clear(spc, "stainless-steel");
         SetStock(spc, "stainless-steel", 0);
-        // Fill the store with another good of the same type until only ~1000 units of steel would fit.
         var filler = Info(spc).Data.CargoGoods.GetAll().Values
             .First(g => g.CargoTypeID == steel.CargoTypeID && g.UniqueID != steel.UniqueID && g.VolumePerUnit > 0 && StockRules.Get(spc, g.UniqueID) == null);
         ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true); // the other rules' mins first
+        StockRules.Clear(spc, "stainless-steel");
         long room0 = StockRules.MaxAllowedMin(spc, "stainless-steel")!.Value;
-        Assert.That(room0, Is.GreaterThan(runway), "room for the runway before the fill");
+        Assert.That(room0, Is.GreaterThan(sell), "room for the sell line before the fill");
+        // Leave room for ~1000 units of steel.
         storage.AddCargoByUnit(filler, (long)Math.Floor((room0 - 1000) * steel.VolumePerUnit / filler.VolumePerUnit));
 
         ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
         var rule = StockRules.Get(spc, "stainless-steel")!;
-        long? room = StockRules.MaxAllowedMin(spc, "stainless-steel");
-        Assert.That(room, Is.Not.Null.And.LessThan(runway).And.GreaterThan(0));
-        Assert.That(rule.Max, Is.Not.Null.And.LessThanOrEqualTo(room!.Value), "never past what the warehouse holds");
+        long room = StockRules.MaxAllowedMin(spc, "stainless-steel")!.Value;
+        Assert.That(room, Is.LessThan(sell).And.GreaterThan(0));
+        Assert.That(rule.Min, Is.Not.Null.And.LessThanOrEqualTo(room), "Make never past what the warehouse holds");
+        Assert.That(rule.Max, Is.Not.Null.And.LessThanOrEqualTo(room), "nor the Sell line");
     }
 
     [Test]
-    public void Admin_LeavesAmericasFood_ItsSellMaxAndItsOutputCap()
+    public void AFreshGamesAmericasFood_MakesAbove_SellsAbove30Days_AndSells()
     {
         var amc = Named("Americas Compact");
         var food = Row(amc, "food");
-        Assert.That(food.Max, Is.EqualTo(450000));
-        var before = StockRules.Get(amc, "food")?.Copy();
+        Assert.That(food.Max, Is.EqualTo(0), "the blueprint no longer sets a 450k Max equal to the stop");
+        double perDay = BlocDemand.LiveOutputPerDay(food, amc);
+        var rule = StockRules.Get(amc, "food")!;
+        Assert.That(rule.AdminSet, Is.True);
+        Assert.That(rule.Max, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays)), "Sell: 30 days of output");
+        Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMakeDays)), "Make: 75 days of output");
+        Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min), "the farms stop at Make too");
 
+        // The admin's pass keeps it (no IndustryMin exception for food any more).
         ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
-        var rule = StockRules.Get(amc, "food");
-        Assert.That((rule?.Max, rule?.IndustryMax, rule?.Min ?? 0), Is.EqualTo((before?.Max, before?.IndustryMax, 0L)),
-            "the Sell Max (450k from the blueprint) and the rest are kept; no IndustryMin on food");
-        Assert.That(ManageWarehousePlan.OutputStop(amc, food, BlocDemand.LiveOutputPerDay(food, amc)), Is.Null, "the row has its own Max");
+        rule = StockRules.Get(amc, "food")!;
+        Assert.That(rule.Min, Is.GreaterThan(rule.Max));
 
-        // The farms still fill up to the row's 450k.
-        SetStock(amc, "food", 440000);
-        RunDays(amc, food, 10);
-        Assert.That(Units(amc, "food"), Is.EqualTo(450000));
+        // At Make, everything above Sell is listed.
+        SetStock(amc, "food", rule.Min!.Value);
+        Pass(amc);
+        Assert.That(MarketBook.TryGet(amc, "food", out var listing), Is.True);
+        Assert.That(listing.SellQuantity, Is.GreaterThan(0).And.LessThanOrEqualTo(rule.Min.Value - rule.Max!.Value));
     }
 }

@@ -11,48 +11,29 @@ namespace Pulsar4X.Logistics;
 
 /// <summary>
 /// Warehouse phase 2 (E5): the colony administrator's warehouse job. Every <see cref="IntervalDays"/> days, while the
-/// colony's admin manages the warehouse (<see cref="StockRules.AdminManagesWarehouse"/>), it sets the mins of its own
-/// (admin-set) rules from the colony's needs and leaves every player-set rule alone:
+/// colony's admin manages the warehouse (<see cref="StockRules.AdminManagesWarehouse"/>), it sets its own (admin-set)
+/// rules from the colony's needs and leaves every player-set rule alone:
 /// <list type="bullet">
 /// <item>population use (a policy row's UsePerDay) and the food/water runway: MarketMin for <see cref="RunwayDays"/> days;</item>
 /// <item>power plant fuel: MarketMin = the plants' runway;</item>
 /// <item>inputs of queued jobs: IndustryMin when the colony can make the input, else MarketMin;</item>
-/// <item>a blueprint floor kept back from sale (a Sell row's Min): IndustryMin;</item>
-/// <item>a refined good it sells (OutputPerDay): IndustryMin = its MarketMax plus <see cref="RunwayDays"/> days of output.</item>
+/// <item>a blueprint floor (a Sell row's Min, which the row itself keeps from sale): IndustryMin, so it is made;</item>
+/// <item>a good it makes and sells (a row with live output, not a recyclable design): Make (IndustryMin) =
+/// <see cref="OutputMakeDays"/> days of output, where the bloc's output and farms stop, and Sell (MarketMax) =
+/// <see cref="RunwayDays"/> days of output, above which it is sold. Make sits above Sell, so the band between them is
+/// what the colony sells.</item>
 /// </list>
-/// Each min is capped at <see cref="StockRules.MaxAllowedMin"/> so the warehouse is not overfilled.
-/// <para>A bloc output good with no output cap of its own (a Sell row with live output and Max 0, e.g. Sino-Pacific's
-/// stainless steel) is also bounded above: MarketMax = <see cref="RunwayDays"/> days of output (the make target's runway; stock above it is sold;
-/// capped at what the warehouse can hold), and the bloc's output stops at <see cref="OutputMaxDays"/> days of output
-/// (<see cref="OutputStop"/>, used by <see cref="BlocDemand"/>) instead of the default 90. A good cannot carry an
-/// IndustryMax (<see cref="StockRules.RangeRefusal"/>: only recyclable items can), so the stop lives on the output, not
-/// the rule. A row with its own Max (Americas' food, 450k) keeps it and its rule's bounds as they are.</para>
-/// Other max bounds on its rules are kept; an admin rule with nothing left is removed. Run by Offer stock (like RunIndustry), so it needs no
-/// scheduling of its own.
+/// Each min is capped at <see cref="StockRules.MaxAllowedMin"/> so the warehouse is not overfilled, and an output
+/// good's Sell line is capped there too. Other max bounds on its rules are kept (components get no admin IndustryMax);
+/// an admin rule with nothing left is removed. Run by Offer stock (like RunIndustry), so it needs no scheduling of its own.
 /// </summary>
 public class ManageWarehousePlan : IGoalPlanner
 {
     public const int IntervalDays = 10;
     public const int RunwayDays = 30;
 
-    /// <summary>Days of output an admin-bounded output good is made up to (<see cref="OutputStop"/>). Balance number.</summary>
-    public const int OutputMaxDays = 75;
-
-    /// <summary>
-    /// True when the admin bounds this output row: the colony's admin manages the warehouse, the row makes the good
-    /// (live output) and has no Max of its own, and the item's rule (if any) is the admin's.
-    /// </summary>
-    static bool AdminBoundsOutput(Entity colony, MarketPolicyRow row, double rate)
-        => rate > 0 && row.Max <= 0 && !string.IsNullOrEmpty(row.CargoId)
-           && StockRules.Get(colony, row.CargoId) is not { AdminSet: false }
-           && StockRules.AdminManagesWarehouse(colony);
-
-    /// <summary>
-    /// Where the bloc's output of an admin-bounded row stops (<see cref="OutputMaxDays"/> days of <paramref name="rate"/>),
-    /// or null when the admin does not bound it (the player's rule, a row with its own Max, or no admin).
-    /// </summary>
-    public static long? OutputStop(Entity colony, MarketPolicyRow row, double rate)
-        => AdminBoundsOutput(colony, row, rate) ? (long)Math.Ceiling(rate * OutputMaxDays) : null;
+    /// <summary>Days of output a good the admin makes and sells is made up to (its Make, IndustryMin). Balance number.</summary>
+    public const int OutputMakeDays = 75;
 
     public GoalType Type => GoalType.ManageWarehouse;
 
@@ -84,7 +65,7 @@ public class ManageWarehousePlan : IGoalPlanner
         }
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        var sellAbove = new Dictionary<string, long>(StringComparer.Ordinal); // MarketMax of admin-bounded output goods
+        var sellAbove = new Dictionary<string, long>(StringComparer.Ordinal); // Sell (MarketMax) of goods it makes and sells
         colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy);
         if (policy != null)
         {
@@ -96,16 +77,13 @@ public class ManageWarehousePlan : IGoalPlanner
                     Raise(market, id, row.UsePerDay * RunwayDays);
                 if (row.Bid <= 0 && row.Min > 0)
                     Raise(make, id, row.Min);
+                // A good it makes and sells: Make up to OutputMakeDays of output, Sell above RunwayDays of it.
                 double rate = BlocDemand.LiveOutputPerDay(row, colony);
-                bool bounded = AdminBoundsOutput(colony, row, rate) && !StockRules.IsRecyclable(colony, id);
-                // The sale line is the same runway as the make target (row.OutputPerDay when set), so the stock the
-                // market keeps back does not grow with it.
-                if (bounded)
-                    sellAbove[id] = (long)Math.Ceiling((row.OutputPerDay > 0 ? row.OutputPerDay : rate) * RunwayDays);
-                // The make target sits a runway above the sale line; a bounded good's own MarketMax is that runway
-                // already, so it is not stacked on it.
-                if (row.OutputPerDay > 0 && CanMake(colony, id))
-                    Raise(make, id, (bounded ? row.Max : StockRules.Get(colony, id)?.Max ?? row.Max) + row.OutputPerDay * RunwayDays);
+                if (rate > 0 && !StockRules.IsRecyclable(colony, id))
+                {
+                    Raise(make, id, rate * OutputMakeDays);
+                    sellAbove[id] = (long)Math.Ceiling(rate * RunwayDays);
+                }
             }
         }
         if (colony.TryGetDataBlob<CargoStorageDB>(out var storage))
@@ -143,7 +121,8 @@ public class ManageWarehousePlan : IGoalPlanner
             long? industryMax = rule?.IndustryMax, marketMax = rule?.Max;
             if (sellAbove.TryGetValue(id, out var above))
             {
-                // Sold above a runway of output, never above what the warehouse can hold.
+                // Sold above a runway of output (replacing an older Sell line, e.g. a blueprint's), never above what
+                // the warehouse can hold.
                 if (StockRules.MaxAllowedMin(colony, id) is long room)
                     above = Math.Min(above, room);
                 marketMax = above > 0 ? above : null;
@@ -174,8 +153,8 @@ public class ManageWarehousePlan : IGoalPlanner
     /// <summary>True when a line here builds the item from inputs (so an IndustryMin can be made, not bought).</summary>
     static bool CanMake(Entity colony, string id)
     {
-        // Farms grow food on their own (ColonyNeeds.FarmDays); it is never an industry job, so it has no make target
-        // (a bloc's food output would otherwise hold its whole pile back from sale).
+        // Farms grow food on their own (ColonyNeeds.FarmDays); it is never an industry job, so a job's food input is
+        // bought, not made (an output row's Make for food is the farms' and output's stop, set above).
         if (id == Pulsar4X.Colonies.ColonyNeeds.FoodId)
             return false;
         var faction = colony.GetFactionOwner;

@@ -476,7 +476,8 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Farms grow food on their own: every agriculture line turns 1 kg water (and the 1 kWh
         /// its nameplate draws) into 1 kg food per point per day, scaled by infrastructure, life-support power, essential
-        /// staffing and the satisfaction output factor, until the food row's Max (else 180 days of use, at least 30 t).
+        /// staffing and the satisfaction output factor, until the food rule's Make (IndustryMin), else the food row's Max (else
+        /// 180 days of use, at least 30 t).
         /// Food is never queued as an industry job (the market pass skips it). Runs inside the needs pass so a background system (whose hotloops run
         /// less often) still grows the right amount for the days elapsed. Returns kg grown.
         /// </summary>
@@ -517,6 +518,9 @@ namespace Pulsar4X.Colonies
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
         public static long FoodCap(Entity colony)
         {
+            // The warehouse Make (IndustryMin) is where the farms stop, as for any industry.
+            if (Pulsar4X.Logistics.StockRules.Get(colony, FoodId)?.Min is long make)
+                return make;
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(FoodId, out var row) && row.Max > 0)
                 return row.Max;
             return Math.Max(30_000, (long)Math.Ceiling(FoodPerDay(colony) * HoldDays));

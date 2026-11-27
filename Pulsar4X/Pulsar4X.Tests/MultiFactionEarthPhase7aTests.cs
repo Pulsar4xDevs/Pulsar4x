@@ -260,7 +260,11 @@ public class MultiFactionEarthPhase7aTests
             var amc = Named("Americas Compact");
             Assert.That(AgriculturePoints(amc), Is.EqualTo(5000), scenario);
             var amcRow = amc.GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
-            Assert.That(amcRow.Max, Is.EqualTo(450_000));
+            // The 450k Max (equal to where output stopped, so nothing sold) is gone: the warehouse rule's Make stops the
+            // farms and output above its Sell line.
+            Assert.That(amcRow.Max, Is.EqualTo(0));
+            var amcRule = StockRules.Get(amc, "food")!;
+            Assert.That(amcRule.Min, Is.GreaterThan(amcRule.Max), scenario);
             Assert.That(amcRow.Bid, Is.EqualTo(0m), "AMC sells food");
             Assert.That(amcRow.Ask, Is.EqualTo(5.94m));
             foreach (var name in new[] { "Sino-Pacific Coalition", "Euro Consortium" })

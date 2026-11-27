@@ -405,7 +405,9 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Warehouse phase 2 (E3): an NPC colony's blueprint Market list becomes admin-set warehouse rules, so the
         /// warehouse and the market agree from day 1. Buy: MarketMin = hold days x use. Sell: MarketMax = Max.
-        /// GapPerDay: IndustryMin = hold days x gap. The player's colonies get no starter rules.
+        /// GapPerDay: IndustryMin = hold days x gap. A Sell row with output gets the warehouse admin's sizing
+        /// (<see cref="Pulsar4X.Logistics.ManageWarehousePlan"/>): Make = 75 days of output, Sell = 30 days unless the
+        /// row sets a Max. The player's colonies get no starter rules.
         /// </summary>
         static void SeedStockRules(Entity colony, ColonyBlueprint blueprint, FactionInfoDB info)
         {
@@ -420,6 +422,14 @@ namespace Pulsar4X.Colonies
                 long marketMin = buy ? (long)Math.Ceiling(spec.HoldDays * spec.UsePerDayPerMillion * millions) : 0;
                 long industryMin = spec.GapPerDay > 0 ? (long)Math.Ceiling(spec.HoldDays * spec.GapPerDay) : 0;
                 long? marketMax = buy ? null : spec.Max;
+                double output = buy ? 0 : spec.OutputPerDayPerMillion * millions;
+                if (output > 0)
+                {
+                    // Make up to 75 days of output, sell above 30 (the admin's own sizing), so the bloc sells its output.
+                    industryMin = Math.Max(industryMin, (long)Math.Ceiling(output * Pulsar4X.Logistics.ManageWarehousePlan.OutputMakeDays));
+                    if (marketMax is not > 0) // the row sets no Max (0)
+                        marketMax = (long)Math.Ceiling(output * Pulsar4X.Logistics.ManageWarehousePlan.RunwayDays);
+                }
                 if (marketMin <= 0 && industryMin <= 0 && marketMax == null)
                     continue;
                 if (marketMax is long max && marketMin > max)
