@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -19,10 +20,12 @@ namespace Pulsar4X.Technology;
 /// </summary>
 public static class TechUnlockRecheck
 {
-    /// <summary>The current tech definitions of a save's mods, read from this install.</summary>
+    /// <summary>The current unlockable data (techs and what they unlock) of a save's mods, read from this install.</summary>
     public sealed class CurrentTechs
     {
-        public Dictionary<string, TechBlueprint> Techs { get; } = new();
+        public ModLoader.UnlockableData Data { get; } = new();
+
+        public Dictionary<string, TechBlueprint> Techs => Data.Techs;
 
         /// <summary>The save's mods that were not found or did not load, each with why.</summary>
         public List<string> Missing { get; } = new();
@@ -36,8 +39,8 @@ public static class TechUnlockRecheck
     /// by its namespace in this install's mods folder (<paramref name="modsRoots"/>, by default
     /// <see cref="GameSetup.ModsPath"/>) and only then at the folder the save recorded (another machine's absolute path,
     /// or a path relative to the working directory or the app folder). Mods are handled one by one: one that is missing
-    /// or does not load is listed in <see cref="CurrentTechs.Missing"/> and the rest are still read. Only techs are read
-    /// (<see cref="ModLoader.LoadModTechs"/>), so this takes no entity ids. Null when no mod could be read.
+    /// or does not load is listed in <see cref="CurrentTechs.Missing"/> and the rest are still read. Only techs and what they unlock are read
+    /// (<see cref="ModLoader.LoadModUnlockables"/>), so this takes no entity ids. Null when no mod could be read.
     /// </summary>
     public static CurrentTechs? LoadCurrentTechs(Game game, IEnumerable<string>? modsRoots = null)
     {
@@ -45,7 +48,7 @@ public static class TechUnlockRecheck
         if (manifests == null || manifests.Count == 0)
             return null;
 
-        var roots = (modsRoots ?? (GameSetup.ModsPath is { } p ? new[] { p } : Array.Empty<string>()))
+        var roots = (modsRoots ?? new[] { GameSetup.ModsPath ?? GameSetup.DefaultModsPath })
             .Where(r => !string.IsNullOrEmpty(r)).ToList();
         var installed = new Dictionary<string, string>();
         foreach (var root in roots.Where(Directory.Exists))
@@ -69,20 +72,15 @@ public static class TechUnlockRecheck
                 result.Missing.Add($"{name} (not in {(roots.Count == 0 ? "any mods folder" : string.Join(", ", roots))} or at {manifest.ModDirectory})");
                 continue;
             }
-            // One mod's techs go into a scratch copy first, so a mod that fails half-way leaves nothing behind.
-            var scratch = result.Techs.ToDictionary(kv => kv.Key, kv => Clone(kv.Value));
+            // A mod with a missing or corrupt file leaves the data as it was (every file is read before merging).
             try
             {
-                ModLoader.LoadModTechs(path, scratch);
+                ModLoader.LoadModUnlockables(path, result.Data);
             }
             catch (Exception ex)
             {
                 result.Missing.Add($"{name} ({ex.Message})");
-                continue;
             }
-            result.Techs.Clear();
-            foreach (var (id, tech) in scratch)
-                result.Techs[id] = tech;
         }
 
         if (result.Missing.Count == manifests.Count)
@@ -91,7 +89,7 @@ public static class TechUnlockRecheck
             return null;
         }
         if (!result.Complete)
-            Console.WriteLine($"Tech unlock re-check: some of the save's mods were not found ({string.Join("; ", result.Missing)}); their techs use the save's own data and nothing they unlock is dropped.");
+            Console.WriteLine($"Tech unlock re-check: some of the save's mods were not found ({string.Join("; ", result.Missing)}); their techs use the save's own data, and unlock ids no found mod defines are kept.");
         return result;
     }
 
@@ -120,20 +118,6 @@ public static class TechUnlockRecheck
         return null;
     }
 
-    static TechBlueprint Clone(TechBlueprint t)
-    {
-        var copy = new TechBlueprint
-        {
-            Name = t.Name, Description = t.Description, MaxLevel = t.MaxLevel, CostFormula = t.CostFormula,
-            DataFormula = t.DataFormula, Category = t.Category, Unlocks = CopyUnlocks(t.Unlocks),
-            UniqueID = t.UniqueID, JsonFileName = t.JsonFileName,
-        };
-        string suffix = ":" + t.UniqueID;
-        if (t.FullIdentifier != null && t.FullIdentifier.EndsWith(suffix, StringComparison.Ordinal))
-            copy.SetFullIdentifier(t.FullIdentifier[..^suffix.Length]);
-        return copy;
-    }
-
     /// <summary>
     /// Re-checks every faction (and the game master) against the current tech data from disk. When it was read, the
     /// save's own tech data (StartingGameData) gets the same unlock lists, so a later load that has to fall back to it
@@ -144,62 +128,86 @@ public static class TechUnlockRecheck
         var current = LoadCurrentTechs(game);
         if (current == null)
             return AfterLoad(game, game.StartingGameData?.Techs);
-        return AfterLoad(game, current.Techs, current.Complete);
+        return AfterLoad(game, current);
     }
 
-    /// <summary><see cref="AfterLoad(Game, IReadOnlyDictionary{string, TechBlueprint}?, bool)"/> with a store's techs (tests pass their own).</summary>
+    /// <summary><see cref="AfterLoad(Game, CurrentTechs)"/> with a store's techs (tests pass their own).</summary>
     public static int AfterLoad(Game game, ModDataStore? current) => AfterLoad(game, current?.Techs);
 
-    /// <summary>
-    /// Re-checks every faction against <paramref name="techs"/>. With <paramref name="complete"/> false (some of the
-    /// save's mods were missing) a tech's unlock lists are the union of the given and the save's, and a tech the given
-    /// data lacks keeps the save's. Unless <paramref name="techs"/> is the save's own, the save's own tech data takes the
-    /// resulting lists too. Returns the ids newly unlocked.
-    /// </summary>
-    public static int AfterLoad(Game game, IReadOnlyDictionary<string, TechBlueprint>? techs, bool complete = true)
+    /// <summary><see cref="AfterLoad(Game, CurrentTechs)"/> with just techs, as if every mod was found.</summary>
+    public static int AfterLoad(Game game, IReadOnlyDictionary<string, TechBlueprint>? techs)
     {
         if (techs == null)
             return 0;
-        var saved = game.StartingGameData?.Techs;
-        var effective = complete || saved == null ? techs : Merge(techs, saved);
+        var current = new CurrentTechs();
+        foreach (var (id, tech) in techs)
+            current.Techs[id] = tech;
+        current.Data.DefinedIds.UnionWith(techs.Keys);
+        return AfterLoad(game, current, ReferenceEquals(techs, game.StartingGameData?.Techs));
+    }
+
+    /// <summary>
+    /// Re-checks every faction against <paramref name="current"/>. When it is incomplete (some of the save's mods were
+    /// missing), a tech the found mods lack keeps the save's lists, and a found tech's lists keep the saved ids that no
+    /// found mod defines (a missing mod's); an id a found mod still defines but no longer lists stays removed. Unless
+    /// <paramref name="isSavesOwn"/>, the save's own tech data takes the resulting lists too, and items the save never
+    /// had that a tech now unlocks are added to it. Returns the ids newly unlocked.
+    /// </summary>
+    public static int AfterLoad(Game game, CurrentTechs current, bool isSavesOwn = false)
+    {
+        var store = game.StartingGameData;
+        var saved = store?.Techs;
+        var effective = current.Complete || saved == null ? current.Techs : Merge(current.Techs, saved);
         var unknown = new SortedSet<string>(StringComparer.Ordinal);
         int unlocked = 0;
         foreach (var faction in game.Factions.Values.Append(game.GameMasterFaction).Distinct())
         {
             if (faction != null && faction.TryGetDataBlob<FactionInfoDB>(out var info) && info.Data != null)
-                unlocked += Apply(info.Data, effective, complete, unknown);
+                unlocked += Apply(info.Data, effective, current, store, unknown);
         }
-        if (saved != null && !ReferenceEquals(techs, saved))
+        if (saved != null && !isSavesOwn)
         {
             foreach (var (id, blueprint) in saved)
             {
-                if (effective.TryGetValue(id, out var now) && now.Unlocks != null)
+                if (current.Techs.TryGetValue(id, out var now) && now.Unlocks != null)
                 {
-                    var lists = complete ? now.Unlocks : Union(blueprint.Unlocks, now.Unlocks);
+                    var lists = Lists(blueprint.Unlocks, now.Unlocks, current);
                     if (!SameUnlocks(blueprint.Unlocks, lists))
                         blueprint.Unlocks = CopyUnlocks(lists);
                 }
             }
         }
         if (unknown.Count > 0)
-            Console.WriteLine($"Tech unlock re-check: left out {unknown.Count} unlock id(s) this save has never had (only techs are added): {string.Join(", ", unknown)}.");
+            Console.WriteLine($"Tech unlock re-check: {unknown.Count} unlock id(s) are not in this save or the current data (or need data the save lacks), so they were not unlocked; they stay in the techs' lists: {string.Join(", ", unknown)}.");
         return unlocked;
     }
 
+    /// <summary>A found tech's lists: the current ones, plus (with a mod missing) the saved ids no found mod defines.</summary>
+    static Dictionary<int, List<string>> Lists(Dictionary<int, List<string>>? savedLists, Dictionary<int, List<string>> currentLists, CurrentTechs current)
+    {
+        if (current.Complete || savedLists == null)
+            return currentLists;
+        var kept = savedLists.ToDictionary(kv => kv.Key,
+            kv => (kv.Value ?? new List<string>()).Where(id => !current.Data.DefinedIds.Contains(TechIdMigration.Current(id))).ToList());
+        return Union(currentLists, kept.Where(kv => kv.Value.Count > 0).ToDictionary(kv => kv.Key, kv => kv.Value));
+    }
+
     /// <summary>
-    /// The current data's unlock lists go to every tech of the faction that the data knows (so later research follows
-    /// it), then, for each researched tech (level 1 or more), its lists for levels 1..its level are applied. A tech id
-    /// the faction's data has never seen (added to the data since) is added locked first, then unlocked; another kind of
-    /// id it has never seen is left out and listed in <paramref name="unknown"/>. Techs the data does not have (designs'
-    /// own techs, removed techs) are left as they are. Returns the ids newly unlocked.
+    /// The current data's unlock lists go to every tech of the faction that the found mods define (so later research
+    /// follows them), then, for each researched tech (level 1 or more), its lists for levels 1..its level are applied.
+    /// An id the faction's data has never seen (added to the data since) is added locked first, as the faction's own
+    /// copy, then unlocked: a tech, or a component template, industry type, armor or cargo type whose own references
+    /// (industry type, cargo type, resources) the save has. Anything else is listed in <paramref name="unknown"/> and left
+    /// in the tech's list, so a later load picks it up once the item exists. Returns the ids newly unlocked.
     /// </summary>
-    public static int Apply(FactionDataStore data, IReadOnlyDictionary<string, TechBlueprint> current, bool complete = true, ISet<string>? unknown = null)
+    public static int Apply(FactionDataStore data, IReadOnlyDictionary<string, TechBlueprint> effective, CurrentTechs current,
+        ModDataStore? store = null, ISet<string>? unknown = null)
     {
         foreach (var tech in data.Techs.Values.Concat(data.LockedTechs.Values).ToList())
         {
-            if (!current.TryGetValue(tech.UniqueID, out var blueprint) || blueprint.Unlocks == null)
+            if (!current.Techs.TryGetValue(tech.UniqueID, out var blueprint) || blueprint.Unlocks == null)
                 continue;
-            var lists = complete ? blueprint.Unlocks : Union(tech.Unlocks, blueprint.Unlocks);
+            var lists = Lists(tech.Unlocks, blueprint.Unlocks, current);
             if (!SameUnlocks(tech.Unlocks, lists))
                 tech.Unlocks = CopyUnlocks(lists);
         }
@@ -209,7 +217,7 @@ public static class TechUnlockRecheck
         // techs, snapshotted first, is enough.
         foreach (var tech in data.Techs.Values.Where(t => t.Level > 0).ToList())
         {
-            if (!current.TryGetValue(tech.UniqueID, out var blueprint) || blueprint.Unlocks == null)
+            if (!effective.ContainsKey(tech.UniqueID))
                 continue;
             for (int level = 1; level <= tech.Level; level++)
             {
@@ -217,22 +225,67 @@ public static class TechUnlockRecheck
                     continue;
                 var currentIds = ids.Select(TechIdMigration.Current).Where(id => !TechIdMigration.Removed.Contains(id)).ToList();
                 foreach (var id in currentIds)
-                {
-                    if (data.Knows(id))
-                        continue;
-                    if (current.TryGetValue(id, out var newTech))
-                        data.AddLockedTech(newTech);
-                    else
+                    if (!data.Knows(id) && !AddFromCurrent(data, id, effective, current, store))
                         unknown?.Add(id);
-                }
                 unlocked += data.ApplyUnlocks(currentIds.Where(data.Knows));
             }
         }
         return unlocked;
     }
 
-    /// <summary><see cref="Apply(FactionDataStore, IReadOnlyDictionary{string, TechBlueprint}, bool, ISet{string}?)"/> with a store's techs.</summary>
-    public static int Apply(FactionDataStore data, ModDataStore current) => Apply(data, current.Techs);
+    /// <summary><see cref="Apply(FactionDataStore, IReadOnlyDictionary{string, TechBlueprint}, CurrentTechs, ModDataStore?, ISet{string}?)"/> with a store's techs.</summary>
+    public static int Apply(FactionDataStore data, ModDataStore current)
+    {
+        var techs = new CurrentTechs();
+        foreach (var (id, tech) in current.Techs)
+            techs.Techs[id] = tech;
+        return Apply(data, current.Techs, techs, current);
+    }
+
+    /// <summary>Adds <paramref name="id"/> to the faction's locked lists from the current data, if it can be. True when added.</summary>
+    static bool AddFromCurrent(FactionDataStore data, string id, IReadOnlyDictionary<string, TechBlueprint> effective, CurrentTechs current, ModDataStore? store)
+    {
+        if (effective.TryGetValue(id, out var newTech))
+            return data.AddLockedTech(newTech);
+        var d = current.Data;
+        if (d.CargoTypes.TryGetValue(id, out var cargoType))
+            return AddBoth(data, store?.CargoTypes, cargoType);
+        if (d.IndustryTypes.TryGetValue(id, out var industry))
+            return AddBoth(data, store?.IndustryTypes, industry);
+        if (d.Armor.TryGetValue(id, out var armor))
+            return HasResource(armor.ResourceID, data, store) && AddBoth(data, store?.Armor, armor);
+        if (d.ComponentTemplates.TryGetValue(id, out var template))
+        {
+            bool ok = (string.IsNullOrEmpty(template.IndustryTypeID) || data.Knows(template.IndustryTypeID) || store?.IndustryTypes.ContainsKey(template.IndustryTypeID) == true)
+                && (string.IsNullOrEmpty(template.CargoTypeID) || data.Knows(template.CargoTypeID) || store?.CargoTypes.ContainsKey(template.CargoTypeID) == true)
+                && (template.ResourceCost ?? new()).Keys.All(r => HasResource(r, data, store));
+            return ok && AddBoth(data, store?.ComponentTemplates, template);
+        }
+        return false;
+    }
+
+    /// <summary>True when the save has <paramref name="id"/> as a mineral, material or anything a faction knows.</summary>
+    static bool HasResource(string? id, FactionDataStore data, ModDataStore? store)
+        => string.IsNullOrEmpty(id) || data.Knows(id) || store?.Minerals.ContainsKey(id) == true
+           || store?.ProcessedMaterials.ContainsKey(id) == true || store?.ComponentTemplates.ContainsKey(id) == true;
+
+    /// <summary>Adds a copy of <paramref name="blueprint"/> to the faction (locked) and another to the save's own data.</summary>
+    static bool AddBoth<T>(FactionDataStore data, Dictionary<string, T>? saved, T blueprint) where T : Blueprint
+    {
+        if (saved != null && !saved.ContainsKey(blueprint.UniqueID))
+            saved[blueprint.UniqueID] = Copy(blueprint);
+        return data.AddLockedBlueprint(Copy(blueprint));
+    }
+
+    /// <summary>A separate instance of a blueprint (through the same json it was read from), keeping its namespace.</summary>
+    internal static T Copy<T>(T blueprint) where T : Blueprint
+    {
+        var copy = (T)JObject.FromObject(blueprint).ToObject(blueprint.GetType())!;
+        if (!string.IsNullOrEmpty(blueprint.ModNamespace))
+            copy.SetFullIdentifier(blueprint.ModNamespace);
+        copy.JsonFileName = blueprint.JsonFileName;
+        return copy;
+    }
 
     /// <summary>A deep copy, so a faction's tech never shares (and later rewrites) the data's lists.</summary>
     public static Dictionary<int, List<string>> CopyUnlocks(Dictionary<int, List<string>>? unlocks)

@@ -87,7 +87,11 @@ public static class Program
                 (game, faction) = (created.Game, created.Faction);
             }
             else
+            {
+                // The save's mods are looked up by namespace in --mods (default <exe>/Data).
+                GameSetup.ModsPath = mods;
                 (game, faction) = GameSetup.LoadSave(save!);
+            }
         }
         catch (Exception e)
         {

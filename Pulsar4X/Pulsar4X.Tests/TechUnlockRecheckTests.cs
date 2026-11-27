@@ -215,9 +215,13 @@ public class TechUnlockRecheckTests
     }
 
     [Test]
-    public void AMissingLaterMod_DoesNotDropTheOthers()
+    public void AMissingLaterMod_DoesNotDropTheOthers_AndOnlyItsUnlocksAreKept()
     {
         var (game, data) = OldForeignSave();
+        const string FromMissingMod = "tech-from-a-missing-mod";
+        // The save's lists: the old bay at level 2 (basemod has since moved it to 1) and an id only the missing mod defines.
+        data.Techs[Automation].Unlocks = new Dictionary<int, List<string>> { [2] = new() { Bay, FromMissingMod } };
+        game.StartingGameData.Techs[Automation].Unlocks = TechUnlockRecheck.CopyUnlocks(data.Techs[Automation].Unlocks);
         game.StartingGameData.ModManifests.Add(new ModManifest { Namespace = "Someone.Missing.Mod", ModDirectory = "/nowhere/missing-mod", DataFiles = new() });
 
         var current = TechUnlockRecheck.LoadCurrentTechs(game);
@@ -227,10 +231,77 @@ public class TechUnlockRecheckTests
         Assert.That(current.Missing[0], Does.Contain("Someone.Missing.Mod"));
         Assert.That(current.Techs[Automation].Unlocks[1], Does.Contain(Bay));
 
-        TechUnlockRecheck.AfterLoad(game, current.Techs, current.Complete);
+        TechUnlockRecheck.AfterLoad(game, current);
         Assert.That(data.IsResearchable(Bay), Is.True);
-        Assert.That(data.Techs[Automation].Unlocks[1], Does.Contain(Bay), "the found mod's lists are applied");
-        Assert.That(data.Techs[Automation].Unlocks[2], Does.Contain(Bay), "with a mod missing, nothing in the save's lists is dropped");
+        var lists = data.Techs[Automation].Unlocks;
+        Assert.That(lists[1], Does.Contain(Bay), "the found mod's lists are applied");
+        Assert.That(lists[2], Does.Not.Contain(Bay), "an unlock the found mod moved away stays moved");
+        Assert.That(lists[2], Does.Contain(FromMissingMod), "the missing mod's unlock is kept");
+        Assert.That(game.StartingGameData.Techs[Automation].Unlocks[2], Is.EqualTo(new[] { FromMissingMod }), "the save's own data the same");
+    }
+
+    [Test]
+    public void AHeadlessLoad_WithoutAModList_FindsTheModsInTheStandardFolder()
+    {
+        var (game, _) = OldForeignSave();
+        string json = Game.Save(game);
+        string? modsPath = GameSetup.ModsPath;
+        try
+        {
+            GameSetup.ModsPath = null;
+            var (_, faction) = GameSetup.LoadSaveJson(json);
+            Assert.That(GameSetup.ModsPath, Is.EqualTo(GameSetup.DefaultModsPath));
+            Assert.That(Directory.Exists(GameSetup.DefaultModsPath), "<app>/Data is the standard mods folder");
+            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            Assert.That(data.IsResearchable(Bay), Is.True, "found through the default mods folder");
+            Assert.That(data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
+        }
+        finally
+        {
+            GameSetup.ModsPath = modsPath;
+        }
+    }
+
+    [Test]
+    public void AnUnlockedItemTheSaveNeverHad_IsAddedFromTheCurrentData_AsEachFactionsOwnCopy()
+    {
+        var (game, faction, data) = EarlyTechGame();
+        data.IncrementTechLevel("tech-industry-basics");
+        data.IncrementTechLevel(Automation);
+        data.Techs[Bay].Unlocks = new Dictionary<int, List<string>>();
+        data.IncrementTechLevel(Bay);
+        var component = game.StartingGameData.Techs[Bay].Unlocks[1].Single();
+        // As if the component was added to the data after the save was made: no faction and not the save's data has it.
+        foreach (var f in game.Factions.Values.Append(game.GameMasterFaction))
+            f.GetDataBlob<FactionInfoDB>().Data.LockedComponentTemplates.Remove(component);
+        game.StartingGameData.ComponentTemplates.Remove(component);
+        game.StartingGameData.Techs[Bay].Unlocks = new Dictionary<int, List<string>>();
+        Assert.That(data.Knows(component), Is.False);
+
+        var current = TechUnlockRecheck.LoadCurrentTechs(game, new[] { FullDataModsPath });
+        Assert.That(current?.Complete, Is.True);
+        int ids = Game.EntityIDCounter;
+        TechUnlockRecheck.AfterLoad(game, current!);
+        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "no entity ids");
+
+        Assert.That(data.ComponentTemplates.ContainsKey(component), $"{component} added and unlocked");
+        Assert.That(data.LockedComponentTemplates.ContainsKey(component), Is.False);
+        Assert.That(data.Techs[Bay].Unlocks[1], Does.Contain(component), "kept in the tech's list");
+        Assert.That(game.StartingGameData.ComponentTemplates.ContainsKey(component), "the save's own data has it too");
+        var added = data.ComponentTemplates[component];
+        Assert.That(added, Is.Not.SameAs(current!.Data.ComponentTemplates[component]), "a copy, not the read instance");
+        Assert.That(added, Is.Not.SameAs(game.StartingGameData.ComponentTemplates[component]));
+        Assert.That(added.Name, Is.EqualTo(current.Data.ComponentTemplates[component].Name));
+        Assert.That(added.Properties?.Count, Is.EqualTo(current.Data.ComponentTemplates[component].Properties?.Count));
+        Assert.That(added.FullIdentifier, Is.EqualTo(current.Data.ComponentTemplates[component].FullIdentifier));
+
+        // An id nothing defines stays in the list, unlocked by nothing, for a later load to pick up.
+        const string Nowhere = "component-not-in-any-data";
+        current.Techs[Bay].Unlocks[1].Add(Nowhere);
+        TechUnlockRecheck.AfterLoad(game, current);
+        Assert.That(data.Knows(Nowhere), Is.False);
+        Assert.That(data.Techs[Bay].Unlocks[1], Does.Contain(Nowhere));
+        _ = faction;
     }
 
     [Test]

@@ -273,6 +273,24 @@ namespace Pulsar4X.Factions
             return true;
         }
 
+        /// <summary>
+        /// Adds an armor, cargo type, component template or industry type the faction's data has never seen to its
+        /// locked list (the caller passes the faction's own copy). Returns true when it was added.
+        /// </summary>
+        internal bool AddLockedBlueprint(Blueprint blueprint)
+        {
+            if (Knows(blueprint.UniqueID))
+                return false;
+            switch (blueprint)
+            {
+                case ArmorBlueprint armor: LockedArmor.Add(armor.UniqueID, armor); return true;
+                case CargoTypeBlueprint cargoType: LockedCargoTypes.Add(cargoType.UniqueID, cargoType); return true;
+                case ComponentTemplateBlueprint template: LockedComponentTemplates.Add(template.UniqueID, template); return true;
+                case IndustryTypeBlueprint industry: LockedIndustryTypes.Add(industry.UniqueID, industry); return true;
+                default: return false;
+            }
+        }
+
         internal void AddTechPoints(Tech tech, int pointsToAdd)
         {
             if(!Techs.ContainsKey(tech.UniqueID)) return;

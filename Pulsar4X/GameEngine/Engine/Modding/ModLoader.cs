@@ -109,37 +109,92 @@ namespace Pulsar4X.Modding
         }
 
         /// <summary>
-        /// Only the Tech instructions of the mod whose manifest is <paramref name="modManifestPath"/>, merged into
-        /// <paramref name="techs"/> the way a full load merges them (call it for each mod in load order). Nothing else in
-        /// the data files is built, so no Mineral or ProcessedMaterial is constructed and no entity id is taken.
+        /// What a tech can unlock, read from a mod's data files without the rest of the mod: techs, component templates,
+        /// industry types, armor and cargo types, plus the ids of everything the mods define (of any type, unbuilt).
         /// </summary>
-        public static void LoadModTechs(string modManifestPath, Dictionary<string, TechBlueprint> techs)
+        public sealed class UnlockableData
+        {
+            public Dictionary<string, TechBlueprint> Techs { get; } = new();
+            public Dictionary<string, ComponentTemplateBlueprint> ComponentTemplates { get; } = new();
+            public Dictionary<string, IndustryTypeBlueprint> IndustryTypes { get; } = new();
+            public Dictionary<string, ArmorBlueprint> Armor { get; } = new();
+            public Dictionary<string, CargoTypeBlueprint> CargoTypes { get; } = new();
+            /// <summary>Every UniqueID the mods read so far define, of any data type (removed ones taken out again).</summary>
+            public HashSet<string> DefinedIds { get; } = new(StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// The <see cref="UnlockableData"/> of the mod whose manifest is <paramref name="modManifestPath"/>, merged into
+        /// <paramref name="data"/> the way a full load merges them (call it for each mod in load order). Other data types
+        /// are not built, so no Mineral or ProcessedMaterial is constructed and no entity id is taken. Every file is read
+        /// before anything is merged, so a mod with a missing or corrupt file leaves <paramref name="data"/> as it was.
+        /// </summary>
+        public static void LoadModUnlockables(string modManifestPath, UnlockableData data)
         {
             var manifest = ReadManifest(modManifestPath);
             string? directory = Path.GetDirectoryName(modManifestPath);
             if (string.IsNullOrEmpty(directory)) throw new DirectoryNotFoundException($"Could not find {modManifestPath}");
-            var converter = new ModInstructionJsonConverter();
-            var serializer = JsonSerializer.Create(new JsonSerializerSettings { Converters = new List<JsonConverter> { converter, new WeightedListConverter() } });
+            var serializer = JsonSerializer.Create(new JsonSerializerSettings { Converters = new List<JsonConverter> { new ModInstructionJsonConverter(), new WeightedListConverter() } });
+            var built = new List<ModInstruction>();
+            var ids = new List<(string Id, bool Removed)>();
             foreach (var modDataFile in manifest.DataFiles ?? new List<string>())
             {
                 string path = Path.Combine(directory, modDataFile);
                 if (!File.Exists(path))
                     throw new FileNotFoundException(
                         $"Mod '{manifest.Namespace}', file '{modDataFile}': the data file listed in its manifest is not there.", path);
-                JArray instructions;
-                try { instructions = JArray.Parse(File.ReadAllText(path)); }
-                catch (JsonException ex) { throw new InvalidDataException($"Mod '{manifest.Namespace}', file '{modDataFile}': {ex.Message}", ex); }
-                foreach (var item in instructions.OfType<JObject>())
+                try
                 {
-                    if (!string.Equals(item["Type"]?.ToString(), nameof(ModInstruction.DataType.Tech), StringComparison.Ordinal))
-                        continue;
-                    var instruction = item.ToObject<ModInstruction>(serializer);
-                    if (instruction?.Data == null)
-                        continue;
-                    instruction.Data.JsonFileName = modDataFile;
-                    ApplyModGeneric(techs, instruction, manifest.Namespace);
+                    foreach (var item in JArray.Parse(File.ReadAllText(path)).OfType<JObject>())
+                    {
+                        string? id = item["Payload"]?["UniqueID"]?.ToString();
+                        if (!string.IsNullOrEmpty(id))
+                            ids.Add((id, string.Equals(item["Operation"]?.ToString(), nameof(ModInstruction.OperationType.Remove), StringComparison.Ordinal)));
+                        string? type = item["Type"]?.ToString();
+                        if (type is not (nameof(ModInstruction.DataType.Tech) or nameof(ModInstruction.DataType.ComponentTemplate)
+                            or nameof(ModInstruction.DataType.IndustryType) or nameof(ModInstruction.DataType.Armor) or nameof(ModInstruction.DataType.CargoType)))
+                            continue;
+                        var instruction = item.ToObject<ModInstruction>(serializer);
+                        if (instruction?.Data == null)
+                            continue;
+                        instruction.Data.JsonFileName = modDataFile;
+                        built.Add(instruction);
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException)
+                {
+                    throw new InvalidDataException($"Mod '{manifest.Namespace}', file '{modDataFile}': {ex.Message}", ex);
                 }
             }
+
+            foreach (var instruction in built)
+            {
+                switch (instruction.Type)
+                {
+                    case ModInstruction.DataType.Tech: ApplyModGeneric(data.Techs, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.ComponentTemplate: ApplyModGeneric(data.ComponentTemplates, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.IndustryType: ApplyModGeneric(data.IndustryTypes, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.Armor: ApplyModGeneric(data.Armor, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.CargoType: ApplyModGeneric(data.CargoTypes, instruction, manifest.Namespace); break;
+                }
+            }
+            foreach (var (id, removed) in ids)
+            {
+                if (removed) data.DefinedIds.Remove(id);
+                else data.DefinedIds.Add(id);
+            }
+        }
+
+        /// <summary>Only the techs of <see cref="LoadModUnlockables"/>, merged into <paramref name="techs"/>.</summary>
+        public static void LoadModTechs(string modManifestPath, Dictionary<string, TechBlueprint> techs)
+        {
+            var data = new UnlockableData();
+            foreach (var (id, tech) in techs)
+                data.Techs[id] = tech;
+            LoadModUnlockables(modManifestPath, data);
+            techs.Clear();
+            foreach (var (id, tech) in data.Techs)
+                techs[id] = tech;
         }
 
         /// <summary>

@@ -53,6 +53,9 @@ public static class GameSetup
     /// </summary>
     public static string? ModsPath { get; set; }
 
+    /// <summary>The standard mods folder, <c>&lt;app&gt;/Data</c> (where the builds copy GameData): the default of <see cref="ModsPath"/>.</summary>
+    public static string DefaultModsPath => Path.Combine(AppContext.BaseDirectory, "Data");
+
     /// <summary>The <c>modInfo.json</c> manifests in the folders directly under <paramref name="modsPath"/>, in ordinal folder order.</summary>
     public static IReadOnlyList<(string Path, ModManifest Manifest)> FindMods(string modsPath)
     {
@@ -182,12 +185,17 @@ public static class GameSetup
             ?? throw new InvalidOperationException($"Scenario '{scenarioId}': the starting system or body was not found.");
     }
 
-    /// <summary>Loads a save file and returns the game and its human faction. Throws when the save has none.</summary>
+    /// <summary>
+    /// Loads a save file and returns the game and its human faction. Throws when the save has none. With
+    /// <see cref="ModsPath"/> unset, it becomes <see cref="DefaultModsPath"/> first.
+    /// </summary>
     public static (Game Game, Entity Faction) LoadSave(string path) => LoadSaveJson(File.ReadAllText(path));
 
     /// <summary><see cref="LoadSave"/> from save json.</summary>
     public static (Game Game, Entity Faction) LoadSaveJson(string json)
     {
+        // A headless load has no client mod list: the save's mods are looked up in the standard mods folder.
+        ModsPath ??= DefaultModsPath;
         Entity? faction = null;
         var game = Game.Load(json, candidate => faction = HumanFaction(candidate));
         return (game, faction!);
