@@ -8,6 +8,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
+using Pulsar4X.Client.Interface.Menus;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Modding;
 
@@ -102,14 +103,14 @@ public class ModInfoUI
 
         if (_showSaveDialog)
         {
-            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showSaveDialog))
+            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showSaveDialog, FileDialogLocations.ModEditorSave()))
             {
                 Save();
             }
         }
         if (_showLoadDialog)
         {
-            if (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadDialog))
+            if (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadDialog, FileDialogLocations.ModEditorLoad()))
             {
                 Load(_fileDialogPath, _fileName);
             }
@@ -200,7 +201,7 @@ public class ModInfoUI
                 selectedItem.DataFiles.RemoveAt(removeDatafileIndex);
             }
 
-            if (_showLoadFileDialogDatafiles && (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadFileDialogDatafiles)))
+            if (_showLoadFileDialogDatafiles && (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadFileDialogDatafiles, FileDialogLocations.ModEditorLoad())))
             {
                 selectedItem.DataFiles.Add(_fileName);
             }

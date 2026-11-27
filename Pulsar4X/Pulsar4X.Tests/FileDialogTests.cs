@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using Pulsar4X.Client.Interface.Menus;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Tests;
@@ -40,7 +41,7 @@ public class FileDialogTests
     [Test]
     public void SaveExtension_MatchesSaveGame()
     {
-        Assert.That(FileDialogLogic.SaveExtension, Is.EqualTo(".sav"));
+        Assert.That(FileDialogLocations.SaveExtension, Is.EqualTo(".sav"));
     }
 
     [Test]
@@ -180,11 +181,15 @@ public class FileDialogTests
     [Test]
     public void MatchesSaveFilter_KeepsFolders_AndHidesNonSavFilesUntilShowAll()
     {
-        Assert.That(FileDialogLogic.MatchesSaveFilter("saves", isDirectory: true, showAllFiles: false), Is.True);
-        Assert.That(FileDialogLogic.MatchesSaveFilter("game.sav", isDirectory: false, showAllFiles: false), Is.True);
-        Assert.That(FileDialogLogic.MatchesSaveFilter("GAME.SAV", isDirectory: false, showAllFiles: false), Is.True);
-        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: false), Is.False);
-        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: true), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("saves", isDirectory: true, showAllFiles: false, ".sav"), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("game.sav", isDirectory: false, showAllFiles: false, ".sav"), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("GAME.SAV", isDirectory: false, showAllFiles: false, ".sav"), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: false, ".sav"), Is.False);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: true, ".sav"), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("notes.txt", isDirectory: false, showAllFiles: false, null), Is.True,
+            "a null filter lists every file");
+        Assert.That(FileDialogLogic.MatchesSaveFilter("item.json", isDirectory: false, showAllFiles: false, ".json"), Is.True);
+        Assert.That(FileDialogLogic.MatchesSaveFilter("item.sav", isDirectory: false, showAllFiles: false, ".json"), Is.False);
     }
 
     [Test]
@@ -196,7 +201,7 @@ public class FileDialogTests
         File.WriteAllText(Path.Combine(_dir, "a.sav"), "a");
         File.WriteAllText(Path.Combine(_dir, "readme.txt"), "no");
 
-        Assert.That(FileDialogLogic.TryListFolder(_dir, showAllFiles: false, out var entries, out var error), Is.True);
+        Assert.That(FileDialogLogic.TryListFolder(_dir, showAllFiles: false, out var entries, out var error, ".sav"), Is.True);
         Assert.That(error, Is.Null);
         Assert.That(entries, Has.None.Matches<FileDialogLogic.Entry>(e => e.Name == "readme.txt"));
         Assert.That(entries, Has.Some.Matches<FileDialogLogic.Entry>(e => e.Name == "a.sav" && !e.IsDirectory));
@@ -258,22 +263,22 @@ public class FileDialogTests
     [Test]
     public void NormalizeSaveName_AppendsSavWhenThereIsNoExtension()
     {
-        Assert.That(FileDialogLogic.NormalizeSaveName("foo"), Is.EqualTo("foo.sav"));
-        Assert.That(FileDialogLogic.NormalizeSaveName("  foo  "), Is.EqualTo("foo.sav"));
-        Assert.That(FileDialogLogic.NormalizeSaveName("foo.sav"), Is.EqualTo("foo.sav"));
-        Assert.That(FileDialogLogic.NormalizeSaveName("FOO.SAV"), Is.EqualTo("FOO.SAV"));
-        Assert.That(FileDialogLogic.NormalizeSaveName("foo.txt"), Is.EqualTo("foo.txt"),
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo", ".sav"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("  foo  ", ".sav"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.sav", ".sav"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("FOO.SAV", ".sav"), Is.EqualTo("FOO.SAV"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.txt", ".sav"), Is.EqualTo("foo.txt"),
             "a name that already has another extension is kept as typed");
-        Assert.That(FileDialogLogic.NormalizeSaveName("foo."), Is.EqualTo("foo.sav"));
-        Assert.That(FileDialogLogic.NormalizeSaveName(""), Is.EqualTo(""));
-        Assert.That(FileDialogLogic.NormalizeSaveName(null), Is.EqualTo(""));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.", ".sav"), Is.EqualTo("foo.sav"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("", ".sav"), Is.EqualTo(""));
+        Assert.That(FileDialogLogic.NormalizeSaveName(null, ".sav"), Is.EqualTo(""));
     }
 
     [Test]
     public void NormalizeSaveName_MakesWouldOverwriteSeeAnExistingSav()
     {
         File.WriteAllText(Path.Combine(_dir, "foo.sav"), "1");
-        string name = FileDialogLogic.NormalizeSaveName("foo");
+        string name = FileDialogLogic.NormalizeSaveName("foo", ".sav");
         Assert.That(name, Is.EqualTo("foo.sav"));
         Assert.That(FileDialogLogic.WouldOverwrite(_dir, name), Is.True,
             "typing foo when foo.sav exists must go through the overwrite confirm");
@@ -423,14 +428,65 @@ public class FileDialogTests
         Assert.That(File.Exists(Path.Combine(_dir, "ok.sav")), Is.False);
         Assert.That(File.Exists(Path.Combine(_dir, "also.sav")), Is.True);
 
-        Assert.That(FileDialogLogic.FormatDeleteSummary(new[] { new FileDialogLogic.DeleteItemResult("a.sav", true, null) }),
-            Is.EqualTo("1 deleted"));
-        Assert.That(
-            FileDialogLogic.FormatDeleteSummary(results),
-            Is.EqualTo("1 deleted, 2 failed: folder (Folders cannot be deleted from this dialog.); ghost.sav (That file is no longer in this folder.)"));
+        var allOk = FileDialogLogic.FormatDeleteSummary(new[] { new FileDialogLogic.DeleteItemResult("a.sav", true, null) });
+        Assert.That(allOk.Message, Is.EqualTo("1 deleted"));
+        Assert.That(allOk.Kind, Is.EqualTo(FileDialogStatusKind.Success));
+
+        var twoOk = FileDialogLogic.FormatDeleteSummary(new[]
+        {
+            new FileDialogLogic.DeleteItemResult("a.sav", true, null),
+            new FileDialogLogic.DeleteItemResult("b.sav", true, null),
+        });
+        Assert.That(twoOk.Message, Is.EqualTo("2 deleted"));
+        Assert.That(twoOk.Kind, Is.EqualTo(FileDialogStatusKind.Success),
+            "an all-success summary is not an error");
+
+        var mixed = FileDialogLogic.FormatDeleteSummary(results);
+        Assert.That(mixed.Message, Is.EqualTo("1 deleted, 2 failed: folder (Folders cannot be deleted from this dialog.); ghost.sav (That file is no longer in this folder.)"));
+        Assert.That(mixed.Kind, Is.EqualTo(FileDialogStatusKind.Error),
+            "a mixed result with failures stays an error");
         Assert.That(FileDialogLogic.DeleteConfirmHeader(new[] { "a.sav" }),
             Is.EqualTo("Delete 'a.sav'? This cannot be undone."));
         Assert.That(FileDialogLogic.DeleteConfirmHeader(new[] { "a.sav", "b.sav" }),
             Is.EqualTo("Delete 2 files? This cannot be undone."));
+    }
+
+    [Test]
+    public void NormalizeSaveName_UsesTheCallerExtension_AndLeavesNameWhenFilterIsNull()
+    {
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo", ".json"), Is.EqualTo("foo.json"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.json", ".json"), Is.EqualTo("foo.json"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo", "json"), Is.EqualTo("foo.json"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo", null), Is.EqualTo("foo"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo", ""), Is.EqualTo("foo"));
+        Assert.That(FileDialogLogic.NormalizeSaveName("foo.txt", ".json"), Is.EqualTo("foo.txt"),
+            "a name that already has another extension is kept as typed");
+    }
+
+    [Test]
+    public void IsLocationAvailable_ReportsMissingAndEmptyPaths()
+    {
+        var ok = new FileDialogLocation("Temp", _dir, "A temp folder");
+        Assert.That(FileDialogLogic.IsLocationAvailable(ok, out var reason), Is.True);
+        Assert.That(reason, Is.Null);
+
+        var missing = new FileDialogLocation("Missing", Path.Combine(_dir, "no-such-folder"), "The default saves folder");
+        Assert.That(FileDialogLogic.IsLocationAvailable(missing, out reason), Is.False);
+        Assert.That(reason, Is.EqualTo("The default saves folder is not available."));
+
+        var empty = new FileDialogLocation("Empty", null);
+        Assert.That(FileDialogLogic.IsLocationAvailable(empty, out reason), Is.False);
+        Assert.That(reason, Is.EqualTo("That folder is not available."));
+    }
+
+    [Test]
+    public void TryListFolder_WithNullFilter_IncludesEveryFile()
+    {
+        File.WriteAllText(Path.Combine(_dir, "readme.txt"), "no");
+        File.WriteAllText(Path.Combine(_dir, "a.sav"), "a");
+        Assert.That(FileDialogLogic.TryListFolder(_dir, showAllFiles: false, out var entries, out var error, null), Is.True);
+        Assert.That(error, Is.Null);
+        Assert.That(entries, Has.Some.Matches<FileDialogLogic.Entry>(e => e.Name == "readme.txt"));
+        Assert.That(entries, Has.Some.Matches<FileDialogLogic.Entry>(e => e.Name == "a.sav"));
     }
 }

@@ -3,13 +3,12 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
-using Pulsar4X.Client;
 
 namespace Pulsar4X.Client.Interface.Widgets;
 
 /// <summary>
-/// Save/load file dialog: sidebar shortcuts, a path bar, a sortable table, and
-/// confirm popups for delete and overwrite.
+/// A generic ImGui save/load file dialog. Callers pass sidebar locations and an
+/// optional filter extension; the widget has no game-specific paths.
 /// </summary>
 public static class FileDialog
 {
@@ -24,6 +23,10 @@ public static class FileDialog
     const string OverwritePopup = "Overwrite file?";
 
     static readonly Vector4 FolderColor = new(0.70f, 0.85f, 1f, 1f);
+    // Soft green, distinct from the error colour.
+    static readonly Vector4 SuccessColor = new(0.60f, 0.78f, 0.60f, 1f);
+    static readonly Vector4 ErrorColor = new(1f, 0.35f, 0.35f, 1f);
+    const ImGuiTableFlags TableFlags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
 
     static string _pathString = Directory.GetCurrentDirectory();
     static string _curDir = Directory.GetCurrentDirectory();
@@ -31,21 +34,24 @@ public static class FileDialog
     static bool _showAllFiles;
     static FileDialogLogic.SortColumn _sortColumn = FileDialogLogic.SortColumn.Name;
     static FileDialogLogic.SortOrder _sortOrder = FileDialogLogic.SortOrder.Ascending;
-    static string? _inlineError;
+    static FileDialogStatus? _inlineStatus;
     static readonly FileDialogConfirmState _confirm = new();
     static bool _wasOpen;
     static SaveOrLoad _dialogType = SaveOrLoad.Save;
+    static FileDialogOptions _options;
 
-    public static bool DisplaySave(ref string path, ref string fileName, ref bool IsActive, string? error = null)
+    public static bool DisplaySave(ref string path, ref string fileName, ref bool isActive, FileDialogOptions options, string? error = null)
     {
         _dialogType = SaveOrLoad.Save;
-        return Display(ref path, ref fileName, ref IsActive, error);
+        _options = options;
+        return Display(ref path, ref fileName, ref isActive, error);
     }
 
-    public static bool DisplayLoad(ref string path, ref string fileName, ref bool IsActive, string? error = null)
+    public static bool DisplayLoad(ref string path, ref string fileName, ref bool isActive, FileDialogOptions options, string? error = null)
     {
         _dialogType = SaveOrLoad.Load;
-        return Display(ref path, ref fileName, ref IsActive, error);
+        _options = options;
+        return Display(ref path, ref fileName, ref isActive, error);
     }
 
     static bool Display(ref string path, ref string fileName, ref bool IsActive, string? error)
@@ -62,27 +68,37 @@ public static class FileDialog
         {
             _confirm.Reset();
             _selection.Clear();
-            _inlineError = null;
+            _inlineStatus = null;
             _wasOpen = true;
         }
 
-        string title = _dialogType == SaveOrLoad.Save ? "Save Game" : "Load Game";
+        string title = !string.IsNullOrWhiteSpace(_options.Title)
+            ? _options.Title!
+            : (_dialogType == SaveOrLoad.Save ? "Save" : "Load");
         ImGui.SetNextWindowSize(new Vector2(760, 480), ImGuiCond.FirstUseEver);
         ImGui.Begin(title, ref IsActive);
 
         var listed = LoadListing(out var listError);
         var visibleFiles = listed.Where(e => !e.IsDirectory).Select(e => e.Name).ToList();
-        string? displayError = _inlineError ?? listError ?? error;
+        FileDialogStatus? status = _inlineStatus;
+        if (status == null && listError != null)
+            status = FileDialogStatus.Error(listError);
+        else if (status == null && error != null)
+            status = FileDialogStatus.Error(error);
 
-        float bottom = BottomReserve(displayError);
+        float bottom = BottomReserve(status);
         var avail = ImGui.GetContentRegionAvail();
         float bodyHeight = Math.Max(80f, avail.Y - bottom);
 
-        if (ImGui.BeginChild("##file-dialog-sidebar", new Vector2(SidebarWidth, bodyHeight), ImGuiChildFlags.Borders))
-            DrawSidebar();
-        ImGui.EndChild();
-
-        ImGui.SameLine();
+        var locations = _options.Locations ?? System.Array.Empty<FileDialogLocation>();
+        bool showSidebar = locations.Count > 0;
+        if (showSidebar)
+        {
+            if (ImGui.BeginChild("##file-dialog-sidebar", new Vector2(SidebarWidth, bodyHeight), ImGuiChildFlags.Borders))
+                DrawSidebar(locations);
+            ImGui.EndChild();
+            ImGui.SameLine();
+        }
         if (ImGui.BeginChild("##file-dialog-main", new Vector2(0, bodyHeight), ImGuiChildFlags.Borders))
         {
             DrawPathBar();
@@ -90,7 +106,7 @@ public static class FileDialog
         }
         ImGui.EndChild();
 
-        DrawFooter(visibleFiles, displayError, ref fileName, ref IsActive, ref accepted);
+        DrawFooter(visibleFiles, status, ref fileName, ref IsActive, ref accepted);
 
         bool deleteOpened = _confirm.TakeOpenDelete();
         if (deleteOpened)
@@ -128,79 +144,40 @@ public static class FileDialog
         }
     }
 
-    static float BottomReserve(string? error)
+    static float BottomReserve(FileDialogStatus? status)
     {
         float row = ImGui.GetFrameHeightWithSpacing();
         float h = row * 2 + 6;
-        if (!string.IsNullOrEmpty(error))
+        if (status != null)
             h += ImGui.GetTextLineHeightWithSpacing() * 2;
         return h;
     }
 
     static System.Collections.Generic.List<FileDialogLogic.Entry> LoadListing(out string? listError)
     {
-        if (!FileDialogLogic.TryListFolder(_pathString, _showAllFiles, out var entries, out listError))
+        if (!FileDialogLogic.TryListFolder(_pathString, _showAllFiles, out var entries, out listError, _options.FilterExtension))
             entries = new System.Collections.Generic.List<FileDialogLogic.Entry>();
         return FileDialogLogic.SortEntries(entries, _sortColumn, _sortOrder);
     }
 
-    static void DrawSidebar()
+    static void DrawSidebar(System.Collections.Generic.IReadOnlyList<FileDialogLocation> locations)
     {
         ImGui.PushItemWidth(SidebarWidth - 16);
-        string? saves = DefaultSavesFolder();
-        bool savesOk = saves != null && Directory.Exists(saves);
-        ImGui.BeginDisabled(!savesOk);
-        if (ImGui.Button("Saves", new Vector2(-1, 0)) && savesOk)
-            SetFolder(saves!);
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(savesOk
-                ? "The default saves folder"
-                : "The default saves folder is not available");
-        if (ImGui.Button("Docs", new Vector2(-1, 0)))
-            SetFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        if (ImGui.Button("Desktop", new Vector2(-1, 0)))
-            SetFolder(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
-        if (ImGui.Button("Data/basemod", new Vector2(-1, 0)))
-            SetFolder("Data/basemod");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Save to Binary location");
-        if (ImGui.Button("GameData/basemod", new Vector2(-1, 0)))
+        foreach (var location in locations)
         {
-            var found = FindSourceBasemod(_curDir);
-            if (found != null)
-                SetFolder(found);
-            else
-                _inlineError = "Could not find GameData/basemod.";
+            bool ok = FileDialogLogic.IsLocationAvailable(location, out var unavailable);
+            ImGui.BeginDisabled(!ok);
+            if (ImGui.Button(location.Label, new Vector2(-1, 0)) && ok && location.Path != null)
+                SetFolder(location.Path);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                string? tip = ok ? location.Tooltip : unavailable;
+                if (!string.IsNullOrEmpty(tip))
+                    ImGui.SetTooltip(tip);
+            }
         }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Save to Source location");
         ImGui.PopItemWidth();
-    }
-
-    /// <summary>
-    /// The folder SaveGame and LoadGame open in: <see cref="PulsarMainWindow.GetAppDataPath"/>
-    /// plus <see cref="PulsarMainWindow.SavesPath"/>. The folder is created at startup;
-    /// this button does not create it, and is disabled if it is missing.
-    /// </summary>
-    static string? DefaultSavesFolder()
-    {
-        string? app = PulsarMainWindow.GetAppDataPath();
-        if (string.IsNullOrEmpty(app))
-            return null;
-        return Path.Combine(app, PulsarMainWindow.SavesPath);
-    }
-
-    static string? FindSourceBasemod(string start)
-    {
-        DirectoryInfo? dir = new DirectoryInfo(start);
-        while (dir != null)
-        {
-            if (dir.Name == "Pulsar4X")
-                return Path.Combine(dir.FullName, "GameData", "basemod");
-            dir = dir.Parent;
-        }
-        return null;
     }
 
     static void SetFolder(string folder)
@@ -210,7 +187,7 @@ public static class FileDialog
         _pathString = folder;
         TryNormalizePath();
         _selection.Clear();
-        _inlineError = null;
+        _inlineStatus = null;
     }
 
     static void DrawPathBar()
@@ -230,7 +207,7 @@ public static class FileDialog
     static bool DrawTable(System.Collections.Generic.List<FileDialogLogic.Entry> listed, ref string fileName)
     {
         bool accepted = false;
-        var flags = Styles.TableFlags
+        var flags = TableFlags
             | ImGuiTableFlags.Sortable
             | ImGuiTableFlags.ScrollY
             | ImGuiTableFlags.Resizable
@@ -318,13 +295,16 @@ public static class FileDialog
 
     static void DrawFooter(
         System.Collections.Generic.List<string> visibleFiles,
-        string? displayError,
+        FileDialogStatus? status,
         ref string fileName,
         ref bool IsActive,
         ref bool accepted)
     {
-        ImGui.Checkbox("Show all files", ref _showAllFiles);
-        ImGui.SameLine();
+        if (!string.IsNullOrEmpty(_options.FilterExtension))
+        {
+            ImGui.Checkbox("Show all files", ref _showAllFiles);
+            ImGui.SameLine();
+        }
         bool canDelete = _selection.CanDelete;
         ImGui.BeginDisabled(!canDelete);
         if (ImGui.Button("Delete"))
@@ -337,11 +317,14 @@ public static class FileDialog
                     : "Delete the " + _selection.Count + " selected files")
                 : "Select one or more files in this folder to delete them");
 
-        if (!string.IsNullOrEmpty(displayError))
+        if (status != null)
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+            var color = status.Value.Kind == FileDialogStatusKind.Success
+                ? SuccessColor
+                : ErrorColor;
+            ImGui.PushStyleColor(ImGuiCol.Text, color);
             ImGui.PushTextWrapPos(0);
-            ImGui.TextUnformatted(displayError);
+            ImGui.TextUnformatted(status.Value.Message);
             ImGui.PopTextWrapPos();
             ImGui.PopStyleColor();
         }
@@ -385,13 +368,13 @@ public static class FileDialog
     static bool RequestAccept(ref string fileName)
     {
         if (_dialogType == SaveOrLoad.Save)
-            fileName = FileDialogLogic.NormalizeSaveName(fileName);
+            fileName = FileDialogLogic.NormalizeSaveName(fileName, _options.FilterExtension);
 
         if (!FileDialogLogic.TryResolveInFolder(_pathString, fileName, out var full))
         {
-            _inlineError = string.IsNullOrWhiteSpace(fileName)
+            _inlineStatus = FileDialogStatus.Error(string.IsNullOrWhiteSpace(fileName)
                 ? "Enter a file name."
-                : "That file name is not valid in this folder.";
+                : "That file name is not valid in this folder.");
             return false;
         }
 
@@ -409,11 +392,11 @@ public static class FileDialog
 
         if (_dialogType == SaveOrLoad.Load && !File.Exists(full))
         {
-            _inlineError = "That file does not exist.";
+            _inlineStatus = FileDialogStatus.Error("That file does not exist.");
             return false;
         }
 
-        _inlineError = null;
+        _inlineStatus = null;
         return true;
     }
 
@@ -451,7 +434,7 @@ public static class FileDialog
         if (ImGui.Button("Delete") && allow)
         {
             var results = FileDialogLogic.DeleteFiles(_pathString, names, visibleFiles);
-            _inlineError = FileDialogLogic.FormatDeleteSummary(results);
+            _inlineStatus = FileDialogLogic.FormatDeleteSummary(results);
             if (fileName.Length > 0)
             {
                 foreach (var r in results)

@@ -27,7 +27,7 @@ public class SaveGame : UniquePulsarGuiWindow<SaveGame>
         if (!IsActive)
             return;
 
-        bool accepted = FileDialog.DisplaySave(ref _filePath, ref _fileName, ref IsActive, _error);
+        bool accepted = FileDialog.DisplaySave(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameSave(), _error);
         if (!accepted)
         {
             if (!IsActive)
@@ -56,6 +56,6 @@ public class SaveGame : UniquePulsarGuiWindow<SaveGame>
 
     public void UpdateSaveName(string name)
     {
-        _fileName = name + FileDialogLogic.SaveExtension;
+        _fileName = name + FileDialogLocations.SaveExtension;
     }
 }

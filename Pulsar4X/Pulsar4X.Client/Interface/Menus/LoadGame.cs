@@ -28,7 +28,7 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
         try
         {
             var files = Directory.EnumerateFiles(_filePath)
-                .Where(f => f.EndsWith(FileDialogLogic.SaveExtension, StringComparison.OrdinalIgnoreCase));
+                .Where(f => f.EndsWith(FileDialogLocations.SaveExtension, StringComparison.OrdinalIgnoreCase));
             DateTime date = DateTime.UnixEpoch;
             string? fileToLoad = null;
             foreach (var file in files)
@@ -82,7 +82,7 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
         if (!IsActive)
             return;
 
-        bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, _error);
+        bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoad(), _error);
         if (!accepted)
         {
             if (!IsActive)

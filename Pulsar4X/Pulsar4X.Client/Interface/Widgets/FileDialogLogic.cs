@@ -5,15 +5,37 @@ using System.Linq;
 
 namespace Pulsar4X.Client.Interface.Widgets;
 
+/// <summary>A sidebar shortcut the caller supplies to <see cref="FileDialog"/>.</summary>
+public readonly record struct FileDialogLocation(string Label, string? Path, string? Tooltip = null);
+
+/// <summary>Caller-provided settings for one display of <see cref="FileDialog"/>.</summary>
+public readonly record struct FileDialogOptions
+{
+    public IReadOnlyList<FileDialogLocation> Locations { get; init; } = System.Array.Empty<FileDialogLocation>();
+    public string? FilterExtension { get; init; }
+    public string? Title { get; init; }
+
+    public FileDialogOptions() {}
+}
+
+public enum FileDialogStatusKind
+{
+    Success,
+    Error,
+}
+
+public readonly record struct FileDialogStatus(string Message, FileDialogStatusKind Kind)
+{
+    public static FileDialogStatus Success(string message) => new(message, FileDialogStatusKind.Success);
+    public static FileDialogStatus Error(string message) => new(message, FileDialogStatusKind.Error);
+}
+
 /// <summary>
-/// Pure save/load dialog rules: listing, sorting, the .sav filter, delete-path
+/// Pure save/load dialog rules: listing, sorting, the filter, delete-path
 /// validation, and overwrite detection. No ImGui.
 /// </summary>
 public static class FileDialogLogic
 {
-    /// <summary>The extension used by <c>SaveGame</c> / <c>LoadGame</c>.</summary>
-    public const string SaveExtension = ".sav";
-
     /// <summary>ASCII folder marker. The default font has no icon glyphs.</summary>
     public const string DirectoryMarker = "[DIR]";
 
@@ -106,7 +128,7 @@ public static class FileDialogLogic
         }
     }
 
-    public static bool MatchesSaveFilter(string fileName, bool isDirectory, bool showAllFiles, string extension = SaveExtension)
+    public static bool MatchesSaveFilter(string fileName, bool isDirectory, bool showAllFiles, string? extension)
     {
         if (isDirectory)
             return true;
@@ -142,7 +164,7 @@ public static class FileDialogLogic
         bool showAllFiles,
         out List<Entry> entries,
         out string? error,
-        string extension = SaveExtension)
+        string? extension = null)
     {
         entries = new List<Entry>();
         error = null;
@@ -300,21 +322,23 @@ public static class FileDialogLogic
     }
 
     /// <summary>
-    /// Save-mode file name: trimmed, and <see cref="SaveExtension"/> appended when the
-    /// name has no extension ("foo" and "foo." become "foo.sav"). A name that already
-    /// has an extension, .sav or another one, is kept as typed.
+    /// Save-mode file name: trimmed, and <paramref name="extension"/> appended when the
+    /// name has no extension. A name that already has an extension is kept as typed.
+    /// If <paramref name="extension"/> is null or empty, the trimmed name is returned unchanged.
     /// </summary>
-    public static string NormalizeSaveName(string? name)
+    public static string NormalizeSaveName(string? name, string? extension)
     {
         if (string.IsNullOrWhiteSpace(name))
             return "";
         string trimmed = name.Trim();
         if (trimmed is "." or "..")
             return trimmed;
-        if (Path.HasExtension(trimmed))
+        if (Path.HasExtension(trimmed) || string.IsNullOrEmpty(extension))
             return trimmed;
+        if (!extension.StartsWith('.'))
+            extension = "." + extension;
         trimmed = trimmed.TrimEnd('.');
-        return trimmed.Length == 0 ? "" : trimmed + SaveExtension;
+        return trimmed.Length == 0 ? "" : trimmed + extension;
     }
 
     public static bool WouldOverwrite(string? folder, string? fileName)
@@ -344,7 +368,7 @@ public static class FileDialogLogic
     /// <summary>
     /// e.g. "2 deleted", or "2 deleted, 1 failed: x.sav (reason)".
     /// </summary>
-    public static string FormatDeleteSummary(IReadOnlyList<DeleteItemResult> results)
+    public static FileDialogStatus FormatDeleteSummary(IReadOnlyList<DeleteItemResult> results)
     {
         int deleted = 0;
         var failed = new List<DeleteItemResult>();
@@ -356,11 +380,11 @@ public static class FileDialogLogic
                 failed.Add(r);
         }
         if (failed.Count == 0)
-            return deleted + " deleted";
+            return FileDialogStatus.Success(deleted + " deleted");
         var parts = new List<string>(failed.Count);
         foreach (var f in failed)
             parts.Add(f.Name + " (" + ShortDeleteReason(f.Name, f.Error) + ")");
-        return deleted + " deleted, " + failed.Count + " failed: " + string.Join("; ", parts);
+        return FileDialogStatus.Error(deleted + " deleted, " + failed.Count + " failed: " + string.Join("; ", parts));
     }
 
     public static string DeleteConfirmHeader(IReadOnlyList<string> names)
@@ -407,6 +431,44 @@ public static class FileDialogLogic
 
     public static string DisplayName(Entry entry)
         => entry.IsDirectory ? DirectoryMarker + " " + entry.Name : entry.Name;
+
+
+    /// <summary>
+    /// A sidebar location is usable only when its path is a real directory.
+    /// </summary>
+    public static bool IsLocationAvailable(FileDialogLocation location, out string? unavailableReason)
+    {
+        if (string.IsNullOrWhiteSpace(location.Path))
+        {
+            unavailableReason = UnavailableTooltip(location);
+            return false;
+        }
+
+        try
+        {
+            string full = Path.GetFullPath(location.Path);
+            if (Directory.Exists(full))
+            {
+                unavailableReason = null;
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException or IOException)
+        {
+            unavailableReason = UnavailableTooltip(location);
+            return false;
+        }
+
+        unavailableReason = UnavailableTooltip(location);
+        return false;
+    }
+
+    public static string UnavailableTooltip(FileDialogLocation location)
+    {
+        if (!string.IsNullOrWhiteSpace(location.Tooltip))
+            return location.Tooltip.TrimEnd('.') + " is not available.";
+        return "That folder is not available.";
+    }
 
     static bool ContainsName(IReadOnlyCollection<string> names, string name)
     {
