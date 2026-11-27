@@ -303,6 +303,26 @@ namespace Pulsar4X.Energy
             return (delta, load, burn, cellBurn);
         }
 
+        /// <summary>
+        /// Stores further off than this never fill or empty as far as interrupts go: the processor's regular run covers
+        /// them, and a near-zero rate would otherwise overflow TimeSpan or DateTime.
+        /// </summary>
+        internal const double MaxInteruptSeconds = 100.0 * 365.25 * 24 * 3600;
+
+        /// <summary>
+        /// When a store that fills or empties in <paramref name="seconds"/> needs its interrupt (at least 1 s, whole
+        /// seconds), or null when that is never or beyond <see cref="MaxInteruptSeconds"/> (or the calendar's end).
+        /// </summary>
+        internal static DateTime? InteruptAfter(DateTime atDateTime, double seconds)
+        {
+            if (double.IsNaN(seconds) || seconds > MaxInteruptSeconds)
+                return null;
+            double whole = Math.Max(1, Math.Ceiling(seconds));
+            if (whole > (DateTime.MaxValue - atDateTime).TotalSeconds)
+                return null;
+            return atDateTime + TimeSpan.FromSeconds(whole);
+        }
+
         static void Integrate(Entity entity, EnergyGenAbilityDB _energyGenDB, DateTime atDateTime)
         {
             double dt = (atDateTime - _energyGenDB.dateTimeLastProcess).TotalSeconds;
@@ -320,15 +340,13 @@ namespace Pulsar4X.Energy
             double nowFree = Math.Max(0, storeMax - nowStored);
             if (charge > 0 && nowFree > 0)
             {
-                double timeToFill = Math.Max(1, Math.Ceiling(nowFree / charge));
-                DateTime interuptTime = atDateTime + TimeSpan.FromSeconds(timeToFill);
-                entity.Manager.ManagerSubpulses.AddEntityInterupt(interuptTime, nameof(EnergyGenProcessor), entity);
+                if (InteruptAfter(atDateTime, nowFree / charge) is { } interuptTime)
+                    entity.Manager.ManagerSubpulses.AddEntityInterupt(interuptTime, nameof(EnergyGenProcessor), entity);
             }
             else if (discharge > 0 && nowStored > 0)
             {
-                double timeToEmpty = Math.Max(1, Math.Ceiling(nowStored / discharge));
-                DateTime interuptTime = atDateTime + TimeSpan.FromSeconds(timeToEmpty);
-                entity.Manager.ManagerSubpulses.AddEntityInterupt(interuptTime, nameof(EnergyGenProcessor), entity);
+                if (InteruptAfter(atDateTime, nowStored / discharge) is { } interuptTime)
+                    entity.Manager.ManagerSubpulses.AddEntityInterupt(interuptTime, nameof(EnergyGenProcessor), entity);
             }
 
             _energyGenDB.Load = load;

@@ -420,6 +420,39 @@ public class EnergyGenFuelTests
         return ship;
     }
 
+    /// <summary>
+    /// Regression: a store draining at a near-zero rate (demand a hair above output) took forever to empty, and
+    /// scheduling that interrupt overflowed TimeSpan (warp-tech start, seed 12345678, 2050-06-19 10:05).
+    /// </summary>
+    [Test]
+    public void ANearZeroDischargeRate_DoesNotOverflow_AndSchedulesNoInterrupt()
+    {
+        var ship = ShipWithReactor(stored: 100, storeMax: 1e6, fuel: 1000);
+        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        power.AddDemand(ReactorKw + 1e-12, _start);
+        var (charge, _, discharge) = EnergyGenProcessor.StoreRates(power);
+        Assert.That(charge, Is.Zero);
+        Assert.That(discharge, Is.GreaterThan(0).And.LessThan(1e-9), "drains, barely");
+        Assert.Throws<OverflowException>(() => TimeSpan.FromSeconds(100 / discharge), "the old schedule overflowed");
+
+        Assert.DoesNotThrow(() => EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(100)));
+        Assert.That(power.EnergyStored["electricity"], Is.EqualTo(100).Within(1e-6));
+    }
+
+    [Test]
+    public void InteruptAfter_IsNullForNeverAndBeyondTheHorizon_AndWholeSecondsOtherwise()
+    {
+        var at = new DateTime(2050, 6, 19, 10, 5, 0);
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, 0.2), Is.EqualTo(at.AddSeconds(1)), "at least 1 s");
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, 41.5), Is.EqualTo(at.AddSeconds(42)));
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, EnergyGenProcessor.MaxInteruptSeconds), Is.Not.Null);
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, EnergyGenProcessor.MaxInteruptSeconds * 2), Is.Null);
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, 1e14), Is.Null);
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, double.PositiveInfinity), Is.Null);
+        Assert.That(EnergyGenProcessor.InteruptAfter(at, double.NaN), Is.Null);
+        Assert.That(EnergyGenProcessor.InteruptAfter(DateTime.MaxValue.AddDays(-1), 3 * 86400), Is.Null, "past the calendar's end");
+    }
+
     Entity ShipWithReactor(double stored, double storeMax, double fuel, double fuelAtMax = FuelAtMaxKgS)
     {
         var energy = new EnergyGenAbilityDB(_start)
