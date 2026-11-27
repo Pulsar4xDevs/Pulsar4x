@@ -174,7 +174,7 @@
       },
       "IndustryPointCosts": 100,
       "EnergyCost": 1000,
-      "IndustryTypeID": "refining",
+      "IndustryTypeID": "manufacturing",
       "WealthCost": 2,
       "OutputAmount": 5
     }

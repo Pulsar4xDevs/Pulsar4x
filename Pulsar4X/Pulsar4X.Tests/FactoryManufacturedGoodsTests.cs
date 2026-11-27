@@ -1,5 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
@@ -10,17 +11,19 @@ using Pulsar4X.Modding;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Consumer goods, medical supplies and luxury goods are a factory manufacturing line, not a refinery job.
+/// Consumer goods, medical supplies, luxury goods and electronics are a factory manufacturing line.
+/// Space-crete stays a refinery job; the manufacturing NPC kit includes a site refinery so it can make it.
 /// </summary>
 [TestFixture]
 public class FactoryManufacturedGoodsTests
 {
-    static readonly string[] Manufactured = { "consumer-goods", "medical-supplies", "luxury-goods" };
+    static readonly string[] Manufactured = { "consumer-goods", "medical-supplies", "luxury-goods", "electronics" };
+    static readonly string[] Buyers = { "Euro Consortium", "Sino-Pacific Coalition" };
 
     [Test]
-    public void TheThreeGoods_AreAManufacturingType_OnTheFactoryLine()
+    public void ManufacturedGoods_AreAFactoryLine_AndSpaceCreteStaysOnTheRefinery()
     {
-        var store = Load();
+        var store = LoadWarp();
 
         Assert.That(store.IndustryTypes.ContainsKey("manufacturing"), Is.True);
         Assert.That(store.IndustryTypes["manufacturing"].Name, Is.EqualTo("Manufacturing"));
@@ -33,6 +36,7 @@ public class FactoryManufacturedGoodsTests
 
         Assert.That(store.ProcessedMaterials["stainless-steel"].IndustryTypeID, Is.EqualTo("refining"));
         Assert.That(store.ProcessedMaterials["plastic"].IndustryTypeID, Is.EqualTo("refining"));
+        Assert.That(store.ProcessedMaterials["space-crete"].IndustryTypeID, Is.EqualTo("refining"));
 
         var (faction, data) = Faction(store);
         var factory = Design(faction, data, store, "default-design-factory-site");
@@ -59,16 +63,53 @@ public class FactoryManufacturedGoodsTests
             Assert.That(IndustryTools.LineAccepts(refineryLine, good), Is.False, id);
         }
 
-        var steel = store.ProcessedMaterials["stainless-steel"];
-        Assert.That(IndustryTools.LineAccepts(refineryLine, steel), Is.True);
-        Assert.That(IndustryTools.LineAccepts(factoryLine, steel), Is.False);
+        foreach (var id in new[] { "stainless-steel", "space-crete" })
+        {
+            var good = store.ProcessedMaterials[id];
+            Assert.That(IndustryTools.LineAccepts(refineryLine, good), Is.True, id);
+            Assert.That(IndustryTools.LineAccepts(factoryLine, good), Is.False, id);
+        }
     }
 
-    static ModDataStore Load()
+    [Test]
+    public void ManufacturingKit_IncludesASiteRefinery_InBothScenarios()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            var kit = store.NpcCompanyKits["npc-kit-manufacturing"];
+            Assert.That(kit.Installations.Any(i => i.Id == "default-design-factory-site" && i.Amount == 1), Is.True);
+            Assert.That(kit.Installations.Any(i => i.Id == "default-design-refinery-site" && i.Amount == 1),
+                Is.True, store.ScenarioNamespace);
+        }
+    }
+
+    [Test]
+    public void EuroAndSino_StartWithFoodInTheReorderBand_InBothScenarios()
+    {
+        // HoldDays 30 x UsePerDayPerMillion 3,000 at 1 million pop: Min 90,000. The 90-day
+        // probe cycled about 69–90k; 80,000 sits in that band, below the hold target.
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            foreach (var name in Buyers)
+            {
+                var colony = store.Colonies.Values.Single(c => c.Name == name);
+                var food = colony.Cargo!.Single(c => c.Id == "food");
+                Assert.That(food.Amount, Is.EqualTo(80_000u), $"{store.ScenarioNamespace} {name}");
+                Assert.That(food.Amount, Is.GreaterThan(0));
+                var row = colony.Market!.Single(r => r.CargoId == "food");
+                Assert.That(row.HoldDays * row.UsePerDayPerMillion, Is.EqualTo(90_000));
+            }
+        }
+    }
+
+    static ModDataStore LoadWarp() => Load("Data/scenarios/warp-tech-start/scenarioInfo.json");
+    static ModDataStore LoadEarly() => Load("Data/scenarios/early-tech/scenarioInfo.json");
+
+    static ModDataStore Load(string scenario)
     {
         var store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
-        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        new ModLoader().LoadScenario(scenario, store);
         return store;
     }
 
