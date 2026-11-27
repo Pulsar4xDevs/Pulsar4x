@@ -142,6 +142,8 @@ public class MultiFactionEarthPhase6Tests
         var iron = Info(spc).Data.CargoGoods.GetAny("iron")!;
         var db = spc.GetDataBlob<CargoStorageDB>();
         db.RemoveCargoByUnit(iron, db.GetUnitsStored(iron, false));
+        // Stainless above the warehouse's runway hold (its output now sets an IndustryMin of 30 days' output).
+        db.AddCargoByUnit(Info(spc).Data.CargoGoods.GetAny("stainless-steel")!, 200_000);
         GameEngine.Engine.Orders.AgentProcessor.AssignGoal(spc, new GameEngine.Engine.Orders.Goal(GameEngine.Engine.Orders.GoalType.OfferStock));
         Assert.That(!MarketBook.TryGet(spc, "iron", out var buy) || buy.BuyQuantity == 0, Is.True, "below three months of costs: no bids");
         Assert.That(MarketBook.TryGet(spc, "stainless-steel", out var sell) && sell.SellQuantity > 0, Is.True, "still selling");
