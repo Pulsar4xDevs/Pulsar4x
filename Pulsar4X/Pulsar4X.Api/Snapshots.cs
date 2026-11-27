@@ -86,8 +86,11 @@ public sealed class EntitySnapshot
 /// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>
 public sealed record SystemSummary(string SystemId, string Name);
 
-/// <summary>One ledger row. <see cref="Amount"/> is negative for an expense.</summary>
-public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount);
+/// <summary>
+/// One ledger row. <see cref="Amount"/> is negative for an expense. <see cref="Count"/> is how many trades a Trade
+/// row sums (the ledger combines a day's fills per item, counterparty and direction); 1 for every other row.
+/// </summary>
+public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
 
 /// <summary>
 /// The player's faction/corporation: identity, current funds, and ledger rows newest first.

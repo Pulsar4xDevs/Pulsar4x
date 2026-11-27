@@ -69,7 +69,8 @@ namespace Pulsar4X.Engine.Api
                     tx.Date,
                     tx.Category.ToString(),
                     tx.Description ?? "",
-                    tx.Amount));
+                    tx.Amount,
+                    Math.Max(1, tx.Count)));
             }
             var halts = new Dictionary<string, bool>();
             if (info.EventLog is FactionEventLog eventLog)

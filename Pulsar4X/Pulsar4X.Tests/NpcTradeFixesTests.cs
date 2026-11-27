@@ -225,6 +225,19 @@ public class NpcTradeFixesTests
     }
 
     [Test]
+    public void P3_TheLedgerView_ShowsHowManyTradesARowSums()
+    {
+        var money = Info(_company).Money;
+        var day = _company.StarSysDateTime;
+        money.AddIncome(day, TransactionCategory.Trade, "same-body test-good 99", 10m);
+        money.AddIncome(day, TransactionCategory.Trade, "same-body test-good 99", 5m);
+        var faction = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectFaction(_player.Id)!;
+        var row = faction.Transactions.Single(t => t.Description == "same-body test-good 99");
+        Assert.That((row.Amount, row.Count), Is.EqualTo((15m, 2)));
+        Assert.That(faction.Transactions.Where(t => t.Category != "Trade").All(t => t.Count == 1), Is.True);
+    }
+
+    [Test]
     public void Fix3_NothingSellsAtAnAskOfZero()
     {
         var spc = Named("Sino-Pacific Coalition");
