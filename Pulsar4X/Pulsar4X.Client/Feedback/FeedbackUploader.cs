@@ -19,8 +19,10 @@ namespace Pulsar4X.Client.Feedback;
 /// <item>2xx: sent; the zip is deleted.</item>
 /// <item>4xx other than 403 and 429: refused; the zip is moved to <c>outbox/failed</c> (kept, never retried). So is a zip over
 /// <see cref="MaxUploadBytes"/> or a part cap (checked before reading) and an unreadable zip.</item>
-/// <item>403 (an edge block, e.g. Cloudflare error 1010), 429, 5xx, network error, timeout or cancellation: the zip
-/// stays in the outbox for the next launch.</item>
+/// <item>403 (an edge block, e.g. Cloudflare error 1010), 429, 5xx, network error or timeout: the zip stays in the
+/// outbox for the next launch, counted in <c>&lt;zip&gt;.attempts.json</c>; after
+/// <see cref="FeedbackOutbox.MaxRetryAttempts"/> it goes to <c>failed/</c> with that sidecar. A cancelled upload (app
+/// closing) is kept and not counted.</item>
 /// </list>
 /// </summary>
 public sealed class FeedbackUploader
@@ -32,7 +34,7 @@ public sealed class FeedbackUploader
     /// (403, error 1010), so it is always explicit.
     /// </summary>
     public static string UserAgent(string? version = null)
-        => $"Pulsar4X/{version ?? FeedbackPackager.ClientVersion} (+https://github.com/Pulsar4xDevs/Pulsar4x)";
+        => $"Pulsar4X/{SanitizeVersion(version ?? FeedbackPackager.ClientVersion)} (+https://github.com/Pulsar4xDevs/Pulsar4x)";
 
     /// <summary>
     /// A zip, or the sum of its parts, over this many bytes is never sent (moved to <c>failed/</c>): the relay posts the
@@ -65,7 +67,7 @@ public sealed class FeedbackUploader
     public FeedbackUploader(HttpClient http, string? clientVersion = null)
     {
         _http = http;
-        _clientVersion = clientVersion ?? FeedbackPackager.ClientVersion;
+        _clientVersion = SanitizeVersion(clientVersion ?? FeedbackPackager.ClientVersion);
     }
 
     /// <summary>Uploads one zip and deletes, moves or keeps it by the answer.</summary>
@@ -109,7 +111,8 @@ public sealed class FeedbackUploader
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
             {
-                return new FeedbackSendResult(FeedbackSendStatus.UploadFailed, zipPath, "upload failed: " + ex.Message + "; kept for the next launch");
+                string kind = ex is TaskCanceledException ? "timeout" : "network error";
+                return RetryableFailure(zipPath, kind, "upload failed: " + ex.Message, null);
             }
 
             using (response)
@@ -118,6 +121,7 @@ public sealed class FeedbackUploader
                 if (code is >= 200 and < 300)
                 {
                     TryDelete(zipPath);
+                    FeedbackOutbox.DeleteAttempts(zipPath);
                     return new FeedbackSendResult(FeedbackSendStatus.Uploaded, zipPath, $"sent ({code})", code);
                 }
                 // 403 is retried: Cloudflare's edge answers 403 for things like a blocked agent (error 1010), which says
@@ -127,7 +131,7 @@ public sealed class FeedbackUploader
                     string moved = MoveToFailed(zipPath);
                     return new FeedbackSendResult(FeedbackSendStatus.Rejected, moved, $"relay refused the report ({code}); moved to the failed folder", code);
                 }
-                return new FeedbackSendResult(FeedbackSendStatus.UploadFailed, zipPath, $"relay answered {code}; kept for the next launch", code);
+                return RetryableFailure(zipPath, code.ToString(), $"relay answered {code}", code);
             }
         }
     }
@@ -224,6 +228,33 @@ public sealed class FeedbackUploader
         return bytes;
     }
 
+    /// <summary>
+    /// A retryable failure (403, 429, 5xx, timeout, network error): counted in the zip's sidecar; the zip stays for the
+    /// next launch until <see cref="FeedbackOutbox.MaxRetryAttempts"/>, then goes to <c>failed/</c> with its sidecar.
+    /// </summary>
+    static FeedbackSendResult RetryableFailure(string zipPath, string status, string message, int? code)
+    {
+        int attempts = FeedbackOutbox.RecordFailedAttempt(zipPath, status);
+        if (attempts >= FeedbackOutbox.MaxRetryAttempts)
+        {
+            string moved = MoveToFailed(zipPath);
+            return new FeedbackSendResult(FeedbackSendStatus.Rejected, moved,
+                $"{message}; gave up after {attempts} attempts, moved to the failed folder", code);
+        }
+        return new FeedbackSendResult(FeedbackSendStatus.UploadFailed, zipPath,
+            $"{message}; kept for the next launch (attempt {attempts} of {FeedbackOutbox.MaxRetryAttempts})", code);
+    }
+
+    /// <summary>Header-safe version: printable ASCII only (no CR/LF, controls, spaces or non-ASCII); "unknown" if nothing is left.</summary>
+    public static string SanitizeVersion(string? version)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in version ?? "")
+            if (c > ' ' && c < 0x7F)
+                sb.Append(c);
+        return sb.Length == 0 ? "unknown" : sb.ToString();
+    }
+
     static string MoveToFailed(string zipPath)
     {
         try
@@ -232,6 +263,12 @@ public sealed class FeedbackUploader
             Directory.CreateDirectory(dir);
             string target = Path.Combine(dir, Path.GetFileName(zipPath));
             File.Move(zipPath, target, overwrite: true);
+            string sidecar = FeedbackOutbox.AttemptsPath(zipPath);
+            if (File.Exists(sidecar))
+            {
+                try { File.Move(sidecar, FeedbackOutbox.AttemptsPath(target), overwrite: true); }
+                catch { FeedbackOutbox.DeleteAttempts(zipPath); }
+            }
             FeedbackOutbox.PruneFailed(Path.GetDirectoryName(zipPath)!);
             return target;
         }

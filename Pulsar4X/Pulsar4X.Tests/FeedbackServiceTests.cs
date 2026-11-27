@@ -928,6 +928,148 @@ public class FeedbackServiceTests
         Assert.That(handler.ClientHeader, Is.EqualTo(FeedbackPackager.ClientVersion));
     }
 
+    // ---- retry cap: attempt sidecar ----
+
+    string Failed => Path.Combine(Outbox, FeedbackUploader.FailedFolderName);
+
+    [Test]
+    public async Task RetryCap_CounterIncrementsAndPersistsAcrossReinitialize()
+    {
+        string zip = BuildZip(save: false);
+        var handler = new FakeHandler { Status = () => HttpStatusCode.Forbidden };
+        Init(handler, TestEndpoint);
+        Assert.That(await FeedbackService.RetryOutboxAsync(), Is.Zero);
+        var a = FeedbackOutbox.ReadAttempts(zip);
+        Assert.That(a.Count, Is.EqualTo(1));
+        Assert.That(a.LastStatus, Is.EqualTo("403"));
+        Assert.That(FeedbackPackager.Pending(Outbox), Is.EqualTo(new[] { zip }), "the sidecar is not listed as a package");
+
+        // A "next launch": re-Initialize (retry on launch) with a timeout this time.
+        handler.Throw = new TaskCanceledException("timed out");
+        Init(handler, TestEndpoint, retryOutbox: true);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        a = FeedbackOutbox.ReadAttempts(zip);
+        Assert.That(a.Count, Is.EqualTo(2));
+        Assert.That(a.LastStatus, Is.EqualTo("timeout"));
+        StringAssert.Contains("attempt 2 of 5", FeedbackService.LastResult!.Message);
+
+        handler.Throw = new HttpRequestException("refused");
+        Init(handler, TestEndpoint, retryOutbox: true);
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(10)));
+        Assert.That(FeedbackOutbox.ReadAttempts(zip).Count, Is.EqualTo(3));
+        Assert.That(FeedbackOutbox.ReadAttempts(zip).LastStatus, Is.EqualTo("network error"));
+    }
+
+    [TestCase(HttpStatusCode.Forbidden)]
+    [TestCase(HttpStatusCode.TooManyRequests)]
+    [TestCase(HttpStatusCode.ServiceUnavailable)]
+    public async Task RetryCap_FifthRetryableFailure_MovesZipAndSidecarToFailed(HttpStatusCode code)
+    {
+        Assert.That(FeedbackOutbox.MaxRetryAttempts, Is.EqualTo(5));
+        string zip = BuildZip(save: false);
+        var handler = new FakeHandler { Status = () => code };
+        var up = new FeedbackUploader(new HttpClient(handler), "v");
+        for (int i = 1; i < FeedbackOutbox.MaxRetryAttempts; i++)
+        {
+            var r = (await up.RetryOutboxAsync(Outbox, TestEndpoint)).Single();
+            Assert.That(r.Status, Is.EqualTo(FeedbackSendStatus.UploadFailed), $"attempt {i}");
+            Assert.That(File.Exists(zip));
+        }
+        var last = (await up.RetryOutboxAsync(Outbox, TestEndpoint)).Single();
+        Assert.That(last.Status, Is.EqualTo(FeedbackSendStatus.Rejected));
+        StringAssert.Contains("gave up after 5 attempts", last.Message);
+        string moved = Path.Combine(Failed, Path.GetFileName(zip));
+        Assert.That(last.ZipPath, Is.EqualTo(moved));
+        Assert.That(File.Exists(moved));
+        Assert.That(File.Exists(FeedbackOutbox.AttemptsPath(moved)), "the sidecar goes with it");
+        Assert.That(FeedbackOutbox.ReadAttempts(moved).Count, Is.EqualTo(5));
+        Assert.That(File.Exists(zip), Is.False);
+        Assert.That(File.Exists(FeedbackOutbox.AttemptsPath(zip)), Is.False);
+        Assert.That(await up.RetryOutboxAsync(Outbox, TestEndpoint), Is.Empty, "no more retries");
+        Assert.That(handler.Calls, Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task RetryCap_SuccessClearsSidecar()
+    {
+        string zip = BuildZip(save: false);
+        var handler = new FakeHandler { Status = () => HttpStatusCode.BadGateway };
+        var up = new FeedbackUploader(new HttpClient(handler), "v");
+        await up.UploadAsync(zip, TestEndpoint);
+        await up.UploadAsync(zip, TestEndpoint);
+        Assert.That(FeedbackOutbox.ReadAttempts(zip).Count, Is.EqualTo(2));
+        handler.Status = () => HttpStatusCode.OK;
+        var r = await up.UploadAsync(zip, TestEndpoint);
+        Assert.That(r.Status, Is.EqualTo(FeedbackSendStatus.Uploaded));
+        Assert.That(File.Exists(zip), Is.False);
+        Assert.That(File.Exists(FeedbackOutbox.AttemptsPath(zip)), Is.False);
+        Assert.That(Directory.GetFiles(Outbox), Has.None.EndsWith(FeedbackOutbox.AttemptsSuffix));
+    }
+
+    [Test]
+    public void RetryCap_ExitCancelDoesNotCount()
+    {
+        var handler = new FakeHandler { Hang = true };
+        Init(handler, TestEndpoint);
+        FeedbackService.Submit(new FeedbackReport { Text = "in game" }, null);
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (Volatile.Read(ref handler.Calls) == 0 && DateTime.UtcNow < until)
+            Thread.Sleep(10);
+        Assert.That(handler.Calls, Is.EqualTo(1));
+        Assert.That(FeedbackService.SubmitForExit(new FeedbackReport { Text = "bye" }, null));
+        Assert.That(FeedbackService.Flush(TimeSpan.FromSeconds(2)));
+        var pending = FeedbackPackager.Pending(Outbox);
+        Assert.That(pending.Count, Is.EqualTo(2));
+        foreach (var zip in pending)
+        {
+            Assert.That(FeedbackOutbox.ReadAttempts(zip).Count, Is.Zero, Path.GetFileName(zip));
+            Assert.That(File.Exists(FeedbackOutbox.AttemptsPath(zip)), Is.False);
+        }
+    }
+
+    [Test]
+    public void RetryCap_PruneAndCleanupLeaveNoOrphanSidecars()
+    {
+        Directory.CreateDirectory(Failed);
+        var t0 = DateTime.UtcNow.AddDays(-30);
+        for (int i = 0; i < 22; i++)
+        {
+            string f = Path.Combine(Failed, $"feedback-{i:D2}.zip");
+            File.WriteAllText(f, "x");
+            File.WriteAllText(FeedbackOutbox.AttemptsPath(f), "{\"attempts\":5}");
+            File.SetLastWriteTimeUtc(f, t0.AddHours(i));
+        }
+        File.WriteAllText(Path.Combine(Failed, "gone.zip" + FeedbackOutbox.AttemptsSuffix), "{}");
+        Assert.That(FeedbackOutbox.PruneFailed(Outbox), Is.EqualTo(2));
+        var zips = Directory.GetFiles(Failed, "*.zip");
+        var sidecars = Directory.GetFiles(Failed, "*" + FeedbackOutbox.AttemptsSuffix);
+        Assert.That(zips.Length, Is.EqualTo(20));
+        Assert.That(sidecars.Select(p => p[..^FeedbackOutbox.AttemptsSuffix.Length]), Is.EquivalentTo(zips));
+
+        // In the outbox itself: a sidecar whose zip was sent (or lost) is removed by the leftover clean-up.
+        string live = BuildZip(save: false);
+        FeedbackOutbox.RecordFailedAttempt(live, "500");
+        File.WriteAllText(Path.Combine(Outbox, "sent.zip" + FeedbackOutbox.AttemptsSuffix), "{}");
+        Assert.That(FeedbackOutbox.CleanStaleWork(Outbox), Is.EqualTo(1));
+        Assert.That(File.Exists(FeedbackOutbox.AttemptsPath(live)), "a live zip keeps its sidecar");
+        Assert.That(File.Exists(Path.Combine(Outbox, "sent.zip" + FeedbackOutbox.AttemptsSuffix)), Is.False);
+    }
+
+    [Test]
+    public async Task Version_IsSanitisedInBothHeaders()
+    {
+        Assert.That(FeedbackUploader.SanitizeVersion("1.2.3\r\nX-Evil: 1"), Is.EqualTo("1.2.3X-Evil:1"));
+        Assert.That(FeedbackUploader.SanitizeVersion("1.0\u0007\u00e9+abc"), Is.EqualTo("1.0+abc"));
+        Assert.That(FeedbackUploader.SanitizeVersion("\r\n"), Is.EqualTo("unknown"));
+        Assert.That(FeedbackUploader.UserAgent("2.0\n"), Is.EqualTo("Pulsar4X/2.0 (+https://github.com/Pulsar4xDevs/Pulsar4x)"));
+
+        string zip = BuildZip(save: false);
+        var handler = new FakeHandler();
+        await new FeedbackUploader(new HttpClient(handler), "1.2.3\r\nInjected: yes").UploadAsync(zip, TestEndpoint);
+        Assert.That(handler.ClientHeader, Is.EqualTo("1.2.3Injected:yes"));
+        Assert.That(handler.UserAgent, Is.EqualTo("Pulsar4X/1.2.3Injected:yes (+https://github.com/Pulsar4xDevs/Pulsar4x)"));
+    }
+
     [Test]
     public void Log_KeepsLast500Lines()
     {
