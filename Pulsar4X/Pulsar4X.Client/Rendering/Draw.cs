@@ -65,26 +65,36 @@ namespace Pulsar4X.Client
         public SDL.Color Color;    //could change due to entity changes.
         public Vector2[] Points; //relative to the IconPosition. could change with entity changes.
 
-        // https://stackoverflow.com/a/14998816
+        /// <summary>
+        /// Even-odd (crossing number) point-in-polygon test. A ray is cast from
+        /// <paramref name="point"/> towards -X; each polygon edge it crosses flips
+        /// inside/outside. An edge counts when it spans the ray's Y with a half-open
+        /// rule (one end strictly below, the other at or above), so a vertex lying
+        /// exactly on the ray is counted once, and horizontal edges never count.
+        /// </summary>
         public bool Contains(System.Drawing.PointF point)
         {
-            bool result = false;
-            int j = Points.Length - 1;
-            for (int i = 0; i < Points.Length; i++)
+            bool inside = false;
+            int count = Points.Length;
+            for (int cur = 0, prev = count - 1; cur < count; prev = cur++)
             {
-                if (Points[i].Y < point.Y && Points[j].Y >= point.Y ||
-                        Points[j].Y < point.Y && Points[i].Y >= point.Y)
-                {
-                    if (Points[i].X + (point.Y - Points[i].Y) /
-                            (Points[j].Y - Points[i].Y) *
-                            (Points[j].X - Points[i].X) < point.X)
-                    {
-                        result = !result;
-                    }
-                }
-                j = i;
+                Vector2 a = Points[cur];
+                Vector2 b = Points[prev];
+
+                bool spansRay = a.Y < point.Y
+                    ? b.Y >= point.Y
+                    : b.Y < point.Y && a.Y >= point.Y;
+                if (!spansRay)
+                    continue;
+
+                // Where the edge's line meets y = point.Y: walk from a towards b by the
+                // fraction t of the vertical distance.
+                double t = (point.Y - a.Y) / (b.Y - a.Y);
+                double crossingX = a.X + t * (b.X - a.X);
+                if (crossingX < point.X)
+                    inside = !inside;
             }
-            return result;
+            return inside;
         }
     }
 
