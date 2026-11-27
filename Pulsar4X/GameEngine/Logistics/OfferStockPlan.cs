@@ -95,7 +95,7 @@ public class OfferStockPlan : IGoalPlanner
         foreach (var row in policy.Rows.Values.Where(IsRefiningRow))
         {
             string id = row.CargoId;
-            decimal ask = string.IsNullOrEmpty(id) ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info.Data, id);
+            decimal ask = string.IsNullOrEmpty(id) ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info, id);
             if (ask <= 0)
                 continue;
             row.Ask = ask;
@@ -174,8 +174,8 @@ public class OfferStockPlan : IGoalPlanner
         long surplus = stock - hold;
         if (surplus <= 0)
             return 0;
-        var data = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info.Data : null;
-        decimal ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, data, cargoId);
+        var faction = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info : null;
+        decimal ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, faction, cargoId);
         return surplus * ask;
     }
 
@@ -225,7 +225,7 @@ public class OfferStockPlan : IGoalPlanner
             return false;
 
         var game = colony.Manager?.Game;
-        var data = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info.Data : null;
+        var faction = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info : null;
         policy.Rows[cargoId] = new MarketPolicyRow
         {
             CargoId = cargoId,
@@ -233,8 +233,8 @@ public class OfferStockPlan : IGoalPlanner
             Max = 0,
             AutoProduce = false,
             AutoPriced = true,
-            Ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, data, cargoId),
-            Bid = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedBid(game, data, cargoId),
+            Ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, faction, cargoId),
+            Bid = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedBid(game, faction, cargoId),
         };
         return true;
     }

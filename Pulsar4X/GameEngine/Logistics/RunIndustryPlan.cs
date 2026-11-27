@@ -164,14 +164,14 @@ public class RunIndustryPlan : IGoalPlanner
             return false;
 
         // The row sells what is refined above its Max at the seed ask: never at 0 (that gave stock away).
-        var data = FactionOf(colony)?.Data;
+        var faction = FactionOf(colony);
         policy.Rows[chosen.CargoId] = new MarketPolicyRow
         {
             CargoId = chosen.CargoId,
             Min = 0,
             Max = chosen.RawStock + chosen.OutputAmount,
             AutoProduce = false,
-            Ask = data == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, data, chosen.CargoId),
+            Ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, faction, chosen.CargoId),
             Bid = 0,
         };
         return true;

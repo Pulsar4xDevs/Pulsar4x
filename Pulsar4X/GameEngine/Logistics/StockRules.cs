@@ -364,13 +364,17 @@ public static class StockRules
                 row = new MarketPolicyRow
                 {
                     CargoId = rule.CargoId,
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info.Data, rule.CargoId),
+                    // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
+                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;
             }
+            // An auto-priced row left at ask 0 (a part row from before parts had a price) gets its build-cost ask.
+            if (row.AutoPriced && row.Ask <= 0)
+                row.Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
             if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
-                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info.Data, rule.CargoId);
+                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
         }
     }
 

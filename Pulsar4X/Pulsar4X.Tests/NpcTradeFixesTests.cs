@@ -176,6 +176,27 @@ public class NpcTradeFixesTests
     }
 
     [Test]
+    public void P2_AWarehouseHeldPart_IsPricedFromItsBuildCost_SoItLists()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var info = Info(spc);
+        var design = info.ComponentDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal)
+            .First(d => info.Data.CargoGoods.Contains(d.UniqueID) && EnergyPricing.SeedAsk(_game, info, d.UniqueID) > 0);
+        Assert.That(EnergyPricing.SeedAsk(_game, info.Data, design.UniqueID), Is.EqualTo(0m), "the goods-only seed ask has no price for a part");
+        decimal ask = EnergyPricing.SeedAsk(_game, info, design.UniqueID);
+
+        var policy = spc.GetDataBlob<ColonyMarketPolicyDB>();
+        policy.Rows.Remove(design.UniqueID);
+        StockRules.WriteAdminRule(spc, design.UniqueID, null, null, null, 0);
+        StockRules.AddSellRows(spc, policy);
+        Assert.That(policy.Rows[design.UniqueID].Ask, Is.EqualTo(ask).And.GreaterThan(0));
+
+        policy.Rows[design.UniqueID].Ask = 0;   // a row from before parts had a price
+        StockRules.AddSellRows(spc, policy);
+        Assert.That(policy.Rows[design.UniqueID].Ask, Is.EqualTo(ask), "repaired");
+    }
+
+    [Test]
     public void Fix3_NothingSellsAtAnAskOfZero()
     {
         var spc = Named("Sino-Pacific Coalition");

@@ -381,7 +381,7 @@ namespace Pulsar4X.Colonies
             {
                 if (string.IsNullOrEmpty(spec.CargoId) || !info.Data.CargoGoods.Contains(spec.CargoId))
                     continue;
-                decimal ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info.Data, spec.CargoId);
+                decimal ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, spec.CargoId);
                 bool buy = !string.Equals(spec.Role, "Sell", StringComparison.OrdinalIgnoreCase);
                 double use = buy ? spec.UsePerDayPerMillion * millions : 0;
                 policy.Rows[spec.CargoId] = new MarketPolicyRow

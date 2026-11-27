@@ -32,6 +32,18 @@ namespace Pulsar4X.Energy
         public static decimal SeedAsk(Game? game, FactionDataStore data, string cargoId)
             => Round(Credits(game, EmbodiedEnergy.For(data).PerUnit(cargoId)));
 
+        /// <summary>
+        /// Seed ask for one unit of a good or of one of the faction's designs (a part, ordnance or installation: its
+        /// build energy plus its resources). A design is 0 under <see cref="SeedAsk(Game?, FactionDataStore, string)"/>.
+        /// </summary>
+        public static decimal SeedAsk(Game? game, FactionInfoDB info, string cargoId)
+            => Round(Credits(game, EmbodiedEnergy.For(info.Data).PerUnit(cargoId, info)));
+
+        /// <summary>Seed bid for one unit of a good or design: <see cref="BidShare"/> of the unrounded ask
+        /// (<see cref="SeedAsk(Game?, FactionInfoDB, string)"/>).</summary>
+        public static decimal SeedBid(Game? game, FactionInfoDB info, string cargoId)
+            => Round(Credits(game, EmbodiedEnergy.For(info.Data).PerUnit(cargoId, info)) * BidShare(game));
+
         /// <summary>Seed bid for one unit of a good: <see cref="BidShare"/> of the unrounded ask.</summary>
         public static decimal SeedBid(Game? game, FactionDataStore data, string cargoId)
             => Round(Credits(game, EmbodiedEnergy.For(data).PerUnit(cargoId)) * BidShare(game));
