@@ -218,6 +218,12 @@ public class NpcTradeFixesTests
         Assert.That(BlocProductionMigration.Apply(amc), Is.EqualTo(0));
         Assert.That(BlocProductionMigration.Apply(_company), Is.EqualTo(0), "never the player's colonies");
 
+        // Farms grow food, so the warehouse admin keeps no make target for it: the output is sold, not held back.
+        ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
+        Assert.That(StockRules.Get(amc, "food")?.Min ?? 0, Is.EqualTo(0), "no IndustryMin on food");
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        Assert.That(StockRules.Get(spc, "stainless-steel")?.Min, Is.GreaterThan(0), "a refined good keeps its runway");
+
         // Ten days of output go to stock.
         double perDay = BlocDemand.LiveOutputPerDay(Row(spc, "stainless-steel"), spc);
         Assert.That(perDay, Is.GreaterThan(0));

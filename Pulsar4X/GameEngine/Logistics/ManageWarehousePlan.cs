@@ -133,6 +133,10 @@ public class ManageWarehousePlan : IGoalPlanner
     /// <summary>True when a line here builds the item from inputs (so an IndustryMin can be made, not bought).</summary>
     static bool CanMake(Entity colony, string id)
     {
+        // Farms grow food on their own (ColonyNeeds.FarmDays); it is never an industry job, so it has no make target
+        // (a bloc's food output would otherwise hold its whole pile back from sale).
+        if (id == Pulsar4X.Colonies.ColonyNeeds.FoodId)
+            return false;
         var faction = colony.GetFactionOwner;
         if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)
             || !info.IndustryDesigns.TryGetValue(id, out var design) || design == null
