@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameEngine.Engine.Orders;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Logistics;
+using Pulsar4X.Names;
+using Pulsar4X.People;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// NPC trade fixes (27 Nov 2026): a daily market pass, a reorder point with a minimum lot, a shortage flag with a band,
+/// no sales at an ask of 0, one ledger row per day, item, counterparty and direction, and bloc output of food and
+/// stainless steel.
+/// </summary>
+[TestFixture]
+public class NpcTradeFixesTests
+{
+    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+
+    Game _game = null!;
+    Entity _player = null!;
+    Entity _company = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
+        var request = GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678);
+        var result = GameLifecycle.CreateGameCore(store, request);
+        Assert.That(result, Is.Not.Null);
+        (_game, _player) = (result!.Value.game, result.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+        _company = Colonies().Single(c => c.FactionOwnerID == _player.Id
+            && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+    }
+
+    List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
+    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
+    static MarketPolicyRow Row(Entity colony, string id) => colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[id];
+    static long Units(Entity colony, string id) => MarketBook.Stock(colony, Good(colony, id));
+    decimal Ask(Entity colony, string id) => EnergyPricing.SeedAsk(_game, Info(colony).Data, id);
+
+    static void SetStock(Entity colony, string id, long units)
+    {
+        var db = colony.GetDataBlob<CargoStorageDB>();
+        var good = Good(colony, id);
+        long now = db.GetUnitsStored(good, false);
+        if (now > units) db.RemoveCargoByUnit(good, now - units);
+        else if (now < units) db.AddCargoByUnit(good, units - now);
+        Assert.That(db.GetUnitsStored(good, false), Is.EqualTo(units), id);
+    }
+
+    static void Pass(Entity colony) => AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
+
+    /// <summary>The company offers <paramref name="units"/> iron at <paramref name="ask"/> on Earth.</summary>
+    void CompanySellsIron(long units, decimal ask)
+    {
+        SetStock(_company, "iron", units);
+        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = Math.Max(ask, 0.01m) };
+        Pass(_company);
+        Assert.That(MarketBook.SetListing(_company, new MarketListing { CargoId = "iron", SellQuantity = units, Ask = ask }), Is.True);
+    }
+
+    [Test]
+    public void Fix1_TheColonyMarketGoals_PassOnceADay()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        Assert.That(CommanderSkills.ColonyMarketInterval, Is.EqualTo(TimeSpan.FromDays(1)));
+        Assert.That(CommanderSkills.ColonyRecheckInterval(spc, new Goal(GoalType.OfferStock)), Is.EqualTo(TimeSpan.FromDays(1)));
+        Assert.That(CommanderSkills.ColonyRecheckInterval(spc, new Goal(GoalType.RunMarket)), Is.EqualTo(TimeSpan.FromDays(1)));
+        Assert.That(CommanderSkills.ColonyRecheckInterval(spc, new Goal(GoalType.RunIndustry)), Is.EqualTo(CommanderSkills.RecheckInterval(spc)),
+            "other colony goals keep their recheck");
+    }
+
+    [Test]
+    public void Fix1_ADemandRowBuysOnlyBelowItsReorderPoint_ThenBackUpToMin()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var row = Row(spc, "iron");
+        Assert.That((row.Min, row.UsePerDay), Is.EqualTo((150_000L, 5_000.0)));
+        Assert.That(BlocDemand.ReorderPoint(row, row.Min), Is.EqualTo(115_000), "Min less 7 days of use");
+        var t0 = spc.StarSysDateTime;
+        CompanySellsIron(100_000, 1m);
+
+        SetStock(spc, "iron", 120_000);
+        row.LastConsumption(spc, t0);
+        Pass(spc);
+        Assert.That(Units(spc, "iron"), Is.EqualTo(120_000), "6 days below Min: no buy yet");
+        Assert.That(Units(_company, "iron"), Is.EqualTo(100_000));
+        Assert.That(row.ShortSince, Is.Null, "not short above the reorder point");
+
+        SetStock(spc, "iron", 110_000);
+        Pass(spc);
+        Assert.That(Units(spc, "iron"), Is.EqualTo(150_000), "below the reorder point: back up to Min in one lot");
+        Assert.That(Units(_company, "iron"), Is.EqualTo(60_000));
+        Assert.That(row.ShortSince, Is.Null, "the refill cleared the shortage flag");
+        var trades = Info(_company).Money.GetTransactionsByCategory(TransactionCategory.Trade).Where(t => t.Description.StartsWith("same-body iron")).ToList();
+        Assert.That(trades.Select(t => (t.Amount, t.Count)), Is.EqualTo(new[] { (40_000m, 1) }), "one trade, one ledger row");
+    }
+
+    [Test]
+    public void Fix1_TheReorderLot_IsAtLeastADaysUseOr1000Credits()
+    {
+        var row = new MarketPolicyRow { CargoId = "x", Min = 1_000, UsePerDay = 10, BidFactor = 0.75 };
+        Assert.That(BlocDemand.ReorderPoint(row, 1_000), Is.EqualTo(930));
+        Assert.That(BlocDemand.ReorderUnits(row, 1_000, 950, 2m), Is.EqualTo(0), "above the reorder point");
+        Assert.That(BlocDemand.ReorderUnits(row, 1_000, 900, 2m), Is.EqualTo(500), "1,000 cr at 2 cr a unit beats the 100 short");
+        Assert.That(BlocDemand.ReorderUnits(row, 1_000, 900, 100m), Is.EqualTo(100), "the shortfall when it is the larger");
+        Assert.That(BlocDemand.ReorderPoint(new MarketPolicyRow { UsePerDay = 100 }, 100), Is.EqualTo(50), "the band is at most half of Min");
+        var noUse = new MarketPolicyRow { CargoId = "x", Bid = 1m };
+        Assert.That(BlocDemand.ReorderUnits(noUse, 1_000, 999, 1m), Is.EqualTo(1), "a row without use buys any shortfall, as before");
+    }
+
+    [Test]
+    public void Fix2_TheShortageFlag_SetsBelowTheReorderPoint_AndClearsBackAtMin()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var row = Row(spc, "iron");
+        var t0 = spc.StarSysDateTime;
+        decimal ask = Ask(spc, "iron");
+        decimal Base = Math.Round(ask * 0.75m, 2, MidpointRounding.AwayFromZero);
+
+        BlocDemand.NoteShortage(row, 140_000, t0);
+        Assert.That(row.ShortSince, Is.Null, "inside the band");
+        BlocDemand.NoteShortage(row, 100_000, t0);
+        Assert.That(row.ShortSince, Is.EqualTo(t0));
+        BlocDemand.NoteShortage(row, 140_000, t0.AddDays(1));
+        Assert.That(row.ShortSince, Is.EqualTo(t0), "stays set until stock is back at Min");
+        BlocDemand.NoteShortage(row, 150_000, t0.AddDays(2));
+        Assert.That(row.ShortSince, Is.Null);
+
+        // Supplied (the burn leaves it inside the band): the bid stays the normal one.
+        SetStock(spc, "iron", 150_000);
+        row.LastConsumption(spc, t0);
+        BlocDemand.Run(spc, t0.AddDays(1));
+        Assert.That((Units(spc, "iron"), row.ShortSince, row.Bid), Is.EqualTo((145_000L, (DateTime?)null, Base)));
+    }
+
+    [Test]
+    public void Fix3_NothingSellsAtAnAskOfZero()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var t0 = spc.StarSysDateTime;
+        CompanySellsIron(50_000, 0m);
+        SetStock(spc, "iron", 0);
+        Row(spc, "iron").LastConsumption(spc, t0);
+        Pass(spc);
+        Assert.That(Units(_company, "iron"), Is.EqualTo(50_000), "an ask of 0 is not cleared");
+        Assert.That(Units(spc, "iron"), Is.EqualTo(0));
+
+        // A row at ask 0 posts no sale.
+        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"].Ask = 0m;
+        MarketBook.RemoveListing(_company, "iron");
+        Pass(_company);
+        Assert.That(!MarketBook.TryGet(_company, "iron", out var listing) || listing.SellQuantity == 0, Is.True);
+    }
+
+    [Test]
+    public void Fix3_RefiningRowsAskTheSeedAsk_AndAnOldSavesAskZeroRowIsRepaired()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var policy = spc.GetDataBlob<ColonyMarketPolicyDB>();
+        policy.Rows["aluminium"] = new MarketPolicyRow { CargoId = "aluminium", Max = 10 };   // the old refining row shape
+        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(1));
+        Assert.That(policy.Rows["aluminium"].Ask, Is.EqualTo(Ask(spc, "aluminium")).And.GreaterThan(0));
+        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(0), "once");
+    }
+
+    [Test]
+    public void Fix4_TradeRows_CombinePerDayItemCounterpartyAndDirection()
+    {
+        var ledger = new Ledger();
+        var day = new DateTime(2050, 1, 1, 6, 0, 0);
+        ledger.AddIncome(day, TransactionCategory.Trade, "same-body iron 7", 10m);
+        ledger.AddIncome(day.AddHours(5), TransactionCategory.Trade, "same-body iron 7", 15m);
+        ledger.AddExpense(day.AddHours(6), TransactionCategory.Trade, "same-body iron 7", 4m);     // the other direction
+        ledger.AddIncome(day.AddHours(7), TransactionCategory.Trade, "same-body food 7", 3m);      // another item
+        ledger.AddIncome(day.AddHours(8), TransactionCategory.Wages, "same-body iron 7", 1m);      // not a trade
+        ledger.AddIncome(day.AddDays(1), TransactionCategory.Trade, "same-body iron 7", 20m);      // the next day
+
+        var rows = ledger.GetAllTransactions();
+        Assert.That(rows, Has.Count.EqualTo(5));
+        var merged = rows.Single(t => t.Date == day);
+        Assert.That((merged.Amount, merged.Count), Is.EqualTo((25m, 2)), "keeps the first fill's time");
+        Assert.That(ledger.GetCurrentFunds(), Is.EqualTo(10m + 15m - 4m + 3m + 1m + 20m));
+
+        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<Transaction>(
+            @"{ ""Date"": ""2050-01-01T00:00:00"", ""Category"": 2, ""Description"": ""same-body iron 7"", ""Amount"": 5 }")!;
+        Assert.That(old.Count, Is.EqualTo(1), "an older save's row is one trade");
+    }
+
+    [Test]
+    public void Fix5_TheBlocsMakeFoodAndStainless_AndAnOldSaveGetsTheOutput()
+    {
+        var amc = Named("Americas Compact");
+        var spc = Named("Sino-Pacific Coalition");
+        Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
+        Assert.That(Row(spc, "stainless-steel").OutputPerDayPerMillion, Is.EqualTo(2000));
+
+        // An older save seeded the rows without output: the load step gives them the data's output, once.
+        foreach (var (colony, id) in new[] { (amc, "food"), (spc, "stainless-steel") })
+            (Row(colony, id).OutputPerDay, Row(colony, id).OutputPerDayPerMillion) = (0, 0);
+        Assert.That(BlocProductionMigration.Apply(amc) + BlocProductionMigration.Apply(spc), Is.EqualTo(2));
+        Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
+        Assert.That(BlocProductionMigration.Apply(amc), Is.EqualTo(0));
+        Assert.That(BlocProductionMigration.Apply(_company), Is.EqualTo(0), "never the player's colonies");
+
+        // Ten days of output go to stock.
+        double perDay = BlocDemand.LiveOutputPerDay(Row(spc, "stainless-steel"), spc);
+        Assert.That(perDay, Is.GreaterThan(0));
+        SetStock(spc, "stainless-steel", 0);
+        var t0 = spc.StarSysDateTime;
+        Row(spc, "iron").LastConsumption(spc, t0);
+        BlocDemand.Run(spc, t0.AddDays(10));
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo((long)Math.Floor(perDay * 10)).Within(1));
+    }
+}
