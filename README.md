@@ -31,9 +31,9 @@ Pulsar4x is a fan-made 4X space simulation game developed in C#, inspired by Aur
    ```
    git checkout DevBranch
    ```
-3. Init submodules
+3. Fetch the submodules (OrbitalMath lives in its own repository, https://github.com/Pulsar4xDevs/OrbitalMath, checked out at `Pulsar4X/external/OrbitalMath`)
    ```
-   git submodule init
+   git submodule update --init
    ```
 4. Build the solution following our [Compilation Guide](https://github.com/Pulsar4xDevs/Pulsar4x/wiki/Compilation)
 

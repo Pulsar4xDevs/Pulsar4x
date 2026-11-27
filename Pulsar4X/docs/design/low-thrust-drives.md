@@ -12,7 +12,7 @@ Planning estimates are cheap and isolated (new math next to `HohmannWindow`, the
 
 ## Model (Edelbaum)
 
-Phase 1 uses an analytic Edelbaum-style estimate for low-TWR ships. Put the math in `Pulsar4X.OrbitalMath` beside `HohmannWindow` (metres, seconds, m/s, radians). Suggested type: `Edelbaum`.
+Phase 1 uses an analytic Edelbaum-style estimate for low-TWR ships. Put the math in `external/OrbitalMath` beside `HohmannWindow` (metres, seconds, m/s, radians). Suggested type: `Edelbaum`.
 
 For a transfer between two circular orbits, the classic formula is
 
@@ -98,7 +98,7 @@ A low-TWR ship (same `Edelbaum.IsLowThrust` test as phase 1, on power-derated th
 
 ### Model
 
-The analytic option from the original scope: tangential thrust on a quasi-circular orbit (`Pulsar4X.OrbitalMath/LowThrustSpiral.cs`). Under low thrust a circular orbit stays circular and its speed changes by exactly the Δv spent (`v = v0 ∓ Δv`, `r = μ / v²`), so a leg's Δv is Edelbaum's coplanar `|v1 − v2|` and its time is the rocket equation — the same numbers `Edelbaum.TransferSeconds` quotes. The angle swept is `∫ v³/μ dt` (Simpson, 64 intervals; the integrand is smooth and monotonic). No adaptive Newtonian integration was needed: nothing in phase 2 thrusts inside a sphere crossing (see hand-overs).
+The analytic option from the original scope: tangential thrust on a quasi-circular orbit (`external/OrbitalMath/LowThrustSpiral.cs`). Under low thrust a circular orbit stays circular and its speed changes by exactly the Δv spent (`v = v0 ∓ Δv`, `r = μ / v²`), so a leg's Δv is Edelbaum's coplanar `|v1 − v2|` and its time is the rocket equation — the same numbers `Edelbaum.TransferSeconds` quotes. The angle swept is `∫ v³/μ dt` (Simpson, 64 intervals; the integrand is smooth and monotonic). No adaptive Newtonian integration was needed: nothing in phase 2 thrusts inside a sphere crossing (see hand-overs).
 
 ### Legs (`LowThrustPlanner`, `LowThrustTransferAction`)
 

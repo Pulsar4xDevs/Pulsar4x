@@ -24,7 +24,7 @@ A ship in low Earth orbit cannot fly to Luna today without warp. `MovePlanner.Ev
 - `EvaluateNewtonian` rejects `dropInParent == target`. For Earth to Luna the answer is a refusal with no warp offered, so the goal fails.
 - It then rejects `parent != dropInParent || targetOrbit.Parent != dropInParent` with `target is under a different SOI parent; no interplanetary transfer maths yet` (~line 584). That also blocks leaving a Moon orbit for Earth. Plan 3 owns the heliocentric case. This plan owns one-level up and one-level down only (parent to child, child to parent).
 - **Arbitrary state vectors.** It needs a ship `OrbitDB` (`ship is not in a stable orbit to transfer from`). It only transfers from a near-circular orbit, `MaxEccentricityForTransfer = 0.01`, and circularises first. A ship mid-burn, mid-warp, or on a leftover ellipse or hyperbola cannot plan from where it is. The source says `MISSING MATHS: deriving a transfer from an arbitrary state vector`. `TryCurrentRelativeState` (~1259) and `CirculariseAction.SampleAt` already give position and velocity; nothing consumes them for a transfer.
-- **Phasing is unverified.** `OrbitalMath.OrbitPhasingManuvers` (`Pulsar4X.OrbitalMath/OrbitalMath.cs` ~1696) is called with `phaseAngle = NormaliseAngle(targetAngle - shipAngle)` (`MoveToPlanners.cs` ~608). A comment there says its sign convention is unverified. By hand, the formula looks right for a prograde circular orbit: target ahead gives a shorter phasing period, target behind a longer one. It has never been run against a retrograde or inclined orbit, and no test flies it.
+- **Phasing is unverified.** `OrbitalMath.OrbitPhasingManuvers` (`external/OrbitalMath/OrbitalMath.cs` ~1696) is called with `phaseAngle = NormaliseAngle(targetAngle - shipAngle)` (`MoveToPlanners.cs` ~608). A comment there says its sign convention is unverified. By hand, the formula looks right for a prograde circular orbit: target ahead gives a shorter phasing period, target behind a longer one. It has never been run against a retrograde or inclined orbit, and no test flies it.
 - `HohmannOE` (~1751) takes `phase0` from two `% (2π)` true anomalies, so `phase0` lies in (−2π, 2π). `k` only repairs one wrap, so `tWait` can come out negative or longer than a synodic period. This is a suspicion, not a confirmed bug. Slice 1 settles it.
 - **Jump goal row.** `FleetWindow.cs` line ~531 offers `Jump...` to every ship. Warp and grav-survey rows are gated (`WarpAbilityView`, `CanGravSurvey`); this one is not. The manual selectable (~662) only checks `!ShipHasCaptain`. On Early Tech Start the row is a dead end. The server projects a `JumpPointView` for a gate only once discovered (~947), so a ship with no warp sees `Jump...` with an empty target list.
 
@@ -52,7 +52,7 @@ Acceptance: all phases pass, or the fix is in and they pass.
 
 ### 3. State-free arrival maths: the hyperbola for a given periapsis
 
-In `Pulsar4X.OrbitalMath/OrbitalMath.cs` (pure, no engine types). New functions, each with a unit test in `OrbitTests.cs`:
+In `external/OrbitalMath/OrbitalMath.cs` (pure, no engine types). New functions, each with a unit test in `OrbitTests.cs`:
 
 - `HyperbolaForPeriapsis(mu, vInf, rp)` returns `(e, a, aimingOffset b, turnAngle)`. Check by `KeplerFromPositionAndVelocity` round trip.
 - `CaptureBurn(mu, vInf, rp)` returns Δv from the hyperbola's periapsis speed down to circular at `rp`.

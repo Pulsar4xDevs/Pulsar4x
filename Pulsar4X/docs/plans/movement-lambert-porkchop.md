@@ -4,11 +4,11 @@ Status: built, playing. UI not play-tested. Written 2026-11-03 for the Early Tec
 
 Plan 2 of 3. Slices 1 to 3 are engine maths with no UI and no game-state change; they unblock slice 5 of [the SOI capture plan](movement-newtonian-soi-capture.md) and the heliocentric leg of [the interplanetary plan](movement-interplanetary-newtonian.md). Slices 4 and 5 are the NavWindow porkchop.
 
-Jon asked for Hohmann manoeuvres that work better and porkchop plots. Today there is no way to ask "when should I leave?" The closed-form `Hohmann`, `HohmannOE` and `OrbitPhasingManuvers` in `Pulsar4X.OrbitalMath/OrbitalMath.cs` only answer for circular, coplanar orbits, and the waiting time comes from a phase formula, not a search. There is no Lambert solver, no transfer-window scan and no porkchop plot anywhere in the repo. `docs/design/api-layer.md` records that the old porkchop stubs were dropped.
+Jon asked for Hohmann manoeuvres that work better and porkchop plots. Today there is no way to ask "when should I leave?" The closed-form `Hohmann`, `HohmannOE` and `OrbitPhasingManuvers` in `external/OrbitalMath/OrbitalMath.cs` only answer for circular, coplanar orbits, and the waiting time comes from a phase formula, not a search. There is no Lambert solver, no transfer-window scan and no porkchop plot anywhere in the repo. `docs/design/api-layer.md` records that the old porkchop stubs were dropped.
 
 ## Decided
 
-- **The maths is pure and lives in `Pulsar4X.OrbitalMath`.** New file `LambertSolver.cs` (namespace `Pulsar4X.Orbital`, with `Vector3`). No engine types. Both the engine planner and the client call it. The client already computes manoeuvres over snapshots this way: `Pulsar4X.Client/Api/SnapshotMoves.cs` mirrors `InterceptCalcs` with `EntitySnapshot.GetRelativeState(DateTime)` and `ResolveOrbit()`. No new `Pulsar4X.Api` command or query is needed for the plot.
+- **The maths is pure and lives in `external/OrbitalMath`.** New file `LambertSolver.cs` (namespace `Pulsar4X.Orbital`, with `Vector3`). No engine types. Both the engine planner and the client call it. The client already computes manoeuvres over snapshots this way: `Pulsar4X.Client/Api/SnapshotMoves.cs` mirrors `InterceptCalcs` with `EntitySnapshot.GetRelativeState(DateTime)` and `ResolveOrbit()`. No new `Pulsar4X.Api` command or query is needed for the plot.
 - **Universal-variable Lambert.** Izzo or Gooding would be faster and handle more cases, but a universal-variable solver (Bate, Mueller and White; Curtis algorithm 5.2) is short, well known, and easy to test against textbook numbers. It covers elliptic, parabolic and hyperbolic transfers. Replace it later behind the same signature if speed matters.
 - **Zero revolutions, prograde and retrograde.** Multi-revolution solutions are out. The porkchop grid is dominated by the zero-revolution family.
 - **Two kinds of body state.** The scan takes two delegates, `Func<DateTime, (Vector3 pos, Vector3 vel)>` for origin and for target, both in the same parent frame. The engine side builds them from `MoveMath.GetRelativeState` / `OrbitDB.GetPosition` and `OrbitMath.InstantaneousOrbitalVelocityVector_m`. The client builds them from snapshots. The scan itself has no idea which.
@@ -27,7 +27,7 @@ Jon asked for Hohmann manoeuvres that work better and porkchop plots. Today ther
 
 ### 1. The solver
 
-`Pulsar4X.OrbitalMath/LambertSolver.cs`:
+`external/OrbitalMath/LambertSolver.cs`:
 
 ```
 bool TrySolve(double mu, Vector3 r1, Vector3 r2, double tof, bool prograde, out Vector3 v1, out Vector3 v2)
@@ -48,7 +48,7 @@ Acceptance: the five tests pass; `dotnet test --filter FullyQualifiedName~Lamber
 
 ### 2. Transfer window scan
 
-`Pulsar4X.OrbitalMath/TransferWindows.cs`:
+`external/OrbitalMath/TransferWindows.cs`:
 
 ```
 TransferGrid Scan(double mu, Func<DateTime,(Vector3,Vector3)> origin, Func<DateTime,(Vector3,Vector3)> target,

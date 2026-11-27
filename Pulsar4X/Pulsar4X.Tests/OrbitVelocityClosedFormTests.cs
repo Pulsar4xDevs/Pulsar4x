@@ -39,36 +39,6 @@ public class OrbitVelocityClosedFormTests
     }
 
     [Test]
-    public void ClosedFormVelocity_MatchesTheMatrixPath_AcrossVariedOrbits()
-    {
-        const double sgp = 1.32712440018e20;
-        int compared = 0;
-        foreach (var o in Orbits())
-        {
-            // Stay inside a hyperbola's asymptotes.
-            double taMax = o.e < 1 ? Math.PI : Math.Acos(-1 / o.e) - 0.05;
-            for (int k = 0; k <= 24; k++)
-            {
-                double ta = -taMax + 2 * taMax * k / 24.0;
-                if (o.e < 1)
-                    ta = 2 * Math.PI * k / 24.0;
-                var pos = OrbitalMath.GetPosition(o.a, o.e, o.loAN, o.aoP, o.i, ta);
-                var reference = OrbitalMath.ParentLocalVeclocityVectorMatrix(sgp, pos, o.a, o.e, ta, o.aoP, o.i, o.loAN);
-                var viaAngles = OrbitalMath.ParentLocalVeclocityVector(sgp, pos, o.a, o.e, ta, o.aoP, o.i, o.loAN);
-                var viaTrig = OrbitalMath.ParentLocalVeclocityVector(sgp, pos, o.a, o.e, ta, o.aoP,
-                    Math.Cos(o.loAN), Math.Sin(o.loAN), Math.Cos(o.i), Math.Sin(o.i));
-
-                Assert.That(double.IsFinite(reference.Length()), $"{o.name} ta={ta}: reference not finite");
-                double tol = 1e-12 * reference.Length();
-                Assert.That((viaAngles - reference).Length(), Is.LessThanOrEqualTo(tol), $"{o.name} ta={ta}");
-                Assert.That((viaTrig - reference).Length(), Is.LessThanOrEqualTo(tol), $"{o.name} ta={ta}");
-                compared++;
-            }
-        }
-        Assert.That(compared, Is.EqualTo(9 * 25));
-    }
-
-    [Test]
     public void OrbitVelocity_EverySolOrbit_MatchesTheMatrixPath_AndDoesNotAllocate()
     {
         var game = BuildEarth();

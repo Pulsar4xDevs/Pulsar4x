@@ -516,7 +516,7 @@ The pre-existing empty `Pulsar4X.Contracts` stub is superseded by `Pulsar4X.Api`
 - **Continuous state (positions): client-side orbit propagation — foundation done.** Decision:
   Keplerian movement is propagated client-side, not streamed. `OrbitView` carries the full element
   set (metres/radians + epoch + μ), `SnapshotOrbits` (client) rebuilds `KeplerElements` and computes
-  relative/absolute positions per frame via the shared `Pulsar4X.OrbitalMath`, and the server
+  relative/absolute positions per frame via the shared `external/OrbitalMath`, and the server
   re-pushes only the *non-Keplerian* movers (entities with `WarpMovingDB`/`NewtonMoveDB`) each clock
   advance so their `PositionView` is at most a tick old. The element round-trip is verified against
   engine positions in `ApiOrbitPropagationTests`. Remaining: the map itself (and the map-coupled

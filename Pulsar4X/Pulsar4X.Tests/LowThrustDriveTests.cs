@@ -117,16 +117,6 @@ public class LowThrustDriveTests
         }
     }
 
-    [Test]
-    public void IonDriveOnAThousandTonneHull_IsLowThrust()
-    {
-        Assert.That(Edelbaum.IsLowThrust(IonThrust, 1_000_000), Is.True, "160 N / 1000 t = 1.6e-4 m/s²");
-        Assert.That(Edelbaum.IsLowThrust(PlasmaThrust, 1_000_000), Is.True, "400 N / 1000 t = 4e-4 m/s²");
-        // The early Starship is about 100 t dry / 1,297 t wet; both drives stay under the cutoff.
-        Assert.That(Edelbaum.IsLowThrust(IonThrust, 1_297_000), Is.True);
-        Assert.That(IonThrust / 1_000_000, Is.LessThan(Edelbaum.LowThrustAccelerationThreshold));
-    }
-
     static ComponentDesign Design(Entity faction, FactionDataStore data, string templateId)
     {
         var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>());

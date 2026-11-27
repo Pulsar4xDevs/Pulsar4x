@@ -26,6 +26,10 @@ When a choice would change behavior, scope, or a written design, ask before doin
 
 Prefer the plain form. Do not add a helper, abstraction, or parameter for a single call site. Do not compress a few clear lines into a clever one-liner.
 
+## OrbitalMath
+
+`Pulsar4X/external/OrbitalMath` is a git submodule (https://github.com/Pulsar4xDevs/OrbitalMath), not a folder of this repo. Run `git submodule update --init` after cloning or switching branches. Change the library in its own repo first, then commit the new submodule pointer here. Its pure maths tests live in that repo (`Pulsar4X.Orbital.Tests`); tests that need a game, entities or datablobs stay in `Pulsar4X.Tests`.
+
 ## Tests
 
 A test may be written while examining a problem, including when the task is only to look. Use it to confirm a guess or to pin down the failure. Delete it when the question is answered. Keep it when it is the check that the bug stays fixed, and `git add` that file.
