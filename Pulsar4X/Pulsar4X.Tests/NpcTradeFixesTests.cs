@@ -175,6 +175,34 @@ public class NpcTradeFixesTests
         Assert.That(iron.Bid, Is.EqualTo(Math.Round(ask * 0.75m, 2, MidpointRounding.AwayFromZero)));
     }
 
+    /// <summary>Withdraws every colony's sell listing for the item, so nothing fills a bid in the test.</summary>
+    void NoSellers(string cargoId)
+    {
+        foreach (var c in Colonies().Where(c => c.HasDataBlob<LogiBaseDB>()))
+            if (MarketBook.TryGet(c, cargoId, out var l) && l.SellQuantity > 0)
+                MarketBook.RemoveListing(c, cargoId);
+    }
+
+    [Test]
+    public void Fix1_TheBuyListing_AlsoWaitsForTheReorderPoint_ThenBidsTheReorderLot()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var row = Row(spc, "iron");
+        var t0 = spc.StarSysDateTime;
+        NoSellers("iron");
+        SetStock(spc, "iron", 120_000);
+        row.LastConsumption(spc, t0);
+        Pass(spc);
+        Assert.That(!MarketBook.TryGet(spc, "iron", out var mid) || mid.BuyQuantity == 0, Is.True, "inside the band: no bid");
+
+        SetStock(spc, "iron", 110_000);
+        NoSellers("iron");
+        Pass(spc);
+        Assert.That(MarketBook.TryGet(spc, "iron", out var low), Is.True);
+        Assert.That(low.BuyQuantity, Is.EqualTo(BlocDemand.ReorderUnits(row, row.Min, 110_000, row.Bid)).And.EqualTo(40_000),
+            "below the reorder point: back up to Min");
+    }
+
     [Test]
     public void P2_AWarehouseHeldPart_IsPricedFromItsBuildCost_SoItLists()
     {

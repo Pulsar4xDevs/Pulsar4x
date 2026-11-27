@@ -235,7 +235,9 @@ public class RunMarketPlan : IGoalPlanner
     /// </summary>
     static long BuyQuantityOf(Entity colony, RowWork item)
     {
-        long want = Math.Max(0, item.Hold - item.Stock);
+        // A row with use bids only below its reorder point, in the reorder lot (BlocDemand.ReorderUnits): the same
+        // quantity the same-body pass asks for. Rows without use bid any shortfall.
+        long want = BlocDemand.ReorderUnits(item.Row, item.Hold, item.Stock, item.Row.Bid);
         // A bloc demand row only bids with funds above the reserve (multi-faction phase 4).
         if (want > 0 && item.Row.IsDemand())
             want = Math.Min(want, BlocDemand.Affordable(colony, item.Row.Bid));
