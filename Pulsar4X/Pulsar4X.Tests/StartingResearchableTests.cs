@@ -1,4 +1,6 @@
+using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -56,5 +58,32 @@ public class StartingResearchableTests
         Assert.That(data.Techs.Keys.Concat(data.LockedTechs.Keys), Has.None.EqualTo("tech-modern-technology").And.None.EqualTo("tech-early-technology"));
         // What was only reachable through a deeper tech is still shut.
         Assert.That(data.Techs.ContainsKey("tech-nuclear-solid-engine"), Is.False);
+    }
+
+    [Test]
+    public void EarlyTechStart_DoesNotListConstructionBay_AndAutomationLevel1MakesItResearchable()
+    {
+        var colonies = JArray.Parse(File.ReadAllText("Data/scenarios/early-tech/colonies.json"));
+        foreach (var colony in colonies)
+        {
+            var payload = colony["Payload"] ?? colony;
+            var id = (string?)payload["UniqueID"];
+            var open = (payload["StartingResearchable"] ?? new JArray()).Select(t => (string?)t);
+            Assert.That(open, Does.Not.Contain("tech-construction-bay"), id);
+        }
+
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), "Pulsar4x.Scenario.EarlyTech");
+        var catalog = GameLifecycle.BuildCatalog(store);
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345678));
+        Assert.That(created, Is.Not.Null);
+        var data = created!.Value.faction.GetDataBlob<FactionInfoDB>().Data;
+
+        Assert.That(data.IsResearchable("tech-construction-bay"), Is.False, "the early-tech start does not list Construction Bay");
+        data.IncrementTechLevel("tech-industry-basics");
+        data.IncrementTechLevel("tech-construction-automation");
+        Assert.That(data.IsResearchable("tech-construction-bay"), Is.True,
+            "researching Construction Automation level 1 makes Construction Bay researchable");
     }
 }

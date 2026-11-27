@@ -134,7 +134,7 @@ public class TechTreeFoundationTests
     public void TheLevelGates_AddDepth()
     {
         var store = Store();
-        Assert.That(Parents(store, "tech-construction-bay"), Is.EqualTo(new[] { ("tech-construction-automation", 2) }));
+        Assert.That(Parents(store, "tech-construction-bay"), Is.EqualTo(new[] { ("tech-construction-automation", 1) }));
         Assert.That(Parents(store, "tech-asteroid-mining"), Is.EqualTo(new[] { ("tech-mining-production", 3) }));
         Assert.That(store.Techs["tech-antenna-sensitivity"].Unlocks, Is.Empty, "Antenna Sensitivity no longer opens the surveyor");
         Assert.That(Parents(store, "tech-nuclear-pulse-engine"), Is.EqualTo(new[] { ("tech-nuclear-solid-engine", 3) }));

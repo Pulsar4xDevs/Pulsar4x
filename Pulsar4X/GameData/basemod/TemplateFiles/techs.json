@@ -1054,7 +1054,7 @@
       "DataFormula": "Pow(0.85, [Level])",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
-        "2": [
+        "1": [
           "tech-construction-bay"
         ]
       }
@@ -1065,7 +1065,7 @@
     "Payload": {
       "UniqueID": "tech-construction-bay",
       "Name": "Construction Bay",
-      "Description": "A crew-served module for a colony ship that can install buildings on a new world. Unlocks the Construction Bay. Needs Construction Automation level 2.",
+      "Description": "A crew-served module for a colony ship that can install buildings on a new world. Unlocks the Construction Bay. Needs Construction Automation level 1.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",

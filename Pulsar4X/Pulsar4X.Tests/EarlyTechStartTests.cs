@@ -410,7 +410,10 @@ public class EarlyTechStartTests
         Assert.That(data.Techs.ContainsKey("tech-construction-bay"), Is.False, "Construction Bay waits for Industrial Base and Construction Automation");
 
         data.IncrementTechLevel("tech-industry-basics");
-        data.IncrementTechLevel("tech-construction-automation");
+        Assert.That(data.IsResearchable("tech-construction-automation"), Is.True);
+        Assert.That(data.Techs.ContainsKey("tech-construction-bay"), Is.False,
+            "Construction Bay waits for Construction Automation level 1");
+
         data.IncrementTechLevel("tech-construction-automation");
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.True);
         Assert.That(data.Techs["tech-construction-bay"].Level, Is.EqualTo(0));
