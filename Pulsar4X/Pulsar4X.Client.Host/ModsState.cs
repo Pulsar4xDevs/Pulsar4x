@@ -45,6 +45,8 @@ public class ModsState
     public static void RefreshModsList(string modsPath, bool clearExistingMods = true)
     {
         if(clearExistingMods) ClearModList();
+        // The engine looks a loaded save's mods up here by namespace.
+        Pulsar4X.Engine.GameSetup.ModsPath = modsPath;
 
         foreach(var directory in Directory.GetDirectories(modsPath).OrderBy(d => d, StringComparer.Ordinal))
         {

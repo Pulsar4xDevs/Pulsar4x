@@ -5,6 +5,7 @@ using System.Data;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Industry;
@@ -105,6 +106,40 @@ namespace Pulsar4X.Modding
             baseData.ModManifests.Add(modManifest);
 
             LoadedMods.Add(modManifest.Namespace, modManifest);
+        }
+
+        /// <summary>
+        /// Only the Tech instructions of the mod whose manifest is <paramref name="modManifestPath"/>, merged into
+        /// <paramref name="techs"/> the way a full load merges them (call it for each mod in load order). Nothing else in
+        /// the data files is built, so no Mineral or ProcessedMaterial is constructed and no entity id is taken.
+        /// </summary>
+        public static void LoadModTechs(string modManifestPath, Dictionary<string, TechBlueprint> techs)
+        {
+            var manifest = ReadManifest(modManifestPath);
+            string? directory = Path.GetDirectoryName(modManifestPath);
+            if (string.IsNullOrEmpty(directory)) throw new DirectoryNotFoundException($"Could not find {modManifestPath}");
+            var converter = new ModInstructionJsonConverter();
+            var serializer = JsonSerializer.Create(new JsonSerializerSettings { Converters = new List<JsonConverter> { converter, new WeightedListConverter() } });
+            foreach (var modDataFile in manifest.DataFiles ?? new List<string>())
+            {
+                string path = Path.Combine(directory, modDataFile);
+                if (!File.Exists(path))
+                    throw new FileNotFoundException(
+                        $"Mod '{manifest.Namespace}', file '{modDataFile}': the data file listed in its manifest is not there.", path);
+                JArray instructions;
+                try { instructions = JArray.Parse(File.ReadAllText(path)); }
+                catch (JsonException ex) { throw new InvalidDataException($"Mod '{manifest.Namespace}', file '{modDataFile}': {ex.Message}", ex); }
+                foreach (var item in instructions.OfType<JObject>())
+                {
+                    if (!string.Equals(item["Type"]?.ToString(), nameof(ModInstruction.DataType.Tech), StringComparison.Ordinal))
+                        continue;
+                    var instruction = item.ToObject<ModInstruction>(serializer);
+                    if (instruction?.Data == null)
+                        continue;
+                    instruction.Data.JsonFileName = modDataFile;
+                    ApplyModGeneric(techs, instruction, manifest.Namespace);
+                }
+            }
         }
 
         /// <summary>
@@ -676,7 +711,7 @@ namespace Pulsar4X.Modding
         }
 
 
-        private void ApplyModGeneric<T>(Dictionary<string, T> dataDict, ModInstruction instruction, string modNamespace) where T : Blueprint
+        private static void ApplyModGeneric<T>(Dictionary<string, T> dataDict, ModInstruction instruction, string modNamespace) where T : Blueprint
         {
             if (dataDict.TryGetValue(instruction.Data.UniqueID, out var existingData))
             {

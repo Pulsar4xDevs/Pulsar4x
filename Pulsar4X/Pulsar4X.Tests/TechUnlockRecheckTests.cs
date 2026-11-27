@@ -1,10 +1,12 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Modding;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
@@ -158,7 +160,7 @@ public class TechUnlockRecheckTests
         ResearchAutomationUnderOldData(data);
         // The save's own copy of the data is the old one too.
         game.StartingGameData.Techs[Automation].Unlocks = new Dictionary<int, List<string>> { [2] = new() { Bay } };
-        Assert.That(TechUnlockRecheck.LoadCurrentData(game), Is.Not.Null, "the mod folders are found again");
+        Assert.That(TechUnlockRecheck.LoadCurrentTechs(game)?.Complete, Is.True, "the mod folders are found again");
 
         var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
         var loadedData = faction.GetDataBlob<FactionInfoDB>().Data;
@@ -167,8 +169,111 @@ public class TechUnlockRecheckTests
         Assert.That(loadedData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
 
         var before = Take(loadedData);
-        Assert.That(TechUnlockRecheck.AfterLoad(loaded, TechUnlockRecheck.LoadCurrentData(loaded)), Is.Zero, "the hook already ran");
+        Assert.That(TechUnlockRecheck.AfterLoad(loaded, TechUnlockRecheck.LoadCurrentTechs(loaded)!.Techs), Is.Zero, "the hook already ran");
         AssertOnlyAdded(before, Take(loadedData));
         Assert.That(Take(loadedData).Techs, Is.EqualTo(before.Techs));
+    }
+
+    const string ForeignDirectory = "/home/someone-else/.local/share/Pulsar4X/Pulsar4X/Mods/basemod";
+
+    /// <summary>The state of a save made on another machine under the old data: its mod folder is that machine's.</summary>
+    static (Game Game, FactionDataStore Data) OldForeignSave()
+    {
+        var (game, _, data) = EarlyTechGame();
+        ResearchAutomationUnderOldData(data);
+        game.StartingGameData.Techs[Automation].Unlocks = new Dictionary<int, List<string>> { [2] = new() { Bay } };
+        foreach (var manifest in game.StartingGameData.ModManifests)
+            manifest.ModDirectory = ForeignDirectory;
+        Assert.That(Directory.Exists(ForeignDirectory), Is.False);
+        return (game, data);
+    }
+
+    static string FullDataModsPath => Path.GetFullPath("Data");
+
+    [Test]
+    public void AForeignModDirectory_ResolvesThroughThisInstallsModsFolder()
+    {
+        var (game, _) = OldForeignSave();
+        Assert.That(GameSetup.ModsPath, Is.EqualTo("Data"), "the mod list records the install's mods folder");
+
+        var current = TechUnlockRecheck.LoadCurrentTechs(game);
+        Assert.That(current, Is.Not.Null);
+        Assert.That(current!.Complete, Is.True, string.Join("; ", current.Missing));
+        Assert.That(current.Techs[Automation].Unlocks[1], Does.Contain(Bay), "the current data from this install");
+
+        // A relative folder recorded on another machine resolves the same way.
+        foreach (var manifest in game.StartingGameData.ModManifests)
+            manifest.ModDirectory = "Data/../not-here/basemod";
+        Assert.That(TechUnlockRecheck.LoadCurrentTechs(game, new[] { FullDataModsPath })?.Complete, Is.True);
+        foreach (var manifest in game.StartingGameData.ModManifests)
+            manifest.ModDirectory = ForeignDirectory;
+
+        var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
+        var loadedData = faction.GetDataBlob<FactionInfoDB>().Data;
+        Assert.That(loadedData.IsResearchable(Bay), Is.True, "the load hook found the mod by namespace");
+        Assert.That(loadedData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
+    }
+
+    [Test]
+    public void AMissingLaterMod_DoesNotDropTheOthers()
+    {
+        var (game, data) = OldForeignSave();
+        game.StartingGameData.ModManifests.Add(new ModManifest { Namespace = "Someone.Missing.Mod", ModDirectory = "/nowhere/missing-mod", DataFiles = new() });
+
+        var current = TechUnlockRecheck.LoadCurrentTechs(game);
+        Assert.That(current, Is.Not.Null, "basemod is still read");
+        Assert.That(current!.Complete, Is.False);
+        Assert.That(current.Missing, Has.Count.EqualTo(1));
+        Assert.That(current.Missing[0], Does.Contain("Someone.Missing.Mod"));
+        Assert.That(current.Techs[Automation].Unlocks[1], Does.Contain(Bay));
+
+        TechUnlockRecheck.AfterLoad(game, current.Techs, current.Complete);
+        Assert.That(data.IsResearchable(Bay), Is.True);
+        Assert.That(data.Techs[Automation].Unlocks[1], Does.Contain(Bay), "the found mod's lists are applied");
+        Assert.That(data.Techs[Automation].Unlocks[2], Does.Contain(Bay), "with a mod missing, nothing in the save's lists is dropped");
+    }
+
+    [Test]
+    public void AfterARecheck_TheSavesOwnDataMatches_SoAFallbackReloadKeepsTheNewLists()
+    {
+        var (game, _) = OldForeignSave();
+        var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
+        Assert.That(faction.GetDataBlob<FactionInfoDB>().Data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
+        Assert.That(loaded.StartingGameData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }), "StartingGameData took the current lists");
+        Assert.That(loaded.StartingGameData.Techs[Automation].Unlocks[1], Does.Contain(Bay));
+
+        // Next load on a machine without the mods: the save's own data is all there is.
+        string json = Game.Save(loaded);
+        string? modsPath = GameSetup.ModsPath;
+        try
+        {
+            GameSetup.ModsPath = "/nowhere/mods";
+            Assert.That(TechUnlockRecheck.LoadCurrentTechs(loaded), Is.Null, "nothing to read: falls back");
+            var (again, againFaction) = GameSetup.LoadSaveJson(json);
+            var data = againFaction.GetDataBlob<FactionInfoDB>().Data;
+            Assert.That(data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }), "the fallback did not bring the old lists back");
+            Assert.That(data.IsResearchable(Bay), Is.True);
+            Assert.That(again.StartingGameData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
+        }
+        finally
+        {
+            GameSetup.ModsPath = modsPath;
+        }
+    }
+
+    [Test]
+    public void ALoad_TakesNoEntityIds()
+    {
+        var (game, _) = OldForeignSave();
+        string json = Game.Save(game);
+        int counter = Game.EntityIDCounter;
+
+        Assert.That(TechUnlockRecheck.LoadCurrentTechs(game)?.Complete, Is.True);
+        Assert.That(Game.EntityIDCounter, Is.EqualTo(counter), "reading the current techs takes no ids");
+
+        Game.EntityIDCounter = 0;
+        var (loaded, faction) = GameSetup.LoadSaveJson(json);
+        Assert.That(faction.GetDataBlob<FactionInfoDB>().Data.IsResearchable(Bay), Is.True, "the re-check ran");
+        Assert.That(Game.EntityIDCounter, Is.EqualTo(counter), "the counter is the saved one after the load");
     }
 }

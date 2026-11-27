@@ -46,8 +46,22 @@ public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System,
 /// </summary>
 public static class GameSetup
 {
+    /// <summary>
+    /// The mods folder this install starts new games from (set by <see cref="FindMods"/> and the client's mod list), or
+    /// null before either ran. A loaded save's mods are looked up here by namespace, since its saved folders may be
+    /// another machine's (see <see cref="Pulsar4X.Technology.TechUnlockRecheck"/>).
+    /// </summary>
+    public static string? ModsPath { get; set; }
+
     /// <summary>The <c>modInfo.json</c> manifests in the folders directly under <paramref name="modsPath"/>, in ordinal folder order.</summary>
     public static IReadOnlyList<(string Path, ModManifest Manifest)> FindMods(string modsPath)
+    {
+        ModsPath = modsPath;
+        return FindModsIn(modsPath);
+    }
+
+    /// <summary><see cref="FindMods"/> without recording <paramref name="modsPath"/> as <see cref="ModsPath"/>.</summary>
+    internal static IReadOnlyList<(string Path, ModManifest Manifest)> FindModsIn(string modsPath)
     {
         var found = new List<(string, ModManifest)>();
         foreach (var directory in Directory.GetDirectories(modsPath).OrderBy(d => d, StringComparer.Ordinal))

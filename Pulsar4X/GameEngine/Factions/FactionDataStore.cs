@@ -262,20 +262,15 @@ namespace Pulsar4X.Factions
             || LockedCargoGoods.Contains(id) || CargoGoods.Contains(id);
 
         /// <summary>
-        /// Adds an id the faction's data has never seen (added to the mod data after the game started) to its locked list,
-        /// from <paramref name="current"/>. Techs, armor, cargo types, component templates and industry types; cargo goods
-        /// are not added. Returns true when it was added.
+        /// Adds a tech the faction's data has never seen (added to the mod data after the game started) to its locked
+        /// list, as the faction's own copy (its unlock lists copied too). Returns true when it was added.
         /// </summary>
-        internal bool AddLockedFrom(ModDataStore current, string id)
+        internal bool AddLockedTech(TechBlueprint blueprint)
         {
-            if (Knows(id))
+            if (Knows(blueprint.UniqueID))
                 return false;
-            if (current.Techs.TryGetValue(id, out var tech)) { LockedTechs.Add(id, new Tech(tech) { Unlocks = TechUnlockRecheck.CopyUnlocks(tech.Unlocks) }); return true; }
-            if (current.ComponentTemplates.TryGetValue(id, out var template)) { LockedComponentTemplates.Add(id, template); return true; }
-            if (current.IndustryTypes.TryGetValue(id, out var industry)) { LockedIndustryTypes.Add(id, industry); return true; }
-            if (current.Armor.TryGetValue(id, out var armor)) { LockedArmor.Add(id, armor); return true; }
-            if (current.CargoTypes.TryGetValue(id, out var cargoType)) { LockedCargoTypes.Add(id, cargoType); return true; }
-            return false;
+            LockedTechs.Add(blueprint.UniqueID, new Tech(blueprint) { Unlocks = TechUnlockRecheck.CopyUnlocks(blueprint.Unlocks) });
+            return true;
         }
 
         internal void AddTechPoints(Tech tech, int pointsToAdd)
