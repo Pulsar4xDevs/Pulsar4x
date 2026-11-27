@@ -656,18 +656,35 @@ namespace Pulsar4X.Orbital
         /// <returns></returns>
         public static Vector3 ParentLocalVeclocityVector(double sgp, Vector3 position, double sma, double eccentricity, double trueAnomaly, double arguemntOfPeriapsis, double inclination, double loAN)
         {
-            //TODO: is it worth storing the resulting matrix somewhere, and then just doing the transform on it?
-            //since loAN and incl don't change, it could be stored in orbitDB if we're doing this often enoguh. 
+            return ParentLocalVeclocityVector(sgp, position, sma, eccentricity, trueAnomaly, arguemntOfPeriapsis,
+                Math.Cos(loAN), Math.Sin(loAN), Math.Cos(inclination), Math.Sin(inclination));
+        }
+
+        /// <summary>
+        /// Instantaneous orbital velocity, parent relative, from the orbit's cached trig values.
+        /// Closed form of Rz(-loAN) * Rx(inclination) applied to the orbit-plane velocity
+        /// (which has no Z). Same products and sums as the Matrix3d path it replaces, without
+        /// allocating four 4x4 matrices per call.
+        /// </summary>
+        public static Vector3 ParentLocalVeclocityVector(double sgp, Vector3 position, double sma, double eccentricity, double trueAnomaly, double arguemntOfPeriapsis,
+            double cosLoAN, double sinLoAN, double cosIncl, double sinIncl)
+        {
+            Vector2 v = ObjectLocalVelocityVector(sgp, position, sma, eccentricity, trueAnomaly, arguemntOfPeriapsis);
+            return new Vector3(
+                cosLoAN * v.X - (sinLoAN * cosIncl) * v.Y,
+                sinLoAN * v.X + (cosLoAN * cosIncl) * v.Y,
+                sinIncl * v.Y);
+        }
+
+        /// <summary>
+        /// The pre-change matrix path of <see cref="ParentLocalVeclocityVector(double, Vector3, double, double, double, double, double, double)"/>.
+        /// Kept only as the reference for tests; it allocates.
+        /// </summary>
+        public static Vector3 ParentLocalVeclocityVectorMatrix(double sgp, Vector3 position, double sma, double eccentricity, double trueAnomaly, double arguemntOfPeriapsis, double inclination, double loAN)
+        {
             var orbitLocal = (Vector3)ObjectLocalVelocityVector(sgp, position, sma, eccentricity, trueAnomaly, arguemntOfPeriapsis);
-
-            var mtxLoAN = Matrix3d.IDRotateZ(-loAN);
-            var mtxincl = Matrix3d.IDRotateX(inclination);
-
-            var mtx = mtxLoAN * mtxincl;
-
-            var transformedVector = mtx.Transform(orbitLocal);
-            return transformedVector;
-
+            var mtx = Matrix3d.IDRotateZ(-loAN) * Matrix3d.IDRotateX(inclination);
+            return mtx.Transform(orbitLocal);
         }
 
         /// <summary>

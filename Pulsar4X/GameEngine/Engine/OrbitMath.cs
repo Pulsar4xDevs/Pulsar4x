@@ -288,18 +288,10 @@ namespace Pulsar4X.Engine
         /// <param name="atDateTime">At date time.</param>
         public static Vector3 InstantaneousOrbitalVelocityVector_m(OrbitDB orbit, DateTime atDateTime)
         {
-            var position = GetPosition(orbit, atDateTime);
-            var sma = orbit.SemiMajorAxis;
-            if (orbit.GravitationalParameter_m3S2 == 0 || sma == 0)
+            if (orbit.GravitationalParameter_m3S2 == 0 || orbit.SemiMajorAxis == 0)
                 return new Vector3(); //so we're not returning NaN;
-            var sgp = orbit.GravitationalParameter_m3S2;
-
-            double e = orbit.Eccentricity;
-            double trueAnomaly = orbit.GetTrueAnomaly(atDateTime);
-            double aoP = orbit.ArgumentOfPeriapsis;
-            double i = orbit.Inclination;
-            double loAN = orbit.LongitudeOfAscendingNode;
-            return ParentLocalVeclocityVector(sgp, position, sma, e, trueAnomaly, aoP, i, loAN);
+            // One Kepler solve: the position and the velocity share the true anomaly.
+            return InstantaneousOrbitalVelocityVector_m(orbit, atDateTime, orbit.GetTrueAnomaly(atDateTime));
         }
 
         /// <summary>
@@ -311,18 +303,14 @@ namespace Pulsar4X.Engine
         /// <param name="preCalculatedTrueAnomaly">Pre-calculated true anomaly to avoid redundant calculation.</param>
         public static Vector3 InstantaneousOrbitalVelocityVector_m(OrbitDB orbit, DateTime atDateTime, double preCalculatedTrueAnomaly)
         {
-            var position = GetPosition(orbit, preCalculatedTrueAnomaly);
             var sma = orbit.SemiMajorAxis;
             if (orbit.GravitationalParameter_m3S2 == 0 || sma == 0)
                 return new Vector3(); //so we're not returning NaN;
-            var sgp = orbit.GravitationalParameter_m3S2;
-
-            double e = orbit.Eccentricity;
-            double trueAnomaly = preCalculatedTrueAnomaly;
-            double aoP = orbit.ArgumentOfPeriapsis;
-            double i = orbit.Inclination;
-            double loAN = orbit.LongitudeOfAscendingNode;
-            return ParentLocalVeclocityVector(sgp, position, sma, e, trueAnomaly, aoP, i, loAN);
+            var position = GetPosition(orbit, preCalculatedTrueAnomaly);
+            // Cached cos/sin of LoAN and inclination: no per-call rotation matrices (perf 2026-11-28).
+            var (cosLoAN, sinLoAN, cosIncl, sinIncl) = orbit.GetCachedTrigValues();
+            return ParentLocalVeclocityVector(orbit.GravitationalParameter_m3S2, position, sma, orbit.Eccentricity,
+                preCalculatedTrueAnomaly, orbit.ArgumentOfPeriapsis, cosLoAN, sinLoAN, cosIncl, sinIncl);
         }
 
         /// <summary>
