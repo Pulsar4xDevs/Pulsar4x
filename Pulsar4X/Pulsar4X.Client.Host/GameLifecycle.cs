@@ -244,10 +244,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 
     public GameActivation? LoadGame(string filePath)
     {
-        string contents = File.ReadAllText(filePath);
         Entity? faction = null;
         string? systemId = null;
-        var loadedGame = Game.Load(contents, candidate =>
+        // A gzip save or an older plain-json one.
+        var loadedGame = Game.LoadFromFile(filePath, candidate =>
         {
             faction = RequireHumanFaction(candidate, out var known);
             systemId = known;
@@ -273,8 +273,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // Update the save git hash
         _game.LastSaveGitHash = AssemblyInfo.GetGitHash();
 
-        string gameJson = Game.Save(_game);
-        File.WriteAllText(filePath, gameJson);
+        // Streamed as gzip-compressed json, without the whole save in memory as one string.
+        Game.SaveToFile(_game, filePath);
     }
 
     private static Entity RequireHumanFaction(Game game, out string systemId)

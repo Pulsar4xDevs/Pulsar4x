@@ -194,10 +194,18 @@ public static class FeedbackPackager
                 return null;
             }
             save.RawBytes = new FileInfo(raw).Length;
-            using (var input = File.OpenRead(raw))
-            using (var output = File.Create(gz))
-            using (var zipStream = new GZipStream(output, CompressionLevel.Optimal))
-                input.CopyTo(zipStream);
+            if (IsGzipFile(raw))
+            {
+                // Saves are written gzip-compressed already (Game.SaveToFile): keep the bytes, do not gzip twice.
+                File.Move(raw, gz, overwrite: true);
+            }
+            else
+            {
+                using (var input = File.OpenRead(raw))
+                using (var output = File.Create(gz))
+                using (var zipStream = new GZipStream(output, CompressionLevel.Optimal))
+                    input.CopyTo(zipStream);
+            }
             save.GzipBytes = new FileInfo(gz).Length;
             if (save.GzipBytes > cap)
             {
@@ -214,6 +222,14 @@ public static class FeedbackPackager
             save.OmittedReason = "save failed: " + ex.Message;
             return null;
         }
+    }
+
+    static bool IsGzipFile(string path)
+    {
+        Span<byte> head = stackalloc byte[2];
+        using var file = File.OpenRead(path);
+        // The gzip magic bytes 1F 8B.
+        return file.ReadAtLeast(head, 2, throwOnEndOfStream: false) == 2 && head[0] == 0x1F && head[1] == 0x8B;
     }
 
     static string? GitCommit()

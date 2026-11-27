@@ -187,9 +187,17 @@ public static class GameSetup
 
     /// <summary>
     /// Loads a save file and returns the game and its human faction. Throws when the save has none. With
-    /// <see cref="ModsPath"/> unset, it becomes <see cref="DefaultModsPath"/> first.
+    /// <see cref="ModsPath"/> unset, it becomes <see cref="DefaultModsPath"/> first. The file may be gzip-compressed (as
+    /// <see cref="Game.SaveToFile"/> writes) or plain json (older saves).
     /// </summary>
-    public static (Game Game, Entity Faction) LoadSave(string path) => LoadSaveJson(File.ReadAllText(path));
+    public static (Game Game, Entity Faction) LoadSave(string path)
+    {
+        // A headless load has no client mod list: the save's mods are looked up in the standard mods folder.
+        ModsPath ??= DefaultModsPath;
+        Entity? faction = null;
+        var game = Game.LoadFromFile(path, candidate => faction = HumanFaction(candidate));
+        return (game, faction!);
+    }
 
     /// <summary><see cref="LoadSave"/> from save json.</summary>
     public static (Game Game, Entity Faction) LoadSaveJson(string json)

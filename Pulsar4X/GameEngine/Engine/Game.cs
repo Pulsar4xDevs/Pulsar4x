@@ -10,6 +10,9 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine.Orders;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
 using System.Runtime.CompilerServices;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Events;
@@ -244,19 +247,85 @@ namespace Pulsar4X.Engine
             return NextFactionMaskIndex++;
         }
 
+        /// <summary>One resolver for every save and load, so its contract cache is built once.</summary>
+        static readonly NonPublicResolver SaveResolver = new();
+
+        static JsonSerializerSettings SaveSettings() => new JsonSerializerSettings()
+        {
+            Formatting = Formatting.None,
+            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
+            TypeNameHandling = TypeNameHandling.Objects,
+            ContractResolver = SaveResolver,
+        };
+
+        /// <summary>The save as plain (not indented, not compressed) json. Files are written by <see cref="SaveToFile"/>.</summary>
         public static string Save(Game game)
         {
-            JsonSerializerSettings settings = new JsonSerializerSettings() {
-                Formatting = Formatting.Indented,
-                PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-                TypeNameHandling = TypeNameHandling.Objects,
-                ContractResolver = new NonPublicResolver()
-            };
-
-            return JsonConvert.SerializeObject(game, settings);
+            return JsonConvert.SerializeObject(game, SaveSettings());
         }
 
-        public static Game Load(string json, Action<Game>? accept = null)
+        /// <summary>
+        /// Streams the save into <paramref name="output"/> as compact json, gzip-compressed unless
+        /// <paramref name="compress"/> is false, without building the whole json in memory. Leaves the stream open.
+        /// </summary>
+        public static void Save(Game game, Stream output, bool compress = true)
+        {
+            using var target = compress ? new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true) : (Stream?)null;
+            using var writer = new StreamWriter(target ?? output, new UTF8Encoding(false), 1 << 16, leaveOpen: true);
+            using (var json = new JsonTextWriter(writer) { Formatting = Formatting.None, CloseOutput = false })
+                JsonSerializer.CreateDefault(SaveSettings()).Serialize(json, game);
+            writer.Flush();
+        }
+
+        /// <summary>
+        /// Writes the save to <paramref name="path"/> (gzip-compressed json; the extension is the caller's), through a
+        /// temporary file beside it so a failed save does not leave half a file in its place.
+        /// </summary>
+        public static void SaveToFile(Game game, string path, bool compress = true)
+        {
+            string temp = path + ".tmp";
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+                Save(game, file, compress);
+            File.Move(temp, path, overwrite: true);
+        }
+
+        /// <summary>True when <paramref name="start"/> begins with the gzip magic bytes 1F 8B.</summary>
+        public static bool IsGzip(ReadOnlySpan<byte> start) => start.Length >= 2 && start[0] == 0x1F && start[1] == 0x8B;
+
+        /// <summary>
+        /// Loads a save from a seekable stream (a file or memory): gzip-compressed (magic 1F 8B) or plain json, told apart
+        /// by the first bytes, so saves from before compression still load.
+        /// </summary>
+        public static Game Load(Stream input, Action<Game>? accept = null)
+        {
+            if (!input.CanSeek)
+                throw new NotSupportedException("Game.Load needs a seekable stream (a file or a MemoryStream).");
+            Span<byte> head = stackalloc byte[2];
+            long start = input.Position;
+            int read = input.ReadAtLeast(head, 2, throwOnEndOfStream: false);
+            input.Position = start;
+            bool gzip = IsGzip(head[..read]);
+            var buffered = input;
+            return LoadWith(() =>
+            {
+                using var source = gzip ? new GZipStream(buffered, CompressionMode.Decompress, leaveOpen: true) : (Stream?)null;
+                using var reader = new StreamReader(source ?? buffered, Encoding.UTF8, true, 1 << 16, leaveOpen: true);
+                using var json = new JsonTextReader(reader) { CloseInput = false };
+                return JsonSerializer.CreateDefault(SaveSettings()).Deserialize<Game>(json)
+                    ?? throw new InvalidOperationException("Could not read that save.");
+            }, accept);
+        }
+
+        /// <summary><see cref="Load(Stream, Action{Game}?)"/> from a file: a gzip save or an older plain-json one.</summary>
+        public static Game LoadFromFile(string path, Action<Game>? accept = null)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+            return Load(file, accept);
+        }
+
+        public static Game Load(string json, Action<Game>? accept = null) => LoadWith(() => ReadGame(json), accept);
+
+        static Game LoadWith(Func<Game> read, Action<Game>? accept)
         {
             int previousCargoId = EntityIDCounter;
             int previousEntityId = EntityIDGenerator.NextId;
@@ -274,7 +343,7 @@ namespace Pulsar4X.Engine
             Game loadedGame;
             try
             {
-                loadedGame = ReadGame(json);
+                loadedGame = read();
                 // Manager is null until SetEntities. The host reads FactionInfoDB
                 // through Entity.TryGetDataBlob, so entities are attached before
                 // accept. Processor setup stays in Rehydrate: those processors
@@ -296,13 +365,7 @@ namespace Pulsar4X.Engine
 
         static Game ReadGame(string json)
         {
-            JsonSerializerSettings settings = new JsonSerializerSettings() {
-                Formatting = Formatting.Indented,
-                PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-                TypeNameHandling = TypeNameHandling.Objects,
-                ContractResolver = new NonPublicResolver(),
-            };
-            var loadedGame = JsonConvert.DeserializeObject<Game>(json, settings);
+            var loadedGame = JsonConvert.DeserializeObject<Game>(json, SaveSettings());
             if (loadedGame == null)
                 throw new InvalidOperationException("Could not read that save.");
             return loadedGame;

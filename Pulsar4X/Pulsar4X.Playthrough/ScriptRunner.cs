@@ -548,7 +548,7 @@ public sealed class ScriptRunner
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
-        File.WriteAllText(path, Game.Save(_game));
+        Game.SaveToFile(_game, path);
         _report.Saves.Add(path);
         Record(step, null, null, "saved " + path);
     }
