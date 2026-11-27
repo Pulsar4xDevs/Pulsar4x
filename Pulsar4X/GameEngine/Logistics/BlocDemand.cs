@@ -30,6 +30,56 @@ public static class BlocDemand
         return FactionSpending.MonthlyRunningCosts(game, colony.FactionOwnerID) * (decimal)ReserveMonths;
     }
 
+    /// <summary>A demand row with use reorders once stock falls this many days of use below its Min (at most half of Min).</summary>
+    public const double ReorderDays = 7;
+
+    /// <summary>The smallest lot a reorder buys, in credits at the bid (or one day of use, whichever is more).</summary>
+    public const decimal MinLotCredits = 1_000m;
+
+    /// <summary>
+    /// Stock below which a row with use reorders: <paramref name="hold"/> minus <see cref="ReorderDays"/> days of use,
+    /// the band capped at half the hold. A row without use reorders at any shortfall (the hold itself).
+    /// </summary>
+    public static long ReorderPoint(MarketPolicyRow row, long hold)
+    {
+        if (row.UsePerDay <= 0 || hold <= 0)
+            return hold;
+        long band = (long)Math.Ceiling(Math.Min(ReorderDays * row.UsePerDay, hold / 2.0));
+        return hold - band;
+    }
+
+    /// <summary>
+    /// Units to buy now toward <paramref name="hold"/>: nothing until stock is below the reorder point, then back up to
+    /// the hold, in a lot of at least one day of use or <see cref="MinLotCredits"/> at the bid. Rows without use buy
+    /// any shortfall, as before.
+    /// </summary>
+    public static long ReorderUnits(MarketPolicyRow row, long hold, long stock, decimal bid)
+    {
+        long shortfall = hold - stock;
+        if (shortfall <= 0)
+            return 0;
+        if (row.UsePerDay <= 0)
+            return shortfall;
+        if (stock >= ReorderPoint(row, hold))
+            return 0;
+        long lot = (long)Math.Ceiling(row.UsePerDay);
+        if (bid > 0)
+            lot = Math.Max(lot, (long)Math.Ceiling(MinLotCredits / bid));
+        return Math.Max(shortfall, lot);
+    }
+
+    /// <summary>
+    /// The shortage flag behind the premium, with a band: set once stock is below the reorder point, cleared once it is
+    /// back at Min. Between the two it keeps its state.
+    /// </summary>
+    public static void NoteShortage(MarketPolicyRow row, long stock, DateTime now)
+    {
+        if (stock >= row.Min)
+            row.ShortSince = null;
+        else if (stock < ReorderPoint(row, row.Min))
+            row.ShortSince ??= now;
+    }
+
     /// <summary>Days short at which the premium reaches its cap (x2 of the base bid, 1.5 x seed ask at factor 0.75).</summary>
     public const double PremiumDays = 90;
 
@@ -67,10 +117,7 @@ public static class BlocDemand
                 stock -= removed;
             }
 
-            if (stock < row.Min)
-                row.ShortSince ??= now;
-            else
-                row.ShortSince = null;
+            NoteShortage(row, stock, now);
 
             // Repricing the bid is the market's own pricing: only a managed market does it.
             if (!GameEngine.People.MarketSeat.ManagesMarket(colony))
@@ -173,7 +220,7 @@ public static class BlocDemand
             foreach (var seller in sellers)
             {
                 if (MarketBook.TryGet(seller, want.cargoId, out var sell) && !sell.Relocation
-                    && sell.SellQuantity > 0 && sell.Ask <= want.bid)
+                    && sell.SellQuantity > 0 && sell.Ask > 0 && sell.Ask <= want.bid)
                     offers.Add((seller, sell));
             }
             foreach (var (seller, sell) in offers.OrderBy(o => o.listing.Ask).ThenBy(o => o.seller.Id))

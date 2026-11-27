@@ -30,6 +30,8 @@ public class OfferStockPlan : IGoalPlanner
         var admin = new ManageWarehousePlan().Plan(managedEntity, goal, atDateTime);
         if (!string.IsNullOrEmpty(admin.Message))
             notes.Add(admin.Message);
+        if (!player)
+            PriceRefiningRows(managedEntity);
         if (player)
             DropRefiningRows(managedEntity);
         else if (!StockRules.AdminManagesWarehouse(managedEntity))
@@ -78,6 +80,28 @@ public class OfferStockPlan : IGoalPlanner
                 MarketBook.RemoveListing(colony, key);
         }
         return stray.Count;
+    }
+
+    /// <summary>
+    /// An older save's refining rows (written with ask 0) get the seed ask, so they sell their surplus instead of giving
+    /// it away. Returns the number repaired.
+    /// </summary>
+    internal static int PriceRefiningRows(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)
+            || !colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info))
+            return 0;
+        int repaired = 0;
+        foreach (var row in policy.Rows.Values.Where(IsRefiningRow))
+        {
+            string id = row.CargoId;
+            decimal ask = string.IsNullOrEmpty(id) ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info.Data, id);
+            if (ask <= 0)
+                continue;
+            row.Ask = ask;
+            repaired++;
+        }
+        return repaired;
     }
 
     /// <summary>Removes automatic pile rows (auto-priced, no warehouse rule) and their listings. Returns the number removed.</summary>

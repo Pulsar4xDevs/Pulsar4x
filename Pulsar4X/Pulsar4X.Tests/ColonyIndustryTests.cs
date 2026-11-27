@@ -67,7 +67,8 @@ public class ColonyIndustryTests
         Assert.That(row.Max, Is.EqualTo(world.Steel.OutputAmount));
         Assert.That(row.Min, Is.EqualTo(0));
         Assert.That(row.AutoProduce, Is.False);
-        Assert.That(row.Ask, Is.EqualTo(0));
+        // NPC trade fixes: the refining row asks the seed ask, never 0 (an ask of 0 gave the surplus away).
+        Assert.That(row.Ask, Is.EqualTo(Pulsar4X.Energy.EnergyPricing.SeedAsk(Game, world.Info.Data, "stainless-steel")).And.GreaterThan(0));
         Assert.That(row.Bid, Is.EqualTo(0));
     }
 

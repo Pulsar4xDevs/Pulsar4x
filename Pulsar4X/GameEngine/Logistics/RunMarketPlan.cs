@@ -77,12 +77,19 @@ public class RunMarketPlan : IGoalPlanner
             string cargoId = string.IsNullOrEmpty(row.CargoId) ? key : row.CargoId;
             if (string.IsNullOrEmpty(cargoId) || row.Bid <= 0)
                 continue;
-            long short_ = Math.Max(Math.Max(row.Min, Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed))
-                - StockOf(managedEntity, info, cargoId);
+            long wantHold = Math.Max(Math.Max(row.Min, Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed));
+            // A row with use reorders below its reorder point, back up to the hold in a minimum lot (BlocDemand).
+            long short_ = BlocDemand.ReorderUnits(row, wantHold, StockOf(managedEntity, info, cargoId), row.Bid);
             if (short_ > 0)
                 wants.Add((cargoId, short_, row.Bid, row.IsDemand()));
         }
         BlocDemand.ClearSameBody(managedEntity, wants);
+        // A refill back at Min clears the shortage flag at once, so the next bid is the normal one.
+        foreach (var (key, row) in policy.Rows)
+        {
+            if (row.IsDemand() && row.ShortSince != null)
+                BlocDemand.NoteShortage(row, StockOf(managedEntity, info, string.IsNullOrEmpty(row.CargoId) ? key : row.CargoId), atDateTime);
+        }
 
         var ranked = new List<RowWork>();
         foreach (var (key, row) in policy.Rows)
@@ -144,7 +151,9 @@ public class RunMarketPlan : IGoalPlanner
         foreach (var item in ranked)
         {
             item.Row.NoSlot = false;
-            long sellQuantity = Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId));
+            // Nothing is ever offered at an ask of 0 or less (an older save's leftover row would give it away).
+            long sellQuantity = item.Row.Ask <= 0 ? 0
+                : Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId));
             long buyQuantity = BuyQuantityOf(managedEntity, item);
             // A bid at 0 never trades, so a row with only that has nothing to buy either.
             bool empty = sellQuantity == 0 && (buyQuantity == 0 || item.Row.Bid <= 0);
