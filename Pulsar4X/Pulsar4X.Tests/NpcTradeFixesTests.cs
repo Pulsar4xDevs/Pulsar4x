@@ -325,4 +325,107 @@ public class NpcTradeFixesTests
         BlocDemand.Run(spc, t0.AddDays(10));
         Assert.That(Units(spc, "stainless-steel"), Is.EqualTo((long)Math.Floor(perDay * 10)).Within(1));
     }
+
+    // --- The warehouse admin bounds its output goods (MarketMax, and where the output stops). ---
+
+    /// <summary>Runs <paramref name="days"/> days of the colony's bloc output and use.</summary>
+    static void RunDays(Entity colony, MarketPolicyRow anyRow, int days)
+    {
+        var t0 = colony.StarSysDateTime;
+        anyRow.LastConsumption(colony, t0);
+        BlocDemand.Run(colony, t0.AddDays(days));
+    }
+
+    [Test]
+    public void Admin_BoundsAnOutputGoodWithNoMax_SellAboveARunway_StopAt75Days()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        var row = Row(spc, "stainless-steel");
+        Assert.That(row.Max, Is.EqualTo(0), "the blueprint's stainless Sell row has no Max");
+        double perDay = BlocDemand.LiveOutputPerDay(row, spc);
+        Assert.That(perDay, Is.GreaterThan(0));
+
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        var rule = StockRules.Get(spc, "stainless-steel")!;
+        long runway = (long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays);
+        long stop = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMaxDays);
+        Assert.That(rule.AdminSet, Is.True);
+        Assert.That(rule.Max, Is.EqualTo(runway), "MarketMax: sold above 30 days of output");
+        Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(row.OutputPerDay * ManageWarehousePlan.RunwayDays)),
+            "the make target is the runway, not stacked on the new MarketMax");
+        Assert.That(rule.IndustryMax, Is.Null, "a good cannot carry an industry max");
+        Assert.That(StockRules.RangeRefusal(spc, "stainless-steel", rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.Null);
+        Assert.That(ManageWarehousePlan.OutputStop(spc, row, perDay), Is.EqualTo(stop));
+        Assert.That(ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true), Is.EqualTo(0), "a second pass changes nothing");
+
+        // The bloc's output stops at 75 days of output (not the default 90).
+        SetStock(spc, "stainless-steel", stop - 10);
+        RunDays(spc, Row(spc, "iron"), 10);
+        Assert.That(Units(spc, "stainless-steel"), Is.EqualTo(stop));
+    }
+
+    [Test]
+    public void Admin_LeavesAPlayerRuleOnAnOutputGoodAlone_AndItsOutputKeepsTheDefaultCap()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        Assert.That(StockRules.SetRange(spc, "stainless-steel", null, 5, null, null), Is.Null);
+        Assert.That(StockRules.Get(spc, "stainless-steel")!.AdminSet, Is.False);
+
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        var rule = StockRules.Get(spc, "stainless-steel")!;
+        Assert.That(rule.AdminSet, Is.False);
+        Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)null, (long?)5, (long?)null, (long?)null)));
+
+        var row = Row(spc, "stainless-steel");
+        double perDay = BlocDemand.LiveOutputPerDay(row, spc);
+        Assert.That(ManageWarehousePlan.OutputStop(spc, row, perDay), Is.Null, "the player's rule wins");
+        long stop = (long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMaxDays);
+        SetStock(spc, "stainless-steel", stop);
+        RunDays(spc, Row(spc, "iron"), 5);
+        Assert.That(Units(spc, "stainless-steel"), Is.GreaterThan(stop), "made past 75 days, up to the default 90");
+    }
+
+    [Test]
+    public void Admin_OutputMarketMax_FitsTheWarehouse()
+    {
+        var spc = Named("Sino-Pacific Coalition");
+        double perDay = BlocDemand.LiveOutputPerDay(Row(spc, "stainless-steel"), spc);
+        long runway = (long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays);
+        var steel = Good(spc, "stainless-steel");
+        var storage = spc.GetDataBlob<CargoStorageDB>();
+        SetStock(spc, "stainless-steel", 0);
+        // Fill the store with another good of the same type until only ~1000 units of steel would fit.
+        var filler = Info(spc).Data.CargoGoods.GetAll().Values
+            .First(g => g.CargoTypeID == steel.CargoTypeID && g.UniqueID != steel.UniqueID && g.VolumePerUnit > 0 && StockRules.Get(spc, g.UniqueID) == null);
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true); // the other rules' mins first
+        long room0 = StockRules.MaxAllowedMin(spc, "stainless-steel")!.Value;
+        Assert.That(room0, Is.GreaterThan(runway), "room for the runway before the fill");
+        storage.AddCargoByUnit(filler, (long)Math.Floor((room0 - 1000) * steel.VolumePerUnit / filler.VolumePerUnit));
+
+        ManageWarehousePlan.Run(spc, spc.StarSysDateTime, force: true);
+        var rule = StockRules.Get(spc, "stainless-steel")!;
+        long? room = StockRules.MaxAllowedMin(spc, "stainless-steel");
+        Assert.That(room, Is.Not.Null.And.LessThan(runway).And.GreaterThan(0));
+        Assert.That(rule.Max, Is.Not.Null.And.LessThanOrEqualTo(room!.Value), "never past what the warehouse holds");
+    }
+
+    [Test]
+    public void Admin_LeavesAmericasFood_ItsSellMaxAndItsOutputCap()
+    {
+        var amc = Named("Americas Compact");
+        var food = Row(amc, "food");
+        Assert.That(food.Max, Is.EqualTo(450000));
+        var before = StockRules.Get(amc, "food")?.Copy();
+
+        ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
+        var rule = StockRules.Get(amc, "food");
+        Assert.That((rule?.Max, rule?.IndustryMax, rule?.Min ?? 0), Is.EqualTo((before?.Max, before?.IndustryMax, 0L)),
+            "the Sell Max (450k from the blueprint) and the rest are kept; no IndustryMin on food");
+        Assert.That(ManageWarehousePlan.OutputStop(amc, food, BlocDemand.LiveOutputPerDay(food, amc)), Is.Null, "the row has its own Max");
+
+        // The farms still fill up to the row's 450k.
+        SetStock(amc, "food", 440000);
+        RunDays(amc, food, 10);
+        Assert.That(Units(amc, "food"), Is.EqualTo(450000));
+    }
 }

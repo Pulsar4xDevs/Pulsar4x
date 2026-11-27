@@ -20,14 +20,39 @@ namespace Pulsar4X.Logistics;
 /// <item>a blueprint floor kept back from sale (a Sell row's Min): IndustryMin;</item>
 /// <item>a refined good it sells (OutputPerDay): IndustryMin = its MarketMax plus <see cref="RunwayDays"/> days of output.</item>
 /// </list>
-/// Each min is capped at <see cref="StockRules.MaxAllowedMin"/> so the warehouse is not overfilled. Max bounds on its
-/// rules are kept; an admin rule with nothing left is removed. Run by Offer stock (like RunIndustry), so it needs no
+/// Each min is capped at <see cref="StockRules.MaxAllowedMin"/> so the warehouse is not overfilled.
+/// <para>A bloc output good with no output cap of its own (a Sell row with live output and Max 0, e.g. Sino-Pacific's
+/// stainless steel) is also bounded above: MarketMax = <see cref="RunwayDays"/> days of output (stock above it is sold;
+/// capped at what the warehouse can hold), and the bloc's output stops at <see cref="OutputMaxDays"/> days of output
+/// (<see cref="OutputStop"/>, used by <see cref="BlocDemand"/>) instead of the default 90. A good cannot carry an
+/// IndustryMax (<see cref="StockRules.RangeRefusal"/>: only recyclable items can), so the stop lives on the output, not
+/// the rule. A row with its own Max (Americas' food, 450k) keeps it and its rule's bounds as they are.</para>
+/// Other max bounds on its rules are kept; an admin rule with nothing left is removed. Run by Offer stock (like RunIndustry), so it needs no
 /// scheduling of its own.
 /// </summary>
 public class ManageWarehousePlan : IGoalPlanner
 {
     public const int IntervalDays = 10;
     public const int RunwayDays = 30;
+
+    /// <summary>Days of output an admin-bounded output good is made up to (<see cref="OutputStop"/>). Balance number.</summary>
+    public const int OutputMaxDays = 75;
+
+    /// <summary>
+    /// True when the admin bounds this output row: the colony's admin manages the warehouse, the row makes the good
+    /// (live output) and has no Max of its own, and the item's rule (if any) is the admin's.
+    /// </summary>
+    static bool AdminBoundsOutput(Entity colony, MarketPolicyRow row, double rate)
+        => rate > 0 && row.Max <= 0 && !string.IsNullOrEmpty(row.CargoId)
+           && StockRules.Get(colony, row.CargoId) is not { AdminSet: false }
+           && StockRules.AdminManagesWarehouse(colony);
+
+    /// <summary>
+    /// Where the bloc's output of an admin-bounded row stops (<see cref="OutputMaxDays"/> days of <paramref name="rate"/>),
+    /// or null when the admin does not bound it (the player's rule, a row with its own Max, or no admin).
+    /// </summary>
+    public static long? OutputStop(Entity colony, MarketPolicyRow row, double rate)
+        => AdminBoundsOutput(colony, row, rate) ? (long)Math.Ceiling(rate * OutputMaxDays) : null;
 
     public GoalType Type => GoalType.ManageWarehouse;
 
@@ -59,6 +84,7 @@ public class ManageWarehousePlan : IGoalPlanner
         }
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var sellAbove = new Dictionary<string, long>(StringComparer.Ordinal); // MarketMax of admin-bounded output goods
         colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy);
         if (policy != null)
         {
@@ -70,8 +96,14 @@ public class ManageWarehousePlan : IGoalPlanner
                     Raise(market, id, row.UsePerDay * RunwayDays);
                 if (row.Bid <= 0 && row.Min > 0)
                     Raise(make, id, row.Min);
+                double rate = BlocDemand.LiveOutputPerDay(row, colony);
+                bool bounded = AdminBoundsOutput(colony, row, rate) && !StockRules.IsRecyclable(colony, id);
+                if (bounded)
+                    sellAbove[id] = (long)Math.Ceiling(rate * RunwayDays);
+                // The make target sits a runway above the sale line; a bounded good's own MarketMax is that runway
+                // already, so it is not stacked on it.
                 if (row.OutputPerDay > 0 && CanMake(colony, id))
-                    Raise(make, id, (StockRules.Get(colony, id)?.Max ?? row.Max) + row.OutputPerDay * RunwayDays);
+                    Raise(make, id, (bounded ? row.Max : StockRules.Get(colony, id)?.Max ?? row.Max) + row.OutputPerDay * RunwayDays);
             }
         }
         if (colony.TryGetDataBlob<CargoStorageDB>(out var storage))
@@ -97,7 +129,7 @@ public class ManageWarehousePlan : IGoalPlanner
         }
 
         int changed = 0;
-        var targets = market.Keys.Concat(make.Keys).Concat(db.Rules.Values.Where(r => r.AdminSet).Select(r => r.CargoId))
+        var targets = market.Keys.Concat(make.Keys).Concat(sellAbove.Keys).Concat(db.Rules.Values.Where(r => r.AdminSet).Select(r => r.CargoId))
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList();
         foreach (var id in targets)
         {
@@ -107,6 +139,13 @@ public class ManageWarehousePlan : IGoalPlanner
             long? marketMin = market.TryGetValue(id, out var m) ? m : null;
             long? industryMin = make.TryGetValue(id, out var i) ? i : null;
             long? industryMax = rule?.IndustryMax, marketMax = rule?.Max;
+            if (sellAbove.TryGetValue(id, out var above))
+            {
+                // Sold above a runway of output, never above what the warehouse can hold.
+                if (StockRules.MaxAllowedMin(colony, id) is long room)
+                    above = Math.Min(above, room);
+                marketMax = above > 0 ? above : null;
+            }
             if (marketMax is long mMax && marketMin > mMax)
                 marketMin = mMax;
             if (industryMax is long iMax && industryMin > iMax)
@@ -120,9 +159,9 @@ public class ManageWarehousePlan : IGoalPlanner
             }
             if (marketMin == 0) marketMin = null;
             if (industryMin == 0) industryMin = null;
-            if (rule != null && rule.MarketMin == marketMin && rule.Min == industryMin)
+            if (rule != null && rule.MarketMin == marketMin && rule.Min == industryMin && rule.Max == marketMax)
                 continue;
-            if (rule == null && marketMin == null && industryMin == null)
+            if (rule == null && marketMin == null && industryMin == null && marketMax == null)
                 continue;
             StockRules.WriteAdminRule(colony, id, marketMin, industryMin, industryMax, marketMax);
             changed++;

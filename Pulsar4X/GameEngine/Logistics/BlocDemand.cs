@@ -129,7 +129,8 @@ public static class BlocDemand
 
     /// <summary>
     /// Phase 8: a Sell row with output is the bloc's abstract industry: it adds that many units a day to stock,
-    /// held at the row's Max (90 days of output when Max is 0). Output the stock has no room for is not carried.
+    /// held at the row's Max (90 days of output when Max is 0; the warehouse admin's
+    /// <see cref="ManageWarehousePlan.OutputStop"/> when it bounds the row). Output the stock has no room for is not carried.
     /// Production scales with live population when <see cref="MarketPolicyRow.OutputPerDayPerMillion"/> is set.
     /// </summary>
     /// <summary>Units per day at the colony's live population. A row with only <see cref="MarketPolicyRow.OutputPerDay"/>
@@ -164,7 +165,8 @@ public static class BlocDemand
             row.OutputOwed += rate * days;
             long whole = (long)Math.Floor(row.OutputOwed);
             row.OutputOwed -= whole;
-            long cap = row.Max > 0 ? row.Max : (long)Math.Ceiling(PremiumDays * rate);
+            long cap = row.Max > 0 ? row.Max
+                : ManageWarehousePlan.OutputStop(colony, row, rate) ?? (long)Math.Ceiling(PremiumDays * rate);
             long room = cap - storage.GetUnitsStored(cargo, false);
             long add = Math.Min(whole, room);
             if (add > 0)
