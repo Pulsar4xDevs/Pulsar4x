@@ -54,6 +54,35 @@ namespace Pulsar4X.Engine
 
         private object _lockObj = new object();
 
+        /// <summary>
+        /// <see cref="GetAllEntitiesWithDataBlob{T}()"/>'s answers, per datablob type, in the order the full scan gives
+        /// (the entity dictionary's order). A type's entry is dropped when a datablob of that type is set or removed, and
+        /// every entry when an entity is added or removed; the stamps keep a scan that raced a change from being stored.
+        /// </summary>
+        [JsonIgnore] private Dictionary<Type, Entity[]>? _withBlobIndex;
+        [JsonIgnore] private Dictionary<Type, long>? _withBlobStamps;
+        [JsonIgnore] private long _entitiesStamp;
+        private readonly object _withBlobLock = new object();
+
+        void ForgetEntitiesWithBlob(Type type)
+        {
+            lock (_withBlobLock)
+            {
+                _withBlobIndex?.Remove(type);
+                _withBlobStamps ??= new();
+                _withBlobStamps[type] = _withBlobStamps.GetValueOrDefault(type) + 1;
+            }
+        }
+
+        void ForgetAllEntitiesWithBlob()
+        {
+            lock (_withBlobLock)
+            {
+                _withBlobIndex?.Clear();
+                _entitiesStamp++;
+            }
+        }
+
         internal List<Entity> _entitiesTaggedForRemoval = new List<Entity>();
 
         [JsonProperty]
@@ -231,6 +260,7 @@ namespace Pulsar4X.Engine
 
             // Add the entity
             _entities[entity.Id] = entity;
+            ForgetAllEntitiesWithBlob();
 
             // Add any specified datablobs
             if (dataBlobs != null)
@@ -360,6 +390,7 @@ namespace Pulsar4X.Engine
                 }
 
                 //actualy remove it from the manager here.
+                ForgetAllEntitiesWithBlob();
                 if (!_entities.Remove(entity.Id))
                 {
                     throw new KeyNotFoundException($"Entity with ID {entity.Id} not found in manager.");
@@ -514,6 +545,7 @@ namespace Pulsar4X.Engine
             }
 
             dataStore[entityId] = dataBlob;
+            ForgetEntitiesWithBlob(type);
             dataBlob.OwningEntity = entity;
             dataBlob.OnSetToEntity();
             ManagerSubpulses.AddSystemInterupt(dataBlob);
@@ -540,6 +572,7 @@ namespace Pulsar4X.Engine
                 blob.OnRemovedFromEntity();
                 blob.OwningEntity = null;
                 _datablobStores[type].Remove(entityId);
+                ForgetEntitiesWithBlob(type);
 
                 var message = Message.Create(
                         MessageTypes.DBRemoved,
@@ -601,11 +634,36 @@ namespace Pulsar4X.Engine
         public List<Entity> GetAllEntitiesWithDataBlob<T>() where T : BaseDataBlob
         {
             var type = typeof(T);
-            if(_datablobStores.TryGetValue(type, out var blobStore))
+            if(!_datablobStores.TryGetValue(type, out var blobStore))
+                return new List<Entity>();
+
+            long entitiesStamp, typeStamp;
+            lock (_withBlobLock)
             {
-                return _entities.Values.Where(e => blobStore.ContainsKey(e.Id)).ToList();
+                if (_withBlobIndex != null && _withBlobIndex.TryGetValue(type, out var known))
+                    return new List<Entity>(known);
+                entitiesStamp = _entitiesStamp;
+                typeStamp = _withBlobStamps?.GetValueOrDefault(type) ?? 0;
             }
 
+            // The full scan, once per change: the entity dictionary's order, filtered by the type's store (its key
+            // collection answers without taking the store's lock per entity).
+            var keys = blobStore.Keys;
+            var found = _entities.Values.Where(e => keys.Contains(e.Id)).ToArray();
+
+            lock (_withBlobLock)
+            {
+                if (entitiesStamp == _entitiesStamp && typeStamp == (_withBlobStamps?.GetValueOrDefault(type) ?? 0))
+                    (_withBlobIndex ??= new())[type] = found;
+            }
+            return new List<Entity>(found);
+        }
+
+        /// <summary>The full scan <see cref="GetAllEntitiesWithDataBlob{T}()"/> did before its index (tests compare the two).</summary>
+        internal List<Entity> ScanEntitiesWithDataBlob<T>() where T : BaseDataBlob
+        {
+            if(_datablobStores.TryGetValue(typeof(T), out var blobStore))
+                return _entities.Values.Where(e => blobStore.ContainsKey(e.Id)).ToList();
             return new List<Entity>();
         }
 
