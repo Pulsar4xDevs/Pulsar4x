@@ -4,7 +4,7 @@ One zip per platform of the runnable client, which players unzip and run with no
 
 | Zip | Platform |
 |---|---|
-| `Pulsar4X-<version>-win-x64.zip` | Windows 64-bit |
+| `Pulsar4X-<version>-win-x64.zip` | Windows 10 or later, 64-bit (no Visual C++ redistributable) |
 | `Pulsar4X-<version>-linux-x64.zip` | Linux 64-bit |
 | `Pulsar4X-<version>-osx-arm64.zip` | macOS, Apple silicon |
 | `Pulsar4X-<version>-osx-x64.zip` | macOS, Intel |
@@ -43,7 +43,8 @@ The version in the zip names, the program's `--version` and the assembly is the 
 - **Folder publish, not single-file.** OrbitalMath and the other LGPL libraries stay separate dlls so that they can be replaced.
 - **Not trimmed, not ReadyToRun.** The engine, the mod loader and Json.NET use reflection.
 - **Natives** are `Pulsar4X.Client/Libs/<rid>/*` (not `README*`), copied flat by `Pulsar4X/build/Natives.targets` for the build or publish
-  RID, or this machine's RID for a plain `dotnet build`. An empty or missing folder is skipped.
+  RID, or this machine's RID for a plain `dotnet build`. An empty or missing folder is skipped. Both `libSDL3.dylib` and
+  `libSDL3.0.dylib` (and the same for `_image` and `_ttf`, and the Linux `.so` / `.so.0` pairs) are copied as themselves.
 - **Mods:** `GameData` is published as `Data/`. A development build copies the mods to your user folder; a published build uses
   `Data/` next to the program unless `--data <folder>` is given. Saves and settings still go to the user data folder.
 - **Linux** is published with invariant globalization, so the game starts without libicu installed
@@ -51,14 +52,21 @@ The version in the zip names, the program's `--version` and the assembly is the 
 - The settings are in `Pulsar4X/build/Publish.targets`; the zipping (modes, layout) is `tools/release.py`.
 - The OrbitalMath licence texts are added to `LICENSES/OrbitalMath/` from the clone the build fetched.
 
+## Windows
+
+The Windows zip needs **Windows 10 or later**. The native libraries are built against the UCRT, so **no Visual C++
+redistributable** is needed. File names are unchanged (`SDL3.dll`, `SDL3_image.dll`, `SDL3_ttf.dll`, `cimgui.dll`).
+
 ## macOS
 
-- **The macOS zips do not run until the macOS native libraries are checked in** (`Libs/osx-arm64` and `Libs/osx-x64`:
-  `libSDL3`, `libSDL3_image`, `libSDL3_ttf` and `cimgui` as `.dylib`). Until then the script and the workflow print a warning and still
-  produce the zips.
-- The build is **not signed or notarised** (the .NET apphost is ad-hoc signed for arm64 only). macOS blocks it the first time:
-  `xattr -dr com.apple.quarantine <unzipped folder>`, or right-click the program, Open. `README.txt` in the zip says so.
-  Notarising needs an Apple Developer account (99 USD a year) and a decision from Jon.
+- **The macOS zips do not run until the macOS native libraries are checked in** (`Libs/osx-arm64` and `Libs/osx-x64`, produced
+  by `Dependancies/macOS_NativeDeps/Build-macOS.sh` or CI: `libSDL3.dylib` and `libSDL3.0.dylib` (both real files, not
+  symlinks), the same pair for `_image` and `_ttf`, and `cimgui.dylib`). Until then the script and the workflow print a
+  warning and still produce the zips. How to build and commit them is in [native-deps.md](native-deps.md).
+- The libraries and the .NET apphost are **ad-hoc signed and not notarised**. macOS quarantine, the `xattr` / right-click
+  Open workaround, and notarisation (which needs Jon's Apple Developer account) are described in
+  [native-deps.md, "macOS quarantine and notarisation"](native-deps.md#macos-quarantine-and-notarisation). The player
+  `README.txt` in the zip has the short `xattr` command.
 
 ## Checks before publishing the draft
 

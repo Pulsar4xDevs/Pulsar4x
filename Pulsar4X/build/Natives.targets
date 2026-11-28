@@ -8,8 +8,11 @@
       <rid> is $(RuntimeIdentifier) when it is set (dotnet build/publish -r <rid>), otherwise the RID of the machine
       doing the build, so a plain `dotnet build` still copies what runs on that machine.
       Supported folders: win-x64, linux-x64, osx-arm64, osx-x64. A missing or empty folder is not an error: nothing is
-      copied (osx-* has no libraries until they are checked in; build/Publish.targets and tools/release.py warn then).
-      README* files in the folders are documentation and never copied.
+      copied (osx-* holds only a README until a Mac/CI run of Build-macOS.sh; build/Publish.targets and tools/release.py
+      warn then). README* files in the folders are documentation and never copied.
+      Linux ships libSDL3.so and libSDL3.so.0 (and the same for _image and _ttf) as two real files; macOS will ship
+      libSDL3.dylib and libSDL3.0.dylib the same way. The glob copies every name as itself (%(Filename)%(Extension) is
+      unique for each, so they are not collapsed).
   -->
   <PropertyGroup>
     <PulsarNativeRid>$(RuntimeIdentifier)</PulsarNativeRid>
