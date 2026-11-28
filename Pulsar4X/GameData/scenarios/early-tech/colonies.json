@@ -224,6 +224,7 @@
         "battery-storage",
         "passive-sensor",
         "geo-surveyor",
+        "tech-crust-survey",
         "battery-bank",
         "conventional-engine",
         "refining",
@@ -540,7 +541,8 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors"
+        "tech-electromagnetic-sensors",
+        "tech-crust-survey"
       ],
       "StartingResearchable": [
         "tech-factory-max-size",
@@ -724,7 +726,8 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors"
+        "tech-electromagnetic-sensors",
+        "tech-crust-survey"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -908,7 +911,8 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors"
+        "tech-electromagnetic-sensors",
+        "tech-crust-survey"
       ],
       "StartingResearchable": [
         "tech-mining-production",

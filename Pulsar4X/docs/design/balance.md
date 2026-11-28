@@ -68,6 +68,9 @@ A facility is manufactured once. `BuildPointCost` is that cost, paid by the fact
 
 Earth's RP-1 stock is 50 million kg, about 100 hours of one Merlin. One refinery replaces about one minute of that burn per day. A homeworld deposit is at least accessibility 0.5, so a poor bulk deposit is about half the table.
 
+`tech-crust-survey` (Crust Survey) is the ship survey tier for crust (surface) minerals, including asteroids. It is one level, cost `(1 + [Level]) * 500` (500 RP), unlocked by Geological Surveyor level 2. `Unlocks` is keyed by the tech's level after increment (Level 0 is the first level, so key 2 fires when Geological Surveyor reaches 2). It adds no new component; existing survey ships pick it up when the engine reads the tech. Earth starts in both scenarios begin with it, as do the four Warp blueprint factions (Ceres Depot, Lode Mining, Luna Concord, Strata Survey), so start fleets keep surveying minerals. Mantle Survey and Seabed Survey are not in yet. Geological Surveyor costs 100 then 400 RP to reach level 2; Crust Survey is another 500, 1,000 RP after Electromagnetic Sensors.
+
+
 ## Warp electrical budget
 
 Applied with the processor change. `BalanceBaselineTests` pins the level-0 designs. Warp speed was not changed. Newtonian engines, the fuel tank, and battery mass were not changed.

@@ -833,7 +833,7 @@
     "Payload": {
       "UniqueID": "tech-geo-surveyor",
       "Name": "Geological Surveyor",
-      "Description": "Geological surveys of system bodies. Unlocks the Geological Surveyor; further levels raise its maximum survey speed. Needs Electromagnetic Sensors.",
+      "Description": "Geological surveys of system bodies. Unlocks the Geological Surveyor; further levels raise its maximum survey speed. Level 2 opens Crust Survey. Needs Electromagnetic Sensors.",
       "Category": "tech-category-designs",
       "MaxLevel": 5,
       "DataFormula": "Max(0.3, [Level])",
@@ -841,8 +841,23 @@
       "Unlocks": {
         "1": [
           "geo-surveyor"
+        ],
+        "2": [
+          "tech-crust-survey"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-crust-survey",
+      "Name": "Crust Survey",
+      "Description": "Surface (crust) mineral surveys from a ship, including asteroids. The Geological Surveyor already fitted can do this once the tech is known: no new component, and existing survey ships pick it up. Needs Geological Surveyor level 2.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 500"
     }
   },
   {
