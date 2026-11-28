@@ -5,6 +5,7 @@ using GameEngine.People;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
@@ -63,6 +64,11 @@ namespace Pulsar4X.Factions
         public const int FactionHeadroom = 4;
         public const int DefaultMaxSpawned = 6;
         public const string SettingsId = "npc-company-settings";
+        /// <summary>
+        /// Fallback mine output per day when the kit's mine design has no rate for the cargo.
+        /// Preferred path is <see cref="MineOutputPerDay"/>, which reads the design's
+        /// <c>MineResourcesAtbDB</c> (a dedicated iron mine is about 22,500/day on the main mineral).
+        /// </summary>
         const double NominalMinePerDay = 1000;
         const double NominalRefineryPoints = 500;
         const double NominalFactoryPoints = 100;
@@ -697,11 +703,13 @@ namespace Pulsar4X.Factions
                 || string.Equals(cargoId, ColonyNeeds.FoodId, StringComparison.Ordinal))
                 return Math.Max(1, farmPoints);
 
-            if (mines > 0 && HasDeposit(sponsorInfo, body, cargoId, out _, out double accessibility))
-                return mines * NominalMinePerDay * Math.Max(0, accessibility);
-
             if (mines > 0)
-                return mines * NominalMinePerDay;
+            {
+                double perDay = MineOutputPerDay(sponsorInfo, cargoId, kit);
+                if (HasDeposit(sponsorInfo, body, cargoId, out _, out double accessibility))
+                    return perDay * Math.Max(0, accessibility);
+                return perDay;
+            }
             if (farmPoints > 0)
                 return farmPoints;
             if (refineries > 0)
@@ -717,6 +725,37 @@ namespace Pulsar4X.Factions
         static bool IsMine(string id)
             => id.Contains("mine", StringComparison.OrdinalIgnoreCase)
                && !id.Contains("admin", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Daily output of this kit's mines for <paramref name="cargoId"/>, from each installation's
+        /// <see cref="MineResourcesAtbDB.ResourcesPerEconTick"/> when the sponsor has that design.
+        /// Falls back to <see cref="NominalMinePerDay"/> per mine that has no listed rate.
+        /// </summary>
+        static double MineOutputPerDay(FactionInfoDB info, string cargoId, NpcCompanyKitBlueprint kit)
+        {
+            double total = 0;
+            foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
+            {
+                if (!IsMine(item.Id ?? ""))
+                    continue;
+                total += MineRatePerDay(info, item.Id, cargoId) * Math.Max(1, (long)item.Amount);
+            }
+            return total;
+        }
+
+        static double MineRatePerDay(FactionInfoDB info, string? designId, string cargoId)
+        {
+            if (string.IsNullOrEmpty(designId) || info?.ComponentDesigns == null)
+                return NominalMinePerDay;
+            if (info.ComponentDesigns.TryGetValue(designId, out var design)
+                && design != null
+                && design.TryGetAttribute<MineResourcesAtbDB>(out var atb)
+                && atb.ResourcesPerEconTick != null
+                && atb.ResourcesPerEconTick.TryGetValue(cargoId, out long rate)
+                && rate > 0)
+                return rate;
+            return NominalMinePerDay;
+        }
 
         static double FarmPoints(NpcCompanyKitBlueprint kit)
         {
