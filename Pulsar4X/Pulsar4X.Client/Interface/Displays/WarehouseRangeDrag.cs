@@ -30,6 +30,16 @@ public sealed class WarehouseRangeDrag
     public int PairMaxAtStart { get; private set; }
     public int ClickValue { get; private set; }
 
+    /// <summary>
+    /// True once the pointer has travelled at least 2 px from the press, and it stays true for
+    /// the rest of the gesture. Nothing is written (no snap, no axis fit) before that, so a plain
+    /// click on a handle or tag never changes a value.
+    /// </summary>
+    public bool Moved { get; private set; }
+
+    /// <summary>Whether this gesture rounds to 1-2-5 steps (off while Alt is held, for fine control).</summary>
+    public bool Snap { get; private set; } = true;
+
     /// <summary>The widget id whose drag ended in the last <see cref="TryRelease"/>; otherwise null.</summary>
     public string? FinishedId { get; private set; }
 
@@ -72,6 +82,8 @@ public sealed class WarehouseRangeDrag
         PairMinAtStart = pairMin;
         PairMaxAtStart = pairMax;
         ClickValue = clickValue;
+        Moved = false;
+        Snap = true;
         FinishedId = null;
     }
 
@@ -81,11 +93,15 @@ public sealed class WarehouseRangeDrag
         float x,
         float trackLeft,
         float trackWidth,
-        float handleRadius)
+        float handleRadius,
+        bool snap = true)
     {
         if (!IsDragging(id))
             return state;
         LastX = x;
+        Snap = snap;
+        if (Math.Abs(x - ClickX) >= 2f)
+            Moved = true;
         int dir = 0;
         if (Math.Abs(x - ClickX) >= 2f)
             dir = x >= ClickX ? 1 : -1;
@@ -101,13 +117,18 @@ public sealed class WarehouseRangeDrag
 
     /// <summary>
     /// End the drag for <paramref name="id"/> only. Applies the last press-time pointer on the
-    /// fitted axis and reports <see cref="FinishedId"/>. Other widgets are left unchanged.
+    /// frozen axis, refits the scale once, and reports <see cref="FinishedId"/>. Other widgets are left unchanged.
     /// </summary>
     public bool TryRelease(string id, ref WarehouseRangeState state, float trackLeft, float trackWidth)
     {
         if (!IsDragging(id))
             return false;
         state = Apply(state, trackLeft, trackWidth);
+        if (Moved)
+        {
+            // The one place a gesture rescales the axis: at release, from the frozen press-time axis.
+            state = WarehouseRangeUi.FitOnRelease(state, AxisAtStart, IsBand ? null : Handle);
+        }
         FinishedId = id;
         Id = null;
         Handle = null;
@@ -118,11 +139,21 @@ public sealed class WarehouseRangeDrag
 
     WarehouseRangeState Apply(WarehouseRangeState state, float trackLeft, float trackWidth)
     {
+        if (!Moved)
+            return state;
+        // The axis is frozen at its press-time value for the whole gesture.
+        if (state.AxisMax != AxisAtStart)
+            state = state with { AxisMax = AxisAtStart };
         if (IsBand)
         {
             int now = WarehouseRangeUi.PxToValueUnclamped(
                 LastX, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
             int delta = now - ClickValue;
+            if (Snap)
+            {
+                int step = WarehouseRangeUi.SnapStep(state.AxisMax);
+                delta = (int)(Math.Round(delta / (double)step, MidpointRounding.AwayFromZero) * step);
+            }
             bool market = Kind == WarehouseDragKind.MarketBand;
             // Restore the press-time pair, then shift, so rounding cannot creep.
             var reset = market
@@ -132,7 +163,7 @@ public sealed class WarehouseRangeDrag
         }
 
         if (Handle is { } handle && WarehouseRangeUi.HandleEnabled(state, handle))
-            return WarehouseRangeUi.DragAt(state, handle, LastX + GrabOffset, trackLeft, trackWidth, AxisAtStart);
+            return WarehouseRangeUi.DragAt(state, handle, LastX + GrabOffset, trackLeft, trackWidth, AxisAtStart, Snap);
         return state;
     }
 }
