@@ -1726,5 +1726,194 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "crust-survey-station",
+      "Name": "Crust Survey Station",
+      "Formulas": {
+        "Description": "A colony's own crust survey station. It surveys the crust of the body it stands on, about twice as fast as a Geological Surveyor ship of the same tech, but only there. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 5000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "6 * Pow((PropertyValue('Survey Speed') / 2), 0.7)",
+        "ResearchCost": "0",
+        "CreditCost": "60 * Pow((PropertyValue('Survey Speed') / 2), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 2), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Sensor arrays and compute: about 20 kW at the smallest size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "20 * Pow((PropertyValue('Survey Speed') / 2), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the crust of this body. The maximum is twice the Geological Surveyor maximum and rises with Geological Surveyor levels, at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "20 * TechData('tech-geo-surveyor')",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('crust', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "mantle-survey-station",
+      "Name": "Mantle Survey Station",
+      "Formulas": {
+        "Description": "Deep-boring and seismic survey of the mantle under a colony. Mantle survey costs three times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 10000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "20 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "ResearchCost": "0",
+        "CreditCost": "240 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Seismic sources, drilling rigs and compute: about 300 kW at the default size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "300 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the mantle of this body. The maximum is ten times the Mantle Survey level at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10 * TechData('tech-mantle-survey')",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('mantle', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "seabed-survey-station",
+      "Name": "Seabed Survey Station",
+      "Formulas": {
+        "Description": "A colony's survey platform for the seabed. It needs a body with an ocean. Seabed survey costs four times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 15000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "30 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "ResearchCost": "0",
+        "CreditCost": "360 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.30",
+        "space-crete": "[Mass] * 0.15",
+        "stainless-steel": "[Mass] * 0.30",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Sonar, submersibles, platform systems and compute: about 450 kW at the default size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "450 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the seabed of this body. The maximum is ten times the Seabed Survey level at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10 * TechData('tech-seabed-survey')",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('seabed', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
   }
 ]

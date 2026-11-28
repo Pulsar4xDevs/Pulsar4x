@@ -853,11 +853,52 @@
     "Payload": {
       "UniqueID": "tech-crust-survey",
       "Name": "Crust Survey",
-      "Description": "Surface (crust) mineral surveys from a ship, including asteroids. The Geological Surveyor already fitted can do this once the tech is known: no new component, and existing survey ships pick it up. Needs Geological Surveyor level 2.",
+      "Description": "Surface (crust) mineral surveys from a ship, including asteroids. The Geological Surveyor already fitted can do this once the tech is known: no new component, and existing survey ships pick it up. Needs Geological Surveyor level 2. Unlocks the Crust Survey Station, Mantle Survey and Seabed Survey.",
       "Category": "tech-category-designs",
       "MaxLevel": 1,
       "DataFormula": "1",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Unlocks": {
+        "1": [
+          "crust-survey-station",
+          "tech-mantle-survey",
+          "tech-seabed-survey"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-mantle-survey",
+      "Name": "Mantle Survey",
+      "Description": "Surveys of the mantle beneath a colony. Unlocks the Mantle Survey Station; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "mantle-survey-station"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-seabed-survey",
+      "Name": "Seabed Survey",
+      "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "seabed-survey-station"
+        ]
+      }
     }
   },
   {
