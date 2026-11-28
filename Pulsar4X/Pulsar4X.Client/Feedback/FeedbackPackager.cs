@@ -32,16 +32,7 @@ public static class FeedbackPackager
     public const string ReportEntry = "report.json", LogEntry = "log.txt", ScreenshotEntry = "screenshot.png", SaveEntry = "save.json.gz";
 
     /// <summary>The client version (the assembly's informational version, else its version) for report.json and the X-Pulsar-Client header.</summary>
-    public static string ClientVersion
-    {
-        get
-        {
-            var asm = typeof(FeedbackPackager).Assembly;
-            var info = (System.Reflection.AssemblyInformationalVersionAttribute?)Attribute.GetCustomAttribute(
-                asm, typeof(System.Reflection.AssemblyInformationalVersionAttribute));
-            return info?.InformationalVersion ?? asm.GetName().Version?.ToString() ?? "unknown";
-        }
-    }
+    public static string ClientVersion => AssemblyInfo.GetDisplayVersion();
 
     public const string ZipExtension = ".zip";
     const string PartialExtension = ".partial";

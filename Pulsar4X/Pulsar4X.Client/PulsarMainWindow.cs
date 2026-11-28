@@ -217,9 +217,10 @@ namespace Pulsar4X.Client
             // Render the UI
             RenderUI();
 
-            // If in DEBUG render the git hash as the version in the corner of the screen
+            // If in DEBUG render the build version in the corner of the screen.
+            // This file #defines DEBUG when TRACE is set, so Release builds show it too.
 #if DEBUG
-            var version = "Version: " + AssemblyInfo.GetGitHash();
+            var version = "Version: " + AssemblyInfo.GetDisplayVersion();
             RenderDebugText(this.Renderer, version, 50);
 
             var iver = "ImGui version: " + ImGui.GetVersion();
