@@ -276,11 +276,11 @@ public class MultiFactionEarthPhase4Tests
     /// Earth's mined minerals at start rates (company plus the three blocs), in both scenarios:
     /// the bloc kits are sized so AMC, the raw-goods bloc, mines and SPC and ECN do not.
     /// Starting iron, aluminium and copper mines are 1/5-area starter designs (~4,500 kg/day at
-    /// mining-production level 0). AMC starts at level 1 (1.25×), so 5,625 kg/day per starter mine,
-    /// two of each. The miner-list and annual pins below still describe the pre-flatten start
-    /// (AMC at 2.5× on the old generic mine). The 6.5-year floor is the horizon to keep. Raising
-    /// MinHomeworldMineralAmmount is a Jon decision — the plan says not to silently buff Earth's
-    /// randomHW deposits.
+    /// mining-production level 0). AMC starts at level 1 (1.25× after the flatten, not the old 2.5×),
+    /// so 5,625 kg/day per starter mine, two of each. Iron at start rates is 1,642,500/year from
+    /// Earth HQ and 4,106,250 from AMC (5,748,750 total), about 11.5 years at the 60M homeworld
+    /// minimum. The 6.5-year floor is the horizon to keep. Raising MinHomeworldMineralAmmount is a
+    /// Jon decision — the plan says not to silently buff Earth's randomHW deposits.
     /// </summary>
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
     [TestCase("Pulsar4x.Scenario.EarlyTech")]
@@ -322,12 +322,15 @@ public class MultiFactionEarthPhase4Tests
         TestContext.Out.WriteLine(string.Join("\n", report));
         Assert.That(report, Is.Not.Empty, "something mines Earth");
         // Only the company (starter mines, no mining-production tech) and AMC (level 1, 1.25×) should mine.
-        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=8212500" }), string.Join("\n", report));
-        Assert.That(annualByName["Iron"], Is.EqualTo(9_855_000L), string.Join("\n", report));
-        // 60M min ÷ 9,855,000/y ≈ 6.6 years; don't let a further rate increase slip under that.
+        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=4106250" }), string.Join("\n", report));
+        Assert.That(annualByName["Iron"], Is.EqualTo(5_748_750L), string.Join("\n", report));
+        // 60M min ÷ 5,748,750/y ≈ 10.4 years (iron is ~11.5 at the rolled start amount); don't let a further rate increase slip under 6.5.
         Assert.That(worst, Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
-        foreach (var shortMineral in new[] { "Aluminium", "Regolith", "Water" })
+        // Starter mines only dig iron, aluminium and copper; regolith and water are no longer mined at start.
+        foreach (var shortMineral in new[] { "Aluminium", "Copper" })
             Assert.That(yearsByName[shortMineral], Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
+        foreach (var unmined in new[] { "Regolith", "Water" })
+            Assert.That(yearsByName.ContainsKey(unmined), Is.False, unmined);
     }
 
     [Test]

@@ -64,11 +64,13 @@ public class MultiFactionEarthTests
         Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
         Assert.That(player.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 
-        // §5.4 staffing shrink: ~6,210 CrewReq on the company's Earth installations.
+        // §5.4 staffing shrink, with starter mines: 6,127 CrewReq on the company's Earth
+        // installations. The old generic mine was 800 crew; the three 1/5-area starter mines
+        // (iron, aluminium, copper) are 239 crew each, 717 together (6,210 - 800 + 717 = 6,127).
         long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");
-        Assert.That(crewReq, Is.EqualTo(6210));
+        Assert.That(crewReq, Is.EqualTo(6127));
         // The 2,000-crew stock yard keeps its 400 assembly points; yards build only ships (no component points).
         var yard = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-shipyard"].Single().Design;
         Assert.That(yard.CrewReq, Is.EqualTo(2000));
