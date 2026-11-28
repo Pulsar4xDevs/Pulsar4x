@@ -896,6 +896,118 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-hydrocarbons-mine",
+      "Name": "Hydrocarbons Mine",
+      "TemplateId": "hydrocarbons-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-iron-mine",
+      "Name": "Iron Mine",
+      "TemplateId": "iron-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-aluminium-mine",
+      "Name": "Aluminium Mine",
+      "TemplateId": "aluminium-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-copper-mine",
+      "Name": "Copper Mine",
+      "TemplateId": "copper-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-titanium-mine",
+      "Name": "Titanium Mine",
+      "TemplateId": "titanium-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-lithium-mine",
+      "Name": "Lithium Mine",
+      "TemplateId": "lithium-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-chromium-mine",
+      "Name": "Chromium Mine",
+      "TemplateId": "chromium-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fissionables-mine",
+      "Name": "Fissionables Mine",
+      "TemplateId": "fissionables-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-silicon-mine",
+      "Name": "Silicon Mine",
+      "TemplateId": "silicon-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-graphite-mine",
+      "Name": "Graphite Mine",
+      "TemplateId": "graphite-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-tungsten-mine",
+      "Name": "Tungsten Mine",
+      "TemplateId": "tungsten-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-nickel-mine",
+      "Name": "Nickel Mine",
+      "TemplateId": "nickel-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-rare-earth-elements-mine",
+      "Name": "Rare Earth Mine",
+      "TemplateId": "rare-earth-elements-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-regolith-mine",
+      "Name": "Regolith Mine",
+      "TemplateId": "regolith-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-farm-small",
       "Name": "Prefab Farm",
       "TemplateId": "farm-site",
