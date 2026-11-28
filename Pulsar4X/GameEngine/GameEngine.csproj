@@ -15,7 +15,7 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="$(OrbitalMathPath)Pulsar4X.Orbital.csproj" />
+    <ProjectReference Include="$(OrbitalMathPath)/Pulsar4X.Orbital.csproj" />
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
   </ItemGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">

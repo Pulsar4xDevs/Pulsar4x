@@ -130,8 +130,9 @@
           Condition="'$(_ExternalGitEnabled)' == 'true' And '@(ExternalGitDependency)' != ''">
     <!-- A library is managed (cloned, pulled) only at its default folder external/<Lib>; any other Path is the user's checkout. -->
     <ItemGroup>
-      <_ExternalGitManaged Include="@(ExternalGitDependency)" Condition="'%(Path)' == '$(ExternalGitRoot)%(Identity)/'" />
-      <_ExternalGitOwn Include="@(ExternalGitDependency)" Condition="'%(Path)' != '$(ExternalGitRoot)%(Identity)/'" />
+      <ExternalGitDependency Update="@(ExternalGitDependency)" DefaultPath="$([MSBuild]::NormalizeDirectory('$(ExternalGitRoot)', '%(Identity)'))" />
+      <_ExternalGitManaged Include="@(ExternalGitDependency)" Condition="'%(Path)' == '%(DefaultPath)'" />
+      <_ExternalGitOwn Include="@(ExternalGitDependency)" Condition="'%(Path)' != '%(DefaultPath)'" />
       <_ExternalGitOwnMissing Include="@(_ExternalGitOwn)" Condition="!Exists('%(Path)%(Marker)')" />
       <_ExternalGitMissing Include="@(_ExternalGitManaged)" Condition="!Exists('%(Path)%(Marker)')" />
       <_ExternalGitStampFile Include="$(ExternalGitRoot).external-git.stamp" Condition="Exists('$(ExternalGitRoot).external-git.stamp')" />
