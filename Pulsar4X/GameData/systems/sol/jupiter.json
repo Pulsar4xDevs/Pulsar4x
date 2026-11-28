@@ -84,6 +84,7 @@
       "Name": "Europa",
       "Parent": "Jupiter",
       "Colonizable": true,
+      "Ocean": true,
       "MineralGeneration": "random",
       "GeoSurveyPointsRequired": 500,
       "Info": {
@@ -110,6 +111,7 @@
       "Name": "Ganymede",
       "Parent": "Jupiter",
       "Colonizable": true,
+      "Ocean": true,
       "MineralGeneration": "random",
       "GeoSurveyPointsRequired": 500,
       "Info": {

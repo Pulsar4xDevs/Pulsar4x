@@ -7,6 +7,28 @@
       "CanStartHere": true,
       "Colonizable": true,
       "GenerateMinerals": "randomHW",
+      "MantleMinerals": [
+        { "Id": "iron", "Abundance": 65, "Accessibility": 0.10 },
+        { "Id": "nickel", "Abundance": 36, "Accessibility": 0.25 },
+        { "Id": "chromium", "Abundance": 36, "Accessibility": 0.22 },
+        { "Id": "copper", "Abundance": 36, "Accessibility": 0.20 },
+        { "Id": "cobalt", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "titanium", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "lithium", "Abundance": 36, "Accessibility": 0.16 },
+        { "Id": "rare-earth-elements", "Abundance": 36, "Accessibility": 0.15 },
+        { "Id": "tungsten", "Abundance": 36, "Accessibility": 0.14 },
+        { "Id": "fissionables", "Abundance": 36, "Accessibility": 0.12 }
+      ],
+      "SeabedMinerals": [
+        { "Id": "hydrocarbons", "Abundance": 43, "Accessibility": 0.20 },
+        { "Id": "nickel", "Abundance": 36, "Accessibility": 0.28 },
+        { "Id": "cobalt", "Abundance": 36, "Accessibility": 0.30 },
+        { "Id": "copper", "Abundance": 36, "Accessibility": 0.22 },
+        { "Id": "rare-earth-elements", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "lithium", "Abundance": 36, "Accessibility": 0.16 },
+        { "Id": "titanium", "Abundance": 36, "Accessibility": 0.15 },
+        { "Id": "iron", "Abundance": 12, "Accessibility": 0.12 }
+      ],
       "Info": {
         "Gravity": 9.8,
         "Type": "terrestrial",
