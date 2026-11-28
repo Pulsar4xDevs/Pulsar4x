@@ -623,10 +623,10 @@ namespace Pulsar4X.Factions
             return true;
         }
 
-        static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount)
+        internal static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount)
             => HasDeposit(info, body, cargoId, out amount, out _);
 
-        static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount, out double accessibility)
+        internal static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount, out double accessibility)
         {
             amount = 0;
             accessibility = 0;
@@ -649,8 +649,10 @@ namespace Pulsar4X.Factions
             if (!minerals.Minerals.TryGetValue(id, out var deposit))
                 return false;
             amount = deposit.Amount.For(info.FactionMask) ?? 0;
-            accessibility = deposit.Accessibility;
-            return amount > 0 || deposit.Accessibility > 0;
+            // Mined-out deposits keep a 0.1 accessibility floor from Deplete; they are not a charter site.
+            // Charter sizing uses Deep Mining's effective accessibility so a poor deposit can still pay.
+            accessibility = MiningHelper.EffectiveAccessibility(deposit, MiningHelper.AccessibilityBonus(info));
+            return amount > 0;
         }
 
 
@@ -678,7 +680,7 @@ namespace Pulsar4X.Factions
             return Math.Max(use, buy / (double)ManageWarehousePlan.RunwayDays);
         }
 
-        static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
+        internal static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
         {
             int mines = InstallationCount(kit, id => IsMine(id));
             int refineries = InstallationCount(kit, id => id.Contains("refinery", StringComparison.OrdinalIgnoreCase));

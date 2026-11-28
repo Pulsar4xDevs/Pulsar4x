@@ -4,12 +4,67 @@ using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Colonies;
+using Pulsar4X.Factions;
 using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Industry
 {
     public static class MiningHelper
     {
+        public const string DeepMiningTechId = "tech-deep-mining";
+
+        /// <summary>
+        /// Additive accessibility bonus from Deep Mining at the faction's current level
+        /// (<c>[Level] * 0.05</c>, 0 at level 0, 0.25 at level 5). Returns 0 if the tech is
+        /// missing or still locked (locked techs live in <c>LockedTechs</c>, not <c>Techs</c>).
+        /// This is a runtime bonus, not baked into a mine design. Uxie should call this with
+        /// the viewer's <see cref="FactionInfoDB"/> and pass the result to
+        /// <see cref="EffectiveAccessibility"/> when showing deposit accessibility for the
+        /// viewer's own mines (DepositAccess / MineralMiningRow). Leave raw accessibility
+        /// in MineralsDBDisplay and BlueprintsWindow.
+        /// </summary>
+        public static double AccessibilityBonus(FactionInfoDB? faction)
+        {
+            if (faction?.Data?.Techs == null)
+                return 0;
+            if (!faction.Data.Techs.TryGetValue(DeepMiningTechId, out var tech))
+                return 0;
+            return tech.TechDataFormula();
+        }
+
+        /// <summary>
+        /// Deposit accessibility plus Deep Mining bonus, capped at 1. A deposit whose raw
+        /// accessibility is 0 stays 0 (it is never opened by the bonus). Uxie should display
+        /// this figure, not the raw deposit accessibility, on the colony mining view.
+        /// </summary>
+        public static double EffectiveAccessibility(MineralDeposit deposit, double bonus)
+        {
+            if (deposit == null || deposit.Accessibility <= 0)
+                return 0;
+            if (!double.IsFinite(bonus) || bonus < 0)
+                bonus = 0;
+            return Math.Min(1.0, deposit.Accessibility + bonus);
+        }
+
+        /// <summary>
+        /// Recalculates <see cref="MiningDB.ActualMiningRate"/> for every colony the faction
+        /// owns. ResearchProcessor calls this when Deep Mining levels up so existing mines
+        /// pick up the new bonus without being redesigned.
+        /// </summary>
+        public static void RefreshFactionMiningRates(Game? game, int factionId)
+        {
+            if (game == null)
+                return;
+            foreach (var system in game.Systems)
+            {
+                foreach (var colony in system.GetAllEntitiesWithDataBlob<MiningDB>())
+                {
+                    if (colony.FactionOwnerID == factionId)
+                        MineResourcesProcessor.CalcMaxRate(colony);
+                }
+            }
+        }
+
         public static Dictionary<int, long> CalculateActualMiningRates(Entity colonyEntity)
         {
             if (!colonyEntity.TryGetDataBlob<MiningDB>(out var miningDB))
@@ -27,13 +82,20 @@ namespace Pulsar4X.Industry
 
             var planetMinerals = mineralsDB.Minerals;
             var mineRates = new Dictionary<int, long>();
+            double accessBonus = 0;
+            if (colonyEntity.Manager?.Game != null
+                && colonyEntity.Manager.Game.Factions.TryGetValue(colonyEntity.FactionOwnerID, out var owner)
+                && owner.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+            {
+                accessBonus = AccessibilityBonus(factionInfo);
+            }
 
             // A mine design lists every mineral it can extract. A body only has some of them.
             foreach (var (key, baseRate) in miningDB.BaseMiningRate)
             {
                 if (!planetMinerals.TryGetValue(key, out var deposit))
                     continue;
-                double actualRate = baseRate * miningBonuses * deposit.Accessibility;
+                double actualRate = baseRate * miningBonuses * EffectiveAccessibility(deposit, accessBonus);
                 mineRates[key] = Convert.ToInt64(actualRate);
             }
 

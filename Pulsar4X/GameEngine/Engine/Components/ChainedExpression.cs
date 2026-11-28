@@ -564,7 +564,8 @@ namespace Pulsar4X.Components
                     args.Result = energy;
                     break;
                 }
-                // Dedicated-mine rate map: primary at amount, plus each known by-product at amount * fraction.
+                // Dedicated-mine rate map: primary at amount, plus each known by-product at
+                // amount * EffectiveFraction(fraction, optional byProductMultiplier).
                 // mineralId is a UniqueID ("iron") or the mineral's display Name ("Iron").
                 case "MineRateDict":
                 {
@@ -573,16 +574,18 @@ namespace Pulsar4X.Components
                         throw new Exception("MineRateDict(mineralId, amount) needs two arguments");
                     string? id = values[0]?.ToString();
                     double amount = Convert.ToDouble(values[1]);
-                    args.Result = MineRates.Dict(_factionDataStore, id, amount);
+                    double multiplier = values.Length >= 3 ? Convert.ToDouble(values[2]) : 1;
+                    args.Result = MineRates.Dict(_factionDataStore, id, amount, multiplier);
                     break;
                 }
-                // 1 + sum of known by-product fractions, for power draw on a dedicated mine.
+                // 1 + sum of known effective by-product fractions, for power draw on a dedicated mine.
                 case "MineRateFactor":
                 {
                     var values = args.EvaluateParameters();
                     if (values == null || values.Length < 1)
                         throw new Exception("MineRateFactor(mineralId) needs a mineral id");
-                    args.Result = MineRates.Factor(_factionDataStore, values[0]?.ToString());
+                    double multiplier = values.Length >= 2 ? Convert.ToDouble(values[1]) : 1;
+                    args.Result = MineRates.Factor(_factionDataStore, values[0]?.ToString(), multiplier);
                     break;
                 }
             }

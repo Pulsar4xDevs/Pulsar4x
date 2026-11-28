@@ -145,6 +145,117 @@ public class MineRateDictTests
         }
     }
 
+    [Test]
+    public void MineRateDict_TwoArgumentForm_EqualsMultiplierOfOne()
+    {
+        var data = FactionWithByProducts();
+        var two = MineRates.Dict(data, "nickel", 22500);
+        var three = MineRates.Dict(data, "nickel", 22500, 1);
+        Assert.That(three, Is.EquivalentTo(two));
+        Assert.That(two["nickel"], Is.EqualTo(22500));
+        Assert.That(two["copper"], Is.EqualTo(5625));
+        Assert.That(MineRates.Factor(data, "nickel"), Is.EqualTo(MineRates.Factor(data, "nickel", 1)).Within(1e-9));
+    }
+
+    [Test]
+    public void MineRateDict_Multiplier_RaisesByProducts_AndLeavesThePrimaryAlone()
+    {
+        var data = JsonMinerals();
+        var rates = MineRates.Dict(data, "nickel", 22500, 1.2);
+        Assert.That(rates["nickel"], Is.EqualTo(22500), "the main mineral never changes");
+        Assert.That(rates["copper"], Is.EqualTo(6750));
+        Assert.That(rates["cobalt"], Is.EqualTo(6750));
+        Assert.That(MineRates.Factor(data, "nickel", 1.2), Is.EqualTo(1.6).Within(1e-9));
+    }
+
+    [Test]
+    public void MineRateDict_Multiplier_IsCappedAtHalf()
+    {
+        var data = JsonMinerals();
+        var rates = MineRates.Dict(data, "nickel", 22500, 3);
+        Assert.That(rates["nickel"], Is.EqualTo(22500));
+        Assert.That(rates["copper"], Is.EqualTo(11250), "0.25 * 3 would be 0.75, capped at 0.5");
+        Assert.That(rates["cobalt"], Is.EqualTo(11250));
+        Assert.That(MineRates.EffectiveFraction(0.25, 3), Is.EqualTo(0.5));
+        Assert.That(MineRates.Factor(data, "nickel", 3), Is.EqualTo(2.0).Within(1e-9));
+    }
+
+    [Test]
+    public void MineRateDict_Multiplier_NeverLowersAFraction()
+    {
+        var data = JsonMinerals();
+        var baseline = MineRates.Dict(data, "nickel", 22500, 1);
+        foreach (double m in new[] { 0.5, 0.0, -2.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            var rates = MineRates.Dict(data, "nickel", 22500, m);
+            Assert.That(rates, Is.EquivalentTo(baseline), "m=" + m + " must count as 1");
+            Assert.That(MineRates.Factor(data, "nickel", m), Is.EqualTo(MineRates.Factor(data, "nickel", 1)).Within(1e-9));
+            Assert.That(MineRates.EffectiveFraction(0.25, m), Is.EqualTo(0.25));
+        }
+    }
+
+    [Test]
+    public void EffectiveFraction_LeavesAFractionAlreadyAtOrAboveTheCap()
+    {
+        Assert.That(MineRates.EffectiveFraction(0.5, 2), Is.EqualTo(0.5));
+        Assert.That(MineRates.EffectiveFraction(0.6, 2), Is.EqualTo(0.6), "already above the cap is left alone");
+        var data = FactionWithByProducts();
+        data.CargoGoods.GetMineral("titanium").ByProducts = new Dictionary<string, double> { ["iron"] = 0.5 };
+        var rates = MineRates.Dict(data, "titanium", 1000, 2);
+        Assert.That(rates["titanium"], Is.EqualTo(1000));
+        Assert.That(rates["iron"], Is.EqualTo(500));
+    }
+
+    [Test]
+    public void MineRateDict_RoundsByProductsToSixDecimals_BeforeALongCast()
+    {
+        var data = JsonMinerals();
+        // Dict multiplies by the effective fraction and rounds to 6 decimals so a long
+        // cast cannot truncate a 6749.999... IEEE product to 6749.
+        var rates = MineRates.Dict(data, "nickel", 22500, 1.2);
+        Assert.That(rates["copper"], Is.EqualTo(6750));
+        Assert.That(rates["cobalt"], Is.EqualTo(6750));
+        Assert.That((long)rates["copper"], Is.EqualTo(6750L));
+
+        data.CargoGoods.GetMineral("titanium").ByProducts = new Dictionary<string, double> { ["iron"] = 1.0 / 3.0 };
+        var odd = MineRates.Dict(data, "titanium", 1, 1);
+        // 1/3 rounded to 6 decimals is 0.333333, not the raw repeating 0.333333333...
+        Assert.That(odd["iron"], Is.EqualTo(Math.Round(1.0 / 3.0, 6)));
+        Assert.That(odd["iron"], Is.EqualTo(0.333333));
+    }
+
+    [Test]
+    public void DesignerInputs_ByProductMultiplier_IsBakedThroughNCalc()
+    {
+        var store = LoadWarp();
+        var (faction, data) = Faction(store);
+        var techs = faction.GetDataBlob<FactionTechDB>();
+        var template = DropdownMineTemplate();
+        template.Properties.Single(p => p.Name == "RateFactor").PropertyFormula =
+            "MineRateFactor(PropertyValue('Mineral Type'), 1.2)";
+        template.Properties.Single(p => p.Name == "MiningAmountDict").PropertyFormula =
+            "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), 1.2))";
+        var designer = DesignerInputs.Build(
+            data, techs, template,
+            new[] { new DesignerInput("Mineral Type", StringValue: "nickel") });
+
+        ComponentDesigner.StartResearched = true;
+        try
+        {
+            var design = designer.CreateDesign(faction);
+            var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
+            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt" }));
+            Assert.That(rates["nickel"], Is.EqualTo(1000));
+            Assert.That(rates["copper"], Is.EqualTo(300));
+            Assert.That(rates["cobalt"], Is.EqualTo(300));
+            Assert.That(designer.ComponentDesignProperties["RateFactor"].Value, Is.EqualTo(1.6).Within(1e-9));
+        }
+        finally
+        {
+            ComponentDesigner.StartResearched = false;
+        }
+    }
+
     /// <summary>
     /// Minimal local stand-in for Tweaker's dedicated-mine dropdown template (not in data yet).
     /// MiningAmount is a fixed 1000 so the atb numbers are easy to check.
@@ -226,6 +337,13 @@ public class MineRateDictTests
     {
         var (_, data) = Faction(LoadWarp());
         SetByProducts(data);
+        return data;
+    }
+
+    /// <summary>Warp-Tech cargo with Tweaker's minerals.json by-product table (nickel: copper and cobalt at 0.25).</summary>
+    static FactionDataStore JsonMinerals()
+    {
+        var (_, data) = Faction(LoadWarp());
         return data;
     }
 
