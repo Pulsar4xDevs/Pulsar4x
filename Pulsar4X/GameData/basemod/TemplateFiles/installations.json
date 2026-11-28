@@ -33,7 +33,7 @@
           "Units": "kW",
           "DescriptionFormula": "'Extraction only: 0.05 kWh per kg of the main mineral plus any by-products.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type')) * 0.05 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.05 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -53,7 +53,7 @@
         },
         {
           "Name": "Mineral Type",
-          "DescriptionFormula": "'The mineral this mine digs. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate.'",
+          "DescriptionFormula": "'The mineral this mine digs. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery.'",
           "GuiHint": "GuiTextSelectionFormula",
           "DataDict": {
             "Iron": "'iron'",
@@ -76,7 +76,7 @@
         },
         {
           "Name": "MiningAmount",
-          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate, times the Mining Production Efficiency multiplier at the moment you design it. Any by-product is 25% of this.'",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate, times the Mining Production Efficiency multiplier at the moment you design it. Any by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
         },
@@ -84,7 +84,7 @@
           "Name": "MiningAmountDict",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount')))",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')))",
           "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
         }
       ]

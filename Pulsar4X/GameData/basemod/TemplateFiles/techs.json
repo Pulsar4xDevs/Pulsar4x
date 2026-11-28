@@ -209,10 +209,40 @@
       "DataFormula": "1 + [Level] * 0.25",
       "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
+        "2": [
+          "tech-byproduct-recovery"
+        ],
         "3": [
           "tech-asteroid-mining"
+        ],
+        "4": [
+          "tech-deep-mining"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-byproduct-recovery",
+      "Name": "By-product Recovery",
+      "Description": "Better separation of the minor metals that come out of the ore with the main mineral. Multiplies each by-product fraction of a dedicated mine, 25% at level 0 up to 50% at level 5 (nickel gives copper and cobalt, titanium gives iron, rare earths give fissionables); a fraction never goes above 50%. Fixed into a mine when the design is made: a design made earlier keeps its by-products. Needs Mining Production Efficiency level 2.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-deep-mining",
+      "Name": "Deep Mining",
+      "Description": "Shafts and boring that reach ore the surface mines cannot. Adds 0.05 to the accessibility of every deposit your mines work for each level, up to 0.25 at level 5, never above 1.0. A poor deposit gains the most in proportion: 0.1 becomes 0.35. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 4.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * 0.05",
+      "CostFormula": "(1 + [Level]) * 1000"
     }
   },
   {
