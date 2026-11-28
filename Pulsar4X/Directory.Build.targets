@@ -1,5 +1,5 @@
 <Project>
-  <!-- Fetches OrbitalMath before restore and build. MSBuild finds this file for external/OrbitalMath too
-       (it only has a Directory.Build.props), so build/OrbitalMath.targets skips that project itself. -->
-  <Import Project="$(MSBuildThisFileDirectory)build/OrbitalMath.targets" />
+  <!-- Fetches the external git libraries (OrbitalMath, ...) before restore and build. MSBuild finds this file for
+       the projects inside external/ too (they only have a Directory.Build.props), so build/ExternalGit.targets skips those. -->
+  <Import Project="$(MSBuildThisFileDirectory)build/ExternalGit.targets" />
 </Project>

@@ -40,10 +40,10 @@ The build keeps `Pulsar4X/external/OrbitalMath` on the **latest `main`** of Orbi
 | Option | Effect |
 |---|---|
 | `-p:OrbitalMathAutoUpdate=false` | Never pull. A missing folder is still cloned (the build cannot work without it). |
-| `-p:OrbitalMathUpdateIntervalSeconds=0` | Pull on every build instead of every 5 minutes (any number of seconds). |
+| `-p:ExternalGitUpdateIntervalSeconds=0` | Pull at every project of every build instead of every 5 minutes (or set any number of seconds). Shared by all libraries fetched this way. |
 | `-p:OrbitalMathPath=/abs/path/to/OrbitalMath` | Use your own checkout of OrbitalMath. Nothing is cloned or pulled there, and the build fails if the folder has no `Pulsar4X.Orbital.csproj`. |
 
-Set them on the command line or as environment variables. Design-time builds in the IDE never fetch; the first real build or restore does. If you used the old submodule, run `git -C Pulsar4X/external/OrbitalMath checkout main` once (or delete the folder), because a detached checkout cannot be pulled. OrbitalMath is not part of `Pulsar4X.sln`; to work on it in an IDE, open its own repository (or use `OrbitalMathPath` to build against that checkout).
+Set them on the command line or as environment variables. Design-time builds in the IDE never fetch; the first real build or restore does. If you used the old submodule, run `git -C Pulsar4X/external/OrbitalMath checkout main` once (or delete the folder), because a detached checkout cannot be pulled. The same mechanism (`Pulsar4X/build/ExternalGit.targets`, one `ExternalGitDependency` entry in `Pulsar4X/Directory.Build.props` per library, with `<Lib>Path` and `<Lib>AutoUpdate` options) is meant for any other library kept in its own repository. OrbitalMath is not part of `Pulsar4X.sln`; to work on it in an IDE, open its own repository (or use `OrbitalMathPath` to build against that checkout).
 
 ImGui.NET, SDL3-CS and the native ImGui and SDL3 libraries are checked in under `Pulsar4X/Pulsar4X.Client/Libs` (the managed DLLs at the top level, natives in `linux-x64` and `win-x64`), so a normal build needs nothing else. The Linux natives are rebuilt by hand, only when updating ImGui or SDL3, with the Docker scripts in `Pulsar4X/Dependancies` (`Imgui_LinuxDeps/Build-Imgui.sh`, `Pulsar4x-SDL3_LinuxDeps/Build-SDL3.sh`). There are no macOS natives.
 

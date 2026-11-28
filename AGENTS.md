@@ -28,7 +28,7 @@ Prefer the plain form. Do not add a helper, abstraction, or parameter for a sing
 
 ## OrbitalMath
 
-`Pulsar4X/external/OrbitalMath` is not part of this repo (it is git-ignored). The build clones https://github.com/Pulsar4xDevs/OrbitalMath there and pulls its latest `main` (`Pulsar4X/build/OrbitalMath.targets`; see the README for `OrbitalMathAutoUpdate` and `OrbitalMathPath`). Do not edit the clone to ship a change: change the library in its own repo, and use `-p:OrbitalMathPath=<your checkout>` to try it here meanwhile. Its pure maths tests live in that repo (`Pulsar4X.Orbital.Tests`); tests that need a game, entities or datablobs stay in `Pulsar4X.Tests`.
+`Pulsar4X/external/OrbitalMath` is not part of this repo (it is git-ignored). The build clones https://github.com/Pulsar4xDevs/OrbitalMath there and pulls its latest `main` (`Pulsar4X/build/ExternalGit.targets`, driven by the `ExternalGitDependency` items in `Pulsar4X/Directory.Build.props`; see the README for `OrbitalMathAutoUpdate` and `OrbitalMathPath`). Do not edit the clone to ship a change: change the library in its own repo, and use `-p:OrbitalMathPath=<your checkout>` to try it here meanwhile. Its pure maths tests live in that repo (`Pulsar4X.Orbital.Tests`); tests that need a game, entities or datablobs stay in `Pulsar4X.Tests`.
 
 ## Tests
 
