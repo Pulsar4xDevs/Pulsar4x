@@ -56,7 +56,7 @@ Targets for stock Earth, one of each starting building. Applied 2026-10-25 excep
 |---|---|---|
 | Merlin, materials on hand | 1 day | about 1 day (470 points, factory 500/day). Engines were not retuned. |
 | Fuel for 1 minute of that Merlin | 1 refinery-day | one batch. RP-1, methalox, and hydrolox are 500 points, 4,250 kg hydrocarbons in, 8,500 kg out. Yield stays 2. Exhaust velocities are unchanged. |
-| Ore for that engine, from the mine | a few days | default mine is 4,500 kg/day of each mineral on the body before accessibility. A size-5 robo-miner is 500 kg/day. `tech-mining-production` multiplies both by `1 + level * 1.5`. Level 0 is 1. |
+| Ore for that engine, from the mine | a few days | the dedicated mine is 22,500 kg/day of its one mineral before accessibility, plus 25% of that for each by-product (nickel: copper and cobalt; titanium: iron; rare earths: fissionables). The old general mine (4,500 kg/day of all 15) is gone. A size-5 robo-miner is 500 kg/day. `tech-mining-production` multiplies both by `1 + level * 1.5`. Level 0 is 1. |
 | Freighter hull, parts already built | a couple of weeks | about 20 days (`mass * 0.1` / 200 assembly points) |
 | A tech step | a week to a month | 25 days for a 500-point step with both labs |
 | A second factory | a season | 90 days. Size is kilograms, same as the refinery. Default 5,000 kg, 500 points/day, build `Size * 9`, iron 3,750 kg. |
@@ -136,7 +136,7 @@ Not a work order.
 - Chemical fuel still invents oxidizer mass at yield 2. The batch size is the clock fix. A real oxygen or water input is a later recipe.
 - `MineResourcesAtbDB` still casts the rate to `long`. The default mine and robo-miner are whole kilograms, so the cast keeps them. A fraction still becomes 0.
 - Shipyard rates stay `crew * 0.01` component, `crew * 0.02` assembly, `crew * 0.0005` refit. `IndustryAtb` casts to int, so a small crew refit truncates to 0.
-- The mine lists every mineral at one rate. Accessibility scales it. Homeworlds floor at 0.5, so a rare mineral on Earth is not rare.
+- A dedicated mine lists its main mineral at one rate and any by-products at a quarter of it. Accessibility scales each. Homeworlds floor at 0.5, so a rare mineral on Earth is not rare.
 - Warehouse design: 1,000,000 m³. Mass is 1.5% of volume (15,000 kg). Build cost is `mass * 4.5`.
 - Research lab: 10 points/day, mass 100,000 kg, build `mass / 2`, operating cost 10,000. Earth has two. Antenna Bandwidth has 95 levels. The step at level 94 costs 47,500 points, about 2,400 days with both labs. That is a slider.
 - Generic reactor: power is 50 kW per kg. Fuel kg/s is `power * 1e-7`, about ten thousand times a real fission burn. Construction no longer pays that load. The operating stat was left alone.

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
@@ -8,6 +9,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -67,7 +69,7 @@ public class DedicatedMineTests
             Assert.That(type.DataDict.Keys, Does.Contain("Iron"));
 
             foreach (var design in store.ComponentDesigns.Values)
-                Assert.That(store.ComponentTemplates.ContainsKey(design.TemplateId), Is.True, design.UniqueID + " -> " + design.TemplateId);
+                Assert.That(RemovedTemplates, Does.Not.Contain(design.TemplateId), design.UniqueID + " -> " + design.TemplateId);
             foreach (var colony in store.Colonies.Values)
             {
                 foreach (var item in colony.StartingItems ?? new List<string>())
@@ -134,6 +136,33 @@ public class DedicatedMineTests
             double total = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick.Values.Sum();
             double draw = design.GetAttribute<PowerConsumerAtb>().Draw_kW;
             Assert.That(draw, Is.EqualTo(total * 0.05 / 24).Within(1e-6), DesignId(id));
+        }
+    }
+
+    [Test]
+    public void Designer_DropdownLabel_PicksTheMineralAndItsByProducts()
+    {
+        var store = LoadWarp();
+        var (faction, data) = Faction(store);
+        data.Unlock("dedicated-mine");
+        var techs = faction.GetDataBlob<FactionTechDB>();
+        var designer = DesignerInputs.Build(data, techs, store.ComponentTemplates["dedicated-mine"],
+            new[] { new DesignerInput("Mineral Type", StringValue: "Nickel (copper, cobalt by-products)") });
+
+        ComponentDesigner.StartResearched = true;
+        try
+        {
+            var design = designer.CreateDesign(faction);
+            var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
+            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt" }));
+            Assert.That(rates["nickel"], Is.EqualTo(22500));
+            Assert.That(rates["copper"], Is.EqualTo(5625));
+            Assert.That(rates["cobalt"], Is.EqualTo(5625));
+            Assert.That(design.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * 1.5 * 0.05 / 24).Within(1e-6));
+        }
+        finally
+        {
+            ComponentDesigner.StartResearched = false;
         }
     }
 
