@@ -10,7 +10,7 @@ OrbitalMath's LICENSE, COPYING and COPYING.LESSER.
 
 | Component | Used by | Licence | Copyright |
 |---|---|---|---|
-| [OrbitalMath](https://github.com/Pulsar4xDevs/OrbitalMath) (git submodule, `Pulsar4X/external/OrbitalMath`) | engine, client | LGPL-3.0-or-later with the LGPL-3.0 linking exception; see the LICENSE in that repository | Pulsar4X contributors (kept in its own repo) |
+| [OrbitalMath](https://github.com/Pulsar4xDevs/OrbitalMath) (separate repository, cloned by the build into `Pulsar4X/external/OrbitalMath`) | engine, client | LGPL-3.0-or-later with the LGPL-3.0 linking exception; see the LICENSE in that repository | Pulsar4X contributors (kept in its own repo) |
 | [Newtonsoft.Json](https://www.newtonsoft.com/json) 13.0.3 (NuGet) | engine, client | MIT | (c) 2007 James Newton-King |
 | [CoreCLR-NCalc](https://github.com/sklose/NCalc2) 2.2.113 (NuGet) | engine | MIT | NCalc authors and Sebastian Klose |
 | Microsoft.Extensions.Configuration.Ini 7.0.0 (NuGet) | client | MIT | (c) .NET Foundation and contributors |

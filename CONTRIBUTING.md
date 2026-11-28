@@ -4,7 +4,7 @@
 
 Pulsar4X is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). By contributing you agree that your contribution is licensed under GPL-3.0-or-later. Only contribute code and assets you wrote yourself or that come under a GPL-3.0-compatible licence, and list third-party material in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Changes to the orbital maths library go to its own repository, https://github.com/Pulsar4xDevs/OrbitalMath (checked out here as the `Pulsar4X/external/OrbitalMath` submodule), under that repository's licence, LGPL-3.0-or-later with the LGPL-3.0 linking exception. They are then picked up here by moving the submodule pointer.
+Changes to the orbital maths library go to its own repository, https://github.com/Pulsar4xDevs/OrbitalMath (cloned here by the build into `Pulsar4X/external/OrbitalMath`, see the README), under that repository's licence, LGPL-3.0-or-later with the LGPL-3.0 linking exception. The build follows its `main`, so a merged change is picked up by the next build here; nothing is committed in this repository. To try a change before it is merged, build with `-p:OrbitalMathPath=/abs/path/to/your/checkout`.
 
 The following is a copy of the formatting rules on the wiki, check that for the most up to date information.
 ### [Formating Rules](https://github.com/Pulsar4xDevs/Pulsar4x/wiki/Formating-rules-and-guidelines)

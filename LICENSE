@@ -22,8 +22,8 @@ and project art.
 Exceptions
 ----------
 
-- Pulsar4X/external/OrbitalMath is a git submodule of a separate repository,
-  https://github.com/Pulsar4xDevs/OrbitalMath. It keeps its own licence,
+- Pulsar4X/external/OrbitalMath is a separate repository, cloned there by the
+  build, https://github.com/Pulsar4xDevs/OrbitalMath. It keeps its own licence,
   LGPL-3.0-or-later with the LGPL-3.0 linking exception; see the LICENSE
   file in that repository. The LGPL allows it to be combined with and
   distributed as part of this GPL work.
