@@ -58,12 +58,33 @@ namespace Pulsar4X.Storage
             if(dv_mps > transferRange || massTransferable <=0)
                 return;//early out if we're out of range or no more mass to move.
 
+            // Work done on a unit that one pass could not pay for is kept for the next pass.
+            // Without it a unit heavier than rate x pass length (a 2000 kg prefab on a 3 kg/s ship
+            // gets 180 kg a minute) never moved, because only whole units move.
+            massTransferable += transferDB.CarriedWork_kg;
+
             massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
             massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
+
+            // Carry only what could still be part-way into one unit of what is left in escrow.
+            double heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
+            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(massTransferable, 0, heaviestPending) : 0;
 
             UpdateMassFuelAndDeltaV(transferData.PrimaryEntity);
             UpdateMassFuelAndDeltaV(transferData.SecondaryEntity);
 
+        }
+
+        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList)
+        {
+            double heaviest = 0;
+            for (int index = 0; index < escroList.Count; index++)
+            {
+                var tuple = escroList[index];
+                if (tuple.item != null && tuple.count > 0 && tuple.item.MassPerUnit > heaviest)
+                    heaviest = tuple.item.MassPerUnit;
+            }
+            return heaviest;
         }
 
         private double MoveFromEscro(SafeList<(ICargoable item, long count, double mass)> escroList, CargoStorageDB moveTo, CargoStorageDB moveFrom, double massTransferable)

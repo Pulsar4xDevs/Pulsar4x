@@ -22,6 +22,13 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         internal CargoTransferDataDB TransferData { get; private set; } 
         
+        /// <summary>
+        /// Transfer work (kg) already done towards a unit that was too heavy for one pass.
+        /// Per side, because each side works at its own rate.
+        /// </summary>
+        [JsonProperty]
+        internal double CarriedWork_kg { get; set; }
+
         internal bool IsPrimary
         {
             get { return OwningEntity == TransferData.PrimaryEntity; }

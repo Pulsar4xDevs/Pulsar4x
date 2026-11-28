@@ -296,6 +296,50 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        [Description("A unit heavier than one pass of transfer budget (rate x pass length) still arrives. " +
+                     "Playtest: a 3 kg/s ship never loaded 2000 kg and 681 kg prefabs, because each 60 s pass " +
+                     "only had 180 kg and whole units only moved when one pass could pay for the whole unit.")]
+        public void CargoTransfer_UnitHeavierThanOnePassBudget_ArrivesAfterEnoughPasses()
+        {
+            var prefab = new TestCargoItem
+            {
+                ID = 3,
+                UniqueID = Guid.NewGuid().ToString(),
+                Name = "Prefab",
+                CargoTypeID = CARGO_TYPE_ID,
+                MassPerUnit = 2000,
+                VolumePerUnit = 200.0
+            };
+            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
+            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            stationCargo.AddCargoByUnit(prefab, 2);
+            shipCargo.TransferRate = 3; // kg/s, a small ship: 180 kg per 60 s pass
+
+            var transferData = new CargoTransferDataDB(_ship, _station, new List<(ICargoable, long)> { (prefab, 2) });
+            // Only the ship's side runs, as in the playtest where the colony's one transfer slot was busy.
+            var shipTransferDB = new CargoTransferDB(transferData);
+            shipTransferDB.ParentStorageDB = shipCargo;
+            _ship.SetDataBlob(shipTransferDB);
+
+            var processor = new CargoTransferProcessor();
+            // 10 passes = 1800 kg of budget in total: not yet enough for the first 2000 kg unit.
+            for (int i = 0; i < 10; i++)
+                processor.ProcessManager(_manager, 60);
+            Assert.AreEqual(0, shipCargo.GetUnitsStored(prefab, false), "1800 kg of work cannot yet have moved a 2000 kg unit");
+
+            // 12 passes = 2160 kg: one unit is done, and not two.
+            for (int i = 0; i < 2; i++)
+                processor.ProcessManager(_manager, 60);
+            Assert.AreEqual(1, shipCargo.GetUnitsStored(prefab, false), "the first unit must arrive once 2000 kg of work has been done");
+
+            // 4000 kg needs 1334 s = 23 passes. Leave the rest of the 30 for slack.
+            for (int i = 0; i < 18; i++)
+                processor.ProcessManager(_manager, 60);
+            Assert.AreEqual(2, shipCargo.GetUnitsStored(prefab, false), "both units must arrive eventually");
+            Assert.AreEqual(0, transferData.EscroHeldInSecondary[0].count, "nothing may be left in escrow");
+        }
+
+        [Test]
         [Description("Test that fractional mass transfers correctly calculate remaining items")]
         public void CargoTransfer_FractionalMass_CalculatesItemsCorrectly()
         {
