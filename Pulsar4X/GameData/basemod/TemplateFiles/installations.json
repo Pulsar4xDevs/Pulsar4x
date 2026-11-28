@@ -1915,5 +1915,185 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "mantle-mine",
+      "Name": "Mantle Mine",
+      "Formulas": {
+        "Description": "A deep mine that works the mantle under a colony: one chosen mineral, shafts and boring far below the crust. It digs 0.6 times as fast as a surface mine, needs twice the energy per kilogram, and weighs and costs twice as much. Needs the colony's mantle to be surveyed (Mantle Survey). Where the ore geology gives one, by-products come along at a quarter of the main rate, from the same layer.",
+        "Mass": "PropertyValue('Area') * 0.1",
+        "Volume": "PropertyValue('Area') * 0.02",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "240 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
+        "copper": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Extraction only, in the mantle: 0.1 kWh per kg of the main mineral plus any by-products, twice a surface mine.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.1 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area covered by this mining operation in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Mineral Type",
+          "DescriptionFormula": "'The mineral this mine digs from the mantle. Only minerals that occur in the mantle are listed. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery, if the mantle deposit of it exists.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Iron": "'iron'",
+            "Hydrocarbons": "'hydrocarbons'",
+            "Aluminium": "'aluminium'",
+            "Copper": "'copper'",
+            "Titanium (iron by-product)": "'titanium'",
+            "Lithium": "'lithium'",
+            "Chromium": "'chromium'",
+            "Fissionables": "'fissionables'",
+            "Silicon": "'silicon'",
+            "Graphite": "'graphite'",
+            "Tungsten": "'tungsten'",
+            "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
+          },
+          "PropertyFormula": "'iron'"
+        },
+        {
+          "Name": "MiningAmount",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: 0.6 times a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Mantle deposits are less accessible than the crust; Mantle Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5 * 0.6"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')), 'mantle')",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "seabed-mine",
+      "Name": "Seabed Mine",
+      "Formulas": {
+        "Description": "An offshore mine that works the seabed under a colony's oceans: one chosen mineral, from a platform. It digs at the surface-mine rate, needs one and a half times the energy per kilogram, and weighs and costs three times as much. Needs the colony's seabed to be surveyed (Seabed Survey) and a body with an ocean. Where the ore geology gives one, by-products come along at a quarter of the main rate, from the same layer.",
+        "Mass": "PropertyValue('Area') * 0.15",
+        "Volume": "PropertyValue('Area') * 0.03",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "360 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
+        "copper": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Extraction only, on the seabed: 0.075 kWh per kg of the main mineral plus any by-products, one and a half times a surface mine.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.075 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area covered by this mining operation in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Mineral Type",
+          "DescriptionFormula": "'The mineral this mine digs from the seabed. Only minerals that occur on the seabed are listed. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery, if the seabed deposit of it exists.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Iron": "'iron'",
+            "Hydrocarbons": "'hydrocarbons'",
+            "Aluminium": "'aluminium'",
+            "Copper": "'copper'",
+            "Titanium (iron by-product)": "'titanium'",
+            "Lithium": "'lithium'",
+            "Chromium": "'chromium'",
+            "Fissionables": "'fissionables'",
+            "Silicon": "'silicon'",
+            "Graphite": "'graphite'",
+            "Tungsten": "'tungsten'",
+            "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
+          },
+          "PropertyFormula": "'iron'"
+        },
+        {
+          "Name": "MiningAmount",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: the same as a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Seabed deposits are less accessible than the crust; Seabed Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')), 'seabed')",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
   }
 ]
