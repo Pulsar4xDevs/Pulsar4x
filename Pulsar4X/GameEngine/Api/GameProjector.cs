@@ -2080,11 +2080,12 @@ namespace Pulsar4X.Engine.Api
         private static IReadOnlyList<MissingInputView> ProjectMissingInputs(
             Entity colony, IndustryAbilityDB industry, CargoStorageDB? storage, FactionInfoDB factionInfo, IndustryJob job)
         {
-            if (job.ResourcesRequiredRemaining.Count == 0)
+            var required = IndustryTools.RemainingResourceDemand(job);
+            if (required.Count == 0)
                 return Array.Empty<MissingInputView>();
 
             var views = new List<MissingInputView>();
-            foreach (var shortfall in IndustryTools.InputShortfalls(colony, job.ResourcesRequiredRemaining, storage, job))
+            foreach (var shortfall in IndustryTools.InputShortfalls(colony, required, storage, job))
             {
                 var view = new MissingInputView(
                     shortfall.ResourceId,

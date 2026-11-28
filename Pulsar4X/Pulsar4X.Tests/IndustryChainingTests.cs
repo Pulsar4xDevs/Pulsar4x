@@ -171,6 +171,41 @@ public class IndustryChainingTests
     }
 
     [Test]
+    public void FactoryJob_OfSeveral_QueuesFeedersForTheWholeOrder()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        var result = Queue(world, colony, FactoryId, world.Part.UniqueID, quantity: 5);
+
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
+        Assert.That(Jobs(colony, FactoryId).Single().NumberOrdered, Is.EqualTo(5));
+        var plastic = Jobs(colony, RefineryId).Single();
+        Assert.That(plastic.ItemGuid, Is.EqualTo("plastic"));
+        Assert.That(plastic.NumberOrdered, Is.EqualTo(100), "5 gizmos need 200 plastic, 2 made per batch");
+        var demand = IndustryTools.RemainingResourceDemand(Jobs(colony, FactoryId).Single());
+        Assert.That(demand["plastic"], Is.EqualTo(200));
+    }
+
+    [Test]
+    public void TryAddToExistingJob_EnlargesAnInProgressJob()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID, quantity: 2).Accepted, Is.True);
+        var job = Jobs(colony, FactoryId).Single();
+        job.Status = IndustryJobStatus.Processing;
+        Assert.That(IndustryTools.ExistingOpenJob(colony, world.Part.UniqueID), Is.SameAs(job));
+        Assert.That(IndustryTools.TryAddToExistingJob(colony, world.Part, 3, "a further request", out var updated), Is.True);
+        Assert.That(updated.NumberOrdered, Is.EqualTo(5));
+        Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(1));
+        Assert.That(IndustryTools.RemainingResourceDemand(updated)["plastic"], Is.EqualTo(200));
+    }
+
+    [Test]
     public void FactoryJob_WithPlasticOnHand_QueuesNoFeeder()
     {
         var world = NewWorld();

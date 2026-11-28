@@ -172,8 +172,9 @@ public static class StockRules
 
     /// <summary>
     /// The industry head's work for the Min rules: for each item below its Min (stock plus what queued jobs will make),
-    /// one job for the gap goes on the fastest line that builds it, with its feeders. Nothing without a seated
-    /// industry head. Returns the number of jobs queued.
+    /// the gap is added to an existing queued or in-progress job for that item if there is one, otherwise one
+    /// new job goes on the fastest line that builds it, with its feeders. Nothing without a seated
+    /// industry head. Returns the number of new jobs queued (enlarging an existing job is not a new job).
     /// </summary>
     public static int QueueTowardMin(Entity colony)
     {
@@ -208,8 +209,11 @@ public static class StockRules
                 continue;
             }
             long perBatch = IndustryTools.OutputPerItem(design);
+            ushort batches = (ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue);
+            if (IndustryTools.TryAddToExistingJob(colony, design, batches, "the warehouse minimum", out _))
+                continue;
             var job = new IndustryJob(design) { StockRuleCargoId = rule.CargoId };
-            job.InitialiseJob((ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue), false);
+            job.InitialiseJob(batches, false);
             if (!IndustryTools.SetJobToFastest(industry, job))
                 continue;
             queued++;
