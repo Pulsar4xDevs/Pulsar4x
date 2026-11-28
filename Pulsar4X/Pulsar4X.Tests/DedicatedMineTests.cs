@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
@@ -15,8 +16,9 @@ using Pulsar4X.People;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Dedicated mines list only their own mineral on MineResourcesAtbDB, so they extract and
-/// deplete that deposit alone, at five times a general mine's per-mineral rate (same as the ice mine).
+/// Dedicated mines list their main mineral at five times a general mine's per-mineral rate
+/// (same as the ice mine), plus any geologic by-product at a quarter of that rate.
+/// They deplete only the deposits in that dictionary.
 /// </summary>
 [TestFixture]
 public class DedicatedMineTests
@@ -27,8 +29,16 @@ public class DedicatedMineTests
         "fissionables", "silicon", "graphite", "tungsten", "nickel", "water", "rare-earth-elements", "regolith"
     };
 
+    // Main mineral id -> by-product ids at 25 % of the dedicated main rate.
+    static readonly Dictionary<string, string[]> ByProducts = new()
+    {
+        ["nickel"] = new[] { "copper" },
+        ["titanium"] = new[] { "iron" },
+        ["rare-earth-elements"] = new[] { "fissionables" },
+    };
+
     [Test]
-    public void DedicatedMine_ListsOnlyItsMineral_AtFiveTimesTheGenericRate()
+    public void DedicatedMine_ListsItsMineralAndByProducts_AtTheExpectedRates()
     {
         var store = LoadWarp();
         var (faction, data) = Faction(store);
@@ -38,16 +48,87 @@ public class DedicatedMineTests
 
         foreach (var id in Minerals)
         {
-            string designId = id == "water" ? "default-design-ice-mine" : "default-design-" + id + "-mine";
-            var design = Design(faction, data, store, designId);
-            var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
-            Assert.That(rates.Keys, Is.EquivalentTo(new[] { id }), designId);
+            string designId = DesignId(id);
+            var rates = Design(faction, data, store, designId).GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
+            var by = ByProducts.GetValueOrDefault(id, System.Array.Empty<string>());
+            var expected = new[] { id }.Concat(by).ToArray();
+            Assert.That(rates.Keys, Is.EquivalentTo(expected), designId);
             Assert.That(rates[id], Is.EqualTo(genericRates[id] * 5), designId);
+            foreach (var bid in by)
+                Assert.That(rates[bid], Is.EqualTo(genericRates[id] * 5 / 4), designId + " by-product " + bid);
         }
     }
 
     [Test]
     public void DedicatedIronMine_DepletesOnlyIron()
+    {
+        var (game, earth, info) = EarthWithMine("default-design-iron-mine");
+        int ironId = info.Data.CargoGoods["iron"].ID;
+        int copperId = info.Data.CargoGoods["copper"].ID;
+        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId }));
+
+        var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+        long ironBefore = deposits[ironId].Amount.Actual;
+        long copperBefore = deposits[copperId].Amount.Actual;
+        Assert.That(ironBefore, Is.GreaterThan(0));
+        Assert.That(copperBefore, Is.GreaterThan(0));
+
+        TickMine(game, earth);
+
+        Assert.That(deposits[ironId].Amount.Actual, Is.LessThan(ironBefore), "the iron deposit is depleted");
+        Assert.That(deposits[copperId].Amount.Actual, Is.EqualTo(copperBefore), "copper is left alone");
+    }
+
+    [Test]
+    public void NickelMine_DepletesNickelAndCopper_ButNotIron()
+    {
+        var (game, earth, info) = EarthWithMine("default-design-nickel-mine");
+        int nickelId = info.Data.CargoGoods["nickel"].ID;
+        int copperId = info.Data.CargoGoods["copper"].ID;
+        int ironId = info.Data.CargoGoods["iron"].ID;
+        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId }));
+
+        var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+        long nickelBefore = deposits[nickelId].Amount.Actual;
+        long copperBefore = deposits[copperId].Amount.Actual;
+        long ironBefore = deposits[ironId].Amount.Actual;
+        Assert.That(nickelBefore, Is.GreaterThan(0));
+        Assert.That(copperBefore, Is.GreaterThan(0));
+        Assert.That(ironBefore, Is.GreaterThan(0));
+
+        TickMine(game, earth);
+
+        Assert.That(deposits[nickelId].Amount.Actual, Is.LessThan(nickelBefore), "nickel is depleted");
+        Assert.That(deposits[copperId].Amount.Actual, Is.LessThan(copperBefore), "copper by-product is depleted");
+        Assert.That(deposits[ironId].Amount.Actual, Is.EqualTo(ironBefore), "iron is left alone");
+    }
+
+    [Test]
+    public void MiningKits_GiveTheDedicatedMineForTheFoundingMineral_InBothScenarios()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            var generic = store.NpcCompanyKits["npc-kit-mining"];
+            Assert.That(generic.Category, Is.EqualTo("mining"));
+            Assert.That(generic.Goods, Is.Empty, "listed minerals use a per-mineral kit; this one is the fallback");
+            Assert.That(generic.Installations.Any(i => i.Id == "default-design-mine" && i.Amount == 1), Is.True);
+
+            foreach (var id in Minerals)
+            {
+                var kit = store.NpcCompanyKits["npc-kit-mining-" + id];
+                Assert.That(kit.Category, Is.EqualTo("mining"), id);
+                Assert.That(kit.Goods, Is.EquivalentTo(new[] { id }), id);
+                string mine = DesignId(id);
+                Assert.That(kit.Installations.Any(i => i.Id == mine && i.Amount == 1), Is.True, id);
+                Assert.That(kit.Installations.Any(i => i.Id == "default-design-mine"), Is.False, id);
+            }
+        }
+    }
+
+    static string DesignId(string mineralId)
+        => mineralId == "water" ? "default-design-ice-mine" : "default-design-" + mineralId + "-mine";
+
+    static (Game Game, Entity Earth, FactionInfoDB Info) EarthWithMine(string designId)
     {
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
@@ -68,49 +149,16 @@ public class DedicatedMineTests
             earth.RemoveComponent(mine);
 
         var info = player.GetDataBlob<FactionInfoDB>();
-        Assert.That(info.ComponentDesigns.ContainsKey("default-design-iron-mine"), Is.True);
-        earth.AddComponent(info.ComponentDesigns["default-design-iron-mine"]);
+        Assert.That(info.ComponentDesigns.ContainsKey(designId), Is.True);
+        earth.AddComponent(info.ComponentDesigns[designId]);
+        return (game, earth, info);
+    }
 
-        var mining = earth.GetDataBlob<MiningDB>();
-        int ironId = info.Data.CargoGoods["iron"].ID;
-        int copperId = info.Data.CargoGoods["copper"].ID;
-        Assert.That(mining.BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId }));
-
-        var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
-        Assert.That(deposits.ContainsKey(ironId) && deposits.ContainsKey(copperId), Is.True);
-        long ironBefore = deposits[ironId].Amount.Actual;
-        long copperBefore = deposits[copperId].Amount.Actual;
-        Assert.That(ironBefore, Is.GreaterThan(0));
-        Assert.That(copperBefore, Is.GreaterThan(0));
-
+    static void TickMine(Game game, Entity earth)
+    {
         var pass = new MineResourcesProcessor();
         pass.Init(game);
         pass.ProcessEntity(earth, 0);
-
-        Assert.That(deposits[ironId].Amount.Actual, Is.LessThan(ironBefore), "the iron deposit is depleted");
-        Assert.That(deposits[copperId].Amount.Actual, Is.EqualTo(copperBefore), "copper is left alone");
-    }
-
-    [Test]
-    public void MiningKits_GiveTheDedicatedMineForTheFoundingMineral_InBothScenarios()
-    {
-        foreach (var store in new[] { LoadWarp(), LoadEarly() })
-        {
-            var generic = store.NpcCompanyKits["npc-kit-mining"];
-            Assert.That(generic.Category, Is.EqualTo("mining"));
-            Assert.That(generic.Goods, Is.Empty, "listed minerals use a per-mineral kit; this one is the fallback");
-            Assert.That(generic.Installations.Any(i => i.Id == "default-design-mine" && i.Amount == 1), Is.True);
-
-            foreach (var id in Minerals)
-            {
-                var kit = store.NpcCompanyKits["npc-kit-mining-" + id];
-                Assert.That(kit.Category, Is.EqualTo("mining"), id);
-                Assert.That(kit.Goods, Is.EquivalentTo(new[] { id }), id);
-                string mine = id == "water" ? "default-design-ice-mine" : "default-design-" + id + "-mine";
-                Assert.That(kit.Installations.Any(i => i.Id == mine && i.Amount == 1), Is.True, id);
-                Assert.That(kit.Installations.Any(i => i.Id == "default-design-mine"), Is.False, id);
-            }
-        }
     }
 
     static ModDataStore LoadWarp() => Load("Data/scenarios/warp-tech-start/scenarioInfo.json");
