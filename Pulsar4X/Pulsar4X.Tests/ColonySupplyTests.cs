@@ -53,6 +53,9 @@ public class ColonySupplyTests
         var sibling = Colony(world, earth);
         Policy(root, "iron", min: 0, max: 0, auto: false, ask: 5, bid: 4);
         Policy(sibling, "iron", min: 0, max: 0, auto: false, ask: 5, bid: 4);
+        // E2: a row with nothing to buy or sell posts no listing. Give the root a surplus so the
+        // root still posts, which is what this test is checking alongside the sibling hand-off.
+        Stock(world, root, 40);
         var goal = new Goal(GoalType.SupplyLocal);
 
         var plan = new SupplyLocalPlan().Plan(root, goal, root.StarSysDateTime);

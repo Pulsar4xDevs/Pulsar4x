@@ -158,7 +158,9 @@ public class RecycleTests
     }
 
     ComponentDesign Recyclable(Func<ComponentDesign, bool> kind)
-        => Info.ComponentDesigns.Values.Where(d => d.IsValid && kind(d) && d.ResourceCosts.Count > 0 && Recycling.LineFor(_colony, d) != null)
+        => Info.ComponentDesigns.Values.Where(d => d.IsValid && kind(d) && d.ResourceCosts.Count > 0
+                && !string.IsNullOrEmpty(d.CargoTypeID) && d.CargoTypeID != "None"
+                && Recycling.LineFor(_colony, d) != null)
             .OrderBy(d => d.UniqueID, StringComparer.Ordinal).First();
 
     [Test]
