@@ -838,6 +838,8 @@ namespace Pulsar4X.Industry
         /// <summary>The colony line that builds this industry type fastest, or null when none takes it. Shipyards take only ships.</summary>
         internal static string? FastestLineId(IndustryAbilityDB industrydb, string typID)
         {
+            if (string.IsNullOrEmpty(typID))
+                return null;
             (string lineID, int rate) bestLine = (String.Empty, 0);
             foreach (var line in industrydb.ProductionLines)
             {
