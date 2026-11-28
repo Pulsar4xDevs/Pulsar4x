@@ -1986,6 +1986,7 @@
             "Tungsten": "'tungsten'",
             "Nickel (copper, cobalt by-products)": "'nickel'",
             "Cobalt": "'cobalt'",
+            "Water ice": "'water'",
             "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
           },
           "PropertyFormula": "'iron'"

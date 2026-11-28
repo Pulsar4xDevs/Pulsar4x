@@ -340,7 +340,7 @@
         "GasDwarf": 0.0
       },
       "LayerAbundance": {
-        "Mantle": 0,
+        "Mantle": 0.3,
         "Seabed": 0
       }
     }
