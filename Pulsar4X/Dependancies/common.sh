@@ -1,0 +1,39 @@
+# Shared helpers for the Linux native-deps Docker scripts.
+# Sourced after versions.sh. Not executed on its own.
+
+# Clone $2 at exact tag or commit $3 into directory $1 (replaced if present).
+checkout_pinned() {
+  local dest="$1" url="$2" ref="$3"
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  git -C "$dest" init -q
+  git -C "$dest" remote add origin "$url"
+  # GitHub serves a tagged or SHA ref with a shallow fetch.
+  git -C "$dest" fetch --depth 1 origin "$ref"
+  git -C "$dest" checkout --detach --quiet FETCH_HEAD
+}
+
+# Copy a built .so as real files (not symlinks). SDL3-CS DllImports "SDL3",
+# "SDL3_image" and "SDL3_ttf", which the .NET host on Linux loads as
+# libSDL3.so / libSDL3_image.so / libSDL3_ttf.so. The image and ttf libraries
+# also have NEEDED libSDL3.so.0 (and their own SONAME *.so.0), so that soname
+# must exist next to them. The versioned name (libSDL3.so.0.5.0 etc.) is not
+# required. Symlinks are not used: git checkouts on Windows often flatten or
+# break them, and these files live in a folder Windows contributors also clone.
+#
+# $1 = a built file (the real library, or a symlink to it)
+# $2 = destination directory (Libs/linux-x64)
+# $3 = DllImport name, e.g. libSDL3.so
+install_linux_so() {
+  local built="$1" dest_dir="$2" dllimport_name="$3"
+  local real soname
+  real="$(readlink -f "$built")"
+  soname="$(readelf -d "$real" | sed -n 's/.*Library soname: \[\(.*\)\].*/\1/p')"
+  mkdir -p "$dest_dir"
+  # Drop leftover versioned copies from older script runs (libFoo.so.0.X.Y).
+  rm -f "$dest_dir/${dllimport_name}".0.*
+  cp -f --remove-destination "$real" "$dest_dir/$dllimport_name"
+  if [ -n "$soname" ] && [ "$soname" != "$dllimport_name" ]; then
+    cp -f --remove-destination "$real" "$dest_dir/$soname"
+  fi
+}

@@ -55,3 +55,6 @@ Pulsar4X/TestResults/Pulsar4X.TE.Tests_log.ldf
 
 # OrbitalMath is cloned here by the build (Pulsar4X/build/ExternalGit.targets), it is not part of this repository
 Pulsar4X/external/
+
+# Scratch dirs used by the Linux native-deps Docker scripts (Build-Imgui.sh, Build-SDL3.sh)
+Pulsar4X/Dependancies/*/build-dir/
