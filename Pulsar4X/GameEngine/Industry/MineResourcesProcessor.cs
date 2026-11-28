@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
@@ -8,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Colonies;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry
@@ -59,9 +61,6 @@ namespace Pulsar4X.Industry
 
         private void MineResources(Entity colonyEntity, ColonyInfoDB colonyInfoDB, MineralsDB mineralsDB, MiningDB miningDB, CargoStorageDB stockpile)
         {
-            Dictionary<int, long> actualMiningRates = miningDB.ActualMiningRate;
-            Dictionary<int, MineralDeposit> planetMinerals = mineralsDB.Minerals;
-
             // Mines are buildings too: scale their output by the colony's infrastructure capacity.
             double infraEfficiency = InfrastructureProcessor.GetEfficiency(colonyEntity);
             // Power: mines run at the mining tier's share of demand (1 with no grid or no shortage).
@@ -70,36 +69,32 @@ namespace Pulsar4X.Industry
                 * Pulsar4X.Colonies.Workforce.Share(colonyEntity, Pulsar4X.Colonies.StaffTier.Mining)
                 * Pulsar4X.Colonies.ColonyNeeds.OutputFactor(colonyEntity);
 
-            foreach (var kvp in actualMiningRates)
+            foreach (var layer in MiningHelper.Layers)
             {
-                // Saved rates can still name a mineral this body does not have.
-                if (!planetMinerals.TryGetValue(kvp.Key, out var mineralDeposit))
+                var actualMiningRates = miningDB.ActualRate(layer);
+                var planetMinerals = mineralsDB.For(layer);
+                if (actualMiningRates == null || actualMiningRates.Count == 0)
                     continue;
-                if (!_minerals.TryGetValue(kvp.Key, out var mineral))
-                    continue;
-                string cargoTypeID = mineral.CargoTypeID;
 
-                var unitsMinableThisTick = (long)Math.Min(kvp.Value * infraEfficiency * powerEfficiency, mineralDeposit.Amount.Actual);
-
-                if(!stockpile.TypeStores.ContainsKey(cargoTypeID))
+                foreach (var kvp in actualMiningRates)
                 {
-                    // var type = StaticRefLib.StaticData.CargoTypes[cargoTypeID];
-                    // string erstr = "We didn't mine a potential " + unitsMinableThisTick + " of " + mineral.Name + " because we have no way to store " + type.Name + " cargo.";
-                    // StaticRefLib.EventLog.AddPlayerEntityErrorEvent(colonyEntity, EventType.Storage, erstr);
-                    continue; //can't store this mineral
+                    // By-products stay in this layer: a crust copper deposit is not touched by a mantle nickel mine.
+                    if (!planetMinerals.TryGetValue(kvp.Key, out var mineralDeposit))
+                        continue;
+                    if (!_minerals.TryGetValue(kvp.Key, out var mineral))
+                        continue;
+                    string cargoTypeID = mineral.CargoTypeID;
+
+                    var unitsMinableThisTick = (long)Math.Min(kvp.Value * infraEfficiency * powerEfficiency, mineralDeposit.Amount.Actual);
+
+                    if(!stockpile.TypeStores.ContainsKey(cargoTypeID))
+                    {
+                        continue; //can't store this mineral
+                    }
+
+                    var unitsMinedThisTick = stockpile.AddCargoByUnit(mineral, unitsMinableThisTick);
+                    MiningHelper.Deplete(mineralDeposit, unitsMinedThisTick);
                 }
-
-                var unitsMinedThisTick = stockpile.AddCargoByUnit(mineral, unitsMinableThisTick);
-
-                if (unitsMinableThisTick > unitsMinedThisTick)
-                {
-                    // long dif = unitsMinableThisTick - unitsMinedThisTick;
-                    // var type = StaticRefLib.StaticData.CargoTypes[cargoTypeID];
-                    // string erstr = "We didn't mine a potential " + dif + " of " + mineral.Name + " because we don't have enough space to store it.";
-                    // StaticRefLib.EventLog.AddPlayerEntityErrorEvent(colonyEntity,EventType.Storage, erstr);
-                }
-
-                MiningHelper.Deplete(mineralDeposit, unitsMinedThisTick);
             }
 
             // The stores filled up or a deposit ran out (or the reverse): refresh the mines' draw,
@@ -118,7 +113,9 @@ namespace Pulsar4X.Industry
                 !colonyEntity.TryGetDataBlob<MiningDB>(out var miningDB))
                 return;
 
-            var rates = new Dictionary<int, long>();
+            var ratesByLayer = new Dictionary<DepositLayer, Dictionary<int, long>>();
+            foreach (var layer in MiningHelper.Layers)
+                ratesByLayer[layer] = new Dictionary<int, long>();
             var cargoLibrary = factionInfoDB.Data.CargoGoods;
 
             if (instancesDB.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var instances))
@@ -127,22 +124,27 @@ namespace Pulsar4X.Industry
                 {
                     float healthPercent = instance.HealthPercent;
                     var designInfo = instance.Design.GetAttribute<MineResourcesAtbDB>();
+                    var layer = GeoSurveyLevels.TryParseLayer(designInfo.Layer, out var parsed)
+                        ? parsed
+                        : DepositLayer.Crust;
 
                     foreach (var item in designInfo.ResourcesPerEconTick)
                     {
                         // Need to convert the uniqueID (item.Key) to an int ID
                         var cargoable = cargoLibrary[item.Key];
-                        rates.SafeValueAdd(cargoable.ID, Convert.ToInt64(item.Value * healthPercent));
+                        ratesByLayer[layer].SafeValueAdd(cargoable.ID, Convert.ToInt64(item.Value * healthPercent));
                     }
                 }
             }
 
-            miningDB.BaseMiningRate = rates;
+            foreach (var layer in MiningHelper.Layers)
+                miningDB.SetBaseRate(layer, ratesByLayer[layer]);
 
             // Calculate the actual mining rates if the planet entity has minerals
             if (colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) && colonyInfoDB.PlanetEntity.HasDataBlob<MineralsDB>())
             {
-                miningDB.ActualMiningRate = MiningHelper.CalculateActualMiningRates(colonyEntity);
+                foreach (var layer in MiningHelper.Layers)
+                    miningDB.SetActualRate(layer, MiningHelper.CalculateActualMiningRates(colonyEntity, layer));
             }
         }
 

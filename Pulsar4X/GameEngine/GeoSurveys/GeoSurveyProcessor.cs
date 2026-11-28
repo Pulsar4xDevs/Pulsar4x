@@ -69,6 +69,7 @@ public class GeoSurveyProcessor : IInstanceProcessor
             mineralsDB.GrantFactionPartialAccess(info.FactionMask);
         else if (level == GeoSurveyLevels.ReconLevel)
             GeoSurveyLevels.GrantReconAccess(mineralsDB, Target, info.FactionMask, game);
+        MiningHelper.RefreshBodyMiningRates(Target);
     }
 
     private uint GetSurveyPoints(Entity entity)

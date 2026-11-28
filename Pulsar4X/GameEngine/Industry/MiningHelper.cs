@@ -14,6 +14,20 @@ namespace Pulsar4X.Industry
     public static class MiningHelper
     {
         public const string CrustMiningTechId = "tech-crust-mining";
+        public const string MantleMiningTechId = "tech-mantle-mining";
+        public const string SeabedMiningTechId = "tech-seabed-mining";
+
+        public static string MiningTechId(DepositLayer layer) => layer switch
+        {
+            DepositLayer.Mantle => MantleMiningTechId,
+            DepositLayer.Seabed => SeabedMiningTechId,
+            _ => CrustMiningTechId,
+        };
+
+        public static IReadOnlyList<DepositLayer> Layers { get; } = new[]
+        {
+            DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed,
+        };
 
         /// <summary>
         /// Seabed deposits only exist on bodies with a hydrosphere extent of at least 30,
@@ -46,10 +60,19 @@ namespace Pulsar4X.Industry
         /// in MineralsDBDisplay and BlueprintsWindow.
         /// </summary>
         public static double AccessibilityBonus(FactionInfoDB? faction)
+            => AccessibilityBonus(faction, DepositLayer.Crust);
+
+        /// <summary>
+        /// Additive accessibility bonus from the layer's mining tech (<c>[Level] * 0.05</c>).
+        /// <see cref="CrustMiningTechId"/> applies only to crust, <see cref="MantleMiningTechId"/>
+        /// only to mantle, and <see cref="SeabedMiningTechId"/> only to seabed. Returns 0 if
+        /// the tech is missing or still locked.
+        /// </summary>
+        public static double AccessibilityBonus(FactionInfoDB? faction, DepositLayer layer)
         {
             if (faction?.Data?.Techs == null)
                 return 0;
-            if (!faction.Data.Techs.TryGetValue(CrustMiningTechId, out var tech))
+            if (!faction.Data.Techs.TryGetValue(MiningTechId(layer), out var tech))
                 return 0;
             return tech.TechDataFormula();
         }
@@ -87,7 +110,16 @@ namespace Pulsar4X.Industry
             }
         }
 
+        /// <summary>Crust actual rates. Existing callers and the MiningDB crust view use this.</summary>
         public static Dictionary<int, long> CalculateActualMiningRates(Entity colonyEntity)
+            => CalculateActualMiningRates(colonyEntity, DepositLayer.Crust);
+
+        /// <summary>
+        /// Actual rates for mines on <paramref name="layer"/>. An unknown layer (no
+        /// <see cref="MineralsDB.GrantLayerAccess"/> / access is <see cref="AccessLevel.None"/>)
+        /// yields 0. By-product minerals are taken only from this layer's deposit dict.
+        /// </summary>
+        public static Dictionary<int, long> CalculateActualMiningRates(Entity colonyEntity, DepositLayer layer)
         {
             if (!colonyEntity.TryGetDataBlob<MiningDB>(out var miningDB))
                 throw new Exception("Entity does not have MiningDB");
@@ -102,26 +134,48 @@ namespace Pulsar4X.Industry
                 miningBonuses = colonyBonusesDB.GetBonus(AbilityType.Mine);
             }
 
-            var planetMinerals = mineralsDB.Minerals;
+            var planetMinerals = mineralsDB.For(layer);
             var mineRates = new Dictionary<int, long>();
-            double accessBonus = 0;
+            FactionInfoDB? factionInfo = null;
             if (colonyEntity.Manager?.Game != null
-                && colonyEntity.Manager.Game.Factions.TryGetValue(colonyEntity.FactionOwnerID, out var owner)
-                && owner.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                && colonyEntity.Manager.Game.Factions.TryGetValue(colonyEntity.FactionOwnerID, out var owner))
             {
-                accessBonus = AccessibilityBonus(factionInfo);
+                owner.TryGetDataBlob(out factionInfo);
             }
+            else if (colonyEntity.GetFactionOwner != null)
+                colonyEntity.GetFactionOwner.TryGetDataBlob(out factionInfo);
+            double accessBonus = AccessibilityBonus(factionInfo, layer);
+            int factionMask = factionInfo?.FactionMask ?? 0;
 
-            // A mine design lists every mineral it can extract. A body only has some of them.
-            foreach (var (key, baseRate) in miningDB.BaseMiningRate)
+            // A mine design lists every mineral it can extract, including by-products.
+            // Those by-products are looked up in this layer only.
+            foreach (var (key, baseRate) in miningDB.BaseRate(layer))
             {
                 if (!planetMinerals.TryGetValue(key, out var deposit))
+                    continue;
+                if (!LayerIsKnown(deposit, factionMask))
                     continue;
                 double actualRate = baseRate * miningBonuses * EffectiveAccessibility(deposit, accessBonus);
                 mineRates[key] = Convert.ToInt64(actualRate);
             }
 
             return mineRates;
+        }
+
+        /// <summary>True when this faction has been granted access to the deposit (not <see cref="AccessLevel.None"/>).</summary>
+        public static bool LayerIsKnown(MineralDeposit deposit, int factionMask)
+            => deposit != null && deposit.Amount.GetAccess(factionMask) != AccessLevel.None;
+
+        /// <summary>Recalculates mining rates for every colony on the body (after a layer survey completes).</summary>
+        public static void RefreshBodyMiningRates(Entity? body)
+        {
+            if (body == null)
+                return;
+            foreach (var colony in body.ColoniesOnBody())
+            {
+                if (colony.HasDataBlob<MiningDB>())
+                    MineResourcesProcessor.CalcMaxRate(colony);
+            }
         }
 
         /// <summary>
@@ -133,9 +187,13 @@ namespace Pulsar4X.Industry
             long total = 0;
             foreach (var colony in body.ColoniesOnBody())
             {
-                if (colony.TryGetDataBlob<MiningDB>(out var mining)
-                    && mining.ActualMiningRate.TryGetValue(mineralId, out var rate))
-                    total += 365 * rate;
+                if (!colony.TryGetDataBlob<MiningDB>(out var mining))
+                    continue;
+                foreach (var layer in Layers)
+                {
+                    if (mining.ActualRate(layer).TryGetValue(mineralId, out var rate))
+                        total += 365 * rate;
+                }
             }
             return total;
         }

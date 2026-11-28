@@ -134,6 +134,7 @@ public class GroundSurveyProcessor : IHotloopProcessor
             dict[factionId] = 0;
             if (info != null && body.TryGetDataBlob<MineralsDB>(out var minerals))
                 minerals.GrantLayerAccess(layer, info.FactionMask);
+            MiningHelper.RefreshBodyMiningRates(body);
             PublishCompleted(body, factionId, atDateTime,
                 $"{layer} survey of {body.GetName(factionId)} complete");
         }
@@ -151,6 +152,7 @@ public class GroundSurveyProcessor : IHotloopProcessor
             minerals.GrantFactionPartialAccess(info.FactionMask);
         else if (level == GeoSurveyLevels.ReconLevel)
             GeoSurveyLevels.GrantReconAccess(minerals, body, info.FactionMask, game);
+        MiningHelper.RefreshBodyMiningRates(body);
     }
 
     static void PublishCompleted(Entity body, int factionId, DateTime atDateTime, string text)
