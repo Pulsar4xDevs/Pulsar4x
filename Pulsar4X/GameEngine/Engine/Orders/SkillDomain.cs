@@ -1,23 +1,30 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
 namespace GameEngine.Engine.Orders;
 
 /// <summary>
 /// Commander skill tracks. Not GoalTypes — map via <see cref="DomainOf"/>.
-/// Command, Nav and Survey came first. Construction is last so saved skill
-/// dictionaries keep their meaning.
+/// Command, Nav and Survey came first. Industry (formerly Construction) is next so saved
+/// skill dictionaries keep their meaning. Trade is last for the same reason. Old saves and
+/// JSON that still name the fourth domain Construction load as Industry.
 /// </summary>
 public enum SkillDomain
 {
     Command,
     Nav,
     Survey,
-    Construction,
+    Industry,
+    Trade,
 }
 
 public static class SkillDomains
 {
     /// <summary>
     /// Leaf <see cref="GoalType.MoveTo"/> is Nav; geo/grav survey is Survey;
-    /// <see cref="GoalType.BootstrapColony"/> is Construction.
+    /// <see cref="GoalType.BootstrapColony"/> is Industry.
     /// Fleet rollup of any of those is Command. Unknown types: no domain (no XP).
     /// </summary>
     public static SkillDomain? DomainOf(GoalType type, bool isFleet)
@@ -34,7 +41,7 @@ public static class SkillDomains
         {
             GoalType.MoveTo => SkillDomain.Nav,
             GoalType.ServeyBodies or GoalType.ScanAnomalies => SkillDomain.Survey,
-            GoalType.BootstrapColony => SkillDomain.Construction,
+            GoalType.BootstrapColony => SkillDomain.Industry,
             _ => null,
         };
     }
@@ -45,7 +52,74 @@ public static class SkillDomains
         SkillDomain.Command => "Fleet orders pass down faster.",
         SkillDomain.Nav => "Warp drops lead the target.",
         SkillDomain.Survey => "Surveys finish faster.",
-        SkillDomain.Construction => "Grows by bootstrapping colonies. No effect on play yet.",
+        SkillDomain.Industry => "Grows by completing factory jobs and bootstrapping colonies. No effect on play yet.",
+        SkillDomain.Trade => "Grows by successful market sales. No effect on play yet.",
         _ => "",
     };
+
+    /// <summary>
+    /// Parses a saved domain name or ordinal. "Construction" is the pre-rename name of Industry.
+    /// </summary>
+    public static bool TryParse(string? key, out SkillDomain domain)
+    {
+        domain = default;
+        if (string.IsNullOrWhiteSpace(key))
+            return false;
+        if (string.Equals(key, "Construction", StringComparison.OrdinalIgnoreCase))
+        {
+            domain = SkillDomain.Industry;
+            return true;
+        }
+        if (Enum.TryParse(key, true, out domain) && Enum.IsDefined(domain))
+            return true;
+        if (int.TryParse(key, out int n) && Enum.IsDefined(typeof(SkillDomain), n))
+        {
+            domain = (SkillDomain)n;
+            return true;
+        }
+        return false;
+    }
+}
+
+/// <summary>
+/// Reads and writes <see cref="Dictionary{SkillDomain, Int32}"/> with domain-name keys,
+/// accepting the old "Construction" name as Industry.
+/// </summary>
+public sealed class SkillPointsConverter : JsonConverter<Dictionary<SkillDomain, int>>
+{
+    public override Dictionary<SkillDomain, int> ReadJson(JsonReader reader, Type objectType,
+        Dictionary<SkillDomain, int>? existingValue, bool hasExistingValue, JsonSerializer serializer)
+    {
+        var result = hasExistingValue && existingValue != null
+            ? existingValue
+            : new Dictionary<SkillDomain, int>();
+        result.Clear();
+        if (reader.TokenType == JsonToken.Null)
+            return result;
+
+        var raw = JObject.Load(reader);
+        foreach (var prop in raw.Properties())
+        {
+            if (prop.Name.StartsWith("$", StringComparison.Ordinal))
+                continue;
+            if (!SkillDomains.TryParse(prop.Name, out var domain))
+                continue;
+            result[domain] = prop.Value.Type == JTokenType.Null ? 0 : prop.Value.Value<int>();
+        }
+        return result;
+    }
+
+    public override void WriteJson(JsonWriter writer, Dictionary<SkillDomain, int>? value, JsonSerializer serializer)
+    {
+        writer.WriteStartObject();
+        if (value != null)
+        {
+            foreach (var kv in value)
+            {
+                writer.WritePropertyName(kv.Key.ToString());
+                writer.WriteValue(kv.Value);
+            }
+        }
+        writer.WriteEndObject();
+    }
 }
