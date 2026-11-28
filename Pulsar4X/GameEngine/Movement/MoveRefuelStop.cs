@@ -147,7 +147,7 @@ public static class MoveRefuelStop
         if (moveActions.Count > 0)
         {
             string text = $"Refuelling at {sourceName} first: {why}";
-            ShipLogBook.Append(ship, now, ShipLogKind.Own, $"Refuelling at {sourceName}: {why}.");
+            ShipLogBook.Append(ship, now, ShipLogKind.Own, text + ".");
             result = PlanResult.Continue(moveActions, text);
             return true;
         }
@@ -160,7 +160,11 @@ public static class MoveRefuelStop
             CargoTransferOrder.Conditionals.WaitTillFull);
         ship.Manager.Game.OrderHandler.HandleOrder(secondary);
         string fill = $"Refuelling at {sourceName}: {why}";
-        ShipLogBook.Append(ship, now, ShipLogKind.Own, fill + ".");
+        // One line per stop: the detour already wrote "Refuelling at {source} first: ...".
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var log)
+            || log.Entries.Count == 0
+            || !log.Entries[^1].Text.StartsWith($"Refuelling at {sourceName}", StringComparison.Ordinal))
+            ShipLogBook.Append(ship, now, ShipLogKind.Own, fill + ".");
         result = PlanResult.Continue(new List<EntityAction> { primary }, fill);
         return true;
     }
