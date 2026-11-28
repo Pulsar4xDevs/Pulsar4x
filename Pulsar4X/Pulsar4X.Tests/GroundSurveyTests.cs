@@ -394,31 +394,27 @@ public class GroundSurveyTests
 
     static void PowerTheColony(Entity colony)
     {
-        // Tweaker's stations draw on the Mining tier. Use a baked plant if the faction has one;
-        // otherwise mark Mining as fully satisfied so the survey tick can run.
-        var faction = colony.GetFactionOwner;
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        ComponentDesign? real = null;
-        foreach (var kv in info.InternalComponentDesigns)
+        // Tweaker's stations have CrewReq and a Mining-tier PowerConsumerAtb. CreateColony
+        // already attached a workforce record (Employed = 0) and AddComponent recalcs it,
+        // so an unstaffed Mining share is 0 and the station would stall. Give the colony
+        // enough people, staff it fully, and mark the grid satisfied so this test can
+        // exercise the real template's survey tick.
+        if (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) && colonyInfo.Population.Count > 0)
         {
-            if (kv.Value.TryGetAttribute<PowerPlantAtb>(out _))
-            {
-                real = kv.Value;
-                break;
-            }
-        }
-        if (real != null)
-        {
-            colony.AddComponent(real, 4);
-            ColonyPowerProcessor.Recalc(colony);
-            return;
+            Workforce.Recalc(colony);
+            long need = 1000;
+            if (colony.TryGetDataBlob<ColonyWorkforceDB>(out var workforce))
+                need = Math.Max(need, workforce.Required + 100);
+            int speciesId = colonyInfo.Population.Keys.First();
+            colonyInfo.Population[speciesId] = Math.Max(colonyInfo.Population[speciesId], need);
+            Workforce.Recalc(colony, initial: true);
         }
 
-        // No baked plant: skip power by removing the consumer so the survey still runs in this helper.
-        // Callers that need a powered Tweaker station should have starting designs. Fall back: stamp satisfaction.
+        ColonyPowerProcessor.Recalc(colony);
         if (colony.TryGetDataBlob<ColonyPowerDB>(out var power))
         {
-            power.DemandByTier[PowerTier.Mining] = 0;
+            foreach (var tier in power.DemandByTier.Keys.ToList())
+                power.TierSatisfaction[tier] = 1;
             power.TierSatisfaction[PowerTier.Mining] = 1;
         }
     }
