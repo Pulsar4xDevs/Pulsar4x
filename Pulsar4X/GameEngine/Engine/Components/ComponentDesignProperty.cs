@@ -13,7 +13,9 @@ namespace Pulsar4X.Components
 {
     public class ComponentDesignProperty
     {
-        private readonly CultureInfo _toStringCulture = new CultureInfo("en-GB");
+        // Formula text must use a '.' decimal separator. InvariantCulture does that and
+        // works when Linux releases run with InvariantGlobalization (no libicu / no en-GB).
+        private readonly CultureInfo _toStringCulture = CultureInfo.InvariantCulture;
 
         private ComponentTemplatePropertyBlueprint _templateSD;
         public string Name { get { return _templateSD.Name; } }

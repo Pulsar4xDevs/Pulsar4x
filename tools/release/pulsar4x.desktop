@@ -1,0 +1,13 @@
+# Portable launcher for the unzipped Linux folder. If your desktop requires
+# absolute paths, edit Exec, Icon and Path to this folder's location.
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Pulsar4X
+Comment=Pulsar4X alpha
+Exec=./Pulsar4X.Client.Host
+Icon=./Resources/pulsaricon.png
+Path=.
+Terminal=false
+Categories=Game;StrategyGame;
+StartupWMClass=Pulsar4X

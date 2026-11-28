@@ -124,6 +124,8 @@ namespace Pulsar4X.Client
             if(!SDL.CreateWindowAndRenderer(title, width, height, flags, out Window, out Renderer))
                 throw new Exception($"SDL_CreateWindowAndRenderer failed: {SDL.GetError()}");
 
+            TrySetWindowIcon();
+
             // Create ImGui context
             ImGuiContext = ImGui.CreateContext();
             ImGui.SetCurrentContext(ImGuiContext);
@@ -157,6 +159,43 @@ namespace Pulsar4X.Client
             if (_iniFilenamePtr == 0)
                 _iniFilenamePtr = Marshal.StringToHGlobalAnsi(Path.Combine(dir, "imgui.ini"));
             ImGui.GetIO().NativePtr->IniFilename = (byte*)_iniFilenamePtr;
+        }
+
+        /// <summary>
+        /// Sets the window (and on Linux, often the taskbar) icon. ELF binaries cannot
+        /// embed a Windows-style icon; the PNG is shipped in Resources/ next to the program.
+        /// The surface can be freed immediately: SDL copies it.
+        /// </summary>
+        private void TrySetWindowIcon()
+        {
+            try
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "Resources", "pulsaricon.png");
+                if (!File.Exists(path))
+                    path = Path.Combine(AppContext.BaseDirectory, "Resources", "Pulsar4xSquare.png");
+                if (!File.Exists(path))
+                    return;
+
+                var surface = SDL.LoadPNG(path);
+                if (surface == IntPtr.Zero)
+                {
+                    Trace.WriteLine("SetWindowIcon: SDL_LoadPNG failed: " + SDL.GetError());
+                    return;
+                }
+                try
+                {
+                    if (!SDL.SetWindowIcon(Window, surface))
+                        Trace.WriteLine("SetWindowIcon failed: " + SDL.GetError());
+                }
+                finally
+                {
+                    SDL.DestroySurface(surface);
+                }
+            }
+            catch (Exception e)
+            {
+                Trace.WriteLine("SetWindowIcon: " + e.Message);
+            }
         }
 
         public bool IsVisible => (Flags & SDL.WindowFlags.Hidden) == 0;
