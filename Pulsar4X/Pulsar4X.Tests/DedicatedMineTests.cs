@@ -241,7 +241,51 @@ public class DedicatedMineTests
         }
     }
 
-    static string DesignId(string mineralId)
+    [Test]
+    public void StartMines_AreOneFifthArea_AndStartingColoniesUseThem_WhileKitsStayFullSize()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            var (faction, data) = Faction(store);
+            foreach (var id in new[] { "iron", "aluminium", "copper" })
+            {
+                var design = Design(faction, data, store, "default-design-start-" + id + "-mine");
+                Assert.That(design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[id], Is.EqualTo(4500), id + " at level 0");
+            }
+
+            string[] colonyIds = store.Colonies.ContainsKey("colony-early-earth")
+                ? new[] { "colony-early-earth", "colony-early-earth-amc" }
+                : new[] { "colony-earth", "colony-earth-amc" };
+            foreach (var colonyId in colonyIds)
+            {
+                var inst = store.Colonies[colonyId].Installations.Select(i => i.Id).ToList();
+                Assert.That(inst, Does.Contain("default-design-start-iron-mine"), colonyId);
+                Assert.That(inst, Does.Contain("default-design-start-aluminium-mine"), colonyId);
+                Assert.That(inst, Does.Contain("default-design-start-copper-mine"), colonyId);
+                Assert.That(inst, Does.Not.Contain("default-design-iron-mine"), colonyId);
+            }
+
+            foreach (var id in new[] { "iron", "aluminium", "copper" })
+            {
+                var kit = store.NpcCompanyKits["npc-kit-mining-" + id];
+                Assert.That(kit.Installations.Any(i => i.Id == DesignId(id) && i.Amount == 1), Is.True, id + " kit stays full size");
+                Assert.That(kit.Installations.Any(i => i.Id != null && i.Id.Contains("start-")), Is.False, id + " kit is not a starter mine");
+            }
+        }
+
+        var warp = LoadWarp();
+        var (f1, d1) = Faction(warp);
+        Assert.That(d1.Unlock("tech-mining-production"), Is.True);
+        d1.IncrementTechLevel("tech-mining-production");
+        foreach (var id in new[] { "iron", "aluminium", "copper" })
+        {
+            var design = Design(f1, d1, warp, "default-design-start-" + id + "-mine");
+            Assert.That(design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[id], Is.EqualTo(5625), id + " at AMC's start level 1 (1.25x)");
+            Assert.That(Design(f1, d1, warp, DesignId(id)).GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[id], Is.EqualTo(28125), "full-size " + id + " is unchanged");
+        }
+    }
+
+        static string DesignId(string mineralId)
         => mineralId == "water" ? "default-design-ice-mine" : "default-design-" + mineralId + "-mine";
 
     static (Game Game, Entity Earth, FactionInfoDB Info) EarthWithMine(string designId)
@@ -278,7 +322,14 @@ public class DedicatedMineTests
     }
 
     static ModDataStore LoadWarp() => Load("Data/scenarios/warp-tech-start/scenarioInfo.json");
-    static ModDataStore LoadEarly() => Load("Data/scenarios/early-tech/scenarioInfo.json");
+    static ModDataStore LoadEarly()
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/early-tech/scenarioInfo.json", store);
+        return store;
+    }
 
     static ModDataStore Load(string scenario)
     {

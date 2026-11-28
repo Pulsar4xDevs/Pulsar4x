@@ -1147,5 +1147,41 @@
         { "Key": "Tank Volume", "Value": 450 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-start-iron-mine",
+      "Name": "Starter Iron Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "iron" },
+        { "Key": "Area", "Value": 200000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-start-aluminium-mine",
+      "Name": "Starter Aluminium Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "aluminium" },
+        { "Key": "Area", "Value": 200000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-start-copper-mine",
+      "Name": "Starter Copper Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 200000 }
+      ]
+    }
   }
 ]

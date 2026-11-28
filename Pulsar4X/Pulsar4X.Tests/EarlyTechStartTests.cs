@@ -285,7 +285,7 @@ public class EarlyTechStartTests
             .Single(c => c.FactionOwnerID == faction.Id);
 
         var installations = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys.ToList();
-        foreach (var id in new[] { "default-design-iron-mine", "default-design-refinery-site", "default-design-factory-site",
+        foreach (var id in new[] { "default-design-start-iron-mine", "default-design-refinery-site", "default-design-factory-site",
                      "default-design-shipyard", "default-design-research-lab", "default-design-city-hall" })
             Assert.That(installations, Does.Contain(id), id);
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));

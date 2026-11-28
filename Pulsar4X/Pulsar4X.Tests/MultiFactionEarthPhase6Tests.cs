@@ -198,7 +198,7 @@ public class MultiFactionEarthPhase6Tests
         decimal lab = snap.LabCostsPerDay * (second - first).Days;
         decimal full = crew + staff + lab;
         var instances = _company.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>();
-        long laidOff = instances.DesignsAndComponentCount.Where(d => d.Key.UniqueID is "default-design-shipyard" or "default-design-iron-mine" or "default-design-aluminium-mine" or "default-design-copper-mine")
+        long laidOff = instances.DesignsAndComponentCount.Where(d => d.Key.UniqueID is "default-design-shipyard" or "default-design-start-iron-mine" or "default-design-start-aluminium-mine" or "default-design-start-copper-mine")
             .Sum(d => (long)d.Key.CrewReq * d.Value);
         decimal lean = full - laidOff * 2m * (second - first).Days;
         decimal funds = Info(_company).Money.GetCurrentFunds();

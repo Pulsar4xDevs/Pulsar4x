@@ -69,7 +69,7 @@ public class ColonyPowerTests
         // Nameplates (phase 3: production lines draw their jobs' energy up to this).
         double PerUnit(string id) { var l = Line(power, id); return (l.Nameplate_kW > 0 ? l.Nameplate_kW : l.Draw_kW) / l.Count; }
 
-        Assert.That(PerUnit("default-design-iron-mine"), Is.EqualTo(22500 * 0.05 / 24).Within(0.01), "one dedicated mine ~46.9 kW (three of them match the old 140 kW general mine)");
+        Assert.That(PerUnit("default-design-start-iron-mine"), Is.EqualTo(4500 * 0.05 / 24 * System.Math.Pow(0.2, -0.15)).Within(0.01), "starter iron mine is 1/5 area, including the area power term");
         Assert.That(PerUnit("default-design-refinery-site"), Is.InRange(100, 200), "refinery-site ~100-200 kW");
         Assert.That(PerUnit("default-design-factory-site"), Is.EqualTo(125).Within(1e-6), "factory-site 125 kW");
         // Ships-only yard (d918d564): the yard no longer grants component points, so its draw is
@@ -104,7 +104,7 @@ public class ColonyPowerTests
         Assert.That(Line(power, "default-design-warehouse").Tier, Is.EqualTo(PowerTier.Storage));
         Assert.That(Line(power, "default-design-refinery-site").Tier, Is.EqualTo(PowerTier.Industry));
         Assert.That(Line(power, "default-design-shipyard").Tier, Is.EqualTo(PowerTier.Industry));
-        Assert.That(Line(power, "default-design-iron-mine").Tier, Is.EqualTo(PowerTier.Mining));
+        Assert.That(Line(power, "default-design-start-iron-mine").Tier, Is.EqualTo(PowerTier.Mining));
         Assert.That(Line(power, "default-design-research-lab").Tier, Is.EqualTo(PowerTier.Research));
 
         var ranks = power.Consumers.Select(c => (int)c.Tier).ToList();
