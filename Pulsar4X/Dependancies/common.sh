@@ -37,3 +37,18 @@ install_linux_so() {
     cp -f --remove-destination "$real" "$dest_dir/$soname"
   fi
 }
+
+# Install the pinned .NET SDK tarball into /usr/share/dotnet and put it on PATH.
+# Used inside the sniper container (the host SDK is not visible there).
+install_dotnet_sdk() {
+  local dest="/usr/share/dotnet"
+  local tarball="/tmp/dotnet-sdk-${DOTNET_SDK_VERSION}-linux-x64.tar.gz"
+  mkdir -p "$dest"
+  wget -O "$tarball" "$DOTNET_SDK_TARBALL_URL"
+  echo "${DOTNET_SDK_TARBALL_SHA512}  ${tarball}" | sha512sum -c -
+  tar -C "$dest" -xzf "$tarball"
+  rm -f "$tarball"
+  export DOTNET_ROOT="$dest"
+  export PATH="$dest:$PATH"
+  dotnet --list-sdks
+}

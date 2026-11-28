@@ -73,8 +73,24 @@ checked-in `SDL3.dll` is release 3.2.20, which does not match the Linux
 Windows at the same time and be tested on Windows. There are no macOS
 natives.
 
-### Apt packages inside the container
+### Apt and the .NET SDK inside the container
 
-The scripts still `apt update` and install `dotnet-sdk-8.0` plus build
-dependencies from the archive at run time. Those package versions are not
-pinned. The sniper image itself is.
+The sniper image's apt sources list `http://archive.debian.org`. On some
+networks that HTTP endpoint returns 500 while HTTPS works; the scripts
+rewrite those URLs to `https://` before `apt update`.
+
+The scripts do not `apt install dotnet-sdk-8.0`. Microsoft's current
+Debian packages use zstd-compressed `.deb` members, which sniper's dpkg
+(Debian 11) cannot unpack. Instead they download the official linux-x64
+SDK tarball pinned in `versions.sh` (`DOTNET_SDK_VERSION` and its SHA-512)
+and unpack it under `/usr/share/dotnet`.
+
+Build-dependency packages installed with apt (`libwayland-dev` and so on)
+are still unpinned; only the sniper image digest and the SDK tarball are.
+
+These scripts were verified on 2026-11-28 under rootless Podman 5.4.2 with
+the `podman-docker` shim (`docker --version` reports `podman version 5.4.2`).
+No extra flags (`--userns=keep-id`, volume `:Z`) were needed on that host;
+file ownership on bind-mounted `build-dir/` stayed with the invoking user.
+Real Docker should behave as before: the scripts do not switch on the
+container engine.

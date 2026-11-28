@@ -75,3 +75,13 @@ SDL3_CS_REF="45c4585e29b8c529154ae7b9c1fe05b2a490b23f"
 SDL3_CS_CSPROJ="SDL3-CS/SDL3-CS.csproj"
 SDL3_CS_TARGET_FRAMEWORK="net8.0"
 SDL3_CS_LANG_VERSION="12"
+
+# ---------------------------------------------------------------------------
+# .NET 8 SDK, installed from the official linux-x64 tarball inside the
+# container. The Microsoft debian/12 apt packages now use zstd-compressed
+# .debs, which sniper's dpkg (Debian 11) cannot unpack. This is also a
+# pinned SDK, so the managed DLL build does not float with apt.
+# ---------------------------------------------------------------------------
+DOTNET_SDK_VERSION="8.0.427"
+DOTNET_SDK_TARBALL_URL="https://builds.dotnet.microsoft.com/dotnet/Sdk/${DOTNET_SDK_VERSION}/dotnet-sdk-${DOTNET_SDK_VERSION}-linux-x64.tar.gz"
+DOTNET_SDK_TARBALL_SHA512="85725692f465f5024b9b42a159a29d9f73e8c57ad9e8bfe1e7028a505d18031d68931e8aa3f9de44145b08170dde897c8a78e1aa18d4219698b6891af7095d39"
