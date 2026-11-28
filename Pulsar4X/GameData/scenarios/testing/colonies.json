@@ -17,7 +17,10 @@
         "default-design-ion-drive",
         "default-design-plasma-drive",
         "default-design-fuel-tank-25",
-        "default-design-fuel-tank-50"
+        "default-design-fuel-tank-50",
+        "default-design-reactor-280t",
+        "default-design-fuel-tank-135",
+        "default-design-fuel-tank-450"
       ],
       "ShipDesigns": [
         "default-ship-design-ion-test",
