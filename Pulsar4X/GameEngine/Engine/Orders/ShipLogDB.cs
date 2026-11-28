@@ -109,6 +109,21 @@ static class ShipLogBook
     public static void NoteMarketChange(Entity colony, string what)
         => Append(colony, colony.StarSysDateTime, ShipLogKind.Action, "Market: " + what + ".", allowRepeat: true);
 
+    /// <summary>A wait shorter than this (one default time step) is not a window worth a line.</summary>
+    internal static readonly TimeSpan WindowWaitMinimum = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// A movement order planned its departure for later: "Waiting for manoeuvre window at 2050-01-03 22:58:23".
+    /// Called once, where the order fixes its departure (match orbit, moon or planet transfer, low-thrust leg).
+    /// The date is the engine's movement format (<see cref="MovePlanner.FormatArrival"/>), as in the order details.
+    /// </summary>
+    public static void NoteWaitingForWindow(Entity entity, DateTime now, DateTime windowAt)
+    {
+        if (entity == null || windowAt - now < WindowWaitMinimum)
+            return;
+        Append(entity, now, ShipLogKind.Action, "Waiting for manoeuvre window at " + MovePlanner.FormatArrival(windowAt));
+    }
+
     public static void NoteOrdered(Entity entity, Goal goal, DateTime at)
         => Append(entity, at, ShipLogKind.Own, "Ordered: " + Phrase(entity, goal) + ".");
 

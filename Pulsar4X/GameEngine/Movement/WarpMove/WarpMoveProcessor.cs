@@ -424,7 +424,9 @@ namespace Pulsar4X.Movement
 
             Entity? targetEntity;
 
-            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI)
+            // A sphere too small to hold an orbit (Phobos, Deimos) is never the drop-in parent.
+            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI
+                || !moveDB.TargetEntity.HasExteriorSoi())
             {
                 targetEntity = moveDB.TargetEntity.GetDataBlob<OrbitDB>().Parent; //TODO: it's concevable we could be in another SOI not the parent (ie we could be in a target's moon's SOI)
             }
@@ -473,7 +475,11 @@ namespace Pulsar4X.Movement
             while (true)
             {
                 var candidateAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(orbitalParent, atDateTime);
-                if ((exitAbs - candidateAbs).Length() < orbitalParent.GetSOI_m())
+                double candidateSoi = orbitalParent.GetSOI_m();
+                // The star's sphere is infinite. A finite one counts only when it is a usable
+                // frame; Deimos's 8 km sphere hands the drop-in to Mars, as Phobos's does.
+                if ((exitAbs - candidateAbs).Length() < candidateSoi
+                    && (!double.IsFinite(candidateSoi) || orbitalParent.HasExteriorSoi()))
                     break;
                 var next = orbitalParent.GetSOIParentEntity();
                 if (next == null || next == orbitalParent)
@@ -510,7 +516,9 @@ namespace Pulsar4X.Movement
 
             Entity? targetEntity;
 
-            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI)
+            // A sphere too small to hold an orbit (Phobos, Deimos) is never the drop-in parent.
+            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI
+                || !moveDB.TargetEntity.HasExteriorSoi())
             {
                 targetEntity = moveDB.TargetEntity.GetDataBlob<OrbitDB>().Parent; //TODO: it's concevable we could be in another SOI not the parent (ie we could be in a target's moon's SOI)
             }
@@ -653,6 +661,8 @@ namespace Pulsar4X.Movement
                     continue;
                 double soi = body.GetSOI_m();
                 if (!double.IsFinite(soi) || soi <= 0 || soi >= bestRadius)
+                    continue;
+                if (!body.HasExteriorSoi())
                     continue;
                 if ((here - pos.AbsolutePosition).Length() < soi)
                 {

@@ -481,6 +481,16 @@ namespace Pulsar4X.Engine
         public const double SoiExitEpsilon = 1e-6;
 
         /// <summary>
+        /// A body's sphere is a patched-conic frame only when it is at least this many low-orbit
+        /// radii (<see cref="LowOrbitRadius(double)"/>, 1.1 body radii). Below that no parking or
+        /// capture orbit fits inside it with margin: a one-level capture needs its aim inside 0.8
+        /// of the sphere, and the bound orbit inside <see cref="SoiCaptureFraction"/>. Sol Deimos
+        /// (sphere ~8.3 km, low orbit ~6.8 km) and Phobos (sphere inside the body) are both below
+        /// it, so ships rendezvous with them around Mars instead of entering their spheres.
+        /// </summary>
+        public const double MinSoiLowOrbits = 1.5;
+
+        /// <summary>
         /// Sphere of this body, in metres. Same number as <c>Entity.GetSOI_m</c>.
         /// The star, and an orbit that is not on an entity yet, are infinite.
         /// </summary>

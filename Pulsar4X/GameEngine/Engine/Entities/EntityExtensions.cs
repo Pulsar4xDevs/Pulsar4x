@@ -75,16 +75,22 @@ namespace Pulsar4X.Extensions
         }
 
         /// <summary>
-        /// True when this body's Laplace sphere extends outside the body.
-        /// A sphere at or inside the surface is not a patched-conic parent:
-        /// every point in it intersects the body. Sol Phobos is that case.
+        /// True when this body's Laplace sphere is a usable patched-conic frame: it reaches
+        /// well outside the body, at least <see cref="OrbitMath.MinSoiLowOrbits"/> low-orbit radii.
+        /// A sphere at or inside the surface is never a parent (every point in it intersects the
+        /// body; Sol Phobos). A sphere just outside the surface is not one either: no parking or
+        /// capture orbit fits in it, so a MoveTo that tried to enter it found no launch window
+        /// (Sol Deimos: sphere ~8.3 km, radius 6.2 km, low orbit 6.8 km). The SOI entry scans, the
+        /// planners and warp drop-in all use this one test, so such a body is a rendezvous target
+        /// around its parent in every path.
         /// </summary>
         public static bool HasExteriorSoi(this Entity entity)
         {
             double soi = entity.GetSOI_m();
             if (!double.IsFinite(soi) || !(soi > 0))
                 return false;
-            if (entity.TryGetDataBlob<MassVolumeDB>(out var mass) && soi <= mass.RadiusInM)
+            if (entity.TryGetDataBlob<MassVolumeDB>(out var mass)
+                && soi <= OrbitMath.MinSoiLowOrbits * OrbitMath.LowOrbitRadius(mass.RadiusInM))
                 return false;
             return true;
         }

@@ -23,7 +23,17 @@ namespace GameEngine.Engine.Orders
 
         public void Enqueue(EntityAction action) => ActionList.Add(action);
 
-        public void ClearFor(Goal goal) => ActionList.RemoveAll(a => a.ParentGoalId == goal.Id);
+        /// <summary>
+        /// Drops every line of the goal. A cargo line that is not finished gives its escrow back
+        /// first: a bare removal left the other side's half running for ever.
+        /// </summary>
+        public void ClearFor(Goal goal)
+        {
+            var at = OwningEntity is { IsValid: true } owner ? owner.StarSysDateTime : default;
+            foreach (var action in ActionsFor(goal))
+                Pulsar4X.Storage.CargoTransferOrphans.ReleaseOnDrop(action, at);
+            ActionList.RemoveAll(a => a.ParentGoalId == goal.Id);
+        }
 
         public ActionQueueDB()
         {

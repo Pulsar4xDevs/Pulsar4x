@@ -111,6 +111,15 @@ public class MatchOrbitAction : EntityAction
                 _details = "Already matching";
                 return;
             }
+
+            // The departure is the first burn after now (a plane flip burns now). Planned once.
+            foreach (var b in _burns)
+            {
+                if (b.at <= atDateTime)
+                    continue;
+                ShipLogBook.NoteWaitingForWindow(_entityCommanding, atDateTime, b.at);
+                break;
+            }
         }
 
         TryAdvanceBurn(atDateTime);

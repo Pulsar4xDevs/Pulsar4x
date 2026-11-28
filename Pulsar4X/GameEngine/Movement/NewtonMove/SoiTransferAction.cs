@@ -253,6 +253,7 @@ public class SoiTransferAction : EntityAction
         _planned = true;
         IsRunning = true;
         _details = "Transfer to " + target.GetName(_entityCommanding.FactionOwnerID);
+        ShipLogBook.NoteWaitingForWindow(_entityCommanding, now, _departAt);
         Wake(_departAt);
         return true;
     }
@@ -403,6 +404,7 @@ public class SoiTransferAction : EntityAction
         _details = "Transfer to " + target.GetName(_entityCommanding.FactionOwnerID)
             + ", depart " + _departAt.ToString("yyyy-MM-dd HH:mm:ss")
             + ", arrive " + _arriveAt.ToString("yyyy-MM-dd HH:mm:ss");
+        ShipLogBook.NoteWaitingForWindow(_entityCommanding, now, _departAt);
         Wake(_departAt);
         return true;
     }

@@ -47,6 +47,9 @@ namespace GameEngine.Engine.Orders
         {
             if(entity.TryGetDataBlob<ActionQueueDB>(out var orderableDB))
             {
+                // Give back a cargo transfer whose other half is gone (see CargoTransferOrphans).
+                Pulsar4X.Storage.CargoTransferOrphans.Sweep(entity, atDateTime);
+
                 int mask = 0;
                 bool wakeAgent = false;
                 // The instance-processor copy is a second Activator instance and is
