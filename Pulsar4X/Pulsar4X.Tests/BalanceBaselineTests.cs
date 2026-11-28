@@ -53,8 +53,8 @@ public class BalanceBaselineTests
         ComponentDesigner.StartResearched = true;
         try
         {
-            var mine = Design(faction, data, "mine");
-            Assert.That(mine.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick["iron"], Is.EqualTo(4500));
+            var mine = Design(faction, data, "dedicated-mine");
+            Assert.That(mine.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick["iron"], Is.EqualTo(22500), "five times the old general mine's 4,500");
 
             var miner = Design(faction, data, "automine");
             Assert.That(miner.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick["iron"], Is.EqualTo(500));

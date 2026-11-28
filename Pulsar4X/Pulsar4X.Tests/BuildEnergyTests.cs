@@ -196,7 +196,7 @@ public class BuildEnergyTests
     [Test]
     public void RefiningEnergy_IsChargedAtTheRefinery_NotTheMine()
     {
-        var mineBefore = Power.Consumers.Single(c => c.DesignId == "default-design-mine").Draw_kW;
+        var mineBefore = Power.Consumers.Single(c => c.DesignId == "default-design-iron-mine").Draw_kW;
         var (lineId, line) = Refinery();
         var job = QueueOnly(line, "stainless-steel", 50);
         StockRecipe("stainless-steel", 50);
@@ -206,7 +206,7 @@ public class BuildEnergyTests
         var refinery = Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         double nameplate = refinery.Nameplate_kW;
         Assert.That(refinery.Draw_kW, Is.EqualTo(Math.Min(nameplate, 0.1 * nameplate + line.IndustryTypeRates["refining"] * infra * 3.5 / 24)).Within(1e-9));
-        Assert.That(Power.Consumers.Single(c => c.DesignId == "default-design-mine").Draw_kW, Is.EqualTo(mineBefore), "the mine draws extraction only");
+        Assert.That(Power.Consumers.Single(c => c.DesignId == "default-design-iron-mine").Draw_kW, Is.EqualTo(mineBefore), "the mine draws extraction only");
 
         long left = job.ProductionPointsLeft;
         new IndustryProcessor().ProcessEntity(_earth, 0);

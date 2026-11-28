@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
@@ -16,9 +19,10 @@ using Pulsar4X.People;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Dedicated mines list their main mineral at five times a general mine's per-mineral rate
-/// (same as the ice mine), plus any geologic by-product at a quarter of that rate.
-/// They deplete only the deposits in that dictionary.
+/// One <c>dedicated-mine</c> template with a Mineral Type dropdown. Each baked <c>default-design-*-mine</c> picks a mineral:
+/// the main mineral at five times the old general-mine per-mineral rate (22,500 kg/day at tech 0), plus a by-product
+/// at a quarter of that where the ore geology gives one (set in minerals.json, expanded by MineRateDict).
+/// The mine depletes only the deposits in its rate dictionary.
 /// </summary>
 [TestFixture]
 public class DedicatedMineTests
@@ -32,30 +36,104 @@ public class DedicatedMineTests
     // Main mineral id -> by-product ids at 25 % of the dedicated main rate.
     static readonly Dictionary<string, string[]> ByProducts = new()
     {
-        ["nickel"] = new[] { "copper" },
+        ["nickel"] = new[] { "copper", "cobalt" },
         ["titanium"] = new[] { "iron" },
         ["rare-earth-elements"] = new[] { "fissionables" },
     };
+
+    static readonly string[] RemovedTemplates =
+    {
+        "mine", "ice-mine", "hydrocarbons-mine", "iron-mine", "aluminium-mine", "copper-mine", "titanium-mine", "lithium-mine",
+        "chromium-mine", "fissionables-mine", "silicon-mine", "graphite-mine", "tungsten-mine", "nickel-mine",
+        "rare-earth-elements-mine", "regolith-mine",
+    };
+
+    [Test]
+    public void OneDedicatedMineTemplate_ReplacesTheGenericAndPerMineralOnes_InBothScenarios()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            Assert.That(store.ComponentTemplates.ContainsKey("dedicated-mine"), Is.True);
+            foreach (var id in RemovedTemplates)
+                Assert.That(store.ComponentTemplates.ContainsKey(id), Is.False, id);
+            Assert.That(store.ComponentTemplates.ContainsKey("automine"), Is.True, "the robo-miner stays");
+
+            var type = store.ComponentTemplates["dedicated-mine"].Properties.Single(p => p.Name == "Mineral Type");
+            Assert.That(type.GuiHint, Is.EqualTo(GuiHint.GuiTextSelectionFormula));
+            Assert.That(type.DataDict.Values, Is.EquivalentTo(Minerals.Select(m => $"'{m}'")), "every mineral a mine can dig; cobalt is by-product only");
+            Assert.That(type.DataDict.Keys, Does.Contain("Titanium (iron by-product)"));
+            Assert.That(type.DataDict.Keys, Does.Contain("Nickel (copper, cobalt by-products)"));
+            Assert.That(type.DataDict.Keys, Does.Contain("Rare Earth Elements (fissionables by-product)"));
+            Assert.That(type.DataDict.Keys, Does.Contain("Iron"));
+
+            foreach (var design in store.ComponentDesigns.Values)
+                Assert.That(store.ComponentTemplates.ContainsKey(design.TemplateId), Is.True, design.UniqueID + " -> " + design.TemplateId);
+            foreach (var colony in store.Colonies.Values)
+            {
+                foreach (var item in colony.StartingItems ?? new List<string>())
+                    Assert.That(RemovedTemplates, Does.Not.Contain(item), colony.UniqueID + " unlocks " + item);
+                foreach (var design in colony.ComponentDesigns ?? new List<string>())
+                    Assert.That(design, Is.Not.EqualTo("default-design-mine"), colony.UniqueID);
+                foreach (var inst in colony.Installations ?? new List<ColonyBlueprint.StartingItemBlueprint>())
+                    Assert.That(inst.Id, Is.Not.EqualTo("default-design-mine"), colony.UniqueID);
+            }
+        }
+    }
+
+    [Test]
+    public void BakedMineDesigns_PickTheirMineral_FromTheOneTemplate()
+    {
+        var store = LoadWarp();
+        Assert.That(store.ComponentDesigns.ContainsKey("default-design-mine"), Is.False);
+        foreach (var id in Minerals)
+        {
+            var blueprint = store.ComponentDesigns[DesignId(id)];
+            Assert.That(blueprint.TemplateId, Is.EqualTo("dedicated-mine"), id);
+            Assert.That(blueprint.Properties.Single(p => p.Key == "Mineral Type").Value.ToString(), Is.EqualTo(id), id);
+        }
+    }
+
+    [Test]
+    public void CobaltExists_AsATraceMetalBesideNickel()
+    {
+        var store = LoadWarp();
+        Assert.That(store.Minerals.ContainsKey("cobalt"), Is.True);
+        Assert.That(store.Minerals.Count, Is.EqualTo(16), "the 15 original minerals plus cobalt");
+        var cobalt = store.Minerals["cobalt"];
+        var nickel = store.Minerals["nickel"];
+        foreach (var body in nickel.Abundance.Keys)
+            Assert.That(cobalt.Abundance[body], Is.LessThanOrEqualTo(nickel.Abundance[body]), "cobalt is rarer than nickel on " + body);
+    }
 
     [Test]
     public void DedicatedMine_ListsItsMineralAndByProducts_AtTheExpectedRates()
     {
         var store = LoadWarp();
         var (faction, data) = Faction(store);
-        var generic = Design(faction, data, store, "default-design-mine");
-        var genericRates = generic.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
-        Assert.That(genericRates["iron"], Is.EqualTo(4500));
 
         foreach (var id in Minerals)
         {
             string designId = DesignId(id);
             var rates = Design(faction, data, store, designId).GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
             var by = ByProducts.GetValueOrDefault(id, System.Array.Empty<string>());
-            var expected = new[] { id }.Concat(by).ToArray();
-            Assert.That(rates.Keys, Is.EquivalentTo(expected), designId);
-            Assert.That(rates[id], Is.EqualTo(genericRates[id] * 5), designId);
+            Assert.That(rates.Keys, Is.EquivalentTo(new[] { id }.Concat(by)), designId);
+            Assert.That(rates[id], Is.EqualTo(22500), designId);
             foreach (var bid in by)
-                Assert.That(rates[bid], Is.EqualTo(genericRates[id] * 5 / 4), designId + " by-product " + bid);
+                Assert.That(rates[bid], Is.EqualTo(5625), designId + " by-product " + bid);
+        }
+    }
+
+    [Test]
+    public void DedicatedMine_PowerDraw_IsExtractionOnTheSummedRate()
+    {
+        var store = LoadWarp();
+        var (faction, data) = Faction(store);
+        foreach (var id in Minerals)
+        {
+            var design = Design(faction, data, store, DesignId(id));
+            double total = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick.Values.Sum();
+            double draw = design.GetAttribute<PowerConsumerAtb>().Draw_kW;
+            Assert.That(draw, Is.EqualTo(total * 0.05 / 24).Within(1e-6), DesignId(id));
         }
     }
 
@@ -80,26 +158,30 @@ public class DedicatedMineTests
     }
 
     [Test]
-    public void NickelMine_DepletesNickelAndCopper_ButNotIron()
+    public void NickelMine_DepletesNickelCopperAndCobalt_ButNotIron()
     {
         var (game, earth, info) = EarthWithMine("default-design-nickel-mine");
         int nickelId = info.Data.CargoGoods["nickel"].ID;
         int copperId = info.Data.CargoGoods["copper"].ID;
+        int cobaltId = info.Data.CargoGoods["cobalt"].ID;
         int ironId = info.Data.CargoGoods["iron"].ID;
-        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId }));
+        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId, cobaltId }));
 
         var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
         long nickelBefore = deposits[nickelId].Amount.Actual;
         long copperBefore = deposits[copperId].Amount.Actual;
+        long cobaltBefore = deposits[cobaltId].Amount.Actual;
         long ironBefore = deposits[ironId].Amount.Actual;
         Assert.That(nickelBefore, Is.GreaterThan(0));
         Assert.That(copperBefore, Is.GreaterThan(0));
+        Assert.That(cobaltBefore, Is.GreaterThan(0), "a homeworld has every mineral, cobalt included");
         Assert.That(ironBefore, Is.GreaterThan(0));
 
         TickMine(game, earth);
 
         Assert.That(deposits[nickelId].Amount.Actual, Is.LessThan(nickelBefore), "nickel is depleted");
         Assert.That(deposits[copperId].Amount.Actual, Is.LessThan(copperBefore), "copper by-product is depleted");
+        Assert.That(deposits[cobaltId].Amount.Actual, Is.LessThan(cobaltBefore), "cobalt by-product is depleted");
         Assert.That(deposits[ironId].Amount.Actual, Is.EqualTo(ironBefore), "iron is left alone");
     }
 
@@ -108,10 +190,11 @@ public class DedicatedMineTests
     {
         foreach (var store in new[] { LoadWarp(), LoadEarly() })
         {
-            var generic = store.NpcCompanyKits["npc-kit-mining"];
-            Assert.That(generic.Category, Is.EqualTo("mining"));
-            Assert.That(generic.Goods, Is.Empty, "listed minerals use a per-mineral kit; this one is the fallback");
-            Assert.That(generic.Installations.Any(i => i.Id == "default-design-mine" && i.Amount == 1), Is.True);
+            var fallback = store.NpcCompanyKits["npc-kit-mining"];
+            Assert.That(fallback.Category, Is.EqualTo("mining"));
+            Assert.That(fallback.Goods, Is.Empty, "listed minerals use a per-mineral kit; this one is the fallback");
+            Assert.That(fallback.Installations.Any(i => i.Id == "default-design-iron-mine" && i.Amount == 1), Is.True, "fallback: one iron mine");
+            Assert.That(fallback.Installations.Any(i => i.Id == "default-design-mine"), Is.False);
 
             foreach (var id in Minerals)
             {
@@ -122,6 +205,10 @@ public class DedicatedMineTests
                 Assert.That(kit.Installations.Any(i => i.Id == mine && i.Amount == 1), Is.True, id);
                 Assert.That(kit.Installations.Any(i => i.Id == "default-design-mine"), Is.False, id);
             }
+
+            var cobalt = store.NpcCompanyKits["npc-kit-mining-cobalt"];
+            Assert.That(cobalt.Goods, Is.EquivalentTo(new[] { "cobalt" }));
+            Assert.That(cobalt.Installations.Any(i => i.Id == "default-design-nickel-mine" && i.Amount == 1), Is.True, "cobalt comes from the nickel mine");
         }
     }
 

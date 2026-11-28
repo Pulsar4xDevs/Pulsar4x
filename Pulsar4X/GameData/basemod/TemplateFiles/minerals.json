@@ -98,6 +98,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 1.5,
       "VolumePerUnit": 0.0002202643,
+      "ByProducts": {
+        "iron": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.005,
         "GasGiant": 0.0,
@@ -252,6 +255,10 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.45,
       "VolumePerUnit": 0.000112259,
+      "ByProducts": {
+        "copper": 0.25,
+        "cobalt": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.008,
         "GasGiant": 0.01,
@@ -296,6 +303,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 15.0,
       "VolumePerUnit": 0.00018,
+      "ByProducts": {
+        "fissionables": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.0002,
         "GasGiant": 0.0,
@@ -327,6 +337,28 @@
         "DwarfPlanet": 0.7,
         "Moon": 0.8,
         "GasDwarf": 0.0
+      }
+    }
+  },
+  {
+    "Type": "Mineral",
+    "Payload": {
+      "UniqueID": "cobalt",
+      "Name": "Cobalt",
+      "Description": "A hard blue-grey metal for batteries and superalloys. Found as a trace beside nickel, in laterites and magmatic sulfides, and in meteoritic nickel-iron.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1.0,
+      "ExtractionEnergy": 0.6,
+      "VolumePerUnit": 0.0001123596,
+      "Abundance": {
+        "Terrestrial": 0.0025,
+        "GasGiant": 0.002,
+        "IceGiant": 0.005,
+        "Asteroid": 0.02,
+        "Comet": 0.0,
+        "DwarfPlanet": 0.01,
+        "Moon": 0.002,
+        "GasDwarf": 0.002
       }
     }
   }

@@ -307,14 +307,6 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-mine",
-      "Name": "Mine",
-      "TemplateId": "mine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
       "UniqueId": "default-design-missle-tube-500",
       "Name": "Missile Tube 500",
       "TemplateId": "missile-launcher"
@@ -890,7 +882,10 @@
     "Payload": {
       "UniqueId": "default-design-ice-mine",
       "Name": "Ice Mine",
-      "TemplateId": "ice-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "water" }
+      ]
     }
   },
   {
@@ -898,7 +893,10 @@
     "Payload": {
       "UniqueId": "default-design-hydrocarbons-mine",
       "Name": "Hydrocarbons Mine",
-      "TemplateId": "hydrocarbons-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "hydrocarbons" }
+      ]
     }
   },
   {
@@ -906,7 +904,10 @@
     "Payload": {
       "UniqueId": "default-design-iron-mine",
       "Name": "Iron Mine",
-      "TemplateId": "iron-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "iron" }
+      ]
     }
   },
   {
@@ -914,7 +915,10 @@
     "Payload": {
       "UniqueId": "default-design-aluminium-mine",
       "Name": "Aluminium Mine",
-      "TemplateId": "aluminium-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "aluminium" }
+      ]
     }
   },
   {
@@ -922,7 +926,10 @@
     "Payload": {
       "UniqueId": "default-design-copper-mine",
       "Name": "Copper Mine",
-      "TemplateId": "copper-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" }
+      ]
     }
   },
   {
@@ -930,7 +937,10 @@
     "Payload": {
       "UniqueId": "default-design-titanium-mine",
       "Name": "Titanium Mine",
-      "TemplateId": "titanium-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "titanium" }
+      ]
     }
   },
   {
@@ -938,7 +948,10 @@
     "Payload": {
       "UniqueId": "default-design-lithium-mine",
       "Name": "Lithium Mine",
-      "TemplateId": "lithium-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "lithium" }
+      ]
     }
   },
   {
@@ -946,7 +959,10 @@
     "Payload": {
       "UniqueId": "default-design-chromium-mine",
       "Name": "Chromium Mine",
-      "TemplateId": "chromium-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "chromium" }
+      ]
     }
   },
   {
@@ -954,7 +970,10 @@
     "Payload": {
       "UniqueId": "default-design-fissionables-mine",
       "Name": "Fissionables Mine",
-      "TemplateId": "fissionables-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "fissionables" }
+      ]
     }
   },
   {
@@ -962,7 +981,10 @@
     "Payload": {
       "UniqueId": "default-design-silicon-mine",
       "Name": "Silicon Mine",
-      "TemplateId": "silicon-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "silicon" }
+      ]
     }
   },
   {
@@ -970,7 +992,10 @@
     "Payload": {
       "UniqueId": "default-design-graphite-mine",
       "Name": "Graphite Mine",
-      "TemplateId": "graphite-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "graphite" }
+      ]
     }
   },
   {
@@ -978,7 +1003,10 @@
     "Payload": {
       "UniqueId": "default-design-tungsten-mine",
       "Name": "Tungsten Mine",
-      "TemplateId": "tungsten-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "tungsten" }
+      ]
     }
   },
   {
@@ -986,7 +1014,10 @@
     "Payload": {
       "UniqueId": "default-design-nickel-mine",
       "Name": "Nickel Mine",
-      "TemplateId": "nickel-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "nickel" }
+      ]
     }
   },
   {
@@ -994,7 +1025,10 @@
     "Payload": {
       "UniqueId": "default-design-rare-earth-elements-mine",
       "Name": "Rare Earth Mine",
-      "TemplateId": "rare-earth-elements-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "rare-earth-elements" }
+      ]
     }
   },
   {
@@ -1002,7 +1036,10 @@
     "Payload": {
       "UniqueId": "default-design-regolith-mine",
       "Name": "Regolith Mine",
-      "TemplateId": "regolith-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "regolith" }
+      ]
     }
   },
   {
