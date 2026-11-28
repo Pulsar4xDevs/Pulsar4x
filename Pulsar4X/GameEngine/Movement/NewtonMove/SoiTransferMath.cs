@@ -16,6 +16,9 @@ namespace Pulsar4X.Movement;
 /// </summary>
 internal static class SoiTransferMath
 {
+    /// <summary>A down transfer's aim must land inside this fraction of the moon's sphere.</summary>
+    const double SphereAimFraction = 0.8;
+
     internal enum Kind { NotApplicable, Circularise, Refused, Ready }
 
     internal struct Plan
@@ -96,6 +99,12 @@ internal static class SoiTransferMath
         if (!(rp > 1))
             return Refuse("no usable radius");
 
+        // The window below accepts a miss inside 0.8 of the sphere, and the aim is outside rp.
+        // An arrival orbit that does not fit there has no window at any date; say so.
+        double sphere = target.GetSOI_m();
+        if (!double.IsFinite(sphere) || rp >= SphereAimFraction * sphere)
+            return Refuse($"arrival orbit does not fit inside {target.GetName(ship.FactionOwnerID)}'s sphere of influence");
+
         double b = AimingOffset(mu, muTarget, rPark, rMoon, rp);
         if (!TryWindow(shipKE, tgtKE, mu, rPark, b, now, out var window))
             return Refuse("no launch window into the target sphere");
@@ -112,8 +121,8 @@ internal static class SoiTransferMath
             }
         }
 
-        double soi = target.GetSOI_m();
-        if (!double.IsFinite(soi) || soi <= 0 || window.Miss > soi * 0.8)
+        double soi = sphere;
+        if (soi <= 0 || window.Miss > soi * SphereAimFraction)
             return Refuse("no launch window into the target sphere");
 
         double dv1 = (window.DepartVel - window.ShipVel).Length();

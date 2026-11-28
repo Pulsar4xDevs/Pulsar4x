@@ -188,10 +188,9 @@ namespace Pulsar4X.Movement
                 end.Seconds, end.DeltaV, end.PropellantKg, end.State.Angle);
         }
 
-        /// <summary>A body whose sphere is worth entering (it reaches outside the body).</summary>
+        /// <summary>A body whose sphere is worth entering (it holds a low orbit with margin).</summary>
         public static bool IsCaptureBody(Entity body)
-            => body.HasDataBlob<SystemBodyInfoDB>() && body.HasDataBlob<OrbitDB>() && body.HasExteriorSoi()
-               && body.GetSOI_m() > OrbitMath.LowOrbitRadius(body) * 1.5;
+            => body.HasDataBlob<SystemBodyInfoDB>() && body.HasDataBlob<OrbitDB>() && body.HasExteriorSoi();
 
         /// <summary>The child of <paramref name="parent"/> on the way down to <paramref name="target"/>, or null.</summary>
         public static Entity? ChildToward(Entity parent, Entity target)

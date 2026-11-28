@@ -95,6 +95,12 @@ public class MoveToPlan : IGoalPlanner
             }
         }
 
+        // Short of reaction mass with a source in reach: refuel first. Each finished step of the
+        // stop re-plans this goal, so once the tank is full this falls through to the trip.
+        if (MoveRefuelStop.TryPlan(ship, requested, goal,
+                MovePlanner.OrderFrom(goal, null, 0, 0), atDateTime, out var refuel))
+            return refuel;
+
         if (!MovePlanner.TryBuildMoveActions(ship, requested, out var actions, out string reason, atDateTime, goal))
             return PlanResult.Fail(reason);
 
@@ -526,7 +532,7 @@ public static class MovePlanner
         _ => mode.ToString(),
     };
 
-    static double DeltaVFrom(string reason)
+    internal static double DeltaVFrom(string reason)
     {
         if (string.IsNullOrEmpty(reason))
             return 0;
@@ -1662,7 +1668,9 @@ public static class MovePlanner
 
     /// <summary>
     /// Parent the ship will have after warp drop-in: the target if the exit offset is inside
-    /// its SOI, otherwise the target's SOI parent. Matches SetOrbitHereSimpleNewt.
+    /// its SOI and that sphere is a usable frame (<see cref="EntityExtensions.HasExteriorSoi"/>),
+    /// otherwise the target's SOI parent. Matches SetOrbitHereSimpleNewt. This is also how the
+    /// Newtonian planner picks "capture into the target" vs "rendezvous around the parent".
     /// </summary>
     static Entity PredictDropInParent(Entity target, double exitOffsetLength)
     {
@@ -1670,7 +1678,7 @@ public static class MovePlanner
             return target;
 
         double soi = OrbitMath.GetSOIRadius(targetOrbit);
-        if (soi > exitOffsetLength)
+        if (soi > exitOffsetLength && target.HasExteriorSoi())
             return target;
 
         return target.GetSOIParentEntity() ?? target;
@@ -1941,7 +1949,7 @@ public static class MovePlanner
     static double NonNeg(double seconds)
         => double.IsFinite(seconds) && seconds > 0 ? seconds : 0;
 
-    static MoveOrderOptions OrderFrom(Goal goal, MoveOrderOptions options, double periArg, double apoArg)
+    internal static MoveOrderOptions OrderFrom(Goal goal, MoveOrderOptions options, double periArg, double apoArg)
     {
         var order = options ?? new MoveOrderOptions();
         if (periArg > 0)
@@ -2074,7 +2082,8 @@ public static class MovePlanner
     static string NameOf(Entity target, Entity ship)
         => target.GetName(ship.FactionOwnerID);
 
-    static string FormatArrival(DateTime at)
+    /// <summary>The engine's game date-time format in movement text: yyyy-MM-dd HH:mm:ss.</summary>
+    internal static string FormatArrival(DateTime at)
         => at.ToString("yyyy-MM-dd HH:mm:ss");
 
     static double ForwardSeconds(DateTime at, DateTime now)

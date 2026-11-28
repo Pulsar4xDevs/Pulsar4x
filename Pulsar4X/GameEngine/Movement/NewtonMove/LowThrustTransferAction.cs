@@ -154,6 +154,8 @@ public class LowThrustTransferAction : EntityAction
             _db = new LowThrustSpiralDB(leg.Parent!, leg.StartRadius, leg.StartAngle, leg.Sense, leg.TargetRadius,
                 leg.Start, LowThrustPlanner.After(leg.Start, leg.Seconds));
             ship.SetDataBlob(_db);
+            // A leg that starts later is phasing onto its target: one line per leg.
+            ShipLogBook.NoteWaitingForWindow(ship, atDateTime, leg.Start);
             LowThrustSpiralProcessor.ScheduleStart(ship, _db);
             if (leg.Start <= atDateTime)
                 LowThrustSpiralProcessor.Advance(_db, atDateTime);
