@@ -74,6 +74,14 @@ public class RefuelShipPlanner : IGoalPlanner
             return PlanResult.Fail(moveReason);
         plan.AddRange(moveActions);
 
+        // Not alongside yet. The pair is built only once the ship is there. Building it now
+        // escrowed the supplier's whole fuel order at once, started the supplier's half
+        // immediately, and held the supplier's single transfer slot (and queue lane) for the
+        // whole trip. When the last move succeeds the agent re-plans, finds no move left, and
+        // builds the pair then.
+        if (moveActions.Count > 0)
+            return PlanResult.Continue(plan);
+
         // 2. Transfer: receiver is primary. Secondary must also run on the supplier;
         //    agent only enqueues on the planning unit, so submit secondary here.
         var (primary, secondary) = CargoTransferOrder.CreateRefuelPair(
