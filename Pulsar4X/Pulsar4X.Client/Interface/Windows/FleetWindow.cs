@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
@@ -33,6 +34,7 @@ namespace Pulsar4X.Client
             PlotCircularise,
             PlotChangeAltitude,
             PlotMatchOrbit,
+            Wait,
         }
 
         private enum OrderBand
@@ -60,6 +62,17 @@ namespace Pulsar4X.Client
         private string bootSitePick = "";
         private int loadColonyId = -1;
         private int unloadColonyId = -1;
+        private WaitIssueKind waitKind = WaitIssueKind.UntilDate;
+        private int waitYear;
+        private int waitMonth = 1;
+        private int waitDay = 1;
+        private int waitHour;
+        private bool waitDateSeeded;
+        private double waitDurationAmount = WaitOrderUi.DefaultDurationAmount;
+        private int waitDurationUnit = (int)WaitOrderUi.DefaultDurationUnit;
+        private int waitColonyId = -1;
+        private int waitItemId = -1;
+        private int waitUnits = 1;
         private int goodsSeedSource = int.MinValue;
         private int loadSeedSource = int.MinValue;
         private int unloadSeedShip = int.MinValue;
@@ -786,6 +799,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.TextWrapped(FreightSentence(OrderBand.Ship));
                 GoalRow("Move to ...", IssueOrderType.MoveTo, OrderBand.Ship, manual);
+                GoalRow("Wait...", IssueOrderType.Wait, OrderBand.Ship, manual);
                 GoalRow("Refuel at ...", IssueOrderType.RefuelAt, OrderBand.Ship, manual);
                 if (jump)
                     GoalRow("Jump...", IssueOrderType.Jump, OrderBand.Ship, manual);
@@ -960,6 +974,8 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.UnloadGoods, plot: true);
             if (HasFuel(galaxy) && CrewBars.GatedSelectable("Refuel", plotRefuel, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.RefuelAt, plot: true);
+            if (CrewBars.GatedSelectable("Wait...", selectedIssueOrderType == IssueOrderType.Wait, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.Wait, plot: true);
             if (orderShip != null && warp && CrewBars.GatedSelectable("Warp plotter...", false, CrewRules.OrderRefusal(orderShip)))
                 OpenPlotter(orderShip, warp: true);
             if (orderShip != null && thrust && CrewBars.GatedSelectable("Nav plotter...", false, CrewRules.OrderRefusal(orderShip)))
@@ -1120,10 +1136,11 @@ namespace Pulsar4X.Client
                     bool shipRun = !plot && (selectedIssueOrderType == IssueOrderType.Trade
                         || selectedIssueOrderType == IssueOrderType.Haul);
                     bool shipJump = orderShip.CanJump && selectedIssueOrderType == IssueOrderType.Jump;
+                    bool shipWait = selectedIssueOrderType == IssueOrderType.Wait;
                     bool shipGoal = selectedIssueOrderType == IssueOrderType.MoveTo
                         || shipJump
                         || shipGeo || shipGrav || shipMine || shipPlot || shipGoods
-                        || shipRefuel || shipRun || shipBootstrap;
+                        || shipRefuel || shipRun || shipBootstrap || shipWait;
                     if (!shipGoal)
                     {
                         plotting = false;
@@ -1278,6 +1295,9 @@ namespace Pulsar4X.Client
                         break;
                     case IssueOrderType.UnloadGoods:
                         DisplayUnloadGoods(galaxy, candidates, commanded.Value);
+                        break;
+                    case IssueOrderType.Wait:
+                        DisplayWait(galaxy, candidates);
                         break;
                 }
             }
@@ -2477,6 +2497,211 @@ namespace Pulsar4X.Client
             return null;
         }
 
+
+        int? WaitTargetId() => orderShip?.Id ?? selectedFleet?.FlagshipId;
+
+        void SeedWaitDate(DateTime now)
+        {
+            if (waitDateSeeded)
+                return;
+            var until = WaitOrderUi.DefaultUntil(now);
+            waitYear = until.Year;
+            waitMonth = until.Month;
+            waitDay = until.Day;
+            waitHour = until.Hour;
+            waitDateSeeded = true;
+        }
+
+        private void DisplayWait(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates)
+        {
+            int? shipId = WaitTargetId();
+            DateTime now = galaxy.Time.GameDateTime;
+            SeedWaitDate(now);
+
+            ImGui.TextWrapped("Queue a hold on this ship until a date, for a duration, or until a colony has stock.");
+            if (shipId == null)
+                ImGui.TextWrapped("Select a ship. Wait cannot be queued on the fleet itself.");
+
+            Option("Until date###wait-kind-date", waitKind == WaitIssueKind.UntilDate, true, "",
+                () => waitKind = WaitIssueKind.UntilDate);
+            Option("For duration###wait-kind-duration", waitKind == WaitIssueKind.ForDuration, true, "",
+                () => waitKind = WaitIssueKind.ForDuration);
+            Option("For stock###wait-kind-stock", waitKind == WaitIssueKind.ForStock, true, "",
+                () => waitKind = WaitIssueKind.ForStock);
+            ImGui.NewLine();
+
+            string? problem = shipId == null ? "Select a ship. Wait cannot be queued on the fleet itself." : null;
+            if (waitKind == WaitIssueKind.UntilDate)
+                DisplayWaitUntil(now, shipId, ref problem);
+            else if (waitKind == WaitIssueKind.ForDuration)
+                DisplayWaitDuration(shipId, ref problem);
+            else
+                DisplayWaitStock(galaxy, candidates, shipId, ref problem);
+        }
+
+        void DisplayWaitUntil(DateTime now, int? shipId, ref string? problem)
+        {
+            ImGui.Text("Current game date: " + DateDisplay.FormatDateTime(now));
+            ImGui.SetNextItemWidth(70);
+            ImGui.InputInt("Year###wait-year", ref waitYear);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Month###wait-month", ref waitMonth);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Day###wait-day", ref waitDay);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Hour###wait-hour", ref waitHour);
+
+            if (!WaitOrderUi.TryMakeDate(waitYear, waitMonth, waitDay, waitHour, out var until, out var dateError))
+                problem ??= dateError;
+            else
+                problem ??= WaitOrderUi.ValidateUntil(now, until);
+
+            if (until != default)
+                ImGui.Text("Wait until " + DateDisplay.FormatDateTime(until));
+
+            IssueWaitButton("Wait until###wait-until", problem, () =>
+            {
+                if (shipId == null)
+                    return;
+                if (!WaitOrderUi.TryMakeDate(waitYear, waitMonth, waitDay, waitHour, out var when, out _))
+                    return;
+                SubmitFleetCommand(new WaitUntilCommand(shipId.Value, when));
+            });
+        }
+
+        void DisplayWaitDuration(int? shipId, ref string? problem)
+        {
+            ImGui.SetNextItemWidth(80);
+            ImGui.InputDouble("###wait-duration-amount", ref waitDurationAmount, 0, 0, "%.2f");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            ImGui.Combo("###wait-duration-unit", ref waitDurationUnit, WaitOrderUi.DurationUnitLabels, WaitOrderUi.DurationUnitLabels.Length);
+
+            var unit = (WaitDurationUnit)Math.Clamp(waitDurationUnit, 0, WaitOrderUi.DurationUnitLabels.Length - 1);
+            problem ??= WaitOrderUi.ValidateDuration(waitDurationAmount, unit);
+            var seconds = WaitOrderUi.DurationSeconds(waitDurationAmount, unit);
+
+            IssueWaitButton("Wait###wait-duration", problem, () =>
+            {
+                if (shipId == null || seconds is not double duration)
+                    return;
+                SubmitFleetCommand(new WaitForDurationCommand(shipId.Value, duration));
+            });
+        }
+
+        void DisplayWaitStock(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int? shipId, ref string? problem)
+        {
+            var colonies = OwnedWarehouses(candidates);
+            if (colonies.Count == 0)
+            {
+                problem ??= "No owned colony is visible in this system.";
+                ImGui.TextWrapped(problem);
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            if (colonies.All(colony => colony.Id != waitColonyId))
+            {
+                var inRange = colonies.FirstOrDefault(InCargoRange);
+                waitColonyId = (inRange ?? colonies[0]).Id;
+                waitItemId = -1;
+            }
+
+            DisplayHelpers.Header("Colony");
+            DisplayTargetTree(candidates,
+                OwnedWarehouse,
+                "wait-stock-colony",
+                id => { waitColonyId = id; waitItemId = -1; },
+                starTargetsSystem: false,
+                selectedId: waitColonyId);
+
+            var colony = colonies.FirstOrDefault(c => c.Id == waitColonyId);
+            if (colony == null)
+            {
+                problem ??= "Choose a colony.";
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            var items = WaitStockItems(colony, shipId is int id ? galaxy.GetSystem(SubjectSystemId() ?? "")?.GetEntity(id) : null);
+            if (items.Count == 0)
+            {
+                problem ??= "No cargo items are listed at this colony.";
+                ImGui.TextWrapped(problem);
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            int selected = Math.Max(0, items.FindIndex(item => item.Id == waitItemId));
+            waitItemId = items[selected].Id;
+            string[] labels = items.Select(WaitStockLabel).ToArray();
+            ImGui.SetNextItemWidth(280);
+            if (ImGui.Combo("Item###wait-stock-item", ref selected, labels, labels.Length))
+                waitItemId = items[Math.Clamp(selected, 0, items.Count - 1)].Id;
+
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Units###wait-stock-units", ref waitUnits);
+            if (waitUnits < 0)
+                waitUnits = 0;
+
+            problem ??= WaitOrderUi.ValidateStock(waitColonyId, waitItemId, waitUnits);
+            IssueWaitButton("Wait for stock###wait-stock", problem, () =>
+            {
+                if (shipId == null)
+                    return;
+                SubmitFleetCommand(new WaitForStockCommand(shipId.Value, waitColonyId, waitItemId, waitUnits));
+            });
+        }
+
+        void IssueWaitButton(string label, string? problem, Action issue)
+        {
+            if (problem != null)
+                ImGui.TextWrapped(problem);
+            if (problem != null)
+                ImGui.BeginDisabled();
+            bool send = ImGui.Button(label);
+            if (problem != null)
+                ImGui.EndDisabled();
+            if (send && problem == null)
+                issue();
+        }
+
+        static List<CargoItemView> WaitStockItems(EntitySnapshot colony, EntitySnapshot? ship)
+        {
+            var items = new List<CargoItemView>();
+            var seen = new HashSet<int>();
+            void AddFrom(EntitySnapshot? entity)
+            {
+                if (entity?.GetView<CargoStorageView>() is not { } storage)
+                    return;
+                foreach (var store in storage.Stores)
+                {
+                    foreach (var item in store.Items)
+                    {
+                        if (seen.Add(item.Id))
+                            items.Add(item);
+                    }
+                }
+            }
+            AddFrom(colony);
+            AddFrom(ship);
+            items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+            return items;
+        }
+
+        static string WaitStockLabel(CargoItemView item)
+        {
+            string label = item.Name;
+            if (item.Units > 0)
+                label += " (" + Stringify.Quantity(item.Units) + " on hand)";
+            else if (!string.IsNullOrEmpty(item.CargoId))
+                label += " (none on hand)";
+            return label;
+        }
+
         private void DisplayLoadGoods(IEnumerable<EntitySnapshot> candidates, int shipId)
         {
             ImGui.TextWrapped("Load from a colony in cargo range. Goods that do not fit stay behind.");
@@ -3371,19 +3596,26 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     ImGui.Text((i + 1).ToString());
                     ImGui.TableNextColumn();
+                    // Progress is null while waiting for stock (and for any unknown order); the bar stays hidden.
                     OrderRowProgress.DrawBehindLabel(order.Progress);
+                    string caption = WaitOrderUi.OrderLabel(order);
                     if (order.IsEditableManeuver && orderShip != null && orderShip.SystemId.Length > 0)
                     {
-                        if (ImGui.Selectable(order.Name + "##edit-" + i))
+                        if (ImGui.Selectable(caption + "##edit-" + i))
                             _uiState.OpenManeuverPanelForOrder(orderShip.Id, orderShip.SystemId, order);
                         if (ImGui.IsItemHovered())
                             ImGui.SetTooltip("Click to edit or delete this order");
                     }
                     else
                     {
-                        ImGui.Text(order.Name);
+                        ImGui.Text(caption);
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip(order.IsRunning ? "Running" : order.IsFinished ? "Finished" : order.Details);
+                        {
+                            string tip = order.IsWaiting && order.StatusText.Length > 0
+                                ? order.StatusText
+                                : (order.IsRunning ? "Running" : order.IsFinished ? "Finished" : order.Details);
+                            ImGui.SetTooltip(tip);
+                        }
                     }
                     ImGui.TableNextColumn();
                     if (order.OrderId.Length > 0)

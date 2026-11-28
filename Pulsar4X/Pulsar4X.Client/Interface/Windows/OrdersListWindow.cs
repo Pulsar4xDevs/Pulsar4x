@@ -1,6 +1,7 @@
 using System.Linq;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
@@ -145,13 +146,14 @@ namespace Pulsar4X.Client
                             {
                                 ImGui.TableNextRow();
                                 ImGui.TableNextColumn();
+                                // Progress is null while waiting for stock; the bar is not drawn.
                                 OrderRowProgress.DrawBehindLabel(order.Progress);
-                                if (ImGui.Selectable(order.Name + "###" + order.OrderId, false, ImGuiSelectableFlags.SpanAllColumns))
+                                if (ImGui.Selectable(WaitOrderUi.OrderLabel(order) + "###" + order.OrderId, false, ImGuiSelectableFlags.SpanAllColumns))
                                 {
                                 }
 
                                 ImGui.TableNextColumn();
-                                ImGui.Text(order.Details);
+                                ImGui.Text(order.IsWaiting && order.StatusText.Length > 0 ? order.StatusText : order.Details);
 
                                 ImGui.TableNextColumn();
                                 if (order.UsesMovementLane)
