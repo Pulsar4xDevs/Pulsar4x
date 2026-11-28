@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -149,6 +150,10 @@ public class MultiFactionEarthTests
         var species = player.GetDataBlob<FactionInfoDB>().Species[0];
         Assert.That(lunaBody.TryGetFactionColonyOnBody(player.Id, out _), Is.False);
         Assert.That(lunaBody.ColoniesOnBody(), Has.Count.EqualTo(1));
+
+        // Founding on Luna (which has a survey record) needs at least L1 recon.
+        Assert.That(lunaBody.TryGetDataBlob<GeoSurveyableDB>(out var lunaSurvey), Is.True);
+        GeoSurveyLevels.MarkComplete(lunaSurvey, player.Id, GeoSurveyLevels.ReconLevel);
 
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, lunaBody)), Is.True);
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + System.TimeSpan.FromHours(1));

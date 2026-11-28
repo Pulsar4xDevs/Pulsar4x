@@ -486,7 +486,7 @@ namespace Pulsar4X.Factions
                 if (listed >= CeresStart.ChartCount)
                     break;
                 var geo = body.GetDataBlob<GeoSurveyableDB>();
-                geo.GeoSurveyStatus[survey.Id] = 0;
+                GeoSurveyLevels.MarkComplete(geo, survey.Id, GeoSurveyLevels.CrustLevel);
                 body.GetDataBlob<MineralsDB>().GrantFactionPartialAccess(surveyInfo.FactionMask);
                 if (!IntelBook.TryConsign(
                         depot,

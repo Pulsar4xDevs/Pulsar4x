@@ -71,6 +71,7 @@ namespace Pulsar4X.Tests
             {
                 var sol = TestingUtilities.BasicSol(_sys);
                 var faction = FactionFactory.CreateFaction(Game, "survey-save-" + Guid.NewGuid().ToString("N"));
+                GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
                 var body = AddBody(sol, "Survey rock", 1e22, 1_000_000, 1.0, 10000);
                 var abs = body.GetDataBlob<PositionDB>().AbsolutePosition
                     + new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 50_000, 0, 0);
@@ -80,9 +81,10 @@ namespace Pulsar4X.Tests
 
                 _sys.ManagerSubpulses.ProcessSystem(_epoch + TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
                 var geo = body.GetDataBlob<GeoSurveyableDB>();
+                uint stageCost = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
                 Assert.IsTrue(geo.GeoSurveyStatus.TryGetValue(faction.Id, out var remaining), "the first day should earn points");
-                Assert.Less(remaining, geo.PointsRequired);
-                uint earned = geo.PointsRequired - remaining;
+                Assert.Less(remaining, stageCost);
+                uint earned = stageCost - remaining;
                 int shipId = ship.Id;
                 int bodyId = body.Id;
 
@@ -125,7 +127,9 @@ namespace Pulsar4X.Tests
             Assert.That(order.Name, Does.Contain("(0%)"));
 
             var geo = scene.Mars.GetDataBlob<GeoSurveyableDB>();
-            geo.GeoSurveyStatus[scene.Faction.Id] = geo.PointsRequired / 2;
+            uint l1 = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
+            geo.LevelPointsLeft[scene.Faction.Id] = l1 / 2;
+            geo.GeoSurveyStatus[scene.Faction.Id] = l1 / 2;
 
             Assert.That(order.Details, Is.EqualTo("50%"));
             Assert.That(order.Name, Does.Contain("(50%)"));
@@ -372,8 +376,12 @@ namespace Pulsar4X.Tests
             Assert.Less(wall.ElapsedMilliseconds, 14000,
                 "ProcessSystem past the first survey tick hung. " + Describe(scene));
             Assert.That(_sys.StarSysDateTime, Is.GreaterThanOrEqualTo(pastTick), Describe(scene));
-            Assert.IsTrue(scene.Mars.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(scene.Faction.Id),
-                "Mars completes on the first survey tick. " + Describe(scene));
+            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().HasLevel(scene.Faction.Id, 1), Is.True,
+                "Mars finishes L1 on the first survey tick (L1+L2 is 690, the kit does 600). " + Describe(scene));
+            var secondTick = pastTick + TimeSpan.FromDays(1);
+            _sys.ManagerSubpulses.ProcessSystem(secondTick);
+            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(scene.Faction.Id), Is.True,
+                "Mars completes L2 on the second survey tick. " + Describe(scene));
         }
 
         [Test]
@@ -651,6 +659,7 @@ namespace Pulsar4X.Tests
                 "Deimos must be a PositionDB child of Mars for PlanSubGoals");
 
             var faction = FactionFactory.CreateFaction(Game, "survey-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
 
@@ -693,6 +702,7 @@ namespace Pulsar4X.Tests
             var luna = AddMoon(earth, "Luna", 7.346e22, 1_737_400, sma_m: 384_400_000, geoPoints: 50, e: 0.055);
 
             var faction = FactionFactory.CreateFaction(Game, "luna-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
             var surveyorA = MakeSurveyShip(earth, earthAbs + new Vector3(leoR, 0, 0), faction, "Surveyor A");
@@ -745,6 +755,7 @@ namespace Pulsar4X.Tests
             var far = AddPlacedBody(sol, "Far", origin + new Vector3(3.8 * AuMetres, 0, 0), BodyType.Asteroid);
 
             var faction = FactionFactory.CreateFaction(Game, "rocks-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var fleet = FleetFactory.Create(_sys, faction.Id, "Rock Survey");
             var fleetDB = fleet.GetDataBlob<FleetDB>();
             Entity first = null!;

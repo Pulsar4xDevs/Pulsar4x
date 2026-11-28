@@ -7,6 +7,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Names;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
@@ -542,11 +543,14 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Grant faction access to mineral data on this planet
+            // Founding grants partial (±20%) crust readings, the same as an L2 ship survey.
+            // Earth's start colonies go through CreateFromBlueprint and keep full (exact) amounts.
             if (planetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
-                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
+                mineralsDB.GrantFactionPartialAccess(factionInfo.FactionMask);
             }
+            if (planetEntity.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                GeoSurveyLevels.MarkComplete(geo, factionEntity.Id, GeoSurveyLevels.CrustLevel);
 
             // Sum the grid once now: a colony with people and no installations still has life support.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);

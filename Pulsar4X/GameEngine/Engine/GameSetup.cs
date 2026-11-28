@@ -9,6 +9,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
@@ -339,6 +340,8 @@ public static class GameSetup
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
         FactionFactory.PlaceFactions(game, modDataStore);
+        // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
+        GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         if (request.EleStart && !request.SystemId.Equals("random"))
             AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
 

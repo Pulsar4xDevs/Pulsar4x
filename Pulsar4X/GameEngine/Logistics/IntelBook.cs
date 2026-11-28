@@ -520,7 +520,7 @@ public static class IntelBook
     {
         if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo))
             return false;
-        geo.GeoSurveyStatus[buyerId] = 0;
+        GeoSurveyLevels.MarkComplete(geo, buyerId, GeoSurveyLevels.CrustLevel);
         if (body.TryGetDataBlob<MineralsDB>(out var minerals)
             && game.Factions.TryGetValue(buyerId, out var buyer)
             && buyer.TryGetDataBlob<FactionInfoDB>(out var info))
@@ -532,7 +532,7 @@ public static class IntelBook
             Event.Create(
                 EventType.GeoSurveyCompleted,
                 at,
-                $"Geo Survey of {body.GetName(buyerId)} complete",
+                $"Geo Survey of {body.GetName(buyerId)} complete ({GeoSurveyLevels.LevelName(GeoSurveyLevels.CrustLevel)})",
                 buyerId,
                 body.Manager?.ManagerID,
                 body.Id));

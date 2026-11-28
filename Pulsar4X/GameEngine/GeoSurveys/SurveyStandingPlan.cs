@@ -113,7 +113,8 @@ public class SurveyStandingPlan : IGoalPlanner
         {
             if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || info.BodyType != BodyType.Asteroid)
                 continue;
-            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo) || geo.IsSurveyComplete(ship.FactionOwnerID))
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)
+                || !geo.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship.Manager?.Game, ship.FactionOwnerID)))
                 continue;
             if (!body.TryGetDataBlob<PositionDB>(out var pos))
                 continue;

@@ -338,7 +338,7 @@ namespace Pulsar4X.Engine.Api
                 ? (e.FactionOwnerID == f ? ToShipView(sh, e, f) : new ShipView(sh.Design?.Name ?? ""))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
-            (e, f) => e.TryGetDataBlob<GeoSurveyableDB>(out var g) ? ToGeoSurveyView(g, f) : null,
+            (e, f) => e.TryGetDataBlob<GeoSurveyableDB>(out var g) ? ToGeoSurveyView(g, f, e.Manager?.Game) : null,
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
             (e, f) => e.TryGetDataBlob<MineralsDB>(out var md) ? ToMineralDepositsView(md, e, f) : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
@@ -773,18 +773,20 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static GeoSurveyView ToGeoSurveyView(GeoSurveyableDB g, int factionId)
+        private static GeoSurveyView ToGeoSurveyView(GeoSurveyableDB g, int factionId, Game? game)
         {
+            int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
+            GeoSurveyLevels.EnsureDerived(g, factionId);
             bool started = g.HasSurveyStarted(factionId);
-            double percent = 0;
-            long completed = 0;
-            if (started && g.PointsRequired > 0)
-            {
-                percent = (1.0 - (double)g.GeoSurveyStatus[factionId] / g.PointsRequired) * 100;
-                completed = g.PointsRequired - g.GeoSurveyStatus[factionId];
-            }
+            int level = GeoSurveyLevels.GetLevel(g, factionId);
+            uint stageCost = GeoSurveyLevels.CurrentStageCost(g, factionId, tier);
+            uint remaining = GeoSurveyLevels.CurrentStageRemaining(g, factionId, tier);
+            double percent = GeoSurveyLevels.StagePercent(g, factionId, tier);
+            long completed = started ? (long)stageCost - remaining : 0;
+            if (completed < 0)
+                completed = 0;
 
-            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, g.PointsRequired, completed);
+            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier);
         }
 
         private static GravSurveyView ToGravSurveyView(JPSurveyableDB j, int factionId)

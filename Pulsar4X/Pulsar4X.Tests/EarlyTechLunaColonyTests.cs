@@ -66,18 +66,18 @@ public class EarlyTechLunaColonyTests
         }
         Assert.That(survey.Accepted, Is.True, "GeoSurveyCommand failed: " + survey.RejectionReason);
 
-        // Mk0 Survey Speed is 3; Luna is 250 points; ticks are daily (GeoSurveyOrder.Execute) so
-        // about 84 survey days, plus travel from Earth.
+        // Early-tech has no Crust Survey, so the Mk0 can only finish L1 recon (50 of Luna's 250 points
+        // at speed 3: about 17 survey days, plus travel). Founding needs L1, not a full crust survey.
         const int maxDays = 200;
         var start = game.TimePulse.GameGlobalDateTime;
-        while (!luna.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id)
+        while (!luna.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, 1)
                && game.TimePulse.GameGlobalDateTime < start + TimeSpan.FromDays(maxDays))
         {
             Step(game, TimeSpan.FromDays(10));
             Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
         }
-        Assert.That(luna.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.True,
-            $"Luna survey did not complete in {maxDays} days. Ship parent={ship.GetSOIParentEntity()?.GetDataBlob<NameDB>().DefaultName}; "
+        Assert.That(luna.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, 1), Is.True,
+            $"Luna recon did not complete in {maxDays} days. Ship parent={ship.GetSOIParentEntity()?.GetDataBlob<NameDB>().DefaultName}; "
             + "points applied daily in GeoSurveyOrder.cs after the first day.");
 
         var found = translator.Translate(faction, faction, new CreateColonyCommand(faction.Id, luna.Id));

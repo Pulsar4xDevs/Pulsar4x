@@ -62,13 +62,18 @@ public class GeoSurveyOrder : EntityAction
             Fail("The survey could not be reattached.");
     }
 
+    int ShipTier()
+    {
+        int factionId = EntityCommanding != null ? EntityCommanding.FactionOwnerID : RequestingFactionGuid;
+        return GeoSurveyLevels.ShipSurveyTier(EntityCommanding?.Manager?.Game, factionId);
+    }
+
     uint PointsRemaining()
     {
-        if (TargetGeoSurveyDB == null || _entityCommanding == null)
+        if (TargetGeoSurveyDB == null)
             return 0;
-        if (TargetGeoSurveyDB.GeoSurveyStatus.TryGetValue(_entityCommanding.FactionOwnerID, out var left))
-            return left;
-        return TargetGeoSurveyDB.PointsRequired;
+        int factionId = EntityCommanding != null ? EntityCommanding.FactionOwnerID : RequestingFactionGuid;
+        return GeoSurveyLevels.CurrentStageRemaining(TargetGeoSurveyDB, factionId, ShipTier());
     }
 
     public GeoSurveyOrder() { }
@@ -104,7 +109,10 @@ public class GeoSurveyOrder : EntityAction
 
     internal override bool IsFinished()
     {
-        return _isFinished = TargetGeoSurveyDB == null ? true : TargetGeoSurveyDB.IsSurveyComplete(EntityCommanding.FactionOwnerID);
+        if (TargetGeoSurveyDB == null)
+            return _isFinished = true;
+        int factionId = EntityCommanding != null ? EntityCommanding.FactionOwnerID : RequestingFactionGuid;
+        return _isFinished = !TargetGeoSurveyDB.NeedsSurvey(factionId, ShipTier());
     }
 
     internal override void Execute(DateTime atDateTime)
@@ -169,13 +177,7 @@ public class GeoSurveyOrder : EntityAction
         int factionId = EntityCommanding != null
             ? EntityCommanding.FactionOwnerID
             : RequestingFactionGuid;
-        if (!TargetGeoSurveyDB.HasSurveyStarted(factionId)) return 0f;
-
-        uint pointsRequired = TargetGeoSurveyDB.PointsRequired;
-        if (pointsRequired == 0) return 100f;
-        uint currentValue = TargetGeoSurveyDB.GeoSurveyStatus[factionId];
-
-        return (1f - ((float)currentValue / (float)pointsRequired)) * 100f;
+        return GeoSurveyLevels.StagePercent(TargetGeoSurveyDB, factionId, ShipTier());
     }
 
     /// <summary>Survey points completed versus required. Null if the required total is zero.</summary>
@@ -186,12 +188,11 @@ public class GeoSurveyOrder : EntityAction
         int factionId = EntityCommanding != null
             ? EntityCommanding.FactionOwnerID
             : RequestingFactionGuid;
-        if (!TargetGeoSurveyDB.HasSurveyStarted(factionId))
-            return 0.0;
-        uint required = TargetGeoSurveyDB.PointsRequired;
+        int tier = GeoSurveyLevels.ShipSurveyTier(EntityCommanding?.Manager?.Game, factionId);
+        uint required = GeoSurveyLevels.CurrentStageCost(TargetGeoSurveyDB, factionId, tier);
         if (required == 0)
-            return null;
-        uint remaining = TargetGeoSurveyDB.GeoSurveyStatus[factionId];
+            return GeoSurveyLevels.HasSurveyStarted(TargetGeoSurveyDB, factionId) ? null : 0.0;
+        uint remaining = GeoSurveyLevels.CurrentStageRemaining(TargetGeoSurveyDB, factionId, tier);
         return Pulsar4X.Api.OrderProgress.Fraction(required - remaining, required);
     }
 }

@@ -1150,10 +1150,14 @@ public sealed record WarpMovingView(double SpeedMps) : IComponentView
 public sealed record GeoSurveyView(
     bool IsSurveyComplete,
     bool HasSurveyStarted = false,
-    /// <summary>0–100, only meaningful once the survey has started.</summary>
+    /// <summary>0–100 of the current ship stage, only meaningful once the survey has started.</summary>
     double PercentComplete = 0,
     long PointsRequired = 0,
-    long PointsCompleted = 0) : IComponentView;
+    long PointsCompleted = 0,
+    /// <summary>Highest completed survey level for this faction (0 unsurveyed, 1 recon, 2 crust).</summary>
+    int Level = 0,
+    /// <summary>Highest ship survey level this faction can currently perform (1 without Crust Survey, 2 with it).</summary>
+    int ShipTierCap = 1) : IComponentView;
 
 /// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
 public sealed record ColonizableView : IComponentView;
