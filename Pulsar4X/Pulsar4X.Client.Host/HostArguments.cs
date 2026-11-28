@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
+using Pulsar4X.Client;
+
 namespace Pulsar4X.Client.Host;
 
 /// <summary>
@@ -16,11 +18,7 @@ internal static class HostArguments
         => args.Any(a => string.Equals(a, "--version", StringComparison.OrdinalIgnoreCase));
 
     public static string FormatVersion(Assembly assembly)
-    {
-        var info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-                   ?? assembly.GetName().Version?.ToString();
-        return "Pulsar4X " + info;
-    }
+        => "Pulsar4X " + AssemblyInfo.GetDisplayVersion(assembly);
 
     /// <summary>
     /// A published build carries its mods in <paramref name="shippedMods"/> (usually
