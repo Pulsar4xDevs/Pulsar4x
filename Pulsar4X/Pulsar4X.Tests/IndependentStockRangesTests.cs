@@ -113,7 +113,9 @@ public class IndependentStockRangesTests : WarehouseRangeFixture
         Assert.That(StockRules.BuyHold(_earth, id, true) - stock, Is.LessThanOrEqualTo(0), "the job covers it: the market buys nothing");
 
         Assert.That(StockRules.SetRange(_earth, id, supply, min + 2 * perBatch, null, null), Is.Null, "nested: industry min above");
-        Assert.That(StockRules.QueueTowardMin(_earth), Is.EqualTo(1));
+        long queuedBefore = IndustryTools.QueuedOutput(_earth, design);
+        Assert.That(StockRules.QueueTowardMin(_earth), Is.EqualTo(0), "the further gap is added to the existing Min job");
+        Assert.That(IndustryTools.QueuedOutput(_earth, design) - queuedBefore, Is.EqualTo(2 * perBatch));
         Assert.That(StockRules.BuyHold(_earth, id, true) - stock, Is.LessThanOrEqualTo(0));
     }
 
