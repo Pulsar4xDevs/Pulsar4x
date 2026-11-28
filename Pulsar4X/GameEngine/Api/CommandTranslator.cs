@@ -73,6 +73,9 @@ namespace Pulsar4X.Engine.Api
                 [typeof(QueueMoveGoodsCommand)] = TranslateQueueMoveGoods,
                 [typeof(LoadGoodsCommand)] = TranslateLoadGoods,
                 [typeof(UnloadGoodsCommand)] = TranslateUnloadGoods,
+                [typeof(WaitUntilCommand)] = TranslateWait,
+                [typeof(WaitForDurationCommand)] = TranslateWait,
+                [typeof(WaitForStockCommand)] = TranslateWait,
                 [typeof(FleetMoveGoodsCommand)] = TranslateFleetMoveGoods,
                 [typeof(SetMarketListingCommand)] = TranslateSetMarketListing,
                 [typeof(ClearMarketListingCommand)] = TranslateClearMarketListing,
@@ -722,6 +725,43 @@ namespace Pulsar4X.Engine.Api
             if (RejectLines(colony, cmd.Items, aboard: false, out var lines) is { } linesBad)
                 return linesBad;
             return Dispatch(LoadGoodsAction.Create(commanded, colony.Id, 0, lines, plotDestination: false));
+        }
+
+
+        private CommandResult TranslateWait(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (RejectPlotOnCaptainOrFleet(commanded) is { } rejected)
+                return rejected;
+            if (!commanded.HasDataBlob<ActionQueueDB>())
+                return CommandResult.Reject("The entity has no order queue.");
+
+            WaitOrder order;
+            switch (command)
+            {
+                case WaitUntilCommand until:
+                    order = WaitOrder.UntilDate(commanded, until.Until);
+                    break;
+                case WaitForDurationCommand duration:
+                    if (duration.DurationSeconds < 0)
+                        return CommandResult.Reject("The wait cannot be negative.");
+                    order = WaitOrder.ForDuration(commanded, TimeSpan.FromSeconds(duration.DurationSeconds));
+                    break;
+                case WaitForStockCommand stock:
+                    if (stock.Units <= 0)
+                        return CommandResult.Reject("Transfer amounts must be positive.");
+                    if (!TryResolve(stock.ColonyId, out var colony))
+                        return CommandResult.Reject("the colony is gone.");
+                    if (RejectWarehouse(faction, colony) is { } bad)
+                        return bad;
+                    if (!LoadStock.TryResolveCargo(colony, stock.ItemId, out _)
+                        && !LoadStock.TryResolveCargo(commanded, stock.ItemId, out _))
+                        return CommandResult.Reject($"Cargo item {stock.ItemId} is not in the source's storage.");
+                    order = WaitOrder.UntilColonyHas(commanded, colony.Id, stock.ItemId, stock.Units);
+                    break;
+                default:
+                    return CommandResult.Reject("Unsupported command: " + command.GetType().Name);
+            }
+            return Dispatch(order);
         }
 
         private CommandResult TranslateUnloadGoods(Entity faction, Entity commanded, GameCommand command)

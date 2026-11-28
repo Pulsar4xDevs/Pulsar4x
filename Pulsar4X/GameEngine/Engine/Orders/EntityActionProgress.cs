@@ -23,6 +23,7 @@ public static class EntityActionProgress
         {
             LoadGoodsAction load => load.TryGetProgress(),
             UnloadGoodsAction unload => unload.TryGetProgress(),
+            WaitOrder wait => wait.TryGetProgress(now),
             CargoTransferOrder transfer => transfer.TryGetProgress(),
             WarpMoveAction warp => warp.TryGetProgress(now),
             GeoSurveyOrder geo => geo.TryGetProgress(),

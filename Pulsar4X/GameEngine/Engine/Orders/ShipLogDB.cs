@@ -452,7 +452,7 @@ static class ShipLogBook
 
         if (name == "Add To Construction Queue" && detail.StartsWith("Install ", StringComparison.Ordinal))
             return EndSentence(detail);
-        if (action is LoadGoodsAction or UnloadGoodsAction or MountFromHoldAction)
+        if (action is LoadGoodsAction or UnloadGoodsAction or MountFromHoldAction or WaitOrder)
             return EndSentence(detail);
         if (detail.Length == 0
             || detail.Equals(name, StringComparison.OrdinalIgnoreCase)

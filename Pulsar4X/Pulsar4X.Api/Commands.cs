@@ -186,6 +186,22 @@ public sealed record UnloadGoodsCommand(
     int ColonyId,
     IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
 
+/// <summary>Hold in the action queue until this instant. Empty-chair or a captain can enqueue it.</summary>
+public sealed record WaitUntilCommand(int TargetEntityId, DateTime Until) : GameCommand(TargetEntityId);
+
+/// <summary>Hold for this many seconds once the line becomes current, not when it is queued.</summary>
+public sealed record WaitForDurationCommand(int TargetEntityId, double DurationSeconds) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hold until the colony has at least this many units of the item. Waits only while
+/// that item is in the colony's industry queue; otherwise the order fails.
+/// </summary>
+public sealed record WaitForStockCommand(
+    int TargetEntityId,
+    int ColonyId,
+    int ItemId,
+    long Units) : GameCommand(TargetEntityId);
+
 /// <summary>One trip for one captained cargo ship in the fleet. The lines are not split.</summary>
 public sealed record FleetMoveGoodsCommand(
     int TargetEntityId,
