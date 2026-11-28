@@ -162,9 +162,9 @@ public class PlaythroughScriptRunTests
         Assert.That(report.CommandsAccepted, Is.EqualTo(4));
 
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
-        var mineJob = industry.ProductionLines.Values.SelectMany(l => l.Jobs.Select(j => (Line: l, Job: j))).Single(x => x.Job.ItemGuid == "default-design-mine");
+        var mineJob = industry.ProductionLines.Values.SelectMany(l => l.Jobs.Select(j => (Line: l, Job: j))).Single(x => x.Job.ItemGuid == "default-design-iron-mine");
         Assert.That(mineJob.Job.NumberOrdered, Is.EqualTo(2));
-        Assert.That(IndustryTools.LineAccepts(mineJob.Line, _faction.GetDataBlob<FactionInfoDB>().IndustryDesigns["default-design-mine"]));
+        Assert.That(IndustryTools.LineAccepts(mineJob.Line, _faction.GetDataBlob<FactionInfoDB>().IndustryDesigns["default-design-iron-mine"]));
 
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single(l => l.FactionOwnerID == _faction.Id);
         Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue.ToList(), Does.Contain("tech-alcubierre-bleed"));
