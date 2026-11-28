@@ -86,8 +86,6 @@
         "conventional-engine",
         "scntr-engine",
         "alcubierre-warp-drive",
-        "ion-engine",
-        "plasma-engine",
         "refining",
         "component-construction",
         "installation-construction",
@@ -109,8 +107,6 @@
         "methalox",
         "hydrolox",
         "ntp",
-        "xenon-propellant",
-        "argon-propellant",
         "plastic",
         "fissile-fuels",
         "hydrocarbons",
@@ -237,13 +233,7 @@
         "default-design-reactor-5t",
         "default-design-reactor-6t",
         "default-design-reactor-7t",
-        "default-design-reactor-165t",
-        "default-design-reactor-445t",
         "default-design-reactor-280t",
-        "default-design-ion-drive",
-        "default-design-plasma-drive",
-        "default-design-fuel-tank-25",
-        "default-design-fuel-tank-50",
         "default-design-fuel-tank-135",
         "default-design-fuel-tank-450",
         "default-design-refinery",
@@ -283,9 +273,7 @@
         "default-ship-design-starship",
         "default-ship-design-surveyor",
         "default-ship-design-miner",
-        "default-ship-design-sensorsat",
-        "default-ship-design-ion-test",
-        "default-ship-design-plasma-test"
+        "default-ship-design-sensorsat"
       ],
       "LaunchQueue": [
         { "DesignId": "default-ship-design-freighter", "Name": "ISS Hermes" }
@@ -363,25 +351,6 @@
               "Name": "Prospector I",
               "Cargo": [
                 { "Id": "methalox", "Amount": 20000000, "Type": "byVolume" }
-              ]
-            }
-          ]
-        },
-        {
-          "Name": "Low-Thrust Test Fleet",
-          "Ships": [
-            {
-              "DesignId": "default-ship-design-ion-test",
-              "Name": "Ion Test Ship",
-              "Cargo": [
-                { "Id": "xenon-propellant", "Amount": 252200, "Type": "byMass" }
-              ]
-            },
-            {
-              "DesignId": "default-ship-design-plasma-test",
-              "Name": "Plasma Test Ship",
-              "Cargo": [
-                { "Id": "argon-propellant", "Amount": 588700, "Type": "byMass" }
               ]
             }
           ]

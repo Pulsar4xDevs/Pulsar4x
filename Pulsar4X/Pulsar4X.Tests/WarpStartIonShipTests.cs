@@ -16,14 +16,14 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Warp-start low-thrust test ships: the Ion Test Ship and Plasma Test Ship begin in a running game
+/// Testing-scenario low-thrust test ships: the Ion Test Ship and Plasma Test Ship begin in a running game
 /// with enough delta-v for an Earth-Mars round trip.
 /// </summary>
 [TestFixture]
 public class WarpStartIonShipTests
 {
     private const string BaseMod = "Pulsar4x";
-    private const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+    private const string TestingScenario = "Pulsar4x.Scenario.Testing";
     private const double MinDeltaV = 20000;
     private const double MaxDeltaV = 30000;
 
@@ -32,11 +32,11 @@ public class WarpStartIonShipTests
 
     private static List<string> TickedPaths(params string[] names) => names.Select(n => Mod(n).Path).ToList();
 
-    private static (Game game, Entity faction) StartWarpTech()
+    private static (Game game, Entity faction) StartTesting()
     {
         ModsState.RefreshModsList("Data");
         var paths = TickedPaths(BaseMod);
-        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), TestingScenario);
         var catalog = GameLifecycle.BuildCatalog(store);
         var systems = catalog.Systems.Where(s => s.StartingBodies.Count > 0).ToList();
         var request = new NewGameRequest(
@@ -90,18 +90,18 @@ public class WarpStartIonShipTests
     }
 
     [Test]
-    public void NewGameWithWarpTechStart_HasAnIonTestShipWithA46MWReactor()
+    public void NewGameWithTestingScenario_HasAnIonTestShipWithA46MWReactor()
     {
-        var (game, faction) = StartWarpTech();
+        var (game, faction) = StartTesting();
         var ship = ShipNamed(game, faction, "Ion Test Ship");
         Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.Components.Any(c => c.design.UniqueID == "default-design-reactor-280t"), Is.True);
         AssertLowThrustStats(ship, "ION", "default-ship-design-ion-test", "ion-engine", 2, 9142, 40000, 320);
     }
 
     [Test]
-    public void NewGameWithWarpTechStart_IonTestShip_SurvivesSaveAndLoad()
+    public void NewGameWithTestingScenario_IonTestShip_SurvivesSaveAndLoad()
     {
-        var (game, faction) = StartWarpTech();
+        var (game, faction) = StartTesting();
         var before = ShipNamed(game, faction, "Ion Test Ship");
         var beforeKw = before.GetDataBlob<EnergyGenAbilityDB>().TotalOutputMax;
         var beforeThrust = before.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons;
@@ -127,9 +127,9 @@ public class WarpStartIonShipTests
     }
 
     [Test]
-    public void NewGameWithWarpTechStart_HasAPlasmaTestShip()
+    public void NewGameWithTestingScenario_HasAPlasmaTestShip()
     {
-        var (game, faction) = StartWarpTech();
+        var (game, faction) = StartTesting();
         var ship = ShipNamed(game, faction, "Plasma Test Ship");
         Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.Components.Where(c => c.design.UniqueID == "default-design-reactor-445t").Sum(c => c.count), Is.EqualTo(2));
         AssertLowThrustStats(ship, "PLASMA", "default-ship-design-plasma-test", "plasma-engine", 2, 33334, 50000, 800);

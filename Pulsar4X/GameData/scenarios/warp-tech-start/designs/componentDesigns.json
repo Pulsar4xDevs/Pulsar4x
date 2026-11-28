@@ -1057,67 +1057,6 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-reactor-165t",
-      "Name": "4.65MW Steam Turbine Reactor",
-      "TemplateId": "steam-turbine-reactor",
-      "Properties": [
-        { "Key": "Mass", "Value": 165000 }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-reactor-445t",
-      "Name": "16.9MW Steam Turbine Reactor",
-      "TemplateId": "steam-turbine-reactor",
-      "Properties": [
-        { "Key": "Mass", "Value": 445000 }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-ion-drive",
-      "Name": "Ion Drive",
-      "TemplateId": "ion-engine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-plasma-drive",
-      "Name": "Plasma Drive",
-      "TemplateId": "plasma-engine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-fuel-tank-25",
-      "Name": "Fuel Tank 25m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
-      "Properties": [
-        { "Key": "Tank Volume", "Value": 25 }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-fuel-tank-50",
-      "Name": "Fuel Tank 50m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
-      "Properties": [
-        { "Key": "Tank Volume", "Value": 50 }
-      ]
-    }
-  }
-  ,
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
       "UniqueId": "default-design-reactor-280t",
       "Name": "9.25MW Steam Turbine Reactor",
       "TemplateId": "steam-turbine-reactor",
