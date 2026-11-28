@@ -11,10 +11,10 @@ namespace Pulsar4X.Industry
 {
     public static class MiningHelper
     {
-        public const string DeepMiningTechId = "tech-deep-mining";
+        public const string CrustMiningTechId = "tech-crust-mining";
 
         /// <summary>
-        /// Additive accessibility bonus from Deep Mining at the faction's current level
+        /// Additive accessibility bonus from Crust Mining at the faction's current level, applied to crust (surface) deposits
         /// (<c>[Level] * 0.05</c>, 0 at level 0, 0.25 at level 5). Returns 0 if the tech is
         /// missing or still locked (locked techs live in <c>LockedTechs</c>, not <c>Techs</c>).
         /// This is a runtime bonus, not baked into a mine design. Uxie should call this with
@@ -27,13 +27,13 @@ namespace Pulsar4X.Industry
         {
             if (faction?.Data?.Techs == null)
                 return 0;
-            if (!faction.Data.Techs.TryGetValue(DeepMiningTechId, out var tech))
+            if (!faction.Data.Techs.TryGetValue(CrustMiningTechId, out var tech))
                 return 0;
             return tech.TechDataFormula();
         }
 
         /// <summary>
-        /// Deposit accessibility plus Deep Mining bonus, capped at 1. A deposit whose raw
+        /// Crust (surface) deposit accessibility plus Crust Mining bonus, capped at 1. A deposit whose raw
         /// accessibility is 0 stays 0 (it is never opened by the bonus). Uxie should display
         /// this figure, not the raw deposit accessibility, on the colony mining view.
         /// </summary>
@@ -48,7 +48,7 @@ namespace Pulsar4X.Industry
 
         /// <summary>
         /// Recalculates <see cref="MiningDB.ActualMiningRate"/> for every colony the faction
-        /// owns. ResearchProcessor calls this when Deep Mining levels up so existing mines
+        /// owns. ResearchProcessor calls this when Crust Mining levels up so existing mines
         /// pick up the new bonus without being redesigned.
         /// </summary>
         public static void RefreshFactionMiningRates(Game? game, int factionId)

@@ -133,26 +133,26 @@ public class MiningTechCurveTests
         Assert.That(level4, Is.EqualTo(level0));
     }
 
-    // ---- Staged: By-product Recovery and Deep Mining (docs/plans/mining-tech-engine-spec.md) ----
+    // ---- Staged: By-product Recovery and Crust Mining (docs/plans/mining-tech-engine-spec.md) ----
 
     [TestCase("Data/scenarios/warp-tech-start/scenarioInfo.json")]
     [TestCase("Data/scenarios/early-tech/scenarioInfo.json")]
-    public void ByProductRecovery_AndDeepMining_AreDefined_AndGatedOnMiningProduction(string scenario)
+    public void ByProductRecovery_AndCrustMining_AreDefined_AndGatedOnMiningProduction(string scenario)
     {
         var store = Load(scenario);
         var mining = store.Techs[MiningTech];
         Assert.That(mining.Unlocks.Keys.OrderBy(k => k), Is.EqualTo(new[] { 2, 3, 4 }));
         Assert.That(mining.Unlocks[2], Is.EqualTo(new[] { "tech-byproduct-recovery" }));
         Assert.That(mining.Unlocks[3], Is.EqualTo(new[] { "tech-asteroid-mining" }), "asteroid mining stays at level 3");
-        Assert.That(mining.Unlocks[4], Is.EqualTo(new[] { "tech-deep-mining" }));
+        Assert.That(mining.Unlocks[4], Is.EqualTo(new[] { "tech-crust-mining" }));
 
         AssertCurve(store.Techs["tech-byproduct-recovery"], 5, new[] { 600, 1800, 3600, 6000, 9000 },
             level => 1 + level * 0.2, "By-product Recovery");
-        AssertCurve(store.Techs["tech-deep-mining"], 5, new[] { 1000, 3000, 6000, 10000, 15000 },
-            level => level * 0.05, "Deep Mining");
+        AssertCurve(store.Techs["tech-crust-mining"], 5, new[] { 1000, 3000, 6000, 10000, 15000 },
+            level => level * 0.05, "Crust Mining");
         Assert.That(new Tech(store.Techs["tech-byproduct-recovery"]) { Level = 5 }.TechDataFormula(), Is.EqualTo(2.0).Within(1e-9),
             "0.25 x 2.0 = the 0.5 by-product cap");
-        Assert.That(new Tech(store.Techs["tech-deep-mining"]) { Level = 5 }.TechDataFormula(), Is.EqualTo(0.25).Within(1e-9));
+        Assert.That(new Tech(store.Techs["tech-crust-mining"]) { Level = 5 }.TechDataFormula(), Is.EqualTo(0.25).Within(1e-9));
     }
 
     static void AssertCurve(Pulsar4X.Blueprints.TechBlueprint blueprint, int maxLevel, int[] cumulative, System.Func<int, double> data, string name)

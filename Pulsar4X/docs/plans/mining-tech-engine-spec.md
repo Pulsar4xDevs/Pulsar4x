@@ -1,4 +1,4 @@
-# Mining tech: engine work for By-product Recovery and Deep Mining
+# Mining tech: engine work for By-product Recovery and Crust Mining
 
 Staged spec for Progex. The data side is in `techs.json` and `installations.json` on
 `task/tweaker/mining-tech-staged-20261129`. Delete this file when both items are built.
@@ -9,7 +9,7 @@ Decisions (Jon): the mining output bonus stays baked into the design at design t
 | Tech | Id | Unlocked by | Levels | Cost to reach a level | Data |
 |---|---|---|---|---|---|
 | By-product Recovery | `tech-byproduct-recovery` | mining production level 2 | 5 | `(1 + [Level]) * 600` (600, 1,800, 3,600, 6,000, 9,000 RP cumulative) | `1 + [Level] * 0.2` (1.0 to 2.0, a multiplier on each by-product fraction) |
-| Deep Mining | `tech-deep-mining` | mining production level 4 | 5 | `(1 + [Level]) * 1000` (1,000, 3,000, 6,000, 10,000, 15,000 RP cumulative) | `[Level] * 0.05` (0 to 0.25, added to deposit accessibility) |
+| Crust Mining | `tech-crust-mining` | mining production level 4 | 5 | `(1 + [Level]) * 1000` (1,000, 3,000, 6,000, 10,000, 15,000 RP cumulative) | `[Level] * 0.05` (0 to 0.25, added to crust / surface deposit accessibility) |
 
 ## 1. By-product Recovery (design time, needs a `MineRateDict` argument)
 
@@ -67,7 +67,10 @@ public static double Factor(FactionDataStore? data, string? mineralId, double by
 - `MiningTechCurveTests.NickelMine_ByProducts_RiseWithByProductRecovery_UpToTheHalfCap` stops being ignored on its own
   once the third argument works. Do not edit it; if it fails after the change, the engine is off.
 
-## 2. Deep Mining (accessibility, read where accessibility is consumed)
+## 2. Crust Mining (accessibility of crust / surface deposits, read where accessibility is consumed)
+
+Today's deposits are crust (surface) deposits. Crust Mining's bonus applies to those only; there is no
+bonus that applies to all layers, and Mantle Mining and Seabed Mining are not in this change.
 
 A design cannot carry an accessibility bonus: accessibility belongs to each deposit and the design does not know its
 body, so any baked stand-in would be a flat output multiplier, which Jon ruled out. The bonus is therefore added where
@@ -77,9 +80,9 @@ is added; `ResourcesPerEconTick` and power stay as designed.
 ### Helper (`Pulsar4X/GameEngine/Industry/MiningHelper.cs`)
 
 ```csharp
-public const string DeepMiningTechId = "tech-deep-mining";
+public const string CrustMiningTechId = "tech-crust-mining";
 
-/// The faction's Deep Mining accessibility bonus: that tech's TechDataFormula() at its current level,
+/// The faction's Crust Mining accessibility bonus (crust / surface deposits): that tech's TechDataFormula() at its current level,
 /// 0 when the faction has no such tech or it is still locked.
 public static double AccessibilityBonus(FactionInfoDB? faction);
 
@@ -105,12 +108,12 @@ public static double EffectiveAccessibility(MineralDeposit deposit, double bonus
 
 `MiningDB.ActualMiningRate` is cached and recomputed only by `MineResourcesProcessor.CalcMaxRate` (through
 `ReCalcProcessor`), when instances change. A level-up must refresh it: in `ResearchProcessor.cs` after the
-`if (tech.Level > currentLvl)` (line ~116), when `tech.UniqueID == MiningHelper.DeepMiningTechId`, call
+`if (tech.Level > currentLvl)` (line ~116), when `tech.UniqueID == MiningHelper.CrustMiningTechId`, call
 `MineResourcesProcessor.CalcMaxRate(colony)` for every colony the faction owns that has a `MiningDB`.
 Charters need no extra step: a new company's mines are installed after its techs are copied, so `CalcMaxRate` already
 sees the level.
 
-### Tests (new `MiningHelperDeepMiningTests`)
+### Tests (`MiningHelperCrustMiningTests`)
 
 - Bonus is 0 for a faction without the tech or at level 0; 0.05 x level otherwise (0.25 at level 5).
 - Effective accessibility: 0.5 at level 2 gives 0.6; 0.9 at level 5 gives 1.0 (clamped); a deposit at 0 stays 0.
@@ -128,6 +131,6 @@ MaxLevel to 4 (+0.20) or the step to 0.04; both are one-line json changes.
 ## Other effects to know
 
 - `FactionFactory.cs` line 282 raises every locked tech of a blueprint faction to level 1 before it bakes its designs.
-  Once Progex lands, those factions start with By-product Recovery 1 (1.2x on by-products) and Deep Mining 1 (+0.05).
+  Once Progex lands, those factions start with By-product Recovery 1 (1.2x on by-products) and Crust Mining 1 (+0.05 on crust / surface deposits).
   That matches how they already hold every other tech at level 1, so leave it unless Jon wants otherwise.
-- The tech-state parity tool needs `+tech-byproduct-recovery +tech-deep-mining` against the pre-branch dump.
+- The tech-state parity tool needs `+tech-byproduct-recovery +tech-crust-mining` against the pre-branch dump.

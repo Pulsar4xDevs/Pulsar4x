@@ -126,8 +126,8 @@ namespace Pulsar4X.Technology
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)
                     Pulsar4X.Ships.ShipCrew.RefreshFactionLifeSupport(entity.Manager.Game, entity.FactionOwnerID);
 
-                // Deep Mining is a runtime accessibility bonus; existing colonies pick it up on level-up.
-                if (tech.UniqueID == Pulsar4X.Industry.MiningHelper.DeepMiningTechId)
+                // Crust Mining is a runtime accessibility bonus on crust (surface) deposits; existing colonies pick it up on level-up.
+                if (tech.UniqueID == Pulsar4X.Industry.MiningHelper.CrustMiningTechId)
                     Pulsar4X.Industry.MiningHelper.RefreshFactionMiningRates(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
 
                 // if (cycleProject)

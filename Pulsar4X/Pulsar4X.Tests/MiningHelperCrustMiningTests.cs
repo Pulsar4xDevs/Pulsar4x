@@ -17,25 +17,25 @@ using Pulsar4X.People;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Deep Mining is a runtime accessibility bonus (0.05 per level, cap 1.0, a raw 0 stays 0).
+/// Crust Mining is a runtime accessibility bonus (0.05 per level, cap 1.0, a raw 0 stays 0).
 /// It is not baked into a mine design. HasDeposit also ignores mined-out deposits (amount 0,
 /// even when Deplete has left accessibility at the 0.1 floor).
 /// </summary>
 [TestFixture]
-public class MiningHelperDeepMiningTests
+public class MiningHelperCrustMiningTests
 {
-    const string DeepMining = MiningHelper.DeepMiningTechId;
+    const string CrustMining = MiningHelper.CrustMiningTechId;
 
     [Test]
     public void AccessibilityBonus_IsZero_WithoutTheTechOrAtLevelZero()
     {
         var (_, info) = NewFaction();
-        Assert.That(info.Data.Techs.ContainsKey(DeepMining), Is.False, "CreateBasicFaction leaves Deep Mining locked");
+        Assert.That(info.Data.Techs.ContainsKey(CrustMining), Is.False, "CreateBasicFaction leaves Crust Mining locked");
         Assert.That(MiningHelper.AccessibilityBonus(info), Is.EqualTo(0));
         Assert.That(MiningHelper.AccessibilityBonus(null), Is.EqualTo(0));
 
-        Assert.That(info.Data.Unlock(DeepMining), Is.True);
-        Assert.That(info.Data.Techs[DeepMining].Level, Is.EqualTo(0));
+        Assert.That(info.Data.Unlock(CrustMining), Is.True);
+        Assert.That(info.Data.Techs[CrustMining].Level, Is.EqualTo(0));
         Assert.That(MiningHelper.AccessibilityBonus(info), Is.EqualTo(0).Within(1e-9));
     }
 
@@ -43,9 +43,9 @@ public class MiningHelperDeepMiningTests
     public void AccessibilityBonus_IsFiveHundredthsPerLevel()
     {
         var (_, info) = NewFaction();
-        SetDeepMining(info.Data, 1);
+        SetCrustMining(info.Data, 1);
         Assert.That(MiningHelper.AccessibilityBonus(info), Is.EqualTo(0.05).Within(1e-9));
-        SetDeepMining(info.Data, 5);
+        SetCrustMining(info.Data, 5);
         Assert.That(MiningHelper.AccessibilityBonus(info), Is.EqualTo(0.25).Within(1e-9));
     }
 
@@ -69,9 +69,9 @@ public class MiningHelperDeepMiningTests
 
         MineResourcesProcessor.CalcMaxRate(earth);
         Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(11250),
-            "22,500 at access 0.5 with no Deep Mining");
+            "22,500 at access 0.5 with no Crust Mining");
 
-        SetDeepMining(info.Data, 4);
+        SetCrustMining(info.Data, 4);
         var rates = MiningHelper.CalculateActualMiningRates(earth);
         // Level 4 bonus is 0.20, so 0.5 becomes 0.7; 22,500 * 0.7 = 15,750
         // (the engine spec's "13,500 at level 4 (0.7)" figure is 22,500 * 0.6, a typo).
@@ -79,7 +79,7 @@ public class MiningHelperDeepMiningTests
     }
 
     [Test]
-    public void DeepMiningLevelUp_RefreshesActualMiningRate_WithoutReinstallingTheMine()
+    public void CrustMiningLevelUp_RefreshesActualMiningRate_WithoutReinstallingTheMine()
     {
         var (game, earth, info, body) = EarthWithIronMine();
         int ironId = IronId(info);
@@ -91,7 +91,7 @@ public class MiningHelperDeepMiningTests
             .TryGetComponentsByAttribute<MineResourcesAtbDB>(out var before), Is.True);
         int mines = before.Count;
 
-        SetDeepMining(info.Data, 4);
+        SetCrustMining(info.Data, 4);
         MiningHelper.RefreshFactionMiningRates(game, earth.FactionOwnerID);
 
         Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(15750),
@@ -111,32 +111,32 @@ public class MiningHelperDeepMiningTests
         Assert.That(amount, Is.EqualTo(10_000_000));
         Assert.That(access, Is.EqualTo(0.5).Within(1e-9), "no bonus while the tech is locked");
 
-        SetDeepMining(info.Data, 2);
+        SetCrustMining(info.Data, 2);
         Assert.That(FactionSpawner.HasDeposit(info, body, "iron", out _, out access), Is.True);
         Assert.That(access, Is.EqualTo(0.6).Within(1e-9), "0.5 + 0.10 at level 2");
 
         SetIron(body, info, amount: 0, accessibility: 0.1);
-        SetDeepMining(info.Data, 5);
+        SetCrustMining(info.Data, 5);
         Assert.That(FactionSpawner.HasDeposit(info, body, "iron", out amount, out access), Is.False,
-            "mined-out (amount 0) is not a deposit even at the 0.1 Deplete floor or with a Deep Mining bonus");
+            "mined-out (amount 0) is not a deposit even at the 0.1 Deplete floor or with a Crust Mining bonus");
         Assert.That(amount, Is.EqualTo(0));
     }
 
     [Test]
-    public void EstimateKitOutputPerDay_UsesTheSponsorsDeepMiningBonus()
+    public void EstimateKitOutputPerDay_UsesTheSponsorsCrustMiningBonus()
     {
         var (game, _, info, body) = EarthWithIronMine();
         SetIron(body, info, amount: 10_000_000, accessibility: 0.5);
         var kit = game.StartingGameData.NpcCompanyKits["npc-kit-mining-iron"];
 
         double without = FactionSpawner.EstimateKitOutputPerDay(info, body, "iron", kit);
-        Assert.That(without, Is.EqualTo(11250).Within(1e-9), "22,500 * 0.5 with no Deep Mining");
+        Assert.That(without, Is.EqualTo(11250).Within(1e-9), "22,500 * 0.5 with no Crust Mining");
 
-        SetDeepMining(info.Data, 3);
+        SetCrustMining(info.Data, 3);
         double withBonus = FactionSpawner.EstimateKitOutputPerDay(info, body, "iron", kit);
         Assert.That(withBonus, Is.EqualTo(14625).Within(1e-9), "22,500 * 0.65 at level 3");
 
-        var otherFaction = FactionFactory.CreateBasicFaction(game, "NoDeepMining", "NDM", 0);
+        var otherFaction = FactionFactory.CreateBasicFaction(game, "NoCrustMining", "NDM", 0);
         var other = otherFaction.GetDataBlob<FactionInfoDB>();
         // Same deposit, now also visible to the other faction; their tech list is still locked.
         // CreateBasicFaction does not bake starting designs; copy the iron mine so the kit rate is 22,500.
@@ -146,16 +146,16 @@ public class MiningHelperDeepMiningTests
         var amount = deposit.Amount;
         amount.GrantFull(other.FactionMask);
         deposit.Amount = amount;
-        Assert.That(other.Data.Techs.ContainsKey(DeepMining), Is.False);
+        Assert.That(other.Data.Techs.ContainsKey(CrustMining), Is.False);
         Assert.That(FactionSpawner.EstimateKitOutputPerDay(other, body, "iron", kit),
             Is.EqualTo(11250).Within(1e-9), "a faction without the tech is unchanged");
     }
 
-    static void SetDeepMining(FactionDataStore data, int level)
+    static void SetCrustMining(FactionDataStore data, int level)
     {
-        if (!data.Techs.ContainsKey(DeepMining))
-            Assert.That(data.Unlock(DeepMining), Is.True);
-        var tech = data.Techs[DeepMining];
+        if (!data.Techs.ContainsKey(CrustMining))
+            Assert.That(data.Unlock(CrustMining), Is.True);
+        var tech = data.Techs[CrustMining];
         while (tech.Level < level)
             data.IncrementTechLevel(tech);
         Assert.That(tech.Level, Is.EqualTo(level));
@@ -177,7 +177,7 @@ public class MiningHelperDeepMiningTests
 
     static int IronId(FactionInfoDB info) => info.Data.CargoGoods.GetMineral("iron").ID;
 
-    static (Entity Faction, FactionInfoDB Info) NewFaction(string name = "DeepMining")
+    static (Entity Faction, FactionInfoDB Info) NewFaction(string name = "CrustMining")
     {
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);

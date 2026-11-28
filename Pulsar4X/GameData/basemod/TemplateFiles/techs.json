@@ -216,7 +216,7 @@
           "tech-asteroid-mining"
         ],
         "4": [
-          "tech-deep-mining"
+          "tech-crust-mining"
         ]
       }
     }
@@ -236,9 +236,9 @@
   {
     "Type": "Tech",
     "Payload": {
-      "UniqueID": "tech-deep-mining",
-      "Name": "Deep Mining",
-      "Description": "Shafts and boring that reach ore the surface mines cannot. Adds 0.05 to the accessibility of every deposit your mines work for each level, up to 0.25 at level 5, never above 1.0. A poor deposit gains the most in proportion: 0.1 becomes 0.35. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 4.",
+      "UniqueID": "tech-crust-mining",
+      "Name": "Crust Mining",
+      "Description": "Better access to crust deposits, which are today's surface deposits. Adds 0.05 to the accessibility of each crust deposit your mines work for each level, up to 0.25 at level 5, never above 1.0. A poor deposit gains the most in proportion: 0.1 becomes 0.35. Applies to every mine you have on crust deposits, not only new designs. Needs Mining Production Efficiency level 4.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",

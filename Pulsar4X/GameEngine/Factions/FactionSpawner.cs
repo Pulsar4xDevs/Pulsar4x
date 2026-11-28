@@ -650,7 +650,7 @@ namespace Pulsar4X.Factions
                 return false;
             amount = deposit.Amount.For(info.FactionMask) ?? 0;
             // Mined-out deposits keep a 0.1 accessibility floor from Deplete; they are not a charter site.
-            // Charter sizing uses Deep Mining's effective accessibility so a poor deposit can still pay.
+            // Charter sizing uses Crust Mining's effective accessibility (crust / surface deposits) so a poor deposit can still pay.
             accessibility = MiningHelper.EffectiveAccessibility(deposit, MiningHelper.AccessibilityBonus(info));
             return amount > 0;
         }
