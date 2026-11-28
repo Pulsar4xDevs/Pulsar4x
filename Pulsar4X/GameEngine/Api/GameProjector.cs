@@ -779,10 +779,22 @@ namespace Pulsar4X.Engine.Api
             GeoSurveyLevels.EnsureDerived(g, factionId);
             bool started = g.HasSurveyStarted(factionId);
             int level = GeoSurveyLevels.GetLevel(g, factionId);
-            uint stageCost = GeoSurveyLevels.CurrentStageCost(g, factionId, tier);
-            uint remaining = GeoSurveyLevels.CurrentStageRemaining(g, factionId, tier);
             double percent = GeoSurveyLevels.StagePercent(g, factionId, tier);
-            long completed = started ? (long)stageCost - remaining : 0;
+            uint stageCost;
+            long completed;
+            // Capped before L2: PointsRequired stays the body's P and completed includes
+            // finished lower levels plus banked leftover, so 75 left of P=100 reads 25/100.
+            if (level < GeoSurveyLevels.CrustLevel && level >= tier)
+            {
+                stageCost = g.PointsRequired;
+                completed = GeoSurveyLevels.PointsApplied(g, factionId);
+            }
+            else
+            {
+                stageCost = GeoSurveyLevels.CurrentStageCost(g, factionId, tier);
+                uint remaining = GeoSurveyLevels.CurrentStageRemaining(g, factionId, tier);
+                completed = started ? (long)stageCost - remaining : 0;
+            }
             if (completed < 0)
                 completed = 0;
 

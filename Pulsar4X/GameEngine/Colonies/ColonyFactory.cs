@@ -30,7 +30,7 @@ namespace Pulsar4X.Colonies
     {
         public const string DEFAULT_SUFFIX = "HQ";
 
-        public static Entity CreateFromBlueprint(Game game, Entity faction, Entity species, StarSystem startingSystem, Entity systemBody, ColonyBlueprint colonyBlueprint)
+        public static Entity CreateFromBlueprint(Game game, Entity faction, Entity species, StarSystem startingSystem, Entity systemBody, ColonyBlueprint colonyBlueprint, bool exactMineralReadings = true)
         {
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
 
@@ -126,11 +126,17 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Grant faction access to mineral data on this planet
+            // Scenario / Earth start colonies keep full (exact) amounts. Charter founding
+            // follows the player path: partial crust readings and a formal L2 mark.
             if (systemBody.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
-                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
+                if (exactMineralReadings)
+                    mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
+                else
+                    mineralsDB.GrantFactionPartialAccess(factionInfo.FactionMask);
             }
+            if (!exactMineralReadings && systemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                GeoSurveyLevels.MarkComplete(geo, faction.Id, GeoSurveyLevels.CrustLevel);
 
             // Add starting installations
             foreach(var installation in colonyBlueprint.Installations ?? new List<ColonyBlueprint.StartingItemBlueprint>())

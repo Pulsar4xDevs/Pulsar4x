@@ -43,10 +43,12 @@ public static class GeoSurveyLevels
     /// </summary>
     public static byte GetLevel(GeoSurveyableDB db, int factionId)
     {
-        if (db.SurveyLevel.TryGetValue(factionId, out var level))
-            return level;
+        // Status 0 is the old complete marker and wins over a stored lower SurveyLevel
+        // (a later writer may set 0 after EnsureDerived has already recorded L1).
         if (db.GeoSurveyStatus.TryGetValue(factionId, out var left) && left == 0)
             return CrustLevel;
+        if (db.SurveyLevel.TryGetValue(factionId, out var level))
+            return level;
         return 0;
     }
 
@@ -154,13 +156,91 @@ public static class GeoSurveyLevels
         return LevelCost(db.PointsRequired, GetLevel(db, factionId) + 1);
     }
 
+    /// <summary>
+    /// Points already applied toward this body's levels (completed level costs plus
+    /// banked progress on the next unpaid level).
+    /// </summary>
+    public static uint PointsApplied(GeoSurveyableDB db, int factionId)
+    {
+        EnsureDerived(db, factionId);
+        byte level = GetLevel(db, factionId);
+        uint applied = 0;
+        for (int i = 1; i <= level; i++)
+            applied += LevelCost(db.PointsRequired, i);
+        int next = level + 1;
+        if (next <= 4 && db.LevelPointsLeft.TryGetValue(factionId, out var left))
+        {
+            uint cost = LevelCost(db.PointsRequired, next);
+            if (cost > left)
+                applied += cost - left;
+        }
+        return applied;
+    }
+
+    /// <summary>
+    /// Bank leftover survey points into the next unpaid level without completing it.
+    /// <see cref="GeoSurveyableDB.GeoSurveyStatus"/> is written as P minus total points
+    /// applied (the pre-tier remaining the existing CommanderSkills test asserts).
+    /// <see cref="GeoSurveyableDB.LevelPointsLeft"/> holds the next stage's remaining cost.
+    /// </summary>
+    public static void BankTowardNextLevel(GeoSurveyableDB db, int factionId, int next, uint points)
+    {
+        if (db == null || points == 0 || next < 1 || next > 4)
+            return;
+        uint cost = db.LevelPointsLeft.TryGetValue(factionId, out var left)
+            ? left
+            : LevelCost(db.PointsRequired, next);
+        uint remaining = points < cost ? cost - points : 0;
+        db.LevelPointsLeft[factionId] = remaining;
+        uint applied = PointsApplied(db, factionId);
+        // GeoSurveyStatus is P minus points applied so CommanderSkillsTests keeps
+        // 150 remaining after a 100-point tick on P=250. 0 is reserved for L2 complete,
+        // so if applied reaches P before L2 is marked, write the stage remaining instead.
+        if (db.PointsRequired > applied)
+            db.GeoSurveyStatus[factionId] = db.PointsRequired - applied;
+        else
+            db.GeoSurveyStatus[factionId] = remaining > 0 ? remaining : 1;
+    }
+
+    /// <summary>
+    /// True when this faction may found a colony on the body: bodies with a survey
+    /// record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
+    /// </summary>
+    public static bool CanFoundColony(Entity body, int factionId)
+    {
+        if (body == null)
+            return false;
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+            return true;
+        return HasLevel(geo, factionId, ReconLevel);
+    }
+
+    /// <summary>Give this faction formal L1 recon without running a survey.</summary>
+    public static void GrantRecon(Entity body, int factionId)
+    {
+        if (body != null && body.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+            MarkComplete(geo, factionId, ReconLevel);
+    }
+
     public static float StagePercent(GeoSurveyableDB db, int factionId, int shipTier)
     {
         EnsureDerived(db, factionId);
+        int level = GetLevel(db, factionId);
+        if (level >= CrustLevel)
+            return 100f;
         if (!HasSurveyStarted(db, factionId) && NeedsSurvey(db, factionId, shipTier))
             return 0f;
+        // Capped at a completed level: do not read as 100% done. Report work already
+        // applied (including banked leftover) toward the body's PointsRequired, so an
+        // old in-progress status of 75 on P=100 shows 25% instead of 100% (or 5% of L2).
         if (!NeedsSurvey(db, factionId, shipTier))
-            return 100f;
+        {
+            uint p = db.PointsRequired;
+            if (p == 0)
+                return 100f;
+            float percent = (float)PointsApplied(db, factionId) / p * 100f;
+            return percent > 100f ? 100f : percent;
+        }
         uint cost = LevelCost(db.PointsRequired, GetLevel(db, factionId) + 1);
         if (cost == 0)
             return 100f;

@@ -8,6 +8,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Technology;
@@ -146,6 +147,8 @@ public class PlaythroughScriptRunTests
     [Test]
     public void BuildResearchSeatAndColonise_AreAccepted_AndTakeEffect()
     {
+        // L1 setup only; the founding gate itself is unchanged.
+        GeoSurveyLevels.GrantRecon(new NameResolver(_game, _faction).Body("Luna"), _faction.Id);
         var earth = Earth;
         var mars = new NameResolver(_game, _faction).Colony("Mars");
         int colonies = ScriptRunner.Colonies(_game, _faction).Count();

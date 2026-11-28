@@ -71,8 +71,7 @@ public class CreateColonyOrder : EntityAction
         if (TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _))
             return false;
         // Bodies with a survey record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
-        if (TargetSystemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo)
-            && !geo.HasLevel(RequestingFactionGuid, GeoSurveyLevels.ReconLevel))
+        if (!GeoSurveyLevels.CanFoundColony(TargetSystemBody, RequestingFactionGuid))
             return false;
         return true;
     }

@@ -46,10 +46,22 @@ public class GeoSurveyProcessor : IInstanceProcessor
 
             uint points = totalSurveyPoints;
             var game = Target.Manager?.Game ?? Fleet.Manager?.Game;
-            while (points > 0 && geoSurveyableDB.NeedsSurvey(factionId, tier))
+            // Loop while points remain, even after the ship is capped: leftover from
+            // finishing L1 must be banked into L2 rather than discarded because
+            // NeedsSurvey becomes false at the cap.
+            while (points > 0)
             {
                 int next = GeoSurveyLevels.GetLevel(geoSurveyableDB, factionId) + 1;
+                if (next > 4)
+                    break;
                 if (next > tier)
+                {
+                    // Bank leftover toward the next unpaid level so it carries over once
+                    // the ship can survey that level (e.g. after tech-crust-survey).
+                    GeoSurveyLevels.BankTowardNextLevel(geoSurveyableDB, factionId, next, points);
+                    break;
+                }
+                if (!geoSurveyableDB.NeedsSurvey(factionId, tier))
                     break;
                 if (!geoSurveyableDB.LevelPointsLeft.TryGetValue(factionId, out var left))
                 {

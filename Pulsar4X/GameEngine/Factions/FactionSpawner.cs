@@ -10,6 +10,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Galaxy;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.Modding;
@@ -309,7 +310,7 @@ namespace Pulsar4X.Factions
                 RegisterRecipes(info);
                 SeedStances(game, company, info);
 
-                colony = ColonyFactory.CreateFromBlueprint(game, company, species, system, body, blueprint);
+                colony = ColonyFactory.CreateFromBlueprint(game, company, species, system, body, blueprint, exactMineralReadings: false);
                 RegisterRecipes(info);
                 ApplyFoundingMake(colony, cargoId, targetPerDay);
                 SeedInputBuys(game, colony, info, cargoId, targetPerDay);
@@ -594,7 +595,8 @@ namespace Pulsar4X.Factions
         static Entity? PlaceOn(Game game, StarSystem system, Entity sponsor, Entity sponsorColony, string cargoId, NpcCompanyKitBlueprint kit)
         {
             var sponsorBody = sponsorColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            if (CanProduce(sponsor, sponsorBody, cargoId, kit))
+            if (CanProduce(sponsor, sponsorBody, cargoId, kit)
+                && GeoSurveyLevels.CanFoundColony(sponsorBody, sponsor.Id))
                 return sponsorBody;
             var info = sponsor.GetDataBlob<FactionInfoDB>();
             Entity? best = null;
@@ -617,6 +619,8 @@ namespace Pulsar4X.Factions
         static bool CanProduce(Entity sponsor, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
         {
             string category = kit.Category ?? "";
+            if (!GeoSurveyLevels.CanFoundColony(body, sponsor.Id))
+                return false;
             if (string.Equals(category, "mining", StringComparison.OrdinalIgnoreCase))
                 return HasDeposit(sponsor.GetDataBlob<FactionInfoDB>(), body, cargoId, out _);
             // Refining, farming and manufacturing can be done on the sponsor's body.
@@ -647,6 +651,11 @@ namespace Pulsar4X.Factions
                 return false;
             }
             if (!minerals.Minerals.TryGetValue(id, out var deposit))
+                return false;
+            int factionId = info.OwningEntity != null && info.OwningEntity.IsValid
+                ? info.OwningEntity.Id
+                : 0;
+            if (!GeoSurveyLevels.CanFoundColony(body, factionId))
                 return false;
             amount = deposit.Amount.For(info.FactionMask) ?? 0;
             // Mined-out deposits keep a 0.1 accessibility floor from Deplete; they are not a charter site.
