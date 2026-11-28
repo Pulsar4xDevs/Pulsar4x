@@ -99,7 +99,15 @@ namespace Pulsar4X.Client
         public static void SetClock(string cultureName)
         {
             var c = (CultureInfo)CultureInfo.CurrentCulture.Clone();
-            c.DateTimeFormat = CultureInfo.GetCultureInfo(cultureName).DateTimeFormat;
+            try
+            {
+                c.DateTimeFormat = CultureInfo.GetCultureInfo(cultureName).DateTimeFormat;
+            }
+            catch (CultureNotFoundException)
+            {
+                // Named cultures are unavailable under InvariantGlobalization (Linux releases).
+                c.DateTimeFormat = CultureInfo.InvariantCulture.DateTimeFormat;
+            }
             CultureInfo.CurrentCulture = c;
         }
     }
