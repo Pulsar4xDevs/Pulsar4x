@@ -169,7 +169,7 @@ public class WaitOrder : EntityAction
         // UntilStock
         if (_entityCommanding == null)
         {
-            Fail("The colony is gone.");
+            Fail("The ship is gone.");
             _isFinished = true;
             return;
         }

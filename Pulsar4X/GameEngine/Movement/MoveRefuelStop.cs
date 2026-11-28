@@ -147,7 +147,7 @@ public static class MoveRefuelStop
         if (moveActions.Count > 0)
         {
             string text = $"Refuelling at {sourceName} first: {why}";
-            ShipLogBook.Append(ship, now, ShipLogKind.Own, text + ".");
+            ShipLogBook.Append(ship, now, ShipLogKind.Own, $"Refuelling at {sourceName}: {why}.");
             result = PlanResult.Continue(moveActions, text);
             return true;
         }
