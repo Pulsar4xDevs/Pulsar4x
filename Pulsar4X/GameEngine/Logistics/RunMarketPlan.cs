@@ -101,11 +101,10 @@ public class RunMarketPlan : IGoalPlanner
             long stock = StockOf(managedEntity, info, cargoId);
             long needed = Needed(managedEntity, cargoId);
             long queued = AlreadyQueued(managedEntity, cargoId);
-            // Warehouse MarketMin: the managed market bids up to it. Policy Min on a demand row is the buy hold;
-            // on a sell row it is the Make target and is not held back from sale.
-            long hold = Math.Max(needed, StockRules.BuyHold(managedEntity, cargoId, managed));
-            if (row.IsDemand())
-                hold = Math.Max(hold, row.Min);
+            // Warehouse MarketMin: the managed market bids up to it. Policy Min is the row's own reserve
+            // (player-priced rows and demand rows). Industry Make lives on the stock rule, not here, and
+            // SellHold does not hold it back from sale.
+            long hold = Math.Max(Math.Max(row.Min, needed), StockRules.BuyHold(managedEntity, cargoId, managed));
             // Warehouse rules: Max is sold above when the market is managed. Min (Make) is the industry's and is not held back.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
             ranked.Add(new RowWork

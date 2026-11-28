@@ -829,8 +829,9 @@ namespace Pulsar4X.Factions
             long? sellAbove = CompanySellDays > 0
                 ? Math.Max(1, (long)Math.Ceiling(targetPerDay * CompanySellDays))
                 : null;
-            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row))
-                row.Min = make; // Make target; RunMarketPlan does not hold this back from sale
+            // Make is the industry range (StockRules.Min). Do not copy it onto the policy row:
+            // policy Min is a market reserve, and holding a 75-day Make target would keep the
+            // founding good off the market (CharterMarket already avoids GapPerDay for this).
             var existing = StockRules.Get(colony, cargoId);
             StockRules.WriteAdminRule(colony, cargoId,
                 existing?.MarketMin,
