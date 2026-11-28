@@ -209,7 +209,8 @@ public class TechTreeFoundationTests
         var foundations = new[]
         {
             "tech-conventional-engine", "tech-electrical-engineering", "tech-industry-basics",
-            "tech-life-sciences", "tech-electromagnetic-sensors", "tech-nuclear-theory", "tech-gravitic-theory"
+            "tech-life-sciences", "tech-electromagnetic-sensors", "tech-nuclear-theory", "tech-gravitic-theory",
+            "tech-crust-survey"
         };
         var researchedOnWarp = new[] { "tech-electrical-engineering", "tech-life-sciences", "tech-electromagnetic-sensors", "tech-conventional-engine" };
         foreach (var (scenario, colony, warpStart) in new[]
