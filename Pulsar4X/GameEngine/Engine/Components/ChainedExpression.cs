@@ -186,7 +186,9 @@ namespace Pulsar4X.Components
         internal void Evaluate()
         {
             Result = _expression.Evaluate();
-            foreach (var dependant in DependantExpressions)
+            // Snapshot: a dependant (e.g. a Text() description) may register new temporary
+            // expressions on this list while it is being evaluated.
+            foreach (var dependant in DependantExpressions.ToArray())
             {
                 dependant.Evaluate();
             }
@@ -236,6 +238,7 @@ namespace Pulsar4X.Components
         /// <param name="staticDataStore"></param>
         private ChainedExpression(Expression expression, ComponentDesigner designer, FactionDataStore factionTech, FactionTechDB factionTechDB)
         {
+            _isDependant = false;
             _factionDataStore = factionTech;
             _factionTechDB = factionTechDB;
             _designer = designer;
@@ -253,6 +256,7 @@ namespace Pulsar4X.Components
         /// <param name="staticDataStore"></param>
         private ChainedExpression(Expression expression, ComponentDesignProperty designAbility, FactionDataStore factionTech, FactionTechDB factionTechDB)
         {
+            _isDependant = false;
             _factionDataStore = factionTech;
             _factionTechDB = factionTechDB;
             _designer = designAbility.ParentComponent;
@@ -494,6 +498,7 @@ namespace Pulsar4X.Components
                     foreach (var argParam in args.Parameters)
                     {
                         var argExpression = new ChainedExpression(argParam, _designProperty, _factionDataStore, _factionTechDB);
+                        argExpression._isDependant = false;
                         argExpression.Evaluate();
                         text += argExpression.Result;
                     }
@@ -539,7 +544,7 @@ namespace Pulsar4X.Components
                     foreach (var argParam in args.Parameters)
                     {
                         ChainedExpression argExpression = new ChainedExpression(argParam, _designProperty, _factionDataStore, _factionTechDB);
-                        _isDependant = false;
+                        argExpression._isDependant = false;
                         argExpression.Evaluate();
                         argList.Add(argExpression.Result);
                     }
