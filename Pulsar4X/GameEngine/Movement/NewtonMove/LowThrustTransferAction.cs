@@ -268,4 +268,16 @@ public class LowThrustTransferAction : EntityAction
             _details = _name,
         };
     }
+
+    /// <summary>Current leg elapsed versus its planned arrival. 0 while waiting for the departure window.</summary>
+    public double? TryGetProgress(DateTime now)
+    {
+        if (_isFinished)
+            return 1.0;
+        if (_db == null)
+            return null;
+        if (_db.Status == LowThrustSpiralStatus.Waiting)
+            return 0.0;
+        return Pulsar4X.Api.OrderProgress.Elapsed(_db.StartDateTime, now, _db.PlannedArrival);
+    }
 }

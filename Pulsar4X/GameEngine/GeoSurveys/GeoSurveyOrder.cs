@@ -177,4 +177,21 @@ public class GeoSurveyOrder : EntityAction
 
         return (1f - ((float)currentValue / (float)pointsRequired)) * 100f;
     }
+
+    /// <summary>Survey points completed versus required. Null if the required total is zero.</summary>
+    public double? TryGetProgress()
+    {
+        if (TargetGeoSurveyDB == null)
+            return null;
+        int factionId = EntityCommanding != null
+            ? EntityCommanding.FactionOwnerID
+            : RequestingFactionGuid;
+        if (!TargetGeoSurveyDB.HasSurveyStarted(factionId))
+            return 0.0;
+        uint required = TargetGeoSurveyDB.PointsRequired;
+        if (required == 0)
+            return null;
+        uint remaining = TargetGeoSurveyDB.GeoSurveyStatus[factionId];
+        return Pulsar4X.Api.OrderProgress.Fraction(required - remaining, required);
+    }
 }

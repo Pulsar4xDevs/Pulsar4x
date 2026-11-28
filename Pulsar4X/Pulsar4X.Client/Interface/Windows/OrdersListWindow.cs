@@ -145,6 +145,7 @@ namespace Pulsar4X.Client
                             {
                                 ImGui.TableNextRow();
                                 ImGui.TableNextColumn();
+                                OrderRowProgress.DrawBehindLabel(order.Progress);
                                 if (ImGui.Selectable(order.Name + "###" + order.OrderId, false, ImGuiSelectableFlags.SpanAllColumns))
                                 {
                                 }

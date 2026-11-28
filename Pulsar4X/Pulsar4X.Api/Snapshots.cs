@@ -2188,6 +2188,13 @@ public sealed record OrderSnapshot(
     /// <summary>The orbit-relative ΔV (X = radial, Y = prograde, Z = normal) of an editable
     /// maneuver; null otherwise.</summary>
     public Vec3? ManeuverDeltaVMps { get; init; }
+
+    /// <summary>
+    /// Real 0..1 progress for this order when the engine can measure it
+    /// (cargo moved, transit elapsed, survey points, and similar). Null when
+    /// progress is unknown; the UI then shows a plain row, not a fake bar.
+    /// </summary>
+    public double? Progress { get; init; }
 }
 
 /// <summary>The entity's own order queue (owner-only; fleets/ships also carry orders in the

@@ -3366,6 +3366,7 @@ namespace Pulsar4X.Engine.Api
                     ManeuverNodeTime = maneuver?.NodeDateTime,
                     ManeuverDeltaVMps = maneuver != null ? ToVec3(maneuver.OrbitrelativeDeltaV) : null,
                     Status = statusSymbol,
+                    Progress = GameEngine.Engine.Orders.EntityActionProgress.TryGet(action, entity.StarSysDateTime),
                 });
             }
             return orders;

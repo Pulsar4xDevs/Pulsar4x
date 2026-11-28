@@ -414,6 +414,27 @@ public class CargoTransferOrder : EntityAction
         return amount;
     }
 
+    /// <summary>
+    /// Units already moved versus the original order. Null when there is no
+    /// measurable total (including a WaitTillFull top-up that exceeds it).
+    /// </summary>
+    public double? TryGetProgress()
+    {
+        if (TransferData == null)
+            return null;
+        long total = 0;
+        foreach (var tup in TransferData.OrderedToTransfer)
+            total += tup.amount >= 0 ? tup.amount : -tup.amount;
+        long left = AmountLeftToXfer();
+        if (left < 0)
+            left = 0;
+        if (total <= 0)
+            return left == 0 && IsRunning ? 1.0 : null;
+        if (left > total)
+            return null;
+        return Pulsar4X.Api.OrderProgress.Fraction(total - left, total);
+    }
+
     public override EntityAction Clone()
     {
         throw new NotImplementedException();

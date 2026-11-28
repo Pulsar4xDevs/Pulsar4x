@@ -347,6 +347,23 @@ public class LoadGoodsAction : EntityAction
             _lines = MoveGoodsPlan.CopyLines(_lines ?? new List<MoveGoodsLine>()),
         };
     }
+
+    /// <summary>Delegates to the ship's cargo transfer once it has started; otherwise 0 if a request is known.</summary>
+    public double? TryGetProgress()
+    {
+        if (_shipOrder != null)
+            return _shipOrder.TryGetProgress();
+        long requested = 0;
+        if (_lines != null)
+        {
+            foreach (var line in _lines)
+            {
+                if (line.Requested > 0)
+                    requested += line.Requested;
+            }
+        }
+        return requested > 0 ? 0.0 : null;
+    }
 }
 
 /// <summary>
@@ -575,5 +592,22 @@ public class UnloadGoodsAction : EntityAction
             _colonyId = _colonyId,
             _lines = MoveGoodsPlan.CopyLines(_lines ?? new List<MoveGoodsLine>()),
         };
+    }
+
+    /// <summary>Delegates to the ship's cargo transfer once it has started; otherwise 0 if a request is known.</summary>
+    public double? TryGetProgress()
+    {
+        if (_shipOrder != null)
+            return _shipOrder.TryGetProgress();
+        long requested = 0;
+        if (_lines != null)
+        {
+            foreach (var line in _lines)
+            {
+                if (line.Requested > 0)
+                    requested += line.Requested;
+            }
+        }
+        return requested > 0 ? 0.0 : null;
     }
 }

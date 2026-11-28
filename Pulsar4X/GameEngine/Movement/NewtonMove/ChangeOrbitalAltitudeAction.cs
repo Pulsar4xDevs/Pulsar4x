@@ -259,4 +259,14 @@ public class ChangeOrbitalAltitudeAction : EntityAction
         copy.UpdateDetailString();
         return copy;
     }
+
+    /// <summary>Fuel already burned versus the burn's planned fuel, once the simple-move blob has a total.</summary>
+    public double? TryGetProgress()
+    {
+        if (_db == null)
+            return null;
+        if (_db.IsComplete)
+            return 1.0;
+        return Pulsar4X.Api.OrderProgress.Fraction(_db.FuelBurned, _db.FuelTotal);
+    }
 }

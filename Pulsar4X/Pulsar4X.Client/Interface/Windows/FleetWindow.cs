@@ -3371,6 +3371,7 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     ImGui.Text((i + 1).ToString());
                     ImGui.TableNextColumn();
+                    OrderRowProgress.DrawBehindLabel(order.Progress);
                     if (order.IsEditableManeuver && orderShip != null && orderShip.SystemId.Length > 0)
                     {
                         if (ImGui.Selectable(order.Name + "##edit-" + i))

@@ -386,5 +386,39 @@ namespace Pulsar4X.Movement
                 copy.UpdateDetailString();
             return copy;
         }
+
+        /// <summary>
+        /// Battery charge before the bubble opens, then elapsed transit versus
+        /// predicted exit (or distance covered if no exit time is stored).
+        /// </summary>
+        public double? TryGetProgress(DateTime now)
+        {
+            if (_warpingDB != null && _warpingDB.IsAtTarget)
+                return 1.0;
+            if (_warpingDB != null && _warpingDB.HasStarted)
+            {
+                if (_warpingDB.PredictedExitTime > _warpingDB.EntryDateTime)
+                    return Pulsar4X.Api.OrderProgress.Elapsed(_warpingDB.EntryDateTime, now, _warpingDB.PredictedExitTime);
+                var span = _warpingDB.ExitPointAbsolute - _warpingDB.EntryPointAbsolute;
+                double total = span.Length();
+                if (total > 0 && _entityCommanding != null
+                    && _entityCommanding.TryGetDataBlob<PositionDB>(out var pos))
+                {
+                    double done = (pos.AbsolutePosition - _warpingDB.EntryPointAbsolute).Length();
+                    return Pulsar4X.Api.OrderProgress.Fraction(done, total);
+                }
+                return null;
+            }
+
+            if (_entityCommanding != null
+                && _entityCommanding.TryGetDataBlob<WarpAbilityDB>(out var warp)
+                && _entityCommanding.TryGetDataBlob<EnergyGenAbilityDB>(out var power)
+                && power.EnergyStored.TryGetValue(warp.EnergyType, out double have))
+            {
+                return Pulsar4X.Api.OrderProgress.Fraction(have, warp.BubbleCreationCost);
+            }
+
+            return null;
+        }
     }
 }
