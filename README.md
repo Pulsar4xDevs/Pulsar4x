@@ -47,6 +47,10 @@ Set them on the command line or as environment variables. Design-time builds in 
 
 ImGui.NET, SDL3-CS and the native ImGui and SDL3 libraries are checked in under `Pulsar4X/Pulsar4X.Client/Libs` (the managed DLLs at the top level, natives in `linux-x64` and `win-x64`), so a normal build needs nothing else. The Linux natives are rebuilt by hand, only when a maintainer is deliberately updating ImGui or SDL3, with the Docker scripts in `Pulsar4X/Dependancies` (`Imgui_LinuxDeps/Build-Imgui.sh`, `Pulsar4x-SDL3_LinuxDeps/Build-SDL3.sh`), which run inside the Steam Runtime sniper SDK so the libraries keep a glibc 2.29 floor (public NuGet natives need 2.38 and break Ubuntu 22.04 / Debian 12). Pins and the maintainer steps are in `Pulsar4X/Dependancies/versions.sh` and [Pulsar4X/docs/native-deps.md](Pulsar4X/docs/native-deps.md). Windows has a Linux cross-build script (`Windows_NativeDeps/Build-Windows.sh`); macOS has a script for a Mac (`macOS_NativeDeps/Build-macOS.sh`) but `Libs/osx-arm64` and `Libs/osx-x64` hold only a README until it is run.
 
+#### Release builds
+
+`python3 tools/release.py` publishes the client self-contained for Windows, Linux and macOS and zips each (`dist/Pulsar4X-<version>-<rid>.zip`); players unzip and run, with no .NET install. How to cut an alpha, the GitHub Actions workflow and the macOS notes are in [Pulsar4X/docs/releasing.md](Pulsar4X/docs/releasing.md).
+
 ## Documentation
 
 - [Wiki](https://github.com/Pulsar4xDevs/Pulsar4x/wiki) - Comprehensive documentation

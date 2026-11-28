@@ -58,3 +58,6 @@ Pulsar4X/external/
 
 # Scratch dirs used by the Linux native-deps Docker scripts (Build-Imgui.sh, Build-SDL3.sh)
 Pulsar4X/Dependancies/*/build-dir/
+
+# Release zips (tools/release.py)
+/dist/

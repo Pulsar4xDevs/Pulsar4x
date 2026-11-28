@@ -1,0 +1,121 @@
+# Release workflow for the alpha zips. It lives here (not in .github/workflows) until a maintainer copies it to
+# .github/workflows/release.yml, which needs a token with the workflow scope. See Pulsar4X/docs/releasing.md.
+#
+# Runs on a v* tag or by hand. Each runner builds and tests the zip for its own platform, then one job attaches
+# all four to a DRAFT GitHub release for a person to review and publish.
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update, for example v0.1.0-alpha.1'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  # The tag that is being released: the pushed tag, or the one given by hand.
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  package:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest,  rid: linux-x64 }
+          - { os: macos-14,       rid: osx-arm64 }   # Apple silicon
+          - { os: macos-15-intel, rid: osx-x64 }    # Intel (macos-13 was retired by GitHub; this is its x64 replacement)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, for the version
+          # No submodules: the build clones OrbitalMath itself (Pulsar4X/build/ExternalGit.targets).
+          # If the repository still has the OrbitalMath submodule, use `submodules: recursive` here instead.
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Version
+        shell: bash
+        run: echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Publish and zip
+        shell: bash
+        run: python tools/release.py --version "$VERSION" --rids ${{ matrix.rid }} --out dist
+
+      - name: Unzip the zip that was made
+        shell: bash
+        run: |
+          mkdir smoke
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z x -osmoke dist/Pulsar4X-*-${{ matrix.rid }}.zip > /dev/null
+          else
+            unzip -q -d smoke dist/Pulsar4X-*-${{ matrix.rid }}.zip   # unzip keeps the executable bits
+          fi
+
+      - name: Smoke test, --version
+        shell: bash
+        run: |
+          cd smoke/Pulsar4X-*-${{ matrix.rid }}
+          exe=./Pulsar4X.Client.Host
+          [ "$RUNNER_OS" = "Windows" ] && exe=./Pulsar4X.Client.Host.exe
+          out=$("$exe" --version)
+          echo "$out"
+          case "$out" in "Pulsar4X $VERSION"*) ;; *) echo "unexpected version output"; exit 1 ;; esac
+          test -d Data/basemod && test -f LICENSE && test -f THIRD-PARTY-NOTICES.md && test -d LICENSES
+          test -f Pulsar4X.Orbital.dll   # OrbitalMath stays a separate file (LGPL)
+
+      - name: Smoke test, start the game with a dummy display (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cd smoke/Pulsar4X-*-${{ matrix.rid }}
+          set +e
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy XDG_DATA_HOME="$RUNNER_TEMP/xdg" timeout 15 ./Pulsar4X.Client.Host
+          code=$?
+          # 124: still running when the timeout stopped it, so the natives loaded and the window loop ran.
+          [ "$code" = "124" ] || { echo "the game exited early with code $code"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.rid }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zip-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
