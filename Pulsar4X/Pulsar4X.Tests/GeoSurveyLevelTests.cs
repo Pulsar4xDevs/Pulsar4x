@@ -11,6 +11,7 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Modding;
+using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
 using Pulsar4X.Orbits;

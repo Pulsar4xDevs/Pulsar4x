@@ -9,6 +9,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using GameEngine.People;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
@@ -628,6 +629,85 @@ namespace Pulsar4X.Tests
             Assert.IsFalse(blocked.Accepted);
             Assert.That(blocked.RejectionReason, Does.Contain("not at").IgnoreCase);
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
+        }
+
+        [Test]
+        public void MoveToNearestGeoSurvey_Tier1SkipsAnL1Body_AndTier2GoesBackToIt()
+        {
+            var sol = TestingUtilities.BasicSol(_sys);
+            var closer = AddBody(sol, "Closer", 1e22, 1_000_000, smaAu: 0.2, geoPoints: 50);
+            var farther = AddBody(sol, "Farther", 1e22, 1_000_000, smaAu: 1.2, geoPoints: 50);
+
+            var faction = FactionFactory.CreateFaction(Game, "tier-target-" + Guid.NewGuid().ToString("N"));
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
+
+            var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
+            var ship = MakeSurveyShip(sol, origin + new Vector3(1_000_000, 0, 0), faction, "Surveyor");
+            var fleet = FleetFactory.Create(_sys, faction.Id, "Tier Survey");
+            fleet.GetDataBlob<FleetDB>().AddChild(ship);
+            fleet.GetDataBlob<FleetDB>().FlagShipID = ship.Id;
+
+            closer.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
+            farther.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
+            _sys.ShowNeutralEntityToFaction(faction.Id, closer.Id);
+            _sys.ShowNeutralEntityToFaction(faction.Id, farther.Id);
+
+            var shipPos = ship.GetDataBlob<PositionDB>();
+            double nearDist = closer.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
+            double farDist = farther.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
+            Assert.That(nearDist, Is.LessThan(farDist), "the L1 body must be the closer of the two");
+
+            GeoSurveyLevels.MarkComplete(closer.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.ReconLevel);
+            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.ReconLevel), Is.True);
+            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.False);
+
+            var tier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(tier1.Filter(closer), Is.False, "a recon-only ship is done with an L1 body");
+            Assert.That(tier1.Filter(farther), Is.True, "an unsurveyed body is still needed");
+            tier1.Execute(_epoch);
+            Assert.That(WarpTargetId(ship), Is.EqualTo(farther.Id),
+                "tier-1 skips the closer L1 body and moves on to the unsurveyed one");
+
+            ClearWarpOrders(ship, sol, _epoch);
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+
+            var tier2 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(tier2.Filter(closer), Is.True, "a crust-capable ship still has L2 to do on the L1 body");
+            Assert.That(tier2.Filter(farther), Is.True);
+            tier2.Execute(_epoch);
+            Assert.That(WarpTargetId(ship), Is.EqualTo(closer.Id),
+                "tier-2 goes back to the closer body that still needs a crust survey");
+        }
+
+        static int? WarpTargetId(Entity ship)
+        {
+            if (ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+            {
+                var warp = queue.ActionList.OfType<WarpMoveAction>().LastOrDefault();
+                if (warp != null)
+                    return warp.TargetEntityGuid;
+            }
+            if (ship.TryGetDataBlob<WarpMovingDB>(out var moving) && moving.TargetEntity != null)
+                return moving.TargetEntity.Id;
+            return null;
+        }
+
+        static void ClearWarpOrders(Entity ship, Entity parent, DateTime epoch)
+        {
+            if (ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+                queue.ActionList.RemoveAll(_ => true);
+            if (ship.HasDataBlob<WarpMovingDB>())
+                ship.RemoveDataBlob<WarpMovingDB>();
+            // The first warp order strips OrbitDB. Put the ship back on a parent
+            // orbit so the second MoveToNearest can price a cruise.
+            if (!ship.HasDataBlob<OrbitDB>())
+            {
+                var pos = ship.GetDataBlob<PositionDB>();
+                pos.SetParent(parent);
+                ship.SetDataBlob(OrbitDB.FromPosition(parent, ship, epoch));
+                OrbitProcessor.ProcessEntity(ship, epoch);
+            }
         }
 
         static void ParkAtBody(Entity ship, Entity body)
