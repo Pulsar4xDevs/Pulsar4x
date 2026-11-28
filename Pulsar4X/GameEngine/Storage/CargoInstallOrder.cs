@@ -22,7 +22,7 @@ public class CargoInstallOrder : EntityAction
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Facility Installation";
+    public override string Name => "Facility Installation";
 
     public override string Details
     {

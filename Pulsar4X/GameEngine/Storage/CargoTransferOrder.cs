@@ -35,7 +35,7 @@ public class CargoTransferOrder : EntityAction
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Cargo Transfer";
+    public override string Name => "Cargo Transfer";
 
     public override string Details
     {

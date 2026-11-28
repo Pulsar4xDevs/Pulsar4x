@@ -22,9 +22,9 @@ public class JumpOrder : EntityAction
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Jump fleet through gate";
+    public override string Name => "Jump fleet through gate";
 
-    public override string Details { get; } = "Warp fleet to jump gate and transit";
+    public override string Details => "Warp fleet to jump gate and transit";
 
     Entity _factionEntity;
 
@@ -127,9 +127,9 @@ public class ShipJumpAction : EntityAction
 
     public override bool IsBlocking => false;
 
-    public override string Name { get; } = "Transit jump gate";
+    public override string Name => "Transit jump gate";
 
-    public override string Details { get; } = "Transit through the jump gate";
+    public override string Details => "Transit through the jump gate";
 
     Entity _factionEntity;
     [JsonProperty]

@@ -16,8 +16,8 @@ namespace Pulsar4X.Weapons
         public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
 
         public override bool IsBlocking => false;
-        public override string Name { get; } = "Fire Control Set Weapons";
-        public override string Details { get; } = "";
+        public override string Name => "Fire Control Set Weapons";
+        public override string Details => "";
 
         [JsonIgnore]
         Entity _factionEntity;
@@ -116,8 +116,8 @@ namespace Pulsar4X.Weapons
 
         public override bool IsBlocking => false;
 
-        public override string Name { get; } = "Fire Control Set Target";
-        public override string Details { get; } = "";
+        public override string Name => "Fire Control Set Target";
+        public override string Details => "";
 
 
         [JsonIgnore]
@@ -218,7 +218,7 @@ namespace Pulsar4X.Weapons
         }
 
 
-        public override string Name { get; } = "Fire Control Set Firemode";
+        public override string Name => "Fire Control Set Firemode";
         public override string Details {
             get
             {
@@ -325,8 +325,8 @@ namespace Pulsar4X.Weapons
     public class SetOrdinanceToWpnOrder : EntityAction
     {
 
-        public override string Name { get; } = "Fire Control Set Ordnance";
-        public override string Details { get; } = "";
+        public override string Name => "Fire Control Set Ordnance";
+        public override string Details => "";
 
         public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
 

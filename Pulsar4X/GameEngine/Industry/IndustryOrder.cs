@@ -19,7 +19,7 @@ namespace Pulsar4X.Industry
         }
 
 
-        public override string Details { get; } = "Instant";
+        public override string Details => "Instant";
 
         public enum OrderTypeEnum
         {

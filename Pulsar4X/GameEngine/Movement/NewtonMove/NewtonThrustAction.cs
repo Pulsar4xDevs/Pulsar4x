@@ -293,7 +293,7 @@ namespace Pulsar4X.Movement
     public class ThrustToTargetCmd : EntityAction
     {
 
-        public override string Name { get; } = "Nav: Intercept/Collide with target";
+        public override string Name => "Nav: Intercept/Collide with target";
 
         public override string Details
         {
@@ -548,7 +548,7 @@ namespace Pulsar4X.Movement
     /// </summary>
     public class Thrust90ToTargetCmd : EntityAction
     {
-        public override string Name { get; } = "Nav: Intercept/Collide with target";
+        public override string Name => "Nav: Intercept/Collide with target";
 
         public override string Details
         {
