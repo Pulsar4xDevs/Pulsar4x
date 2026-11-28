@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Colonies;
 using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Industry
@@ -12,6 +14,26 @@ namespace Pulsar4X.Industry
     public static class MiningHelper
     {
         public const string CrustMiningTechId = "tech-crust-mining";
+
+        /// <summary>
+        /// Seabed deposits only exist on bodies with a hydrosphere extent of at least 30,
+        /// or with the blueprint <c>Ocean</c> flag (e.g. icy-moon seas).
+        /// </summary>
+        public static bool HasOcean(Entity body)
+        {
+            if (body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.Ocean)
+                return true;
+            if (!body.TryGetDataBlob<AtmosphereDB>(out var atmo))
+                return false;
+            return atmo.Hydrosphere && atmo.HydrosphereExtent >= 30;
+        }
+
+        /// <summary>Mantle deposits exist on terrestrial planets, moons and dwarf planets only.</summary>
+        public static bool HasMantle(Entity body)
+            => body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && IsMantleBodyType(info.BodyType);
+
+        public static bool IsMantleBodyType(BodyType type)
+            => type is BodyType.Terrestrial or BodyType.Moon or BodyType.DwarfPlanet;
 
         /// <summary>
         /// Additive accessibility bonus from Crust Mining at the faction's current level, applied to crust (surface) deposits

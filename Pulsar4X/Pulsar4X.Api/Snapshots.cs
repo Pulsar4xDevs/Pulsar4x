@@ -1174,12 +1174,20 @@ public enum DepositAccess
 /// (amounts are pre-obscured server-side at partial access).</summary>
 public sealed record MineralDepositsView(IReadOnlyList<MineralDepositRow> Deposits) : IComponentView;
 
+public enum DepositLayer
+{
+    Crust,
+    Mantle,
+    Seabed,
+}
+
 public sealed record MineralDepositRow(
     int MineralId,
     string Name,
     DepositAccess Access,
     long Amount,
-    double Accessibility);
+    double Accessibility,
+    DepositLayer Layer = DepositLayer.Crust);
 
 /// <summary>Gravitational (jump-point) survey state of a location, scoped to the requesting faction.</summary>
 public sealed record GravSurveyView(
@@ -1392,7 +1400,8 @@ public sealed record MineralMiningRow(
     long? AvailableToMine,     // null when the faction's survey data can't resolve the amount
     double Accessibility,
     long AnnualProduction,     // 0 when the colony can't mine this mineral
-    bool CanMine)
+    bool CanMine,
+    DepositLayer Layer = DepositLayer.Crust)
 {
     /// <summary>Annual production of this mineral by every colony on the body, all factions included
     /// (multi-faction phase 1). Equals <see cref="AnnualProduction"/> for a lone colony.</summary>

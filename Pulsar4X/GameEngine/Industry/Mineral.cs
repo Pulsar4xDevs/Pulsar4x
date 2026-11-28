@@ -25,6 +25,9 @@ namespace Pulsar4X.Industry
             ByProducts = blueprint.ByProducts != null
                 ? new Dictionary<string, double>(blueprint.ByProducts)
                 : new Dictionary<string, double>();
+            LayerAbundance = blueprint.LayerAbundance != null
+                ? new Dictionary<string, double>(blueprint.LayerAbundance)
+                : null;
         }
     }
 }

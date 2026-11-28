@@ -811,29 +811,36 @@ namespace Pulsar4X.Engine.Api
             if (game == null || !game.Factions.TryGetValue(factionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) return null;
 
+            MineralDepositFactory.EnsureLayers(body);
+
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
 
-            var rows = new List<MineralDepositRow>(minerals.Minerals.Count);
-            foreach (var (mineralId, deposit) in minerals.Minerals)
+            var rows = new List<MineralDepositRow>();
+            foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                foreach (var (mineralId, deposit) in minerals.For(layer))
+                {
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
 
-                var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
-                // Un-surveyed deposits must not leak their existence/accessibility to the faction.
-                if (amount.Access == AccessLevel.None) continue;
+                    var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
+                    // Un-surveyed deposits must not leak their existence/accessibility to the faction.
+                    // Mantle and seabed stay hidden until GrantLayerAccess (same None check).
+                    if (amount.Access == AccessLevel.None) continue;
 
-                rows.Add(new MineralDepositRow(
-                    mineralId,
-                    mineral.Name,
-                    amount.Access switch
-                    {
-                        AccessLevel.Full => DepositAccess.Full,
-                        AccessLevel.Partial => DepositAccess.Partial,
-                        _ => DepositAccess.None,
-                    },
-                    amount.Value,
-                    deposit.Accessibility));
+                    rows.Add(new MineralDepositRow(
+                        mineralId,
+                        mineral.Name,
+                        amount.Access switch
+                        {
+                            AccessLevel.Full => DepositAccess.Full,
+                            AccessLevel.Partial => DepositAccess.Partial,
+                            _ => DepositAccess.None,
+                        },
+                        amount.Value,
+                        deposit.Accessibility,
+                        layer));
+                }
             }
 
             return new MineralDepositsView(rows);
@@ -1987,7 +1994,8 @@ namespace Pulsar4X.Engine.Api
                     available,
                     deposit.Accessibility,
                     annualProduction,
-                    canMine)
+                    canMine,
+                    DepositLayer.Crust)
                 {
                     BodyAnnualProduction = bodyAnnual,
                     YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),

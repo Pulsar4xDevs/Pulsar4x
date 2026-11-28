@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -10,6 +11,13 @@ namespace Pulsar4X.Industry;
 
 public class MineralDepositFactory
 {
+    /// <summary>Mantle and seabed amounts are this many times the crust amount formula.</summary>
+    public const double LayerAmountMultiplier = 3.0;
+    public const double MantleMinAccessibility = 0.1;
+    public const double MantleMaxAccessibility = 0.4;
+    public const double SeabedMinAccessibility = 0.1;
+    public const double SeabedMaxAccessibility = 0.35;
+
     public static MineralsDB? GenerateRandom(SystemGenSettingsBlueprint settings, List<Mineral> minerals, StarSystem system, SystemBodyInfoDB bodyInfoDB, MassVolumeDB massVolumeDB, bool forceGeneration = false)
     {
         double baseChance = settings.BaseMineralChance * 10;
@@ -72,15 +80,148 @@ public class MineralDepositFactory
 
         foreach((int id, double abundance, double accessibility) in mineralsToGenerate)
         {
-            var mdi = new MineralDeposit()
-            {
-                Accessibility = GeneralMath.Clamp(accessibility, 0, 1),
-                Amount = new Masked<long>((long)Math.Round(game.GalaxyGen.Settings.MaxMineralAmmountByBodyType[bodyType] * abundance), AccessLevel.None),
-            };
-            mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
-            mineralsDb.Minerals.Add(id, mdi);
+            mineralsDb.Minerals.Add(id, FromAbundance(game, bodyType, abundance, accessibility));
         }
 
         return mineralsDb;
+    }
+
+    /// <summary>
+    /// Missing LayerAbundance means 1.0 for mantle and 0 for seabed. Crust is always 1.0.
+    /// </summary>
+    public static double LayerAbundanceFor(MineralBlueprint mineral, DepositLayer layer)
+    {
+        if (layer == DepositLayer.Crust)
+            return 1.0;
+        double missing = layer == DepositLayer.Mantle ? 1.0 : 0.0;
+        var map = mineral.LayerAbundance;
+        if (map == null || map.Count == 0)
+            return missing;
+        if (map.TryGetValue(layer.ToString(), out var value))
+            return value;
+        foreach (var kv in map)
+        {
+            if (string.Equals(kv.Key, layer.ToString(), StringComparison.OrdinalIgnoreCase))
+                return kv.Value;
+        }
+        return missing;
+    }
+
+    /// <summary>
+    /// Layer RNG is independent of <c>system.RNG</c>, so existing crust seeds stay the same.
+    /// Seed is <c>((MasterSeed * 397) ^ body.Id) * 397 ^ (int)layer</c> (unchecked 32-bit).
+    /// </summary>
+    public static Random LayerRng(Game game, Entity body, DepositLayer layer)
+    {
+        unchecked
+        {
+            int seed = game.Settings.MasterSeed;
+            seed = (seed * 397) ^ body.Id;
+            seed = (seed * 397) ^ (int)layer;
+            return new Random(seed);
+        }
+    }
+
+    /// <summary>
+    /// One-time generation of mantle and seabed for new bodies and old saves.
+    /// A non-null override list (even empty) replaces random generation for that layer.
+    /// Idempotent once <see cref="MineralsDB.LayersGenerated"/> is set.
+    /// </summary>
+    public static void EnsureLayers(
+        Entity body,
+        List<SystemBodyBlueprint.StartingMineralBlueprint>? mantleOverride = null,
+        List<SystemBodyBlueprint.StartingMineralBlueprint>? seabedOverride = null)
+    {
+        var game = body.Manager?.Game;
+        if (game == null)
+            return;
+
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals))
+        {
+            if (!MiningHelper.HasMantle(body) && !MiningHelper.HasOcean(body))
+                return;
+            minerals = new MineralsDB();
+            body.SetDataBlob(minerals);
+        }
+
+        minerals.EnsureLayerDicts();
+        if (minerals.LayersGenerated)
+            return;
+
+        if (MiningHelper.HasMantle(body))
+            FillLayer(game, body, minerals, DepositLayer.Mantle, mantleOverride, MantleMinAccessibility, MantleMaxAccessibility);
+        if (MiningHelper.HasOcean(body))
+            FillLayer(game, body, minerals, DepositLayer.Seabed, seabedOverride, SeabedMinAccessibility, SeabedMaxAccessibility);
+
+        minerals.LayersGenerated = true;
+    }
+
+    static void FillLayer(
+        Game game,
+        Entity body,
+        MineralsDB minerals,
+        DepositLayer layer,
+        List<SystemBodyBlueprint.StartingMineralBlueprint>? blueprintOverride,
+        double minAccess,
+        double maxAccess)
+    {
+        var dest = minerals.For(layer);
+        dest.Clear();
+        var bodyType = body.GetDataBlob<SystemBodyInfoDB>().BodyType;
+
+        if (blueprintOverride != null)
+        {
+            foreach (var entry in blueprintOverride)
+            {
+                if (!game.StartingGameData.Minerals.TryGetValue(entry.Id, out var mineral))
+                    continue;
+                dest[mineral.ID] = FromAbundance(game, bodyType, entry.Abundance, entry.Accessibility);
+            }
+            return;
+        }
+
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolume))
+            return;
+
+        var settings = game.GalaxyGen.Settings;
+        double baseChance = settings.BaseMineralChance * 10;
+        var typeMass = settings.SystemBodyMassByType[bodyType];
+        double avgMass = (typeMass.Max + typeMass.Min) * 0.5;
+        double massRatio = massVolume.MassDry / avgMass;
+        double threshold = settings.MineralGenerationChanceByBodyType[bodyType];
+        var rng = LayerRng(game, body, layer);
+
+        foreach (var mineral in game.StartingGameData.Minerals.Values)
+        {
+            if (!mineral.Abundance.TryGetValue(bodyType, out var bodyAbundance))
+                continue;
+            double abundance = bodyAbundance * LayerAbundanceFor(mineral, layer);
+            if (abundance <= 0)
+                continue;
+
+            double genChance = baseChance * massRatio * rng.NextDouble() * abundance;
+            if (genChance < threshold)
+                continue;
+
+            double accessibility = minAccess + rng.NextDouble() * (maxAccess - minAccess);
+            long amount = (long)Math.Round(settings.MaxMineralAmmountByBodyType[bodyType] * genChance * LayerAmountMultiplier);
+            dest[mineral.ID] = new MineralDeposit
+            {
+                Accessibility = GeneralMath.Clamp(accessibility, minAccess, maxAccess),
+                Amount = new Masked<long>(amount, AccessLevel.None),
+                HalfOriginalAmount = amount / 2,
+            };
+        }
+    }
+
+    static MineralDeposit FromAbundance(Game game, BodyType bodyType, double abundance, double accessibility)
+    {
+        var mdi = new MineralDeposit
+        {
+            Accessibility = GeneralMath.Clamp(accessibility, 0, 1),
+            Amount = new Masked<long>((long)Math.Round(game.GalaxyGen.Settings.MaxMineralAmmountByBodyType[bodyType] * abundance), AccessLevel.None),
+        };
+        mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
+        return mdi;
     }
 }

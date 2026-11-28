@@ -24,7 +24,13 @@ namespace Pulsar4X.Blueprints
         /// Used by <c>MineRateDict</c> / <c>MineRateFactor</c>.
         /// </summary>
         public Dictionary<string, double> ByProducts { get; set; } = new();
-        
+
+        /// <summary>
+        /// Optional per-layer abundance multipliers applied to <see cref="Abundance"/>.
+        /// Keys are layer names: "Mantle", "Seabed". Missing means 1.0 for Mantle and 0 for Seabed.
+        /// </summary>
+        public Dictionary<string, double>? LayerAbundance { get; set; }
+
         public string PartMatUniqueID { get; set; }
     }
 }
