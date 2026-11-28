@@ -17,6 +17,13 @@ namespace Pulsar4X.Blueprints
         /// EmbodiedEnergy.DefaultExtraction_kWhPerKg (0.05, the mine's draw per kg).
         /// </summary>
         public double? ExtractionEnergy { get; set; }
+
+        /// <summary>
+        /// Other minerals this one yields when mined as a dedicated primary, as a fraction of the
+        /// primary amount (for example 0.25). Keys are mineral UniqueIDs. Empty when there are none.
+        /// Used by <c>MineRateDict</c> / <c>MineRateFactor</c>.
+        /// </summary>
+        public Dictionary<string, double> ByProducts { get; set; } = new();
         
         public string PartMatUniqueID { get; set; }
     }

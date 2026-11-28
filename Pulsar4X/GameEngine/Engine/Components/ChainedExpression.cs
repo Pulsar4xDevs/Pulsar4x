@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NCalc;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Factions;
+using Pulsar4X.Industry;
 
 namespace Pulsar4X.Components
 {
@@ -561,6 +562,27 @@ namespace Pulsar4X.Components
                     if (fuel?.Formulas != null && fuel.Formulas.TryGetValue("ChemicalEnergy", out var formula))
                         energy = Convert.ToDouble(new Expression(formula).Evaluate());
                     args.Result = energy;
+                    break;
+                }
+                // Dedicated-mine rate map: primary at amount, plus each known by-product at amount * fraction.
+                // mineralId is a UniqueID ("iron") or the mineral's display Name ("Iron").
+                case "MineRateDict":
+                {
+                    var values = args.EvaluateParameters();
+                    if (values == null || values.Length < 2)
+                        throw new Exception("MineRateDict(mineralId, amount) needs two arguments");
+                    string? id = values[0]?.ToString();
+                    double amount = Convert.ToDouble(values[1]);
+                    args.Result = MineRates.Dict(_factionDataStore, id, amount);
+                    break;
+                }
+                // 1 + sum of known by-product fractions, for power draw on a dedicated mine.
+                case "MineRateFactor":
+                {
+                    var values = args.EvaluateParameters();
+                    if (values == null || values.Length < 1)
+                        throw new Exception("MineRateFactor(mineralId) needs a mineral id");
+                    args.Result = MineRates.Factor(_factionDataStore, values[0]?.ToString());
                     break;
                 }
             }
