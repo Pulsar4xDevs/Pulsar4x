@@ -224,7 +224,6 @@
         "battery-storage",
         "passive-sensor",
         "geo-surveyor",
-        "tech-crust-survey",
         "battery-bank",
         "conventional-engine",
         "refining",
@@ -287,7 +286,8 @@
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
         "tech-nuclear-theory",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-crust-survey"
       ],
       "ComponentDesigns": [
         "default-design-farm-site",
@@ -541,8 +541,7 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors",
-        "tech-crust-survey"
+        "tech-electromagnetic-sensors"
       ],
       "StartingResearchable": [
         "tech-factory-max-size",
@@ -553,7 +552,8 @@
         "tech-industrial-energy-efficiency",
         "tech-construction-automation",
         "tech-industry-basics",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-crust-survey"
       ],
       "ComponentDesigns": [
         "default-design-farm-site",
@@ -726,8 +726,7 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors",
-        "tech-crust-survey"
+        "tech-electromagnetic-sensors"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -735,7 +734,8 @@
         "tech-administration-level",
         "tech-nuclear-theory",
         "tech-industry-basics",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-crust-survey"
       ],
       "ComponentDesigns": [
         "default-design-farm-site",
@@ -911,8 +911,7 @@
         "infrastructure-site",
         "tech-electrical-engineering",
         "tech-life-sciences",
-        "tech-electromagnetic-sensors",
-        "tech-crust-survey"
+        "tech-electromagnetic-sensors"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -924,7 +923,8 @@
         "tech-construction-automation",
         "tech-industry-basics",
         "tech-early-warp-drive",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-crust-survey"
       ],
       "ComponentDesigns": [
         "default-design-farm-site",
