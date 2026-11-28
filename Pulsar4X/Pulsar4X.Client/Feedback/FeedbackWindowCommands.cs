@@ -61,6 +61,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1)
         => Inner.AppraiseGood(colonyId, cargoId, quantity);
 
+    public PriceIntelView GetPriceIntel(int colonyId)
+        => Inner.GetPriceIntel(colonyId);
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 

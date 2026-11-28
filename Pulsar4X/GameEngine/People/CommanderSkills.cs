@@ -166,16 +166,50 @@ public static class CommanderTechniques
 {
     public const float WarpBrakeNavQuality = 1.25f;
 
+    /// <summary>
+    /// Industry quality that unlocks Factory split. Same bar as Warp brake (25 skill points, quality 1.25).
+    /// A busy industry head at the 10 XP/day cap reaches it in three days.
+    /// </summary>
+    public const float FactorySplitIndustryQuality = 1.25f;
+
+    /// <summary>
+    /// Trade quality that unlocks Price intel. Same bar as Warp brake (25 skill points, quality 1.25).
+    /// A busy market head at the 10 XP/day sales cap reaches it in three days.
+    /// </summary>
+    public const float PriceIntelTradeQuality = 1.25f;
+
     public static readonly CommanderTechnique WarpBrake = new(
         "Warp brake",
         "Coasts out in a gravity well and warps back to low orbit to shed speed.",
         db => CommanderSkills.Quality(db, SkillDomain.Nav) >= WarpBrakeNavQuality);
 
-    public static readonly CommanderTechnique[] All = { WarpBrake };
+    public static readonly CommanderTechnique FactorySplit = new(
+        "Factory split",
+        "Splits a large factory job across the colony's eligible production lines, weighted by rate and queue load.",
+        db => CommanderSkills.Quality(db, SkillDomain.Industry) >= FactorySplitIndustryQuality);
+
+    public static readonly CommanderTechnique PriceIntel = new(
+        "Price intel",
+        "Compares this colony's listed prices to trade-partner markets on the same body.",
+        db => CommanderSkills.Quality(db, SkillDomain.Trade) >= PriceIntelTradeQuality);
+
+    public static readonly CommanderTechnique[] All = { WarpBrake, FactorySplit, PriceIntel };
 
     /// <summary>
     /// The commander aboard this ship. A fleet commander who is not aboard does not count.
     /// </summary>
     public static bool KnowsWarpBrake(Entity ship)
         => CommanderSkills.TryGetCommander(ship, out _, out var db) && WarpBrake.Known(db);
+
+    /// <summary>The seated industry head on this colony knows Factory split.</summary>
+    public static bool KnowsFactorySplit(Entity colony)
+        => GameEngine.People.IndustrySeat.TryGetHead(colony, out var head)
+            && head.TryGetDataBlob<CommanderDB>(out var db)
+            && FactorySplit.Known(db);
+
+    /// <summary>The seated market head on this colony knows Price intel.</summary>
+    public static bool KnowsPriceIntel(Entity colony)
+        => GameEngine.People.MarketSeat.TryGetHead(colony, out var head)
+            && head.TryGetDataBlob<CommanderDB>(out var db)
+            && PriceIntel.Known(db);
 }

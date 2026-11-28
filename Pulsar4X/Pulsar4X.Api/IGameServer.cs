@@ -4,7 +4,8 @@ namespace Pulsar4X.Api;
 /// The server-authoritative surface the engine exposes, scoped to a <see cref="PlayerSession"/>
 /// (a faction). It is deliberately <b>push-only</b>: clients connect, subscribe, and issue writes —
 /// all state arrives through the event stream (initial snapshot on <see cref="Subscribe"/>, then
-/// self-contained deltas). <see cref="PreviewMove"/> and <see cref="AppraiseGood"/> are the reads: a move plan or a recipe cost is too heavy
+/// self-contained deltas). <see cref="PreviewMove"/>, <see cref="AppraiseGood"/>, and <see cref="GetPriceIntel"/> are the reads:
+/// a move plan, a recipe cost, or a price-intel snapshot is too heavy
 /// to put on every snapshot, and the window asks for the one target the player clicked.
 ///
 /// Implemented in the engine by <c>EngineGameServer</c>.
@@ -26,6 +27,13 @@ public interface IGameServer
     /// <summary>Estimate what a good or component design costs to make, from its recipe or factory job at current market prices on this colony's body.
     /// For a component, <paramref name="cargoId"/> is the design's UniqueID. Does not change any state. Quantity defaults to 1.</summary>
     GoodAppraisal AppraiseGood(PlayerSession session, int colonyId, string cargoId, long quantity = 1);
+
+    /// <summary>
+    /// Same-body trade-partner price snapshot for this colony: higher Bids and cheaper Asks for goods it trades.
+    /// Locked (Unlocked false) when no market head is seated or the head does not know Price intel.
+    /// Does not change any state.
+    /// </summary>
+    PriceIntelView GetPriceIntel(PlayerSession session, int colonyId);
 
     /// <summary>Time until the next transfer window, with a rough Δv, from one body to every other body in this
     /// star system. A null <paramref name="originBodyId"/> uses the faction's start colony body (its first colony

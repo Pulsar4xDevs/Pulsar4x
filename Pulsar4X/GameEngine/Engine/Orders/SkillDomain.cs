@@ -52,8 +52,8 @@ public static class SkillDomains
         SkillDomain.Command => "Fleet orders pass down faster.",
         SkillDomain.Nav => "Warp drops lead the target.",
         SkillDomain.Survey => "Surveys finish faster.",
-        SkillDomain.Industry => "Grows by completing factory jobs and bootstrapping colonies. No effect on play yet.",
-        SkillDomain.Trade => "Grows by successful market sales. No effect on play yet.",
+        SkillDomain.Industry => "Splits large factory jobs across lines once Factory split is known.",
+        SkillDomain.Trade => "Compares same-body trade-partner prices once Price intel is known.",
         _ => "",
     };
 

@@ -11,6 +11,7 @@ using Pulsar4X.Engine;
 using GameEngine.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.People;
 
 namespace Pulsar4X.Industry
 {
@@ -854,11 +855,225 @@ namespace Pulsar4X.Industry
 
         internal static bool SetJobToFastest(IndustryAbilityDB industrydb, IndustryJob job)
         {
+            if (TrySplitJob(industrydb, job))
+                return true;
             var lineId = FastestLineId(industrydb, job.TypeID);
             if (lineId == null)
                 return false;
             AddJob(industrydb, lineId, job);
             return true;
+        }
+
+        /// <summary>
+        /// Remaining industry points on a job: the current item's leftover points plus a full cost for
+        /// each item that has not been started. Zero when the order is already complete.
+        /// </summary>
+        internal static long RemainingIndustryPoints(IndustryJob job)
+        {
+            int unfinished = job.NumberOrdered - job.NumberCompleted;
+            if (unfinished <= 0)
+                return 0;
+            long current = Math.Max(0, job.ProductionPointsLeft);
+            return current + job.ProductionPointsCost * (unfinished - 1);
+        }
+
+        /// <summary>
+        /// A job is large when its remaining industry points strictly exceed the fastest eligible
+        /// line's daily rate for that type — more than one day of work on the best line. Factory split
+        /// also needs a seated industry head who knows the technique and at least two eligible lines.
+        /// </summary>
+        internal static bool IsLargeJob(IndustryJob job, IReadOnlyList<(string LineId, int Rate)> eligible)
+        {
+            if (eligible == null || eligible.Count == 0)
+                return false;
+            int fastest = 0;
+            foreach (var line in eligible)
+                if (line.Rate > fastest)
+                    fastest = line.Rate;
+            return fastest > 0 && RemainingIndustryPoints(job) > fastest;
+        }
+
+        /// <summary>Eligible factory lines for this industry type. Shipyards take only ships.</summary>
+        internal static List<(string LineId, int Rate)> EligibleLines(IndustryAbilityDB industrydb, string typID)
+        {
+            var lines = new List<(string LineId, int Rate)>();
+            foreach (var line in industrydb.ProductionLines)
+            {
+                if (!line.Value.IndustryTypeRates.TryGetValue(typID, out int rate) || rate <= 0)
+                    continue;
+                if (IsShipyardLine(line.Value) && typID != ShipAssemblyIndustryType)
+                    continue;
+                lines.Add((line.Key, rate));
+            }
+            lines.Sort((a, b) => string.CompareOrdinal(a.LineId, b.LineId));
+            return lines;
+        }
+
+        /// <summary>Remaining industry points already queued on this line.</summary>
+        internal static long LineQueueLoad(IndustryAbilityDB.ProductionLine line)
+        {
+            long load = 0;
+            foreach (var job in line.Jobs)
+                load += RemainingIndustryPoints(job);
+            return load;
+        }
+
+        /// <summary>
+        /// When the seated industry head knows Factory split and the job is large, place N jobs across
+        /// eligible lines so amounts sum to the original order. Shares aim at a common finish time given
+        /// each line's rate and current queue load. The original job object is not queued (callers may
+        /// still use it as the AutoAddSubJobs demand template). Returns false when today's single-line
+        /// placement should be used instead.
+        /// </summary>
+        internal static bool TrySplitJob(IndustryAbilityDB industrydb, IndustryJob job)
+        {
+            if (job.Refit != null || job.Recycle != null)
+                return false;
+            var colony = industrydb.OwningEntity;
+            if (colony == null || !colony.IsValid)
+                return false;
+            if (!CommanderTechniques.KnowsFactorySplit(colony))
+                return false;
+            var eligible = EligibleLines(industrydb, job.TypeID);
+            if (eligible.Count < 2 || !IsLargeJob(job, eligible))
+                return false;
+            int leftover = job.NumberOrdered - job.NumberCompleted;
+            if (leftover <= 1)
+                return false;
+            var shares = AllocateBatches(industrydb, eligible, leftover, job.ProductionPointsCost);
+            int placed = 0;
+            foreach (var (lineId, batches) in shares)
+            {
+                if (batches <= 0)
+                    continue;
+                AddJob(industrydb, lineId, job.CopyForSplit((ushort)batches));
+                placed += batches;
+            }
+            return placed > 0;
+        }
+
+        /// <summary>
+        /// Integer batches per line that sum to <paramref name="batches"/>. Weights come from an
+        /// equal-finish-time allocation: work_i = max(0, rate_i * T - queue_i), with T chosen so the
+        /// points sum to the new job. Remainders go to the largest fractional share (line id breaks ties).
+        /// </summary>
+        internal static List<(string LineId, int Batches)> AllocateBatches(
+            IndustryAbilityDB industrydb, IReadOnlyList<(string LineId, int Rate)> eligible,
+            int batches, long costPerItem)
+        {
+            var result = new List<(string LineId, int Batches)>();
+            if (batches <= 0 || eligible.Count == 0)
+                return result;
+
+            var active = new List<(string LineId, int Rate, long Queue)>();
+            foreach (var (lineId, rate) in eligible)
+            {
+                if (rate <= 0)
+                    continue;
+                long queue = LineQueueLoad(industrydb.ProductionLines[lineId]);
+                active.Add((lineId, rate, queue));
+            }
+            if (active.Count == 0)
+                return result;
+
+            long work = costPerItem > 0 ? costPerItem * batches : batches;
+            while (active.Count > 1)
+            {
+                long sumRate = 0, sumQueue = 0;
+                foreach (var line in active)
+                {
+                    sumRate += line.Rate;
+                    sumQueue += line.Queue;
+                }
+                if (sumRate <= 0)
+                    break;
+                double t = (work + sumQueue) / (double)sumRate;
+                var next = new List<(string LineId, int Rate, long Queue)>();
+                foreach (var line in active)
+                {
+                    if (line.Queue < t * line.Rate)
+                        next.Add(line);
+                }
+                if (next.Count == active.Count || next.Count == 0)
+                    break;
+                active = next;
+            }
+
+            long sumRateFinal = 0, sumQueueFinal = 0;
+            foreach (var line in active)
+            {
+                sumRateFinal += line.Rate;
+                sumQueueFinal += line.Queue;
+            }
+            var ideals = new List<(string LineId, double Points)>();
+            if (sumRateFinal > 0)
+            {
+                double t = (work + sumQueueFinal) / (double)sumRateFinal;
+                foreach (var line in active)
+                    ideals.Add((line.LineId, Math.Max(0, t * line.Rate - line.Queue)));
+            }
+            else
+            {
+                foreach (var line in active)
+                    ideals.Add((line.LineId, 0));
+            }
+
+            // Floor in batch units, then largest-remainder to preserve the sum.
+            var floors = new List<(string LineId, int Batches, double Fraction)>();
+            int assigned = 0;
+            foreach (var (lineId, points) in ideals)
+            {
+                double exact = costPerItem > 0 ? points / costPerItem : points;
+                int floor = (int)Math.Floor(exact + 1e-12);
+                if (floor < 0)
+                    floor = 0;
+                floors.Add((lineId, floor, exact - floor));
+                assigned += floor;
+            }
+            int remain = batches - assigned;
+            floors.Sort((a, b) =>
+            {
+                int cmp = b.Fraction.CompareTo(a.Fraction);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.LineId, b.LineId);
+            });
+            // If flooring overshot (shouldn't with positive remainders), take from the smallest fraction.
+            if (remain < 0)
+            {
+                for (int i = floors.Count - 1; i >= 0 && remain < 0; i--)
+                {
+                    int take = Math.Min(floors[i].Batches, -remain);
+                    floors[i] = (floors[i].LineId, floors[i].Batches - take, floors[i].Fraction);
+                    remain += take;
+                }
+            }
+            else
+            {
+                int i = 0;
+                while (remain > 0 && floors.Count > 0)
+                {
+                    var row = floors[i];
+                    floors[i] = (row.LineId, row.Batches + 1, row.Fraction);
+                    remain--;
+                    i = (i + 1) % floors.Count;
+                }
+            }
+
+            // Put leftover (if every floor was 0 and remain went one-by-one) already handled.
+            // Lines that received 0 batches are omitted; they stay unused.
+            floors.Sort((a, b) => string.CompareOrdinal(a.LineId, b.LineId));
+            foreach (var row in floors)
+            {
+                if (row.Batches > 0)
+                    result.Add((row.LineId, row.Batches));
+            }
+
+            // Safety: if rounding dropped everything, fall back so the caller places on the fastest line.
+            int sum = 0;
+            foreach (var row in result)
+                sum += row.Batches;
+            if (sum != batches)
+                result.Clear();
+            return result;
         }
     }
 }
