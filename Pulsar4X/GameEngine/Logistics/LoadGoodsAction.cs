@@ -44,6 +44,20 @@ public class LoadGoodsAction : EntityAction
     [JsonProperty]
     bool _followOn;
 
+    /// <summary>Holding for stock that is in the source colony's industry queue.</summary>
+    [JsonProperty]
+    bool _waiting;
+
+    [JsonProperty]
+    bool _waitLogged;
+
+    [JsonProperty]
+    string _waitStatus = "";
+
+    public override bool IsWaiting => _waiting;
+
+    public override string StatusText => _waiting ? _waitStatus : "";
+
     [JsonConstructor]
     LoadGoodsAction() { }
 
@@ -80,69 +94,73 @@ public class LoadGoodsAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (IsRunning || Status == ActionStatus.Failed)
+        if (Status == ActionStatus.Failed)
+            return;
+        // A live transfer is already moving; the 10-minute action-queue hotloop
+        // re-enters here only to start the next batch or to re-check production.
+        if (_shipOrder != null)
             return;
         if (_entityCommanding == null)
         {
-            Fail("The colony is gone.");
-            _isFinished = true;
+            FailHard("The colony is gone.");
             return;
         }
 
         var game = _entityCommanding.Manager.Game;
         if (!game.GlobalManager.TryGetGlobalEntityById(_colonyId, out var colony))
         {
-            Fail("The colony is gone.");
-            _isFinished = true;
+            FailHard("The colony is gone.");
             return;
         }
         if (!MarketExchangeAction.InRange(_entityCommanding, colony))
         {
-            Fail("out of range");
-            _isFinished = true;
+            FailHard("out of range");
             return;
         }
 
-        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, _lines, useLoaded: false);
-        if (clamped.Count == 0)
+        var remaining = RemainingLines();
+        if (remaining.Count == 0)
         {
-            Fail("nothing to load");
-            _isFinished = true;
+            ClearWait();
             return;
         }
 
-        var (shipOrder, colonyOrder) = CargoTransferOrder.CreateLoadPair(
-            _entityCommanding.FactionOwnerID, _entityCommanding, colony, clamped);
-        if (!shipOrder.IsValidCommand(game))
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false);
+        var shortIds = ShortItemIds(colony, remaining, clamped);
+
+        if (clamped.Count > 0)
         {
-            shipOrder.Stop(atDateTime);
-            Fail("nothing to load");
-            _isFinished = true;
+            if (!TryStartTransfer(atDateTime, game, colony, clamped))
+                return;
             return;
         }
 
-        shipOrder.Execute(atDateTime);
-        shipOrder.Status = ActionStatus.Running;
-        if (!game.OrderHandler.HandleOrder(colonyOrder))
+        // Nothing can move now: either the hold is full, or the source is short.
+        if (shortIds.Count == 0)
         {
-            shipOrder.Stop(atDateTime);
-            Fail("nothing to load");
-            _isFinished = true;
+            ClearWait(); // no room (or nothing resolvable as a shortfall)
             return;
         }
 
-        MoveGoodsPlan.NoteMoved(shipOrder, _lines, loading: true);
-        if (!_lines.Exists(line => line.Loaded > 0))
+        var inProduction = new List<int>();
+        foreach (var id in shortIds)
         {
-            shipOrder.Stop(atDateTime);
-            Fail("nothing to load");
-            _isFinished = true;
+            if (LoadStock.IsInProduction(colony, id))
+                inProduction.Add(id);
+        }
+        if (inProduction.Count > 0)
+        {
+            BeginWait(atDateTime, colony, inProduction);
             return;
         }
 
-        _shipOrder = shipOrder;
-        IsRunning = true;
-        Status = ActionStatus.Running;
+        // Short, and not in the industry queue.
+        if (HasLoaded())
+        {
+            ClearWait(); // keep what already loaded; the rest is not coming
+            return;
+        }
+        FailHard(NotInStockReason(colony, shortIds));
     }
 
     internal override bool IsFinished()
@@ -151,32 +169,87 @@ public class LoadGoodsAction : EntityAction
             return true;
         if (Status == ActionStatus.Failed)
             return _isFinished = true;
-        if (!IsRunning || _shipOrder == null)
-            return false;
-        if (_shipOrder.Status == ActionStatus.Failed)
+
+        if (_shipOrder != null)
         {
-            Fail(string.IsNullOrEmpty(_shipOrder.FailureMessage) ? "nothing to load" : _shipOrder.FailureMessage);
-            return _isFinished = true;
-        }
-        if (!_shipOrder.IsFinished())
-            return false;
-        if (_followOn || !_plotDestination)
-        {
-            if (!_plotDestination && !_lines.Exists(line => line.Loaded > 0))
+            if (_shipOrder.Status == ActionStatus.Failed)
             {
-                Fail("nothing to load");
-                return _isFinished = true;
+                FailHard(string.IsNullOrEmpty(_shipOrder.FailureMessage) ? "nothing to load" : _shipOrder.FailureMessage);
+                return true;
             }
-            return NoteLoaded();
+            if (!_shipOrder.IsFinished())
+                return false;
+            _shipOrder = null;
+            // Fall through: complete, wait for production, or leave the next
+            // batch for Execute in this same processor pass.
         }
 
-        _followOn = true;
-        if (!_lines.Exists(line => line.Loaded > 0))
+        if (_waiting)
+            return false;
+        if (!IsRunning)
+            return false;
+
+        return DecideAfterBatch();
+    }
+
+    /// <summary>
+    /// After a transfer finishes, or after Execute found nothing to start:
+    /// complete if the request is done / the hold is full / the remainder is
+    /// not in production; wait if it is; otherwise return false so Execute
+    /// can start the next batch.
+    /// </summary>
+    bool DecideAfterBatch()
+    {
+        var remaining = RemainingLines();
+        Entity colony = null;
+        bool haveColony = _entityCommanding?.Manager != null
+            && _entityCommanding.Manager.Game.GlobalManager.TryGetGlobalEntityById(_colonyId, out colony);
+
+        if (remaining.Count == 0)
+            return CompleteLoad();
+
+        if (!haveColony)
         {
-            Fail("nothing to load");
-            return _isFinished = true;
+            if (HasLoaded())
+                return CompleteLoad();
+            FailHard("The colony is gone.");
+            return true;
         }
-        if (!InsertDestination())
+
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false);
+        if (clamped.Count > 0)
+            return false; // Execute will start the next batch
+
+        var shortIds = ShortItemIds(colony, remaining, clamped);
+        if (shortIds.Count == 0)
+            return CompleteLoad(); // no room for the rest
+
+        var inProduction = new List<int>();
+        foreach (var id in shortIds)
+        {
+            if (LoadStock.IsInProduction(colony, id))
+                inProduction.Add(id);
+        }
+        if (inProduction.Count > 0)
+        {
+            var at = _entityCommanding.Manager != null ? _entityCommanding.StarSysDateTime : CreatedDate;
+            BeginWait(at, colony, inProduction);
+            return false;
+        }
+
+        if (HasLoaded())
+            return CompleteLoad();
+        FailHard(NotInStockReason(colony, shortIds));
+        return true;
+    }
+
+    bool CompleteLoad()
+    {
+        if (_followOn || !_plotDestination)
+            return NoteLoaded();
+
+        _followOn = true;
+        if (HasLoaded() && !InsertDestination())
             return _isFinished = true;
         return NoteLoaded();
     }
@@ -348,9 +421,15 @@ public class LoadGoodsAction : EntityAction
         };
     }
 
-    /// <summary>Delegates to the ship's cargo transfer once it has started; otherwise 0 if a request is known.</summary>
+    /// <summary>
+    /// Delegates to the ship's cargo transfer once it has started; 0 if a request
+    /// is known but nothing has started. Null while waiting for production so
+    /// Uxie's bar stays hidden.
+    /// </summary>
     public double? TryGetProgress()
     {
+        if (_waiting)
+            return null;
         if (_shipOrder != null)
             return _shipOrder.TryGetProgress();
         long requested = 0;
@@ -363,6 +442,157 @@ public class LoadGoodsAction : EntityAction
             }
         }
         return requested > 0 ? 0.0 : null;
+    }
+
+    List<MoveGoodsLine> RemainingLines()
+    {
+        var remaining = new List<MoveGoodsLine>();
+        if (_lines == null)
+            return remaining;
+        foreach (var line in _lines)
+        {
+            long left = line.Requested - line.Loaded;
+            if (left > 0)
+                remaining.Add(new MoveGoodsLine { ItemId = line.ItemId, Requested = left });
+        }
+        return remaining;
+    }
+
+    bool HasLoaded() => _lines != null && _lines.Exists(line => line.Loaded > 0);
+
+    /// <summary>
+    /// Item ids that still have a requested amount, room on the ship, and were
+    /// not fully covered by this clamp (source is short).
+    /// </summary>
+    List<int> ShortItemIds(Entity colony, List<MoveGoodsLine> remaining, List<(ICargoable item, long amount)> clamped)
+    {
+        var taken = new Dictionary<int, long>();
+        foreach (var (item, amount) in clamped)
+        {
+            if (item == null)
+                continue;
+            taken.TryGetValue(item.ID, out var have);
+            taken[item.ID] = have + amount;
+        }
+
+        var shortIds = new List<int>();
+        var ship = _entityCommanding;
+        foreach (var line in remaining)
+        {
+            taken.TryGetValue(line.ItemId, out var got);
+            if (got >= line.Requested)
+                continue;
+            ICargoable cargo = null;
+            if (!LoadStock.TryResolveCargo(colony, line.ItemId, out cargo)
+                && (ship == null || !LoadStock.TryResolveCargo(ship, line.ItemId, out cargo)))
+            {
+                shortIds.Add(line.ItemId);
+                continue;
+            }
+            // No room left for this type is not a stock shortfall.
+            if (ship != null
+                && ship.TryGetDataBlob<CargoStorageDB>(out var store)
+                && cargo != null
+                && store.GetFreeUnitSpace(cargo) <= 0)
+                continue;
+            shortIds.Add(line.ItemId);
+        }
+        return shortIds;
+    }
+
+    bool TryStartTransfer(DateTime atDateTime, Game game, Entity colony, List<(ICargoable item, long amount)> clamped)
+    {
+        var (shipOrder, colonyOrder) = CargoTransferOrder.CreateLoadPair(
+            _entityCommanding.FactionOwnerID, _entityCommanding, colony, clamped);
+        if (!shipOrder.IsValidCommand(game))
+        {
+            shipOrder.Stop(atDateTime);
+            FailHard("nothing to load");
+            return false;
+        }
+
+        shipOrder.Execute(atDateTime);
+        shipOrder.Status = ActionStatus.Running;
+        if (!game.OrderHandler.HandleOrder(colonyOrder))
+        {
+            shipOrder.Stop(atDateTime);
+            FailHard("nothing to load");
+            return false;
+        }
+
+        foreach (var line in _lines)
+            line.Loaded += shipOrder.Taken(line.ItemId);
+
+        if (shipOrder.Taken(clamped[0].item.ID) <= 0 && !HasAnyTaken(shipOrder, clamped))
+        {
+            // Escrow took nothing. Stop and treat as a shortfall on the next check.
+            shipOrder.Stop(atDateTime);
+            // Taken was already added; roll it back (all zeros).
+            return false;
+        }
+
+        _shipOrder = shipOrder;
+        IsRunning = true;
+        Status = ActionStatus.Running;
+        ClearWait();
+        return true;
+    }
+
+    static bool HasAnyTaken(CargoTransferOrder order, List<(ICargoable item, long amount)> clamped)
+    {
+        foreach (var (item, _) in clamped)
+        {
+            if (item != null && order.Taken(item.ID) > 0)
+                return true;
+        }
+        return false;
+    }
+
+    void BeginWait(DateTime atDateTime, Entity colony, List<int> itemIds)
+    {
+        var names = LoadStock.Names(colony, itemIds);
+        if (names.Count == 0)
+            names.Add("goods");
+        string items = string.Join(", ", names);
+        _waitStatus = "Waiting for stock: " + items + " in production";
+        _waiting = true;
+        IsRunning = true;
+        Status = ActionStatus.Running;
+        if (_waitLogged || _entityCommanding == null)
+            return;
+        _waitLogged = true;
+        string text = _waitStatus;
+        string place = PlaceName();
+        if (place.Length > 0)
+            text += " at " + place;
+        ShipLogBook.Append(_entityCommanding, atDateTime, ShipLogKind.Action, text + ".");
+    }
+
+    void ClearWait()
+    {
+        _waiting = false;
+        _waitStatus = "";
+        _waitLogged = false;
+    }
+
+    void FailHard(string message)
+    {
+        var at = _entityCommanding?.Manager != null ? _entityCommanding.StarSysDateTime : CreatedDate;
+        _shipOrder?.Stop(at);
+        _shipOrder = null;
+        ClearWait();
+        Fail(message);
+        _isFinished = true;
+    }
+
+    string NotInStockReason(Entity colony, List<int> itemIds)
+    {
+        var names = LoadStock.Names(colony ?? _entityCommanding, itemIds);
+        string items = names.Count == 0 ? "goods" : string.Join(", ", names);
+        string place = PlaceName();
+        if (place.Length == 0)
+            place = "the colony";
+        return items + " not in stock at " + place + " and not in production";
     }
 }
 

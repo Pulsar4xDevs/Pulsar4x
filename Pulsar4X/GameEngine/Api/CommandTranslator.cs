@@ -895,9 +895,14 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("Transfer amounts must be positive.");
                 if (!MoveGoodsPlan.TryCargo(storeEntity, item.CargoItemId, out _))
                 {
-                    return CommandResult.Reject(aboard
-                        ? $"Cargo item {item.CargoItemId} is not aboard."
-                        : $"Cargo item {item.CargoItemId} is not in the source's storage.");
+                    // A load may wait for stock that is in production, so the
+                    // item only has to be a known cargo type, not already in the warehouse.
+                    if (aboard || !LoadStock.TryResolveCargo(storeEntity, item.CargoItemId, out _))
+                    {
+                        return CommandResult.Reject(aboard
+                            ? $"Cargo item {item.CargoItemId} is not aboard."
+                            : $"Cargo item {item.CargoItemId} is not in the source's storage.");
+                    }
                 }
                 lines.Add(new MoveGoodsLine { ItemId = item.CargoItemId, Requested = item.Units });
             }

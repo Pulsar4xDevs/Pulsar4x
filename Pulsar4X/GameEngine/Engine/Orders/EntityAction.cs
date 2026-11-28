@@ -53,6 +53,18 @@ namespace GameEngine.Engine.Orders
 
         public string DetailText => string.IsNullOrEmpty(FailureMessage) ? Details : FailureMessage;
 
+        /// <summary>
+        /// True while the action is holding for an external condition (stock still in production).
+        /// The action stays in the queue and is not finished.
+        /// </summary>
+        public virtual bool IsWaiting => false;
+
+        /// <summary>
+        /// Short status for a snapshot row, e.g. "Waiting for stock: Iron in production".
+        /// Empty when there is no extra status. Uxie can show this on the order row.
+        /// </summary>
+        public virtual string StatusText => "";
+
         public virtual void UpdateDetailString()
         {}
         
