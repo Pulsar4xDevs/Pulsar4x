@@ -86,4 +86,23 @@ public class WaitOrderUiTests
         };
         Assert.That(WaitOrderUi.OrderLabel(burn), Is.EqualTo("Burn"));
     }
+
+    [Test]
+    public void OrderLabel_NullOrEmptyName_ReturnsANonNullCaption()
+    {
+        // Starship I's queued CargoTransferOrder loads with a null Name (get-only
+        // auto-property; JSON skips the "Cargo Transfer" initializer).
+        var unnamed = new OrderSnapshot(null!, false, false, "With Earth HQ. Waiting to start");
+        Assert.That(WaitOrderUi.OrderLabel(unnamed), Is.EqualTo("Order"));
+
+        var blank = new OrderSnapshot("", false, false);
+        Assert.That(WaitOrderUi.OrderLabel(blank), Is.EqualTo("Order"));
+
+        var waitingNoText = new OrderSnapshot(null!, true, false)
+        {
+            IsWaiting = true,
+            StatusText = null!,
+        };
+        Assert.That(WaitOrderUi.OrderLabel(waitingNoText), Is.EqualTo("Order"));
+    }
 }

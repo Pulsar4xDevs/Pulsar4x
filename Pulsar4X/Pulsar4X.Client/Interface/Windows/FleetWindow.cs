@@ -3608,13 +3608,18 @@ namespace Pulsar4X.Client
                     }
                     else
                     {
-                        ImGui.Text(caption);
+                        ImGui.TextUnformatted(caption);
                         if (ImGui.IsItemHovered())
                         {
-                            string tip = order.IsWaiting && order.StatusText.Length > 0
+                            string tip = order.IsWaiting && !string.IsNullOrEmpty(order.StatusText)
                                 ? order.StatusText
-                                : (order.IsRunning ? "Running" : order.IsFinished ? "Finished" : order.Details);
-                            ImGui.SetTooltip(tip);
+                                : (order.IsRunning ? "Running" : order.IsFinished ? "Finished" : order.Details ?? "");
+                            if (tip.Length > 0)
+                            {
+                                ImGui.BeginTooltip();
+                                ImGui.TextUnformatted(tip);
+                                ImGui.EndTooltip();
+                            }
                         }
                     }
                     ImGui.TableNextColumn();

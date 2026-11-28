@@ -153,7 +153,9 @@ namespace Pulsar4X.Client
                                 }
 
                                 ImGui.TableNextColumn();
-                                ImGui.Text(order.IsWaiting && order.StatusText.Length > 0 ? order.StatusText : order.Details);
+                                ImGui.TextUnformatted(order.IsWaiting && !string.IsNullOrEmpty(order.StatusText)
+                                    ? order.StatusText
+                                    : (order.Details ?? ""));
 
                                 ImGui.TableNextColumn();
                                 if (order.UsesMovementLane)

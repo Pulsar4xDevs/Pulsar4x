@@ -92,11 +92,16 @@ public static class WaitOrderUi
 
     /// <summary>
     /// The row caption: the engine's waiting status when present, otherwise the order name.
+    /// Never null or empty, so it is safe to pass to ImGui.Text / TextUnformatted.
+    /// A loaded get-only Name auto-property can come back null from JSON (initializers
+    /// are skipped); a null format string aborts native ImGui with no managed stack.
     /// </summary>
     public static string OrderLabel(OrderSnapshot order)
     {
         if (order.IsWaiting && !string.IsNullOrWhiteSpace(order.StatusText))
             return order.StatusText;
-        return order.Name;
+        if (!string.IsNullOrWhiteSpace(order.Name))
+            return order.Name;
+        return "Order";
     }
 }
