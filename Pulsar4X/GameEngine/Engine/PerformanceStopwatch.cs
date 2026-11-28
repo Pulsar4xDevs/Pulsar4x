@@ -14,12 +14,13 @@ public class PerformanceStopwatch
     string _currentId;
     SafeList<PerformanceData> _history = new ();
     PerformanceData _currentData = new PerformanceData();
+    private readonly object _lock = new object();
 
     public struct PerformanceData
     {
         public double FullIntervalTime = 0;
-        public List<double> PartialIntervalTimes = new ();
-        public Dictionary<string, (List<double> times, double sum)> TimesById = new ();
+        public SafeList<double> PartialIntervalTimes = new ();
+        public SafeDictionary<string, (List<double> times, double sum)> TimesById = new ();
 
         public PerformanceData()
         {
@@ -35,19 +36,22 @@ public class PerformanceStopwatch
     public void Stop(string id)
     {
         _stopwatch.Stop();
+        var elapsed = _stopwatch.Elapsed.TotalMilliseconds;
 
-        if(!_currentData.TimesById.ContainsKey(id))
+        lock (_lock)
         {
-            var newList = new List<double> { _stopwatch.Elapsed.TotalMilliseconds };
-            var sum = _stopwatch.Elapsed.TotalMilliseconds;
-            _currentData.TimesById.Add(id, (newList, sum));
-        }
-        else
-        {
-            _currentData.TimesById[id].times.Add(_stopwatch.Elapsed.TotalMilliseconds);
-            double sum = _currentData.TimesById[id].sum + _stopwatch.Elapsed.TotalMilliseconds;
-            (List<double> times, double sum) entry = (_currentData.TimesById[id].times, sum);
-            _currentData.TimesById[id] = entry;
+            if(!_currentData.TimesById.ContainsKey(id))
+            {
+                var newList = new List<double> { elapsed };
+                _currentData.TimesById.Add(id, (newList, elapsed));
+            }
+            else
+            {
+                _currentData.TimesById[id].times.Add(elapsed);
+                double sum = _currentData.TimesById[id].sum + elapsed;
+                (List<double> times, double sum) entry = (_currentData.TimesById[id].times, sum);
+                _currentData.TimesById[id] = entry;
+            }
         }
     }
 
@@ -62,7 +66,14 @@ public class PerformanceStopwatch
         _fullIntervalStopwatch.Stop();
         _currentData.FullIntervalTime = _fullIntervalStopwatch.ElapsedMilliseconds;
         _history.Add(_currentData);
+        // Keep the newest intervals only: the history is read for the latest entries and would otherwise grow for
+        // as long as the game runs.
+        while (_history.Count > MaxHistory)
+            _history.RemoveAt(0);
     }
+
+    /// <summary>How many intervals the history keeps (the oldest are dropped).</summary>
+    public const int MaxHistory = 1000;
 
     public void BeingSubInterval()
     {

@@ -1,0 +1,1002 @@
+[
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-alcubierre-2k",
+      "Name": "Alcuberi-White 2k",
+      "TemplateId": "alcubierre-warp-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 2000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-alcubierre-500",
+      "Name": "Alcuberi-White 500",
+      "TemplateId": "alcubierre-warp-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 500 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-auto-mine",
+      "Name": "Prefab Auto Mine",
+      "TemplateId": "automine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-factory",
+      "Name": "Prefab Factory",
+      "TemplateId": "factory",
+      "Properties": [
+        { "Key": "Size", "Value": 200 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-battery-2t",
+      "Name": "Battery 2t",
+      "TemplateId": "battery-bank",
+      "Properties": [
+        { "Key": "Mass", "Value": 2000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-battery-25kg",
+      "Name": "Battery 25kg",
+      "TemplateId": "battery-bank",
+      "Properties": [
+        { "Key": "Mass", "Value": 25 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-beam-fire-control",
+      "Name": "Beam Fire Control",
+      "TemplateId": "beam-fire-control",
+      "Properties": [
+        { "Key": "Range", "Value": 100 },
+        { "Key": "Tracking Speed", "Value": 5000 },
+        { "Key": "Size vs Range", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-cargo-hold-1t",
+      "Name": "Cargo Hold 1000m^3",
+      "TemplateId": "general-cargo-hold",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-cargo-hold-5t",
+      "Name": "Cargo Hold 5000m^3",
+      "TemplateId": "general-cargo-hold",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-passenger-hold",
+      "Name": "Passenger Quarters 100",
+      "TemplateId": "passenger-hold",
+      "Properties": [
+        { "Key": "Berths", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crew-quarters-1",
+      "Name": "Crew Bunk",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crew-quarters-10",
+      "Name": "Crew Quarters 10",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crew-quarters-25",
+      "Name": "Crew Quarters 25",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 25 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-shuttlebay",
+      "Name": "Cargo Shuttlebay",
+      "TemplateId": "cargo-Shuttlebay",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 },
+        { "Key": "Rate vs Range", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-spaceport",
+      "Name": "Spaceport",
+      "TemplateId": "spaceport",
+      "Properties": [
+        { "Key": "Size", "Value": 100000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-planetary-spaceport-crate",
+      "Name": "Prefab Spaceport",
+      "TemplateId": "planetary-spaceport-crate",
+      "Properties": [
+        { "Key": "Cargo Transfer Rate", "Value": 10 },
+        { "Key": "Transfer Range", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-f1",
+      "Name": "F1",
+      "TemplateId": "conventional-engine",
+      "Properties": [
+        { "Key": "Mass", "Value": 8400 },
+        { "Key": "Fuel Type", "Value": "rp-1" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-farm-5000k",
+      "Name": "Fuel Farm 1000000m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-1000",
+      "Name": "Fuel Tank 1000m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-1500",
+      "Name": "Fuel Tank 1500m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 1500 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-3000",
+      "Name": "Fuel Tank 3000m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 3000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-geo-surveyor",
+      "Name": "Geo Surveyor Mk1",
+      "TemplateId": "geo-surveyor",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-asteroid-miner",
+      "Name": "Asteroid Miner",
+      "TemplateId": "asteroid-miner",
+      "Properties": [
+        { "Key": "Mining Rate", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-gravitational-surveyor",
+      "Name": "Gravitational Surveyor Mk1",
+      "TemplateId": "gravitational-surveyor",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-laser-weapon",
+      "Name": "Laser Weapon",
+      "TemplateId": "laser-weapon"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-logistics-office",
+      "Name": "Prefab Logistics Office",
+      "TemplateId": "logistics-office"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-logistics-office-trade",
+      "Name": "Trade Logistics Office",
+      "TemplateId": "logistics-office",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 5 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-merlin",
+      "Name": "Merlin",
+      "TemplateId": "conventional-engine",
+      "Properties": [
+        { "Key": "Mass", "Value": 470 },
+        { "Key": "Fuel Type", "Value": "rp-1" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mine",
+      "Name": "Mine",
+      "TemplateId": "mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-missle-tube-500",
+      "Name": "Missile Tube 500",
+      "TemplateId": "missile-launcher"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ordnance-rack-2.5t",
+      "Name": "Ordnance Rack 2.5t",
+      "TemplateId": "ordnance-cargo-hold",
+      "Properties": [
+        { "Key": "Rack Size", "Value": 2627 },
+        { "Key": "Cargo Transfer Rate", "Value": 100 },
+        { "Key": "Transfer Range", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-passive-sensor",
+      "Name": "Passive Scanner",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 5000 },
+        { "Key": "Ideal Detection Wavelength", "Value": 470 },
+        { "Key": "Detection Bandwidth", "Value": 250 },
+        { "Key": "Resolution", "Value": 100 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-passive-sensor-s50",
+      "Name": "Passive Sensor S50",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 5.5 },
+        { "Key": "Ideal Detection Wavelength", "Value": 479 },
+        { "Key": "Detection Bandwidth", "Value": 200 },
+        { "Key": "Resolution", "Value": 1 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-missle-sensors",
+      "Name": "Passive Yellow Sensor 1MP",
+      "TemplateId": "missle-electronics-suite",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 10 },
+        { "Key": "Ideal Detection Wavelength", "Value": 470 },
+        { "Key": "Detection Bandwidth", "Value": 2 },
+        { "Key": "Resolution", "Value": 1 },
+        { "Key": "Guidance Type", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-prox-frag-5kg",
+      "Name": "Prox Frag 5kg",
+      "TemplateId": "missle-payload",
+      "Properties": [
+        { "Key": "Trigger Type", "Value": 2 },
+        { "Key": "Payload Type", "Value": 0 },
+        { "Key": "Explosive Mass", "Value": 2 },
+        { "Key": "Frag Mass", "Value": 0.1 },
+        { "Key": "Frag Count", "Value": 30 },
+        { "Key": "Frag Cone Angle", "Value": 180 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-raptor",
+      "Name": "Raptor (Vac)",
+      "TemplateId": "conventional-engine",
+      "Properties": [
+        { "Key": "Mass", "Value": 2000 },
+        { "Key": "Fuel Type", "Value": "methalox" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-2t",
+      "Name": "15kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 2000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-3t",
+      "Name": "25kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 3000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-4t",
+      "Name": "37kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 4000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-5t",
+      "Name": "49kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-6t",
+      "Name": "63kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 6000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-7t",
+      "Name": "77kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 7000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-refinery",
+      "Name": "Prefab Refinery",
+      "TemplateId": "refinery",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-rs-25",
+      "Name": "RS-25",
+      "TemplateId": "conventional-engine",
+      "Properties": [
+        { "Key": "Mass", "Value": 3200 },
+        { "Key": "Fuel Type", "Value": "hydrolox" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-shipyard",
+      "Name": "Ship Yard",
+      "TemplateId": "shipyard",
+      "Properties": [
+        { "Key": "Slip Size", "Value": 85000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-NTR1.8",
+      "Name": "NERVA",
+      "TemplateId": "scntr-engine",
+      "Properties": [
+        { "Key": "Mass", "Value": 1800 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-missile-srb",
+      "Name": "SRB 235",
+      "TemplateId": "missile-srb",
+      "Properties": [
+        { "Key": "Engine Mass", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-research-lab",
+      "Name": "Power & Propulsion Lab",
+      "TemplateId": "research-lab"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-warehouse",
+      "Name": "Warehouse",
+      "TemplateId": "warehouse-site",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-infrastructure",
+      "Name": "Prefab Earth-Standard Infrastructure",
+      "TemplateId": "infrastructure",
+      "Properties": [
+        { "Key": "Min Gravity", "Value": 8.829 },
+        { "Key": "Max Gravity", "Value": 10.791 },
+        { "Key": "Min Pressure", "Value": 0.9 },
+        { "Key": "Max Pressure", "Value": 1.1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-infrastructure-mars",
+      "Name": "Prefab Mars Infrastructure",
+      "TemplateId": "infrastructure",
+      "Properties": [
+        { "Key": "Min Gravity", "Value": 3.0 },
+        { "Key": "Max Gravity", "Value": 4.9 },
+        { "Key": "Min Pressure", "Value": 0.85 },
+        { "Key": "Max Pressure", "Value": 1.05 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-infrastructure-luna",
+      "Name": "Prefab Luna Infrastructure",
+      "TemplateId": "infrastructure",
+      "Properties": [
+        { "Key": "Min Gravity", "Value": 1.4 },
+        { "Key": "Max Gravity", "Value": 1.8 },
+        { "Key": "Min Pressure", "Value": 0 },
+        { "Key": "Max Pressure", "Value": 0.2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-infrastructure-ceres",
+      "Name": "Prefab Ceres Infrastructure",
+      "TemplateId": "infrastructure",
+      "Properties": [
+        { "Key": "Min Gravity", "Value": 0.1 },
+        { "Key": "Max Gravity", "Value": 0.5 },
+        { "Key": "Min Pressure", "Value": 0 },
+        { "Key": "Max Pressure", "Value": 0.2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-infrastructure-site",
+      "Name": "Infrastructure",
+      "TemplateId": "infrastructure-site",
+      "Properties": [
+        { "Key": "Min Gravity", "Value": 9.6 },
+        { "Key": "Max Gravity", "Value": 10.0 },
+        { "Key": "Min Pressure", "Value": 0.9 },
+        { "Key": "Max Pressure", "Value": 1.1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-warehouse-prefab",
+      "Name": "Prefab Warehouse",
+      "TemplateId": "warehouse-facility",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 500 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-factory-site",
+      "Name": "Factory",
+      "TemplateId": "factory-site",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-refinery-site",
+      "Name": "Refinery",
+      "TemplateId": "refinery-site"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-local-construction-site",
+      "Name": "Construction Office",
+      "TemplateId": "local-construction-site"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-logistics-office-site",
+      "Name": "Logistics Office",
+      "TemplateId": "logistics-office-site"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall",
+      "Name": "City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Office Space", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solarpanel",
+      "Name": "solar panel",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-local-construction",
+      "Name": "Prefab Construction Office",
+      "TemplateId": "local-construction",
+      "Properties": [
+        { "Key": "Level", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ship-construction",
+      "Name": "Construction Bay",
+      "TemplateId": "ship-construction",
+      "Properties": [
+        { "Key": "Size", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-launch-complex",
+      "Name": "Launch Complex",
+      "TemplateId": "launch-complex"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-Cockpit",
+      "Name": "Shuttle Bridge",
+      "TemplateId": "ship-command",
+      "Properties": [
+        { "Key": "Command Span", "Value": 0 },
+        { "Key": "Console Space", "Value": 5 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-bridge-well",
+      "Name": "Ship Command Bridge",
+      "TemplateId": "ship-command",
+      "Properties": [
+        { "Key": "Command Span", "Value": 1 },
+        { "Key": "Console Space", "Value": 8 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-bridge-system",
+      "Name": "Fleet Command Bridge",
+      "TemplateId": "ship-command",
+      "Properties": [
+        { "Key": "Command Span", "Value": 2 },
+        { "Key": "Console Space", "Value": 12 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-naval-academy",
+      "Name": "Naval Academy",
+      "TemplateId": "naval-academy",
+      "Properties": [
+        { "Key": "Class Size", "Value": 2 },
+        { "Key": "Class Length", "Value": 12 },
+        { "Key": "Crew Seats", "Value": 200 },
+        { "Key": "Crew Course Length", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-75",
+      "Name": "Fission Plant 75 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 75 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-200",
+      "Name": "Fission Plant 200 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 200 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-3",
+      "Name": "Fission Plant 3 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-50t",
+      "Name": "Grid Battery 50 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 50000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-350t",
+      "Name": "Grid Battery 350 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 350000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-600t",
+      "Name": "Grid Battery 600 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 600000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-900t",
+      "Name": "Grid Battery 900 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 900000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-1000t",
+      "Name": "Grid Battery 1000 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-2",
+      "Name": "Fission Plant 2 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-thermal-plant-75",
+      "Name": "Thermal Plant 75 MW",
+      "TemplateId": "thermal-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 75 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-farm-site",
+      "Name": "Farm",
+      "TemplateId": "farm-site"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ice-mine",
+      "Name": "Ice Mine",
+      "TemplateId": "ice-mine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-farm-small",
+      "Name": "Prefab Farm",
+      "TemplateId": "farm-site",
+      "Properties": [
+        { "Key": "Size", "Value": 2500 }
+      ]
+    }
+  }
+  ,
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-165t",
+      "Name": "4.65MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 165000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-445t",
+      "Name": "16.9MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 445000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ion-drive",
+      "Name": "Ion Drive",
+      "TemplateId": "ion-engine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-plasma-drive",
+      "Name": "Plasma Drive",
+      "TemplateId": "plasma-engine"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-25",
+      "Name": "Fuel Tank 25m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 25 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-50",
+      "Name": "Fuel Tank 50m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 50 }
+      ]
+    }
+  }
+  ,
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-280t",
+      "Name": "9.25MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 280000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-135",
+      "Name": "Fuel Tank 135m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 135 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-450",
+      "Name": "Fuel Tank 450m^3",
+      "TemplateId": "stainless-steel-fuel-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 450 }
+      ]
+    }
+  }
+]

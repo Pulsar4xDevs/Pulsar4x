@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
@@ -15,13 +16,13 @@ using Pulsar4X.Ships;
 
 namespace Pulsar4X.Storage;
 
-public class CargoInstallOrder : EntityCommand
+public class CargoInstallOrder : EntityAction
 {
     public override ActionLaneTypes ActionLanes => ActionLaneTypes.Movement | ActionLaneTypes.InteractWithExternalEntity;
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Facility Installation";
+    public override string Name => "Facility Installation";
 
     public override string Details
     {
@@ -33,7 +34,6 @@ public class CargoInstallOrder : EntityCommand
         }
     }
 
-    Entity _entityCommanding;
 
     internal override Entity EntityCommanding { get { return _entityCommanding; } }
     internal Entity InstallOnEntity { get; set; }
@@ -97,7 +97,7 @@ public class CargoInstallOrder : EntityCommand
     }
     
     
-    public override EntityCommand Clone()
+    public override EntityAction Clone()
     {
         throw new NotImplementedException();
     }

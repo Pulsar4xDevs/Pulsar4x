@@ -5,8 +5,6 @@ using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
-using System.IO;
-using Newtonsoft.Json.Linq;
 using Pulsar4X.Factions;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Names;
@@ -15,6 +13,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Modding;
 
 namespace Pulsar4X.Galaxy
 {
@@ -55,6 +54,12 @@ namespace Pulsar4X.Galaxy
             // Generate Jump Points
             JPSurveyFactory.GenerateJPSurveyPoints(newSystem);
             JPFactory.GenerateJumpPoints(this, newSystem, stars[0].GetDataBlob<PositionDB>().Root);
+
+            // Go through all the created entities and set them to be neutral
+            foreach(var entity in newSystem.GetAllEntites())
+            {
+                entity.FactionOwnerID = Game.NeutralFactionId;
+            }
 
             //add this system to the GameMaster's Known Systems list.
             game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(newSystem.ID);
@@ -185,6 +190,7 @@ namespace Pulsar4X.Galaxy
             SensorTools.PlanetEmmisionSig(sensorProfile, halleysBodyDB, halleysMVDB);
 
             JPSurveyFactory.GenerateJPSurveyPoints(sol);
+            JPFactory.GenerateJumpPoints(this, sol, sun.GetDataBlob<PositionDB>().Root);
 
             game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(sol.ID);
             return sol;
@@ -297,8 +303,8 @@ namespace Pulsar4X.Galaxy
             var halleysComet = SystemBodyFactory.Create(game, sol, sun, new System.DateTime(1994, 2, 17), new SensorProfileDB(), "Data/basemod/bodies/halleyscomet.json");
             _systemBodyFactory.MineralGeneration(game.StartingGameData.Minerals.Values.ToList(), sol, halleysComet);
 
-            // Clean up cached RNG:
             JPSurveyFactory.GenerateJPSurveyPoints(sol);
+            JPFactory.GenerateJumpPoints(this, sol, sun.GetDataBlob<PositionDB>().Root);
 
             // Go through all the created entities and set them to be neutral
             foreach(var entity in sol.GetAllEntites())
@@ -308,71 +314,6 @@ namespace Pulsar4X.Galaxy
 
             game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(sol.ID);
             return sol;
-        }
-
-        public StarSystem LoadSystemFromJson(Game game, string folder)
-        {
-            string fileContents = File.ReadAllText(Path.Combine(folder, "systemInfo.json"));
-            var rootJson = JObject.Parse(fileContents);
-            var id = rootJson["id"].ToString();
-            var systemName = rootJson["name"].ToString();
-            var rngSeed = (int?)rootJson["seed"] ?? -1;
-
-            StarSystem system = new StarSystem();
-            system.Initialize(game, systemName, rngSeed, false, id);
-
-            var stars = (JArray?)rootJson["stars"];
-            Entity? rootStar = null;
-            foreach(var starFileName in stars)
-            {
-                var star = StarFactory.Create(system, GalaxyGen.Settings, Path.Combine(folder, starFileName.ToString()));
-                if(rootStar == null)
-                    rootStar = star;
-            }
-
-            if(rootStar != null)
-            {
-                var bodies = (JArray?)rootJson["bodies"];
-                foreach(var bodyFileName in bodies)
-                {
-                    var body = SystemBodyFactory.Create(
-                        game,
-                        system,
-                        rootStar,
-                        GalaxyGen.Settings.J2000,
-                        new SensorProfileDB(),
-                        Path.Combine(folder, bodyFileName.ToString()));
-                }
-            }
-
-            var surveyRings = (JArray?)rootJson["surveyRings"];
-            if(surveyRings != null)
-            {
-                var ringSettings = new Dictionary<double, int>();
-
-                foreach(var ring in surveyRings)
-                {
-                    var radius = (double?)ring["ringRadiusInAU"] ?? 1;
-                    var count = (int?)ring["count"] ?? 1;
-
-                    ringSettings.Add(Distance.AuToMt(radius), count);
-                }
-                JPSurveyFactory.GenerateJPSurveyPoints(system, ringSettings);
-            }
-            else
-            {
-                JPSurveyFactory.GenerateJPSurveyPoints(system);
-            }
-
-            // Go through all the created entities and set them to be neutral
-            foreach(var entity in system.GetAllEntites())
-            {
-                entity.FactionOwnerID = Game.NeutralFactionId;
-            }
-
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(system.ID);
-
-            return system;
         }
 
         public static StarSystem LoadFromBlueprint(Game game, SystemBlueprint systemBlueprint)
@@ -387,7 +328,18 @@ namespace Pulsar4X.Galaxy
             // Load stars
             foreach(var id in systemBlueprint.Stars)
             {
-                var starEntity = StarFactory.CreateFromBlueprint(system, game.SystemGenSettings, game.StartingGameData.Stars[id]);
+                if (!game.StartingGameData.Stars.TryGetValue(id, out var starBlueprint))
+                {
+                    throw new ModLoadException(new ModLoadError(
+                        systemBlueprint.ModNamespace,
+                        systemBlueprint.JsonFileName,
+                        nameof(SystemBlueprint),
+                        systemBlueprint.UniqueID,
+                        nameof(SystemBlueprint.Stars),
+                        id));
+                }
+
+                var starEntity = StarFactory.CreateFromBlueprint(system, game.SystemGenSettings, starBlueprint);
                 if(rootStar == null)
                     rootStar = starEntity;
             }
@@ -395,7 +347,18 @@ namespace Pulsar4X.Galaxy
             // Load bodies
             foreach(var id in systemBlueprint.Bodies)
             {
-                var bodyEntity = SystemBodyFactory.CreateFromBlueprint(game, system, rootStar, galaxyGen.Settings.J2000, new SensorProfileDB(), game.StartingGameData.SystemBodies[id]);
+                if (!game.StartingGameData.SystemBodies.TryGetValue(id, out var bodyBlueprint))
+                {
+                    throw new ModLoadException(new ModLoadError(
+                        systemBlueprint.ModNamespace,
+                        systemBlueprint.JsonFileName,
+                        nameof(SystemBlueprint),
+                        systemBlueprint.UniqueID,
+                        nameof(SystemBlueprint.Bodies),
+                        id));
+                }
+
+                var bodyEntity = SystemBodyFactory.CreateFromBlueprint(game, system, rootStar, new SensorProfileDB(), bodyBlueprint);
             }
 
             if(systemBlueprint.SurveyRings != null)
@@ -410,6 +373,11 @@ namespace Pulsar4X.Galaxy
             else
             {
                 JPSurveyFactory.GenerateJPSurveyPoints(system);
+            }
+
+            if(rootStar != null)
+            {
+                JPFactory.GenerateJumpPoints(galaxyGen.StarSystemFactory, system, rootStar.GetDataBlob<PositionDB>().Root);
             }
 
             // Go through all the created entities and set them to be neutral

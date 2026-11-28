@@ -8,6 +8,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.GeoSurveys;
+using Pulsar4X.Industry;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Names;
 using Pulsar4X.Orbits;
@@ -52,7 +53,7 @@ namespace Pulsar4X.Extensions
         public static Entity? GetSOIParentEntity(this Entity entity, PositionDB? positionDB = null)
         {
             if(positionDB == null)
-                return entity.TryGetDatablob<PositionDB>(out positionDB) ? positionDB.Parent : null;
+                return entity.TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
 
             return positionDB.Parent;
         }
@@ -60,7 +61,7 @@ namespace Pulsar4X.Extensions
 
         public static double GetSOI_m(this Entity entity)
         {
-            if(entity.TryGetDatablob<OrbitDB>(out var orbitDB) && orbitDB.Parent != null) //if we're not the parent star
+            if(entity.TryGetDataBlob<OrbitDB>(out var orbitDB) && orbitDB.Parent != null) //if we're not the parent star
             {
                 var semiMajAxis = orbitDB.SemiMajorAxis;
 
@@ -71,6 +72,27 @@ namespace Pulsar4X.Extensions
                 return OrbitMath.GetSOI(semiMajAxis, myMass, parentMass);
             }
             else return double.PositiveInfinity; //if we're the parent star, then soi is infinate.
+        }
+
+        /// <summary>
+        /// True when this body's Laplace sphere is a usable patched-conic frame: it reaches
+        /// well outside the body, at least <see cref="OrbitMath.MinSoiLowOrbits"/> low-orbit radii.
+        /// A sphere at or inside the surface is never a parent (every point in it intersects the
+        /// body; Sol Phobos). A sphere just outside the surface is not one either: no parking or
+        /// capture orbit fits in it, so a MoveTo that tried to enter it found no launch window
+        /// (Sol Deimos: sphere ~8.3 km, radius 6.2 km, low orbit 6.8 km). The SOI entry scans, the
+        /// planners and warp drop-in all use this one test, so such a body is a rendezvous target
+        /// around its parent in every path.
+        /// </summary>
+        public static bool HasExteriorSoi(this Entity entity)
+        {
+            double soi = entity.GetSOI_m();
+            if (!double.IsFinite(soi) || !(soi > 0))
+                return false;
+            if (entity.TryGetDataBlob<MassVolumeDB>(out var mass)
+                && soi <= OrbitMath.MinSoiLowOrbits * OrbitMath.LowOrbitRadius(mass.RadiusInM))
+                return false;
+            return true;
         }
 
         /// <summary>
@@ -85,7 +107,7 @@ namespace Pulsar4X.Extensions
 
         public static double GetFuelPercent(this Entity entity, CargoDefinitionsLibrary cargoLibrary)
         {
-            if(entity.TryGetDatablob<ShipInfoDB>(out var shipInfoDB) && entity.TryGetDatablob<CargoStorageDB>(out var volumeStorageDB))
+            if(entity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) && entity.TryGetDataBlob<CargoStorageDB>(out var volumeStorageDB))
             {
                 string thrusterFuel = String.Empty;
                 foreach(var component in shipInfoDB.Design.Components.ToArray())
@@ -98,6 +120,8 @@ namespace Pulsar4X.Extensions
                 if(thrusterFuel == String.Empty) return 0;
 
                 var fuelType = cargoLibrary.GetAny(thrusterFuel);
+                if(fuelType == null) return 0;
+
                 var typeStore = volumeStorageDB.TypeStores[fuelType.CargoTypeID];
                 var freeVolume = volumeStorageDB.GetFreeVolume(fuelType.CargoTypeID);
                 var percentFree = (freeVolume / typeStore.MaxVolume) * 100;
@@ -110,7 +134,7 @@ namespace Pulsar4X.Extensions
 
         public static (ICargoable?, double) GetFuelInfo(this Entity entity, CargoDefinitionsLibrary cargoLibrary)
         {
-            if(entity.TryGetDatablob<ShipInfoDB>(out var shipInfoDB) && entity.TryGetDatablob<CargoStorageDB>(out var volumeStorageDB))
+            if(entity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) && entity.TryGetDataBlob<CargoStorageDB>(out var volumeStorageDB))
             {
                 string thrusterFuel = String.Empty;
                 foreach(var component in shipInfoDB.Design.Components.ToArray())
@@ -123,6 +147,8 @@ namespace Pulsar4X.Extensions
                 if(thrusterFuel == String.Empty) return (null, 0);
 
                 var fuelType = cargoLibrary.GetAny(thrusterFuel);
+                if(fuelType == null) return (null, 0);
+
                 var typeStore = volumeStorageDB.TypeStores[fuelType.CargoTypeID];
                 var freeVolume = volumeStorageDB.GetFreeVolume(fuelType.CargoTypeID);
                 var percentFree = freeVolume / typeStore.MaxVolume;
@@ -175,7 +201,7 @@ namespace Pulsar4X.Extensions
         {
             if(entity.HasDataBlob<ColonyInfoDB>()) return (true, entity.Id);
 
-            if(entity.TryGetDatablob<PositionDB>(out var positionDB))
+            if(entity.TryGetDataBlob<PositionDB>(out var positionDB))
             {
                 foreach(var child in positionDB.Children)
                 {
@@ -188,6 +214,46 @@ namespace Pulsar4X.Extensions
         }
 
         /// <summary>
+        /// Every colony on a body: the body itself if it is a colony, plus its direct children
+        /// that are colonies. Several factions can each have one colony on the same body.
+        /// </summary>
+        public static List<Entity> ColoniesOnBody(this Entity body)
+        {
+            var colonies = new List<Entity>();
+            if (body.HasDataBlob<ColonyInfoDB>())
+                colonies.Add(body);
+
+            if (body.TryGetDataBlob<PositionDB>(out var positionDB))
+            {
+                foreach (var child in positionDB.Children)
+                {
+                    if (child.HasDataBlob<ColonyInfoDB>())
+                        colonies.Add(child);
+                }
+            }
+
+            return colonies;
+        }
+
+        /// <summary>
+        /// The colony that the given faction owns on this body, if any.
+        /// </summary>
+        public static bool TryGetFactionColonyOnBody(this Entity body, int factionId, out Entity colony)
+        {
+            foreach (var candidate in body.ColoniesOnBody())
+            {
+                if (candidate.FactionOwnerID == factionId)
+                {
+                    colony = candidate;
+                    return true;
+                }
+            }
+
+            colony = null!;
+            return false;
+        }
+
+        /// <summary>
         /// Checks if the entity has the ability to conduct geo-surveys
         /// </summary>
         /// <param name="entity"></param>
@@ -196,7 +262,7 @@ namespace Pulsar4X.Extensions
         {
             if(entity.HasDataBlob<GeoSurveyAbilityDB>()) return true;
 
-            if(entity.TryGetDatablob<FleetDB>(out var fleetDB))
+            if(entity.TryGetDataBlob<FleetDB>(out var fleetDB))
             {
                 foreach(var child in fleetDB.Children)
                 {
@@ -208,11 +274,27 @@ namespace Pulsar4X.Extensions
             return false;
         }
 
+        public static bool HasAsteroidMineAbility(this Entity entity)
+        {
+            if (entity.HasDataBlob<AsteroidMineAbilityDB>()) return true;
+
+            if (entity.TryGetDataBlob<FleetDB>(out var fleetDB))
+            {
+                foreach (var child in fleetDB.Children)
+                {
+                    if (child.HasAsteroidMineAbility())
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         public static bool HasJPSurveyAbililty(this Entity entity)
         {
             if(entity.HasDataBlob<JPSurveyAbilityDB>()) return true;
 
-            if(entity.TryGetDatablob<FleetDB>(out var fleetDB))
+            if(entity.TryGetDataBlob<FleetDB>(out var fleetDB))
             {
                 foreach(var child in fleetDB.Children)
                 {
@@ -224,9 +306,25 @@ namespace Pulsar4X.Extensions
             return false;
         }
 
+        public static bool HasOrChildHasAbility<T>(this Entity entity) where T : BaseDataBlob
+        {
+            if(entity.HasDataBlob<T>()) return true;
+
+            if(entity.TryGetDataBlob<FleetDB>(out var fleetDB))
+            {
+                foreach(var child in fleetDB.Children)
+                {
+                    if(child.HasOrChildHasAbility<T>())
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         public static CargoDefinitionsLibrary? GetFactionCargoDefinitions(this Entity entity)
         {
-            if(entity.GetFactionOwner.TryGetDatablob<FactionInfoDB>(out var factionInfoDB))
+            if(entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB))
             {
                 return factionInfoDB.Data.CargoGoods;
             }

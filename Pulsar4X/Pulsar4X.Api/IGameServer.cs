@@ -1,0 +1,46 @@
+namespace Pulsar4X.Api;
+
+/// <summary>
+/// The server-authoritative surface the engine exposes, scoped to a <see cref="PlayerSession"/>
+/// (a faction). It is deliberately <b>push-only</b>: clients connect, subscribe, and issue writes —
+/// all state arrives through the event stream (initial snapshot on <see cref="Subscribe"/>, then
+/// self-contained deltas). <see cref="PreviewMove"/> and <see cref="AppraiseGood"/> are the reads: a move plan or a recipe cost is too heavy
+/// to put on every snapshot, and the window asks for the one target the player clicked.
+///
+/// Implemented in the engine by <c>EngineGameServer</c>.
+/// </summary>
+public interface IGameServer
+{
+    // --- connection ---
+    ConnectResult Connect(ConnectRequest request);
+    void Disconnect(PlayerSession session);
+
+    // --- writes ---
+    void SetTimeControl(PlayerSession session, TimeControlRequest request);
+    CommandResult SubmitCommand(PlayerSession session, GameCommand command);
+
+    /// <summary>Plan a move from this ship to this body. Does not start anything.
+    /// A null <paramref name="options"/> is today's defaults.</summary>
+    TripPreview PreviewMove(PlayerSession session, int shipId, int bodyId, MoveOrderOptions? options = null);
+
+    /// <summary>Estimate what a good or component design costs to make, from its recipe or factory job at current market prices on this colony's body.
+    /// For a component, <paramref name="cargoId"/> is the design's UniqueID. Does not change any state. Quantity defaults to 1.</summary>
+    GoodAppraisal AppraiseGood(PlayerSession session, int colonyId, string cargoId, long quantity = 1);
+
+    /// <summary>Time until the next transfer window, with a rough Δv, from one body to every other body in this
+    /// star system. A null <paramref name="originBodyId"/> uses the faction's start colony body (its first colony
+    /// in this system). Cached in the engine, so it is cheap to ask again. Does not change any state.</summary>
+    TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null);
+
+    /// <summary>Tell the server which system this session is watching, so the engine can
+    /// prioritise its processing (foreground-observer scheduling). Null clears the focus.</summary>
+    void SetSystemFocus(PlayerSession session, string? systemId);
+
+    // --- events (push) ---
+    /// <summary>
+    /// Subscribe to this faction's event stream. The current state is pushed immediately (time,
+    /// faction, known systems, fleets); thereafter self-contained deltas keep it current. Dispose the
+    /// returned token to unsubscribe.
+    /// </summary>
+    IDisposable Subscribe(PlayerSession session, Action<GameEventEnvelope> handler);
+}

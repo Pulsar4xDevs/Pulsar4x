@@ -1,4 +1,5 @@
 using System;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
@@ -6,6 +7,8 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Energy;
 using Pulsar4X.Orbits;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Events;
+using Pulsar4X.Names;
 using Pulsar4X.Engine;
 
 namespace Pulsar4X.Movement
@@ -56,10 +59,20 @@ namespace Pulsar4X.Movement
     /// **
     ///NB I've alowed ships to come to zero speed warp when serveying a jump point grav anomaly, since these are still in space.
     /// this may cause some problems we will have to see how it plays out.
+    ///
+    /// In-transit interpolation is a hotloop (regular position updates while warping).
+    /// Arrival is an instance interrupt at <see cref="WarpMovingDB.PredictedExitTime"/> —
+    /// same pattern as SOI enter/exit — so drop-in is not quantized to <see cref="RunFrequency"/>.
     /// </summary>
-    public class WarpMoveProcessor : IHotloopProcessor
+    public class WarpMoveProcessor : IInstanceProcessor, IHotloopProcessor
     {
         private static GameSettings _gameSettings;
+
+        /// <summary>
+        /// Test observation point for drop-in. Production does not subscribe.
+        /// Fired once per <see cref="SetOrbitHereSimpleNewt"/> / NoNewt call.
+        /// </summary>
+        internal static Action<Entity, DateTime>? TestDropIn;
 
         public TimeSpan RunFrequency => TimeSpan.FromMinutes(5);
 
@@ -72,14 +85,77 @@ namespace Pulsar4X.Movement
             _gameSettings = game.Settings;
         }
 
+        /// <summary>
+        /// Arrival interrupt at <see cref="WarpMovingDB.PredictedExitTime"/>.
+        /// Interpolate this tick first (covers the fractional second the hotloop
+        /// truncated), then drop in even if overshoot missed by a FP residual.
+        /// No-ops if the hotloop overshoot-fallback already ended the bubble.
+        /// </summary>
+        internal override void ProcessEntity(Entity entity, DateTime atDateTime)
+        {
+            if (!entity.TryGetDataBlob<WarpMovingDB>(out var db) || db.IsAtTarget)
+                return;
+
+            WarpMove(entity, db, atDateTime);
+
+            if (!entity.TryGetDataBlob(out db) || db.IsAtTarget)
+                return;
+
+            if (db.HasStarted
+                && db.PredictedExitTime != DateTime.MinValue
+                && atDateTime >= db.PredictedExitTime)
+            {
+                FinishArrival(entity, db, atDateTime);
+                return;
+            }
+
+            if (db.OwningEntity != null)
+                MoveStateProcessor.ProcessForType(db, atDateTime);
+        }
+
+        /// <summary>
+        /// Pin arrival to <paramref name="moveDB"/>.PredictedExitTime so ManagerSubPulse
+        /// subdivides the pulse to that instant instead of the next 5-minute hotloop.
+        /// </summary>
+        internal static void ScheduleArrival(Entity entity, WarpMovingDB moveDB)
+        {
+            if (!moveDB.HasStarted)
+                return;
+            DateTime when = moveDB.PredictedExitTime;
+            if (when > entity.Manager.ManagerSubpulses.NextSafeInterruptTime)
+                entity.Manager.ManagerSubpulses.AddEntityInterupt(when, nameof(WarpMoveProcessor), entity);
+        }
+
+        /// <summary>
+        /// Run the action queue at this exact instant. AddEntityInterupt(now) is not safe
+        /// here: ProcessToNextInterupt has already Split() the instance queue, and it
+        /// breaks when StarSysDateTime == _processToDateTime, so a same-time interrupt
+        /// would wait until the next master pulse. Same "run now" pattern as HandleOrder.
+        /// </summary>
+        static void WakeActionQueue(Entity entity, DateTime atDateTime)
+        {
+            if (entity.Manager?.Game == null)
+                return;
+            entity.Manager.Game.ProcessorManager
+                .GetInstanceProcessor(nameof(ActionQueueProcessor))
+                .ProcessEntity(entity, atDateTime);
+        }
 
 
+        /// <summary>
+        /// Efficent processes all entities in the system for the hotloop process. 
+        /// </summary>
+        /// <param name="manager"></param>
+        /// <param name="deltaSeconds"></param>
+        /// <returns></returns>
         public int ProcessManager(EntityManager manager, int deltaSeconds)
         {
             var datablobs = manager.GetAllDataBlobsOfType<WarpMovingDB>();
             DateTime todateTime = manager.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
             foreach (var db in datablobs)
             {
+                if (db.OwningEntity is null || db.IsAtTarget)
+                    continue;
                 WarpMove(db.OwningEntity, db, todateTime);
             }
             MoveStateProcessor.ProcessForType(datablobs, todateTime);
@@ -101,19 +177,26 @@ namespace Pulsar4X.Movement
             MoveStateProcessor.ProcessForType(db, toDateTime);
         }
 
-        public static void ProcessEntity(Entity entity, DateTime toDateTime)
+        /// <summary>
+        /// Hotloop-style advance to an explicit datetime. Named apart from the instance
+        /// <see cref="ProcessEntity(Entity, DateTime)"/> override (arrival interrupt).
+        /// </summary>
+        public static void ProcessToDate(Entity entity, DateTime toDateTime)
         {
-            var db = entity.GetDataBlob<WarpMovingDB>();
+            if (!entity.TryGetDataBlob<WarpMovingDB>(out var db) || db.IsAtTarget)
+                return;
             WarpMove(entity, db, toDateTime);
-            MoveStateProcessor.ProcessForType(db, toDateTime);
+            if (db.OwningEntity != null)
+                MoveStateProcessor.ProcessForType(db, toDateTime);
         }
 
         public static void WarpMove(Entity entity, WarpMovingDB moveDB,  DateTime toDateTime)
         {
-            if (moveDB.HasStarted || StartNonNewtTranslation(entity))
-            {
-                var warpDB = entity.GetDataBlob<WarpAbilityDB>();
+            if (moveDB.IsAtTarget)
+                return;
 
+            if (moveDB.HasStarted || TryStartWarp(entity, moveDB, toDateTime))
+            {
                 var currentVelocityMS = moveDB.CurrentNonNewtonionVectorMS;
                 DateTime dateTimeFrom = moveDB.LastProcessDateTime;
 
@@ -128,15 +211,14 @@ namespace Pulsar4X.Movement
 
                 if (distanceToTargetMt <= distanceToMove) // moving would overtake target, just go directly to target
                 {
-                    moveDB._parentEnitity = moveDB.TargetEntity;
-                    moveDB._position = (Vector2)moveDB.ExitPointrelative;
-                    var destinationMoveType = moveDB.TargetEntity.GetDataBlob<PositionDB>().MoveType;
-                    moveDB.IsAtTarget = true;
-                    //if our destination is a non moving object eg a grav anomaly or jump point.
-                    if(destinationMoveType == PositionDB.MoveTypes.None)
-                        moveDB.CurrentNonNewtonionVectorMS = Vector3.Zero;
-                    else
-                        EndWarpMove(entity, warpDB, moveDB, toDateTime);
+                    SnapBubbleToExit(moveDB);
+                    // Hotloop ticks can overshoot PredictedExitTime; snap the bubble here but
+                    // only drop in once the arrival interrupt is due. Otherwise the 5-minute
+                    // hotloop and the instance interrupt both call EndWarpMove.
+                    // The instance processor still FinishArrival if this tick undershoots
+                    // by a FP residual.
+                    if (ArrivalDue(moveDB, toDateTime))
+                        FinishArrival(entity, moveDB, toDateTime);
                 }
                 else
                 {
@@ -148,77 +230,109 @@ namespace Pulsar4X.Movement
             }
         }
 
-        public static bool StartNonNewtTranslation(Entity entity)
+        public static bool TryStartWarp(Entity entity, WarpMovingDB moveDB, DateTime toDateTime)
         {
-
-            var warpDB = entity.GetDataBlob<WarpAbilityDB>();
-            var positionDB = entity.GetDataBlob<PositionDB>();
-            var maxSpeedMS = warpDB.MaxSpeed;
             var powerDB = entity.GetDataBlob<EnergyGenAbilityDB>();
-            EnergyGenProcessor.EnergyGen(entity, entity.StarSysDateTime);
+            var warpDB = entity.GetDataBlob<WarpAbilityDB>();
             
-            // Check to make sure we don't set the position parent to itself
-            if(positionDB.Parent != positionDB.Root)
-                positionDB.SetParent(positionDB.Root);
-
-            Vector3 currentPositionMt = positionDB.AbsolutePosition;
-
-
-            var moveDB = entity.GetDataBlob<WarpMovingDB>();
-            var tgt = moveDB.TargetEntity.GetDataBlob<PositionDB>();
-            var tgtpos = tgt.AbsolutePosition;
-            moveDB._position = (Vector2)positionDB.AbsolutePosition;
-            Vector3 targetPosMt = moveDB.ExitPointAbsolute;
-            Vector3 postionDelta = currentPositionMt - targetPosMt;
-            double totalDistance = postionDelta.Length();
-
-            var creationCost = warpDB.BubbleCreationCost;
-            var t = totalDistance / warpDB.MaxSpeed;
-            var tcost = t * warpDB.BubbleSustainCost;
             double estored = powerDB.EnergyStored[warpDB.EnergyType];
             bool canStart = false;
+            var creationCost = warpDB.BubbleCreationCost;
             if (creationCost <= estored)
             {
+                var positionDB = entity.GetDataBlob<PositionDB>();
 
-                var currentVelocityMS = Vector3.Normalise(targetPosMt - currentPositionMt) * maxSpeedMS;
-                var speed = currentVelocityMS.Length();
+                // Intercept from the same inertial start the bubble will fly from.
+                // GetInterceptPosition(entity, ...) uses GetAbsoluteFuturePosition, which
+                // is the origin once OnSetToEntity has stripped OrbitDB.
+                // Priced before anything changes: a refused bubble leaves the ship as it was.
+                var cruise = WarpMath.PriceCruise(entity, moveDB.TargetEntity, toDateTime, moveDB.ExitPointrelative);
+                if (!string.IsNullOrEmpty(cruise.refusal))
+                    return false;
+
+                EnergyGenProcessor.EnergyGen(entity, toDateTime);
+
+                // Check to make sure we don't set the position parent to itself
+                if(positionDB.Parent != positionDB.Root)
+                    positionDB.SetParent(positionDB.Root);
+
+                Vector3 currentPositionMt = positionDB.AbsolutePosition;
+                moveDB.ExitPointAbsolute = cruise.exit;
+                moveDB.PredictedExitTime = cruise.exitTime;
+                moveDB.EntryPointAbsolute = currentPositionMt;
+                moveDB.EntryDateTime = toDateTime;
+                moveDB.SustainDemandKW = cruise.demandKW;
+                moveDB.ChargedSustain = true;
+                moveDB.LimitLine = cruise.limitLine;
+
+                moveDB._position = (Vector2)currentPositionMt;
+                Vector3 targetPosMt = moveDB.ExitPointAbsolute;
+
+                var currentVelocityMS = Vector3.Normalise(targetPosMt - currentPositionMt) * cruise.speed;
+
                 moveDB.CurrentNonNewtonionVectorMS = currentVelocityMS;
-                moveDB.LastProcessDateTime = entity.StarSysDateTime;
+                moveDB.LastProcessDateTime = toDateTime;
+                
+                EnergyGenProcessor.EnergyGen(entity, toDateTime - TimeSpan.FromSeconds(1));
+                powerDB.AddDemand(creationCost, toDateTime - TimeSpan.FromSeconds(1));
+                EnergyGenProcessor.EnergyGenPulse(entity, toDateTime);
+                powerDB.AddDemand(-creationCost, toDateTime);
+                powerDB.AddDemand(cruise.demandKW, toDateTime);
 
-                //estore = (estore.stored - creationCost, estore.maxStore);
-                powerDB.AddDemand(creationCost, entity.StarSysDateTime);
-                powerDB.AddDemand(-creationCost, entity.StarSysDateTime + TimeSpan.FromSeconds(1));
-                powerDB.AddDemand(warpDB.BubbleSustainCost, entity.StarSysDateTime + TimeSpan.FromSeconds(1));
-                //powerDB.EnergyStore[warpDB.EnergyType] = estore;
                 moveDB.HasStarted = true;
                 canStart = true;
+                ScheduleArrival(entity, moveDB);
             }
 
             return canStart;
         }
 
 
-        static void EndWarpMove(Entity entity, WarpAbilityDB warpDB, WarpMovingDB moveDB,  DateTime toDateTime)
+        static bool ArrivalDue(WarpMovingDB moveDB, DateTime atDateTime)
         {
-            var powerDB = entity.GetDataBlob<EnergyGenAbilityDB>();
+            return moveDB.PredictedExitTime == DateTime.MinValue
+                   || atDateTime >= moveDB.PredictedExitTime;
+        }
 
+        static void SnapBubbleToExit(WarpMovingDB moveDB)
+        {
+            moveDB._parentEnitity = moveDB.TargetEntity;
+            moveDB._position = (Vector2)moveDB.ExitPointrelative;
+        }
 
+        /// <summary>
+        /// Snap to the planned exit and drop in. Instance interrupt calls this when
+        /// interpolation left a residual; hotloop calls it only after an overshoot
+        /// that is already due.
+        /// </summary>
+        static void FinishArrival(Entity entity, WarpMovingDB moveDB, DateTime toDateTime)
+        {
+            if (moveDB.IsAtTarget)
+                return;
+            if (moveDB.TargetEntity == null)
+                return;
 
-            powerDB.AddDemand(warpDB.BubbleCollapseCost, entity.StarSysDateTime);
-            powerDB.AddDemand(-warpDB.BubbleSustainCost, entity.StarSysDateTime);
-            powerDB.AddDemand(-warpDB.BubbleCollapseCost, entity.StarSysDateTime + TimeSpan.FromSeconds(1));
-
+            var warpDB = entity.GetDataBlob<WarpAbilityDB>();
+            SnapBubbleToExit(moveDB);
             var destinationMoveType = moveDB.TargetEntity.GetDataBlob<PositionDB>().MoveType;
+            moveDB.IsAtTarget = true;
+            if (!entity.HasDataBlob<WarpMovingDB>())
+                return;
 
+            if (entity.TryGetDataBlob<EnergyGenAbilityDB>(out var powerDB)
+                && !string.IsNullOrEmpty(warpDB.EnergyType)
+                && powerDB.EnergyStored.ContainsKey(warpDB.EnergyType))
+            {
+                EnergyGenProcessor.EnergyGen(entity, toDateTime - TimeSpan.FromSeconds(1));
+                powerDB.AddDemand(warpDB.BubbleCollapseCost, toDateTime - TimeSpan.FromSeconds(1));
+                EnergyGenProcessor.EnergyGenPulse(entity, toDateTime);
+                powerDB.AddDemand(-SustainToRemove(moveDB, warpDB), toDateTime);
+                powerDB.AddDemand(-warpDB.BubbleCollapseCost, toDateTime);
+            }
+
+            bool wakeQueue = false;
             switch (destinationMoveType)
             {
-                case PositionDB.MoveTypes.None:
-                {
-                    //if our destination is a non moving object eg a grav anomaly or jump point.
-                    //this case should be handled prior to this.
-                    throw new Exception("shouldn't get here");
-                    break;
-                }
                 case PositionDB.MoveTypes.Orbit:
                 {
                     entity.RemoveDataBlob<WarpMovingDB>();
@@ -226,16 +340,7 @@ namespace Pulsar4X.Movement
                         SetOrbitHereSimpleNewt(entity, moveDB, toDateTime);
                     else
                         SetOrbitHereNoNewt(entity, moveDB, toDateTime);
-                    break;
-                }
-                case PositionDB.MoveTypes.NewtonSimple:
-                {
-                    throw new NotImplementedException();
-                    break;
-                }
-                case PositionDB.MoveTypes.NewtonComplex:
-                {
-                    throw new NotImplementedException();
+                    wakeQueue = true;
                     break;
                 }
                 case PositionDB.MoveTypes.Warp:
@@ -245,11 +350,60 @@ namespace Pulsar4X.Movement
                     moveDB.CurrentNonNewtonionVectorMS = Vector3.Normalise(targetSpeed) * newspeed;
                     break;
                 }
+                // A jump point, grav anomaly, or a target that started thrusting has no orbit to
+                // capture into. Park on it and let the next plan decide. Arrival must not throw.
+                case PositionDB.MoveTypes.None:
+                case PositionDB.MoveTypes.NewtonSimple:
+                case PositionDB.MoveTypes.NewtonComplex:
                 default:
-                    throw new ArgumentOutOfRangeException();
+                {
+                    ParkOnTarget(entity, moveDB);
+                    wakeQueue = true;
+                    break;
+                }
             }
 
+            // Drop-in is already applied. Publish at this exact instant so a standing
+            // WarpExited halt (or a one-shot on this warp) can PauseTime before the
+            // queue is woken — the queue then yields and does not start a follower here.
+            PublishWarpExited(entity, moveDB.TargetEntity, toDateTime);
+            if (wakeQueue)
+                WakeActionQueue(entity, toDateTime);
         }
+
+        static void PublishWarpExited(Entity entity, Entity? target, DateTime atDateTime)
+        {
+            string name = entity.TryGetDataBlob<NameDB>(out var names)
+                ? names.GetName(entity.FactionOwnerID)
+                : "Ship";
+            string message = target != null && target.TryGetDataBlob<NameDB>(out var targetNames)
+                ? $"{name} arrived at {targetNames.GetName(entity.FactionOwnerID)}"
+                : $"{name} exited warp";
+            var ev = Event.Create(
+                EventType.WarpExited,
+                atDateTime,
+                message,
+                entity.FactionOwnerID,
+                entity.Manager?.ManagerID,
+                entity.Id);
+            EventManager.Instance.Publish(ev);
+        }
+
+        /// <summary>
+        /// Leave warp sitting on the target at the planned exit offset.
+        /// </summary>
+        static void ParkOnTarget(Entity entity, WarpMovingDB moveDB)
+        {
+            var pos = entity.GetDataBlob<PositionDB>();
+            pos.SetParent(moveDB.TargetEntity);
+            pos.RelativePosition = moveDB.ExitPointrelative;
+            pos.MoveType = PositionDB.MoveTypes.None;
+            pos.Velocity = Vector2.Zero;
+            moveDB.CurrentNonNewtonionVectorMS = Vector3.Zero;
+            moveDB.IsAtTarget = true;
+            entity.RemoveDataBlob<WarpMovingDB>();
+        }
+    
 
 
         /// <summary>
@@ -270,7 +424,9 @@ namespace Pulsar4X.Movement
 
             Entity? targetEntity;
 
-            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI)
+            // A sphere too small to hold an orbit (Phobos, Deimos) is never the drop-in parent.
+            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI
+                || !moveDB.TargetEntity.HasExteriorSoi())
             {
                 targetEntity = moveDB.TargetEntity.GetDataBlob<OrbitDB>().Parent; //TODO: it's concevable we could be in another SOI not the parent (ie we could be in a target's moon's SOI)
             }
@@ -280,6 +436,8 @@ namespace Pulsar4X.Movement
             }
 
             if(targetEntity == null) throw new NullReferenceException("targetEntity cannot be null");
+
+            TestDropIn?.Invoke(entity, atDateTime);
 
             //just chuck it in a circular orbit.
             OrbitDB newOrbit = OrbitDB.FromPosition(targetEntity, entity, atDateTime);
@@ -291,18 +449,54 @@ namespace Pulsar4X.Movement
 
         static void SetOrbitHereSimpleNewt(Entity entity, WarpMovingDB moveDB, DateTime atDateTime)
         {
-            var newOrbit = moveDB.EndpointTargetOrbit;
-            var mass = moveDB.TargetEntity.GetDataBlob<MassVolumeDB>().MassTotal;
-            mass += entity.GetDataBlob<MassVolumeDB>().MassTotal;
-            var sgp = GeneralMath.StandardGravitationalParameter(mass);
+            TestDropIn?.Invoke(entity, atDateTime);
 
-            var currentOrbit = OrbitMath.KeplerFromPositionAndVelocity(sgp, moveDB.ExitPointrelative, moveDB.SavedNewtonionVector, atDateTime);
+            var (orbitalParent, leftover) = LeftoverKeplerAtExit(entity, moveDB, atDateTime);
+            // FromKeplerElements takes the ship's mass, not the combined parent+ship
+            // mass. Passing combined doubled SGP and made circular leftover look
+            // like escape velocity to CirculariseAction.TryCompute.
+            double myMass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            entity.SetDataBlob(OrbitDB.FromKeplerElements(orbitalParent, myMass, leftover, atDateTime));
+            OrbitProcessor.ProcessEntity(entity, atDateTime);
+        }
 
-            var target = moveDB.TargetEntity;
-            NewtonSimpleMoveDB newtMove = new NewtonSimpleMoveDB(target, currentOrbit, newOrbit, atDateTime);
-            entity.SetDataBlob(newtMove);
-            NewtonSimpleProcessor.ProcessEntity(entity, atDateTime);
+        /// <summary>
+        /// Leftover r,v around the SOI the exit is actually in. Used by drop-in and by
+        /// WarpMoveAction when older orders enqueue a follow-on circularise.
+        /// </summary>
+        internal static (Entity parent, KeplerElements leftover) LeftoverKeplerAtExit(
+            Entity entity, WarpMovingDB moveDB, DateTime atDateTime)
+        {
+            if (moveDB.TargetEntity == null)
+                throw new NullReferenceException("moveDB.TargetEntity cannot be null");
 
+            Vector3 exitAbs = moveDB.ExitPointAbsolute;
+            Entity orbitalParent = moveDB.TargetEntity;
+            while (true)
+            {
+                var candidateAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(orbitalParent, atDateTime);
+                double candidateSoi = orbitalParent.GetSOI_m();
+                // The star's sphere is infinite. A finite one counts only when it is a usable
+                // frame; Deimos's 8 km sphere hands the drop-in to Mars, as Phobos's does.
+                if ((exitAbs - candidateAbs).Length() < candidateSoi
+                    && (!double.IsFinite(candidateSoi) || orbitalParent.HasExteriorSoi()))
+                    break;
+                var next = orbitalParent.GetSOIParentEntity();
+                if (next == null || next == orbitalParent)
+                    break;
+                orbitalParent = next;
+            }
+
+            var parentAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(orbitalParent, atDateTime);
+            var rParent = exitAbs - parentAbs;
+            double combinedMass = entity.GetDataBlob<MassVolumeDB>().MassTotal
+                                  + orbitalParent.GetDataBlob<MassVolumeDB>().MassTotal;
+            var leftover = OrbitMath.KeplerFromPositionAndVelocity(
+                GeneralMath.StandardGravitationalParameter(combinedMass),
+                rParent,
+                moveDB.SavedNewtonionVector,
+                atDateTime);
+            return (orbitalParent, leftover);
         }
 
         /// <summary>
@@ -322,7 +516,9 @@ namespace Pulsar4X.Movement
 
             Entity? targetEntity;
 
-            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI)
+            // A sphere too small to hold an orbit (Phobos, Deimos) is never the drop-in parent.
+            if (moveDB.TargetEntity.GetDataBlob<PositionDB>().GetDistanceTo_m(moveStatedb) > targetSOI
+                || !moveDB.TargetEntity.HasExteriorSoi())
             {
                 targetEntity = moveDB.TargetEntity.GetDataBlob<OrbitDB>().Parent; //TODO: it's concevable we could be in another SOI not the parent (ie we could be in a target's moon's SOI)
             }
@@ -351,7 +547,7 @@ namespace Pulsar4X.Movement
                 double secondsBurn = fuelBurned / burnRate;
                 var manuverNodeTime = entity.StarSysDateTime + TimeSpan.FromSeconds(secondsBurn * 0.5);
 
-                NewtonThrustCommand.CreateCommand(entity.FactionOwnerID, entity, manuverNodeTime, moveDB.EndpointTargetExpendDeltaV, secondsBurn);
+                NewtonThrustAction.CreateCommand(entity.FactionOwnerID, entity, manuverNodeTime, moveDB.EndpointTargetExpendDeltaV, secondsBurn);
             }
             else if (moveDB.AutoCirculariseAfterWarp)
             {
@@ -366,9 +562,150 @@ namespace Pulsar4X.Movement
                 double secondsBurn = fuelBurned / burnRate;
                 var manuverNodeTime = entity.StarSysDateTime + TimeSpan.FromSeconds(secondsBurn * 0.5);
 
-                NewtonThrustCommand.CreateCommand(entity.FactionOwnerID, entity, manuverNodeTime, circularizationBurn, secondsBurn);
+                NewtonThrustAction.CreateCommand(entity.FactionOwnerID, entity, manuverNodeTime, circularizationBurn, secondsBurn);
             }
 */
+        }
+
+        /// <summary>
+        /// Drop out of a bubble that is already up. The ship orbits whichever body
+        /// currently contains it, at the saved newtonian. A true failure to build
+        /// that orbit parks on the current parent.
+        /// </summary>
+        internal static void Abort(Entity entity, DateTime at)
+        {
+            if (!entity.TryGetDataBlob<WarpMovingDB>(out var moveDB))
+                return;
+            if (!moveDB.HasStarted || moveDB.IsAtTarget)
+                return;
+
+            // Read the bubble before an orbit blob removes WarpMovingDB.
+            var here = new Vector3(moveDB._position.X, moveDB._position.Y, 0);
+            var saved = moveDB.SavedNewtonionVector;
+            PayCollapse(entity, at);
+
+            if (entity.Manager is not StarSystem)
+            {
+                ParkHere(entity);
+                return;
+            }
+
+            var soi = CurrentSoi(entity, here);
+            if (soi == null
+                || !soi.TryGetDataBlob<PositionDB>(out var parentPos)
+                || !soi.TryGetDataBlob<MassVolumeDB>(out var parentMass)
+                || !entity.TryGetDataBlob<MassVolumeDB>(out var shipMass))
+            {
+                ParkHere(entity);
+                return;
+            }
+
+            double myMass = shipMass.MassTotal;
+            double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass.MassTotal);
+            var ke = OrbitMath.KeplerFromPositionAndVelocity(
+                sgp, here - parentPos.AbsolutePosition, saved, at);
+            if (!double.IsFinite(ke.SemiMajorAxis) || !double.IsFinite(ke.Eccentricity))
+            {
+                ParkHere(entity);
+                return;
+            }
+
+            try
+            {
+                moveDB.IsAtTarget = true;
+                entity.SetDataBlob(OrbitDB.FromKeplerElements(soi, myMass, ke, at));
+            }
+            catch
+            {
+                ParkHere(entity);
+                return;
+            }
+
+            OrbitProcessor.ProcessEntity(entity, at);
+        }
+
+        static void PayCollapse(Entity entity, DateTime at)
+        {
+            if (!entity.TryGetDataBlob<WarpAbilityDB>(out var warpDB)
+                || !entity.TryGetDataBlob<EnergyGenAbilityDB>(out var powerDB)
+                || string.IsNullOrEmpty(warpDB.EnergyType)
+                || !powerDB.EnergyStored.ContainsKey(warpDB.EnergyType))
+                return;
+
+            EnergyGenProcessor.EnergyGen(entity, at - TimeSpan.FromSeconds(1));
+            powerDB.AddDemand(warpDB.BubbleCollapseCost, at - TimeSpan.FromSeconds(1));
+            EnergyGenProcessor.EnergyGenPulse(entity, at);
+            var bubble = entity.GetDataBlob<WarpMovingDB>();
+            powerDB.AddDemand(-SustainToRemove(bubble, warpDB), at);
+            powerDB.AddDemand(-warpDB.BubbleCollapseCost, at);
+        }
+
+        static double SustainToRemove(WarpMovingDB moveDB, WarpAbilityDB warpDB)
+        {
+            return moveDB != null && moveDB.ChargedSustain ? moveDB.SustainDemandKW : warpDB.BubbleSustainCost;
+        }
+
+        /// <summary>
+        /// Smallest finite sphere of influence that contains <paramref name="here"/>.
+        /// The star (infinite sphere) is only the fallback.
+        /// </summary>
+        static Entity? CurrentSoi(Entity ship, Vector3 here)
+        {
+            var orbits = ship.Manager.GetAllDataBlobsOfType<OrbitDB>();
+            Entity? best = null;
+            double bestRadius = double.PositiveInfinity;
+            foreach (var orbit in orbits)
+            {
+                var body = orbit.OwningEntity;
+                if (body == null || body == ship || !body.TryGetDataBlob<PositionDB>(out var pos))
+                    continue;
+                double soi = body.GetSOI_m();
+                if (!double.IsFinite(soi) || soi <= 0 || soi >= bestRadius)
+                    continue;
+                if (!body.HasExteriorSoi())
+                    continue;
+                if ((here - pos.AbsolutePosition).Length() < soi)
+                {
+                    best = body;
+                    bestRadius = soi;
+                }
+            }
+            if (best != null)
+                return best;
+
+            if (ship.TryGetDataBlob<PositionDB>(out var shipPos))
+            {
+                var root = shipPos.Root;
+                if (root != null && root != ship && root.IsValid)
+                    return root;
+            }
+
+            foreach (var orbit in orbits)
+            {
+                var body = orbit.OwningEntity;
+                if (body == null || body == ship)
+                    continue;
+                if (!double.IsFinite(body.GetSOI_m()))
+                    return body;
+            }
+            return null;
+        }
+
+        static void ParkHere(Entity entity)
+        {
+            if (entity.HasDataBlob<OrbitDB>())
+                entity.RemoveDataBlob<OrbitDB>();
+            if (entity.TryGetDataBlob<PositionDB>(out var pos))
+            {
+                pos.MoveType = PositionDB.MoveTypes.None;
+                pos.Velocity = Vector2.Zero;
+            }
+            if (entity.TryGetDataBlob<WarpMovingDB>(out var moveDB))
+            {
+                moveDB.IsAtTarget = true;
+                moveDB.CurrentNonNewtonionVectorMS = Vector3.Zero;
+                entity.RemoveDataBlob<WarpMovingDB>();
+            }
         }
 
 

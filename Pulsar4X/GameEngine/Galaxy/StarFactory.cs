@@ -60,7 +60,7 @@ namespace Pulsar4X.Galaxy
             blobsToAdd.Add(starInfoDb);
             blobsToAdd.Add(new PositionDB(Orbital.Vector3.Zero));
             blobsToAdd.Add(new OrbitDB());
-            //blobsToAdd.Add(SensorTools.SetStarEmmisionSig(starInfoDb, massVolumeDb));
+            blobsToAdd.Add(SensorTools.SetStarEmmisionSig(starInfoDb, massVolumeDb));
             blobsToAdd.Add(new VisibleByDefaultDB());
 
 
@@ -111,7 +111,7 @@ namespace Pulsar4X.Galaxy
             blobsToAdd.Add(starInfoDb);
             blobsToAdd.Add(new PositionDB(Orbital.Vector3.Zero));
             blobsToAdd.Add(new OrbitDB());
-            //blobsToAdd.Add(SensorTools.SetStarEmmisionSig(starInfoDb, massVolumeDb));
+            blobsToAdd.Add(SensorTools.SetStarEmmisionSig(starInfoDb, massVolumeDb));
             blobsToAdd.Add(new VisibleByDefaultDB());
 
 
@@ -204,8 +204,11 @@ namespace Pulsar4X.Galaxy
 
                 // Initialize RelativePosition as 0,0,0. It will be updated when the star's orbit is calculated.
                 PositionDB positionData = new PositionDB(Vector3.Zero);
+                var nameDB = new NameDB($"{system.ManagerID} {stars.Count + 1}");
+                var orbitDB = new OrbitDB();
 
-                var baseDataBlobs = new List<BaseDataBlob> {starMVDB, starData, positionData};
+                var emmisionSignature = SensorTools.SetStarEmmisionSig(starData, starMVDB);
+                var baseDataBlobs = new List<BaseDataBlob> { nameDB, starMVDB, starData, positionData, orbitDB, emmisionSignature, new VisibleByDefaultDB() };
 
                 var entity = Entity.Create();
                 system.AddEntity(entity, baseDataBlobs);
@@ -220,14 +223,13 @@ namespace Pulsar4X.Galaxy
             Entity anchorStar = stars[0];
             MassVolumeDB anchorMVDB = anchorStar.GetDataBlob<MassVolumeDB>();
             Entity previousStar = stars[0];
-            previousStar.SetDataBlob(new OrbitDB());
 
             int starIndex = 0;
             foreach (Entity currentStar in stars)
             {
                 StarInfoDB currentStarInfo = currentStar.GetDataBlob<StarInfoDB>();
-                NameDB currentStarNameDB = new NameDB(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + currentStarInfo.SpectralType + currentStarInfo.SpectralSubDivision + currentStarInfo.LuminosityClass);
-                currentStar.SetDataBlob(currentStarNameDB);
+                var currentStarNameDB = currentStar.GetDataBlob<NameDB>();
+                currentStarNameDB.SetDefaultName(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + currentStarInfo.SpectralType + currentStarInfo.SpectralSubDivision + currentStarInfo.LuminosityClass);
 
                 if (previousStar == currentStar)
                 {
@@ -238,7 +240,7 @@ namespace Pulsar4X.Galaxy
                 OrbitDB previousOrbit = previousStar.GetDataBlob<OrbitDB>();
                 StarInfoDB previousStarInfo = previousStar.GetDataBlob<StarInfoDB>();
 
-                double minDistance = _galaxyGen.Settings.OrbitalDistanceByStarSpectralType[previousStarInfo.SpectralType].Max + _galaxyGen.Settings.OrbitalDistanceByStarSpectralType[currentStarInfo.SpectralType].Max + previousOrbit.SemiMajorAxis;
+                double minDistance = Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[previousStarInfo.SpectralType].Max) + Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[currentStarInfo.SpectralType].Max) + previousOrbit.SemiMajorAxis;
 
                 double sma = minDistance * Math.Pow(system.RNGNextDouble(), 3);
                 double eccentricity = Math.Pow(system.RNGNextDouble() * 0.8, 3);

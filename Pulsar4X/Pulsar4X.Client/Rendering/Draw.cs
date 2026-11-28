@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using Pulsar4X.Orbital;
-using SDL2;
+using SDL3;
 
-namespace Pulsar4X.SDL2UI
+namespace Pulsar4X.Client
 {
     /// <summary>
     /// Drawing helpers class, inverts Y on drawcalls
@@ -46,28 +46,63 @@ namespace Pulsar4X.SDL2UI
         }
     }
 
+    /*
+    FIXME: Improve this.
+    Maybe SDL_Vertex and SDL_RenderGeometry would be useful here?
+    https://wiki.libsdl.org/SDL3/SDL_RenderGeometry
+    */
+    public interface IShape
+    {
+        bool Contains(System.Drawing.PointF point);
+    }
+
+    // TODO: Rename to "Polygon"
     /// <summary>
     /// A collection of points and a single color.
     /// </summary>
-    public struct Shape
+    public class Shape : IShape
     {
-        public SDL.SDL_Color Color;    //could change due to entity changes.
+        public SDL.Color Color;    //could change due to entity changes.
         public Vector2[] Points; //relative to the IconPosition. could change with entity changes.
-    }
 
-    public class MutableShape
-    {
-        public SDL.SDL_Color Color;
-        public List<Vector2> Points = new List<Vector2>();
-        public bool Scales = true;
-    }
+        /// <summary>
+        /// Even-odd (crossing number) point-in-polygon test. A ray is cast from
+        /// <paramref name="point"/> towards -X; each polygon edge it crosses flips
+        /// inside/outside. An edge counts when it spans the ray's Y with a half-open
+        /// rule (one end strictly below, the other at or above), so a vertex lying
+        /// exactly on the ray is counted once, and horizontal edges never count.
+        /// </summary>
+        public bool Contains(System.Drawing.PointF point)
+        {
+            bool inside = false;
+            int count = Points.Length;
+            for (int cur = 0, prev = count - 1; cur < count; prev = cur++)
+            {
+                Vector2 a = Points[cur];
+                Vector2 b = Points[prev];
 
+                bool spansRay = a.Y < point.Y
+                    ? b.Y >= point.Y
+                    : b.Y < point.Y && a.Y >= point.Y;
+                if (!spansRay)
+                    continue;
+
+                // Where the edge's line meets y = point.Y: walk from a towards b by the
+                // fraction t of the vertical distance.
+                double t = (point.Y - a.Y) / (b.Y - a.Y);
+                double crossingX = a.X + t * (b.X - a.X);
+                if (crossingX < point.X)
+                    inside = !inside;
+            }
+            return inside;
+        }
+    }
 
     public class ComplexShape
     {
         public Vector2 StartPoint;
         public Vector2[]? Points;
-        public SDL.SDL_Color[]? Colors;
+        public SDL.Color[]? Colors;
         public (int pointIndex, int colourIndex)[]? ColourChanges; //at Points[item1] we change to Colors[item2]
         public bool Scales;
 
@@ -79,8 +114,8 @@ namespace Pulsar4X.SDL2UI
         internal double DataItem;
         internal string DataString = "";
         internal ComplexShape? Shape;
-        internal SDL.SDL_Color[]? Colour;
-        internal SDL.SDL_Color[]? HighlightColour;
+        internal SDL.Color[]? Colour;
+        internal SDL.Color[]? HighlightColour;
         internal bool IsEnabled = false;
         internal bool ShowLines = false;
 

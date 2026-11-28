@@ -5,6 +5,7 @@ Pulsar4X/packages/*
 Pulsar4X/Pulsar4X.Client/*.ini
 Pulsar4X/Pulsar4X.Client/Data/*
 Pulsar4X/Benchmarks/BenchmarksDotNet.Artifacts/*
+Pulsar4X/Pulsar4X.Tests/TestResults/
 
 # Doxygen output
 doc/doxygen/html/
@@ -51,3 +52,12 @@ Pulsar4X/TestResults/Pulsar4X.TE.Tests.mdf
 Pulsar4X/TestResults/Pulsar4X.TE.Tests_log.ldf
 #Jetbrains Rider files
 .idea/
+
+# OrbitalMath is cloned here by the build (Pulsar4X/build/ExternalGit.targets), it is not part of this repository
+Pulsar4X/external/
+
+# Scratch dirs used by the Linux native-deps Docker scripts (Build-Imgui.sh, Build-SDL3.sh)
+Pulsar4X/Dependancies/*/build-dir/
+
+# Release zips (tools/release.py)
+/dist/

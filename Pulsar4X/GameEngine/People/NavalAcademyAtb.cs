@@ -1,8 +1,7 @@
-using System;
+using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
-using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.People
 {
@@ -11,12 +10,31 @@ namespace Pulsar4X.People
         public int ClassSize { get; internal set; }
         public int TrainingPeriodInMonths { get; internal set; }
 
-        private NavalAcademy _academy;
+        /// <summary>Crew plan phase 2 defaults: an academy trains 200 crew at a time on a 3-month course.</summary>
+        public const int DefaultCrewSeats = 200;
+        public const int DefaultCrewCourseMonths = 3;
+
+        /// <summary>Crew-course seats, separate from the officer class.</summary>
+        public int CrewSeats { get; internal set; } = DefaultCrewSeats;
+
+        /// <summary>Months a crew course runs.</summary>
+        public int CrewCourseMonths { get; internal set; } = DefaultCrewCourseMonths;
+
+        [JsonConstructor]
+        private NavalAcademyAtb() { }
 
         public NavalAcademyAtb(double classSize, double period)
         {
             ClassSize = (int)classSize;
             TrainingPeriodInMonths = (int)period;
+        }
+
+        public NavalAcademyAtb(double classSize, double period, double crewSeats, double crewMonths)
+        {
+            ClassSize = (int)classSize;
+            TrainingPeriodInMonths = (int)period;
+            CrewSeats = (int)crewSeats;
+            CrewCourseMonths = (int)crewMonths;
         }
 
         public NavalAcademyAtb(int classSize, int period)
@@ -29,11 +47,14 @@ namespace Pulsar4X.People
         {
             ClassSize = db.ClassSize;
             TrainingPeriodInMonths = db.TrainingPeriodInMonths;
+            CrewSeats = db.CrewSeats;
+            CrewCourseMonths = db.CrewCourseMonths;
         }
 
         public string AtbDescription()
         {
-            return "Class Size: " + ClassSize.ToString() + "\nTraining Length: " + TrainingPeriodInMonths.ToString() + " months";
+            return "Class Size: " + ClassSize.ToString() + "\nTraining Length: " + TrainingPeriodInMonths.ToString() + " months"
+                + "\nCrew Seats: " + CrewSeats.ToString() + "\nCrew Course: " + CrewCourseMonths.ToString() + " months";
         }
 
         public string AtbName()
@@ -43,38 +64,53 @@ namespace Pulsar4X.People
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            DateTime graduationDate = parentEntity.StarSysDateTime + TimeSpan.FromDays(TrainingPeriodInMonths * 30);
-
-            _academy = new NavalAcademy() {
-                ClassSize = this.ClassSize,
-                GraduationDate = graduationDate,
-                TrainingPeriodInMonths = this.TrainingPeriodInMonths
+            var row = new NavalAcademy
+            {
+                ComponentId = componentInstance.ID,
+                ClassSize = ClassSize,
+                TrainingPeriodInMonths = TrainingPeriodInMonths,
+                CrewSeats = CrewSeats,
+                CrewCourseMonths = CrewCourseMonths,
+                NextCohortId = 1,
+                Cohorts = new System.Collections.Generic.List<AcademyCohort>(),
+                CourseKind = AcademyCourseKind.Idle,
+                OfficerId = -1,
+                SpeciesId = -1,
             };
 
-            if (parentEntity.TryGetDatablob<NavalAcademyDB>(out var academyDB))
-            {
-                academyDB.Academies.Add(_academy);
-            }
-            else
+            if (!parentEntity.TryGetDataBlob<NavalAcademyDB>(out var academyDB))
             {
                 academyDB = new NavalAcademyDB();
-                academyDB.Academies.Add(_academy);
                 parentEntity.SetDataBlob(academyDB);
             }
-            parentEntity.Manager.ManagerSubpulses.AddEntityInterupt(graduationDate, nameof(NavalAcademyProcessor), parentEntity);
+            academyDB.Academies.Add(row);
         }
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            if(parentEntity.TryGetDatablob<NavalAcademyDB>(out var academyDB))
-            {
-                academyDB.Academies.Remove(_academy);
+            if (!parentEntity.TryGetDataBlob<NavalAcademyDB>(out var academyDB))
+                return;
 
-                if(academyDB.Academies.Count == 0)
+            for (int i = 0; i < academyDB.Academies.Count; i++)
+            {
+                if (academyDB.Academies[i].ComponentId != componentInstance.ID)
+                    continue;
+                var row = academyDB.Academies[i];
+                NavalAcademyCourse.FoldLegacy(ref row);
+                if (row.Cohorts != null)
                 {
-                    parentEntity.RemoveDataBlob<NavalAcademyDB>();
+                    foreach (var cohort in row.Cohorts)
+                    {
+                        if (cohort.Kind == AcademyCourseKind.Class || cohort.Kind == AcademyCourseKind.Crew)
+                            NavalAcademyCourse.ReturnPeople(parentEntity, cohort.PopulationTaken, cohort.SpeciesId);
+                    }
                 }
+                academyDB.Academies.RemoveAt(i);
+                break;
             }
+
+            if (academyDB.Academies.Count == 0)
+                parentEntity.RemoveDataBlob<NavalAcademyDB>();
         }
     }
 }

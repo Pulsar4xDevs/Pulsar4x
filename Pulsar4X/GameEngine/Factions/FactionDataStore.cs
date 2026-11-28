@@ -1,13 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
-using Pulsar4X.Interfaces;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Modding;
-using Pulsar4X.Engine;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
+using Newtonsoft.Json;
 
 namespace Pulsar4X.Factions
 {
@@ -19,18 +17,29 @@ namespace Pulsar4X.Factions
         /// <summary>
         /// Armor types that not been unlocked by the faction
         /// </summary>
+        [JsonProperty]
         public SafeDictionary<string, ArmorBlueprint> LockedArmor { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, CargoTypeBlueprint> LockedCargoTypes { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, ComponentTemplateBlueprint> LockedComponentTemplates { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, IndustryTypeBlueprint> LockedIndustryTypes { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, Tech> LockedTechs { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, ArmorBlueprint> Armor { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, CargoTypeBlueprint> CargoTypes { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, ComponentTemplateBlueprint> ComponentTemplates { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, IndustryTypeBlueprint> IndustryTypes { get; private set; }
+        [JsonProperty]
         public SafeDictionary<string, Tech> Techs { get; private set; }
-
+        [JsonProperty]
         public CargoDefinitionsLibrary LockedCargoGoods { get; private set; }
+        [JsonProperty]
         public CargoDefinitionsLibrary CargoGoods { get; private set; }
 
         public FactionDataStore()
@@ -72,6 +81,14 @@ namespace Pulsar4X.Factions
 
             LockedCargoGoods = new CargoDefinitionsLibrary(modDataStore.Minerals.Values.ToList(), modDataStore.ProcessedMaterials.Values.ToList(), new List<ICargoable>());
             CargoGoods = new CargoDefinitionsLibrary();
+
+            // A recipe without its own EnergyCost falls back to IP x its type's EnergyPerPoint.
+            foreach (var material in modDataStore.ProcessedMaterials.Values)
+            {
+                double perPoint = material.IndustryTypeID != null
+                    && modDataStore.IndustryTypes.TryGetValue(material.IndustryTypeID, out var type) ? type.EnergyPerPoint : 0;
+                material.FallbackEnergyCost = material.IndustryPointCosts * perPoint;
+            }
         }
         public FactionDataStore(FactionDataStore other)
         {
@@ -91,37 +108,46 @@ namespace Pulsar4X.Factions
             CargoGoods = new CargoDefinitionsLibrary(other.CargoGoods);
         }
 
-        public void Unlock(string id)
+        /// <summary>
+        /// Moves <paramref name="id"/> from its locked list to its unlocked one. Only adds: an id that is already unlocked
+        /// (or researched), or unknown, is left alone. Returns true when something was unlocked.
+        /// </summary>
+        public bool Unlock(string id)
         {
             if(LockedArmor.ContainsKey(id))
             {
                 var thing = LockedArmor[id];
                 LockedArmor.Remove(id);
                 Armor.Add(id, thing);
+                return true;
             }
             else if(LockedCargoTypes.ContainsKey(id))
             {
                 var thing = LockedCargoTypes[id];
                 LockedCargoTypes.Remove(id);
                 CargoTypes.Add(id, thing);
+                return true;
             }
             else if(LockedComponentTemplates.ContainsKey(id))
             {
                 var thing = LockedComponentTemplates[id];
                 LockedComponentTemplates.Remove(id);
                 ComponentTemplates.Add(id, thing);
+                return true;
             }
             else if(LockedIndustryTypes.ContainsKey(id))
             {
                 var thing = LockedIndustryTypes[id];
                 LockedIndustryTypes.Remove(id);
                 IndustryTypes.Add(id, thing);
+                return true;
             }
             else if(LockedTechs.ContainsKey(id))
             {
                 var thing = LockedTechs[id];
                 LockedTechs.Remove(id);
                 Techs.Add(id, thing);
+                return true;
             }
             else if(LockedCargoGoods.Contains(id))
             {
@@ -143,7 +169,23 @@ namespace Pulsar4X.Factions
                     LockedCargoGoods.Remove(thing);
                     CargoGoods.Add(thing);
                 }
+                return true;
             }
+            return false;
+        }
+
+        /// <summary>
+        /// Build energy in kWh per industry point of the type, locked or not. 0 for an unknown type.
+        /// </summary>
+        public double EnergyPerPoint(string? industryTypeId)
+        {
+            if (string.IsNullOrEmpty(industryTypeId))
+                return 0;
+            if (IndustryTypes.TryGetValue(industryTypeId, out var open) && open != null)
+                return open.EnergyPerPoint;
+            if (LockedIndustryTypes.TryGetValue(industryTypeId, out var locked) && locked != null)
+                return locked.EnergyPerPoint;
+            return 0;
         }
 
         public string GetName(string id)
@@ -184,17 +226,68 @@ namespace Pulsar4X.Factions
             tech.ResearchCost = tech.TechCostFormula();
 
             if(tech.Unlocks.ContainsKey(tech.Level))
-            {
-                foreach(var item in tech.Unlocks[tech.Level])
-                {
-                    Unlock(item);
+                ApplyUnlocks(tech.Unlocks[tech.Level]);
+        }
 
-                    if(Techs.ContainsKey(item))
-                    {
-                        var unlockedTech = (Tech)Techs[item];
-                        unlockedTech.ResearchCost = unlockedTech.TechCostFormula();
-                    }
+        /// <summary>
+        /// What researching a level unlocks: each id is unlocked (<see cref="Unlock"/>: only adds, already unlocked or
+        /// researched ids are left alone) and an unlocked tech's research cost is set from its level. The research path
+        /// (<see cref="IncrementTechLevel(Tech)"/>) and the load-time re-check (<see cref="TechUnlockRecheck"/>) share it.
+        /// Returns how many ids were newly unlocked.
+        /// </summary>
+        internal int ApplyUnlocks(IEnumerable<string> ids)
+        {
+            int unlocked = 0;
+            foreach(var item in ids)
+            {
+                if (Unlock(item))
+                    unlocked++;
+
+                if(Techs.ContainsKey(item))
+                {
+                    var unlockedTech = (Tech)Techs[item];
+                    unlockedTech.ResearchCost = unlockedTech.TechCostFormula();
                 }
+            }
+            return unlocked;
+        }
+
+        /// <summary>True when the faction's data has <paramref name="id"/> at all, locked or unlocked.</summary>
+        internal bool Knows(string id)
+            => LockedArmor.ContainsKey(id) || Armor.ContainsKey(id)
+            || LockedCargoTypes.ContainsKey(id) || CargoTypes.ContainsKey(id)
+            || LockedComponentTemplates.ContainsKey(id) || ComponentTemplates.ContainsKey(id)
+            || LockedIndustryTypes.ContainsKey(id) || IndustryTypes.ContainsKey(id)
+            || LockedTechs.ContainsKey(id) || Techs.ContainsKey(id)
+            || LockedCargoGoods.Contains(id) || CargoGoods.Contains(id);
+
+        /// <summary>
+        /// Adds a tech the faction's data has never seen (added to the mod data after the game started) to its locked
+        /// list, as the faction's own copy (its unlock lists copied too). Returns true when it was added.
+        /// </summary>
+        internal bool AddLockedTech(TechBlueprint blueprint)
+        {
+            if (Knows(blueprint.UniqueID))
+                return false;
+            LockedTechs.Add(blueprint.UniqueID, new Tech(blueprint) { Unlocks = TechUnlockRecheck.CopyUnlocks(blueprint.Unlocks) });
+            return true;
+        }
+
+        /// <summary>
+        /// Adds an armor, cargo type, component template or industry type the faction's data has never seen to its
+        /// locked list (the caller passes the faction's own copy). Returns true when it was added.
+        /// </summary>
+        internal bool AddLockedBlueprint(Blueprint blueprint)
+        {
+            if (Knows(blueprint.UniqueID))
+                return false;
+            switch (blueprint)
+            {
+                case ArmorBlueprint armor: LockedArmor.Add(armor.UniqueID, armor); return true;
+                case CargoTypeBlueprint cargoType: LockedCargoTypes.Add(cargoType.UniqueID, cargoType); return true;
+                case ComponentTemplateBlueprint template: LockedComponentTemplates.Add(template.UniqueID, template); return true;
+                case IndustryTypeBlueprint industry: LockedIndustryTypes.Add(industry.UniqueID, industry); return true;
+                default: return false;
             }
         }
 

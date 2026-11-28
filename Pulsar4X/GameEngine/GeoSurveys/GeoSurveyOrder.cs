@@ -1,43 +1,92 @@
 using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Extensions;
+using Pulsar4X.Fleets;
+using Pulsar4X.Messaging;
+using Pulsar4X.Movement;
 
 namespace Pulsar4X.GeoSurveys;
 
-public class GeoSurveyOrder : EntityCommand
+
+public class GeoSurveyOrder : EntityAction
 {
     public override ActionLaneTypes ActionLanes => ActionLaneTypes.Movement | ActionLaneTypes.InteractWithExternalEntity;
 
     public override bool IsBlocking => true;
 
-    public override string Name => $"Geo Survey {Target.GetOwnersName()} ({GetProgressPercent()}%)";
+    public override string Name
+    {
+        get
+        {
+            if (Target == null)
+                return "Geo Survey";
+            return $"Geo Survey {Target.GetOwnersName()} ({GetProgressPercent():0}%)";
+        }
+    }
 
-    public override string Details => "";
+    public override string Details => $"{GetProgressPercent():0}%";
 
     public Entity Target { get; private set; }
     public GeoSurveyableDB? TargetGeoSurveyDB { get; private set; } = null;
     public DateTime? PreviousUpdate { get; private set; } = null;
+    [JsonIgnore]
     public GeoSurveyProcessor? Processor { get; private set; } = null;
 
-    private Entity _entityCommanding;
     internal override Entity EntityCommanding
     {
         get { return _entityCommanding; }
     }
 
+    public override void Rehydrate(Game game)
+    {
+        base.Rehydrate(game);
+        if (Status == ActionStatus.Failed)
+            return;
+        if (Target != null && Target.TryGetDataBlob<GeoSurveyableDB>(out var survey))
+            TargetGeoSurveyDB = survey;
+        if (Status != ActionStatus.Running)
+            return;
+        if (_entityCommanding == null || Target == null || TargetGeoSurveyDB == null)
+        {
+            Fail("The survey target is missing.");
+            return;
+        }
+
+        uint before = PointsRemaining();
+        Processor = new GeoSurveyProcessor(_entityCommanding, Target);
+        if (PointsRemaining() != before)
+            Fail("The survey could not be reattached.");
+    }
+
+    uint PointsRemaining()
+    {
+        if (TargetGeoSurveyDB == null || _entityCommanding == null)
+            return 0;
+        if (TargetGeoSurveyDB.GeoSurveyStatus.TryGetValue(_entityCommanding.FactionOwnerID, out var left))
+            return left;
+        return TargetGeoSurveyDB.PointsRequired;
+    }
+
     public GeoSurveyOrder() { }
+    
+    
     public GeoSurveyOrder(Entity commandingEntity, Entity target)
     {
         _entityCommanding = commandingEntity;
         Target = target;
-        if(Target.TryGetDatablob<GeoSurveyableDB>(out var geoSurveyableDB))
+        RequestingFactionGuid = commandingEntity.FactionOwnerID;
+        EntityCommandingGuid = commandingEntity.Id;
+        if(Target.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB))
         {
             TargetGeoSurveyDB = geoSurveyableDB;
         }
     }
 
-    public override EntityCommand Clone()
+    public override EntityAction Clone()
     {
         var command = new GeoSurveyOrder(EntityCommanding, Target)
         {
@@ -65,15 +114,36 @@ public class GeoSurveyOrder : EntityCommand
             IsRunning = true;
             PreviousUpdate = atDateTime;
             Processor = new GeoSurveyProcessor(EntityCommanding, Target);
+            PublishSurveyChanged();
         }
-        else
+        else if (PreviousUpdate != null && atDateTime - PreviousUpdate >= TimeSpan.FromDays(1))
         {
-            if(PreviousUpdate != null && atDateTime - PreviousUpdate >= TimeSpan.FromDays(1))
-            {
-                Processor?.ProcessEntity(EntityCommanding, atDateTime);
-                PreviousUpdate = atDateTime;
-            }
+            Processor?.ProcessEntity(EntityCommanding, atDateTime);
+            PreviousUpdate = atDateTime;
+            PublishSurveyChanged();
         }
+    }
+
+    void PublishSurveyChanged()
+    {
+        // EntityCard re-reads the open entity's snapshot each frame. The ship snapshot
+        // carries the order line; the body snapshot carries GeoSurveyView and the mineral
+        // reveal. Push both, addressed to the surveying faction, or the body window stays stale.
+        int? factionId = EntityCommanding?.FactionOwnerID;
+        PublishChanged(EntityCommanding, factionId);
+        if (Target != null && !ReferenceEquals(Target, EntityCommanding))
+            PublishChanged(Target, factionId);
+    }
+
+    static void PublishChanged(Entity? entity, int? factionId)
+    {
+        if (entity?.Manager == null)
+            return;
+        MessagePublisher.Instance.Publish(Message.Create(
+            MessageTypes.EntityChanged,
+            entityId: entity.Id,
+            systemId: entity.Manager.ManagerID,
+            factionId: factionId));
     }
 
     internal override bool IsValidCommand(Game game)
@@ -93,12 +163,35 @@ public class GeoSurveyOrder : EntityCommand
 
     private float GetProgressPercent()
     {
-        if(TargetGeoSurveyDB == null) return 0f;
-        if(!TargetGeoSurveyDB.HasSurveyStarted(RequestingFactionGuid)) return 0f;
+        if (TargetGeoSurveyDB == null) return 0f;
+
+        // Planner constructs this without going through CreateCommand; faction is the ship owner.
+        int factionId = EntityCommanding != null
+            ? EntityCommanding.FactionOwnerID
+            : RequestingFactionGuid;
+        if (!TargetGeoSurveyDB.HasSurveyStarted(factionId)) return 0f;
 
         uint pointsRequired = TargetGeoSurveyDB.PointsRequired;
-        uint currentValue = TargetGeoSurveyDB.GeoSurveyStatus[RequestingFactionGuid];
+        if (pointsRequired == 0) return 100f;
+        uint currentValue = TargetGeoSurveyDB.GeoSurveyStatus[factionId];
 
         return (1f - ((float)currentValue / (float)pointsRequired)) * 100f;
+    }
+
+    /// <summary>Survey points completed versus required. Null if the required total is zero.</summary>
+    public double? TryGetProgress()
+    {
+        if (TargetGeoSurveyDB == null)
+            return null;
+        int factionId = EntityCommanding != null
+            ? EntityCommanding.FactionOwnerID
+            : RequestingFactionGuid;
+        if (!TargetGeoSurveyDB.HasSurveyStarted(factionId))
+            return 0.0;
+        uint required = TargetGeoSurveyDB.PointsRequired;
+        if (required == 0)
+            return null;
+        uint remaining = TargetGeoSurveyDB.GeoSurveyStatus[factionId];
+        return Pulsar4X.Api.OrderProgress.Fraction(required - remaining, required);
     }
 }

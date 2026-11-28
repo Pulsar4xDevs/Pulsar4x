@@ -22,7 +22,13 @@ namespace Pulsar4X.Components
         public string TemplateName; //ie the name in staticData. ie "Newtonion Thruster".
         public string TemplateID; //ie the UniqueID in staticData. ie "newtonion-thruster".
         public List<(string propName, Type valueType, object propValue)> TemplatePropertyValues = new ();
-        
+
+        /// <summary>
+        /// Numeric GuiTextDisplay property values at design time, for upgrade comparisons.
+        /// Missing from older saved JSON, which deserializes as an empty dictionary.
+        /// </summary>
+        [JsonProperty]
+        public Dictionary<string, double> DisplayProperties { get; internal set; } = new();
         
         public bool IsValid {get; set; } = true;
 
@@ -38,9 +44,17 @@ namespace Pulsar4X.Components
         
         public string Description;
         //public int Volume_m3 = 1;
-        public int HTK;
+        public float DestructionPercent;
         public int CrewReq;
         public long IndustryPointCosts { get; set; }
+
+        /// <summary>
+        /// Build energy of one unit, kWh: a grid load while the job runs (energy economy phase 3).
+        /// From the template's optional EnergyCost formula, else IP x the type's EnergyPerPoint.
+        /// </summary>
+        [JsonProperty]
+        public double EnergyCost { get; internal set; }
+
         public string IndustryTypeID { get; set; }
         public ushort OutputAmount
         {
@@ -67,19 +81,34 @@ namespace Pulsar4X.Components
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(designInfo.ResourceCosts);
             batchJob.ProductionPointsLeft = designInfo.IndustryPointCosts;
 
-            if (batchJob.InstallOn != null)
+            var design = (ComponentDesign)designInfo;
+
+            // A site-only design cannot sit in cargo. The factory already spent the
+            // recipe and the build points, so the follow-up is the mount cost.
+            if (batchJob.InstallOn != null
+                && LocalConstructionJob.IsSiteOnly(design)
+                && industryEntity.TryGetDataBlob<LocalConstructionDB>(out var siteConstruction)
+                && siteConstruction.PointsPerDay > 0)
             {
-               ComponentInstance specificComponent = new((ComponentDesign)designInfo);
-               if (batchJob.InstallOn == industryEntity || storage.HasSpecificEntity(batchJob.InstallOn.GetDataBlob<CargoAbleTypeDB>()))
-               {
-                   batchJob.InstallOn.AddComponent(specificComponent);
-                   ReCalcProcessor.ReCalcAbilities(batchJob.InstallOn);
-               }
+                var assemble = new LocalConstructionJob(design);
+                assemble.ResourcesRemaining.Clear();
+                assemble.PointCost = LocalConstructionJob.MountCost(design.MassPerUnit);
+                siteConstruction.BuildQueue.Enqueue(assemble);
             }
             else
             {
-                storage.AddCargoByUnit((ComponentDesign)designInfo, 1);
-               //StorageSpaceProcessor.AddCargo(storage, (ComponentDesign)designInfo, 1);
+                var instance = new ComponentInstance(design);
+                long stored = storage.AddCargoByUnit(instance, 1);
+
+                // A checked box queues a mount of this crate. Colony construction pays it later.
+                if (stored > 0
+                    && batchJob.InstallOn != null
+                    && LocalConstructionJob.IsCrate(design)
+                    && industryEntity.TryGetDataBlob<LocalConstructionDB>(out var construction)
+                    && construction.PointsPerDay > 0)
+                {
+                    construction.BuildQueue.Enqueue(new LocalConstructionJob(design, instance));
+                }
             }
 
             if (batchJob.NumberCompleted == batchJob.NumberOrdered)

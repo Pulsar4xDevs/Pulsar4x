@@ -15,7 +15,7 @@ public class PositionDB : TreeHierarchyDB, IPosition
 {
     /// <summary>
     /// Most objects should have a movetype. none should be used in rare occasions eg anomalies/jump points.
-    /// ships at None type objects should remain warping with a speed of zero, but be using warp resources.
+    /// A ship that drops out of warp at one of these is parked on it until the next order.
     /// </summary>
     public enum MoveTypes
     {
@@ -25,18 +25,112 @@ public class PositionDB : TreeHierarchyDB, IPosition
         NewtonComplex,
         Warp,
     }
-    [JsonProperty]
     public MoveTypes MoveType { get; internal set; }
 
     public KeplerElements GetKeplerElements { get; internal set; }
-    
-    public Vector3 RelativePosition { get; internal set; }
 
+    [JsonIgnore]
+    private Vector3 _relativePosition;
+
+    /// <summary>
+    /// Position relative to <see cref="TreeHierarchyDB.Parent"/>, in m.
+    /// A body on the slow orbit cadence (<see cref="OrbitUpdateSlowDB"/>) is not refreshed every
+    /// 5 minutes; its getter solves the orbit for the system's current time instead, so readers
+    /// (sensors, map, planners) never see an hour-old cache.
+    /// </summary>
+    public Vector3 RelativePosition
+    {
+        get
+        {
+            var orbit = ExactOrbit;
+            if (orbit != null)
+                return ExactRelativePosition(orbit);
+            return _relativePosition;
+        }
+        internal set
+        {
+            var lk = _exactLock;
+            if (lk == null)
+            {
+                _relativePosition = value;
+                return;
+            }
+            lock (lk)
+            {
+                _relativePosition = value;
+                _exactValid = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Set while the owning body is on the slow orbit cadence. Not saved: the orbit
+    /// processor relinks it on its first pass after a load.
+    /// </summary>
+    [JsonIgnore]
+    internal OrbitDB? ExactOrbit { get; private set; }
+    [JsonIgnore]
+    private DateTime _exactAt;
+    [JsonIgnore]
+    private bool _exactValid;
+    [JsonIgnore]
+    private object? _exactLock;
+
+    internal void LinkExactOrbit(OrbitDB orbit)
+    {
+        _exactLock ??= new object();
+        lock (_exactLock)
+        {
+            ExactOrbit = orbit;
+            _exactValid = false;
+        }
+    }
+
+    internal void UnlinkExactOrbit()
+    {
+        var lk = _exactLock;
+        if (lk == null)
+        {
+            ExactOrbit = null;
+            return;
+        }
+        lock (lk)
+        {
+            // Keep the last solved value as the plain cached position.
+            ExactOrbit = null;
+            _exactValid = false;
+        }
+    }
+
+    private Vector3 ExactRelativePosition(OrbitDB orbit)
+    {
+        var owner = _owningEntity_;
+        var manager = owner?.Manager;
+        // A replaced or removed orbit (OrbitDB.OwningEntity cleared) falls back to the cache.
+        if (owner == null || manager == null || orbit.OwningEntity != owner || manager.ManagerSubpulses == null)
+            return _relativePosition;
+        // The time hotloops and instance processors are working at; StarSysDateTime when idle.
+        DateTime at = manager.ManagerSubpulses.NextSafeInterruptTime;
+        lock (_exactLock!)
+        {
+            if (_exactValid && _exactAt == at)
+                return _relativePosition;
+            // Same maths and fallbacks as the 5-minute pass, flattened to the plane like it.
+            if (OrbitProcessor.TryRelativePosition(orbit, at, out var rel, out _))
+                _relativePosition = (Vector3)(Vector2)rel;
+            _exactAt = at;
+            _exactValid = true;
+            return _relativePosition;
+        }
+    }
+
+    [JsonIgnore]
     public Vector2 RelativePosition2
     {
         get { return (Vector2)RelativePosition; }
         set { RelativePosition = (Vector3)value; }
     }
+    [JsonIgnore]
     public Vector3 AbsolutePosition
     {
         get
@@ -65,13 +159,12 @@ public class PositionDB : TreeHierarchyDB, IPosition
         }
     }
 
+    [JsonIgnore]
     public Vector2 AbsolutePosition2     {
         get { return (Vector2)AbsolutePosition; }
         set { AbsolutePosition = (Vector3)value; }
     }
-    [JsonProperty]
     public Vector2 Velocity { get; internal set; }
-    [JsonProperty]
     public double SGP { get; internal set; }
 
     [JsonConstructor]
@@ -138,7 +231,7 @@ public class PositionDB : TreeHierarchyDB, IPosition
 
         Vector3 currentAbsolute = this.AbsolutePosition;
         Vector3 newRelative;
-        if (newParent == null)
+        if (newParent == null || !newParent.HasDataBlob<MassVolumeDB>())
         {
             newRelative = currentAbsolute;
             SGP = double.PositiveInfinity;
@@ -164,6 +257,14 @@ public class MoveStateProcessor : IInstanceProcessor
 
     }
 
+    static bool IsUsableRelative(Vector3 r)
+    {
+        if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z))
+            return false;
+        double len = r.Length();
+        return len >= 1 && len <= 1e14;
+    }
+
     public static void ProcessForType(List<OrbitDB> orbits, DateTime atDateTime)
     {
         foreach (var orbitDB in orbits)
@@ -173,23 +274,54 @@ public class MoveStateProcessor : IInstanceProcessor
         }
     }
 
+    public static void ProcessForType(List<OrbitDB> orbits, DateTime atDateTime, double[] preCalculatedTrueAnomalies)
+    {
+        for (int i = 0; i < orbits.Count; i++)
+        {
+            if(orbits[i].OwningEntity is not null)
+                ProcessForType(orbits[i], atDateTime, preCalculatedTrueAnomalies[i]);
+        }
+    }
+
     public static void ProcessForType(OrbitDB orbitDB, DateTime atDateTime)
     {
         if(orbitDB.OwningEntity is null)
             return;
-        if(!orbitDB.OwningEntity.TryGetDatablob(out PositionDB stateDB))
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
         {
             stateDB = new PositionDB(orbitDB.Parent);
             orbitDB.OwningEntity.SetDataBlob(stateDB);
         }
 
         stateDB.MoveType = PositionDB.MoveTypes.Orbit;
-        stateDB.SetParent(orbitDB.Parent);
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != orbitDB.Parent)
+            stateDB.SetParent(orbitDB.Parent);
         stateDB.SGP = orbitDB.GravitationalParameter_m3S2;
         stateDB.GetKeplerElements = orbitDB.GetElements();
+        stateDB.RelativePosition2 = orbitDB._position; 
+        stateDB.Velocity = (Vector2)orbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime);
+    }
+
+    public static void ProcessForType(OrbitDB orbitDB, DateTime atDateTime, double preCalculatedTrueAnomaly)
+    {
+        if(orbitDB.OwningEntity is null)
+            return;
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        {
+            stateDB = new PositionDB(orbitDB.Parent);
+            orbitDB.OwningEntity.SetDataBlob(stateDB);
+        }
+
+        stateDB.MoveType = PositionDB.MoveTypes.Orbit;
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != orbitDB.Parent)
+            stateDB.SetParent(orbitDB.Parent);
+        stateDB.SGP = orbitDB.GravitationalParameter_m3S2;
+        stateDB.GetKeplerElements = orbitDB.GetElements(preCalculatedTrueAnomaly);
         stateDB.RelativePosition2 = orbitDB._position; //(Vector2)orbitDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition;
         orbitDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition = (Vector3)orbitDB._position;
-        stateDB.Velocity = (Vector2)orbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime);
+        stateDB.Velocity = (Vector2)orbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime, preCalculatedTrueAnomaly);
     }
 
     public static void ProcessForType(List<OrbitUpdateOftenDB> orbits, DateTime atDateTime)
@@ -205,14 +337,16 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(orbitDB.OwningEntity is null)
             return;
-        if(!orbitDB.OwningEntity.TryGetDatablob(out PositionDB stateDB))
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
         {
             stateDB = new PositionDB(orbitDB.Parent);
             orbitDB.OwningEntity.SetDataBlob(stateDB);
         }
 
         stateDB.MoveType = PositionDB.MoveTypes.Orbit;
-        stateDB.SetParent(orbitDB.Parent);
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != orbitDB.Parent)
+            stateDB.SetParent(orbitDB.Parent);
         stateDB.SGP = orbitDB.GravitationalParameter_m3S2;
         stateDB.GetKeplerElements = orbitDB.GetElements();
         stateDB.RelativePosition2 = orbitDB._position;
@@ -224,46 +358,36 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         foreach (var movedb in moves)
         {
-            if(movedb.OwningEntity is null)
-                continue;
-            if(!movedb.OwningEntity.TryGetDatablob(out PositionDB stateDB))
-            {
-                stateDB = new PositionDB(movedb.SOIParent);
-                movedb.OwningEntity.SetDataBlob(stateDB);
-            }
-
-            stateDB.MoveType = PositionDB.MoveTypes.NewtonSimple;
-            stateDB.SetParent(movedb.SOIParent);
-            var myMass = movedb.OwningEntity.GetDataBlob<MassVolumeDB>().MassTotal;
-            var pMass = movedb.SOIParent.GetDataBlob<MassVolumeDB>().MassTotal;
-            stateDB.SGP = GeneralMath.StandardGravitationalParameter(myMass + pMass);
-            var state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, atDateTime);
-            stateDB.RelativePosition = state.position;
-            stateDB.Velocity = state.velocity;
-            var ke = OrbitMath.KeplerFromPositionAndVelocity(stateDB.SGP, state.position, (Vector3)state.velocity, atDateTime);
-            stateDB.GetKeplerElements = ke;
+            ProcessForType(movedb, atDateTime);
         }
     }
     public static void ProcessForType(NewtonSimpleMoveDB movedb, DateTime atDateTime)
     {
         if (movedb.OwningEntity is null)
             return;
-        if(!movedb.OwningEntity.TryGetDatablob(out PositionDB stateDB))
+        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
         {
             stateDB = new PositionDB(movedb.SOIParent);
             movedb.OwningEntity.SetDataBlob(stateDB);
         }
 
         stateDB.MoveType = PositionDB.MoveTypes.NewtonSimple;
-        stateDB.SetParent(movedb.SOIParent);
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != movedb.SOIParent)
+            stateDB.SetParent(movedb.SOIParent);
         var myMass = movedb.OwningEntity.GetDataBlob<MassVolumeDB>().MassTotal;
-        var pMass = movedb.SOIParent.GetDataBlob<MassVolumeDB>().MassTotal;
+        var pMass = movedb.ParentMass;
         stateDB.SGP = GeneralMath.StandardGravitationalParameter(myMass + pMass);
         var state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, atDateTime);
+        if (!IsUsableRelative(state.position) && movedb.ActionOnDateTime != atDateTime)
+            state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, movedb.ActionOnDateTime);
+        if (!IsUsableRelative(state.position))
+            return;
         stateDB.RelativePosition = state.position;
         stateDB.Velocity = state.velocity;
-        var ke = OrbitMath.KeplerFromPositionAndVelocity(stateDB.SGP, state.position, (Vector3)state.velocity, atDateTime);
-        stateDB.GetKeplerElements = ke;
+        // Live Kepler for debug/clients that read PositionDB. Do not SetDataBlob(OrbitDB):
+        // OrbitDB.OnSetToEntity strips NewtonSimpleMoveDB and aborts the burn.
+        stateDB.GetKeplerElements = movedb.CurrentTrajectory;
     }
 
     public static void ProcessForType(List<NewtonMoveDB> moves, DateTime atDateTime)
@@ -279,14 +403,16 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(movedb.OwningEntity is null)
             return;
-        if(!movedb.OwningEntity.TryGetDatablob(out PositionDB stateDB))
+        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
         {
             stateDB = new PositionDB(movedb.SOIParent);
             movedb.OwningEntity.SetDataBlob(stateDB);
         }
 
-        stateDB.MoveType = PositionDB.MoveTypes.NewtonSimple;
-        stateDB.SetParent(movedb.SOIParent);
+        stateDB.MoveType = PositionDB.MoveTypes.NewtonComplex;
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != movedb.SOIParent)
+            stateDB.SetParent(movedb.SOIParent);
         stateDB.GetKeplerElements = movedb.GetElements();
         stateDB.SGP = stateDB.GetKeplerElements.StandardGravParameter;
         //newtonmove processor still updates positon in the processor.
@@ -308,7 +434,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(warpdb.OwningEntity is null)
             return;
-        if(!warpdb.OwningEntity.TryGetDatablob(out PositionDB stateDB))
+        if(!warpdb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
         {
             stateDB = new PositionDB(warpdb._parentEnitity);
             warpdb.OwningEntity.SetDataBlob(stateDB);
@@ -316,7 +442,9 @@ public class MoveStateProcessor : IInstanceProcessor
 
         stateDB.MoveType = PositionDB.MoveTypes.Warp;
 
-        stateDB.SetParent(warpdb._parentEnitity);
+        // Only update parent if it has changed to avoid expensive SetParent operation
+        if (stateDB.Parent != warpdb._parentEnitity)
+            stateDB.SetParent(warpdb._parentEnitity);
         stateDB.GetKeplerElements = warpdb.EndpointTargetOrbit;
         stateDB.SGP = stateDB.GetKeplerElements.StandardGravParameter;
         stateDB.RelativePosition2 = warpdb._position;
@@ -328,15 +456,15 @@ public class MoveStateProcessor : IInstanceProcessor
     internal override void ProcessEntity(Entity entity, DateTime atDateTime)
     {
 
-        if(entity.TryGetDatablob(out OrbitDB odb))
+        if(entity.TryGetDataBlob(out OrbitDB odb))
             ProcessForType(odb, atDateTime);
-        else if(entity.TryGetDatablob(out OrbitUpdateOftenDB oudb))
+        else if(entity.TryGetDataBlob(out OrbitUpdateOftenDB oudb))
             ProcessForType(oudb, atDateTime);
-        else if(entity.TryGetDatablob(out NewtonMoveDB mdb))
+        else if(entity.TryGetDataBlob(out NewtonMoveDB mdb))
             ProcessForType(mdb, atDateTime);
-        else if(entity.TryGetDatablob(out NewtonSimpleMoveDB nmdb))
+        else if(entity.TryGetDataBlob(out NewtonSimpleMoveDB nmdb))
             ProcessForType(nmdb, atDateTime);
-        else if(entity.TryGetDatablob(out NewtonSimpleMoveDB warpdb))
+        else if(entity.TryGetDataBlob(out NewtonSimpleMoveDB warpdb))
             ProcessForType(warpdb, atDateTime);
     }
 
@@ -374,7 +502,7 @@ public class MoveStateProcessor : IInstanceProcessor
             }
             case PositionDB.MoveTypes.Warp:
             {
-                WarpMoveProcessor.ProcessEntity(entity, toDateTime);
+                WarpMoveProcessor.ProcessToDate(entity, toDateTime);
                 break;
             }
             default:

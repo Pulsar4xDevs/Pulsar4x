@@ -1,9 +1,11 @@
-﻿using ImGuiNET;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
 using Pulsar4X.Client.Interface.Widgets;
 
-namespace Pulsar4X.SDL2UI
+namespace Pulsar4X.Client
 {
-    public class  GalaxyWindow : PulsarGuiWindow
+    public class  GalaxyWindow : UniquePulsarGuiWindow<GalaxyWindow>
     {
 
         private GalaxyWindow()
@@ -16,37 +18,38 @@ namespace Pulsar4X.SDL2UI
 
         internal static GalaxyWindow GetInstance()
         {
-
-            GalaxyWindow thisItem;
-            if (!_uiState.LoadedWindows.ContainsKey(typeof(GalaxyWindow)))
+            if(_uiState.TryGetUniqueWindow<GalaxyWindow>(out var window))
             {
-                thisItem = new GalaxyWindow();
+                return window;
             }
-            thisItem = (GalaxyWindow)_uiState.LoadedWindows[typeof(GalaxyWindow)];
 
-            return thisItem;
-
+            return _uiState.AddUniqueWindow(new GalaxyWindow());
         }
 
         internal override void Display()
         {
-
-            //ImGui.SetNextWindowSize();
-            if (IsActive && Window.Begin("Galaxy Browser", ref IsActive, _flags))
+            if (!IsActive) return;
+            ImGui.SetNextWindowSize(new Vector2(900, 600), ImGuiCond.FirstUseEver);
+            using (var w = Window.Scope("Galaxy Browser", ref IsActive, _flags))
             {
-
-                uint iterations = 0;
-                foreach (var starSystem in _uiState.StarSystemStates)
+                if (w.Visible)
                 {
-                    ImGui.PushID(iterations.ToString());
-                    if (ImGui.SmallButton(starSystem.Value.StarSystem.NameDB.DefaultName))
+                    // The faction's known systems, kept current by the adapter's event stream.
+                    var galaxy = _uiState.GameClient?.Galaxy;
+                    if (galaxy != null)
                     {
-                        _uiState.SetActiveSystem(starSystem.Key);
+                        foreach (var system in galaxy.KnownSystems.OrderBy(s => s.Name))
+                        {
+                            ImGui.PushID(system.SystemId);
+                            if (ImGui.SmallButton(system.Name))
+                            {
+                                _uiState.SetActiveSystem(system.SystemId);
+                            }
+                            ImGui.PopID();
+                        }
                     }
-                    ImGui.PopID();
-                    iterations++;
+            
                 }
-                Window.End();
             }
         }
     }

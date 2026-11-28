@@ -16,24 +16,65 @@ public static class Window
 {
 #if DEBUG
     private static ConcurrentDictionary<string, string> _cachedPrefixs = new();
-    
+
     // Track whether we're inside a Begin/End block
-    private static int _beginCount = 0; 
+    private static int _beginCount = 0;
     private static string _currentWindowTitle = "";
 #endif
-    
+
+    /// <summary>
+    /// A disposable Begin/End pair. End always runs, even when Begin returns false
+    /// (collapsed or clipped), the body returns early, or the body throws.
+    /// </summary>
+    public readonly struct Handle : IDisposable
+    {
+        public bool Visible { get; }
+
+        internal Handle(bool visible)
+        {
+            Visible = visible;
+        }
+
+        public void Dispose() => End();
+    }
+
+    public static Handle Scope(string title, [CallerFilePath] string callerFilePath = "")
+        => new Handle(Begin(title, callerFilePath));
+
+    public static Handle Scope(string title, ref bool isActive, [CallerFilePath] string callerFilePath = "")
+        => new Handle(Begin(title, ref isActive, callerFilePath));
+
+    public static Handle Scope(string title, ref bool isActive, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
+        => new Handle(Begin(title, ref isActive, flags, callerFilePath));
+
+    public static Handle Scope(string title, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
+        => new Handle(Begin(title, flags, callerFilePath));
+
+#if DEBUG
+    /// <summary>
+    /// Test entry to Scope that does not mention ImGui types, so Pulsar4X.Tests
+    /// can call it without referencing ImGui.NET.
+    /// </summary>
+    internal static Handle DebugScope(string title, ref bool isActive)
+        => Scope(title, ref isActive);
+#endif
+
     public static bool Begin(string title, [CallerFilePath] string callerFilePath = "")
     {
 #if DEBUG
         ValidateBeginCall(title);
+        if (DebugSuppressImGui)
+            return DebugBeginVisible;
 #endif
         return ImGui.Begin(GetWindowTitle(title, callerFilePath));
     }
-    
+
     public static bool Begin(string title, ref bool isActive, [CallerFilePath] string callerFilePath = "")
     {
 #if DEBUG
         ValidateBeginCall(title);
+        if (DebugSuppressImGui)
+            return DebugBeginVisible;
 #endif
         return ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive);
     }
@@ -42,6 +83,8 @@ public static class Window
     {
 #if DEBUG
         ValidateBeginCall(title);
+        if (DebugSuppressImGui)
+            return DebugBeginVisible;
 #endif
         return ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags);
     }
@@ -50,6 +93,8 @@ public static class Window
     {
 #if DEBUG
         ValidateBeginCall(title);
+        if (DebugSuppressImGui)
+            return DebugBeginVisible;
 #endif
         return ImGui.Begin(GetWindowTitle(title, callerFilePath), flags);
     }
@@ -57,19 +102,13 @@ public static class Window
     public static void End()
     {
 #if DEBUG
-        if (_beginCount == 0)
-        {
-            throw new InvalidOperationException("End() called without a matching Begin()");
-        }
-        _beginCount--;
-        if (_beginCount == 0)
-        {
-            _currentWindowTitle = "";
-        }
+        LeaveBegin();
+        if (DebugSuppressImGui)
+            return;
 #endif
         ImGui.End();
     }
-    
+
 #if DEBUG
     private static void ValidateBeginCall(string title)
     {
@@ -82,8 +121,45 @@ public static class Window
         _beginCount++;
         _currentWindowTitle = title;
     }
+
+    static void LeaveBegin()
+    {
+        if (_beginCount == 0)
+        {
+            throw new InvalidOperationException("End() called without a matching Begin()");
+        }
+        _beginCount--;
+        if (_beginCount == 0)
+        {
+            _currentWindowTitle = "";
+        }
+    }
+
+    /// <summary>The wrapper's nest count. For tests; does not open an ImGui window.</summary>
+    internal static int DebugBeginCount => _beginCount;
+
+    /// <summary>Enter the nest check without ImGui, matching a collapsed Begin that still must End.</summary>
+    internal static void DebugEnterBegin(string title) => ValidateBeginCall(title);
+
+    internal static void DebugLeaveEnd() => LeaveBegin();
+
+    /// <summary>
+    /// When true, Begin/End skip ImGui so tests can drive Scope through the wrapper state.
+    /// </summary>
+    internal static bool DebugSuppressImGui;
+
+    /// <summary>The value Begin returns while DebugSuppressImGui is set (e.g. a collapsed window).</summary>
+    internal static bool DebugBeginVisible = true;
+
+    internal static void DebugReset()
+    {
+        _beginCount = 0;
+        _currentWindowTitle = "";
+        DebugSuppressImGui = false;
+        DebugBeginVisible = true;
+    }
 #endif
-    
+
     /// <summary>
     /// Prepends the calling class path and name to the provided title string when in debug mode.
     /// </summary>
@@ -92,6 +168,9 @@ public static class Window
     /// <returns>Modified title string with class path in debug mode, original string in release mode</returns>
     private static string GetWindowTitle(string title, string callerFilePath)
     {
+        if(string.IsNullOrEmpty(title))
+            throw new NullReferenceException("Title cannot be null");
+
 #if DEBUG
         if (!_cachedPrefixs.ContainsKey(callerFilePath))
         {
@@ -120,7 +199,7 @@ public static class Window
         return title;
 #endif
     }
-    
+
     /// <summary>
     /// Attempts to find the project root directory by looking for the .csproj file
     /// </summary>

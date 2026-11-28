@@ -1,0 +1,37 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Warp Tech Start",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.WarpTechStart",
+  "Description": "The default Sol system start, with Earth as the player colony.",
+  "DefaultEnabled": true,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "IncludedSystems": [
+    "Pulsar4x.System.AlphaCentauri",
+    "Pulsar4x.System.Sol"
+  ],
+  "DataFiles": [
+    "bootstrapDefaults.json",
+    "defaultTheme.json",
+    "species.json",
+    "colonies.json",
+    "factions.json",
+    "npc-company-kits.json",
+    "designs/componentDesigns.json",
+    "designs/shipDesigns.json"
+  ],
+  "DefaultStart": {
+    "Species": "species-human",
+    "Colony": "colony-earth",
+    "System": "system-sol",
+    "Body": "planet-earth",
+    "Theme": "default-theme",
+    "StartingFunds": 25000000,
+    "MaxSystems": 10,
+    "EleStart": true,
+    "FactionName": "United Earth Corp",
+    "FactionAbbreviation": "UEC"
+  }
+}

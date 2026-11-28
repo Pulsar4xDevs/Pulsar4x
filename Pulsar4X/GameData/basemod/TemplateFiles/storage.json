@@ -1,0 +1,518 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "warehouse-facility",
+      "Name": "Prefab Warehouse",
+      "Formulas": {
+        "Description": "A freightable general-cargo store. Volume is capped at 2000. The site warehouse is the large twin.",
+        "Mass": "PropertyValue('Size Efficiency') * 0.6",
+        "Volume": "PropertyValue('Storage Volume') + PropertyValue('Size Efficiency')",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, PropertyValue('Size Efficiency') * 0.1 * Pow(PropertyValue('Storage Volume') / 500, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Storage Volume') / 500, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Storage Volume') / 500, 0.15)"
+      },
+      "ResourceCost": {
+        "aluminium": "[Mass] * 0.45",
+        "titanium": "[Mass] * 0.30",
+        "plastic": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 W per cubic metre of storage (automated, low light).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Storage Volume') * 0.0005) * Pow(PropertyValue('Storage Volume') / 500, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 3)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Storage Volume",
+          "DescriptionFormula": "'Larger cargo holds store more goods'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "2000",
+          "MinFormula": "10",
+          "StepFormula": "100",
+          "PropertyFormula": "500"
+        },
+        {
+          "Name": "Size Efficiency",
+          "DescriptionFormula": "'The amount of volume taken up by racking, office space etc.'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "Max(1, PropertyValue('Storage Volume') * 0.01)"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('general-storage', PropertyValue('Storage Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "warehouse-site",
+      "Name": "Warehouse",
+      "Formulas": {
+        "Description": "A site-built general-cargo store. Assembled in place. It cannot be freighted.",
+        "Mass": "PropertyValue('Size Efficiency') * 4",
+        "Volume": "PropertyValue('Storage Volume') + PropertyValue('Size Efficiency')",
+        "HTK": "0.5",
+        "CrewReq": "Max(10, PropertyValue('Size Efficiency') * 0.025 * Pow(PropertyValue('Storage Volume') / 1000000, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Storage Volume') / 1000000, 0.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Storage Volume') / 1000000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 W per cubic metre of storage (automated, low light).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Storage Volume') * 0.0005) * Pow(PropertyValue('Storage Volume') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 3)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Storage Volume",
+          "DescriptionFormula": "'Larger cargo holds store more goods'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Size Efficiency",
+          "DescriptionFormula": "'The amount of volume taken up by racking, office space etc.'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "Max(1, PropertyValue('Storage Volume') * 0.01)"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('general-storage', PropertyValue('Storage Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "general-cargo-hold",
+      "Name": "General Cargo Hold",
+      "Formulas": {
+        "Description": "Stores General Cargo on ships",
+        "Mass": "PropertyValue('Size Efficiency') * 1.0",
+        "Volume": "PropertyValue('Storage Volume') + PropertyValue('Size Efficiency')",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.33 * Pow(PropertyValue('Size Efficiency'), 0.7))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Storage Volume') / 500, 0.1)",
+        "BuildPointCost": "[Mass] * 0.25 * Pow(PropertyValue('Storage Volume') / 500, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.5",
+        "aluminium": "[Mass] * 0.2",
+        "titanium": "[Mass] * 0.1",
+        "plastic": "[Mass] * 0.2"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Storage Volume",
+          "DescriptionFormula": "'Larger cargo holds store more goods'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10000",
+          "MinFormula": "10",
+          "StepFormula": "100",
+          "PropertyFormula": "500"
+        },
+        {
+          "Name": "Size Efficiency",
+          "DescriptionFormula": "'The amount of tonnage taken up by racking, office space etc.'",
+          "GuiHint": "GuiTextDisplay",
+          "DataDict": {},
+          "PropertyFormula": "Max(1, PropertyValue('Storage Volume') * 0.01)"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('general-storage', PropertyValue('Storage Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "crew-quarters",
+      "Name": "Crew Quarters",
+      "Formulas": {
+        "Description": "Bunks, lockers and a share of galley and washroom for the ship's own crew. A ship needs a bunk for every crew member the parts need. The bridge has its own cabins for officers. Bigger quarters share more, so each berth weighs less.",
+        "Mass": "250 * Pow(PropertyValue('Berths'), 0.85)",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "0.5",
+        "CrewReq": "0.02 * Pow(PropertyValue('Berths'), 0.7)",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12",
+        "BuildPointCost": "[Mass] * 0.5"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.4",
+        "aluminium": "[Mass] * 0.3",
+        "plastic": "[Mass] * 0.3"
+      },
+      "ComponentType": "Habitation",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Berths",
+          "DescriptionFormula": "'How many crew these quarters sleep'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "Life Support at Full Berths",
+          "Units": "kW",
+          "DescriptionFormula": "'Life support with every berth filled: 1 kW per crew x the Closed-Loop Life Support factor at design time. Display only; the ship books life support for the crew actually aboard.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Berths') * TechData('tech-life-support-efficiency')"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Berths'))",
+          "AttributeType": "Pulsar4X.Ships.CrewQuartersAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "passenger-hold",
+      "Name": "Passenger Quarters",
+      "Formulas": {
+        "Description": "Berths for people in transit between colonies. One person takes about 0.065 m^3 and 100 kg. Holds no freight.",
+        "Mass": "PropertyValue('Berths') * 0.1",
+        "Volume": "PropertyValue('Berths') * 0.065",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.06 * Pow(PropertyValue('Berths'), 0.7))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Berths') / 100, 0.1)",
+        "BuildPointCost": "[Mass] * 4.5 * Pow(PropertyValue('Berths') / 100, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.4",
+        "aluminium": "[Mass] * 0.2",
+        "plastic": "[Mass] * 0.4"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Berths",
+          "DescriptionFormula": "'How many people this hold can carry'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "200000",
+          "MinFormula": "10",
+          "StepFormula": "10",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('passenger-storage', PropertyValue('Berths') * 0.065)",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "spaceport",
+      "Name": "Spaceport",
+      "Formulas": {
+        "Description": "A site-built port. It transfers cargo and stores half its size. Assembled in place. It cannot be freighted.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "PropertyValue('Size')",
+        "HTK": "0.5",
+        "CrewReq": "Max(40, PropertyValue('Size') * 0.006 * Pow(PropertyValue('Size') / 100000, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Size') / 100000, 0.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 100000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Port cranes and transfer handling, 20 W per unit of size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Size') * 0.02) * Pow(PropertyValue('Size') / 100000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'(Volume) - Larger facility transports more goods'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "2000000",
+          "MinFormula": "50000",
+          "StepFormula": "100",
+          "PropertyFormula": "100000"
+        },
+        {
+          "Name": "Rate vs Range",
+          "DescriptionFormula": "'How much shuttle space should be used for cargo vs fuel'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "9",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Transfer Rate",
+          "Units": "kg/s",
+          "DescriptionFormula": "'The rate at which cargo can be loaded an unloaded from this facility to a target'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.00075 * (PropertyValue('Size') * 0.5 + PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+        },
+        {
+          "Name": "Transfer Range",
+          "DescriptionFormula": "'How much deltaV can the shuttles housed by this facility expend to get a cargo load to a target'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.0 * (PropertyValue('Size') * 0.5 - PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+        },
+        {
+          "Name": "DBArgsXfer",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
+          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
+        },
+        {
+          "Name": "Stored Volume",
+          "DescriptionFormula": "'Cargo volume this port keeps on the ground.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.5"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(UniqueID('general-storage'), PropertyValue('Stored Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "cargo-Shuttlebay",
+      "Name": "Cargo Shuttlebay",
+      "Formulas": {
+        "Description": "A shuttlebay on a ship dedicated to transferring cargo and fuel, comes with shuttle!",
+        "Mass": "PropertyValue('Size') * 1.5",
+        "Volume": "PropertyValue('Size')",
+        "HTK": "0.5",
+        "CrewReq": "Max(5, 0.01 * Pow(PropertyValue('Size'), 0.7))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.12 * Pow(PropertyValue('Size') / 2000, 0.1)",
+        "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Size') / 2000, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.3",
+        "aluminium": "[Mass] * 0.3",
+        "titanium": "[Mass] * 0.2",
+        "plastic": "[Mass] * 0.2"
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'(Volume) - Larger bay transports more goods'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "200000",
+          "MinFormula": "2000",
+          "StepFormula": "1000",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Rate vs Range",
+          "DescriptionFormula": "'Does the shuttle have more fuel or more cargospace?'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "9",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Transfer Rate",
+          "Units": "kg/s",
+          "DescriptionFormula": "'The rate at which cargo can be loaded an unloaded from this facility to a target'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.001 * (PropertyValue('Size') * 0.5 + PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+        },
+        {
+          "Name": "Transfer Range",
+          "Units": "m/s",
+          "DescriptionFormula": "'How much deltaV can the shuttles housed by this facility expend to get a cargo load to a target'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.5 * (PropertyValue('Size') * 0.5 - PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
+        },
+        {
+          "Name": "DBArgsXfer",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
+          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ship-command",
+      "Name": "Ship Bridge",
+      "Formulas": {
+        "Description": "Primary command space for ships",
+        "Mass": "PropertyValue('Console Space') * 100",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25)",
+        "ResearchCost": "PropertyValue('Console Space') * 0.5 * Pow(PropertyValue('Console Space') / 5, 0.3)",
+        "CreditCost": "120 * Pow(PropertyValue('Console Space') / 5, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.5",
+        "aluminium": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.1",
+        "plastic": "[Mass] * 0.1",
+        "stainless-steel": "[Mass] * 0.1"
+      },
+      "ComponentType": "Admin",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Command Span",
+          "DescriptionFormula": "'How far this bridge can see. Body is this ship, Well is that body and its moons, System is the star.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "GameEngine.People.ShipCommandSpan",
+          "MaxFormula": "3",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Console Space",
+          "DescriptionFormula": "'Provides console space for bridge crew'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs((8 * PropertyValue('Command Span')) - (2 * PropertyValue('Command Span') * PropertyValue('Command Span')), PropertyValue('Console Space'))",
+          "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "Officer Slots",
+          "DescriptionFormula": "'Cabins on the bridge for officers (the captain for now): half the console space, at least 2. The bridge operators are crew and sleep in crew quarters.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(2, Floor(PropertyValue('Console Space') / 2))"
+        },
+        {
+          "Name": "Life Support at Full Officer Slots",
+          "Units": "kW",
+          "DescriptionFormula": "'Life support with every officer slot filled: 1 kW per person x the Closed-Loop Life Support factor at design time. Display only.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Officer Slots') * TechData('tech-life-support-efficiency')"
+        },
+        {
+          "Name": "DBargsOfficerSlots",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Officer Slots'))",
+          "AttributeType": "Pulsar4X.Ships.OfficerSlotsAtb"
+        }
+      ]
+    }
+  }
+]

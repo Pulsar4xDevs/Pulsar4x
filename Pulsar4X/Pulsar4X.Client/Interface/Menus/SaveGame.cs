@@ -1,47 +1,61 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using Pulsar4X.Client.Interface.Widgets;
-using Pulsar4X.Engine;
-using Pulsar4X.SDL2UI;
-using Pulsar4X.SDL2UI.ModFileEditing;
 
 namespace Pulsar4X.Client.Interface.Menus;
 
-public class SaveGame : PulsarGuiWindow
+public class SaveGame : UniquePulsarGuiWindow<SaveGame>
 {
     private string _filePath = Path.Combine(PulsarMainWindow.GetAppDataPath(), PulsarMainWindow.SavesPath);
     private string _fileName = "savegame.sav";
+    private string? _error;
 
     private SaveGame() {}
 
     internal static SaveGame GetInstance()
     {
-        if (!_uiState.LoadedWindows.ContainsKey(typeof(SaveGame)))
+        if(_uiState.TryGetUniqueWindow<SaveGame>(out var window))
         {
-            return new SaveGame();
+            return window;
         }
-        return (SaveGame)_uiState.LoadedWindows[typeof(SaveGame)];
+        return _uiState.AddUniqueWindow(new SaveGame());
     }
 
     internal override void Display()
     {
-        if (IsActive && FileDialog.DisplaySave(ref _filePath, ref _fileName, ref IsActive))
-        {
-            if (String.IsNullOrEmpty(_fileName) || String.IsNullOrEmpty(_filePath))
-            {
-                IsActive = false;
-                return;
-            }
-            // Update the save git hash
-            _uiState.Game.LastSaveGitHash = AssemblyInfo.GetGitHash();
+        if (!IsActive)
+            return;
 
-            string gameJson = Game.Save(_uiState.Game);
-            File.WriteAllText(Path.Combine(_filePath, _fileName), gameJson);
+        bool accepted = FileDialog.DisplaySave(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameSave(), _error);
+        if (!accepted)
+        {
+            if (!IsActive)
+                _error = null;
+            return;
+        }
+
+        if (String.IsNullOrEmpty(_fileName) || String.IsNullOrEmpty(_filePath))
+        {
+            IsActive = false;
+            _error = null;
+            return;
+        }
+
+        try
+        {
+            _uiState.Lifecycle?.SaveGame(Path.Combine(_filePath, _fileName));
+            _error = null;
+        }
+        catch (Exception ex) when (!Debugger.IsAttached)
+        {
+            _error = ex.ToString();
+            IsActive = true;
         }
     }
 
     public void UpdateSaveName(string name)
     {
-        _fileName = name + ".sav";
+        _fileName = name + FileDialogLocations.SaveExtension;
     }
 }

@@ -53,6 +53,8 @@ namespace Pulsar4X.Components
                         return (int)val;
                     case float val:
                         return (int)val;
+                    case decimal val:
+                        return (int)val;
                     case long val:
                         return Convert.ToInt32(val);
                     case int val:
@@ -83,6 +85,8 @@ namespace Pulsar4X.Components
                     case double val:
                         return (long)val;
                     case float val:
+                        return (long)val;
+                    case decimal val:
                         return (long)val;
                     case int val:
                         return Convert.ToInt64(val);
@@ -115,6 +119,8 @@ namespace Pulsar4X.Components
                         return val;
                     case float val:
                         return val;
+                    case decimal val:
+                        return (double)val;
                     case int val:
                         return val;
                     default:
@@ -342,8 +348,8 @@ namespace Pulsar4X.Components
                     break;
 
                 case "HTK":
-                    MakeThisDependant(_designer.HTKFormula);
-                    args.Result = _designer.HTKValue;
+                    MakeThisDependant(_designer.DestructionPercentFormula);
+                    args.Result = _designer.DestructionPercentValue;
                     break;
 
                 case "ResearchCost":
@@ -396,8 +402,8 @@ namespace Pulsar4X.Components
         {
             string key = "Unknown Key";
             int index = -1;
-            string techGuid;
-            string typeGuid;
+            string techID;
+            string typeID;
 
             switch (name)
             {
@@ -482,29 +488,43 @@ namespace Pulsar4X.Components
                     args.Result = dict;
                     break;
 
+                case "Text":
+                    var text = "";
+                    foreach (var argParam in args.Parameters)
+                    {
+                        var argExpression = new ChainedExpression(argParam, _designProperty, _factionDataStore, _factionTechDB);
+                        argExpression.Evaluate();
+                        text += argExpression.Result;
+                    }
+                    args.Result = text;
+                    break;
+
                 case "TechData":
-                    techGuid = (string)args.EvaluateParameters()[0];
-                    var tech = _factionDataStore.Techs[techGuid];
+                    techID = (string)args.EvaluateParameters()[0];
+                    // A tech the faction has not opened yet counts at level 0.
+                    var tech = _factionDataStore.Techs.TryGetValue(techID, out var openTech) && openTech != null
+                        ? openTech
+                        : _factionDataStore.LockedTechs[techID];
                     args.Result = tech.TechDataFormula();
                     break;
 
                 //Returns the tech level for the given guid
                 case "TechLevel":
-                    techGuid = (string)args.EvaluateParameters()[0];
-                    if (_factionDataStore.Techs.ContainsKey(techGuid))
-                        args.Result = _factionDataStore.Techs[techGuid].Level;
+                    techID = (string)args.EvaluateParameters()[0];
+                    if (_factionDataStore.Techs.ContainsKey(techID))
+                        args.Result = _factionDataStore.Techs[techID].Level;
                     else args.Result = 0;
                     break;
                 //currently not used, but an future experiment to pass the CargoTypeSD as a parameter
                 case "CargoType":
-                    typeGuid = (string)args.EvaluateParameters()[0];
-                    CargoTypeBlueprint typeSD = _factionDataStore.CargoTypes[typeGuid];
+                    typeID = (string)args.EvaluateParameters()[0];
+                    CargoTypeBlueprint typeSD = _factionDataStore.CargoTypes[typeID];
                     args.Result = typeSD;
                     break;
                 //used for datablob args for when a guid is required as a parameter
-                case "GuidString":
-                    typeGuid = (string)args.EvaluateParameters()[0];
-                    args.Result = typeGuid;
+                case "UniqueID":
+                    typeID = (string)args.EvaluateParameters()[0];
+                    args.Result = typeID;
                     break;
 
                 //This sets the DatablobArgs. it's up to the user to ensure the right number of args for a specific datablob
@@ -531,6 +551,18 @@ namespace Pulsar4X.Components
                     Expression dataExpression = new Expression(cargo.Formulas["ExhaustVelocity"]);
                     args.Result = dataExpression.Evaluate();
                     break;
+                // Chemical energy of a propellant mix, kJ per kg of fuel and oxidiser (the material's
+                // "ChemicalEnergy" formula). 0 for a material without one.
+                case "ChemicalEnergyLookup":
+                {
+                    string fuelId = (string)args.EvaluateParameters()[0];
+                    var fuel = (_factionDataStore.CargoGoods.GetAny(fuelId) ?? _factionDataStore.LockedCargoGoods.GetAny(fuelId)) as ProcessedMaterialBlueprint;
+                    double energy = 0;
+                    if (fuel?.Formulas != null && fuel.Formulas.TryGetValue("ChemicalEnergy", out var formula))
+                        energy = Convert.ToDouble(new Expression(formula).Evaluate());
+                    args.Result = energy;
+                    break;
+                }
             }
         }
     }

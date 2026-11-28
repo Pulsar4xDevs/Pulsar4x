@@ -4,10 +4,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Timers;
-using Timer = System.Timers.Timer;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Events;
+using System.Threading;
 
 namespace Pulsar4X.Engine
 {
@@ -25,29 +24,64 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         Stopwatch _subpulseStopwatch = new Stopwatch();
 
-        [JsonIgnore]
-        private Timer _timer = new Timer();
+        /// <summary>
+        /// A timer that generates a tick for the continious time simulation.
+        /// 
+        /// It is used to introduce a realtime delay between individual ticks.
+        /// </summary>
+        /// <remarks>
+        /// If set to <see langword="null"/> the time simulation will proceed as fast as possible, with no delay between ticks.
+        /// </remarks>
+        private PeriodicTimer? _tickSource = null;
 
-        [JsonIgnore]
-        private Action<MasterTimePulse> runSystemProcesses = (MasterTimePulse obj) =>
-        {
-            obj.DoProcessing(obj.GameGlobalDateTime + obj.Ticklength);
-        };
+        /// <summary>
+        /// Stores the task that is running the active time simulation.
+        /// 
+        /// If <see langword="null"/>, no time simulation is active. 
+        /// </summary>
+        private Task? _timeSimulationTask = null;
+        private CancellationTokenSource? _timeSimulationCts = null;
 
-        [JsonProperty]
-        //changes how often the tick happens
-        public float TimeMultiplier
-        {
-            get {return _timeMultiplier;}
-            set
+        /// <summary>
+        /// Returns true if the time loop is currently running (not paused)
+        /// </summary>
+        [JsonIgnore]
+        public bool IsRunning => _timeSimulationTask is not null && !_timeSimulationTask.IsCompleted;
+
+        /// <summary>
+        /// Returns <see langword="true"/> if the time loop is running and has a pending stop request.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsStopping => IsRunning && (_timeSimulationCts?.IsCancellationRequested ?? false);
+
+        /// <summary>
+        /// Fired when the simulation loop ends — pause/cancel, single-step completion, or natural end.
+        /// Lets push-based clients learn the clock has stopped (<see cref="IsRunning"/> is now false)
+        /// without polling; without it a paused client never sees the run-state clear.
+        /// </summary>
+        public event Action? SimulationStopped;
+
+        /// <summary>Set when a processor throws and the clock stops. Cleared when a new run starts.
+        /// The UI reads this; it is not a save.</summary>
+        [JsonIgnore]
+        public SimulationFault? LastFault { get; private set; }
+
+        // The task's exception used to be read and dropped here, so a processor fault looked like a
+        // pause. A fault caught inside the step is already on LastFault. One that escapes the task
+        // is recorded from here, then listeners run.
+        private void NotifyWhenStopped(Task simulationTask)
+            => simulationTask.ContinueWith(t =>
             {
-                _timeMultiplier = value;
-                _timer.Interval = _tickInterval.TotalMilliseconds * value;
-            }
-        }
+                if (t.IsFaulted && t.Exception != null)
+                {
+                    var real = t.Exception.Flatten().InnerExceptions
+                        .FirstOrDefault(e => e is not OperationCanceledException);
+                    if (real != null && LastFault == null)
+                        NoteFault(real, system: null);
+                }
 
-        [JsonIgnore]
-        private float _timeMultiplier = 1f;
+                SimulationStopped?.Invoke();
+            }, TaskScheduler.Default);
 
         [JsonIgnore]
         private TimeSpan _tickInterval = TimeSpan.FromMilliseconds(100);
@@ -58,22 +92,24 @@ namespace Pulsar4X.Engine
             get { return _tickInterval; }
             set
             {
-                _tickInterval = value;
-                _timer.Interval = _tickInterval.TotalMilliseconds * _timeMultiplier;
+                // Prevent values outside PeriodicTimer's supported range.
+                TimeSpan minTickInterval = TimeSpan.FromMilliseconds(1);
+                TimeSpan maxTickInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1d);
+
+                if (value < minTickInterval)
+                    _tickInterval = minTickInterval;
+                else if (value > maxTickInterval)
+                    _tickInterval = maxTickInterval;
+                else
+                    _tickInterval = value;
+
+                if (_tickSource is not null)
+                    _tickSource.Period = _tickInterval;
             }
         }
 
         [JsonProperty]
         public TimeSpan Ticklength { get; set; } = TimeSpan.FromSeconds(3600);
-
-        [JsonIgnore]
-        private bool _isProcessing = false;
-
-        [JsonIgnore]
-        private bool _isOvertime = false;
-
-        [JsonIgnore]
-        private object _lockObj = new object();
 
         [JsonIgnore]
         private Game _game;
@@ -136,9 +172,7 @@ namespace Pulsar4X.Engine
         public void Initialize(Game game)
         {
             _game = game;
-            _timer.Interval = _tickInterval.TotalMilliseconds;
-            _timer.Enabled = false;
-            _timer.Elapsed += Timer_Elapsed;
+            _tickSource = new PeriodicTimer(_tickInterval);
         }
 
         #region Public Time Methods. UI interacts with time here
@@ -148,14 +182,90 @@ namespace Pulsar4X.Engine
         /// </summary>
         public void PauseTime()
         {
-            _timer.Stop();
+            // Requests a simulation halt if it is running.
+            _timeSimulationCts?.Cancel();
+        }
+
+        /// <summary>
+        /// Why the clock stopped, per faction. Set by an event or one-shot order pause, cleared when
+        /// time resumes. A plain player pause leaves it empty. Not saved.
+        /// </summary>
+        [JsonIgnore]
+        private readonly Dictionary<int, PauseReason> _pauseReasons = new();
+
+        /// <summary>
+        /// Pauses the timeloop and records <paramref name="reason"/> for <paramref name="factionId"/>.
+        /// The first reason since the clock last resumed is kept; later ones only add to its count.
+        /// The same event passed twice (standing OrdersHalt plus the one-shot) counts once, and a
+        /// one-shot for the same entity at the same instant (a warp's order after its WarpExited)
+        /// names the order on the first reason instead of counting as another.
+        /// Returns false, and does not pause, for a faction that may not stop the clock
+        /// (see <see cref="Game.FactionCanHaltClock"/>).
+        /// </summary>
+        public bool PauseTime(int factionId, Event reason, string? orderName = null)
+        {
+            if (_game != null && !_game.FactionCanHaltClock(factionId))
+                return false;
+
+            lock (_pauseReasons)
+            {
+                if (!_pauseReasons.TryGetValue(factionId, out var first))
+                    _pauseReasons[factionId] = new PauseReason(reason, orderName);
+                else if (ReferenceEquals(first.Event, reason))
+                    first.OrderName ??= orderName;
+                else if (orderName != null && first.OrderName == null
+                         && first.Event.EntityId != null && first.Event.EntityId == reason.EntityId
+                         && first.Event.StarDate == reason.StarDate)
+                    first.OrderName = orderName;
+                else
+                    first.OthersCount++;
+            }
+            PauseTime();
+            return true;
+        }
+
+        public PauseReason? GetPauseReason(int factionId)
+        {
+            lock (_pauseReasons)
+                return _pauseReasons.TryGetValue(factionId, out var reason) ? reason : null;
+        }
+
+        private void ClearPauseReasons()
+        {
+            lock (_pauseReasons)
+                _pauseReasons.Clear();
+        }
+
+        /// <summary>
+        /// Blocks until the current step's task has finished. A faulted step still counts as finished.
+        /// </summary>
+        public void WaitUntilStopped()
+        {
+            try
+            {
+                _timeSimulationTask?.Wait();
+            }
+            catch (AggregateException)
+            {
+                // The step ended in a fault. The caller still writes the save.
+            }
         }
         /// <summary>
         /// Starts the timeloop
         /// </summary>
         public void StartTime()
         {
-            _timer.Start();
+            // Check if we already have an active time simulation task
+            if (IsRunning)
+                return;
+
+            // Start the continious time simulation task.
+            _timeSimulationCts?.Dispose();
+            _timeSimulationCts = new CancellationTokenSource();
+            LastFault = null;
+            ClearPauseReasons();
+            _timeSimulationTask = Task.Run(() => SimulateTimeAsync(_timeSimulationCts.Token), _timeSimulationCts.Token);
+            NotifyWhenStopped(_timeSimulationTask);
         }
 
 
@@ -164,15 +274,7 @@ namespace Pulsar4X.Engine
         /// </summary>
         public void TimeStep()
         {
-            if (_isProcessing)
-                return;
-
-            Task tsk = Task.Run(() => DoProcessing(GameGlobalDateTime + Ticklength));
-
-            if (_game.Settings.EnforceSingleThread)
-                tsk.Wait();
-
-            _timer.Stop();
+            TimeStep(GameGlobalDateTime + Ticklength);
         }
 
         /// <summary>
@@ -180,15 +282,18 @@ namespace Pulsar4X.Engine
         /// </summary>
         public void TimeStep(DateTime toDate)
         {
-            if (_isProcessing)
+            if (IsRunning)
                 return;
 
-            Task tsk = Task.Run(() => DoProcessing(toDate));
+            _timeSimulationCts?.Dispose();
+            _timeSimulationCts = new CancellationTokenSource();
+            LastFault = null;
+            ClearPauseReasons();
+            _timeSimulationTask = Task.Run(() => SimulateTimeUntil(toDate, _timeSimulationCts.Token), _timeSimulationCts.Token);
+            NotifyWhenStopped(_timeSimulationTask);
 
             if (_game.Settings.EnforceSingleThread)
-                tsk.Wait();
-
-            _timer.Stop();
+                _timeSimulationTask.Wait();
         }
 
         #endregion
@@ -210,109 +315,212 @@ namespace Pulsar4X.Engine
             EntityDictionary[datetime][action].Add(jumpPair);
         }
 
+        /// <summary>
+        /// A single, clearable, earliest-wins cap on this pulse. Not stored in
+        /// <see cref="EntityDictionary"/>: those jump keys are not always removed
+        /// and a leftover one can pin the clock. Times at or behind
+        /// <see cref="GameGlobalDateTime"/> are ignored so a just-consumed cap
+        /// cannot zero-length-loop after unpause.
+        /// </summary>
+        [JsonIgnore]
+        DateTime? _haltingInterrupt;
+
         internal void AddHaltingInterupt(DateTime datetime)
         {
-            throw new NotImplementedException();
+            if (datetime <= GameGlobalDateTime)
+                return;
+            if (_haltingInterrupt is DateTime existing && existing <= datetime)
+                return;
+            _haltingInterrupt = datetime;
         }
 
-
-        private void Timer_Elapsed(object? sender, ElapsedEventArgs e)
+        internal void ClearHaltingInterupt()
         {
-            if (!_isProcessing)
+            _haltingInterrupt = null;
+        }
+
+        /// <summary>The armed cap, if any. For tests and diagnostics.</summary>
+        internal DateTime? HaltingInterrupt => _haltingInterrupt;
+
+        /// <summary>
+        /// Performs a continious time simulation, where ticks are generated by the _tickSource timer.
+        /// 
+        /// </summary>
+        /// <param name="ct">Cancellation token to stop the simulation.</param>
+        /// <returns></returns>
+        /// <remarks>
+        /// It is recommended to always call this method via <see cref="Task.Run"/> call, due to it being CPU bound.
+        /// </remarks>
+        private async Task SimulateTimeAsync(CancellationToken ct = default)
+        {
+            if (_tickSource is null)
             {
-                DoProcessing(GameGlobalDateTime + Ticklength); //run DoProcessing if we're not already processing
+                if (!ct.CanBeCanceled)
+                {
+                    throw new InvalidOperationException("Simulation without a tick source requires a cancellation token.");
+                }
+
+                // Run the simulation as fast as possible, with no delay between ticks.
+                while (!ct.IsCancellationRequested)
+                {
+                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
+                }
             }
             else
             {
-                lock (_lockObj)
+                // If a tick source is set, use it to generate ticks.
+                // The call to WaitForNextTickAsync will return `true` if the timer fired, or 'false' if the timer was disposed.
+                while (await _tickSource.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 {
-                   _isOvertime = true; //if we're processing, then processing it taking longer than the sim speed
+                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
                 }
             }
         }
 
-
-
-        private void DoProcessing(DateTime targetDateTime)
+        /// <summary>
+        /// Runs the simulation until the specified target date time is reached.
+        /// </summary>
+        /// <param name="targetDateTime"></param>
+        /// <param name="ct">Cancellation token to signal asynchronous stop request.</param>
+        private void SimulateTimeUntil(DateTime targetDateTime, CancellationToken ct = default)
         {
-            lock (_lockObj)
-            {//would it be better to just put this whole function within this lock?
-                _isProcessing = true;
-                _isOvertime = false;
-            }
-
-            if(_timer.Enabled)
-            {
-                _timer.Stop();
-                _timer.Start(); //reset timer so we're counting from 0
-            }
             _stopwatch.Start(); //start the processor loop stopwatch (performance counter)
 
-            //check for global interupts
-            //_targetDateTime = GameGlobalDateTime + Ticklength;
-
-
-            while (GameGlobalDateTime < targetDateTime)
+            // If a cancellation is signalled, stop the time advance the next time an interrupt happens.
+            while (GameGlobalDateTime < targetDateTime && !ct.IsCancellationRequested)
             {
                 _subpulseStopwatch.Start();
-                DateTime nextInterupt = ProcessNextInterupt(targetDateTime);
-                //do system processors
-
-                if (_game.Settings.EnableMultiThreading == true)
-                {
-                    //multi-threaded
-                    Parallel.ForEach<StarSystem>(_game.Systems, starSys => starSys.ManagerSubpulses.ProcessSystem(nextInterupt));
-
-                    //The above 'blocks' till all the tasks are done.
-                }
-                else
-                {
-                    // single-threaded
-                    foreach (StarSystem starSys in _game.Systems)
-                    {
-                        starSys.ManagerSubpulses.ProcessSystem(nextInterupt);
-                    }
-                }
+                if (!AdvanceOneStep(targetDateTime))
+                    break;
 
                 LastSubtickTime = _subpulseStopwatch.Elapsed;
-                GameGlobalDateTime = nextInterupt; //set the GlobalDateTime this will invoke the datechange event.
                 _subpulseStopwatch.Reset();
             }
 
             LastProcessingTime = _stopwatch.Elapsed; //how long the processing took
             _stopwatch.Reset();
+        }
 
-            lock (_lockObj)
+        // One interrupt plus every active system. A throw stops the run here, on the simulation
+        // thread, with the processor still named on the system that was in the call.
+        private bool AdvanceOneStep(DateTime targetDateTime)
+        {
+            StarSystem? current = null;
+            try
             {
-                _isProcessing = false;
+                _game.RefreshHaltingInterupts();
+                DateTime nextInterupt = ProcessNextInterupt(targetDateTime);
+                var activeSystems = _game.Systems.Where(s => s.ActivityState != SystemActivityState.Stasis);
+
+                if (_game.Settings.EnableMultiThreading)
+                {
+                    Parallel.ForEach(activeSystems, starSys => starSys.ManagerSubpulses.ProcessSystem(nextInterupt));
+                }
+                else
+                {
+                    foreach (StarSystem starSys in activeSystems)
+                    {
+                        current = starSys;
+                        starSys.ManagerSubpulses.ProcessSystem(nextInterupt);
+                    }
+                }
+
+                GameGlobalDateTime = nextInterupt;
+                return true;
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                NoteFault(ex, current);
+                if (Debugger.IsAttached)
+                    Debugger.Break();
+                _subpulseStopwatch.Reset();
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// A message subscriber failed after its first await, off the simulation thread. Keeps the
+        /// first fault of the run, the same as an escaped step does.
+        /// </summary>
+        internal void NoteBackgroundFault(Exception ex)
+        {
+            if (LastFault == null)
+                NoteFault(ex, system: null);
+        }
+
+        private void NoteFault(Exception ex, StarSystem? system)
+        {
+            if (system == null)
+            {
+                system = _game.Systems.FirstOrDefault(s =>
+                    s.ManagerSubpulses.CurrentProcess != "Waiting");
+            }
+
+            var sub = system?.ManagerSubpulses;
+            string process = sub?.CurrentProcess ?? "Unknown";
+            DateTime systemTime = sub?.StarSysDateTime ?? GameGlobalDateTime;
+            string systemName = system?.NameDB.DefaultName ?? "";
+            LastFault = new SimulationFault(
+                ex.ToString(),
+                process,
+                system?.ID ?? "",
+                systemName,
+                systemTime,
+                GameGlobalDateTime);
+            Trace.WriteLine(LastFault.Report);
         }
 
         private DateTime ProcessNextInterupt(DateTime maxDateTime)
         {
-            if(EntityDictionary.Keys.Count == 0) return maxDateTime;
-
-            DateTime nextInteruptDateTime = EntityDictionary.Keys.Min();
-
-            if(nextInteruptDateTime > maxDateTime) return maxDateTime;
-
-            foreach (var delegateListPair in EntityDictionary[nextInteruptDateTime])
+            DateTime cap = maxDateTime;
+            if (_haltingInterrupt is DateTime halt)
             {
-                foreach (var jumpPair in delegateListPair.Value) //foreach entity in the value list
-                {
-                    //delegateListPair.Key.DynamicInvoke(_game, jumpPair);
-                    PulseActionDictionary.DoAction(delegateListPair.Key, _game, jumpPair);
-                }
-
+                if (halt <= GameGlobalDateTime)
+                    _haltingInterrupt = null;
+                else if (halt < cap)
+                    cap = halt;
             }
-            return nextInteruptDateTime;
+
+            DateTime stepEnd;
+            if (EntityDictionary.Keys.Count == 0)
+            {
+                stepEnd = cap;
+            }
+            else
+            {
+                DateTime nextInteruptDateTime = EntityDictionary.Keys.Min();
+                if (nextInteruptDateTime > cap)
+                {
+                    stepEnd = cap;
+                }
+                else
+                {
+                    foreach (var delegateListPair in EntityDictionary[nextInteruptDateTime])
+                    {
+                        foreach (var jumpPair in delegateListPair.Value) //foreach entity in the value list
+                        {
+                            //delegateListPair.Key.DynamicInvoke(_game, jumpPair);
+                            PulseActionDictionary.DoAction(delegateListPair.Key, _game, jumpPair);
+                        }
+                    }
+
+                    // SetJump writes the exit and the entry as two keys. Drop only the one
+                    // that just ran so a later entry key stays, and the next step can move past.
+                    EntityDictionary.Remove(nextInteruptDateTime);
+                    stepEnd = nextInteruptDateTime;
+                }
+            }
+
+            // Consumed: the step ends at the cap. A later halt is re-armed on the
+            // next AdvanceOneStep by RefreshHaltingInterupts.
+            if (_haltingInterrupt is DateTime consumed && stepEnd >= consumed)
+                _haltingInterrupt = null;
+            return stepEnd;
         }
-
-
 
         public bool Equals(MasterTimePulse? other)
         {
-            if(other is null) return false;
+            if (other is null) return false;
 
             bool equality = false;
             if (GameGlobalDateTime.Equals(other.GameGlobalDateTime))
@@ -321,6 +529,40 @@ namespace Pulsar4X.Engine
                     equality = true;
             }
             return equality;
+        }
+    }
+
+    /// <summary>A processor threw and the clock stopped. This is the text the player is shown.
+    /// It is not a save.</summary>
+    public sealed class SimulationFault
+    {
+        public string ExceptionText { get; }
+        public string Process { get; }
+        public string SystemId { get; }
+        public string SystemName { get; }
+        public DateTime SystemTime { get; }
+        public DateTime GlobalTime { get; }
+        public string Report { get; }
+
+        public SimulationFault(string exceptionText, string process, string systemId, string systemName, DateTime systemTime, DateTime globalTime)
+        {
+            ExceptionText = exceptionText;
+            Process = process;
+            SystemId = systemId;
+            SystemName = systemName;
+            SystemTime = systemTime;
+            GlobalTime = globalTime;
+            string where = string.IsNullOrEmpty(systemName) ? systemId : systemName;
+            if (string.IsNullOrEmpty(where))
+                where = "unknown";
+            Report = string.Join(Environment.NewLine,
+                "The simulation stopped.",
+                "Process: " + process,
+                "System: " + where,
+                "System time: " + systemTime.ToString("u"),
+                "Global time: " + globalTime.ToString("u"),
+                "",
+                exceptionText);
         }
     }
 

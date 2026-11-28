@@ -4,11 +4,10 @@ using System.Linq;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
-using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Interfaces;
-using Pulsar4X.Messaging;
 using Pulsar4X.Movement;
+using Pulsar4X.People;
 
 namespace Pulsar4X.JumpPoints;
 
@@ -17,23 +16,23 @@ public class JPSurveyProcessor : IHotloopProcessor
     public TimeSpan RunFrequency { get; } = TimeSpan.FromHours(1);
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromHours(1);
     public Type GetParameterType { get; } = typeof(JPSurveyDB);
-    
+
     public JPSurveyProcessor() {}
-    
+
     public void Init(Game game)
     {
     }
 
     public void ProcessEntity(Entity entity, int deltaSeconds)
     {
-        if (entity.TryGetDatablob<JPSurveyDB>(out var jpSurveyDB)
-            && entity.TryGetDatablob<JPSurveyAbilityDB>(out var jpSurveyAbilityDB)
+        if (entity.TryGetDataBlob<JPSurveyDB>(out var jpSurveyDB)
+            && entity.TryGetDataBlob<JPSurveyAbilityDB>(out var jpSurveyAbilityDB)
             && entity.Manager.TryGetDataBlob<JPSurveyableDB>(jpSurveyDB.TargetId, out var jpSurveyableDB))
         {
             // Factions are lazily added to the surveys
             if(!jpSurveyableDB.SurveyPointsRemaining.ContainsKey(entity.FactionOwnerID))
                 jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID] = jpSurveyableDB.PointsRequired;
-            
+
             // Check if the survey has been completed (possibly some other entity completed the survey already
             if (jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID] == 0)
             {
@@ -41,19 +40,20 @@ public class JPSurveyProcessor : IHotloopProcessor
                 entity.RemoveDataBlob<JPSurveyDB>();
                 return;
             }
-            
+
             // Make sure the surveyor is within distance of the target
             var distance =  MoveMath.GetDistanceBetween(entity, jpSurveyableDB.OwningEntity);
             if (distance < 100000) // FIXME: needs to be an attribute of the JPSurveyAbilityDB
             {
-                if (jpSurveyAbilityDB.Speed >= jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID])
+                uint rate = Pulsar4X.Ships.ShipCrew.ScaleSurvey(entity, CommanderSkills.SurveyRate(jpSurveyAbilityDB.Speed, entity), grav: true);
+                if (rate >= jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID])
                 {
                     RollToDiscoverJumpPoint(entity.StarSysDateTime, entity, jpSurveyableDB.OwningEntity);
                     MarkSurveyAsComplete(jpSurveyableDB, entity, entity.StarSysDateTime);
                 }
                 else
                 {
-                    jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID] -= jpSurveyAbilityDB.Speed;
+                    jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID] -= rate;
                 }
             }
         }
@@ -62,12 +62,12 @@ public class JPSurveyProcessor : IHotloopProcessor
     public int ProcessManager(EntityManager manager, int deltaSeconds)
     {
         List<JPSurveyDB> surveyors = manager.GetAllDataBlobsOfType<JPSurveyDB>();
-        
+
         foreach (var db in surveyors)
         {
             ProcessEntity(db.OwningEntity, deltaSeconds);
         }
-        
+
         return surveyors.Count;
     }
 
@@ -105,19 +105,8 @@ public class JPSurveyProcessor : IHotloopProcessor
         if(chance >= roll)
         {
             var jp = jpRemaining.First(); // TODO: pick randomly from remaining
-            jp.IsDiscovered.Add(discoveringEntity.FactionOwnerID);
-
-            // Show the jump point to the faction that just completed the survey
-            jp.OwningEntity.Manager.ShowNeutralEntityToFaction(discoveringEntity.FactionOwnerID, jp.OwningEntity.Id);
-
-            EventManager.Instance.Publish(
-                Event.Create(
-                    EventType.JumpPointDetected,
-                    atDateTime,
-                    $"Jump Point discovered",
-                    discoveringEntity.FactionOwnerID,
-                    jp.OwningEntity.Manager.ManagerID,
-                    jp.OwningEntity.Id));
+            if (jp.OwningEntity != null && discoveringEntity.Manager?.Game is { } game)
+                JumpPointReveal.Grant(game, discoveringEntity.FactionOwnerID, jp.OwningEntity, atDateTime);
 
             // If this was the last jump point, hide the rest of the survey locations
             if(jpRemaining.Count == 1)
@@ -129,55 +118,6 @@ public class JPSurveyProcessor : IHotloopProcessor
                     surveyLocation.OwningEntity.Manager.HideNeutralEntityFromFaction(discoveringEntity.FactionOwnerID, surveyLocation.OwningEntity.Id);
                 }
             }
-
-            RevealOtherSide(jp, atDateTime, discoveringEntity);
-        }
-    }
-
-    private void RevealOtherSide(JumpPointDB jumpPointDB, DateTime atDateTime, Entity discoveringEntity)
-    {
-        if(discoveringEntity.Manager.TryGetGlobalEntityById(jumpPointDB.DestinationId, out var destinationEntity))
-        {
-            var factionInfoDB = discoveringEntity.Manager.Game.Factions[discoveringEntity.FactionOwnerID].GetDataBlob<FactionInfoDB>();
-
-            // Check to see if the system has been discovered yet
-            if(!factionInfoDB.KnownSystems.Contains(destinationEntity.Manager.ManagerID))
-            {
-                factionInfoDB.KnownSystems.Add(destinationEntity.Manager.ManagerID);
-
-                EventManager.Instance.Publish(
-                    Event.Create(
-                        EventType.NewSystemDiscovered,
-                        atDateTime,
-                        $"New system discovered",
-                        discoveringEntity.FactionOwnerID,
-                        destinationEntity.Manager.ManagerID,
-                        destinationEntity.Id));
-
-                MessagePublisher.Instance.Publish(
-                    Message.Create(
-                        MessageTypes.StarSystemRevealed,
-                        destinationEntity.Id,
-                        destinationEntity.Manager.ManagerID,
-                        discoveringEntity.FactionOwnerID));
-            }
-
-            // Reveal the JP
-            if(destinationEntity.TryGetDatablob<JumpPointDB>(out var destinationDB))
-            {
-                destinationDB.IsDiscovered.Add(discoveringEntity.FactionOwnerID);
-                destinationEntity.Manager.ShowNeutralEntityToFaction(discoveringEntity.FactionOwnerID, destinationEntity.Id);
-
-                EventManager.Instance.Publish(
-                    Event.Create(
-                        EventType.JumpPointDetected,
-                        atDateTime,
-                        $"Jump Point discovered",
-                        discoveringEntity.FactionOwnerID,
-                        destinationEntity.Manager.ManagerID,
-                        destinationEntity.Id));
-            }
-
         }
     }
 

@@ -29,7 +29,7 @@ namespace Pulsar4X.Galaxy
             _galaxyGen = galaxyGen;
         }
 
-        public static Entity CreateFromBlueprint(Game game, StarSystem system, Entity sun, DateTime epoch, SensorProfileDB sensorProfileDB, SystemBodyBlueprint systemBodyBlueprint)
+        public static Entity CreateFromBlueprint(Game game, StarSystem system, Entity sun, SensorProfileDB sensorProfileDB, SystemBodyBlueprint systemBodyBlueprint)
         {
             var blobsToAdd = new List<BaseDataBlob>();
             var sunMassVolumeDB = sun.GetDataBlob<MassVolumeDB>();
@@ -57,6 +57,10 @@ namespace Pulsar4X.Galaxy
                 Distance.KmToAU(systemBodyBlueprint.Info.Radius ?? 1)
             );
             blobsToAdd.Add(massVolumeDB);
+
+            // Calculate gravity from mass/radius if not provided in the blueprint.
+            if (systemBodyInfoDB.Gravity == 0)
+                systemBodyInfoDB.Gravity = massVolumeDB.SurfaceGravity;
 
             double semiMajorAxis_m = systemBodyBlueprint.Orbit.SemiMajorAxis * 1000.0 ??
                                     systemBodyBlueprint.Orbit.SemiMajorAxis_m ??
@@ -96,6 +100,8 @@ namespace Pulsar4X.Galaxy
                                 systemBodyBlueprint.Orbit.MeanAnomaly * Math.PI/180 ??
                                 0;
 
+            DateTime orbitEpoch = systemBodyBlueprint.Orbit.Epoch ?? game.GalaxyGen.Settings.J2000;
+
             OrbitDB orbitDB;
             var parentBody = sun;
             var parentMassVolumeDB = sunMassVolumeDB;
@@ -121,7 +127,7 @@ namespace Pulsar4X.Galaxy
                         loAN,
                         AoP,
                         meanAnomaly,
-                        epoch);
+                        orbitEpoch);
                     break;
                 default:
                     orbitDB = OrbitDB.FromMajorPlanetFormat_r(
@@ -134,11 +140,21 @@ namespace Pulsar4X.Galaxy
                         loAN,
                         AoP,
                         meanAnomaly,
-                        epoch);
+                        orbitEpoch);
                 break;
             }
 
             systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, orbitDB);
+
+            // Calculate day length from orbital period if not provided in the blueprint.
+            if (systemBodyInfoDB.LengthOfDay == TimeSpan.Zero)
+            {
+                double dayLengthDays = GeneralMath.Lerp(0, orbitDB.OrbitalPeriod.TotalDays, system.RNGNextDouble());
+                systemBodyInfoDB.LengthOfDay = new TimeSpan((int)Math.Round(dayLengthDays), system.RNGNext(0, 24), system.RNGNext(0, 60), 0);
+                double minDayHours = game.GalaxyGen.Settings.MiniumPossibleDayLength;
+                if (systemBodyInfoDB.LengthOfDay < TimeSpan.FromHours(minDayHours))
+                    systemBodyInfoDB.LengthOfDay += TimeSpan.FromHours(minDayHours);
+            }
 
             var positionDB = new PositionDB(
                 orbitDB.GetPosition(game.TimePulse.GameGlobalDateTime),
@@ -265,6 +281,10 @@ namespace Pulsar4X.Galaxy
             );
             blobsToAdd.Add(massVolumeDB);
 
+            // Calculate gravity from mass/radius if not provided in the JSON data.
+            if (systemBodyInfoDB.Gravity == 0)
+                systemBodyInfoDB.Gravity = massVolumeDB.SurfaceGravity;
+
             var orbit = rootJson["orbit"];
 
             //double semiMajorAxis_AU = Distance.KmToAU((double?)orbit["semiMajorAxis_km"] ?? 0);
@@ -350,6 +370,16 @@ namespace Pulsar4X.Galaxy
             }
 
             systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, orbitDB);
+
+            // Calculate day length from orbital period if not provided in the JSON data.
+            if (systemBodyInfoDB.LengthOfDay == TimeSpan.Zero)
+            {
+                double dayLengthDays = GeneralMath.Lerp(0, orbitDB.OrbitalPeriod.TotalDays, system.RNGNextDouble());
+                systemBodyInfoDB.LengthOfDay = new TimeSpan((int)Math.Round(dayLengthDays), system.RNGNext(0, 24), system.RNGNext(0, 60), 0);
+                double minDayHours = game.GalaxyGen.Settings.MiniumPossibleDayLength;
+                if (systemBodyInfoDB.LengthOfDay < TimeSpan.FromHours(minDayHours))
+                    systemBodyInfoDB.LengthOfDay += TimeSpan.FromHours(minDayHours);
+            }
 
             var positionDB = new PositionDB(
                 orbitDB.GetPosition(game.TimePulse.GameGlobalDateTime),
@@ -625,8 +655,8 @@ namespace Pulsar4X.Galaxy
             MinMaxStruct innerZone_m;
             MinMaxStruct habitableZone_m;
             MinMaxStruct outerZone_m;
-            var zoneMin_m = settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Min;
-            var zoneMax_m = settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Max;
+            var zoneMin_m = Distance.AuToMt(settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Min);
+            var zoneMax_m = Distance.AuToMt(settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Max);
             bool skipHabitableZone = false;
             if (starInfo.MinHabitableRadius_m > zoneMax_m ||
                 starInfo.MaxHabitableRadius_m < zoneMin_m)
@@ -686,6 +716,7 @@ namespace Pulsar4X.Galaxy
                 var comet = system.CreateAndAddEntity(newCometProto);
                 var pos = comet.GetDataBlob<PositionDB>();
                 pos.SetParent(comet.GetDataBlob<OrbitDB>().Parent);
+                pos.AbsolutePosition = comet.GetDataBlob<OrbitDB>().GetPosition(currentDateTime);
             }
 
         }
@@ -699,9 +730,17 @@ namespace Pulsar4X.Galaxy
             MassVolumeDB starMVDB = star.GetDataBlob<MassVolumeDB>();
             MassVolumeDB cometMVDB = comet.GetDataBlob<MassVolumeDB>();
 
-            double semiMajorAxis = GeneralMath.Lerp(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType], system.RNGNextDouble());
+            var orbitalDistanceRange = _galaxyGen.Settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType];
+            double semiMajorAxis = Distance.AuToMt(GeneralMath.Lerp(orbitalDistanceRange, system.RNGNextDouble()));
             double eccentricity = GeneralMath.Lerp(_galaxyGen.Settings.BodyEccentricityByType[BodyType.Comet], system.RNGNextDouble());
-            double inclination = system.RNGNextDouble() * _galaxyGen.Settings.MaxBodyInclination;
+            double inclination = Angle.ToRadians(system.RNGNextDouble() * _galaxyGen.Settings.MaxBodyInclination);
+            //flatten the inclination, we're only using inclination to define prograde vs retrograde orbits.
+            inclination = Angle.NormaliseRadiansPositive(inclination);
+            if (inclination > 0.5 * Math.PI && inclination < 1.5 * Math.PI)
+                inclination = Math.PI;
+            else
+                inclination = 0;
+
             double longitudeOfAscendingNode = system.RNGNextDouble() * 2 * Math.PI;
             double argumentOfPeriapsis = system.RNGNextDouble() * 2 * Math.PI;
             double meanAnomaly = system.RNGNextDouble() * 2 * Math.PI;
@@ -940,7 +979,7 @@ namespace Pulsar4X.Galaxy
                 currentBody.SetDataBlob(currentOrbit);
 
                 insideMass = currentMVDB.MassDry;
-                insideApoapsis_m = Distance.MToAU(currentOrbit.Apoapsis);
+                insideApoapsis_m = currentOrbit.Apoapsis;
             }
         }
 
@@ -1012,7 +1051,15 @@ namespace Pulsar4X.Galaxy
             // Now select a random eccentricity within the limits.
             double eccentricity = GeneralMath.Lerp(eccentricityMinMax, system.RNGNextDouble());
 
-            return new OrbitDB(parent, parentMass, myMass, sma_m, eccentricity, system.RNGNextDouble() * _galaxyGen.Settings.MaxBodyInclination, system.RNGNextDouble() * 2 * Math.PI, system.RNGNextDouble() * 2 * Math.PI, system.RNGNextDouble() * 2 * Math.PI, currentDateTime);
+            double inclination = Angle.ToRadians(system.RNGNextDouble() * _galaxyGen.Settings.MaxBodyInclination);
+            //flatten the inclination, we're only using inclination to define prograde vs retrograde orbits.
+            inclination = Angle.NormaliseRadiansPositive(inclination);
+            if (inclination > 0.5 * Math.PI && inclination < 1.5 * Math.PI)
+                inclination = Math.PI;
+            else
+                inclination = 0;
+
+            return new OrbitDB(parent, parentMass, myMass, sma_m, eccentricity, inclination, system.RNGNextDouble() * 2 * Math.PI, system.RNGNextDouble() * 2 * Math.PI, system.RNGNextDouble() * 2 * Math.PI, currentDateTime);
         }
 
         private void FinalizeBodies(ModDataStore dataStore, StarSystem system, Entity body, int bodyCount, DateTime currentDateTime)
@@ -1024,6 +1071,12 @@ namespace Pulsar4X.Galaxy
             {
                 FinalizeAsteroidBelt(dataStore, system, body, bodyCount);
                 return;
+            }
+
+            // Non-comet, non-asteroid bodies are visible by default (stars, planets, moons, dwarf planets)
+            if (systemBodyDB.BodyType != BodyType.Comet && !body.HasDataBlob<VisibleByDefaultDB>())
+            {
+                body.SetDataBlob(new VisibleByDefaultDB());
             }
 
             FinalizeSystemBodyDB(dataStore, system, body);
@@ -1118,6 +1171,7 @@ namespace Pulsar4X.Galaxy
                 var realMoon = system.CreateAndAddEntity(moon);
                 var pos = realMoon.GetDataBlob<PositionDB>();
                 pos.SetParent(realMoon.GetDataBlob<OrbitDB>().Parent);
+                pos.AbsolutePosition = realMoon.GetDataBlob<OrbitDB>().GetPosition(currentDateTime);
             }
         }
 
@@ -1150,6 +1204,7 @@ namespace Pulsar4X.Galaxy
                 FinalizeAsteroidOrbit(system, newBody, referenceOrbit);
                 FinalizeSystemBodyDB(dataStore, system, newBody);
                 FinalizeNameDB(newBody, referenceOrbit.Parent, bodyCount, "-A" + asteroidCount.ToString());
+                newBody.SetDataBlob(new VisibleByDefaultDB());
 
                 beltMVDB.MassDry -= mvDB.MassDry;
                 asteroidCount++;
@@ -1191,7 +1246,9 @@ namespace Pulsar4X.Galaxy
             OrbitDB newOrbit = OrbitDB.FromAsteroidFormat(referenceOrbit.Parent, parentMVDB.MassDry, myMVDB.MassDry, semiMajorAxis, eccentricity, inclination,
                                                     longitudeOfAscendingNode, argumentOfPeriapsis, meanAnomaly, _galaxyGen.Settings.J2000);
             newBody.SetDataBlob(newOrbit);
-            newBody.GetDataBlob<PositionDB>().SetParent(newOrbit.Parent);
+            var asteroidPos = newBody.GetDataBlob<PositionDB>();
+            asteroidPos.SetParent(newOrbit.Parent);
+            asteroidPos.AbsolutePosition = newOrbit.GetPosition(_galaxyGen.Settings.J2000);
         }
 
         /// <summary>
@@ -1269,6 +1326,10 @@ namespace Pulsar4X.Galaxy
 
             // Generate atmosphere:
             GenerateAtmosphere(system, body, dataStore);
+
+            // Calculate gravity from mass and radius if not already set.
+            if (bodyInfo.Gravity == 0)
+                bodyInfo.Gravity = bodyMVDB.SurfaceGravity;
 
             // No radiation by default.
             bodyInfo.RadiationLevel = 0;
@@ -1393,7 +1454,7 @@ namespace Pulsar4X.Galaxy
         {
             var bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
             var bodyMass = body.GetDataBlob<MassVolumeDB>();
-            body.TryGetDatablob<MineralsDB>(out var mineralInfo);
+            body.TryGetDataBlob<MineralsDB>(out var mineralInfo);
 
             // get the mass ratio for this body to planet:
             double massRatio = bodyMass.MassDry / UniversalConstants.Units.EarthMassInKG;
@@ -1427,8 +1488,8 @@ namespace Pulsar4X.Galaxy
                 if (genChance >= genChanceThreshold)
                 {
                     mdi.Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinMineralAccessibility + genChance, 0, 1);
-                    mdi.Amount = (long)Math.Round(_galaxyGen.Settings.MaxMineralAmmountByBodyType[bodyInfo.BodyType] * genChance);
-                    mdi.HalfOriginalAmount = mdi.Amount / 2;
+                    mdi.Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MaxMineralAmmountByBodyType[bodyInfo.BodyType] * genChance), AccessLevel.None);
+                    mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
 
                     if (!mineralInfo.Minerals.ContainsKey(min.ID))
                     {
@@ -1448,7 +1509,7 @@ namespace Pulsar4X.Galaxy
         public void HomeworldMineralGeneration(List<Mineral> minerals, StarSystem system, Entity body)
         {
             var bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
-            body.TryGetDatablob<MineralsDB>(out var mineralInfo);
+            body.TryGetDataBlob<MineralsDB>(out var mineralInfo);
 
             if(mineralInfo == null)
             {
@@ -1464,9 +1525,9 @@ namespace Pulsar4X.Galaxy
                 MineralDeposit mdi = new MineralDeposit
                 {
                     Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType], 0, 1),
-                    Amount = (long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType])
+                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType]), AccessLevel.None)
                 };
-                mdi.HalfOriginalAmount = mdi.Amount / 2;
+                mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
 
                 mineralInfo.Minerals.Add(min.ID, mdi);
             }

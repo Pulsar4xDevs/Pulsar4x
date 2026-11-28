@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Client;
 
 namespace Pulsar4X.Client.Interface.Widgets;
 
@@ -34,7 +35,7 @@ public static class ImageButton
         var currentColors = ButtonColors.FromCurrentStyle();
         var style = ImGui.GetStyle();
 
-        if(ImGui.BeginChild(label, buttonSize, false, ImGuiWindowFlags.NoScrollbar))
+        if(ImGui.BeginChild(label, buttonSize, ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar))
         {
             float textWidth = ImGui.CalcTextSize(label).X;
             float totalWidth = imageSize.X + textWidth + 5; // spacing 5 pixels between image and text
@@ -84,14 +85,14 @@ public static class ImageButton
             // Draw the image & text
             float cursorY = ImGui.GetCursorPosY() - buttonSize.Y + imageSize.Y * 0.25f;
             ImGui.SetCursorPos(new Vector2(startX, cursorY));
-            ImGui.Image(textureId, imageSize);
+            ImGui.Image(textureId.ToTextureRef(), imageSize);
             ImGui.SameLine();
 
             ImGui.PushStyleColor(ImGuiCol.Text, currentColors.Text);
             ImGui.Text(label);
             ImGui.PopStyleColor();
-            ImGui.EndChild();
         }
+        ImGui.EndChild();
 
         return clicked;
     }

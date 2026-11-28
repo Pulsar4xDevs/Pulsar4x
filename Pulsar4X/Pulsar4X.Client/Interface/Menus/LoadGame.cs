@@ -1,81 +1,108 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Pulsar4X.Client.Interface.Widgets;
-using Pulsar4X.Engine;
-using Pulsar4X.Extensions;
-using Pulsar4X.Factions;
-using Pulsar4X.SDL2UI;
-using Pulsar4X.SDL2UI.ModFileEditing;
 
 namespace Pulsar4X.Client.Interface.Menus;
 
-public class LoadGame : PulsarGuiWindow
+public class LoadGame : UniquePulsarGuiWindow<LoadGame>
 {
     private string _filePath = Path.Combine(PulsarMainWindow.GetAppDataPath(), PulsarMainWindow.SavesPath);
     private string _fileName = "savegame";
+    private string? _error;
 
     private LoadGame() {}
-    
+
     internal static LoadGame GetInstance()
     {
-        if (!_uiState.LoadedWindows.ContainsKey(typeof(LoadGame)))
+        if(_uiState.TryGetUniqueWindow<LoadGame>(out var window))
         {
-            return new LoadGame();
+            return window;
         }
-        return (LoadGame)_uiState.LoadedWindows[typeof(LoadGame)];
+        return _uiState.AddUniqueWindow(new LoadGame());
     }
 
-    internal void LoadLatest()
+    internal bool LoadLatest()
     {
-        var files = Directory.EnumerateFiles(_filePath);
-        DateTime date = DateTime.UnixEpoch;
-        string? fileToLoad = null;
-        foreach (var file in files)
+        try
         {
-            FileInfo fi = new FileInfo(file);
-            if (fi.LastWriteTime > date)
+            var files = Directory.EnumerateFiles(_filePath)
+                .Where(f => f.EndsWith(FileDialogLocations.SaveExtension, StringComparison.OrdinalIgnoreCase));
+            DateTime date = DateTime.UnixEpoch;
+            string? fileToLoad = null;
+            foreach (var file in files)
             {
-                fileToLoad = file;
-                date = fi.LastWriteTime;
+                FileInfo fi = new FileInfo(file);
+                if (fi.LastWriteTime > date)
+                {
+                    fileToLoad = file;
+                    date = fi.LastWriteTime;
+                }
             }
+            if (string.IsNullOrEmpty(fileToLoad))
+            {
+                _error = "No save was found.";
+                return false;
+            }
+
+            return LoadFile(fileToLoad);
         }
-        if(!string.IsNullOrEmpty(fileToLoad))
-            LoadFile(Path.Combine(fileToLoad, fileToLoad));
-            
+        catch (Exception ex) when (!Debugger.IsAttached)
+        {
+            _error = ex.ToString();
+            return false;
+        }
     }
 
-    internal void LoadFile(string filenamepath)
+    internal bool LoadFile(string filenamepath)
     {
-        string contents = File.ReadAllText(filenamepath);
-        var loadedGame = Game.Load(contents);
+        try
+        {
+            var activation = _uiState.Lifecycle?.LoadGame(filenamepath);
+            if (activation == null)
+            {
+                _error = "Could not load that save.";
+                return false;
+            }
 
-        _uiState.Game = loadedGame;
-
-        // TODO: need to figure out a way to properly handle this
-        (int id, Entity faction) = loadedGame.Factions.First(f => f.Value.GetOwnersName().Equals("UEF"));
-        _uiState.SetFaction(faction, true);
-        _uiState.SetActiveSystem(faction.GetDataBlob<FactionInfoDB>().KnownSystems[0]);
-            
-        DebugWindow.GetInstance().SetGameEvents();
-        //we initialize window instances so that they get always displayed and automatically open after new game is created.
-        TimeControl.GetInstance().SetActive();
-        ToolBarWindow.GetInstance().SetActive();
-        Selector.GetInstance().SetActive();
+            _uiState.ActivateGameUI(activation);
+            _error = null;
+            return true;
+        }
+        catch (Exception ex) when (!Debugger.IsAttached)
+        {
+            _error = ex.ToString();
+            return false;
+        }
     }
 
     internal override void Display()
     {
-        if (IsActive && FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive))
+        if (!IsActive)
+            return;
+
+        bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoad(), _error);
+        if (!accepted)
         {
-            if (String.IsNullOrEmpty(_fileName) || String.IsNullOrEmpty(_filePath))
-            {
-                IsActive = false;
-                return;
-            }
-            LoadFile(Path.Combine(_filePath, _fileName));
-            
+            if (!IsActive)
+                _error = null;
+            return;
+        }
+
+        if (String.IsNullOrEmpty(_fileName) || String.IsNullOrEmpty(_filePath))
+        {
             IsActive = false;
+            _error = null;
+            return;
+        }
+
+        if (LoadFile(Path.Combine(_filePath, _fileName)))
+            IsActive = false;
+        else
+        {
+            IsActive = true;
+            Pulsar4X.Client.MainMenuItems.GetInstance().SetActive(true);
         }
     }
 }

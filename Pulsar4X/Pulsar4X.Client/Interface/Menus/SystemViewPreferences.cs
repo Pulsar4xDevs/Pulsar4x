@@ -5,16 +5,16 @@ using System.Linq;
 using ImGuiNET;
 using Microsoft.Extensions.Configuration;
 using Pulsar4X.Client.Interface.Widgets;
-using SDL2;
+using SDL3;
 
-namespace Pulsar4X.SDL2UI;
+namespace Pulsar4X.Client;
 
 /// <summary>
 /// This class acts as an editor window for the view preferences
 /// but also loads and saves the preferences and holds the
 /// currently selected views for various parts of the game.
 /// </summary>
-public class SystemViewPreferences : PulsarGuiWindow
+public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences>
 {
     internal record View
     {
@@ -33,19 +33,6 @@ public class SystemViewPreferences : PulsarGuiWindow
 
     private const string DefaultFileName = "default.ini";
 
-    readonly Dictionary<UserOrbitSettings.OrbitBodyType, string> FilterDisplayOptions = new ()
-    {
-        { UserOrbitSettings.OrbitBodyType.Asteroid, "Asteroids" },
-        { UserOrbitSettings.OrbitBodyType.Colony, "Colonies" },
-        { UserOrbitSettings.OrbitBodyType.Comet, "Comets" },
-        { UserOrbitSettings.OrbitBodyType.Moon, "Moons" },
-        { UserOrbitSettings.OrbitBodyType.Planet, "Planets" },
-        { UserOrbitSettings.OrbitBodyType.DwarfPlanet, "Dwarf Planets" },
-        { UserOrbitSettings.OrbitBodyType.Ship, "Ships" },
-        { UserOrbitSettings.OrbitBodyType.Star, "Stars" },
-        { UserOrbitSettings.OrbitBodyType.Unknown, "Unknown Objects" }
-    };
-
     Dictionary<int, View> Views = new ();
     int _selectedEditorViewIndex = 0;
     string[]? _selectedEditorViewNames;
@@ -58,6 +45,8 @@ public class SystemViewPreferences : PulsarGuiWindow
     }
 
     Dictionary<string, int> ViewIndexes { get; set; } = new ();
+
+    internal event EventHandler<View> ViewUpdateOccured;
 
     public int GetViewIndex(string key)
     {
@@ -79,23 +68,37 @@ public class SystemViewPreferences : PulsarGuiWindow
 
     internal bool ShouldDisplay(string key, UserOrbitSettings.OrbitBodyType orbitBodyType)
     {
-        return ViewIndexes.ContainsKey(key) ? Views[ViewIndexes[key]].FilterCheckmarks[orbitBodyType] : true;
+        // GetViewIndex registers an unknown key against view 0 (the default view), so the
+        // default filters apply from the first frame instead of "show everything".
+        return Views.TryGetValue(GetViewIndex(key), out var view)
+               && view.FilterCheckmarks.TryGetValue(orbitBodyType, out var visible)
+            ? visible
+            : true;
+    }
+
+    internal void ToggleFilter(string key, UserOrbitSettings.OrbitBodyType orbitBodyType)
+    {
+        int viewIndex = GetViewIndex(key);
+        var view = Views[viewIndex];
+        view.FilterCheckmarks[orbitBodyType] = !view.FilterCheckmarks[orbitBodyType];
+        SaveViewIni(view);
+        ViewUpdateOccured?.Invoke(this, view);
     }
 
     internal static SystemViewPreferences GetInstance()
     {
-        if (!_uiState.LoadedWindows.ContainsKey(typeof(SystemViewPreferences)))
+        if(_uiState.TryGetUniqueWindow<SystemViewPreferences>(out var window))
         {
-            return new SystemViewPreferences();
+            return window;
         }
 
-        return (SystemViewPreferences)_uiState.LoadedWindows[typeof(SystemViewPreferences)];
+        return _uiState.AddUniqueWindow(new SystemViewPreferences());
     }
 
     internal SystemViewPreferences()
     {
         // Read and apply any view preferences
-        string baseDirectory = SDL.SDL_GetPrefPath(PulsarMainWindow.OrgName, PulsarMainWindow.AppName);
+        string baseDirectory = SDL.GetPrefPath(PulsarMainWindow.OrgName, PulsarMainWindow.AppName);
         ViewsDirectory = Path.Combine(baseDirectory, "Views");
 
         if(!Directory.Exists(ViewsDirectory))
@@ -161,7 +164,7 @@ public class SystemViewPreferences : PulsarGuiWindow
         }
         else
         {
-            values.Add(UserOrbitSettings.OrbitBodyType.Asteroid, true);
+            values.Add(UserOrbitSettings.OrbitBodyType.Asteroid, false);
         }
 
         // Colonies
@@ -288,7 +291,7 @@ public class SystemViewPreferences : PulsarGuiWindow
             writer.WriteLine("[meta]");
             writer.WriteLine("name=Default");
             writer.WriteLine("[views]");
-            writer.WriteLine("asteroids=True");
+            writer.WriteLine("asteroids=False");
             writer.WriteLine("colonies=True");
             writer.WriteLine("comets=True");
             writer.WriteLine("moons=True");
@@ -307,61 +310,69 @@ public class SystemViewPreferences : PulsarGuiWindow
         if(_selectedEditorViewNames == null)
                 throw new NullReferenceException();
 
-        if(Window.Begin("System View Preferences", ref IsActive))
+        using (var w = Window.Scope("System View Preferences", ref IsActive))
         {
-            if(ImGui.Combo("###view-selector", ref _selectedEditorViewIndex, _selectedEditorViewNames, _selectedEditorViewNames.Length))
+            if (w.Visible)
             {
-                ImGui.EndCombo();
-            }
-            ImGui.SameLine();
-            if(ImGui.Button("New..."))
-            {
-                _showModal = true;
-            }
-
-            if(_showModal)
-            {
-                TextModal.GetInstance().DisplayModal("New View Preference", returnedString => {
-                    // Create new preference file here
-                    var view = new View(returnedString.Trim().ToLower() + ".ini", returnedString, -1)
-                    {
-                        FilterCheckmarks = new ()
-                        {
-                            { UserOrbitSettings.OrbitBodyType.Asteroid, true },
-                            { UserOrbitSettings.OrbitBodyType.Colony, true },
-                            { UserOrbitSettings.OrbitBodyType.Comet, true },
-                            { UserOrbitSettings.OrbitBodyType.Moon, true },
-                            { UserOrbitSettings.OrbitBodyType.Planet, true },
-                            { UserOrbitSettings.OrbitBodyType.DwarfPlanet, true },
-                            { UserOrbitSettings.OrbitBodyType.Ship, true },
-                            { UserOrbitSettings.OrbitBodyType.Star, true },
-                            { UserOrbitSettings.OrbitBodyType.Unknown, true }
-                        }
-                    };
-
-                    SaveViewIni(view);
-                    LoadAllIni();
-                    _showModal = false;
-                }, delegate
+                if(ImGui.Combo("###view-selector", ref _selectedEditorViewIndex, _selectedEditorViewNames, _selectedEditorViewNames.Length))
                 {
-                    // Cancel was clicked
-                    _showModal = false;
-                });
-            }
-
-
-            ImGui.Separator();
-
-            foreach((var bodyType, var displayName) in FilterDisplayOptions)
-            {
-                bool isChecked = Views[_selectedEditorViewIndex].FilterCheckmarks[bodyType];
-                if(ImGui.Checkbox(displayName, ref isChecked))
-                {
-                    Views[_selectedEditorViewIndex].FilterCheckmarks[bodyType] = isChecked;
-                    SaveViewIni(Views[_selectedEditorViewIndex]);
+                    ImGui.EndCombo();
                 }
+                ImGui.SameLine();
+                if(ImGui.Button("New..."))
+                {
+                    _showModal = true;
+                }
+
+                if(_showModal)
+                {
+                    TextModal.GetInstance().DisplayModal("New View Preference", returnedString => {
+                        // Create new preference file here
+                        var view = new View(returnedString.Trim().ToLower() + ".ini", returnedString, -1)
+                        {
+                            FilterCheckmarks = new ()
+                            {
+                                { UserOrbitSettings.OrbitBodyType.Asteroid, false },
+                                { UserOrbitSettings.OrbitBodyType.Colony, true },
+                                { UserOrbitSettings.OrbitBodyType.Comet, true },
+                                { UserOrbitSettings.OrbitBodyType.Moon, true },
+                                { UserOrbitSettings.OrbitBodyType.Planet, true },
+                                { UserOrbitSettings.OrbitBodyType.DwarfPlanet, true },
+                                { UserOrbitSettings.OrbitBodyType.Ship, true },
+                                { UserOrbitSettings.OrbitBodyType.Star, true },
+                                { UserOrbitSettings.OrbitBodyType.Unknown, true }
+                            }
+                        };
+
+                        SaveViewIni(view);
+                        LoadAllIni();
+                        _showModal = false;
+                        ViewUpdateOccured?.Invoke(this, view);
+                    }, delegate
+                    {
+                        // Cancel was clicked
+                        _showModal = false;
+                    });
+                }
+
+
+                ImGui.Separator();
+
+                foreach (UserOrbitSettings.OrbitBodyType type in Enum.GetValues(typeof(UserOrbitSettings.OrbitBodyType)))
+                {
+                    var idx = (int)type;
+                    var tip = UserOrbitSettings.OrbitBodyTypeTooltips[idx];
+
+                    bool isChecked = Views[_selectedEditorViewIndex].FilterCheckmarks[type];
+                    if(ImGui.Checkbox(tip, ref isChecked))
+                    {
+                        Views[_selectedEditorViewIndex].FilterCheckmarks[type] = isChecked;
+                        SaveViewIni(Views[_selectedEditorViewIndex]);
+                        ViewUpdateOccured?.Invoke(this, Views[_selectedEditorViewIndex]);
+                    }
+                }
+        
             }
-            Window.End();
         }
     }
 

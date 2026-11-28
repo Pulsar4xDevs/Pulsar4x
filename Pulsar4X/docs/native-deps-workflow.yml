@@ -1,0 +1,111 @@
+# Pulsar4X native libraries: manual rebuild workflow (workflow_dispatch only).
+#
+# This file lives in docs/ on purpose. To use it, a maintainer copies it to
+# .github/workflows/native-deps.yml (see "GitHub Actions" in
+# docs/native-deps.md). Nothing here runs on push or pull request, and nothing
+# is committed back: each job uploads its libraries as an artifact, and a
+# maintainer downloads them into Pulsar4X.Client/Libs/<rid>/ and commits them
+# together with the pin change in Pulsar4X/Dependancies/versions.sh.
+#
+# Every job runs the same smoke test (Pulsar4X/Dependancies/smoke/native-smoke.c):
+# it loads libSDL3, SDL3_image, SDL3_ttf and cimgui from the output folder and
+# prints SDL_GetVersion, SDL_GetRevision, IMG_Version, TTF_Version and
+# igGetVersion. The job fails when anything does not load.
+#
+# Action versions are pinned by commit SHA (the tag is in the comment).
+# runs-on images are pinned to a version, not "latest".
+
+name: Native libraries (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: "Also rebuild linux-x64 in the Steam Runtime sniper container"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    # Cross-build with llvm-mingw in a container (podman/docker, same script
+    # as on a maintainer machine), then Wine-smoke-tested inside the script.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build win-x64 (llvm-mingw container) and Wine smoke test
+        run: Pulsar4X/Dependancies/Windows_NativeDeps/Build-Windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-x64
+          path: Pulsar4X/Pulsar4X.Client/Libs/win-x64/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-x64-smoke-exe
+          path: Pulsar4X/Dependancies/Windows_NativeDeps/build-dir/smoke-out/native-smoke.exe
+          if-no-files-found: error
+
+  windows-x64-native-smoke:
+    # Real Windows: load the cross-built DLLs without Wine.
+    needs: windows-x64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-x64
+          path: libs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-x64-smoke-exe
+          path: smoke
+      - name: Load SDL3, SDL3_image, SDL3_ttf and cimgui
+        shell: bash
+        run: ./smoke/native-smoke.exe "$(pwd -W)/libs" win
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            arch: arm64
+            runner: macos-15        # Apple silicon
+          - rid: osx-x64
+            arch: x64
+            runner: macos-15-intel  # Intel (macos-13 is retired)
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build ${{ matrix.rid }} and smoke test
+        run: Pulsar4X/Dependancies/macOS_NativeDeps/Build-macOS.sh --arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.rid }}
+          path: Pulsar4X/Pulsar4X.Client/Libs/${{ matrix.rid }}/
+          if-no-files-found: error
+
+  linux-x64:
+    # Optional: the existing sniper scripts (glibc 2.31 toolchain).
+    if: ${{ inputs.linux }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build cimgui, ImGui.NET, SDL3, SDL_image, SDL_ttf, SDL3-CS
+        run: |
+          Pulsar4X/Dependancies/Imgui_LinuxDeps/Build-Imgui.sh
+          Pulsar4X/Dependancies/Pulsar4x-SDL3_LinuxDeps/Build-SDL3.sh
+      - name: Smoke test
+        run: |
+          gcc -O1 -o native-smoke Pulsar4X/Dependancies/smoke/native-smoke.c -ldl
+          ./native-smoke "$(pwd)/Pulsar4X/Pulsar4X.Client/Libs/linux-x64" linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64
+          path: |
+            Pulsar4X/Pulsar4X.Client/Libs/linux-x64/
+            Pulsar4X/Pulsar4X.Client/Libs/ImGui.NET.dll
+            Pulsar4X/Pulsar4X.Client/Libs/SDL3-CS.dll
+          if-no-files-found: error

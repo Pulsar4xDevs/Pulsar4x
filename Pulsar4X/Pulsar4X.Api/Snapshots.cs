@@ -1,0 +1,2423 @@
+namespace Pulsar4X.Api;
+
+/// <summary>
+/// A lightweight 3D vector for the API boundary, so the contracts assembly stays free of engine
+/// math types. Values are in the same units the engine uses for the field in question.
+/// </summary>
+public readonly record struct Vec3(double X, double Y, double Z);
+
+/// <summary>How a snapshot entity relates to the requesting faction (drives colouring/visibility on the client).</summary>
+public enum OwnerRelation
+{
+    Owned,
+    Friendly,
+    Neutral,
+    Hostile,
+    Unknown,
+}
+
+/// <summary>
+/// How one faction treats another. Stored per viewer; a missing entry means Hostile.
+/// Allied and Friendly both project as <see cref="OwnerRelation.Friendly"/>.
+/// </summary>
+public enum FactionStance
+{
+    Hostile,
+    Neutral,
+    Friendly,
+    Allied,
+}
+
+/// <summary>
+/// What one faction has granted another. Stored on the granter, keyed by the receiver.
+/// A missing entry means nothing is granted. The two directions may differ.
+/// </summary>
+[Flags]
+public enum FactionGrants
+{
+    None = 0,
+    Trade = 1,
+    Positions = 2,
+    Geo = 4,
+    Grav = 8,
+    Research = 16,
+}
+
+/// <summary>Broad classification of an entity for list grouping and icons. The client maps this to its
+/// own display enum/short-names.</summary>
+public enum BodyKind
+{
+    Unknown,
+    Star,
+    Planet,
+    DwarfPlanet,
+    Moon,
+    Asteroid,
+    Comet,
+    Colony,
+    Ship,
+}
+
+/// <summary>
+/// Marker for a bespoke, serializable, faction-scoped projection of one aspect of an entity — the
+/// read-model counterpart of an engine DataBlob. The server only populates the views a faction is
+/// allowed to observe. Concrete views are added incrementally as the read surface is ported.
+/// </summary>
+public interface IComponentView { }
+
+/// <summary>
+/// A faction-scoped snapshot of a single entity: identity plus whichever aspect views the
+/// requesting faction may see. Deliberately mirrors the ergonomics of the engine's
+/// <c>Entity.GetDataBlob&lt;T&gt;()</c> so porting client read-sites stays mechanical:
+/// <c>entity.GetDataBlob&lt;PositionDB&gt;()</c> becomes <c>snapshot.GetView&lt;PositionView&gt;()</c>.
+/// </summary>
+public sealed class EntitySnapshot
+{
+    public int Id { get; init; }
+    public int FactionId { get; init; }
+    public OwnerRelation Relation { get; init; }
+    public BodyKind Kind { get; init; }
+    public IReadOnlyList<IComponentView> Views { get; init; } = Array.Empty<IComponentView>();
+
+    public T? GetView<T>() where T : class, IComponentView => Views.OfType<T>().FirstOrDefault();
+    public bool HasView<T>() where T : class, IComponentView => Views.Any(static v => v is T);
+}
+
+/// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>
+public sealed record SystemSummary(string SystemId, string Name);
+
+/// <summary>
+/// One ledger row. <see cref="Amount"/> is negative for an expense. <see cref="Count"/> is how many trades a Trade
+/// row sums (the ledger combines a day's fills per item, counterparty and direction); 1 for every other row.
+/// </summary>
+public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
+
+/// <summary>
+/// The player's faction/corporation: identity, current funds, and ledger rows newest first.
+/// </summary>
+public sealed record FactionSnapshot(
+    string Name,
+    string Abbreviation,
+    decimal Funds,
+    IReadOnlyList<LedgerEntrySnapshot> Transactions,
+    IReadOnlyDictionary<string, bool> EventHaltSettings = null!,
+    PauseReasonSnapshot? PauseReason = null)
+{
+    // ---- Crew pay (crew plan phase 5). Money in credits (cr). ----
+
+    /// <summary>
+    /// The ledger category name of a crew pay line, as in <see cref="LedgerEntrySnapshot.Category"/>. The pay
+    /// processor accrues wages daily and books one such line for the player on the 1st of each game month (amount
+    /// negative); NPC factions pay no wages yet.
+    /// </summary>
+    public const string WagesCategory = "Wages";
+
+    /// <summary>People the faction pays: crew aboard its ships plus trained crew in its colony pools (academy students are not paid).</summary>
+    public long CrewOnPayroll { get; init; }
+
+    /// <summary>Wage per crew per day, cr (GameSettings.CrewWagePerDay, default 100). 0 for factions that do not pay (NPCs, and every faction in a game with no local human player).</summary>
+    public decimal CrewWagePerDay { get; init; }
+
+    /// <summary>Daily crew payroll, cr/day: <see cref="CrewOnPayroll"/> × <see cref="CrewWagePerDay"/>. 0 when the faction pays no wages.</summary>
+    public decimal PayrollPerDay { get; init; }
+
+    /// <summary>Research labs' running cost, cr/day: the labs that research today (a queued tech and points to spend).</summary>
+    public decimal LabCostsPerDay { get; init; }
+
+    /// <summary>All daily running costs, cr/day: <see cref="PayrollPerDay"/> + <see cref="LabCostsPerDay"/> + <see cref="StaffWagesPerDay"/> (multi-faction phase 6). Income is not forecast.</summary>
+    public decimal RunningCostsPerDay { get; init; }
+
+    /// <summary>
+    /// Days until the spendable funds (funds less <see cref="AccruedThisMonth"/>) run out at <see cref="RunningCostsPerDay"/>,
+    /// income not counted. Null when nothing costs anything (show "∞"); 0 when nothing is left to spend.
+    /// </summary>
+    public double? DaysUntilBroke { get; init; }
+
+    // ---- Monthly billing: wages and research accrue daily and are billed once, on the 1st of each game month. ----
+
+    /// <summary>Days in the current game month; the per-month rates below are the daily rates times this.</summary>
+    public int DaysInMonth { get; init; } = 30;
+
+    /// <summary>Crew payroll for the current game month, cr: <see cref="PayrollPerDay"/> × <see cref="DaysInMonth"/>.</summary>
+    public decimal PayrollPerMonth { get; init; }
+
+    /// <summary>Research labs' running cost for the current game month, cr: <see cref="LabCostsPerDay"/> × <see cref="DaysInMonth"/>.</summary>
+    public decimal LabCostsPerMonth { get; init; }
+
+    /// <summary>All running costs for the current game month, cr: <see cref="PayrollPerMonth"/> + <see cref="LabCostsPerMonth"/> + <see cref="StaffWagesPerMonth"/>.</summary>
+    public decimal RunningCostsPerMonth { get; init; }
+
+    /// <summary>
+    /// Months until the spendable funds (funds less <see cref="AccruedThisMonth"/>) run out at <see cref="RunningCostsPerMonth"/>,
+    /// income not counted. Null when nothing costs anything; 0 when nothing is left to spend.
+    /// </summary>
+    public double? MonthsUntilBroke { get; init; }
+
+    /// <summary>When the month's wages and research are billed: the 1st of the next game month.</summary>
+    public DateTime? NextPayday { get; init; }
+
+    /// <summary>Wages plus research accrued this month and not yet billed, cr (positive, owed). Labs can only spend funds less this.</summary>
+    public decimal AccruedThisMonth { get; init; }
+
+    /// <summary>The wage part of <see cref="AccruedThisMonth"/>, cr.</summary>
+    public decimal AccruedWagesThisMonth { get; init; }
+
+    /// <summary>The research part of <see cref="AccruedThisMonth"/>, cr.</summary>
+    public decimal AccruedResearchThisMonth { get; init; }
+
+    // ---- Staff wages and tax (multi-faction phase 6). Money in credits (cr). ----
+
+    /// <summary>The ledger category name of a staff wage line (and of a bloc's contract staff income).</summary>
+    public const string StaffWagesCategory = "StaffWages";
+
+    /// <summary>The ledger category name of a bloc's monthly tax income.</summary>
+    public const string TaxCategory = "Tax";
+
+    /// <summary>Own staff at work across the faction's colonies (Employed).</summary>
+    public long StaffOnPayroll { get; init; }
+
+    /// <summary>Contract staff (commuters) the faction employs; their wage is paid into their bloc's funds.</summary>
+    public long CommutersOnPayroll { get; init; }
+
+    /// <summary>Wage per employee per day, cr (GameSettings.StaffWagePerDay, default 2). 0 when the faction pays no wages.</summary>
+    public decimal StaffWagePerDay { get; init; }
+
+    /// <summary>(<see cref="StaffOnPayroll"/> + <see cref="CommutersOnPayroll"/>) × <see cref="StaffWagePerDay"/>, cr/day.</summary>
+    public decimal StaffWagesPerDay { get; init; }
+
+    /// <summary><see cref="StaffWagesPerDay"/> × <see cref="DaysInMonth"/>, cr.</summary>
+    public decimal StaffWagesPerMonth { get; init; }
+
+    /// <summary>The staff wage part of <see cref="AccruedThisMonth"/>, cr.</summary>
+    public decimal AccruedStaffWagesThisMonth { get; init; }
+
+    /// <summary>Tax income per month (blocs only: residents × GameSettings.BlocTaxPerPersonPerMonth), cr; 0 for others.</summary>
+    public decimal TaxIncomePerMonth { get; init; }
+
+    /// <summary>Funds a bloc keeps back before it bids: three months of running costs, cr (0 for factions that don't bid).</summary>
+    public decimal BidReserve { get; init; }
+
+    /// <summary>Total of the last day's Wages lines, cr (negative, an expense). 0 when none was booked.</summary>
+    public decimal LastWages { get; init; }
+
+    /// <summary>Date of the last Wages line; null when none was booked.</summary>
+    public DateTime? LastWagesDate { get; init; }
+
+    /// <summary>True when <see cref="Funds"/> is below 0.</summary>
+    public bool FundsNegative { get; init; }
+
+    /// <summary>
+    /// True while spending is blocked because funds are negative: research, market, fuel, intel and shipment
+    /// buys, lot offers, building, launches and new academy courses. The player only; income is never blocked.
+    /// </summary>
+    public bool SpendingBlocked { get; init; }
+
+    /// <summary>
+    /// What the block stops, for the negative-balance banner: "Research", "Market buys", "Fuel buys", "Intel buys",
+    /// "Shipment buys", "Lot offers", "Construction", "Launches", "Academy courses". Empty when not blocked.
+    /// </summary>
+    public IReadOnlyList<string> BlockedSpending { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>Shared text for things held because the faction's funds are negative (crew plan phase 5).</summary>
+public static class FundsText
+{
+    public const string PausedFundsNegative = "Paused: funds negative";
+}
+
+/// <summary>
+/// Why the clock stopped for this faction: the first event or one-shot order pause since time last
+/// resumed. <see cref="OthersCount"/> is how many more pauses came after it. Null for a plain
+/// player pause or while time runs. <see cref="EventType"/> is the engine name, as in <see cref="LogEvent"/>.
+/// </summary>
+public sealed record PauseReasonSnapshot(
+    string EventType,
+    string Message,
+    DateTime StarDate,
+    int? EntityId = null,
+    string? EntityName = null,
+    string? SystemId = null,
+    string? OrderName = null,
+    int OthersCount = 0);
+
+/// <summary>
+/// One other faction. <see cref="Stance"/> and <see cref="GrantedByViewer"/> are this viewer's.
+/// <see cref="TheirStance"/> and <see cref="GrantedToViewer"/> are theirs, shown and not editable.
+/// </summary>
+public sealed record FactionStanceRow(
+    int FactionId,
+    string Name,
+    FactionStance Stance,
+    FactionGrants GrantedByViewer = FactionGrants.None,
+    FactionGrants GrantedToViewer = FactionGrants.None,
+    FactionStance TheirStance = FactionStance.Hostile);
+
+/// <summary>A bulk, faction-scoped snapshot of one star system at a point in time.</summary>
+public sealed class SystemSnapshot
+{
+    public string SystemId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public DateTime DateTime { get; init; }
+    public IReadOnlyList<EntitySnapshot> Entities { get; init; } = Array.Empty<EntitySnapshot>();
+}
+
+// --------------------------------------------------------------------------------------------
+// Example views. These establish the pattern; the full ~55-view read surface is ported area by
+// area in a later phase. Each view is a small serializable record carrying only display-ready data.
+// --------------------------------------------------------------------------------------------
+
+public sealed record NameView(string Name) : IComponentView;
+
+public sealed record PositionView(Vec3 AbsolutePosition, Vec3 RelativePosition, int? ParentId) : IComponentView;
+
+public sealed record OrbitView(
+    double SemiMajorAxisKm,
+    double Eccentricity,
+    double OrbitalPeriodSeconds,
+    int? ParentId) : IComponentView
+{
+    // The full Keplerian element set (engine units: metres, radians), so the client can propagate
+    // positions itself between pushes rather than the server streaming them every tick.
+    public double SemiMajorAxisM { get; init; }
+    public double InclinationRad { get; init; }
+    public double LongitudeOfAscendingNodeRad { get; init; }
+    public double ArgumentOfPeriapsisRad { get; init; }
+    public double MeanAnomalyAtEpochRad { get; init; }
+    public double MeanMotionRadPerSec { get; init; }
+    public DateTime Epoch { get; init; }
+    /// <summary>μ = G(M+m) in m³/s².</summary>
+    public double StandardGravParameter { get; init; }
+
+    /// <summary>The orbit parent's sphere-of-influence radius (metres), for clipping hyperbolic
+    /// trajectories; 0 when the orbit has no parent.</summary>
+    public double ParentSoiRadiusM { get; init; }
+
+    /// <summary>The orbiting entity's own sphere-of-influence radius (metres), for maneuver
+    /// targeting and encounter prediction; 0 when not computable.</summary>
+    public double SoiRadiusM { get; init; }
+}
+
+/// <summary>Newtonian-thrust movement: the current trajectory (as orbital elements around the
+/// SOI parent) plus the maneuver state, for drawing the trajectory and thrust vector.</summary>
+public sealed record NewtonMoveView(
+    int? SoiParentId,
+    double SoiRadiusM,
+    Vec3 CurrentVectorMps,
+    Vec3 ManeuverDeltaVMps,
+    double ThrustNewtons,
+    OrbitView Trajectory) : IComponentView;
+
+/// <summary>Simplified newtonian movement: the current trajectory around the SOI parent.</summary>
+public sealed record NewtonSimpleMoveView(
+    int? SoiParentId,
+    double SoiRadiusM,
+    OrbitView CurrentTrajectory) : IComponentView;
+
+/// <summary>Marks an in-flight projectile (missile).</summary>
+public sealed record ProjectileView : IComponentView;
+
+/// <summary>An in-flight beam: its current endpoints (metres), re-pushed each tick.</summary>
+public sealed record BeamView(Vec3 StartPosition, Vec3 EndPosition) : IComponentView;
+
+public sealed record MassVolumeView(double MassKg, double RadiusMetres, double DensityGramsPerCm3) : IComponentView
+{
+    /// <summary>Mass without fuel/cargo (kg).</summary>
+    public double DryMassKg { get; init; }
+}
+
+public sealed record BodyView(
+    string BodyType,
+    double GravityMetresPerSec2,
+    double SurfaceTemperatureC,
+    TimeSpan DayLength,
+    double AxialTiltDegrees,
+    string Tectonics,
+    double MagneticFieldMicroTesla,
+    bool SupportsPopulations,
+    double RadiationLevel = 0,
+    double AtmosphericDust = 0) : IComponentView;
+
+/// <summary>A body's atmosphere; gas names are pre-resolved from game static data.</summary>
+public sealed record AtmosphereView(
+    double SurfaceTemperatureC,
+    double PressureAtm,
+    bool Hydrosphere,
+    double HydrosphereExtentPercent)
+    : IComponentView
+{
+    public IReadOnlyList<GasAmount> Composition { get; init; } = Array.Empty<GasAmount>();
+}
+
+public sealed record GasAmount(string Name, double Percent, string Id = "", double PartialPressureAtm = 0);
+
+public sealed record StarView(
+    string SpectralType,
+    int SpectralSubDivision,
+    string SpectralClass,
+    string LuminosityClass,
+    double SurfaceTemperatureC,
+    double Luminosity,
+    double AgeYears,
+    double MinHabitableRadiusAu,
+    double MaxHabitableRadiusAu,
+    string LuminosityClassDescription = "") : IComponentView
+{
+    /// <summary>Ordinal of the spectral type (O,B,A,F,G,K,M,…), for icon styling.</summary>
+    public int SpectralTypeIndex { get; init; }
+
+    /// <summary>Peak emission wavelength from Wien's law, nanometers.</summary>
+    public double PeakWavelengthNm { get; init; }
+}
+
+/// <summary>
+/// The values of every <c>PortraitRole</c> field. A role picks the uniform the Client draws on a person's portrait and follows the
+/// person's current post: a navy or ground officer or a ship's seated captain is <see cref="Captain"/>; a civilian in a city-hall
+/// chair is <see cref="Administrator"/>; the seated industry head is <see cref="IndustryHead"/>; the seated market head is
+/// <see cref="MarketHead"/>; a scientist commander is <see cref="Scientist"/>; a lab technician is <see cref="LabTechnician"/>;
+/// a hiring candidate is <see cref="Candidate"/>; any other civilian (a hired administrator nobody has seated, an unseated head)
+/// is <see cref="Civilian"/>.
+/// </summary>
+public static class PortraitRoles
+{
+    public const string Captain = "captain";
+    public const string Administrator = "administrator";
+    public const string IndustryHead = "industry-head";
+    public const string MarketHead = "market-head";
+    public const string Scientist = "scientist";
+    public const string LabTechnician = "lab-technician";
+    public const string Civilian = "civilian";
+    public const string Candidate = "candidate";
+
+    /// <summary>All eight, in the spec's order.</summary>
+    public static readonly IReadOnlyList<string> All =
+        new[] { Captain, Administrator, IndustryHead, MarketHead, Scientist, LabTechnician, Civilian, Candidate };
+}
+
+public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
+{
+    /// <summary>Per-species population breakdown (names resolved for the requesting faction).</summary>
+    public IReadOnlyList<SpeciesPopulation> SpeciesPopulations { get; init; } = Array.Empty<SpeciesPopulation>();
+
+    /// <summary>Owning faction only. How far a supply order reaches. One of <see cref="CommandSpanLabels"/>.</summary>
+    public string CommandSpan { get; init; } = "";
+
+    /// <summary>Owning faction only. The first chair at colony level or wider. -1 when that chair is empty or missing.</summary>
+    public int AdministratorId { get; init; } = -1;
+
+    /// <summary>Owning faction only. Null when the chair is empty or the colony has no chair.</summary>
+    public string? AdministratorName { get; init; }
+
+    /// <summary>The chair holder's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int AdministratorPortraitSeed { get; init; }
+
+    /// <summary>The chair holder's <see cref="PortraitRoles"/> value (<c>administrator</c> while seated). Empty when there is no one in the post.</summary>
+    public string AdministratorPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string AdministratorPortraitSpecies { get; init; } = "";
+
+    /// <summary>Owning faction only. True when a colony-level chair exists, even if nobody sits it.</summary>
+    public bool HasAdministrativePost { get; init; }
+
+    /// <summary>Owning faction only. The seated industry head's entity id (a seat apart from the city-hall chair). -1 when the seat is empty.</summary>
+    public int IndustryHeadId { get; init; } = -1;
+
+    /// <summary>Owning faction only. The industry head's name. Null when the seat is empty.</summary>
+    public string? IndustryHeadName { get; init; }
+
+    /// <summary>Owning faction only. The seated market head's entity id (a seat apart from the chair and the industry seat). -1 when empty.</summary>
+    public int MarketHeadId { get; init; } = -1;
+
+    /// <summary>Owning faction only. The market head's name. Null when the seat is empty.</summary>
+    public string? MarketHeadName { get; init; }
+
+    /// <summary>The industry head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int IndustryHeadPortraitSeed { get; init; }
+
+    /// <summary>The industry head's <see cref="PortraitRoles"/> value (<c>industry-head</c> while seated). Empty when there is no one in the post.</summary>
+    public string IndustryHeadPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string IndustryHeadPortraitSpecies { get; init; } = "";
+
+    /// <summary>The market head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int MarketHeadPortraitSeed { get; init; }
+
+    /// <summary>The market head's <see cref="PortraitRoles"/> value (<c>market-head</c> while seated). Empty when there is no one in the post.</summary>
+    public string MarketHeadPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string MarketHeadPortraitSpecies { get; init; } = "";
+
+    /// <summary>
+    /// Owning faction only. Trained crew waiting in this colony's pool, people. Academy crew courses graduate
+    /// into it; launches draw from it; scrapped ships return to it.
+    /// </summary>
+    public long CrewPool { get; init; }
+
+    /// <summary>Owning faction only. <see cref="CrewPool"/> by species. </summary>
+    public IReadOnlyList<CrewPoolRow> CrewPoolBySpecies { get; init; } = Array.Empty<CrewPoolRow>();
+}
+
+/// <summary>Trained crew of one species in a colony pool, people.</summary>
+public sealed record CrewPoolRow(string SpeciesName, long Trained);
+
+/// <summary>Flagship or colony bridge span, as shown to the owning faction.</summary>
+public static class CommandSpanLabels
+{
+    public const string Body = "Covers this body";
+    public const string Well = "Covers this well";
+    public const string System = "Covers this system";
+    public const string Neighbor = "Covers this system and one jump";
+}
+
+public sealed record SpeciesPopulation(string SpeciesName, long Population);
+
+/// <summary>
+/// One listed good at a logistics office. Stock is the office's cargo hold.
+/// A relocation is people, not a trade good: <see cref="Note"/> says who is leaving and where they are accepted.
+/// It does not use an office slot.
+/// </summary>
+public sealed record MarketGoodView(
+    string CargoId, string Name,
+    long Stock, long Reserve,
+    long BuyQuantity, decimal Bid,
+    long SellQuantity, decimal Ask,
+    bool Relocation = false,
+    string Note = "") : IComponentView;
+
+/// <summary>The book a faction is allowed to see. The owner, or a viewer granted Trade.</summary>
+public sealed record MarketView(
+    int Capacity, IReadOnlyList<MarketGoodView> Goods) : IComponentView
+{
+    /// <summary>True when this faction owns the office and may post listings.</summary>
+    public bool CanEdit { get; init; }
+
+    /// <summary>False when the book is visible from one grant and the other side has not granted Trade.</summary>
+    public bool ExchangeOpen { get; init; }
+
+    /// <summary>Unlocked cargo the owner can add. Empty for a friendly viewer.</summary>
+    public IReadOnlyList<MarketGoodChoice> Addable { get; init; } = Array.Empty<MarketGoodChoice>();
+
+    /// <summary>The viewer's own colonies on the same body as this office (multi-faction phase 2). A buy into one
+    /// of them settles at once with fee 0 and no haul ("Buy, delivered here"). Empty when none.</summary>
+    public IReadOnlyList<int> SameBodyColonyIds { get; init; } = Array.Empty<int>();
+}
+
+/// <summary>One day's bucket at an office for one cargo id.</summary>
+public sealed record PricePointView(
+    DateTime Day, decimal Open, decimal High, decimal Low, decimal Close, long Volume,
+    decimal Bid, decimal Ask, long Stock);
+
+/// <summary>Daily buckets for one cargo id at an office, oldest first.</summary>
+public sealed record MarketGoodHistoryView(string CargoId, IReadOnlyList<PricePointView> Days);
+
+/// <summary>
+/// Daily buckets only for days with events, oldest first. The client carries values forward across gaps.
+/// At most MarketHistory.MaxDays points per good and at most MaxGoodsInView goods (the goods with the most recent activity).
+/// </summary>
+public sealed record MarketHistoryView(IReadOnlyList<MarketGoodHistoryView> Goods) : IComponentView;
+
+/// <summary>A cargo id the owner may add to their book.</summary>
+public sealed record MarketGoodChoice(string CargoId, string Name)
+{
+    /// <summary>True for a component or installation (it can be recycled, so it can take an IndustryMax); false for minerals and processed materials.</summary>
+    public bool IsRecyclable { get; init; }
+}
+
+/// <summary>
+/// One intel row a faction is allowed to see on an office.
+/// A haul row (<see cref="IntelKind.Haul"/>) is a sealed shipment: <c>Ask</c> is the freight fee, <c>ClaimantId</c> is
+/// the carrying ship or -1, and <c>SourceName</c> / <c>DestName</c> name the two colonies.
+/// </summary>
+public sealed record IntelRowView(
+    IntelKind Kind,
+    string Subject,
+    string Name,
+    string ResultTag,
+    decimal Ask,
+    bool ForSale,
+    bool OwnedByViewer,
+    string? SystemId,
+    int ClaimantId = -1,
+    string? SourceName = null,
+    string? DestName = null) : IComponentView;
+
+/// <summary>A finished secret the office owner may list. Empty for a friendly viewer.</summary>
+public sealed record IntelCandidateView(
+    IntelKind Kind,
+    string Subject,
+    string Name,
+    string? SystemId);
+
+/// <summary>The intel list on a logistics office. Owned and Friendly only. Separate from <see cref="MarketView"/>.</summary>
+public sealed record IntelBookView(
+    bool CanEdit,
+    IReadOnlyList<IntelRowView> Rows,
+    IReadOnlyList<IntelCandidateView> Candidates) : IComponentView;
+
+/// <summary>A colony's infrastructure capacity (the limiter on its industrial output).</summary>
+public sealed record InfrastructureView(
+    long CapacityProvided,
+    long CapacityRequired,
+    long CapacityAvailable,
+    double Efficiency,
+    /// <summary>True once at least one infrastructure installation is physically present (even if
+    /// disabled by environment tolerances) — the colony counts as established.</summary>
+    bool HasInstalledInfrastructure = false) : IComponentView;
+
+/// <summary>
+/// A colony's power grid. Power in kW, storage in kJ, the same units as ship energy.
+/// Delivered = generation × grid efficiency. Each tier's Satisfaction scales the output of
+/// what draws from it (industry, mining, research); Dispatched_kW is what the plants ran at
+/// in the last daily pass.
+/// </summary>
+public sealed record ColonyPowerView(
+    string EnergyTypeId,
+    double Demand_kW,
+    double Generation_kW,
+    double Delivered_kW,
+    double GridEfficiency,
+    double StoreMax_kJ,
+    double LifeSupport_kW,
+    long LifeSupportColonists,
+    IReadOnlyList<ColonyPowerConsumerRow> Consumers,
+    IReadOnlyList<ColonyPowerPlantRow> Plants,
+    IReadOnlyList<ColonyPowerTierRow> Tiers,
+    IReadOnlyList<ColonyPowerFuelRow> Fuel,
+    double Dispatched_kW = 0) : IComponentView
+{
+    public double Balance_kW => Delivered_kW - Demand_kW;
+
+    /// <summary>One sample per daily pass, oldest first, up to 90 days.</summary>
+    public IReadOnlyList<ColonyPowerSampleView> History { get; init; } = Array.Empty<ColonyPowerSampleView>();
+
+    /// <summary>Life support per person, kW: <see cref="LifeSupport_kW"/> / <see cref="LifeSupportColonists"/>. 0 with no colonists.</summary>
+    public double LifeSupportPerPerson_kW { get; init; }
+
+    /// <summary>True when the world is sealed (colony cost above 0 for its people), so life support pays the hostility term.</summary>
+    public bool LifeSupportSealed { get; init; }
+
+    /// <summary>The life-support rate for the Power tab, e.g. "Garden world: 0.01 kW per person" or "Sealed world: 1.85 kW per person". Empty with no colonists.</summary>
+    public string LifeSupportRateLabel { get; init; } = "";
+
+    /// <summary>
+    /// The batteries' rate, kJ/s (kW): + charging (energy going into the store, after the charge
+    /// loss), - discharging. Average over the last daily pass.
+    /// </summary>
+    public double Battery_kW { get; init; }
+
+    /// <summary>Stored over capacity, 0..1; 0 when there is no storage.</summary>
+    public double StoredFraction { get; init; }
+
+    /// <summary>Highest power the batteries take in, kW (before the charge loss). 0 with no storage.</summary>
+    public double MaxCharge_kW { get; init; }
+
+    /// <summary>Highest power the batteries give out, kW. 0 with no storage.</summary>
+    public double MaxDischarge_kW { get; init; }
+
+    /// <summary>
+    /// Seconds until the store is full (Battery_kW &gt; 0) or empty (Battery_kW &lt; 0) at the
+    /// current Battery_kW; null when idle or with no storage.
+    /// </summary>
+    public double? TimeToFullOrEmpty_s { get; init; }
+
+    /// <summary>
+    /// False until the colony's first daily power pass: until then the battery figures (and
+    /// satisfaction) are estimates, so the UI can show "awaiting daily pass".
+    /// </summary>
+    public bool HasDispatched { get; init; }
+
+    /// <summary>When the battery figures were last set by a daily pass; null before the first (and always on ships).</summary>
+    public DateTime? LastDispatch { get; init; }
+}
+
+/// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
+/// <remarks>Charge_kW is the day's average power into the batteries (from the grid, before loss); Discharge_kW what they gave.</remarks>
+public sealed record ColonyPowerSampleView(DateTime Date, double Demand_kW, double Generation_kW, double Delivered_kW, double Stored_kJ,
+    double Charge_kW = 0, double Discharge_kW = 0);
+
+/// <summary>
+/// One consumer line. Tier is the display name; TierRank 1 is served first. A production facility
+/// draws what its jobs' build energy needs, up to Nameplate_kW; other lines draw their nameplate.
+/// </summary>
+public sealed record ColonyPowerConsumerRow(string DesignId, string Name, string Tier, int TierRank, int Count, double Draw_kW,
+    double Nameplate_kW = 0);
+
+/// <summary>One generation or storage line. Kind is "Fuel", "Solar" or "Battery".</summary>
+public sealed record ColonyPowerPlantRow(
+    string DesignId, string Name, string Kind, int Count, double Output_kW, double Nameplate_kW,
+    string? FuelName, double FuelAtFull_kgPerDay, double Store_kJ, string? Note);
+
+/// <summary>Demand in one priority tier, and the share of it the grid supplies (0..1).</summary>
+/// <summary>
+/// A colony's workforce (multi-faction phase 5, plan §7.1 / §7.6): residents at work vs civilians, contract staff
+/// from same-body blocs, and staffing by priority tier. Staff counts are people.
+/// </summary>
+public sealed record WorkforceView : IComponentView
+{
+    /// <summary>Σ CrewReq × count over enabled installations.</summary>
+    public long Required { get; init; }
+    /// <summary>Own residents at work.</summary>
+    public long Employed { get; init; }
+    /// <summary>Contract staff from blocs on the same body (they stay bloc residents).</summary>
+    public long Commuters { get; init; }
+    /// <summary>Residents not at work: the academy, recruitment and NPC crews draw only from these.</summary>
+    public long Civilians { get; init; }
+    /// <summary>Wanted headcount (own + contract); equals Required unless the player set one.</summary>
+    public long Target { get; init; }
+    /// <summary>True when the player set a target below or above Required.</summary>
+    public bool TargetSet { get; init; }
+    /// <summary>Staff wage per employee per day, cr (phase 6; own staff and commuters alike).</summary>
+    public decimal StaffWagePerDay { get; init; }
+    /// <summary>(Employed + Commuters) × wage × days in the month, cr.</summary>
+    public decimal StaffWagesPerMonth { get; init; }
+    public IReadOnlyList<WorkforceTierRow> Tiers { get; init; } = Array.Empty<WorkforceTierRow>();
+    public IReadOnlyList<WorkforceFacilityRow> Facilities { get; init; } = Array.Empty<WorkforceFacilityRow>();
+    /// <summary>One row per other faction with a colony on this body: its labour pool and this colony's contract.</summary>
+    public IReadOnlyList<WorkforceContractRow> Contracts { get; init; } = Array.Empty<WorkforceContractRow>();
+}
+
+/// <summary>
+/// A colony's food, water and satisfaction (multi-faction phase 7a, plan §7.4). Habitable worlds draw nothing
+/// (days are null). Shortage day counts from the first short day; deaths start on day 90.
+/// </summary>
+public sealed record ColonyNeedsView : IComponentView
+{
+    public double FoodPerDay { get; init; }
+    public double WaterPerDay { get; init; }
+    public long FoodStock { get; init; }
+    public long WaterStock { get; init; }
+    /// <summary>Days of food at today's use; null when the colony eats nothing from stock.</summary>
+    public double? FoodDaysOfStock { get; init; }
+    public double? WaterDaysOfStock { get; init; }
+    /// <summary>"Supplied", "Short" (days 0-29), "Declining" (30-89) or "Dying" (90 on).</summary>
+    public string ShortageState { get; init; } = "Supplied";
+    /// <summary>Whole days into the shortage; null when supplied.</summary>
+    public int? ShortageDay { get; init; }
+    public bool FoodShort { get; init; }
+    public bool WaterShort { get; init; }
+    /// <summary>Fully supplied days since the last short day (10 resets the clock).</summary>
+    public int SuppliedDays { get; init; }
+    public long DeathsTotal { get; init; }
+    public long LeftTotal { get; init; }
+    /// <summary>0..100; moves 20 % toward the target every 30 days.</summary>
+    public double Satisfaction { get; init; } = 60;
+    public double SatisfactionTarget { get; init; } = 60;
+    /// <summary>Growth multiplier 0.5 + S/100 (0 growth while short).</summary>
+    public double GrowthFactor { get; init; } = 1;
+    /// <summary>Industry, mining and research multiplier (0.9 below 20, 1.05 above 80).</summary>
+    public double OutputFactor { get; init; } = 1;
+
+    // ---- Phase 7b: consumer goods, medical supplies and luxuries (kg; monthly wants per 1,000 people). ----
+    /// <summary>Average kg a day wanted (monthly want / 30): 2, 1 and 0.5 kg per 1,000 people a month.</summary>
+    public double ConsumerGoodsPerDay { get; init; }
+    public double MedicalPerDay { get; init; }
+    public double LuxuryPerDay { get; init; }
+    public long ConsumerGoodsStock { get; init; }
+    public long MedicalStock { get; init; }
+    public long LuxuryStock { get; init; }
+    /// <summary>Days of stock at the average want; null when the colony wants none (empty colony).</summary>
+    public double? ConsumerGoodsDaysOfStock { get; init; }
+    public double? MedicalDaysOfStock { get; init; }
+    public double? LuxuryDaysOfStock { get; init; }
+    /// <summary>Last month's want met in full: true met, false short, null before the first monthly draw.</summary>
+    public bool? ConsumerGoodsMet { get; init; }
+    public bool? MedicalMet { get; init; }
+    public bool? LuxuryMet { get; init; }
+    /// <summary>Convenience flags: <c>Met == false</c>.</summary>
+    public bool ConsumerGoodsShort { get; init; }
+    public bool MedicalShort { get; init; }
+    public bool LuxuryShort { get; init; }
+    /// <summary>Shortage-death multiplier: 0.5 while medical supplies are met, else 1.</summary>
+    public double MedicalFactor { get; init; } = 1;
+    /// <summary>Population growth multiplier from goods alone (consumer met ×1.10; medical met ×1.10, missing ×0.75); already part of <see cref="GrowthFactor"/>.</summary>
+    public double GoodsGrowthFactor { get; init; } = 1;
+    /// <summary>Migration destination rank multiplier: 1.2 while luxuries are met.</summary>
+    public double LuxuryMigrationPull { get; init; } = 1;
+    /// <summary>The satisfaction target itemised for a tooltip: Base 50, then each term (food/water short, goods, wages, overcrowding).</summary>
+    public IReadOnlyList<SatisfactionPartView> SatisfactionParts { get; init; } = Array.Empty<SatisfactionPartView>();
+}
+
+/// <summary>One line of the satisfaction target breakdown.</summary>
+public sealed record SatisfactionPartView(string Label, double Delta);
+
+/// <summary>
+/// Multi-faction phase 8: a colony's crew market. Its own pool and listing, and the crew on offer from other
+/// factions' colonies on the same body. The fee is per crew; the buyer pays it at once and the crew join the pool.
+/// </summary>
+public sealed record CrewMarketView : IComponentView
+{
+    /// <summary>Trained crew in this colony's pool.</summary>
+    public long PoolTotal { get; init; }
+    public bool Listed { get; init; }
+    /// <summary>Crew this colony keeps back from the market.</summary>
+    public long Reserve { get; init; }
+    /// <summary>Crew this colony would sell now (listed pool above the reserve).</summary>
+    public long SpareToSell { get; init; }
+    /// <summary>This colony's fee per crew when it sells (the default, or its higher ask).</summary>
+    public decimal Fee { get; init; }
+    /// <summary>The lowest fee anyone may ask: 1.5 x <see cref="TuitionEquivalent"/>.</summary>
+    public decimal DefaultFee { get; init; }
+    /// <summary>The course months at the crew wage: what an academy graduate costs to make.</summary>
+    public decimal TuitionEquivalent { get; init; }
+    /// <summary>Share of the fee the seller banks (the rest is the transfer levy).</summary>
+    public decimal SellerShare { get; init; }
+    /// <summary>Crew on offer from other colonies on this body, with why each can or cannot be bought.</summary>
+    public IReadOnlyList<CrewOfferView> Offers { get; init; } = Array.Empty<CrewOfferView>();
+}
+
+/// <summary>One crew listing: a seller colony's spare crew of one species. <see cref="Reason"/> is empty when it can be bought.</summary>
+public sealed record CrewOfferView(
+    int SellerColonyId, string SellerColonyName, int SellerFactionId, string SellerFactionName,
+    int SpeciesId, string SpeciesName, long Available, decimal Fee, string Reason);
+
+/// <summary>One staffing tier: what it needs and the staffed share (0..1). Tier rank 1 is staffed first.</summary>
+public sealed record WorkforceTierRow
+{
+    public string Tier { get; init; } = "";
+    public int TierRank { get; init; }
+    public long Required { get; init; }
+    public double Staffed { get; init; } = 1;
+}
+
+/// <summary>One installation design at the colony: enabled count, staff it needs, its tier and that tier's staffed share.</summary>
+public sealed record WorkforceFacilityRow
+{
+    public string DesignId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Tier { get; init; } = "";
+    public int TierRank { get; init; }
+    public int Count { get; init; }
+    public long Required { get; init; }
+    public double Staffed { get; init; } = 1;
+}
+
+/// <summary>A bloc on the same body: its labour pool (5% of its people there, less contracted staff) and this colony's contract.</summary>
+public sealed record WorkforceContractRow
+{
+    public int FactionId { get; init; }
+    public string FactionName { get; init; } = "";
+    /// <summary>A colony of that faction on this body, the counterparty for hire / relocate commands.</summary>
+    public int ColonyId { get; init; }
+    public long Contracted { get; init; }
+    public long LabourPool { get; init; }
+    /// <summary>False when relations are below Friendly (no contracts possible).</summary>
+    public bool CanContract { get; init; }
+}
+
+public sealed record ColonyPowerTierRow(string Tier, int TierRank, double Demand_kW, double Satisfaction);
+
+/// <summary>
+/// One plant fuel: kg/day at the plants' current full output, kg burnt in the last daily pass,
+/// kg in the stockpile, and the runway in days at the last day's burn (null when nothing burnt).
+/// </summary>
+public sealed record ColonyPowerFuelRow(string FuelId, string FuelName, double kgPerDay,
+    double BurntLastDay_kg = 0, double Stock_kg = 0, double? RunwayDays = null);
+
+/// <summary>The installations on a colony (or components on a ship), grouped by design.</summary>
+public sealed record InstallationsView(IReadOnlyList<InstallationGroup> Installations) : IComponentView;
+
+public sealed record InstallationGroup(
+    string DesignId,
+    string Name,
+    string TemplateName,
+    string Description,
+    int Count,
+    int OperationalCount,
+    /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
+    bool CanStore);
+
+public sealed record ShipView(
+    string DesignName,
+    int CrewRequired = 0,
+    string? CommanderName = null,
+    /// <summary>Average component health 0–1 across all installed components.</summary>
+    double AverageComponentHealth = 1,
+    int OperationalComponents = 0,
+    int TotalComponents = 0,
+    /// <summary>0 when the ship has no armor.</summary>
+    double ArmorThicknessMm = 0) : IComponentView
+{
+    /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int CommanderPortraitSeed { get; init; }
+
+    /// <summary>The captain's <see cref="PortraitRoles"/> value (<c>captain</c> while seated). Empty when there is no one in the post.</summary>
+    public string CommanderPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string CommanderPortraitSpecies { get; init; } = "";
+
+    /// <summary>
+    /// Owner only: where <see cref="CrewRequired"/> comes from, one row per component design with crew
+    /// (crew per copy x copies). The rows add up to CrewRequired.
+    /// </summary>
+    public IReadOnlyList<ShipCrewRow> CrewByComponent { get; init; } = Array.Empty<ShipCrewRow>();
+
+    /// <summary>Owner only. Crew bunks (crew quarters only; a bridge's cabins are <see cref="OfficerSlots"/>), people. 0 when <see cref="Automated"/>.</summary>
+    public int CrewBerths { get; init; }
+
+    /// <summary>Owner only. Where <see cref="CrewBerths"/> come from, one row per design that gives crew bunks.</summary>
+    public IReadOnlyList<ShipBerthRow> BerthsByComponent { get; init; } = Array.Empty<ShipBerthRow>();
+
+    /// <summary>Owner only. Officers (the captain for now) are housed in the bridge's officer slots, not in crew bunks.</summary>
+    public int OfficerSlots { get; init; }
+
+    /// <summary>Owner only. Where <see cref="OfficerSlots"/> come from, one row per bridge design (slots per copy x copies).</summary>
+    public IReadOnlyList<ShipBerthRow> OfficerSlotsByComponent { get; init; } = Array.Empty<ShipBerthRow>();
+
+    /// <summary>Owner only. Officers aboard: 1 when the captain is aboard, else 0. They are not part of <see cref="CrewAboard"/>.</summary>
+    public int OfficersAboard { get; init; }
+
+    /// <summary>Owner only. Officers the ship wants: 1 (the captain) with a bridge, 0 when <see cref="Automated"/>.</summary>
+    public int OfficersRequired { get; init; }
+
+    /// <summary>Owner only. Everyone aboard: <see cref="CrewAboard"/> + <see cref="OfficersAboard"/>. Life support and wages follow this.</summary>
+    public int PeopleAboard { get; init; }
+
+    /// <summary>
+    /// Owner only. True when the ship has no bridge: fully automated. It needs no crew, captain or life support,
+    /// takes no orders of its own (the engine rejects them with <c>CommandTranslator.AutomatedShipNoOrders</c>), and may ride in a fleet
+    /// and follow the flagship. Show "Uncrewed" instead of crew and officer demand; never show Under-crewed or No captain.
+    /// </summary>
+    public bool Automated { get; init; }
+
+    /// <summary>Owner only. True when the ship has a bridge but no captain aboard ("No captain", not under-crewed).</summary>
+    public bool NoCaptain { get; init; }
+
+    /// <summary>
+    /// Owner only. True when the engine tracks the people aboard this ship (every ship it makes). While false,
+    /// <see cref="CrewAboard"/>, <see cref="CrewFactor"/>, <see cref="EngineCrewFactor"/> and <see cref="UnderCrewed"/> are defaults
+    /// and should not be shown.
+    /// </summary>
+    public bool CrewTracked { get; init; }
+
+    /// <summary>Owner only. Crew aboard (not counting the captain), at most min(required, crew bunks). Compare with <see cref="CrewRequired"/>.</summary>
+    public int CrewAboard { get; init; }
+
+    /// <summary>
+    /// Owner only. F for the work parts, 0..1: the crew left after the engines and then the bridge are filled, over the
+    /// work parts' own crew; 1 when the ship has no crewed work parts. Work parts run at F² (geo and grav surveyors,
+    /// miners, shuttlebay transfer rate, construction bay). Lasers, fire control, sensors, reactors and the bridge do not
+    /// degrade (weapon crew waits for the damage rework).
+    /// </summary>
+    public double CrewFactor { get; init; } = 1;
+
+    /// <summary>
+    /// Owner only. Share of the engines' own crew requirement that is filled, 0..1 (crew fill the engines first);
+    /// warp power (and so warp speed) is scaled by it.
+    /// </summary>
+    public double EngineCrewFactor { get; init; } = 1;
+
+    /// <summary>Owner only. True when crew aboard is below the part crew (<see cref="CrewRequired"/>). Never true for an automated ship; a missing captain is <see cref="NoCaptain"/>.</summary>
+    public bool UnderCrewed { get; init; }
+
+    /// <summary>Owner only. One line on what the crew shortfall limits, e.g. "12/28 crew: engines 60 %, work parts 18 %" (work parts as F²). Empty when fully crewed.</summary>
+    public string CrewNote { get; init; } = "";
+}
+
+/// <summary>Bunks (or officer slots) from one component design on a ship: per copy x copies.</summary>
+public sealed record ShipBerthRow(string DesignId, string Name, int Count, int BerthsPerCopy)
+{
+    public int Berths => BerthsPerCopy * Count;
+}
+
+/// <summary>Newtonian propulsion stats; ΔV values are pre-computed server-side.</summary>
+public sealed record ThrustView(
+    double ThrustNewtons,
+    double FuelBurnRateKgPerSec,
+    double ExhaustVelocityMps,
+    double DeltaVMps,
+    /// <summary>ΔV at full fuel tanks; 0 when it can't be determined.</summary>
+    double MaxDeltaVMps) : IComponentView
+{
+    /// <summary>Mass of fuel currently aboard (kg), for burn-time/fuel-cost previews.</summary>
+    public double TotalFuelKg { get; init; }
+
+    /// <summary>Display name of the fuel the drive burns.</summary>
+    public string FuelName { get; init; } = "";
+}
+
+public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
+
+/// <summary>Power generation/storage state (owner-only): the current load/output/demand and
+/// stored energy, plus a short chronological history for plotting.</summary>
+public sealed record EnergyView(
+    double Load,
+    double Output,
+    double MaxOutput,
+    double Demand,
+    double Stored,
+    double StoreMax) : IComponentView
+{
+    public IReadOnlyList<EnergyHistogramPoint> Histogram { get; init; } = Array.Empty<EnergyHistogramPoint>();
+}
+
+/// <summary>
+/// A ship's power supply against its current demand, for the entity card's power ring (owner-only).
+/// Projected for every owned ship. A ship with no power plant has HasPlant false and zeros.
+/// Generation_kW is what the plants can give now (a reactor out of fuel gives nothing).
+/// Demand_kW is the warp's demand only: ship life support (crew plan phase 4) is in the engine's must-run
+/// demand but is reported apart, in <see cref="LifeSupport_kW"/> and <see cref="LifeSupportServed_kW"/>.
+/// </summary>
+public sealed record ShipPowerView(double Generation_kW, double Demand_kW, double Stored_kJ, double StoreMax_kJ, bool HasPlant) : IComponentView
+{
+    /// <summary>
+    /// Generation over demand, 0..1. A ship that draws nothing (including one with no plant) counts
+    /// as fully powered, the same rule as the colony ring.
+    /// </summary>
+    public double Share => Demand_kW > 0 ? Math.Clamp(Generation_kW / Demand_kW, 0, 1) : 1;
+
+    /// <summary>
+    /// Demand from the ship's other loads (sensors and other consumers), kW. These run on spare output
+    /// once the batteries are full, after warp and charging. Not part of <see cref="Demand_kW"/>.
+    /// </summary>
+    public double AuxDemand_kW { get; init; }
+
+    /// <summary>The share of <see cref="AuxDemand_kW"/> the plant serves now, kW (0 while the batteries charge).</summary>
+    public double AuxServed_kW { get; init; }
+
+    /// <summary>
+    /// Output going into the batteries now, kW: the spare over warp demand while the store has room
+    /// (the engine charges first and serves other loads only once full). Not counted in Delivered_kW.
+    /// </summary>
+    public double Charging_kW { get; init; }
+
+    /// <summary>
+    /// Seconds until the batteries are full, or null when not charging. Charging_kW is the plant
+    /// side; the store fills at <see cref="Battery_kW"/> (after the charge loss) when that is set.
+    /// </summary>
+    // ---- Ship life support (crew plan phase 4) ----
+
+    /// <summary>True for a ship that tracks crew (has a ShipCrewDB). While false the life support fields are 0 and the row should not show.</summary>
+    public bool HasLifeSupport { get; init; }
+
+    /// <summary>People aboard that life support keeps alive (the ship's crew aboard).</summary>
+    public int LifeSupportCrew { get; init; }
+
+    /// <summary>Life support per crew aboard, kW (1 kW × the faction's life-support efficiency tech). 0 without crew tracking.</summary>
+    public double LifeSupportPerCrew_kW { get; init; }
+
+    /// <summary>
+    /// Life support booked on the plant, kW: <see cref="LifeSupportCrew"/> × <see cref="LifeSupportPerCrew_kW"/>
+    /// (0 for a ship with no plant). Part of the engine's must-run demand, but not of <see cref="Demand_kW"/> or <see cref="TotalDemand_kW"/>.
+    /// </summary>
+    public double LifeSupport_kW { get; init; }
+
+    /// <summary>
+    /// True: life support is a must-run load, served before warp and charging and counted in the warp check,
+    /// not an aux load that waits for full batteries.
+    /// </summary>
+    public bool LifeSupportMustRun { get; init; } = true;
+
+    /// <summary>
+    /// Life support actually powered now, kW: <see cref="LifeSupport_kW"/> × <see cref="LifeSupportServedFraction"/>.
+    /// </summary>
+    public double LifeSupportServed_kW { get; init; }
+
+    /// <summary>
+    /// Share of life support powered now, 0..1; 1 with no life-support load. The engine serves its
+    /// must-run demand (warp plus life support, shared alike) from the plant's output and, while the
+    /// batteries hold charge, from them up to their discharge limit: (generation + battery discharge
+    /// limit if charged) / (warp + life support demand), capped at 1. Below 1 only when the batteries
+    /// are empty (or rate-limited) and the plant cannot carry the must-run load.
+    /// </summary>
+    public double LifeSupportServedFraction { get; init; } = 1;
+
+    public double? FullIn_s
+    {
+        get
+        {
+            if (!(Charging_kW > 0) || !(StoreMax_kJ > Stored_kJ))
+                return null;
+            double rate = Battery_kW > 0 ? Battery_kW : Charging_kW;
+            return (StoreMax_kJ - Math.Max(0, Stored_kJ)) / rate;
+        }
+    }
+
+    /// <summary>True while the batteries charge and the other loads wait for them (not a shortage).</summary>
+    public bool LoadsWaitOnCharge => Charging_kW > 0 && AuxDemand_kW > 0 && AuxServed_kW < AuxDemand_kW;
+
+    /// <summary>Warp demand plus the other loads, kW. Excludes ship life support (see <see cref="LifeSupport_kW"/>).</summary>
+    public double TotalDemand_kW => Demand_kW + AuxDemand_kW;
+
+    /// <summary>What the plants serve now, kW: warp demand up to generation, plus the served other loads.</summary>
+    public double Delivered_kW => Math.Min(Demand_kW, Generation_kW) + AuxServed_kW;
+
+    /// <summary>
+    /// Delivered over all demand (warp and other loads), 0..1, for the Power tab's ring. Nothing drawing
+    /// counts as fully powered. <see cref="Share"/> stays warp-only for the entity card.
+    /// </summary>
+    public double SupplyShare => TotalDemand_kW > 0 ? Math.Clamp(Delivered_kW / TotalDemand_kW, 0, 1) : 1;
+
+    /// <summary>One row per source kind on board (solar, RTG, reactor, fuel cell), in dispatch order.</summary>
+    public IReadOnlyList<ShipPowerSourceRow> Sources { get; init; } = Array.Empty<ShipPowerSourceRow>();
+
+    /// <summary>The ship's loads grouped by kind: engines and warp, sensors, other loads, miners.</summary>
+    public IReadOnlyList<ShipPowerLoadGroup> LoadGroups { get; init; } = Array.Empty<ShipPowerLoadGroup>();
+
+    /// <summary>
+    /// The batteries' rate, kJ/s (kW): + charging (energy going into the store, after the charge
+    /// loss), - discharging. The rate now, as the engine integrates it (the cap set by the
+    /// battery charge and discharge limits).
+    /// </summary>
+    public double Battery_kW { get; init; }
+
+    /// <summary>Stored over capacity, 0..1; 0 when there is no storage.</summary>
+    public double StoredFraction { get; init; }
+
+    /// <summary>Highest power the batteries take in, kW (before the charge loss). 0 with no storage.</summary>
+    public double MaxCharge_kW { get; init; }
+
+    /// <summary>Highest power the batteries give out, kW. 0 with no storage.</summary>
+    public double MaxDischarge_kW { get; init; }
+
+    /// <summary>
+    /// Seconds until the store is full (Battery_kW &gt; 0) or empty (Battery_kW &lt; 0) at the
+    /// current Battery_kW; null when idle or with no storage.
+    /// </summary>
+    public double? TimeToFullOrEmpty_s { get; init; }
+
+    /// <summary>
+    /// Always true on ships: their power runs continuously, so there is no daily pass to wait for.
+    /// </summary>
+    public bool HasDispatched { get; init; } = true;
+
+    /// <summary>When the battery figures were last set by a daily pass; null before the first (and always on ships).</summary>
+    public DateTime? LastDispatch { get; init; }
+}
+
+/// <summary>
+/// One kind of ship power source. Kind is "Solar", "RTG", "Reactor" or "Fuel cell"; Name lists the
+/// installed designs. Output_kW is what it can give now (an RTG after decay, a reactor or fuel cell
+/// with fuel left); Nameplate_kW is installed (an RTG when new).
+/// </summary>
+public sealed record ShipPowerSourceRow(string Kind, string Name, int Count, double Output_kW, double Nameplate_kW)
+{
+    /// <summary>Reactor fuel or fuel-cell propellant; null for solar and RTGs.</summary>
+    public string? FuelId { get; init; }
+    public string? FuelName { get; init; }
+
+    /// <summary>Reactor: the fuel built into the reactors. Fuel cell: the propellant in the hold. kg.</summary>
+    public double? FuelRemaining_kg { get; init; }
+
+    /// <summary>Burn at full output, kg/s.</summary>
+    public double? FuelBurnAtFull_kgPerS { get; init; }
+
+    /// <summary>Seconds the fuel lasts at full output, or null when nothing burns.</summary>
+    public double? RunwayAtFull_s => FuelRemaining_kg is { } kg && FuelBurnAtFull_kgPerS is { } rate && rate > 0 ? kg / rate : null;
+
+    /// <summary>RTG: years for the output to halve.</summary>
+    public double? HalfLife_years { get; init; }
+
+    /// <summary>RTG: output now over output when new, 0..1.</summary>
+    public double? DecayRemaining => HalfLife_years is not null && Nameplate_kW > 0 ? Math.Clamp(Output_kW / Nameplate_kW, 0, 1) : null;
+
+    /// <summary>A plain warning such as "Out of fuel", or null.</summary>
+    public string? Note { get; init; }
+}
+
+/// <summary>
+/// One group of ship loads. Kind is "Engines and warp", "Sensors", "Other loads" or "Miners".
+/// Satisfaction is the share served now, 0..1, or null when the engine does not measure it (a miner
+/// that is idle or reports it went short). State is "Powered", "Partial", "No power", "Idle", or
+/// "Charging" for sensors and other loads waiting while the batteries charge (output exists; not a shortage).
+/// </summary>
+public sealed record ShipPowerLoadGroup(string Kind, double Demand_kW, double Served_kW, double? Satisfaction, string State,
+    IReadOnlyList<ShipPowerLoadRow> Loads, string? Note = null);
+
+/// <summary>One installed load design: Draw_kW is the nameplate of all its copies (a warp drive's bubble sustain).</summary>
+public sealed record ShipPowerLoadRow(string DesignId, string Name, int Count, double Draw_kW, string? Note = null);
+
+/// <summary>One component design's crew on a ship: crew per copy times copies.</summary>
+public sealed record ShipCrewRow(string DesignId, string Name, int Count, int CrewPerCopy)
+{
+    public int Crew => CrewPerCopy * Count;
+}
+
+/// <summary>One sample of the energy history; <see cref="Seconds"/> is relative to the start of
+/// the sampling window.</summary>
+public sealed record EnergyHistogramPoint(int Seconds, double Output, double Demand, double Stored);
+
+/// <summary>Present while the entity is mid-warp; carries the current warp speed.</summary>
+public sealed record WarpMovingView(double SpeedMps) : IComponentView
+{
+    // The warp route's endpoints (metres), for drawing the travel line on the map.
+    public Vec3 EntryPointAbsolute { get; init; }
+    public Vec3 ExitPointAbsolute { get; init; }
+    /// <summary>Exit point relative to the warp target, which may itself be moving.</summary>
+    public Vec3 ExitPointRelative { get; init; }
+    public int? TargetEntityId { get; init; }
+}
+
+/// <summary>Geological survey state of a body, scoped to the requesting faction.</summary>
+public sealed record GeoSurveyView(
+    bool IsSurveyComplete,
+    bool HasSurveyStarted = false,
+    /// <summary>0–100, only meaningful once the survey has started.</summary>
+    double PercentComplete = 0,
+    long PointsRequired = 0,
+    long PointsCompleted = 0) : IComponentView;
+
+/// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
+public sealed record ColonizableView : IComponentView;
+
+/// <summary>How much the requesting faction knows about a value behind survey masking.</summary>
+public enum DepositAccess
+{
+    None,
+    Partial,
+    Full,
+}
+
+/// <summary>A body's mineral deposits, masked to the requesting faction's survey knowledge
+/// (amounts are pre-obscured server-side at partial access).</summary>
+public sealed record MineralDepositsView(IReadOnlyList<MineralDepositRow> Deposits) : IComponentView;
+
+public sealed record MineralDepositRow(
+    int MineralId,
+    string Name,
+    DepositAccess Access,
+    long Amount,
+    double Accessibility);
+
+/// <summary>Gravitational (jump-point) survey state of a location, scoped to the requesting faction.</summary>
+public sealed record GravSurveyView(
+    bool IsSurveyComplete,
+    bool HasSurveyStarted = false,
+    /// <summary>0–100, only meaningful once the survey has started.</summary>
+    double PercentComplete = 0) : IComponentView
+{
+    /// <summary>The system the location's jump point leads to; null until the faction has
+    /// completed the survey (revealing the destination is the survey's reward).</summary>
+    public string? JumpPointToSystemId { get; init; }
+}
+
+/// <summary>Marks an entity as a usable jump point. Only projected once the requesting faction has
+/// discovered it, so visibility is enforced at the boundary.</summary>
+public sealed record JumpPointView : IComponentView;
+
+/// <summary>An entity's cargo storage: capacity and contents per cargo type. Only projected for the
+/// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
+public sealed record CargoStorageView(
+    double TotalStoredMassKg,
+    double TransferRateKgPerHour,
+    double TransferRangeDvMps)
+    : IComponentView
+{
+    public IReadOnlyList<CargoTypeStoreView> Stores { get; init; } = Array.Empty<CargoTypeStoreView>();
+
+    /// <summary>A colony's warehouse stock rules, one per item, ordered by name. Empty for a ship.</summary>
+    public IReadOnlyList<StockRuleView> StockRules { get; init; } = Array.Empty<StockRuleView>();
+
+    /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
+    public bool AdminManagesWarehouse { get; init; }
+
+    /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
+    public int MarketSlotsUsed { get; init; }
+
+    /// <summary>Market listing slots the colony's offices give. 0 without a logistics office.</summary>
+    public int MarketSlotsMax { get; init; }
+
+    /// <summary>True when the colony's industry seat is filled, so Min rules queue production.</summary>
+    public bool IndustrySeatFilled { get; init; }
+
+    /// <summary>True when the colony's market is managed (market seat filled, or an NPC colony), so Max rules sell and the market prices itself.</summary>
+    public bool MarketSeatFilled { get; init; }
+
+    /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
+    public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
+}
+
+/// <summary>
+/// One warehouse stock rule. <see cref="Min"/>: make up to this much (with the industry seat, production is queued
+/// toward it; not held back from sale). <see cref="Max"/>: sell if above (with the market seat). The industry and market
+/// ranges are independent. Null = unset. Set with
+/// <c>SetStockRuleCommand</c>, clear with <c>ClearStockRuleCommand</c>.
+/// </summary>
+public sealed record StockRuleView(string CargoId, string Name, long? Min, long? Max)
+{
+    /// <summary>Make up to (the industry's production target, not held back from sale): the same value as <see cref="Min"/>.</summary>
+    public long? IndustryMin => Min;
+
+    /// <summary>The market ceiling (sell above): the same value as <see cref="Max"/>.</summary>
+    public long? MarketMax => Max;
+
+    /// <summary>Recycle above (with the industry seat). Null = unset.</summary>
+    public long? IndustryMax { get; init; }
+
+    /// <summary>Buy below (with the market seat). Null = unset.</summary>
+    public long? MarketMin { get; init; }
+
+    /// <summary>True for a component or installation: only these can be recycled, so only these take an IndustryMax.</summary>
+    public bool IsRecyclable { get; init; }
+
+    /// <summary>Units in the warehouse now.</summary>
+    public long Stock { get; init; }
+
+    /// <summary>Units the colony's queued production jobs will still make of it.</summary>
+    public long Queued { get; init; }
+
+    /// <summary>Volume of one unit (m³), so a ruled item with no stock can still be drawn against its store.</summary>
+    public double VolumePerUnit { get; init; }
+
+    /// <summary>Mass of one unit in kg.</summary>
+    public long MassPerUnitKg { get; init; }
+
+    /// <summary>The store type the item goes in (matches <see cref="CargoTypeStoreView.TypeId"/>). Empty when unknown.</summary>
+    public string StoreTypeId { get; init; } = "";
+
+    /// <summary>Where the item stands on the colony's market as of the last market pass.</summary>
+    public StockListingState ListingState { get; init; }
+
+    /// <summary>
+    /// The largest IndustryMin / MarketMin (units) the engine accepts for this item before the warehouse rules would
+    /// overfill its store type (what is stored now plus every rule's gap to its min). Null = unlimited. Lowering a min
+    /// is always accepted.
+    /// </summary>
+    public long? MaxAllowedMin { get; init; }
+
+    /// <summary>True when the colony administrator set this rule (it may adjust it); false once the player sets it.</summary>
+    public bool AdminSet { get; init; }
+
+    /// <summary>
+    /// How the last market pass scored this item for a listing slot, e.g. "value 1,200 x fills 1.25 x holding 1.25 =
+    /// 1,875". Null when it has no market row or no pass has run since load.
+    /// </summary>
+    public string? SlotScore { get; init; }
+}
+
+/// <summary>A warehouse rule's market standing.</summary>
+public enum StockListingState
+{
+    /// <summary>Nothing to buy or sell right now (or the rule has no market bound): no listing, no slot used.</summary>
+    Idle,
+    /// <summary>The colony has a listing for it.</summary>
+    Listed,
+    /// <summary>It has something to trade but every market slot is taken by higher-ranked rows.</summary>
+    NoSlot,
+    /// <summary>It has a market bound but no market head is seated, so the market does not act on it.</summary>
+    NoHead,
+}
+
+public sealed record CargoTypeStoreView(
+    string TypeId,
+    string TypeName,
+    double MaxVolume,
+    double FreeVolume)
+{
+    public IReadOnlyList<CargoItemView> Items { get; init; } = Array.Empty<CargoItemView>();
+}
+
+public sealed record CargoItemView(
+    int Id,
+    string Name,
+    string ItemKind,
+    string Description,
+    long Units,
+    long UnitsInEscrow,
+    double MassStoredKg,
+    double MassPerUnitKg,
+    double VolumeStored,
+    double VolumePerUnit,
+    long FreeUnitSpace,
+    /// <summary>Whether Install can be clicked. A ship crate is disabled when no colony is in range.</summary>
+    bool CanInstall)
+{
+    /// <summary>Installation points to mount this crate. Zero when it cannot be mounted.</summary>
+    public long MountCost { get; init; }
+
+    /// <summary>Whether the cargo menu shows Install. A freighter stays false. A ship with the rate
+    /// stays true even when <see cref="CanInstall"/> is false.</summary>
+    public bool ShowInstall { get; init; }
+
+    /// <summary>The component design's id when this row is a component instance, else empty.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>The item's cargo id (the id a stock rule takes); the design id for a component instance.</summary>
+    public string CargoId { get; init; } = "";
+
+    /// <summary>A finished facility a Construction Bay can mount: the design is crate-able.</summary>
+    public bool IsCrate { get; init; }
+}
+
+/// <summary>An entity's weapons and fire controls. Owner-only.</summary>
+public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireControls) : IComponentView
+{
+    /// <summary>Every weapon on the entity, assigned or not.</summary>
+    public IReadOnlyList<WeaponSnapshot> Weapons { get; init; } = Array.Empty<WeaponSnapshot>();
+
+    /// <summary>Faction ordnance designs held in this entity's cargo, available to load.</summary>
+    public IReadOnlyList<OrdnanceStoreItem> Ordnance { get; init; } = Array.Empty<OrdnanceStoreItem>();
+}
+
+/// <summary>One fire-control component: its current target, engagement state, and assigned weapons.</summary>
+public sealed record FireControlSnapshot(
+    string Id,
+    string Name,
+    int? TargetId,
+    string? TargetName,
+    bool IsEngaging)
+{
+    public IReadOnlyList<string> AssignedWeaponIds { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>One weapon component: its fire-control assignment, magazine state and loaded ordnance.</summary>
+public sealed record WeaponSnapshot(
+    string Id,
+    string Name,
+    string? FireControlId,
+    int MagazineCurrent,
+    int MagazineSize,
+    string? OrdnanceId,
+    string? OrdnanceName,
+    long OrdnanceStored);
+
+/// <summary>An ordnance design with how many units the entity holds in cargo.</summary>
+public sealed record OrdnanceStoreItem(string Id, string Name, long Stored);
+
+/// <summary>A colony's mining operation joined with its planet's deposits and stockpile — one row per
+/// known mineral. Amounts are masked to what the requesting faction has surveyed.</summary>
+public sealed record ColonyMiningView(int NumberOfMines)
+    : IComponentView
+{
+    public IReadOnlyList<MineralMiningRow> Minerals { get; init; } = Array.Empty<MineralMiningRow>();
+}
+
+public sealed record MineralMiningRow(
+    int MineralId,
+    string Name,
+    string Description,
+    long? Stockpile,           // null when the colony has no storage at all
+    long? AvailableToMine,     // null when the faction's survey data can't resolve the amount
+    double Accessibility,
+    long AnnualProduction,     // 0 when the colony can't mine this mineral
+    bool CanMine)
+{
+    /// <summary>Annual production of this mineral by every colony on the body, all factions included
+    /// (multi-faction phase 1). Equals <see cref="AnnualProduction"/> for a lone colony.</summary>
+    public long BodyAnnualProduction { get; init; }
+
+    /// <summary>Years until <see cref="AvailableToMine"/> runs out at <see cref="BodyAnnualProduction"/>.
+    /// Null when nothing on the body mines it or the amount is not surveyed.</summary>
+    public double? YearsToDepletion { get; init; }
+}
+
+/// <summary>A cohort's kind. A cohort is never idle. Idle remains so an old snapshot still reads.</summary>
+public enum AcademyCourseKind
+{
+    Idle,
+    Class,
+    Command,
+    /// <summary>A crew (ratings) course: graduates go into the colony's crew pool. Crew plan phase 2.</summary>
+    Crew,
+}
+
+/// <summary>
+/// Owning faction only. This colony's candidate pool, and every candidate in the faction's pools for the picker.
+/// <see cref="EmptyReason"/> is set when this colony has no candidates.
+/// </summary>
+public sealed record RecruitmentView(
+    IReadOnlyList<CandidateView> Candidates,
+    string? EmptyReason,
+    IReadOnlyList<CandidateView> FactionCandidates) : IComponentView;
+
+/// <summary>One person who could be hired. Wage is a placeholder until payroll exists. Nothing is charged.</summary>
+public sealed record CandidateView(
+    int Id,
+    string Name,
+    int Age,
+    int ColonyId,
+    string Location,
+    int Wage,
+    string LabCategory,
+    int MaxLabs)
+{
+    /// <summary>The wage for the current game month (Wage per day × days in the month), cr.</summary>
+    public int WagePerMonth { get; init; }
+
+    /// <summary>The candidate's portrait seed. It stays the same after hiring: the hired person's <see cref="CommanderSnapshot.PortraitSeed"/> equals this.</summary>
+    public int PortraitSeed { get; init; }
+
+    /// <summary>Always <see cref="PortraitRoles.Candidate"/>.</summary>
+    public string PortraitRole { get; init; } = PortraitRoles.Candidate;
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human".</summary>
+    public string PortraitSpecies { get; init; } = "human";
+}
+
+/// <summary>Every mounted academy on a colony, plus the people a recruit cohort would draw on.</summary>
+public sealed record NavalAcademyView(
+    IReadOnlyList<NavalAcademyClassView> Academies,
+    long Population,
+    int PeoplePerEnsign) : IComponentView;
+
+/// <summary>One mounted academy. Class size is how many students can be enrolled at once.</summary>
+public sealed record NavalAcademyClassView(
+    int ComponentId,
+    int ClassSize,
+    int TrainingPeriodMonths,
+    int SeatsInUse,
+    int MeanCap,
+    IReadOnlyList<AcademyCohortView> Cohorts)
+{
+    /// <summary>Crew-course seats, separate from the officer seats in <see cref="ClassSize"/>, people.</summary>
+    public int CrewSeats { get; init; }
+
+    /// <summary>Crew-course seats taken by running crew cohorts, people.</summary>
+    public int CrewSeatsInUse { get; init; }
+
+    /// <summary>Length of a crew course, months.</summary>
+    public int CrewCourseLengthMonths { get; init; }
+
+    /// <summary>Date the next crew cohort graduates into the pool. Null when no crew course runs.</summary>
+    public DateTime? NextCrewGraduation { get; init; }
+
+    /// <summary>People in the cohort graduating at <see cref="NextCrewGraduation"/>. 0 when none.</summary>
+    public int NextCrewGraduationCount { get; init; }
+
+    /// <summary>Why a crew course cannot start now (e.g. no free crew seats, too few colonists). Empty when it can.</summary>
+    public string CrewCourseReason { get; init; } = "";
+
+    /// <summary>"Paused: funds negative" (<see cref="FundsText.PausedFundsNegative"/>) while new courses are refused for negative funds. Empty otherwise.</summary>
+    public string FundsReason { get; init; } = "";
+}
+
+/// <summary>One run. A class enrolls <see cref="Count"/> recruits. A command course is one officer.</summary>
+public sealed record AcademyCohortView(
+    int CohortId,
+    AcademyCourseKind Course,
+    int Count,
+    DateTime Graduation,
+    int OfficerId,
+    int PopulationTaken);
+
+// --------------------------------------------------------------------------------------------
+// Industry (production lines) and local construction. Owner-only.
+// --------------------------------------------------------------------------------------------
+
+/// <summary>An entity's industrial capability: its production lines, their job queues, and what
+/// each line can build (with cost previews against the local stockpile).</summary>
+public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLines) : IComponentView
+{
+    /// <summary>Launch pads on this colony. Empty when the colony has no launch complex.</summary>
+    public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
+
+    /// <summary>The seated industry head's entity id on this colony. -1 when the seat is empty or this entity is not a colony.</summary>
+    public int IndustryHeadId { get; init; } = -1;
+
+    /// <summary>The industry head's name. Null when the seat is empty.</summary>
+    public string? IndustryHeadName { get; init; }
+
+    /// <summary>The industry head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int IndustryHeadPortraitSeed { get; init; }
+
+    /// <summary>The industry head's <see cref="PortraitRoles"/> value (<c>industry-head</c> while seated). Empty when there is no one in the post.</summary>
+    public string IndustryHeadPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string IndustryHeadPortraitSpecies { get; init; } = "";
+
+    /// <summary>Owner only. This faction's ships in transfer range that the colony could scrap (<c>RecycleShipCommand</c>); <see cref="RecycleCandidateView.Refusal"/> says why one cannot.</summary>
+    public IReadOnlyList<RecycleCandidateView> RecycleShips { get; init; } = Array.Empty<RecycleCandidateView>();
+
+    /// <summary>Owner only. Component and installation designs in the warehouse that could be recycled (<c>RecycleComponentCommand</c>).</summary>
+    public IReadOnlyList<RecycleCandidateView> RecycleItems { get; init; } = Array.Empty<RecycleCandidateView>();
+
+    /// <summary>
+    /// Owner only. Item units, by design id, that the jobs already queued on this colony's lines will still make
+    /// (the engine's queued supply, as used when the industry head queues refit parts). Designs with none are absent.
+    /// </summary>
+    public IReadOnlyDictionary<string, long> QueuedOutput { get; init; } = new Dictionary<string, long>();
+}
+
+/// <summary>
+/// Something a colony could recycle. <see cref="Kind"/> is "Ship" or "Component". <see cref="LineId"/> is the line the
+/// job would go on (null when none can take it); <see cref="Refusal"/> is empty when it can be queued.
+/// </summary>
+public sealed record RecycleCandidateView(string Kind, int ShipEntityId, string DesignId, string Name, long Available, string? LineId)
+{
+    /// <summary>What one item returns to the warehouse.</summary>
+    public IReadOnlyList<ResourceRequirement> Returns { get; init; } = Array.Empty<ResourceRequirement>();
+
+    /// <summary>Industry points per item.</summary>
+    public long PointCost { get; init; }
+
+    public string Refusal { get; init; } = "";
+}
+
+/// <summary>What a recycle job adds to its <see cref="IndustryJobView"/>. Progress and counts are the job's own.</summary>
+public sealed record RecycleJobInfo(string Kind, int ShipEntityId, string DesignId)
+{
+    /// <summary>What each item returns to the warehouse.</summary>
+    public IReadOnlyList<ResourceRequirement> Returns { get; init; } = Array.Empty<ResourceRequirement>();
+
+    /// <summary>Why it waits (ship out of range, cargo aboard with no room ashore, part gone from the warehouse). Empty when it can run.</summary>
+    public string WaitReason { get; init; } = "";
+}
+
+public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
+{
+    /// <summary>Display name of the propellant this pad burns, from its launch complex design.</summary>
+    public string LaunchFuel { get; init; } = "";
+
+    /// <summary>Why the ship on this pad has not launched, e.g. "Not enough RP-1". Empty when it can go or the pad is free.</summary>
+    public string Reason { get; init; } = "";
+
+    /// <summary>Crew the design on this pad needs, people. 0 when the pad is free.</summary>
+    public int CrewRequired { get; init; }
+
+    /// <summary>Crew the ship will take aboard at launch: min(required, berths, colony pool), people (an NPC colony crews from its population).</summary>
+    public int CrewToBoard { get; init; }
+
+    /// <summary>True when the ship would launch with fewer crew than it needs.</summary>
+    public bool CrewShort { get; init; }
+
+    /// <summary>The launch-short warning, e.g. "Launches with 12/28 crew; train crew at an academy". Empty when not short.</summary>
+    public string CrewWarning { get; init; } = "";
+
+    /// <summary>"Paused: funds negative" (<see cref="FundsText.PausedFundsNegative"/>) while launches are held for negative funds. Empty otherwise.</summary>
+    public string FundsReason { get; init; } = "";
+}
+
+public sealed record ProductionLineView(
+    string Id,
+    string Name,
+    /// <summary>Industry points the line applies per day to its current (head) job; 0 when idle.</summary>
+    double CurrentRatePerDay)
+{
+    public IReadOnlyList<IndustryJobView> Jobs { get; init; } = Array.Empty<IndustryJobView>();
+    public IReadOnlyList<ConstructibleItemView> Constructibles { get; init; } = Array.Empty<ConstructibleItemView>();
+
+    /// <summary>True when this line builds hulls. Slip size is gross tonnage, compared to ship mass.</summary>
+    public bool IsShipyard { get; init; }
+
+    public double SlipSize { get; init; }
+
+    public IReadOnlyList<YardHullView> Hulls { get; init; } = Array.Empty<YardHullView>();
+
+    /// <summary>Ship-refit points per day on this colony. Zero when the yard has no refit rate.</summary>
+    public long RefitPointsPerDay { get; init; }
+
+    public IReadOnlyList<RefitShipView> RefitShips { get; init; } = Array.Empty<RefitShipView>();
+
+    public IReadOnlyList<RefitPartView> RefitCargo { get; init; } = Array.Empty<RefitPartView>();
+
+    /// <summary>Obsolete: always empty. Refit jobs are IndustryJobView entries in the line's Jobs, with <see cref="IndustryJobView.Refit"/> set.</summary>
+    public IReadOnlyList<RefitJobView> RefitJobs { get; init; } = Array.Empty<RefitJobView>();
+
+    /// <summary>Faction ship designs the refit pane can target. Empty when this line is not a yard.</summary>
+    public IReadOnlyList<RefitTargetView> RefitTargets { get; init; } = Array.Empty<RefitTargetView>();
+
+    /// <summary>Design name of the facility this line belongs to. Empty when none is found.</summary>
+    public string FacilityDesignName { get; init; } = "";
+
+    /// <summary>Other faction designs with the facility's TemplateID. Never the current design.</summary>
+    public IReadOnlyList<FacilityUpgradeView> UpgradeTargets { get; init; } = Array.Empty<FacilityUpgradeView>();
+
+    /// <summary>True while an upgrade for this line is in the colony's installation queue.</summary>
+    public bool UpgradeInProgress { get; init; }
+
+    /// <summary>Why the Upgrade button is disabled. Empty when it can open the picker.</summary>
+    public string UpgradeReason { get; init; } = "";
+}
+
+/// <summary>A design a facility can be upgraded to. The cost is the normal mount or assemble cost.</summary>
+public sealed record FacilityUpgradeView(
+    string DesignId,
+    string Name,
+    /// <summary>Mount (a crate from the warehouse) or Assemble (site-only, spends the recipe).</summary>
+    string Kind,
+    /// <summary>Installation points: mount cost of the crate, or the design's industry point cost.</summary>
+    long PointCost)
+{
+    /// <summary>Recipe for an assemble, with local stock. Empty for a mount.</summary>
+    public IReadOnlyList<IndustryCostItem> Costs { get; init; } = Array.Empty<IndustryCostItem>();
+
+    /// <summary>Why this design cannot be queued now. Empty when it can.</summary>
+    public string Reason { get; init; } = "";
+}
+
+/// <summary>A ship in transfer range of a shipyard line.</summary>
+public sealed record RefitShipView(int EntityId, string Name, long Mass, bool OverSlip)
+{
+    public string SlipReason { get; init; } = "";
+
+    public IReadOnlyList<RefitPartView> Parts { get; init; } = Array.Empty<RefitPartView>();
+}
+
+/// <summary>A ship part on the ship or in the warehouse. Cost is the mass formula.</summary>
+public sealed record RefitPartView(int ComponentId, string Name, long Mass, long Cost)
+{
+    /// <summary>Component design id. The refit diff matches on this, not on the instance.</summary>
+    public string DesignId { get; init; } = "";
+}
+
+/// <summary>A ship design the refit pane can turn the selected ship toward.</summary>
+public sealed record RefitTargetView(string DesignId, string Name)
+{
+    public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+}
+
+/// <summary>One component design and how many copies a target ship design carries.</summary>
+public sealed record RefitTargetPartView(string DesignId, string Name, int Count);
+
+/// <summary>A component design the target needs that is not on the ship or in the warehouse.</summary>
+public sealed record RefitMissingPartView(string DesignId, string Name, int Count);
+
+/// <summary>Suggested checks and the parts still to build, for one target design.</summary>
+public sealed record RefitDesignDiffResult(
+    IReadOnlyList<int> RemoveInstanceIds,
+    IReadOnlyList<int> MountInstanceIds,
+    IReadOnlyList<RefitMissingPartView> Missing);
+
+/// <summary>Obsolete: refit jobs are <see cref="IndustryJobView"/> entries now.</summary>
+public sealed record RefitJobView(string ShipName, long PointCost, long PointsAccumulated, double Progress);
+
+/// <summary>Shown on the ship while a refit names it. Not an editor.</summary>
+public sealed record ShipRefitView(string YardName, long PointCost, long PointsAccumulated, double Progress) : IComponentView
+{
+    public IReadOnlyList<string> Removing { get; init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> Mounting { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>A finished hull waiting on a shipyard line.</summary>
+public sealed record YardHullView(string DesignId, string DesignName, string Name, long Mass, string Reason);
+
+public sealed record IndustryJobView(
+    string JobId,
+    string Name,
+    int NumberCompleted,
+    int NumberOrdered,
+    bool Repeat,
+    string Status,
+    bool MissingResources,
+    double PercentComplete,
+    long ProductionPointsLeft)
+{
+    /// <summary>What the job still needs (names pre-resolved), for status tooltips.</summary>
+    public IReadOnlyList<ResourceRequirement> RemainingRequirements { get; init; } = Array.Empty<ResourceRequirement>();
+
+    /// <summary>
+    /// Owning faction only. The inputs this job's current item needs more of than the colony's stockpile holds,
+    /// raw resources and buildable parts alike (empty when nothing is short, and for refit jobs). Each entry says
+    /// whether this colony can build it and how a one-click queue is built: submit
+    /// <c>QueueIndustryJobCommand(colonyId, entry.LineId, entry.DesignId, entry.QueueQuantity, false, false)</c>.
+    /// The quantity is what the industry head's automatic chaining would queue for the same shortfall.
+    /// </summary>
+    public IReadOnlyList<MissingInputView> MissingInputs { get; init; } = Array.Empty<MissingInputView>();
+
+    /// <summary>Stock order: the colony stock level below which a batch runs. Null on a plain job.</summary>
+    public long? StockBelow { get; init; }
+
+    /// <summary>Stock order: the colony's current stock of this job's item. Null on a plain job.</summary>
+    public long? StockOnHand { get; init; }
+
+    /// <summary>True while a stock order waits for its stock to drop (<see cref="Status"/> is "Idle").</summary>
+    public bool IsIdle { get; init; }
+
+    /// <summary>While idle, why: "Stock 120 is at or above 100". Empty otherwise.</summary>
+    public string IdleReason { get; init; } = "";
+
+    /// <summary>Crew one unit of a ship design job needs, people. 0 for anything that is not a ship.</summary>
+    public int CrewRequired { get; init; }
+
+    /// <summary>
+    /// Ship jobs: warning that the colony's crew pool will not fill this ship when it launches, e.g.
+    /// "Pool 5 of 28 crew; the ship will launch under-crewed". Empty when not short.
+    /// </summary>
+    public string CrewWarning { get; init; } = "";
+
+    /// <summary>"Paused: funds negative" (<see cref="FundsText.PausedFundsNegative"/>) while the job spends no points for negative funds. Empty otherwise.</summary>
+    public string FundsReason { get; init; } = "";
+
+    /// <summary>Non-null on a shipyard refit job: the ship, the designs and the parts. Null on every other job.</summary>
+    public RefitJobInfo? Refit { get; init; }
+
+    /// <summary>True for a shipyard refit job.</summary>
+    public bool IsRefit => Refit != null;
+
+    /// <summary>Non-null on a recycle job.</summary>
+    public RecycleJobInfo? Recycle { get; init; }
+
+    /// <summary>True for a recycle job.</summary>
+    public bool IsRecycle => Recycle != null;
+}
+
+/// <summary>
+/// What a refit job in a shipyard line's job list adds to its <see cref="IndustryJobView"/>.
+/// Progress is the job's own PercentComplete and ProductionPointsLeft; a refit is one item (1 of 1).
+/// <see cref="WaitReason"/> is why a MissingResources refit waits.
+/// </summary>
+public sealed record RefitJobInfo(int ShipEntityId, string ShipName, string FromDesign, string ToDesign)
+{
+    /// <summary>Names of the parts coming off the ship.</summary>
+    public IReadOnlyList<string> Removing { get; init; } = Array.Empty<string>();
+
+    /// <summary>Names of the parts going on: those claimed in the warehouse and those still awaited.</summary>
+    public IReadOnlyList<string> Mounting { get; init; } = Array.Empty<string>();
+
+    /// <summary>Names of the parts not in the warehouse yet (also in <see cref="Mounting"/>). Empty when none are awaited.</summary>
+    public IReadOnlyList<string> WaitingFor { get; init; } = Array.Empty<string>();
+
+    /// <summary>Why the refit is stalled: "That ship is not in transfer range.", "That part is not on the ship." or "Waiting for <part>[, <part>]". Storage type and room never stall it. Empty when it can run.</summary>
+    public string WaitReason { get; init; } = "";
+
+    /// <summary>The yard's ship-refit points per day, shared by every refit job on the colony. Days left is about ProductionPointsLeft / PointsPerDay.</summary>
+    public long PointsPerDay { get; init; }
+}
+
+public sealed record ResourceRequirement(string Name, long Amount);
+
+/// <summary>The kinds of production line that can build a missing input, for <see cref="MissingInputView.LineKind"/>.</summary>
+public static class IndustryLineKinds
+{
+    /// <summary>A line that turns raw resources into processed materials (e.g. plastic).</summary>
+    public const string Refinery = "Refinery";
+    /// <summary>A line that builds components, installations and the like.</summary>
+    public const string Factory = "Factory";
+    /// <summary>A line that builds ship hulls.</summary>
+    public const string Shipyard = "Shipyard";
+}
+
+/// <summary>
+/// One input a job is short of at this colony (see <see cref="IndustryJobView.MissingInputs"/>). Quantities are for
+/// the job's current item, as <see cref="IndustryJobView.RemainingRequirements"/> is.
+/// </summary>
+/// <param name="ItemId">The resource or design id the job's cost table uses for this input.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="Required">Units the current item still needs.</param>
+/// <param name="InStock">Units the colony's stockpile holds now.</param>
+/// <param name="Short">Units still missing: <c>Required - InStock</c>, always above 0.</param>
+public sealed record MissingInputView(string ItemId, string Name, long Required, long InStock, long Short)
+{
+    /// <summary>
+    /// True when a production line on this colony can build the input: it is a buildable design (not a raw mineral)
+    /// and a line here takes its type. When false, <see cref="DesignId"/>, <see cref="LineId"/> and the other queue
+    /// fields are empty or 0 and the client should show no Queue button.
+    /// </summary>
+    public bool CanBuild { get; init; }
+
+    /// <summary>
+    /// Units of this input that jobs already queued on this colony will still make, in item units like
+    /// <see cref="Required"/>, <see cref="InStock"/> and <see cref="Short"/> (not jobs): each queued job's remaining batches
+    /// (ordered less completed, current batch only) times the recipe's output per batch. An idle stock order counts 0.
+    /// 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
+    /// </summary>
+    public long Queued { get; init; }
+
+    /// <summary>The design to queue (<c>QueueIndustryJobCommand.DesignId</c>). Empty when <see cref="CanBuild"/> is false.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>The colony's fastest line that takes the input (<c>QueueIndustryJobCommand.ProductionLineId</c>), the same line chaining uses. Empty when not buildable here.</summary>
+    public string LineId { get; init; } = "";
+
+    /// <summary>The line's display name. Empty when not buildable here.</summary>
+    public string LineName { get; init; } = "";
+
+    /// <summary>One of <see cref="IndustryLineKinds"/>. Empty when not buildable here.</summary>
+    public string LineKind { get; init; } = "";
+
+    /// <summary>
+    /// The quantity to queue (<c>QueueIndustryJobCommand.Quantity</c>), in jobs (batches), not item units:
+    /// <c>ceil((Short - Queued) / the recipe's output per batch)</c>, capped at 65535 (a job's maximum). A recipe that makes
+    /// 2 per batch and is 40 short queues 20 (41 short queues 21). Equals what automatic chaining queues. 0 when not
+    /// buildable here, and 0 when queued jobs already cover the shortfall (<see cref="CanBuild"/> stays true). A queue can still be rejected
+    /// (for example a hull over the slip); show the rejection reason.
+    /// </summary>
+    public int QueueQuantity { get; init; }
+}
+
+/// <summary>Something a production line can build, with per-unit costs and current local availability
+/// so the client can preview a job without engine math.</summary>
+public sealed record ConstructibleItemView(
+    string DesignId,
+    string Name,
+    long IndustryPointsPerUnit,
+    int OutputAmount,
+    /// <summary>Whether the production checkbox can queue a construction mount.</summary>
+    bool CanAutoInstall)
+{
+    public IReadOnlyList<IndustryCostItem> Costs { get; init; } = Array.Empty<IndustryCostItem>();
+
+    /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
+    public string AutoInstallReason { get; init; } = "";
+
+    /// <summary>Design mass in the same unit as slip size and pad tonnage.</summary>
+    public long Mass { get; init; }
+
+    /// <summary>True when this ship design is heavier than the line's slip.</summary>
+    public bool OverSlip { get; init; }
+
+    /// <summary>Why the design is disabled in the new-job combo. Empty when it fits the slip.</summary>
+    public string SlipReason { get; init; } = "";
+
+    /// <summary>Crew one unit needs, people (a ship design's sum, or a component's own crew).</summary>
+    public int CrewRequired { get; init; }
+
+    /// <summary>Ship designs: crew bunks the design has (crew quarters only), people. 0 for components.</summary>
+    public int CrewBerths { get; init; }
+
+    /// <summary>Ship designs: officer slots on the design's bridges. 0 for components.</summary>
+    public int OfficerSlots { get; init; }
+
+    /// <summary>Ship designs: true when the design has no bridge, so it is automated (CrewRequired is 0, no captain, no orders of its own).</summary>
+    public bool Automated { get; init; }
+
+    /// <summary>Ship designs: the designer's crew warning, e.g. "10 berths for 28 crew". Empty when none.</summary>
+    public string CrewWarning { get; init; } = "";
+
+    /// <summary>Where a component design can be mounted. 0 for ships and materials.</summary>
+    public ComponentMountFlags MountFlags { get; init; }
+
+    /// <summary>Component type, "Ship" for a ship design, or "Material" for a processed material.</summary>
+    public string ComponentType { get; init; } = "";
+
+    public bool IsShipDesign { get; init; }
+
+    public bool IsMaterial { get; init; }
+}
+
+public sealed record IndustryCostItem(
+    string Name,
+    long PerUnit,
+    /// <summary>Units currently in the entity's stockpile.</summary>
+    long Available,
+    /// <summary>Whether the faction could produce/mine more of this input itself.</summary>
+    bool CanProduce);
+
+/// <summary>An entity's installation queue: the daily rate, the jobs, stored crates, and site-only designs.
+/// A ship also lists same-faction colonies in transfer range.</summary>
+public sealed record ConstructionView(long PointsPerDay) : IComponentView
+{
+    public IReadOnlyList<ConstructionJobView> BuildQueue { get; init; } = Array.Empty<ConstructionJobView>();
+    public IReadOnlyList<ConstructionCrateView> Crates { get; init; } = Array.Empty<ConstructionCrateView>();
+    public IReadOnlyList<ConstructionSiteView> SiteDesigns { get; init; } = Array.Empty<ConstructionSiteView>();
+
+    /// <summary>True when the actor is a ship. Colony Management does not list colonies for a colony.</summary>
+    public bool IsShip { get; init; }
+
+    public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
+}
+
+/// <summary>A same-faction colony in cargo-transfer range of a construction ship.</summary>
+public sealed record ConstructionColonyView(int EntityId, string Name);
+
+public sealed record ConstructionJobView(
+    string Name,
+    /// <summary>Mount or Assemble.</summary>
+    string Kind,
+    /// <summary>Point cost copied onto the job when it was queued.</summary>
+    long PointCost,
+    long PointsAccumulated,
+    /// <summary>Progress on the current item, 0.0–1.0.</summary>
+    double Progress)
+{
+    /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
+    public string TargetName { get; init; } = "";
+}
+
+/// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>
+public sealed record ConstructionCrateView(int ComponentId, string DesignId, string Name, long MountCost);
+
+/// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
+public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
+{
+    public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>
+public sealed record ValueModifier(string Name, double Delta);
+
+/// <summary>A stat with its effective value, base value, and the modifiers between them.</summary>
+public sealed record ModifiedValue(double Value, double BaseValue, IReadOnlyList<ValueModifier> Modifiers);
+
+/// <summary>A research lab: its design, where it is, who runs it, its economics, and its tech queue
+/// (ids into <see cref="ResearchSnapshot.Techs"/>). Only projected for the owning faction.</summary>
+public sealed record ResearcherView(
+    string DesignName,
+    string DesignTemplateName,
+    string DesignDescription,
+    int LocationId,
+    string LocationName,
+    int? ScientistId,
+    string? ScientistName,
+    ModifiedValue CostPerDay,
+    ModifiedValue PointsPerDay,
+    int FundingLevel,
+    IReadOnlyList<string> TechQueue) : IComponentView
+{
+    /// <summary>The lab's scientist's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int ScientistPortraitSeed { get; init; }
+
+    /// <summary>The lab's scientist's <see cref="PortraitRoles"/> value (<c>scientist</c> while seated). Empty when there is no one in the post.</summary>
+    public string ScientistPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string ScientistPortraitSpecies { get; init; } = "";
+
+    /// <summary>Days in the current game month (the research bill is the daily cost times this).</summary>
+    public int DaysInMonth { get; init; } = 30;
+
+    /// <summary>
+    /// This lab's running cost for the current game month, cr: <see cref="CostPerDay"/> × <see cref="DaysInMonth"/>.
+    /// Research costs accrue each day the lab researches and are billed once, on the 1st of the next month.
+    /// </summary>
+    public decimal CostPerMonth { get; init; }
+
+    /// <summary>When this month's research bill is booked: the 1st of the next game month.</summary>
+    public DateTime? NextPayday { get; init; }
+}
+
+// --------------------------------------------------------------------------------------------
+// Faction research state. Tech progress lives in faction data (not on lab entities), so it's
+// pushed as its own faction-scoped snapshot rather than as entity views.
+// --------------------------------------------------------------------------------------------
+
+public sealed record TechCategorySnapshot(string Id, string Name);
+
+/// <summary>A technology as the faction sees it: identity, classification, progress, and what the
+/// next level unlocks (names pre-resolved server-side).</summary>
+public sealed record TechSnapshot(
+    string Id,
+    string Name,
+    string DisplayName,
+    string MaxLevelName,
+    string Description,
+    string CategoryId,
+    string CategoryName,
+    int Level,
+    int MaxLevel,
+    int ResearchCost,
+    int ResearchProgress,
+    bool IsResearchable)
+{
+    public IReadOnlyList<string> NextLevelUnlocks { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>Mirrors the engine's commander classification.</summary>
+public enum CommanderKind
+{
+    Navy,
+    Ground,
+    Scientist,
+    Civilian,
+}
+
+/// <summary>A commander's bonus for chooser tooltips; the filter target is pre-resolved to a display name.</summary>
+public sealed record CommanderBonusSnapshot(string Name, double Value, bool IsPercentage, string? FilterName);
+
+/// <summary>A named skill the commander already knows. The line is the player-facing description.</summary>
+public sealed record CommanderSkillSnapshot(string Name, string Line);
+
+/// <summary>
+/// One skill domain. Points rise by one when a finished order maps here.
+/// Quality is 1 + points / 100. Cap is the commander's experience cap, or 100 when that cap is 0.
+/// </summary>
+public sealed record CommanderDomainSnapshot(string Name, int Points, int Cap, float Quality, string Line);
+
+/// <summary>A faction commander (scientist, officer, …) for the personnel roster and assignment UIs.</summary>
+public sealed record CommanderSnapshot(
+    int Id,
+    string Name,
+    CommanderKind Kind,
+    bool IsAssigned,
+    int Experience,
+    int ExperienceCap,
+    DateTime CommissionedOn)
+{
+    public IReadOnlyList<CommanderBonusSnapshot> Bonuses { get; init; } = Array.Empty<CommanderBonusSnapshot>();
+
+    /// <summary>Named skills this commander knows. Empty when they know none.</summary>
+    public IReadOnlyList<CommanderSkillSnapshot> Skills { get; init; } = Array.Empty<CommanderSkillSnapshot>();
+
+    /// <summary>Command, Nav, and Survey. Present even when every value is 0.</summary>
+    public IReadOnlyList<CommanderDomainSnapshot> Domains { get; init; } = Array.Empty<CommanderDomainSnapshot>();
+
+    /// <summary>Numeric rank within the commander's career track.</summary>
+    public int Rank { get; init; }
+
+    /// <summary>Rank title resolved server-side from the game theme (e.g. "Captain"); null when the
+    /// theme has no title for this rank/track.</summary>
+    public string? RankName { get; init; }
+
+    /// <summary>When the commander reached their current rank.</summary>
+    public DateTime RankedOn { get; init; }
+
+    /// <summary>Display name of the current posting (commanded ship, lab, admin post), pre-resolved
+    /// server-side; null when unassigned.</summary>
+    public string? AssignmentName { get; init; }
+
+    /// <summary>The number the Client's portrait renderer turns into this person's face. Set once, kept for life, saved. Never 0 for a person.</summary>
+    public int PortraitSeed { get; init; }
+
+    /// <summary>One of <see cref="PortraitRoles"/>: picks the uniform. Follows the person's current post.</summary>
+    public string PortraitRole { get; init; } = PortraitRoles.Civilian;
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human".</summary>
+    public string PortraitSpecies { get; init; } = "human";
+}
+
+/// <summary>The faction's research state: tech categories (game-static), every unlocked tech with
+/// its progress, and the faction's scientists.</summary>
+public sealed class ResearchSnapshot
+{
+    public IReadOnlyList<TechCategorySnapshot> Categories { get; init; } = Array.Empty<TechCategorySnapshot>();
+    public IReadOnlyList<TechSnapshot> Techs { get; init; } = Array.Empty<TechSnapshot>();
+    public IReadOnlyList<CommanderSnapshot> Scientists { get; init; } = Array.Empty<CommanderSnapshot>();
+}
+
+// --------------------------------------------------------------------------------------------
+// Component design (faction-scoped). The interactive designer runs CLIENT-side (formula evaluation
+// is too chatty for a per-input round-trip) against the mod data both sides already share plus the
+// faction's synced design-time state; the server only validates: CreateComponentDesignCommand
+// replays the submitted inputs onto a fresh engine designer and registers the result.
+// --------------------------------------------------------------------------------------------
+
+/// <summary>The faction's component-design surface: the templates it can design from and the
+/// designs it has already created.</summary>
+public sealed class ComponentDesignsSnapshot
+{
+    public IReadOnlyList<ComponentTemplateSummary> Templates { get; init; } = Array.Empty<ComponentTemplateSummary>();
+    public IReadOnlyList<ComponentDesignSummary> Designs { get; init; } = Array.Empty<ComponentDesignSummary>();
+    /// <summary>
+    /// The crate list a fleet Bootstrap order starts from, in priority order, from mod data. Only designs this
+    /// faction has and that can be crated are listed.
+    /// </summary>
+    public IReadOnlyList<BootstrapCrateRequest> BootstrapDefaults { get; init; } = Array.Empty<BootstrapCrateRequest>();
+}
+
+/// <summary>Where a component can be mounted. Bit values match the engine's ComponentMountType.</summary>
+[Flags]
+public enum ComponentMountFlags
+{
+    None = 0,
+    ShipComponent = 1 << 0,
+    ShipCargo = 1 << 1,
+    PlanetInstallation = 1 << 2,
+    Pdc = 1 << 3,
+    Fighter = 1 << 4,
+    Missile = 1 << 5,
+}
+
+/// <summary>A component template the faction can design from.</summary>
+public sealed record ComponentTemplateSummary(string Id, string Name, string ComponentType, string Description)
+{
+    public ComponentMountFlags MountFlags { get; init; }
+}
+
+/// <summary>An amount of one resource, by cargo id, with its display name.</summary>
+public sealed record ResourceCostLine(string CargoId, string Name, long Amount);
+
+/// <summary>An existing component design; <see cref="PropertyValues"/> carries the inputs it was
+/// created with so the client can reload it into the designer.</summary>
+public sealed record ComponentDesignSummary(string Id, string Name, string TemplateId, string TemplateName)
+{
+    /// <summary>Can be mounted on a planet and carried in a ship's hold. A fleet Bootstrap order can ship these.</summary>
+    public bool IsCrate { get; init; }
+    /// <summary>Mounts on a planet but cannot ride in a hold. It is built on site, from hauled resources.</summary>
+    public bool IsSiteOnly { get; init; }
+    /// <summary>What one unit costs to build, per resource.</summary>
+    public IReadOnlyList<ResourceCostLine> ResourceCosts { get; init; } = Array.Empty<ResourceCostLine>();
+    /// <summary>The gravity and pressure window of an infrastructure design. Null for every other design.</summary>
+    public InfrastructureWindow? Infrastructure { get; init; }
+    public IReadOnlyList<DesignerInput> PropertyValues { get; init; } = Array.Empty<DesignerInput>();
+    /// <summary>Crew one copy needs, people.</summary>
+    public int CrewRequired { get; init; }
+    /// <summary>Crew bunks one copy gives (crew quarters only), people.</summary>
+    public int Berths { get; init; }
+
+    /// <summary>Officer slots one copy gives (a bridge), people.</summary>
+    public int OfficerSlots { get; init; }
+
+    /// <summary>True for a bridge (AdminSpaceAtb): a design with one needs a captain, a design with none is automated.</summary>
+    public bool IsBridge { get; init; }
+
+    public long MassPerUnit { get; init; }
+    public double VolumePerUnit { get; init; }
+    public int CreditCost { get; init; }
+    public long ResearchCost { get; init; }
+    public long IndustryPoints { get; init; }
+    public double EnergyCost { get; init; }
+    public IReadOnlyDictionary<string, double> DisplayStats { get; init; } = new Dictionary<string, double>();
+}
+
+/// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id
+/// (tech/fuel/ordnance/category id or formula key) for selection lists. The serializable form of a
+/// designer's player-settable state — sent with <c>CreateComponentDesignCommand</c> so the server
+/// can replay and validate the design, and carried on <see cref="ComponentDesignSummary"/> so the
+/// client can reload an existing design into its designer.</summary>
+public sealed record DesignerInput(string PropertyName, double? NumericValue = null, string? StringValue = null);
+
+// --------------------------------------------------------------------------------------------
+// Fleet command hierarchy (faction-scoped). The galaxy is otherwise organised by system, but a
+// faction's fleets form their own tree of sub-fleets and member ships, so they're modelled
+// separately. Per-entity details (position for centring, etc.) come from the system EntitySnapshots.
+// --------------------------------------------------------------------------------------------
+
+public sealed record GoalSnapshot(
+    string Name,
+    string Status,
+    string Message = "")
+{
+    /// <summary>Set once the player has cancelled. The buttons hide, and a transit may still be finishing.</summary>
+    public bool PlayerCancelled { get; init; }
+}
+
+
+/// <summary>One queued order on a fleet or ship, with its execution state (for lists/tooltips).</summary>
+public sealed record OrderSnapshot(
+    string Name,
+    bool IsRunning,
+    bool IsFinished,
+    string Details = "",
+    /// <summary>True for a not-yet-running thrust maneuver the player can still edit/delete.</summary>
+    bool IsEditableManeuver = false)
+{
+    public string Status = "";
+    /// <summary>The order's id, for order-addressed commands (e.g. pause).</summary>
+    public string OrderId { get; init; } = "";
+
+    public bool IsBlocking { get; init; }
+
+    /// <summary>Which action lanes the order occupies (movement / external / self).</summary>
+    public bool UsesMovementLane { get; init; }
+    public bool UsesExternalLane { get; init; }
+    public bool UsesSelfLane { get; init; }
+
+    /// <summary>Pause the simulation when this order actions.</summary>
+    public bool PauseOnAction { get; init; }
+
+    /// <summary>The burn-centre time of an editable maneuver (null otherwise), so the maneuver
+    /// panel can edit the order from the snapshot alone.</summary>
+    public DateTime? ManeuverNodeTime { get; init; }
+
+    /// <summary>The orbit-relative ΔV (X = radial, Y = prograde, Z = normal) of an editable
+    /// maneuver; null otherwise.</summary>
+    public Vec3? ManeuverDeltaVMps { get; init; }
+
+    /// <summary>
+    /// Real 0..1 progress for this order when the engine can measure it
+    /// (cargo moved, transit elapsed, survey points, and similar). Null when
+    /// progress is unknown; the UI then shows a plain row, not a fake bar.
+    /// Null also while <see cref="IsWaiting"/> — do not draw a bar for a wait.
+    /// </summary>
+    public double? Progress { get; init; }
+
+    /// <summary>
+    /// True while the order is holding for an external condition, such as
+    /// stock still in production. The row stays active; progress is null.
+    /// </summary>
+    public bool IsWaiting { get; init; }
+
+    /// <summary>
+    /// Engine status text for the row, e.g. "Waiting for stock: Iron in production".
+    /// Empty when there is no extra status. Render this as the waiting caption.
+    /// </summary>
+    public string StatusText { get; init; } = "";
+}
+
+/// <summary>The entity's own order queue (owner-only; fleets/ships also carry orders in the
+/// fleet-hierarchy snapshots, this view serves per-entity UI like the entity window).</summary>
+public sealed record OrdersView(GoalSnapshot goal, IReadOnlyList<OrderSnapshot> Orders) : IComponentView;
+
+/// <summary>How a ship's-log line sits on the page. To, From, and Action are indented.</summary>
+public enum ShipLogKind
+{
+    Own,
+    To,
+    From,
+    Action,
+}
+
+/// <summary>One saved line. The text already names the other party.</summary>
+public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text);
+
+/// <summary>The owner's book for one ship, fleet, or colony. Another faction does not get this view.</summary>
+public sealed record ShipLogView(IReadOnlyList<ShipLogLine> Lines) : IComponentView;
+
+
+/// <summary>A ship as a fleet member: identity, the system it currently resides in, and the
+/// display details the fleet UI shows (design, commander, queued orders).</summary>
+public sealed record ShipSnapshot(
+    int Id,
+    string Name,
+    string SystemId,
+    string DesignName = "",
+    string? CommanderName = null)
+{
+    /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int CommanderPortraitSeed { get; init; }
+
+    /// <summary>The captain's <see cref="PortraitRoles"/> value (<c>captain</c> while seated). Empty when there is no one in the post.</summary>
+    public string CommanderPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string CommanderPortraitSpecies { get; init; } = "";
+
+    public GoalSnapshot? Goal { get; init; }
+    public IReadOnlyList<OrderSnapshot> Orders { get; init; } = Array.Empty<OrderSnapshot>();
+
+    /// <summary>This hull's own geo-survey kit. A fleet flag is "any child can".</summary>
+    public bool CanGeoSurvey { get; init; }
+
+    /// <summary>This hull's own grav-survey kit. A fleet flag is "any child can".</summary>
+    public bool CanGravSurvey { get; init; }
+
+    /// <summary>This hull can warp to a jump gate. A fleet flag is "any child can".</summary>
+    public bool CanJump { get; init; }
+
+    /// <summary>This hull's own asteroid miner. A fleet flag is "any child can".</summary>
+    public bool CanMineAsteroids { get; init; }
+
+    /// <summary>The seated captain, or null when the chair is empty and the player plots actions.</summary>
+    public int? CommanderId { get; init; }
+
+    /// <summary>This hull has a Construction Bay that can mount crates.</summary>
+    public bool HasConstructionBay { get; init; }
+
+    /// <summary>Owned colonies currently inside this ship's cargo-transfer range.</summary>
+    public IReadOnlyList<int> ColoniesInCargoRange { get; init; } = Array.Empty<int>();
+
+    /// <summary>Effective span, the narrower of the bridge and the seated rank. One of <see cref="CommandSpanLabels"/>.</summary>
+    public string CommandSpan { get; init; } = "";
+
+    /// <summary>One line under the captain. Names the effective span, the bridge, the officer, and which of them limits reach.</summary>
+    public string SpanLine { get; init; } = "";
+
+    /// <summary>What to change to reach a well: fit a bridge, seat or promote an officer. Empty when the ship already does.</summary>
+    public string ReachFixWell { get; init; } = "";
+
+    /// <summary>What to change to reach a system. Empty when the ship already does.</summary>
+    public string ReachFixSystem { get; init; } = "";
+
+    /// <summary>Systems a haul or trade from this ship may use.</summary>
+    public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>Crew the design needs, people.</summary>
+    public int CrewRequired { get; init; }
+
+    /// <summary>Crew bunks the design has (crew quarters only), people.</summary>
+    public int CrewBerths { get; init; }
+
+    /// <summary>Officer slots on the ship's bridges.</summary>
+    public int OfficerSlots { get; init; }
+
+    /// <summary>Crew aboard, not counting the captain (see <see cref="CrewTracked"/>).</summary>
+    public int CrewAboard { get; init; }
+
+    /// <summary>Officers aboard: 1 when the captain is aboard.</summary>
+    public int OfficersAboard { get; init; }
+
+    /// <summary>True when the ship has no bridge: automated, no crew or captain, no orders of its own.</summary>
+    public bool Automated { get; init; }
+
+    /// <summary>True when the ship has a bridge but no captain aboard.</summary>
+    public bool NoCaptain { get; init; }
+
+    /// <summary>True when the engine tracks crew aboard. While false, ignore CrewAboard and UnderCrewed.</summary>
+    public bool CrewTracked { get; init; }
+
+    /// <summary>For the fleet tree badge: crew aboard below part crew. Never true for an automated ship.</summary>
+    public bool UnderCrewed { get; init; }
+}
+
+/// <summary>
+/// Well-known ids for the standing-order condition and action types. The set is defined by engine
+/// code (not mod data), so the ids are part of the contract both sides compile against: the client
+/// builds its pick-lists from them, the server maps them back to engine conditions/actions.
+/// </summary>
+public static class StandingOrderTypes
+{
+    // conditions
+    public const string FuelCondition = "condition:fuel";
+
+    // actions
+    public const string MoveToNearestColony = "action:move-to-nearest-colony";
+    public const string MoveToNearestGeoSurvey = "action:move-to-nearest-geo-survey";
+    public const string MoveToNearestAnomaly = "action:move-to-nearest-anomaly";
+    public const string Refuel = "action:refuel";
+    public const string Resupply = "action:resupply";
+}
+
+public enum StandingOrderComparison
+{
+    LessThan,
+    LessThanOrEqual,
+    EqualTo,
+    GreaterThan,
+    GreaterThanOrEqual,
+}
+
+/// <summary>How a condition combines with the next condition in the list.</summary>
+public enum StandingOrderLogic
+{
+    And,
+    Or,
+}
+
+/// <summary>One threshold condition of a standing order (e.g. "fleet average fuel &lt; 30%").</summary>
+public sealed record StandingOrderCondition(
+    string ConditionType,
+    StandingOrderComparison Comparison,
+    float Threshold,
+    /// <summary>Combines this condition with the next one; null on the last condition.</summary>
+    StandingOrderLogic? Logic = null);
+
+/// <summary>
+/// One standing (conditional) order: when the conditions hold and the fleet is otherwise idle, the
+/// actions are queued in order. Serializable, so it doubles as the read model on
+/// <see cref="FleetSnapshot.StandingOrders"/> and the write payload of <c>SetStandingOrdersCommand</c>.
+/// </summary>
+public sealed record StandingOrder(
+    string Name,
+    IReadOnlyList<StandingOrderCondition> Conditions,
+    IReadOnlyList<string> Actions);
+
+/// <summary>A fleet node in the command hierarchy.</summary>
+public sealed class FleetSnapshot
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = "";
+    public int? FlagshipId { get; init; }
+    public string? FlagshipName { get; init; }
+    public string? CommanderName { get; init; }
+
+    /// <summary>The flagship's captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
+    public int CommanderPortraitSeed { get; init; }
+
+    /// <summary>The flagship's captain's <see cref="PortraitRoles"/> value (<c>captain</c> while seated). Empty when there is no one in the post.</summary>
+    public string CommanderPortraitRole { get; init; } = "";
+    /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
+    public string CommanderPortraitSpecies { get; init; } = "";
+
+    /// <summary>
+    /// The flagship's captain. Null when the fleet has no flagship or that chair is empty.
+    /// Seating the fleet commander writes this person onto the flagship.
+    /// </summary>
+    public int? CommanderId { get; init; }
+
+    /// <summary>The system the fleet currently resides in (null when unknown/in transit).</summary>
+    public string? SystemId { get; init; }
+    public string? SystemName { get; init; }
+
+    /// <summary>The nearest faction-visible body the flagship is orbiting (hidden ancestors such as
+    /// undiscovered anomalies are skipped server-side).</summary>
+    public int? OrbitingEntityId { get; init; }
+    public string? OrbitingName { get; init; }
+
+    public bool InheritOrders { get; init; }
+    public bool CanGeoSurvey { get; init; }
+    public bool CanGravSurvey { get; init; }
+    public bool CanJump { get; init; }
+    public bool CanMineAsteroids { get; init; }
+
+    /// <summary>Effective span of the flagship. One of <see cref="CommandSpanLabels"/>.</summary>
+    public string CommandSpan { get; init; } = "";
+
+    /// <summary>One line under the fleet commander. Names the effective span, the bridge, and the officer.</summary>
+    public string SpanLine { get; init; } = "";
+
+    /// <summary>How far trade, freight, and a haul contract reach. One step wider than <see cref="CommandSpan"/>.</summary>
+    public string LogisticsSpan { get; init; } = "";
+
+    /// <summary>Systems a trade or haul order may use. The fleet's system, plus one jump when <see cref="LogisticsSpan"/> says so.</summary>
+    public IReadOnlyList<string> LogisticsSystemIds { get; init; } = Array.Empty<string>();
+    public GoalSnapshot? Goal { get; init; }
+    public IReadOnlyList<OrderSnapshot> Orders { get; init; } = Array.Empty<OrderSnapshot>();
+    public IReadOnlyList<StandingOrder> StandingOrders { get; init; } = Array.Empty<StandingOrder>();
+    public IReadOnlyList<FleetSnapshot> SubFleets { get; init; } = Array.Empty<FleetSnapshot>();
+    public IReadOnlyList<ShipSnapshot> Ships { get; init; } = Array.Empty<ShipSnapshot>();
+}

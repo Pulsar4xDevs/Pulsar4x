@@ -1,0 +1,963 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "reactor",
+      "Name": "Reactor",
+      "Formulas": {
+        "Description": "A non refuelable reactor, Generates power for a ship",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass')",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
+        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.5",
+        "plastic": "[Mass] * 0.4",
+        "copper": "[Mass] * 0.1"
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the reactor'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "25000",
+          "MinFormula": "1000",
+          "StepFormula": "1",
+          "PropertyFormula": "1500"
+        },
+        {
+          "Name": "Power Output",
+          "Units": "Kw",
+          "DescriptionFormula": "'in Kw'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "50 * [Mass]"
+        },
+        {
+          "Name": "Fuel Consumption",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Fuel Consumption kg per second at Max Output'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Power Output') * 0.0000001"
+        },
+        {
+          "Name": "Lifetime",
+          "Units": "s",
+          "DescriptionFormula": "'How long this reactor will be useful for'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "87600",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "8760"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fissile-fuels', PropertyValue('Fuel Consumption'), 'electricity', PropertyValue('Power Output'), PropertyValue('Lifetime'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1700, PropertyValue('Power Output') * 0.1 * [Mass])",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "battery-bank",
+      "Name": "Battery Bank",
+      "Formulas": {
+        "Description": "Stores power for a ship",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 2896.6",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 0.25 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
+      },
+      "ResourceCost": {
+        "plastic": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.2",
+        "lithium": "[Mass] * 0.4",
+        "graphite": "[Mass] * 0.1",
+        "aluminium": "[Mass] * 0.05",
+        "rare-earth-elements": "[Mass] * 0.05"
+      },
+      "ComponentType": "Energy Storage",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the bank'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "25000",
+          "MinFormula": "1000",
+          "StepFormula": "250",
+          "PropertyFormula": "1500"
+        },
+        {
+          "Name": "Energy Storage",
+          "Units": "KJ",
+          "DescriptionFormula": "'Energy capacity of this part'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Mass') * 500 * TechData('tech-battery-capacity')"
+        },
+        {
+          "Name": "C-Rate",
+          "Units": "C",
+          "DescriptionFormula": "'Lithium-ion pack: charges or discharges fully in about an hour (1C)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Charge Rate",
+          "Units": "kW",
+          "DescriptionFormula": "'Highest power the battery takes in: capacity times C-rate, per hour'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Energy Storage') * PropertyValue('C-Rate') / 3600"
+        },
+        {
+          "Name": "Discharge Rate",
+          "Units": "kW",
+          "DescriptionFormula": "'Highest power the battery gives out: capacity times C-rate, per hour'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Energy Storage') * PropertyValue('C-Rate') / 3600"
+        },
+        {
+          "Name": "Round-trip Efficiency",
+          "Units": "",
+          "DescriptionFormula": "'Share of the charging energy that comes back out. The loss is taken while charging'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.9"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('electricity', PropertyValue('Energy Storage'), PropertyValue('Charge Rate'), PropertyValue('Discharge Rate'), PropertyValue('Round-trip Efficiency'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyStoreAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "rtg",
+      "Name": "RTG",
+      "Formulas": {
+        "Description": "A radioisotope thermoelectric generator: Pu-238 decay heat through thermocouples. No moving parts and no refuelling; output falls by half every 87.7 years as the isotope decays.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass')",
+        "HTK": "0.5",
+        "CrewReq": "1",
+        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
+      },
+      "ResourceCost": {
+        "aluminium": "PropertyValue('Structural Material')",
+        "fissile-fuels": "PropertyValue('Fuel')",
+        "silicon": "PropertyValue('Thermoelectric Materials')",
+        "copper": "PropertyValue('Electrics and wiring')"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the generator'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "25000",
+          "MinFormula": "25",
+          "StepFormula": "1",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Fuel",
+          "Units": "kg",
+          "DescriptionFormula": "'Isotope heat source: 15% of the mass, as in a GPHS-RTG'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.15"
+        },
+        {
+          "Name": "Heat per kg",
+          "Units": "kW/kg",
+          "DescriptionFormula": "'Decay heat of Pu-238 when new, about 0.57 kW per kg'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.57"
+        },
+        {
+          "Name": "Efficiency",
+          "Units": "percent",
+          "DescriptionFormula": "'Thermoelectric conversion: 6% at level 0, +0.5 points per Conductors level'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "6 + TechData('tech-conductors') * 0.5"
+        },
+        {
+          "Name": "Power Output",
+          "Units": "kW",
+          "DescriptionFormula": "'Output when new: fuel x heat per kg x efficiency. Halves every half-life.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Fuel') * PropertyValue('Heat per kg') * PropertyValue('Efficiency') * 0.01"
+        },
+        {
+          "Name": "Half-life",
+          "Units": "years",
+          "DescriptionFormula": "'Pu-238 half-life'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "87.7"
+        },
+        {
+          "Name": "Output after 20 years",
+          "Units": "kW",
+          "DescriptionFormula": "'Output once the isotope has decayed for 20 years'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Power Output') * Pow(0.5, 20.0 / PropertyValue('Half-life'))"
+        },
+        {
+          "Name": "Watt per kg",
+          "Units": "Watt",
+          "DescriptionFormula": "'Specific power when new'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(1000 * PropertyValue('Power Output')) / [Mass]"
+        },
+        {
+          "Name": "Structural Material",
+          "Units": "kg",
+          "DescriptionFormula": "'Structural material amount'",
+          "GuiHint": "None",
+          "PropertyFormula": "[Mass] * 0.55"
+        },
+        {
+          "Name": "Thermoelectric Materials",
+          "Units": "kg",
+          "DescriptionFormula": "'Amount of Material used for energy conversion'",
+          "GuiHint": "None",
+          "PropertyFormula": "[Mass] * 0.2"
+        },
+        {
+          "Name": "Electrics and wiring",
+          "Units": "kg",
+          "DescriptionFormula": "'Structural material amount'",
+          "GuiHint": "None",
+          "PropertyFormula": "[Mass] * 0.1"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(UniqueID('fissile-fuels'), 0.0, UniqueID('electricity'), PropertyValue('Power Output'), 0.0, PropertyValue('Half-life') * 31557600, 0.0)",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1700, PropertyValue('Fuel') * PropertyValue('Heat per kg'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "fuel-cell",
+      "Name": "Fuel Cell",
+      "Formulas": {
+        "Description": "Hydrogen or methane fuel cells: electricity from the ship's tank propellant, burnt with its own oxidiser. Non-nuclear power for early ships, at a fuel cost of about half a kilogram per kWh.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1000",
+        "HTK": "0.5",
+        "CrewReq": "1",
+        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.3",
+        "plastic": "[Mass] * 0.3",
+        "nickel": "[Mass] * 0.2",
+        "graphite": "[Mass] * 0.1",
+        "copper": "[Mass] * 0.1"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the fuel cell stack and its plumbing'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "20000",
+          "MinFormula": "50",
+          "StepFormula": "10",
+          "PropertyFormula": "250"
+        },
+        {
+          "Name": "Fuel Type",
+          "DescriptionFormula": "'The tank propellant the cells burn'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'conventional'"
+          },
+          "PropertyFormula": "UniqueID('hydrolox')"
+        },
+        {
+          "Name": "Specific Power",
+          "Units": "W/kg",
+          "DescriptionFormula": "'Electric output per kg of stack, about 60 W/kg (the Shuttle cells were 7 kW at 118 kg)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "60"
+        },
+        {
+          "Name": "Cell Efficiency",
+          "DescriptionFormula": "'Share of the propellant chemical energy turned into electricity'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.6"
+        },
+        {
+          "Name": "Power Output",
+          "Units": "kW",
+          "DescriptionFormula": "'Maximum electric output'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * PropertyValue('Specific Power') / 1000"
+        },
+        {
+          "Name": "Fuel per kWh",
+          "Units": "kg/kWh",
+          "DescriptionFormula": "'Propellant burnt per kWh: 3,600 kJ / (chemical energy per kg x efficiency)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "3600 / (ChemicalEnergyLookup(PropertyValue('Fuel Type')) * PropertyValue('Cell Efficiency'))"
+        },
+        {
+          "Name": "Fuel Burn Rate",
+          "Units": "kg/s",
+          "DescriptionFormula": "'Propellant burnt per second at full output'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Power Output') * PropertyValue('Fuel per kWh') / 3600"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Fuel Type'), PropertyValue('Fuel Burn Rate'), UniqueID('electricity'), PropertyValue('Power Output'), 0.0, 0.0, 1.0)",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1000, PropertyValue('Power Output') / PropertyValue('Cell Efficiency'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "steam-turbine-reactor",
+      "Name": "Steam Turbine Reactor",
+      "Formulas": {
+        "Description": "A more powerful reactor that heats water to steam and passes it through a turbine",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1000",
+        "HTK": "0.5",
+        "CrewReq": "3",
+        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 2000, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "PropertyValue('CoreMass') * 0.5 + PropertyValue('GennyMass') * 0.2",
+        "fissile-fuels": "PropertyValue('FuelMass')",
+        "copper": "PropertyValue('CoreMass') * 0.05 + PropertyValue('GennyMass') * 0.2",
+        "aluminium": "PropertyValue('CoreMass') * 0.05 + PropertyValue('GennyMass') * 0.2",
+        "graphite": "PropertyValue('CoreMass') * 0.15",
+        "nickel": "PropertyValue('CoreMass') * 0.005 + PropertyValue('GennyMass') * 0.1",
+        "titanium": "PropertyValue('CoreMass') * 0.005",
+        "tungsten": "PropertyValue('GennyMass') * 0.05"
+        
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the reactor'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500000",
+          "MinFormula": "2000",
+          "StepFormula": "1",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Output vs Efficiency",
+          "Units": "percent",
+          "DescriptionFormula": "'Percent of mass taken up by the generator vs the core, larger generator is more efficient but less output'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "70",
+          "MinFormula": "30",
+          "StepFormula": "10",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "CoreMass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the Core including fuel and shielding'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * PropertyValue('Output vs Efficiency') * 0.01"
+        },
+        {
+          "Name": "GennyMass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the Turbine and generator'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] - PropertyValue('CoreMass')"
+        },
+        {
+          "Name": "FuelMass",
+          "Units": "kg",
+          "DescriptionFormula": "'As a percentage of core mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('CoreMass') * 0.6"
+        },
+        {
+          "Name": "Heat per kg",
+          "Units": "KW/kg",
+          "DescriptionFormula": "'Heat output per kg of fuel. 1/12 kW/kg makes the default 2 tonne plant 50 kW of heat, 15 kW electric at 30% conversion. Larger cores run hotter (x (Mass / 2 t)^0.3, as space reactors gain specific power with size), and each Reactor Power Density level multiplies it.'",
+          "PropertyFormula": "(1.0 / 12.0) * Pow(PropertyValue('Mass') / 2000.0, 0.3) * TechData('tech-reactor-power-density')"
+        },
+        {
+          "Name": "Core Efficiency",
+          "DescriptionFormula": "'Efficiency turning fuel into heat'",
+          "PropertyFormula": "1.0"
+        },
+        {
+          "Name": "Generator Efficiency",
+          "DescriptionFormula": "'Share of the core heat the turbine and generator turn into electricity: Reactor Power Conversion, 30% at level 0. The rest is waste heat.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-power-conversion')"
+        },
+        {
+          "Name": "Fuel Burn Rate",
+          "Units": "",
+          "DescriptionFormula": "'Fuel Consumption kg per second at Max Output'",
+          "PropertyFormula": "PropertyValue('CoreOutput') / 40e9"
+        },
+        {
+          "Name": "CoreOutput",
+          "Units": "KW",
+          "DescriptionFormula": "'Heat output of the reactor'",
+          "PropertyFormula": "PropertyValue('FuelMass') * PropertyValue('Heat per kg') * PropertyValue('Core Efficiency')"
+        },
+        {
+          "Name": "GeneratorOutput",
+          "Units": "KW",
+          "DescriptionFormula": "'Electricity output of the generator'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('CoreOutput') * PropertyValue('Generator Efficiency')"
+        },
+        {
+          "Name": "FuelDuration",
+          "Units": "s",
+          "DescriptionFormula": "''",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('FuelMass') / PropertyValue('Fuel Burn Rate')"
+        },
+        {
+          "Name": "DB",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(UniqueID('fissile-fuels'), PropertyValue('Fuel Burn Rate'), UniqueID('electricity'), PropertyValue('GeneratorOutput'), PropertyValue('FuelDuration'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1700, PropertyValue('CoreOutput'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "Name": "Solar Array",
+      "UniqueID": "solarArray",
+      "Formulas": {
+        "Description": "'Generates power from sunlight, efficiency tuned to specific wavelengths'",
+        "Mass": "PropertyValue('Area') * TechData('tech-panel-density')",
+        "Volume": "[Mass] / 2000",
+        "HTK": "[Mass] * 0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.15)"
+      },
+      "ResourceCost": {
+        "plastic": "[Mass] * 0.3",
+        "copper": "[Mass] * 0.05",
+        "aluminium": "[Mass] * 0.2",
+        "silicon": "[Mass] * 0.4",
+        "rare-earth-elements": "[Mass] * 0.05"
+      },
+      "ComponentType": "Energy Generation",
+      "MountType": "ShipComponent, ShipCargo",
+      "IndustryTypeID": "component-construction",
+      "CargoTypeID": "general-storage",
+      "Properties": [
+        {
+          "Name": "Area",
+          "Units": "m^2",
+          "DescriptionFormula": "'Panel surface area, scales power output'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Ideal Absorption Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'Peak wavelength for optimal absorption'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2000",
+          "MinFormula": "300",
+          "StepFormula": "1",
+          "PropertyFormula": "550"
+        },
+        {
+          "Name": "Bandwidth",
+          "Units": "nm",
+          "DescriptionFormula": "'Range around peak; wider reduces peak efficiency but increases versatility'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "TechData('tech-panel-bandwidth')",
+          "MinFormula": "TechData('tech-panel-bandwidth') * 0.5",
+          "StepFormula": "50",
+          "PropertyFormula": "300"
+        },
+        {
+          "Name": "Best Efficiency",
+          "Units": "%",
+          "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth'))"
+        },
+        {
+          "Name": "Worst Efficiency",
+          "Units": "%",
+          "DescriptionFormula": "'Absorption efficiency at bandwidth edges'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Best Efficiency') * 0.5"
+        },
+        {
+          "Name": "Area ",
+          "Units": "m^2",
+          "DescriptionFormula": "'Panel surface area'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area')"
+        },
+        {
+          "Name": "DB",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "thermal-plant",
+      "Name": "Thermal Power Plant",
+      "Formulas": {
+        "Description": "Burns hydrocarbons with oxygen from the air. Needs an oxygen atmosphere.",
+        "Mass": "PropertyValue('Size') * 5000.0",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "Max(10, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.4",
+        "stainless-steel": "[Mass] * 0.4",
+        "copper": "[Mass] * 0.2"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Size",
+          "Units": "MW",
+          "DescriptionFormula": "'Nameplate electric output'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "75"
+        },
+        {
+          "Name": "Efficiency",
+          "Units": "",
+          "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency, capped at 45% (60% with Combined Cycle)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(TechData('tech-thermal-efficiency'), 0.45 + 0.15 * TechLevel('tech-combined-cycle'))"
+        },
+        {
+          "Name": "Fuel Heating Value",
+          "Units": "MJ/kg",
+          "DescriptionFormula": "'Lower heating value of the fuel'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "42"
+        },
+        {
+          "Name": "Fuel Use",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
+        },
+        {
+          "Name": "DBargsPlant",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('hydrocarbons', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Size'), 1)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "oxidiser-turbine",
+      "Name": "Methalox Turbine",
+      "Formulas": {
+        "Description": "Burns methalox, which carries its own oxidiser, so it works anywhere. Expensive to run.",
+        "Mass": "PropertyValue('Size') * 2000.0",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "Max(5, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 5, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 5, 0.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 5, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.6",
+        "aluminium": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.2"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Size",
+          "Units": "MW",
+          "DescriptionFormula": "'Nameplate electric output'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Efficiency",
+          "Units": "",
+          "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency + 2 points, capped at 45% (55% with Combined Cycle)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(0.35 + (TechData('tech-thermal-efficiency') - 0.33), 0.45 + 0.10 * TechLevel('tech-combined-cycle'))"
+        },
+        {
+          "Name": "Fuel Heating Value",
+          "Units": "MJ/kg",
+          "DescriptionFormula": "'Lower heating value of the fuel'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "Fuel Use",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
+        },
+        {
+          "Name": "DBargsPlant",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('methalox', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Size'), 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "fission-plant",
+      "Name": "Fission Power Plant",
+      "Formulas": {
+        "Description": "A fission reactor and turbine hall. The fuel lasts a very long time.",
+        "Mass": "PropertyValue('Size') * 20000.0",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "Max(20, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.5",
+        "iron": "[Mass] * 0.3",
+        "copper": "[Mass] * 0.2"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Size",
+          "Units": "MW",
+          "DescriptionFormula": "'Nameplate electric output'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "75"
+        },
+        {
+          "Name": "Efficiency",
+          "Units": "",
+          "DescriptionFormula": "'Fuel heat to electricity: Thermal Plant Efficiency, capped at 45% (a steam cycle; Combined Cycle does not apply)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(TechData('tech-thermal-efficiency'), 0.45)"
+        },
+        {
+          "Name": "Fuel Heating Value",
+          "Units": "MJ/kg",
+          "DescriptionFormula": "'Lower heating value of the fuel'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "40000000"
+        },
+        {
+          "Name": "Fuel Use",
+          "Units": "kg/day",
+          "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
+        },
+        {
+          "Name": "DBargsPlant",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fissile-fuels', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Size'), 0)",
+          "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "solar-farm",
+      "Name": "Solar Farm",
+      "Formulas": {
+        "Description": "Ground-mounted panels for a colony grid. Gives half a day of sun on average, less through an atmosphere.",
+        "Mass": "PropertyValue('Area') * TechData('tech-panel-density') * 1.5",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, PropertyValue('Area') * 0.0001 * Pow(PropertyValue('Area') / 100000, -0.25))",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100000, 0.1)",
+        "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
+      },
+      "ResourceCost": {
+        "aluminium": "[Mass] * 0.4",
+        "silicon": "[Mass] * 0.3",
+        "copper": "[Mass] * 0.1",
+        "plastic": "[Mass] * 0.2"
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Area",
+          "Units": "m^2",
+          "DescriptionFormula": "'Panel area'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000000",
+          "MinFormula": "1000",
+          "StepFormula": "1000",
+          "PropertyFormula": "100000"
+        },
+        {
+          "Name": "Ideal Absorption Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'Peak wavelength for optimal absorption'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2000",
+          "MinFormula": "300",
+          "StepFormula": "1",
+          "PropertyFormula": "550"
+        },
+        {
+          "Name": "Bandwidth",
+          "Units": "nm",
+          "DescriptionFormula": "'Range around peak; wider reduces peak efficiency but increases versatility'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "TechData('tech-panel-bandwidth')",
+          "MinFormula": "TechData('tech-panel-bandwidth') * 0.5",
+          "StepFormula": "50",
+          "PropertyFormula": "300"
+        },
+        {
+          "Name": "Best Efficiency",
+          "Units": "%",
+          "DescriptionFormula": "'Absorption efficiency at peak wavelength'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-panel-efficiency') * ((TechData('tech-panel-bandwidth') * 0.5) / PropertyValue('Bandwidth'))"
+        },
+        {
+          "Name": "Worst Efficiency",
+          "Units": "%",
+          "DescriptionFormula": "'Absorption efficiency at bandwidth edges'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Best Efficiency') * 0.5"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
+          "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "grid-battery",
+      "Name": "Grid Battery",
+      "Formulas": {
+        "Description": "Stores power for a colony grid. The daily pass charges it from spare generation and draws it down to cover a shortfall before any tier goes short.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 2896.6",
+        "HTK": "0.5",
+        "CrewReq": "2",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000000, 0.1)",
+        "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "plastic": "[Mass] * 0.2",
+        "copper": "[Mass] * 0.2",
+        "lithium": "[Mass] * 0.4",
+        "graphite": "[Mass] * 0.1",
+        "aluminium": "[Mass] * 0.1"
+      },
+      "ComponentType": "Energy Storage",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the battery'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Energy Storage",
+          "Units": "KJ",
+          "DescriptionFormula": "'Energy capacity'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Mass') * 500 * TechData('tech-battery-capacity')"
+        },
+        {
+          "Name": "C-Rate",
+          "Units": "C",
+          "DescriptionFormula": "'Grid storage: charges or discharges fully in about 6.7 hours (0.15C)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.15"
+        },
+        {
+          "Name": "Charge Rate",
+          "Units": "kW",
+          "DescriptionFormula": "'Highest power the battery takes in: capacity times C-rate, per hour'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Energy Storage') * PropertyValue('C-Rate') / 3600"
+        },
+        {
+          "Name": "Discharge Rate",
+          "Units": "kW",
+          "DescriptionFormula": "'Highest power the battery gives out: capacity times C-rate, per hour'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Energy Storage') * PropertyValue('C-Rate') / 3600"
+        },
+        {
+          "Name": "Round-trip Efficiency",
+          "Units": "",
+          "DescriptionFormula": "'Share of the charging energy that comes back out. The loss is taken while charging'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.9"
+        },
+        {
+          "Name": "DB",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('electricity', PropertyValue('Energy Storage'), PropertyValue('Charge Rate'), PropertyValue('Discharge Rate'), PropertyValue('Round-trip Efficiency'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyStoreAtb"
+        }
+      ]
+    }
+  }
+]

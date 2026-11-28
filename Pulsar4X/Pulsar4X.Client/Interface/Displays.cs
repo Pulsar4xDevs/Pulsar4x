@@ -1,40 +1,214 @@
+using System.Linq;
 using System.Numerics;
 using ImGuiNET;
-using Pulsar4X.Engine;
-using Pulsar4X.Extensions;
-using Pulsar4X.Galaxy;
-using Pulsar4X.GeoSurveys;
-using Pulsar4X.JumpPoints;
-using Pulsar4X.Movement;
-using Pulsar4X.Names;
-using Pulsar4X.SDL2UI;
-using Pulsar4X.Ships;
-using Pulsar4X.Storage;
+using Pulsar4X.Client;
+using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Client.Interface;
 
 public class Displays
 {
-    /// <summary>
-    /// Display tooltip for a gravitational anomaly.
-    /// </summary>
-    /// <param name="state"></param>
-    /// <param name="jPSurveyableDB"></param>
-    public static void GravitationalAnomlay(GlobalUIState state, JPSurveyableDB jPSurveyableDB)
+    /// <summary>Snapshot-based gravitational-anomaly display for UI ported to the API galaxy model.</summary>
+    public static void GravitationalAnomlay(Pulsar4X.Api.GravSurveyView gravSurvey, Pulsar4X.Api.EntitySnapshot entity, Pulsar4X.Api.IClientSystem system, GlobalUIState uiState)
     {
-        ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
-        ImGui.Text("Gravitational anomaly!");
+        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+        ImGui.TextWrapped("Order a fleet equipped with a gravitational surveyor here. A successful survey may reveal a Jump Point to another system.");
         ImGui.PopStyleColor();
-        ImGui.NewLine();
-        ImGui.TextWrapped("Order a fleet equipped with a gravitational surveyor to survey this location. A successful survey may reveal a Jump Point to another system.");
-        ImGui.NewLine();
 
-        var factionID = state.Faction.Id;
-        var remainingPoints = jPSurveyableDB.PointsRequired;
-        if( jPSurveyableDB.SurveyPointsRemaining.ContainsKey(factionID))
-            remainingPoints = jPSurveyableDB.SurveyPointsRemaining[factionID];
+        ImGui.Columns(2, "##anomaly-tooltip", false);
+        ImGui.SetColumnWidth(0, 140);
 
-        ImGui.TextWrapped("Survey Points Required: " + remainingPoints + "/" + jPSurveyableDB.PointsRequired);
+        TooltipLabel("Gravity Survey");
+        if(gravSurvey.IsSurveyComplete)
+        {
+            ImGui.TextColored(Styles.GoodColor, "Complete");
+        }
+        else if(gravSurvey.HasSurveyStarted)
+        {
+            ImGui.TextColored(Styles.OkColor, "In progress " + gravSurvey.PercentComplete.ToString("0.#") + "%");
+        }
+        else
+        {
+            ImGui.TextColored(Styles.BadColor, "Not started");
+        }
+        ImGui.NextColumn();
+
+        ImGui.Columns(1);
+        if (!gravSurvey.IsSurveyComplete)
+            IntelDisplay.OfferLine(system, entity.Id, Pulsar4X.Api.IntelKind.Pin, "pin cleared", uiState);
+    }
+
+    /// <summary>Snapshot-based ship tooltip: remaining ΔV against full tanks.</summary>
+    public static void Ship(Pulsar4X.Api.ThrustView thrust)
+    {
+        string deltaVStr = Stringify.Velocity(thrust.DeltaVMps) + " Δv";
+        float fraction = thrust.MaxDeltaVMps > 0 ? (float)(thrust.DeltaVMps / thrust.MaxDeltaVMps) : 0;
+        var size = ImGui.GetContentRegionAvail();
+        ImGui.ProgressBar(fraction, new Vector2(size.X, 24), deltaVStr);
+    }
+
+    /// <summary>Snapshot-based system-body tooltip.</summary>
+    public static void SystemBody(Pulsar4X.Api.EntitySnapshot body, Pulsar4X.Api.IClientSystem system, GlobalUIState uiState)
+    {
+        var bodyView = body.GetView<Pulsar4X.Api.BodyView>();
+        if (bodyView == null) return;
+
+        int? parentId = body.GetView<Pulsar4X.Api.PositionView>()?.ParentId
+            ?? body.GetView<Pulsar4X.Api.OrbitView>()?.ParentId;
+        if (parentId is int pid && system.GetEntity(pid)?.GetView<Pulsar4X.Api.NameView>() is { } parentName)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextWrapped("Orbiting " + parentName.Name);
+            ImGui.PopStyleColor();
+        }
+
+        ImGui.Columns(2, "##sysbody-tooltip", false);
+        ImGui.SetColumnWidth(0, 140);
+
+        TooltipLabel("Colony");
+        Pulsar4X.Api.EntitySnapshot? colony = null;
+        foreach (var candidate in system.Entities)
+        {
+            if (candidate.GetView<Pulsar4X.Api.ColonyView>()?.PlanetEntityId == body.Id)
+            {
+                colony = candidate;
+                break;
+            }
+        }
+        if (colony != null)
+        {
+            var ownerColor = colony.Relation == Pulsar4X.Api.OwnerRelation.Owned ? Styles.GoodColor : Styles.OkColor;
+            ImGui.TextColored(ownerColor, colony.GetView<Pulsar4X.Api.NameView>()?.Name ?? "Unknown");
+        }
+        else
+        {
+            ImGui.TextColored(Styles.NeutralColor, "None");
+        }
+        ImGui.NextColumn();
+
+        bool isSurveyed = false;
+        TooltipLabel("Geo Survey");
+        if (body.GetView<Pulsar4X.Api.GeoSurveyView>() is { } geoSurvey)
+        {
+            if (geoSurvey.IsSurveyComplete)
+            {
+                isSurveyed = true;
+                ImGui.TextColored(Styles.GoodColor, "Complete");
+            }
+            else if (geoSurvey.HasSurveyStarted)
+            {
+                ImGui.TextColored(Styles.OkColor, "In progress " + geoSurvey.PercentComplete.ToString("0.#") + "%");
+            }
+            else
+            {
+                ImGui.TextColored(Styles.BadColor, "Not started");
+            }
+        }
+        else
+        {
+            ImGui.TextColored(Styles.NeutralColor, "Not surveyable");
+        }
+        ImGui.NextColumn();
+
+        if (isSurveyed)
+        {
+            var atmo = body.GetView<Pulsar4X.Api.AtmosphereView>();
+
+            TooltipLabel("Gravity");
+            ImGui.Text(Stringify.Velocity(bodyView.GravityMetresPerSec2));
+            ImGui.NextColumn();
+
+            TooltipLabel("Temperature");
+            double temp = atmo?.SurfaceTemperatureC ?? bodyView.SurfaceTemperatureC;
+            ImGui.Text(temp.ToString("0.#") + " °C");
+            ImGui.NextColumn();
+
+            TooltipLabel("Atmosphere");
+            if (atmo != null)
+                ImGui.Text(Stringify.Quantity(atmo.PressureAtm) + " atm");
+            else
+                ImGui.TextColored(Styles.NeutralColor, "None");
+            ImGui.NextColumn();
+
+            if (atmo != null)
+            {
+                TooltipLabel("Oxygen");
+                var oxygen = atmo.Composition.FirstOrDefault(g => g.Id == "oxygen");
+                if (oxygen != null)
+                {
+                    if (oxygen.PartialPressureAtm > 0.001f)
+                        ImGui.TextColored(Styles.GoodColor, oxygen.PartialPressureAtm.ToString("0.0##") + " atm");
+                    else
+                        ImGui.TextColored(Styles.OkColor, "Trace");
+                }
+                else
+                {
+                    ImGui.TextColored(Styles.NeutralColor, "None");
+                }
+                ImGui.NextColumn();
+
+                TooltipLabel("Hydrosphere");
+                if (atmo.Hydrosphere)
+                    ImGui.TextColored(Styles.GoodColor, "Yes");
+                else
+                    ImGui.TextColored(Styles.NeutralColor, "No");
+                ImGui.NextColumn();
+            }
+
+            TooltipLabel("Minerals");
+            if (body.HasView<Pulsar4X.Api.MineralDepositsView>())
+                ImGui.TextColored(Styles.GoodColor, "Detected");
+            else
+                ImGui.TextColored(Styles.NeutralColor, "None");
+            ImGui.NextColumn();
+
+            TooltipLabel("Colonizable");
+            if (body.HasView<Pulsar4X.Api.ColonizableView>())
+            {
+                if (bodyView.SupportsPopulations)
+                    ImGui.TextColored(Styles.GoodColor, "Yes");
+                else
+                    ImGui.TextColored(Styles.OkColor, "Requires infrastructure");
+            }
+            else
+            {
+                ImGui.TextColored(Styles.NeutralColor, "No");
+            }
+            ImGui.NextColumn();
+        }
+
+        ImGui.Columns(1);
+        if (!isSurveyed)
+            IntelDisplay.OfferLine(system, body.Id, Pulsar4X.Api.IntelKind.Geo, "geo chart", uiState);
+    }
+
+    /// <summary>Snapshot-based star tooltip.</summary>
+    public static void Star(Pulsar4X.Api.StarView star)
+    {
+        ImGui.Columns(2, "##star-tooltip", false);
+        ImGui.SetColumnWidth(0, 140);
+
+        TooltipLabel("Spectral Type");
+        ImGui.Text(star.SpectralType + star.SpectralSubDivision.ToString() + " " + star.LuminosityClass);
+        ImGui.NextColumn();
+
+        TooltipLabel("Class");
+        ImGui.Text(star.SpectralClass ?? "");
+        ImGui.NextColumn();
+
+        TooltipLabel("Temperature");
+        ImGui.Text(star.SurfaceTemperatureC.ToString("#,##0") + " °C");
+        ImGui.NextColumn();
+
+        TooltipLabel("Luminosity");
+        ImGui.Text(star.Luminosity.ToString("0.###") + " L☉");
+        ImGui.NextColumn();
+
+        TooltipLabel("Habitable Zone");
+        ImGui.Text(star.MinHabitableRadiusAu.ToString("0.##") + " – " + star.MaxHabitableRadiusAu.ToString("0.##") + " AU");
+        ImGui.NextColumn();
+
+        ImGui.Columns(1);
     }
 
     /// <summary>
@@ -44,47 +218,10 @@ public class Displays
     /// <param name="shipInfoDB"></param>
     /// <param name="massVolumeDB"></param>
     /// <param name="positionDB"></param>
-    public static void Ship(GlobalUIState state, ShipInfoDB shipInfoDB, MassVolumeDB massVolumeDB, PositionDB positionDB, CargoDefinitionsLibrary cargoLibrary)
+
+    private static void TooltipLabel(string text)
     {
-        if(shipInfoDB.OwningEntity == null)
-            return;
-
-        var (fuelType, fuelPercent) = shipInfoDB.OwningEntity.GetFuelInfo(cargoLibrary);
-        string fuelStr = "Fuel (" + (fuelPercent * 100) + "%) ";
-        if (shipInfoDB.OwningEntity.TryGetDatablob<NewtonThrustAbilityDB>(out var newtDB))
-            fuelStr += Stringify.Velocity(newtDB.DeltaV) + " Δv";
-        var size = ImGui.GetContentRegionAvail();
-
-        ImGui.ProgressBar((float)fuelPercent, new Vector2(size.X, 24), fuelStr);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip(fuelType?.Name ?? "Unknown");
-        }
-    }
-
-    public static void SystemBody(GlobalUIState state, SystemBodyInfoDB systemBodyInfoDB, MassVolumeDB massVolumeDB, PositionDB positionDB)
-    {
-        if(systemBodyInfoDB.OwningEntity == null) return;
-
-        // TODO: needs to add more information if the player has completed the geological survey.
-        var text = $"Mass of {Stringify.Mass(massVolumeDB.MassTotal)} and a radius of {Stringify.Distance(massVolumeDB.RadiusInM)}.";
-
-        if(positionDB.Parent != null)
-        {
-            text += $" Orbiting {positionDB.Parent.GetDataBlob<NameDB>().GetName(state.Faction.Id)}.";
-        }
-
-        ImGui.TextWrapped(text);
-
-        if(systemBodyInfoDB.OwningEntity.TryGetDatablob<GeoSurveyableDB>(out var geoSurveyableDB))
-        {
-            var factionID = state.Faction.Id;
-            var remainingPoints = geoSurveyableDB.PointsRequired;
-            if( geoSurveyableDB.GeoSurveyStatus.ContainsKey(factionID))
-                remainingPoints = geoSurveyableDB.GeoSurveyStatus[factionID];
-
-            ImGui.NewLine();
-            ImGui.TextWrapped("Survey Points Remaining: " + remainingPoints);
-        }
+        ImGui.TextColored(Styles.DescriptiveColor, text);
+        ImGui.NextColumn();
     }
 }

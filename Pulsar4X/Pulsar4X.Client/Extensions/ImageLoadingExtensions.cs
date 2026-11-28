@@ -1,11 +1,8 @@
-﻿using ImGuiSDL2CS;
-using Pulsar4X.Extensions;
-using SDL2;
+﻿using SDL3;
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 
-namespace Pulsar4X.SDL2UI
+namespace Pulsar4X.Client
 {
     public static class ImageLoadingExtensions
     {
@@ -22,32 +19,43 @@ namespace Pulsar4X.SDL2UI
             {
                 // Load the image
                 var filename = differentFilename.IsNotNullOrEmpty() ? differentFilename : imgName;
-                var path = Path.Combine("Resources", filename + extension);
+                var path = Path.Combine(PulsarMainWindow.ResourcesPath, filename + extension);
 
-                IntPtr sdlSurface = SDL2.SDL_image.IMG_Load(path);
-                if (sdlSurface == IntPtr.Zero)
+                // Check if file exists
+                if (!File.Exists(path))
                 {
-                    Console.WriteLine($"Failed to load BMP: {SDL.SDL_GetError()}");
+                    Console.WriteLine($"File not found: {path}");
+                    return IntPtr.Zero;
+                }
+#if DEBUG
+                Console.WriteLine($"Loading image: {path}");
+#endif
+                IntPtr texture = Image.LoadTexture(_uiState.ViewPort.Renderer, path);
+                if (texture == IntPtr.Zero)
+                {
+                    Console.WriteLine($"Failed to load image: {SDL.GetError()}");
                     return IntPtr.Zero;
                 }
 
-                IntPtr sdltexture = SDL.SDL_CreateTextureFromSurface(_uiState.rendererPtr, sdlSurface);
-                if (sdltexture == IntPtr.Zero)
-                {
-                    Console.WriteLine($"Failed to create texture: {SDL.SDL_GetError()}");
-                    SDL.SDL_FreeSurface(sdlSurface);
-                    return IntPtr.Zero;
-                }
+#if DEBUG
+                // Debug surface info
+                //var surface = Marshal.PtrToStructure<SDL.Surface>(sdlSurface);
+                //var format = Marshal.PtrToStructure<SDL.PixelFormat>(surface.Format);
+                SDL.GetTextureSize(texture, out var w, out var h);
 
-                SDL.SDL_FreeSurface(sdlSurface);
+                Console.WriteLine($"Successfully loaded: {imgName}");
+                Console.WriteLine($"Format: {extension}");
+                Console.WriteLine($"Texture pointer: {texture:X}");
+                //Console.WriteLine($"Pixel pointer: {surface.Pixels:X}");
+                Console.WriteLine($"Dimensions: {w}x{h}");
+                //Console.WriteLine($"BPP: {format.BitsPerPixel}");
+                //Console.WriteLine($"BytesPerPixel: {format.BytesPerPixel}");
+                //Console.WriteLine($"Pitch: {surface.Pitch}");
+                Console.WriteLine(new string('-', 50));
+#endif
 
-                // Try to bind the texture to OpenGL and check for errors
-                if (SDL.SDL_GL_BindTexture(sdltexture, out float _, out float _) != 0)
-                {
-                    Console.WriteLine($"Failed to bind texture to GL: {SDL.SDL_GetError()}");
-                }
-
-                _uiState.SDLImageDictionary.Add(imgName, sdltexture);
+                _uiState.SDLImageDictionary.Add(imgName, texture);
+                return texture;
             }
             return _uiState.SDLImageDictionary[imgName];
         }
@@ -177,6 +185,21 @@ namespace Pulsar4X.SDL2UI
         {
             //LoadImg("Select", Path.Combine(rf, "SelectIco.bmp"));
             return _uiState.ImgByName("Select", "SelectIco");
+        }
+
+        public static IntPtr Img_FleetShips(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("FleetShips", "FleetShipsIco");
+        }
+
+        public static IntPtr Img_Commanders(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("Commanders", "CommandersIco");
+        }
+
+        public static IntPtr Img_Factions(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("Factions", "FactionsIco");
         }
 
         public static IntPtr Img_Tree(this GlobalUIState _uiState)

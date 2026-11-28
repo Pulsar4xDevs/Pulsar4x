@@ -3,171 +3,376 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
-using ImGuiSDL2CS;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface;
 using Pulsar4X.Client.Interface.Widgets;
-using Pulsar4X.Colonies;
-using Pulsar4X.Engine;
-using Pulsar4X.Datablobs;
-using Pulsar4X.Engine.Orders;
-using Pulsar4X.DataStructures;
-using Pulsar4X.Extensions;
-using Pulsar4X.Fleets;
-using Pulsar4X.GeoSurveys;
-using Pulsar4X.JumpPoints;
-using Pulsar4X.Names;
-using Pulsar4X.Ships;
-using Pulsar4X.Storage;
-using Pulsar4X.Galaxy;
-using Pulsar4X.Movement;
 
-namespace Pulsar4X.SDL2UI
+namespace Pulsar4X.Client
 {
-    public class FleetWindow : PulsarGuiWindow
+    public class FleetWindow : UniquePulsarGuiWindow<FleetWindow>
     {
+        // Styles.TableFlags carries SizingStretchProp; a table that wants another sizing policy masks it out first.
+        const ImGuiTableFlags SizingPolicies = ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.SizingFixedSame
+            | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.SizingStretchSame;
+
         private enum IssueOrderType
         {
             MoveTo,
             GeoSurvey,
-            JPSurvey,
+            GravSurvey,
+            MineAsteroids,
             Jump,
             RefuelAt,
+            Trade,
+            Haul,
+            HaulContract,
+            MoveGoods,
+            Bootstrap,
+            LoadGoods,
+            UnloadGoods,
+            PlotWarpTo,
+            PlotCircularise,
+            PlotChangeAltitude,
+            PlotMatchOrbit,
+            Wait,
+        }
+
+        private enum OrderBand
+        {
+            Ship,
+            Well,
+            System,
         }
 
         private IssueOrderType selectedIssueOrderType = IssueOrderType.MoveTo;
+        private OrderBand selectedBand = OrderBand.Ship;
+        // The selected row is a manual plot. A goal row clears it. The agent does not replan these.
+        private bool plotting;
+        private int goodsSourceId = -1;
+        private int goodsDestId = -1;
+        private int bootSourceId = -1;
+        private int bootDestId = -1;
+        private readonly Dictionary<string, int> bootCounts = new();
+        // The fleet Bootstrap order's prioritized crate list. Seeded from the mod's default list when a fleet is picked.
+        private BootstrapOrderList? bootList;
+        private int bootListFleetId = int.MinValue;
+        private string bootAddPick = "";
+        private string bootFitKey = "";
+        private BootstrapSiteBuildList bootSites = new();
+        private string bootSitePick = "";
+        private int loadColonyId = -1;
+        private int unloadColonyId = -1;
+        private WaitIssueKind waitKind = WaitIssueKind.UntilDate;
+        private int waitYear;
+        private int waitMonth = 1;
+        private int waitDay = 1;
+        private int waitHour;
+        private bool waitDateSeeded;
+        private double waitDurationAmount = WaitOrderUi.DefaultDurationAmount;
+        private int waitDurationUnit = (int)WaitOrderUi.DefaultDurationUnit;
+        private int waitColonyId = -1;
+        private int waitItemId = -1;
+        private int waitUnits = 1;
+        private int goodsSeedSource = int.MinValue;
+        private int loadSeedSource = int.MinValue;
+        private int unloadSeedShip = int.MinValue;
+        private readonly Dictionary<int, int> goodsAmounts = new();
+        private readonly Dictionary<int, int> loadAmounts = new();
+        private readonly Dictionary<int, int> unloadAmounts = new();
+        private double plotAltitudeM;
+        private int tripTargetId = -1;
+        private string? moveReject;
+        private MoveOrderOptions moveOptions = new();
+        private readonly MovePreviewSession moveSession = new();
+        private readonly PorkchopPanel movePork = new() { SelectBestWhenReady = false };
+        private int movePorkShip = int.MinValue;
+        private int movePorkBody = int.MinValue;
+        private int movePorkDay = int.MinValue;
+        private int moveSeenDay = int.MinValue;
+        private bool moveWasFeasible;
+        private string moveDayNote = "";
+        // Last preview, so the timing radios know whether Auto picked warp before this frame's plan returns.
+        private string moveShownMode = "";
+        private bool moveCanPick = true;
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NoJumpLinks =
+            new Dictionary<string, IReadOnlyList<string>>();
 
-        private FleetDB? factionRoot;
-        private int factionID;
-        private Entity dragEntity = Entity.InvalidEntity;
-        public Entity? SelectedFleet { get; private set; } = null;
-        private Entity? selectedFleetFlagship = null;
-        private Entity? selectedFleetSystem = null;
-        private FleetDB? selectedFleetDB = null;
-        private bool selectedFleetInheritOrders = false;
-        int nameCounter = 1;
-        private Dictionary<Entity, bool> selectedShips = new ();
-        private Dictionary<Entity, bool> selectedUnattachedShips = new ();
+        private int? selectedFleetId = null;
+        // The ship whose orders the right-hand pane is editing. Null means the selected fleet.
+        private int? orderShipId = null;
+        // A visible ship this faction does not own, shown read-only. Never in galaxy.Fleets.
+        private int? inspectShipId = null;
+        private string? inspectSystemId = null;
+        private EntitySnapshot? inspectShip = null;
+        // Re-selects the first root fleet after connect/faction change, mirroring the old default selection.
+        private bool autoSelectFirstFleet = true;
+        private int dragFleetId = -1;
+        private readonly List<int> dragShipIds = new();
+        private Dictionary<int, bool> selectedShips = new ();
+        private Dictionary<int, bool> selectedUnattachedShips = new ();
 
-        private ConditionalOrder? selectedOrder = null;
+        /// <summary>The id of the fleet this window is managing, or null when none is selected.</summary>
+        public int? SelectedFleetId => selectedFleetId;
 
-        private Dictionary<ConditionItem, int> orderConditionIndexes = new Dictionary<ConditionItem, int>();
-        private int orderComparisonIndex = 0;
-        private string[] orderComparisons;
+        // The snapshot of the selected fleet, re-resolved each frame from the galaxy model (fleet
+        // pushes replace the whole tree, so cached FleetSnapshot references go stale).
+        private FleetSnapshot? selectedFleet = null;
+        private ShipSnapshot? orderShip = null;
+        // The ship whose captain chair the assign modal is editing. A fleet commander is the flagship's captain.
+        private int? captainChooserShipId = null;
+        private ColonyConstructionDisplay? _shipConstruction;
+        // Log tab scrolls to the latest line when it opens or the book grows.
+        private int _logShownId = -1;
+        private int _logShownCount = -1;
+
+        // ----- Standing Orders editor -----
+        // The editor works on a local copy of the fleet's StandingOrders snapshot; Save replaces
+        // the fleet's whole list with one SetStandingOrdersCommand.
+
+        private sealed class StandingOrderEdit
+        {
+            public byte[] NameBuffer = new byte[32];
+            public List<StandingOrderConditionEdit> Conditions = new();
+            public List<string> Actions = new();
+        }
+
+        private sealed class StandingOrderConditionEdit
+        {
+            public string ConditionType = "";
+            public StandingOrderComparison Comparison;
+            public float Threshold;
+            /// <summary>How this condition combines with the next one.</summary>
+            public StandingOrderLogic Logic = StandingOrderLogic.And;
+        }
+
+        // Display registry for the contract's StandingOrderTypes ids.
+        private static readonly (string Id, string Label)[] StandingOrderActionTypes =
+        {
+            (StandingOrderTypes.MoveToNearestColony, "Move to Nearest Colony"),
+            (StandingOrderTypes.MoveToNearestGeoSurvey, "Move to Nearest Geo Survey"),
+            (StandingOrderTypes.MoveToNearestAnomaly, "Move to Nearest Anomaly"),
+            (StandingOrderTypes.Refuel, "Refuel"),
+            (StandingOrderTypes.Resupply, "Resupply"),
+        };
+
+        private static readonly (string Id, string Label, string Description, float Min, float Max)[] StandingOrderConditionTypes =
+        {
+            (StandingOrderTypes.FuelCondition, "Fuel (Fleet Avg)", "percent", 0, 100),
+        };
+
+        private static readonly string[] orderComparisons = { "<", "<=", "=", ">", ">=" };
+
+        private List<StandingOrderEdit>? editedOrders;
+        private IReadOnlyList<StandingOrder>? editedOrdersSource;
+        private bool standingOrdersDirty;
+        private int selectedOrderIndex = -1;
         private int orderActionsIndex = 0;
         private int orderConditionsIndex = 0;
-        private string[] orderActionDescriptions = OrderRegistry.Actions.Keys.ToArray();
-        private string[] orderConditionDescriptions = OrderRegistry.Conditions.Keys.ToArray();
-        private byte[] orderNameBuffer = new byte[32];
-
-        private List<EntityState> moveToList = new ();
-        private List<EntityState> geoSurveyList = new ();
-        private List<EntityState> gravSurveyList = new ();
-        private List<EntityState> colonyList = new ();
-        private List<EntityState> jumpPointList = new ();
 
         private FleetWindow()
         {
-            FactionChanged(_uiState);
-
             _uiState.OnFactionChanged += FactionChanged;
-
-            orderComparisons = new string[5];
-            orderComparisons[0] = ComparisonType.LessThan.ToDescription();
-            orderComparisons[1] = ComparisonType.LessThanOrEqual.ToDescription();
-            orderComparisons[2] = ComparisonType.EqualTo.ToDescription();
-            orderComparisons[3] = ComparisonType.GreaterThan.ToDescription();
-            orderComparisons[4] = ComparisonType.GreaterThanOrEqual.ToDescription();
         }
         internal static FleetWindow GetInstance()
         {
-            if (!_uiState.LoadedWindows.ContainsKey(typeof(FleetWindow)))
+            if(_uiState.TryGetUniqueWindow<FleetWindow>(out var window))
             {
-                return new FleetWindow();
+                return window;
             }
-            return (FleetWindow)_uiState.LoadedWindows[typeof(FleetWindow)];
+
+            return _uiState.AddUniqueWindow(new FleetWindow());
         }
 
         private void FactionChanged(GlobalUIState uiState)
         {
-            factionID = uiState.Faction.Id;
-            factionRoot = uiState.Faction.GetDataBlob<FleetDB>();
-
-            if(factionRoot.Children.Count > 0)
-            {
-                SelectFleet(factionRoot.Children.Where(c => c.HasDataBlob<FleetDB>()).First());
-            }
-            else
-            {
-                SelectFleet(null);
-            }
+            SelectFleet(null);
+            autoSelectFirstFleet = true;
         }
 
-        public void SelectFleet(Entity? fleet)
+        public void SelectFleet(int? fleetId)
         {
-            SelectedFleet = fleet;
+            selectedFleetId = fleetId;
             selectedShips = new ();
-            SelectOrder(null);
-
-            SelectedFleet?.TryGetDatablob<FleetDB>(out selectedFleetDB);
-            if(selectedFleetDB == null || selectedFleetDB.FlagShipID == -1)
-            {
-                selectedFleetFlagship = null;
-                selectedFleetSystem = null;
-            }
-            else
-            {
-                selectedFleetDB.OwningEntity?.Manager?.TryGetEntityById(selectedFleetDB.FlagShipID, out selectedFleetFlagship);
-                if(selectedFleetFlagship != null && selectedFleetFlagship.IsValid && selectedFleetFlagship.TryGetDatablob<PositionDB>(out var positionDB))
-                {
-                    selectedFleetSystem = positionDB?.Root;
-                }
-                else
-                {
-                    // If the above condition failed the selectedFleetFlagship needs to be set to null
-                    selectedFleetFlagship = null;
-                }
-                selectedFleetInheritOrders = selectedFleetDB.InheritOrders;
-            }
+            orderShipId = null;
+            autoSelectFirstFleet = false;
+            editedOrders = null;
+            editedOrdersSource = null;
+            standingOrdersDirty = false;
+            selectedOrderIndex = -1;
+            captainChooserShipId = null;
+            inspectShipId = null;
+            inspectSystemId = null;
+            inspectShip = null;
         }
 
-        private void SelectOrder(ConditionalOrder? order)
+        private static FleetSnapshot? FindFleet(IReadOnlyList<FleetSnapshot> fleets, int fleetId)
         {
-            selectedOrder = order;
-
-            if(selectedOrder != null)
+            foreach(var fleet in fleets)
             {
-                orderNameBuffer = selectedOrder.Name.IsNullOrEmpty() ? new byte[32] : ImGuiSDL2CSHelper.BytesFromString(selectedOrder.Name, 32);
+                if(fleet.Id == fleetId) return fleet;
+                if(FindFleet(fleet.SubFleets, fleetId) is { } nested) return nested;
             }
+            return null;
+        }
+
+        /// <summary>
+        /// The pane follows this ship. The fleet row is no longer the selection, so an unassigned
+        /// ship is not shown beside a fleet that is also selected.
+        /// </summary>
+        internal void OrderShip(int shipId)
+        {
+            orderShipId = shipId;
+            selectedFleetId = null;
+            autoSelectFirstFleet = false;
+            captainChooserShipId = null;
+            plotAltitudeM = 0;
+            inspectShipId = null;
+            inspectSystemId = null;
+            inspectShip = null;
+            SetActive(true);
+        }
+
+        /// <summary>Opens the window on a visible ship this faction does not own, read-only. An owned id goes to OrderShip.</summary>
+        internal void InspectShip(int shipId, string systemId)
+        {
+            var entity = _uiState.GameClient?.Galaxy?.GetSystem(systemId)?.GetEntity(shipId);
+            if (entity != null && entity.Relation == OwnerRelation.Owned)
+            {
+                OrderShip(shipId);
+                return;
+            }
+
+            inspectShipId = shipId;
+            inspectSystemId = systemId;
+            orderShipId = null;
+            selectedFleetId = null;
+            autoSelectFirstFleet = false;
+            captainChooserShipId = null;
+            SetActive(true);
+        }
+
+        private static ShipSnapshot? FindShip(IClientGalaxy galaxy, int shipId)
+        {
+            foreach (var ship in galaxy.UnattachedShips)
+            {
+                if (ship.Id == shipId)
+                    return ship;
+            }
+            return FindShip(galaxy.Fleets, shipId);
+        }
+
+        private static ShipSnapshot? FindShip(IReadOnlyList<FleetSnapshot> fleets, int shipId)
+        {
+            foreach (var fleet in fleets)
+            {
+                foreach (var ship in fleet.Ships)
+                {
+                    if (ship.Id == shipId)
+                        return ship;
+                }
+                if (FindShip(fleet.SubFleets, shipId) is { } nested)
+                    return nested;
+            }
+            return null;
+        }
+
+        static bool ShipHasCaptain(ShipSnapshot ship) => ship.CommanderId != null;
+
+        static string CaptainLabel(ShipSnapshot ship)
+        {
+            if (!ShipHasCaptain(ship))
+                return "None";
+            return string.IsNullOrEmpty(ship.CommanderName) ? "Unknown" : ship.CommanderName!;
+        }
+
+        static string CaptainTooltip(ShipSnapshot ship)
+        {
+            string? refusal = CrewRules.AssignCaptainRefusal(ship);
+            if (refusal != null)
+                return refusal;
+            return ShipHasCaptain(ship)
+                ? "Replace this captain, or choose None and plot the ship's actions yourself."
+                : "No captain. Choose an officer, or leave None and plot this ship's actions yourself.";
+        }
+
+        static bool HasGoal(GoalSnapshot? goal) => goal != null && goal.Name.Length > 0;
+
+        static bool CanCancelGoal(GoalSnapshot? goal)
+        {
+            if (goal == null || goal.PlayerCancelled || goal.Name.Length == 0)
+                return false;
+            return goal.Status is "Planning" or "Active" or "Holding" or "Failing";
         }
 
         internal override void Display()
         {
             if(!IsActive) return;
 
-            if(Window.Begin("Fleet Management", ref IsActive, _flags))
+            var galaxy = _uiState.GameClient?.Galaxy;
+            if(galaxy == null) return;
+
+            orderShip = orderShipId is { } shipId ? FindShip(galaxy, shipId) : null;
+            if (orderShipId != null && orderShip == null)
+                orderShipId = null;
+
+            if (inspectShipId is int foreignId)
             {
-                DisplayFleetList();
+                var found = ForeignEntities.ResolveForeignShip(
+                    foreignId,
+                    inspectSystemId,
+                    galaxy.KnownSystems.Select(s => (s.SystemId, (IEnumerable<EntitySnapshot>?)galaxy.GetSystem(s.SystemId)?.Entities)));
+                if (found is { } hit)
+                {
+                    inspectShip = hit.Ship;
+                    inspectSystemId = hit.SystemId;
+                }
+                else
+                {
+                    inspectShipId = null;
+                    inspectSystemId = null;
+                    inspectShip = null;
+                }
+            }
+            else
+                inspectShip = null;
 
-                if(SelectedFleet == null) return;
+            if(autoSelectFirstFleet && orderShip == null && inspectShip == null && galaxy.Fleets.Count > 0)
+            {
+                SelectFleet(galaxy.Fleets[0].Id);
+            }
 
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
-                var ysize = ImGui.GetContentRegionAvail().Y;
-                DisplayShips();
-                ImGui.SetCursorPosY(ysize * 0.5f);
-                DisplayOrders();
-                
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
+            // Resolve the selection against the current push; a disbanded fleet drops the selection.
+            selectedFleet = selectedFleetId is { } id ? FindFleet(galaxy.Fleets, id) : null;
 
-                DisplayTabs();
+            ImGui.SetNextWindowSize(new Vector2(1000, 600), ImGuiCond.FirstUseEver);
+            using (var w = Window.Scope("Fleets and Ships", ref IsActive, _flags))
+            {
+                if (w.Visible)
+                {
+                    DisplayFleetList(galaxy);
 
-                Window.End();
+                    if (inspectShip != null)
+                    {
+                        ImGui.SameLine();
+                        ImGui.SetCursorPosY(27f);
+                        DisplayInspectedShip(galaxy, inspectShip, inspectSystemId!);
+                    }
+                    else if(selectedFleet != null || orderShip != null)
+                    {
+                        ImGui.SameLine();
+                        ImGui.SetCursorPosY(27f);
+                        DisplayTabs(galaxy);
+                    }
+
+                    DisplayCaptainChooser(galaxy);
+            
+                }
             }
         }
 
-        private void DisplayTabs()
+        private void DisplayTabs(IClientGalaxy galaxy)
         {
-            if(SelectedFleet == null) return;
+            if(selectedFleet == null && orderShip == null) return;
 
             if(ImGui.BeginChild("FleetTabs"))
             {
@@ -175,50 +380,34 @@ namespace Pulsar4X.SDL2UI
 
                 if(ImGui.BeginTabItem("Summary"))
                 {
-                    Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                    var firstChildSize = new Vector2(windowContentSize.X * 0.99f, windowContentSize.Y);
-                    var secondChildSize = new Vector2(windowContentSize.X * 0.5f - (windowContentSize.X * 0.01f), windowContentSize.Y);
-                    if (ImGui.BeginChild("FleetSummary1", firstChildSize, true))
+                    if (orderShip != null)
                     {
-                        if (ImGui.CollapsingHeader("Fleet Information", ImGuiTreeNodeFlags.DefaultOpen))
+                        DisplayShipSummary(galaxy);
+                    }
+                    else if (selectedFleet != null)
+                    {
+                        Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+                        var firstChildSize = new Vector2(windowContentSize.X * 0.99f, windowContentSize.Y);
+                        if (ImGui.BeginChild("FleetSummary1", firstChildSize, ImGuiChildFlags.Borders))
                         {
-                            ImGui.Columns(2);
-                            DisplayHelpers.PrintRow("Name", SelectedFleet.GetName(factionID));
-
-                            if (selectedFleetFlagship != null)
+                            if (ImGui.CollapsingHeader("Fleet Information", ImGuiTreeNodeFlags.DefaultOpen))
                             {
-                                DisplayHelpers.PrintRow("Flagship", selectedFleetFlagship.GetName(factionID));
+                                ImGui.Columns(2, "##fleet-information", true);
+                                DisplayHelpers.PrintRow("Name", selectedFleet.Name);
+                                DisplayHelpers.PrintRow("Flagship", selectedFleet.FlagshipName ?? "-");
+                                DisplayFleetCommanderRow();
+                                DisplayHelpers.PrintRow("Command span", SpanLine(),
+                                    tooltipTwo: "The narrower of the flagship's bridge and its captain's rank.");
 
-                                string commanderName = "None";
-                                if (selectedFleetFlagship.TryGetDatablob<ShipInfoDB>(out var shipInfoDB)
-                                    && shipInfoDB.CommanderID != -1)
+                                // Current system
+                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                                ImGui.Text("Current System");
+                                ImGui.PopStyleColor();
+                                ImGui.NextColumn();
+                                if (ImGui.SmallButton(selectedFleet.SystemName ?? "Unknown"))
                                 {
-                                    if(shipInfoDB.OwningEntity != null && shipInfoDB.OwningEntity.Manager != null)
-                                    {
-                                        shipInfoDB.OwningEntity.Manager.TryGetEntityById(shipInfoDB.CommanderID, out var commanderEntity);
-                                        commanderName = commanderEntity.GetName(factionID);
-                                    }
-                                }
-                                DisplayHelpers.PrintRow("Commander", commanderName);
-                            }
-                            else
-                            {
-                                DisplayHelpers.PrintRow("Flagship", "-");
-                                DisplayHelpers.PrintRow("Commander", "-");
-                            }
-
-                            // Current system
-                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                            ImGui.Text("Current System");
-                            ImGui.PopStyleColor();
-                            ImGui.NextColumn();
-                            if (selectedFleetFlagship != null && selectedFleetSystem != null && selectedFleetFlagship.TryGetDatablob<PositionDB>(out var positionDB))
-                            {
-                                StarSystem? starSystem = (StarSystem?)positionDB.OwningEntity?.Manager;
-                                if (ImGui.SmallButton(starSystem?.NameDB.OwnersName ?? "Unknown"))
-                                {
-                                    if(starSystem != null)
-                                        _uiState.SetActiveSystem(starSystem.ManagerID);
+                                    if(selectedFleet.SystemId != null)
+                                        _uiState.SetActiveSystem(selectedFleet.SystemId);
                                 }
                                 ImGui.NextColumn();
                                 ImGui.Separator();
@@ -227,615 +416,3383 @@ namespace Pulsar4X.SDL2UI
                                 ImGui.Text("Orbiting");
                                 ImGui.PopStyleColor();
                                 ImGui.NextColumn();
-                                if (ImGui.SmallButton(positionDB.Parent?.GetName(factionID) ?? "Unknown"))
+                                // The server already resolved this to the nearest faction-visible ancestor
+                                // (hidden entities like un-surveyed anomalies are skipped).
+                                if (ImGui.SmallButton(selectedFleet.OrbitingName ?? "Unknown"))
                                 {
-                                    if(positionDB.Parent != null)
-                                        _uiState.EntityClicked(positionDB.Parent.Id, starSystem.ManagerID, MouseButtons.Primary);
+                                    if(selectedFleet.OrbitingEntityId is { } orbitingId && selectedFleet.SystemId != null)
+                                        _uiState.EntityClicked(orbitingId, selectedFleet.SystemId, MouseButtons.Primary);
                                 }
-                            }
-                            else
-                            {
-                                ImGui.Text("Unknown");
                                 ImGui.NextColumn();
                                 ImGui.Separator();
-                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                                ImGui.Text("Orbiting");
-                                ImGui.PopStyleColor();
-                                ImGui.NextColumn();
-                                ImGui.Text("Unknown");
+                                DisplayHelpers.PrintRow("Ships", selectedFleet.Ships.Count.ToString());
+                                ImGui.Columns(1);
                             }
-                            ImGui.NextColumn();
-                            ImGui.Separator();
-                            DisplayHelpers.PrintRow("Ships", SelectedFleet.GetDataBlob<FleetDB>().GetChildren().Where(x => !x.HasDataBlob<FleetDB>()).Count().ToString());
                         }
-                        ImGui.Columns(1);
-                        
-                        
-
-                        
-                        
-                        
                         ImGui.EndChild();
                     }
-                    ImGui.SameLine();
                     ImGui.EndTabItem();
                 }
 
-                if (ImGui.BeginTabItem("Issue Orders"))
+                if (ImGui.BeginTabItem("Orders"))
                 {
                     var size = ImGui.GetContentRegionAvail();
-                    var firstChildSize = new Vector2(size.X * 0.27f, size.Y);
-                    var secondChildSize = new Vector2(size.X * 0.73f - (size.X * 0.01f), size.Y);
-                    if(ImGui.BeginChild("IssueOrders-List", firstChildSize, true))
-                    {
-                        DisplayHelpers.Header("Available Orders");
-
-                        if(ImGui.Selectable("Move to ...", selectedIssueOrderType == IssueOrderType.MoveTo))
-                        {
-                            selectedIssueOrderType = IssueOrderType.MoveTo;
-                        }
-                        if(ImGui.Selectable("Refuel at ...", selectedIssueOrderType == IssueOrderType.RefuelAt))
-                        {
-                            selectedIssueOrderType = IssueOrderType.RefuelAt;
-                        }
-                        if(SelectedFleet.HasGeoSurveyAbility() && ImGui.Selectable("Geo Survey ...", selectedIssueOrderType == IssueOrderType.GeoSurvey))
-                        {
-                            selectedIssueOrderType = IssueOrderType.GeoSurvey;
-                        }
-                        if(SelectedFleet.HasJPSurveyAbililty() && ImGui.Selectable("Grav Survey ...", selectedIssueOrderType == IssueOrderType.JPSurvey))
-                        {
-                            selectedIssueOrderType = IssueOrderType.JPSurvey;
-                        }
-                        if(ImGui.Selectable("Jump...", selectedIssueOrderType == IssueOrderType.Jump))
-                        {
-                            selectedIssueOrderType = IssueOrderType.Jump;
-                        }
-
-                        ImGui.EndChild();
-                    }
+                    var column = new Vector2(size.X * 0.33f, size.Y);
+                    var formSize = new Vector2(size.X * 0.33f - (size.X * 0.01f), size.Y);
+                    if (ImGui.BeginChild("Orders-Queue", column, ImGuiChildFlags.Borders))
+                        DisplayOrders();
+                    ImGui.EndChild();
                     ImGui.SameLine();
-                    IssueOrdersDisplay(secondChildSize);
+                    if (ImGui.BeginChild("IssueOrders-List", column, ImGuiChildFlags.Borders))
+                        DisplayOrderChoices(galaxy);
+                    ImGui.EndChild();
+                    ImGui.SameLine();
+                    IssueOrdersDisplay(galaxy, formSize);
                     ImGui.EndTabItem();
                 }
 
-                if(ImGui.BeginTabItem("Standing Orders"))
+                if (orderShip != null
+                    && SubjectEntity(galaxy)?.GetView<ConstructionView>() is { IsShip: true } construction
+                    && ImGui.BeginTabItem("Construction"))
                 {
-                    var size = ImGui.GetContentRegionAvail();
-                    var firstChildSize = new Vector2(size.X * 0.33f, size.Y);
-                    var secondChildSize = new Vector2(size.X * 0.67f - (size.X * 0.01f), size.Y);
-                    if(ImGui.BeginChild("StandingOrders-List", firstChildSize, true))
-                    {
-                        var sizeAvailable = ImGui.GetContentRegionAvail();
-                        DisplayHelpers.Header("Order List");
-                        // if(selectedFleet.GetDataBlob<FleetDB>().Parent.Guid != factionID)
-                        // {
-                        //     if(ImGui.Checkbox("Inherit Orders###fleet-inherit-orders", ref selectedFleetInheritOrders))
-                        //     {
-                        //         var order = FleetOrder.ToggleInheritOrders(factionID, selectedFleet);
-                        //         StaticRefLib.OrderHandler.HandleOrder(order);
-                        //     }
-                        //     if(ImGui.IsItemHovered())
-                        //     {
-                        //         ImGui.SetTooltip("If checked the fleet will inherit it's orders from the fleet above it in the command heirarchy.");
-                        //     }
-                        // }
-                        if(selectedFleetDB?.StandingOrders.Count > 0)
-                        {
-                            var count = selectedFleetDB.StandingOrders.Count;
-                            var orders = selectedFleetDB.StandingOrders.ToArray();
-                            for(int i = 0; i < count; i++)
-                            {
-                                ImGui.PushID(orders[i].GetHashCode());
-                                bool isSelected = selectedOrder == orders[i];
-                                var name = orders[i].Name.IsNullOrEmpty() ? "<un-named>" : orders[i].Name;
-                                if(ImGui.Selectable((i + 1) + ". " + name, ref isSelected))
-                                {
-                                    SelectOrder(orders[i]);
-                                }
-                                if(ImGui.BeginPopupContextItem())
-                                {
-                                    if(i > 0 && ImGui.MenuItem("Move Up"))
-                                    {
-                                        var temp = selectedFleetDB.StandingOrders[i - 1];
-                                        selectedFleetDB.StandingOrders[i - 1] = selectedFleetDB.StandingOrders[i];
-                                        selectedFleetDB.StandingOrders[i] = temp;
-                                    }
-                                    if(i < count - 1 && ImGui.MenuItem("Move Down"))
-                                    {
-                                        var temp = selectedFleetDB.StandingOrders[i + 1];
-                                        selectedFleetDB.StandingOrders[i + 1] = selectedFleetDB.StandingOrders[i];
-                                        selectedFleetDB.StandingOrders[i] = temp;
-                                    }
-                                    if(ImGui.MenuItem("Delete Order"))
-                                    {
-                                        selectedFleetDB.StandingOrders.Remove(orders[i]);
-                                        if(isSelected)
-                                            SelectOrder(null);
-                                    }
-                                    ImGui.EndPopup();
-                                }
-                                ImGui.PopID();
-                            }
-                        }
-                        else
-                        {
-                            ImGui.Text("No orders");
-                        }
-
-                        ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
-                        if(ImGui.Button("Create New Order", new Vector2(sizeAvailable.X, 0)))
-                        {
-                            var order = new ConditionalOrder();
-                            selectedFleetDB?.StandingOrders.Add(order);
-
-                            // if this is the first order, select it
-                            if(selectedFleetDB?.StandingOrders.Count == 1)
-                                SelectOrder(order);
-                        }
-                        ImGui.EndChild();
-                    }
-                    ImGui.SameLine();
-                    if(selectedOrder != null && ImGui.BeginChild("StandingOrders-edit", secondChildSize, true))
-                    {
-                        var sizeAvailable = ImGui.GetContentRegionAvail();
-                        DisplayHelpers.Header("Order Name");
-                        ImGui.InputText("", orderNameBuffer, 32);
-                        ImGui.NewLine();
-                        DisplayHelpers.Header("Conditions", "If the conditions listed are true, the actions will execute.");
-
-                        var count = selectedOrder.Condition.ConditionItems.Count;
-                        var items = selectedOrder.Condition.ConditionItems.ToArray();
-                        for(int i = 0; i < count; i++)
-                        {
-                            var conditionItem = items[i];
-                            ImGui.PushID(conditionItem.UniqueID);
-                            if(!orderConditionIndexes.ContainsKey(conditionItem)) orderConditionIndexes.Add(conditionItem, 0);
-                            var index = orderConditionIndexes[conditionItem];
-                            var condition = conditionItem.Condition;
-                            ImGui.Button(OrderRegistry.ConditionDescriptions[conditionItem.Condition.GetType()], new Vector2(Math.Max(sizeAvailable.X * 0.4f, 128f), 0f));
-
-                            switch(condition.DisplayType)
-                            {
-                                case ConditionDisplayType.Comparison:
-                                    ComparisonCondition comparisonCondition = (ComparisonCondition)condition;
-                                    int value = (int)comparisonCondition.Threshold;
-                                    int comparisonIndex = Array.IndexOf(orderComparisons, comparisonCondition.ComparisionType.ToDescription());
-                                    ImGui.SameLine();
-                                    ImGui.SetNextItemWidth(Math.Max(sizeAvailable.X * 0.075f, 16f));
-                                    if(ImGui.Combo("###orderComparison", ref comparisonIndex, orderComparisons, orderComparisons.Length))
-                                    {
-                                        ComparisonType? comparisonType = (ComparisonType?)Enum.GetValues(typeof(ComparisonType)).GetValue(comparisonIndex);
-                                        if(comparisonType != null)
-                                            comparisonCondition.ComparisionType = comparisonType.Value;
-                                    }
-                                    ImGui.SameLine();
-                                    ImGui.SetNextItemWidth(Math.Max(sizeAvailable.X * 0.15f, 32f));
-                                    if(ImGui.InputInt(comparisonCondition.Description + "###orderValue", ref value, 1, 5))
-                                    {
-                                        if(value < comparisonCondition.MinValue) value = (int)comparisonCondition.MinValue;
-                                        if(value > comparisonCondition.MaxValue) value = (int)comparisonCondition.MaxValue;
-
-                                        comparisonCondition.Threshold = value;
-                                    }
-                                    break;
-                            }
-
-                            // Show the logical operators UI on all but the last item
-                            ImGui.SameLine();
-                            var position = ImGui.GetCursorPos();
-                            if(i < count - 1)
-                            {
-                                if(conditionItem.LogicalOperation == null)
-                                    conditionItem.LogicalOperation = LogicalOperation.And;
-
-                                ImGui.SetCursorPosY(position.Y + 12f);
-                                if(conditionItem.LogicalOperation == LogicalOperation.And)
-                                {
-                                    ImGui.SetCursorPosX(sizeAvailable.X - 82f);
-                                    if(ImGui.Button("AND"))
-                                    {
-                                        conditionItem.LogicalOperation = LogicalOperation.Or;
-                                    }
-                                }
-                                else
-                                {
-                                    ImGui.SetCursorPosX(sizeAvailable.X - 48f);
-                                    if(ImGui.Button("OR"))
-                                    {
-                                        conditionItem.LogicalOperation = LogicalOperation.And;
-                                    }
-                                }
-                            }
-                            ImGui.SameLine();
-                            ImGui.SetCursorPos(position);
-                            ImGui.SetCursorPosX(sizeAvailable.X - 12f);
-                            if(ImGui.Button("x"))
-                            {
-                                selectedOrder.Condition.ConditionItems.Remove(conditionItem);
-                            }
-                            ImGui.PopID();
-                        }
-
-                        if(ImGui.Button("Add Condition"))
-                        {
-                            if(orderConditionsIndex >= 0 && orderConditionsIndex < orderConditionDescriptions.Length)
-                            {
-                                ConditionItem item = OrderRegistry.Conditions[orderConditionDescriptions[orderConditionsIndex]]();
-                                selectedOrder.Condition.ConditionItems.Add(item);
-                            }
-                        }
-                        ImGui.SameLine();
-                        if(ImGui.Combo("###order-add-condition-list", ref orderConditionsIndex, orderConditionDescriptions, orderConditionDescriptions.Length))
-                        {
-                        }
-
-                        ImGui.NewLine();
-                        DisplayHelpers.Header("Actions", "The actions listed will execute in the order in which they are listed.");
-
-                        foreach(var action in selectedOrder.Actions.ToArray())
-                        {
-                            DisplayActionItem(action);
-                        }
-
-                        if(ImGui.Button("Add Action"))
-                        {
-                            if(orderActionsIndex >= 0 && orderActionsIndex < orderActionDescriptions.Length)
-                            {
-                                var selectedAction = OrderRegistry.Actions[orderActionDescriptions[orderActionsIndex]](factionID, SelectedFleet);
-                                selectedOrder.Actions.Add(selectedAction);
-                            }
-                        }
-                        ImGui.SameLine();
-                        if(ImGui.Combo("###order-add-action-list", ref orderActionsIndex, orderActionDescriptions, orderActionDescriptions.Length))
-                        {
-                        }
-
-                        ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
-                        if(ImGui.Button("Save", new Vector2(sizeAvailable.X, 0)))
-                        {
-                            string name = ImGuiSDL2CSHelper.StringFromBytes(orderNameBuffer);
-                            if(name.IsNotNullOrEmpty())
-                            {
-                                selectedOrder.Name = name;
-                            }
-                        }
-                        ImGui.EndChild();
-                    }
+                    _shipConstruction ??= new ColonyConstructionDisplay();
+                    _shipConstruction.Display(orderShip.Id, construction, _uiState);
                     ImGui.EndTabItem();
+                }
+
+                // Owner-only: the projector fills the crew fields for the ship's owner. Next to Power.
+                if (orderShip != null
+                    && SubjectEntity(galaxy)?.GetView<ShipView>() is { } crewView
+                    && ImGui.BeginTabItem("Crew"))
+                {
+                    DisplayCrewTab(crewView, CrewActions.OrbitedColony(SubjectEntity(galaxy),
+                        galaxy.GetSystem(SubjectSystemId() ?? "")?.Entities));
+                    ImGui.EndTabItem();
+                }
+
+                // Owner-only: the projector sends ShipPowerView only to the ship's owner.
+                if (orderShip != null
+                    && SubjectEntity(galaxy) is { } powerSubject
+                    && powerSubject.GetView<ShipPowerView>() is { } shipPower
+                    && ImGui.BeginTabItem("Power"))
+                {
+                    ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor);
+                    ImGui.EndTabItem();
+                }
+
+                if (orderShip == null)
+                    DisplayStandingOrdersTab();
+
+                if (ImGui.BeginTabItem("Log"))
+                {
+                    ShipLogDisplay.Draw(LogSubject(galaxy), ref _logShownId, ref _logShownCount);
+                    ImGui.EndTabItem();
+                }
+                else
+                {
+                    _logShownId = -1;
                 }
 
                 ImGui.EndTabBar();
-                ImGui.EndChild();
+            }
+            ImGui.EndChild();
+        }
+
+        /// <summary>
+        /// The Summary's crew line: "Crew 9/17 aboard" (or "17 needed, 12 berths" until crew aboard is
+        /// tracked) plus the Under-crewed badge. The hover points at the Crew tab.
+        /// </summary>
+        private static void CrewIndicator(ShipView? shipView)
+        {
+            if (shipView == null)
+                return;
+            ImGui.BeginGroup();
+            ImGui.TextColored(Styles.DescriptiveColor, "Crew");
+            ImGui.SameLine();
+            ImGui.TextUnformatted(CrewBars.Indicator(shipView));
+            bool under = CrewRules.IsUnderCrewed(shipView);
+            if (under)
+            {
+                // Same line when it fits; this column is narrow, so otherwise the badge goes just below.
+                float badgeW = ImGui.CalcTextSize("Under-crewed").X + 10f;
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < badgeW)
+                    ImGui.NewLine();
+                CrewBars.Badge("Under-crewed", CrewBars.ShortColour);
+            }
+            if (shipView.NoCaptain)
+            {
+                float badgeW = ImGui.CalcTextSize("No captain").X + 10f;
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < badgeW)
+                    ImGui.NewLine();
+                CrewBars.Badge("No captain", CrewBars.ShortColour);
+            }
+            ImGui.EndGroup();
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.BeginTooltip();
+                ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
+                if (under && shipView.CrewNote.Length > 0)
+                    ImGui.TextUnformatted(shipView.CrewNote);
+                if (shipView.NoCaptain)
+                    ImGui.TextUnformatted("This ship has a bridge but no captain.");
+                ImGui.TextUnformatted("See the Crew tab for bunks, officers, crew fraction, engine crew and top-up.");
+                ImGui.PopTextWrapPos();
+                ImGui.EndTooltip();
             }
         }
 
-        private void IssueOrdersDisplay(Vector2 size)
+        /// <summary>
+        /// The Crew tab in the Power tab look. Left: the summary line, the Under-crewed badge, the Needed /
+        /// Berths / Aboard / Drives rows, the engine's note and the top-up buttons. Right: where the crew and
+        /// the berths come from, one row per part. Aboard and the fractions are hidden until the engine tracks
+        /// crew aboard (ShipView.CrewTracked, crew plan phase 3).
+        /// </summary>
+        private void DisplayCrewTab(ShipView shipView, EntitySnapshot? colony)
         {
-            if(ImGui.BeginChild("IssueOrders", size, true))
+            var size = ImGui.GetContentRegionAvail();
+            var left = new Vector2(size.X * 0.35f, size.Y);
+            if (ImGui.BeginChild("ShipCrewSummary", left, ImGuiChildFlags.Borders))
             {
-                if(SelectedFleet == null || SelectedFleet.Manager == null)
+                if (shipView.Automated)
+                {
+                    ImGui.TextUnformatted(CrewRules.AutomatedState);
+                }
+                else
+                {
+                    ImGui.TextUnformatted(shipView.CrewTracked
+                        ? CrewRules.CrewLine(shipView.CrewAboard, shipView.CrewRequired, shipView.CrewBerths)
+                        : CrewBars.RequiredVsBerths(shipView.CrewRequired, shipView.CrewBerths));
+                    ImGui.TextUnformatted(shipView.CrewTracked
+                        ? CrewRules.OfficersLine(shipView.OfficersAboard, shipView.OfficerSlots)
+                        : "Officer slots " + shipView.OfficerSlots.ToString("N0"));
+                    if (shipView.CrewTracked)
+                        ImGui.TextDisabled(CrewRules.PeopleAboardLine(shipView.PeopleAboard));
+                }
+                if (!shipView.CrewTracked && !shipView.Automated && ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Crew aboard and the crew fraction show once ships carry crew (crew plan phase 3).");
+                if (CrewRules.IsUnderCrewed(shipView))
+                    CrewBars.Badge("Under-crewed", CrewBars.ShortColour,
+                        string.IsNullOrEmpty(shipView.CrewNote) ? "Fewer crew aboard than the ship needs." : shipView.CrewNote);
+                if (shipView.NoCaptain)
+                    CrewBars.Badge("No captain", CrewBars.ShortColour, "This ship has a bridge but no captain.");
+
+                CrewBars.CompactRows("##shipCrewRows", CrewBars.ShipRows(shipView));
+
+                if (shipView.CrewTracked && shipView.CrewNote.Length > 0)
+                    CrewBars.Warning(shipView.CrewNote);
+
+                ImGui.Spacing();
+                float half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) * 0.5f;
+                string colonyName = colony?.GetView<NameView>()?.Name ?? "the colony";
+                long pool = colony?.GetView<ColonyView>()?.CrewPool ?? 0;
+                int shipId = orderShip?.Id ?? -1;
+                if (CrewBars.GatedButton("Top up###crewTopUp", CrewActions.TopUpRefusal(shipView, colony),
+                        "Take up to " + CrewActions.Room(shipView).ToString("N0") + " crew aboard from " + colonyName
+                        + "'s pool (" + pool.ToString("N0") + " waiting).", new Vector2(half, 0))
+                    && colony != null && shipId >= 0)
+                    _uiState.GameClient?.SubmitCommandAsync(new TopUpCrewCommand(shipId, colony.Id));
+                ImGui.SameLine();
+                if (CrewBars.GatedButton("To pool###crewToPool", CrewActions.ToPoolRefusal(shipView, colony),
+                        "Send all " + shipView.CrewAboard.ToString("N0") + " crew down to " + colonyName + "'s pool.", new Vector2(half, 0))
+                    && colony != null && shipId >= 0)
+                    _uiState.GameClient?.SubmitCommandAsync(new CrewToPoolCommand(shipId, colony.Id));
+            }
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("ShipCrewParts", new Vector2(0, size.Y), ImGuiChildFlags.Borders))
+            {
+                DisplayHelpers.Header("Crew by part");
+                if (shipView.CrewByComponent.Count == 0)
+                    ImGui.TextDisabled("No part needs crew.");
+                PowerBars.Rows("##crewByPart", CrewBars.CrewByComponentRows(shipView), 30f);
+                ImGui.Spacing();
+                DisplayHelpers.Header("Bunks by part");
+                if (shipView.BerthsByComponent.Count == 0)
+                    ImGui.TextDisabled("No crew quarters.");
+                PowerBars.Rows("##berthsByPart", CrewBars.BerthsByComponentRows(shipView), 30f);
+                ImGui.Spacing();
+                DisplayHelpers.Header("Officer slots by part");
+                if (shipView.OfficerSlotsByComponent.Count == 0)
+                    ImGui.TextDisabled(shipView.Automated ? "Automated: no officer slots." : "No officer slots.");
+                PowerBars.Rows("##slotsByPart", CrewBars.OfficerSlotsByComponentRows(shipView), 30f);
+            }
+            ImGui.EndChild();
+        }
+
+        private void DisplayShipSummary(IClientGalaxy galaxy)
+        {
+            if (orderShip == null) return;
+            var ship = orderShip;
+            string systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
+            string systemName = string.IsNullOrEmpty(systemId) ? "Unknown" : galaxy.GetSystem(systemId)?.Name ?? "Unknown";
+            var subject = SubjectEntity(galaxy);
+
+            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+            var firstChildSize = new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
+            var secondChildSize = new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
+            var thirdChildSize = new Vector2(windowContentSize.X * 0.33f - (windowContentSize.X * 0.01f), windowContentSize.Y);
+
+            if (ImGui.BeginChild("ShipSummary1", firstChildSize, ImGuiChildFlags.Borders))
+            {
+                if (ImGui.CollapsingHeader("Ship", ImGuiTreeNodeFlags.DefaultOpen))
+                {
+                    ImGui.Columns(2, "##ship-summary", true);
+                    DisplayHelpers.PrintRow("Name", ship.Name);
+                    DisplayHelpers.PrintRow("Design", string.IsNullOrEmpty(ship.DesignName) ? "-" : ship.DesignName);
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.Text("Captain");
+                    ImGui.PopStyleColor();
+                    ImGui.NextColumn();
+                    DisplayCaptainButton(ship.Id, CaptainLabel(ship), CaptainTooltip(ship), ship);
+                    ImGui.NextColumn();
+                    ImGui.Separator();
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.Text("Current System");
+                    ImGui.PopStyleColor();
+                    ImGui.NextColumn();
+                    if (ImGui.SmallButton(systemName))
+                    {
+                        if (!string.IsNullOrEmpty(systemId))
+                            _uiState.SetActiveSystem(systemId);
+                    }
+                    ImGui.NextColumn();
+                    ImGui.Columns(1);
+                }
+
+                // One line here; the full crew view is the Crew tab.
+                CrewIndicator(subject?.GetView<ShipView>());
+
+                // Output is the net added to the batteries this step. The old power window's Load
+                // is max output divided by that net, so it is not a percentage and is not shown.
+                var shipPower = subject?.GetView<ShipPowerView>();
+                var energy = subject?.GetView<EnergyView>();
+                bool powerOpen = (energy != null || shipPower != null)
+                    && ImGui.CollapsingHeader("Power", ImGuiTreeNodeFlags.DefaultOpen);
+                // Owner-only: the projector sends ShipPowerView only to the ship's owner. The ring
+                // lives here and on the entity card; the Power tab shows the bars instead.
+                if (powerOpen && shipPower != null)
+                {
+                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor);
+                    ImGui.SameLine();
+                    ImGui.BeginGroup();
+                    ImGui.PushTextWrapPos(0f);
+                    // The short form keeps "Charging batteries" from wrapping in this narrow column; the long form is on hover.
+                    var (words, colour, stateTip) = ShipPowerDisplay.ShortState(shipPower);
+                    ImGui.PushStyleColor(ImGuiCol.Text, colour);
+                    ImGui.TextUnformatted(words);
+                    ImGui.PopStyleColor();
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
+                        ImGui.TextUnformatted(stateTip);
+                        ImGui.PopTextWrapPos();
+                        ImGui.EndTooltip();
+                    }
+                    ImGui.TextDisabled("Available");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("After grid loss: what reaches the loads, over all demand (life support included)");
+                    ImGui.TextUnformatted($"{Stringify.Power(ShipPowerTotals.Served_kW(shipPower))} / {Stringify.Power(ShipPowerTotals.Demand_kW(shipPower))}");
+                    ImGui.PopTextWrapPos();
+                    ImGui.EndGroup();
+                }
+                if (powerOpen && energy != null)
+                {
+                    bool full = energy.StoreMax > 0 && energy.Stored >= energy.StoreMax * 0.999;
+                    // The last charge step can leave Output positive after the battery is already full.
+                    // Nothing further is stored until a warp runs the energy step again.
+                    string status = "Holding";
+                    if (energy.Output < -0.001)
+                        status = "Draining";
+                    else if (full)
+                        status = "Full";
+                    else if (energy.Output > 0.001)
+                        status = "Charging";
+
+                    double fraction = energy.StoreMax > 0 ? energy.Stored / energy.StoreMax : 0;
+                    if (fraction < 0) fraction = 0;
+                    if (fraction > 1) fraction = 1;
+                    string batteries = (fraction * 100).ToString("0.#") + "%  "
+                        + Stringify.Energy(energy.Stored < 0 ? 0 : energy.Stored) + " / "
+                        + Stringify.Energy(energy.StoreMax < 0 ? 0 : energy.StoreMax);
+                    double flowKw = full && energy.Output > 0 ? 0 : energy.Output;
+                    string flow = "0 kW";
+                    if (flowKw > 0.001)
+                        flow = "+" + Stringify.Power(flowKw);
+                    else if (flowKw < -0.001)
+                        flow = "-" + Stringify.Power(-flowKw);
+
+                    ImGui.ProgressBar((float)fraction, new Vector2(ImGui.GetContentRegionAvail().X, 16), batteries);
+                    ImGui.Columns(2, "##ship-summary-energy", true);
+                    DisplayHelpers.PrintRow("Status", status, "Charging fills the batteries. Draining means demand is above generation.");
+                    DisplayHelpers.PrintRow("Flow", flow, "Spare or shortfall added to the batteries this step.");
+                    DisplayHelpers.PrintRow("Demand", Stringify.Power(energy.Demand < 0 ? 0 : energy.Demand), "What the ship's components are drawing.");
+                    DisplayHelpers.PrintRow("Generation", Stringify.Power(energy.MaxOutput < 0 ? 0 : energy.MaxOutput), "Reactor and solar capacity.", separator: false);
+                    ImGui.Columns(1);
+                }
+            }
+            ImGui.EndChild();
+
+            ImGui.SameLine();
+            if (ImGui.BeginChild("ShipSummary2", secondChildSize, ImGuiChildFlags.Borders))
+            {
+                if (ImGui.CollapsingHeader("Components", ImGuiTreeNodeFlags.DefaultOpen))
+                {
+                    var components = subject?.GetView<InstallationsView>();
+                    if (components == null || components.Installations.Count == 0)
+                        ImGui.Text("No components on this ship.");
+                    else
+                        components.Display(ship.Id, _uiState);
+                }
+            }
+            ImGui.EndChild();
+
+            ImGui.SameLine();
+            if (ImGui.BeginChild("ShipSummary3", thirdChildSize, ImGuiChildFlags.Borders))
+            {
+                if (subject?.GetView<CargoStorageView>() is { } cargo && cargo.Stores.Count > 0)
+                {
+                    if (!string.IsNullOrEmpty(ship.SystemId))
+                    {
+                        var size = ImGui.GetContentRegionAvail();
+                        ImGui.PushStyleColor(ImGuiCol.Button, Styles.Theme.Button.ToImVector4());
+                        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Styles.Theme.ButtonHovered.ToImVector4());
+                        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Styles.Theme.ButtonActive.ToImVector4());
+                        if (ImGui.Button("Initiate Transfer", new Vector2(size.X - 8, 18)))
+                        {
+                            var transfer = CreateTransferWindow.GetInstance();
+                            transfer.SetLeft(ship.Id, ship.SystemId);
+                            transfer.SetActive(true);
+                        }
+                        ImGui.PopStyleColor(3);
+                    }
+                    cargo.Display(ship.Id, _uiState);
+                }
+            }
+            ImGui.EndChild();
+        }
+
+        private void DisplayOrderChoices(IClientGalaxy galaxy)
+        {
+            if (orderShip != null && orderShip.Automated)
+            {
+                DisplayHelpers.Header("Orders");
+                ImGui.TextWrapped(CrewText.AutomatedNoOrders);
+            }
+            else if (orderShip != null && !ShipHasCaptain(orderShip))
+            {
+                DisplayHelpers.Header("Actions");
+                ImGui.TextWrapped("No captain. You plot this ship's actions. The queue does not replan.");
+                DisplayManualActions(galaxy);
+                return;
+            }
+
+            bool geo = orderShip != null ? orderShip.CanGeoSurvey : selectedFleet?.CanGeoSurvey == true;
+            bool grav = orderShip != null ? orderShip.CanGravSurvey : selectedFleet?.CanGravSurvey == true;
+            bool jump = orderShip != null ? orderShip.CanJump : selectedFleet?.CanJump == true;
+            bool mine = orderShip != null ? orderShip.CanMineAsteroids : selectedFleet?.CanMineAsteroids == true;
+            bool manual = orderShip != null && plotting;
+
+            DisplayBand(OrderBand.Ship, () =>
+            {
+                ImGui.TextWrapped(FreightSentence(OrderBand.Ship));
+                GoalRow("Move to ...", IssueOrderType.MoveTo, OrderBand.Ship, manual);
+                GoalRow("Wait...", IssueOrderType.Wait, OrderBand.Ship, manual);
+                GoalRow("Refuel at ...", IssueOrderType.RefuelAt, OrderBand.Ship, manual);
+                if (jump)
+                    GoalRow("Jump...", IssueOrderType.Jump, OrderBand.Ship, manual);
+                GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Ship, manual);
+                GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Ship, manual);
+                GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Ship, manual);
+                if (BootstrapShip)
+                    GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.Ship, manual);
+                else if (BootstrapFleet)
+                    GoalRow("Bootstrap ...", IssueOrderType.Bootstrap, OrderBand.Ship, manual);
+                if (mine && CrewBars.GatedSelectable("Mine asteroids###mine-ship", selectedIssueOrderType == IssueOrderType.MineAsteroids && !manual && selectedBand == OrderBand.Ship, CrewRules.OrderRefusal(orderShip)))
+                    Choose(IssueOrderType.MineAsteroids, plot: false, OrderBand.Ship);
+                if (geo)
+                    GoalRow("Geo Survey ...", IssueOrderType.GeoSurvey, OrderBand.Ship, manual);
+                if (grav)
+                    GoalRow("Grav Survey ...", IssueOrderType.GravSurvey, OrderBand.Ship, manual);
+                if (orderShip != null && ImGui.CollapsingHeader("Actions"))
+                {
+                    ImGui.TextWrapped("Queue a plot on this ship. The captain does not replan it.");
+                    DisplayManualActions(galaxy);
+                }
+            });
+            DisplayBand(OrderBand.Well, () =>
+            {
+                ImGui.TextWrapped(FreightSentence(OrderBand.Well));
+                if (geo)
+                    GoalRow("Geo Survey ...", IssueOrderType.GeoSurvey, OrderBand.Well, manual);
+                if (grav)
+                    GoalRow("Grav Survey ...", IssueOrderType.GravSurvey, OrderBand.Well, manual);
+                GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Well, manual);
+                GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Well, manual);
+                GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Well, manual);
+                if (BootstrapShip)
+                    GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.Well, manual);
+                else if (BootstrapFleet)
+                    GoalRow("Bootstrap ...", IssueOrderType.Bootstrap, OrderBand.Well, manual);
+            });
+            DisplayBand(OrderBand.System, () =>
+            {
+                ImGui.TextWrapped(FreightSentence(OrderBand.System));
+                if (geo)
+                    GoalRow("Geo Survey ...", IssueOrderType.GeoSurvey, OrderBand.System, manual);
+                if (grav)
+                    GoalRow("Grav Survey ...", IssueOrderType.GravSurvey, OrderBand.System, manual);
+                GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.System, manual);
+                GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.System, manual);
+                GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.System, manual);
+                if (BootstrapShip)
+                    GoalRow("Bootstrap colony ...", IssueOrderType.Bootstrap, OrderBand.System, manual);
+                else if (BootstrapFleet)
+                    GoalRow("Bootstrap ...", IssueOrderType.Bootstrap, OrderBand.System, manual);
+            });
+        }
+
+        void DisplayBand(OrderBand band, Action body)
+        {
+            // Well and system groups (Trade, Haul, Move goods) are refused on an automated ship,
+            // even when span would otherwise open the band. The tooltip is CrewText.AutomatedNoOrders.
+            string? refusal = band != OrderBand.Ship ? CrewRules.OrderRefusal(orderShip) : null;
+            bool openBand = BandOpen(band);
+            bool disabled = !openBand || refusal != null;
+            if (disabled)
+                ImGui.BeginDisabled();
+            ImGui.SetNextItemOpen(true, ImGuiCond.Once);
+            bool open = ImGui.CollapsingHeader(BandTitle(band) + "###band-" + band);
+            if (disabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.BeginTooltip();
+                ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
+                ImGui.TextUnformatted(refusal ?? BandFix(band));
+                ImGui.PopTextWrapPos();
+                ImGui.EndTooltip();
+            }
+            if (open)
+                body();
+            if (disabled)
+                ImGui.EndDisabled();
+        }
+
+        static string BandTitle(OrderBand band) => band switch
+        {
+            OrderBand.Well => "This well",
+            OrderBand.System => "This system",
+            _ => "This ship",
+        };
+
+        void GoalRow(string label, IssueOrderType type, OrderBand band, bool manual)
+        {
+            bool selected = !manual && selectedIssueOrderType == type && selectedBand == band;
+            if (CrewBars.GatedSelectable(label + "###" + type + "-" + band, selected, CrewRules.OrderRefusal(orderShip)))
+                Choose(type, plot: false, band);
+        }
+
+        void Choose(IssueOrderType type, bool plot, OrderBand band = OrderBand.Ship)
+        {
+            selectedIssueOrderType = type;
+            plotting = plot;
+            if (!plot)
+                selectedBand = band;
+        }
+
+        // Bootstrap colony is one ship's order: a captained hull with a Construction Bay.
+        bool BootstrapShip => orderShip != null && ShipHasCaptain(orderShip) && orderShip.HasConstructionBay;
+
+        // Bootstrap is the fleet's order: it hands packages to its captained ships, sub-fleets included. A ship needs no
+        // Construction Bay, because the destination colony can mount the crates.
+        bool BootstrapFleet => orderShip == null && selectedFleet != null
+            && (CapableShips(selectedFleet) > 0 || AllShipsAutomated(selectedFleet));
+
+        static int CapableShips(FleetSnapshot fleet)
+            => fleet.Ships.Count(ShipHasCaptain)
+                + fleet.SubFleets.Sum(CapableShips);
+
+        static bool AllShipsAutomated(FleetSnapshot fleet)
+        {
+            bool any = false;
+            bool all = true;
+            Walk(fleet);
+            return any && all;
+
+            void Walk(FleetSnapshot f)
+            {
+                foreach (var ship in f.Ships)
+                {
+                    any = true;
+                    if (!ship.Automated)
+                        all = false;
+                }
+                foreach (var sub in f.SubFleets)
+                    Walk(sub);
+            }
+        }
+
+        bool ManualPlot => orderShip != null && (!ShipHasCaptain(orderShip) || plotting);
+
+        void DisplayManualActions(IClientGalaxy galaxy)
+        {
+            var entity = SubjectEntity(galaxy);
+            bool warp = entity?.HasView<WarpAbilityView>() == true;
+            bool thrust = entity?.HasView<ThrustView>() == true;
+            bool plotMove = ManualPlot && selectedIssueOrderType == IssueOrderType.MoveTo;
+            bool plotGeo = ManualPlot && selectedIssueOrderType == IssueOrderType.GeoSurvey;
+            bool plotGrav = ManualPlot && selectedIssueOrderType == IssueOrderType.GravSurvey;
+            bool plotJump = ManualPlot && selectedIssueOrderType == IssueOrderType.Jump;
+            bool plotGoods = ManualPlot && selectedIssueOrderType == IssueOrderType.MoveGoods;
+            bool plotRefuel = ManualPlot && selectedIssueOrderType == IssueOrderType.RefuelAt;
+            if (CrewBars.GatedSelectable("Go to ...", plotMove, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.MoveTo, plot: true);
+            if (warp && CrewBars.GatedSelectable("Warp to ...", selectedIssueOrderType == IssueOrderType.PlotWarpTo, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotWarpTo, plot: true);
+            if (thrust && CrewBars.GatedSelectable("Circularise", selectedIssueOrderType == IssueOrderType.PlotCircularise, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotCircularise, plot: true);
+            if (thrust && CrewBars.GatedSelectable("Change altitude ...", selectedIssueOrderType == IssueOrderType.PlotChangeAltitude, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotChangeAltitude, plot: true);
+            if (thrust && CrewBars.GatedSelectable("Match orbit ...", selectedIssueOrderType == IssueOrderType.PlotMatchOrbit, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotMatchOrbit, plot: true);
+            var geoSite = CurrentGeoSurveySite(galaxy);
+            if (geoSite != null && CrewBars.GatedSelectable("Geo survey " + NameOf(geoSite), plotGeo, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.GeoSurvey, plot: true);
+            var gravSite = CurrentGravSurveySite(galaxy);
+            if (gravSite != null && CrewBars.GatedSelectable("Grav survey " + NameOf(gravSite), plotGrav, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.GravSurvey, plot: true);
+            // Jump on a captained ship is the Goals row. The same command, so it is not listed again here.
+            var ship = orderShip;
+            if (ship is { CanJump: true } && !ShipHasCaptain(ship) && CrewBars.GatedSelectable("Jump...", plotJump, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.Jump, plot: true);
+            if (CrewBars.GatedSelectable("Move goods (plot) ...", plotGoods, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.MoveGoods, plot: true);
+            if (CrewBars.GatedSelectable("Load at colony in range", selectedIssueOrderType == IssueOrderType.LoadGoods, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.LoadGoods, plot: true);
+            if (CrewBars.GatedSelectable("Unload at colony in range", selectedIssueOrderType == IssueOrderType.UnloadGoods, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.UnloadGoods, plot: true);
+            if (HasFuel(galaxy) && CrewBars.GatedSelectable("Refuel", plotRefuel, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.RefuelAt, plot: true);
+            if (CrewBars.GatedSelectable("Wait...", selectedIssueOrderType == IssueOrderType.Wait, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.Wait, plot: true);
+            if (orderShip != null && warp && CrewBars.GatedSelectable("Warp plotter...", false, CrewRules.OrderRefusal(orderShip)))
+                OpenPlotter(orderShip, warp: true);
+            if (orderShip != null && thrust && CrewBars.GatedSelectable("Nav plotter...", false, CrewRules.OrderRefusal(orderShip)))
+                OpenPlotter(orderShip, warp: false);
+        }
+
+        private EntitySnapshot? LogSubject(IClientGalaxy galaxy)
+        {
+            int? id = orderShip?.Id ?? selectedFleet?.Id;
+            string? systemId = SubjectSystemId();
+            if (id == null || string.IsNullOrEmpty(systemId))
+                return null;
+            return galaxy.GetSystem(systemId)?.GetEntity(id.Value);
+        }
+
+        private EntitySnapshot? SubjectEntity(IClientGalaxy galaxy)
+        {
+            string? systemId = SubjectSystemId();
+            if (string.IsNullOrEmpty(systemId)) return null;
+            int? id = orderShip?.Id ?? selectedFleet?.Id;
+            // The fleet entity is not what warp and nav plot. A ship subject resolves the hull.
+            if (orderShip == null) return null;
+            return galaxy.GetSystem(systemId)?.GetEntity(id!.Value);
+        }
+
+        const double GravSurveyRangeM = 100_000;
+
+        EntitySnapshot? CurrentGeoSurveySite(IClientGalaxy galaxy)
+        {
+            if (orderShip is not { CanGeoSurvey: true }) return null;
+            var entity = SubjectEntity(galaxy);
+            var system = galaxy.GetSystem(SubjectSystemId() ?? "");
+            if (entity == null || system == null) return null;
+            var parent = entity.GetSoiParent(system);
+            return parent?.GetView<GeoSurveyView>() is { IsSurveyComplete: false } ? parent : null;
+        }
+
+        EntitySnapshot? CurrentGravSurveySite(IClientGalaxy galaxy)
+        {
+            if (orderShip is not { CanGravSurvey: true }) return null;
+            var entity = SubjectEntity(galaxy);
+            var system = galaxy.GetSystem(SubjectSystemId() ?? "");
+            if (entity == null || system == null) return null;
+            var parent = entity.GetSoiParent(system);
+            if (parent?.GetView<GravSurveyView>() is { IsSurveyComplete: false })
+                return parent;
+            var shipPos = entity.GetView<PositionView>();
+            if (shipPos == null) return null;
+            EntitySnapshot? best = null;
+            double bestD = GravSurveyRangeM;
+            foreach (var candidate in system.Entities)
+            {
+                if (candidate.GetView<GravSurveyView>() is not { IsSurveyComplete: false })
+                    continue;
+                var pos = candidate.GetView<PositionView>();
+                if (pos == null) continue;
+                double d = DistanceM(shipPos.AbsolutePosition, pos.AbsolutePosition);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = candidate;
+                }
+            }
+            return best;
+        }
+
+        static double DistanceM(Vec3 a, Vec3 b)
+        {
+            double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        void DisplayPlotSurveyHere(IClientGalaxy galaxy, int shipId, bool geo)
+        {
+            var site = geo ? CurrentGeoSurveySite(galaxy) : CurrentGravSurveySite(galaxy);
+            if (site == null)
+            {
+                ImGui.TextWrapped(geo
+                    ? "Not in orbit of an unsurveyed body."
+                    : "Not at an unsurveyed gravitational anomaly.");
+                return;
+            }
+            string name = NameOf(site);
+            ImGui.TextWrapped("Survey " + name + " from here. The queue does not replan.");
+            if (ImGui.Button(geo ? "Queue geo survey" : "Queue grav survey"))
+            {
+                if (geo)
+                    SubmitFleetCommand(new GeoSurveyCommand(shipId, site.Id));
+                else
+                    SubmitFleetCommand(new GravSurveyCommand(shipId, site.Id));
+            }
+        }
+
+        private string? SubjectSystemId()
+        {
+            if (orderShip != null)
+                return string.IsNullOrEmpty(orderShip.SystemId) ? _uiState.SelectedStarSystemId : orderShip.SystemId;
+            return selectedFleet?.SystemId;
+        }
+
+        private void OpenPlotter(ShipSnapshot ship, bool warp)
+        {
+            string systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
+            var snapshot = _uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(ship.Id);
+            if (snapshot == null || string.IsNullOrEmpty(systemId)) return;
+            var state = new EntityState(snapshot, systemId);
+            if (warp)
+            {
+                var window = WarpOrderWindow.GetInstance(state);
+                window.SetActive(true);
+                _uiState.ActiveWindow = window;
+            }
+            else
+            {
+                var window = NavWindow.GetInstance(state);
+                window.SetActive(true);
+                _uiState.ActiveWindow = window;
+            }
+        }
+
+        private void IssueOrdersDisplay(IClientGalaxy galaxy, Vector2 size)
+        {
+            if(ImGui.BeginChild("IssueOrders", size, ImGuiChildFlags.Borders))
+            {
+                int? commanded = orderShip?.Id ?? selectedFleet?.Id;
+                var systemId = SubjectSystemId();
+                var system = string.IsNullOrEmpty(systemId) ? null : galaxy.GetSystem(systemId);
+                if(commanded == null || system == null || _uiState.GameClient == null)
                 {
                     ImGui.EndChild();
                     return;
                 }
 
+                DisplayCommandLine();
+
+                bool plot = ManualPlot;
+                if (orderShip != null)
+                {
+                    bool atGeo = CurrentGeoSurveySite(galaxy) != null;
+                    bool atGrav = CurrentGravSurveySite(galaxy) != null;
+                    bool shipGeo = orderShip.CanGeoSurvey && selectedIssueOrderType == IssueOrderType.GeoSurvey
+                        && (!plot || atGeo);
+                    bool shipGrav = orderShip.CanGravSurvey && selectedIssueOrderType == IssueOrderType.GravSurvey
+                        && (!plot || atGrav);
+                    bool shipMine = orderShip.CanMineAsteroids
+                        && selectedIssueOrderType == IssueOrderType.MineAsteroids
+                        && !plot;
+                    bool shipPlot = plot && (selectedIssueOrderType == IssueOrderType.PlotWarpTo
+                        || selectedIssueOrderType == IssueOrderType.PlotCircularise
+                        || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
+                        || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit);
+                    bool shipGoods = selectedIssueOrderType == IssueOrderType.MoveGoods
+                        || (plot && (selectedIssueOrderType == IssueOrderType.LoadGoods
+                            || selectedIssueOrderType == IssueOrderType.UnloadGoods));
+                    bool shipRefuel = selectedIssueOrderType == IssueOrderType.RefuelAt;
+                    bool shipBootstrap = selectedIssueOrderType == IssueOrderType.Bootstrap
+                        && !plot && BootstrapShip;
+                    bool shipRun = !plot && (selectedIssueOrderType == IssueOrderType.Trade
+                        || selectedIssueOrderType == IssueOrderType.Haul);
+                    bool shipJump = orderShip.CanJump && selectedIssueOrderType == IssueOrderType.Jump;
+                    bool shipWait = selectedIssueOrderType == IssueOrderType.Wait;
+                    bool shipGoal = selectedIssueOrderType == IssueOrderType.MoveTo
+                        || shipJump
+                        || shipGeo || shipGrav || shipMine || shipPlot || shipGoods
+                        || shipRefuel || shipRun || shipBootstrap || shipWait;
+                    if (!shipGoal)
+                    {
+                        plotting = false;
+                        plot = false;
+                        selectedIssueOrderType = IssueOrderType.MoveTo;
+                    }
+                }
+                else if (plotting
+                    || (selectedIssueOrderType == IssueOrderType.Bootstrap && !BootstrapFleet)
+                    || (selectedIssueOrderType == IssueOrderType.Jump && selectedFleet?.CanJump != true)
+                    || selectedIssueOrderType == IssueOrderType.LoadGoods
+                    || selectedIssueOrderType == IssueOrderType.UnloadGoods
+                    || selectedIssueOrderType == IssueOrderType.PlotWarpTo
+                    || selectedIssueOrderType == IssueOrderType.PlotCircularise
+                    || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
+                    || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit)
+                {
+                    plotting = false;
+                    plot = false;
+                    selectedIssueOrderType = IssueOrderType.MoveTo;
+                }
+
+                // Mirror the old EntityFilter.Friendly | EntityFilter.Neutral read: hostiles aren't targets.
+                var candidates = system.Entities.Where(e => e.Relation != OwnerRelation.Hostile);
+
+                if (!plot && !BandOpen(selectedBand))
+                {
+                    ImGui.TextWrapped(SpanLine());
+                    ImGui.EndChild();
+                    return;
+                }
+
+                bool bandWell = selectedBand != OrderBand.Ship;
+                bool bandSystem = selectedBand == OrderBand.System;
+                string bandSpan = BandSpanLabel(selectedBand);
+
                 switch(selectedIssueOrderType)
                 {
                     case IssueOrderType.MoveTo:
-                        moveToList = _uiState.StarSystemStates[SelectedFleet.Manager.ManagerID].GetFilteredEntities(
-                            EntityFilter.Friendly | EntityFilter.Neutral,
-                            _uiState.Faction.Id,
-                            new List<Type>() {
-                                typeof(SystemBodyInfoDB),
-                                typeof(PositionDB)
-                            });
-
-                        foreach(var bodyState in moveToList)
-                        {
-                            var name = bodyState.Name;
-                            if(ImGui.Button(name + "###movement-button-" + name))
-                            {
-                                var order = MoveToSystemBodyOrder.CreateCommand(_uiState.Faction.Id, SelectedFleet, bodyState.Entity);
-                                _uiState.Game.OrderHandler.HandleOrder(order);
-                            }
-                        }
+                    {
+                        int? previewShip = orderShip?.Id ?? selectedFleet?.FlagshipId;
+                        if (plot)
+                            ImGui.TextWrapped("Queues a one-shot plot. The ship will not rethink it.");
+                        DisplayTargetTree(candidates,
+                            e => e.HasView<BodyView>() && e.HasView<PositionView>(),
+                            "movement-button",
+                            _ => { },
+                            starTargetsSystem: false,
+                            select: SelectTrip,
+                            selectOnClick: true,
+                            hint: e => MoveHint(previewShip, e, system),
+                            selectedId: tripTargetId >= 0 ? tripTargetId : null);
+                        DisplayTrip(galaxy, previewShip, commanded.Value, plot, system);
+                        break;
+                    }
+                    case IssueOrderType.PlotWarpTo:
+                        ImGui.TextWrapped("Warp to the body and circularise. Same drop-in as a captain's Move to.");
+                        DisplayTargetTree(candidates,
+                            e => e.HasView<BodyView>() && e.HasView<PositionView>(),
+                            "warp-to-button",
+                            id => SubmitFleetCommand(new WarpToBodyCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
+                        break;
+                    case IssueOrderType.PlotCircularise:
+                        ImGui.TextWrapped("Circularise around the current parent at the current radius.");
+                        if (ImGui.Button("Queue circularise"))
+                            SubmitFleetCommand(new CirculariseCommand(commanded.Value));
+                        break;
+                    case IssueOrderType.PlotChangeAltitude:
+                        DisplayChangeAltitude(galaxy, commanded.Value);
+                        break;
+                    case IssueOrderType.PlotMatchOrbit:
+                        ImGui.TextWrapped("Rendezvous onto this body's orbit around the shared parent.");
+                        DisplayTargetTree(candidates,
+                            e => e.HasView<BodyView>() && e.HasView<PositionView>(),
+                            "match-orbit-button",
+                            id => SubmitFleetCommand(new MatchOrbitCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
                         break;
                     case IssueOrderType.GeoSurvey:
-                        geoSurveyList = _uiState.StarSystemStates[SelectedFleet.Manager.ManagerID].GetFilteredEntities(
-                            EntityFilter.Friendly | EntityFilter.Neutral,
-                            _uiState.Faction.Id,
-                            typeof(GeoSurveyableDB));
-
-                        foreach(var bodyState in geoSurveyList)
-                        {
-                            if(!bodyState.Entity.TryGetDatablob<GeoSurveyableDB>(out var geoSurveyableDB)) continue;
-                            if(geoSurveyableDB.IsSurveyComplete(_uiState.Faction.Id)) continue;
-
-                            var name = bodyState.Name;
-                            if(ImGui.Button(name + "###geosurvey-button-" + name))
-                            {
-                                var order = WarpFleetTowardsTargetOrder.CreateCommand(SelectedFleet, bodyState.Entity);
-                                _uiState.Game.OrderHandler.HandleOrder(order);
-
-                                var order2 = GeoSurveyOrder.CreateCommand(_uiState.Faction.Id, SelectedFleet, bodyState.Entity);
-                                _uiState.Game.OrderHandler.HandleOrder(order2);
-                            }
-                        }
+                        if (plot)
+                            DisplayPlotSurveyHere(galaxy, commanded.Value, geo: true);
+                        else
+                            DisplayTargetTree(candidates,
+                                e => e.GetView<GeoSurveyView>() is { IsSurveyComplete: false },
+                                "geosurvey-button",
+                                id => SubmitFleetCommand(new GeoSurveyCommand(commanded.Value, id)),
+                                starTargetsSystem: bandWell,
+                                keepParentWhenChildrenRemain: bandWell,
+                                markDone: e => e.GetView<GeoSurveyView>()?.IsSurveyComplete == true,
+                                spanLabel: bandSpan);
                         break;
-                    case IssueOrderType.JPSurvey:
-                        gravSurveyList = _uiState.StarSystemStates[SelectedFleet.Manager.ManagerID].GetFilteredEntities(
-                            EntityFilter.Friendly | EntityFilter.Neutral,
-                            _uiState.Faction.Id,
-                            typeof(JPSurveyableDB));
-
-                        foreach(var jpBody in gravSurveyList)
-                        {
-                            if(!jpBody.Entity.TryGetDatablob<JPSurveyableDB>(out var jpSurveyableDB)) continue;
-                            if(jpSurveyableDB.IsSurveyComplete(_uiState.Faction.Id)) continue;
-
-                            var name = jpBody.Name;
-                            if(ImGui.Button(name + "###jpsurvey-button-" + name))
-                            {
-                                if(jpSurveyableDB.OwningEntity != null && SelectedFleet.TryGetDatablob<FleetDB>(out var fleetDB))
-                                {
-                                    //var order = MoveFleetTowardsTargetOrder.CreateCommand(SelectedFleet, jpSurveyableDB.OwningEntity);
-                                    var order = WarpFleetTowardsTargetOrder.CreateCommand(SelectedFleet, jpSurveyableDB.OwningEntity);
-                                    _uiState.Game.OrderHandler.HandleOrder(order);
-
-
-                                    foreach (var child in fleetDB.Children)
-                                    {
-                                        if (child.HasJPSurveyAbililty())
-                                        {
-                                            var order2 = JPSurveyOrder.CreateCommand(_uiState.Faction.Id, child, jpSurveyableDB.OwningEntity);
-                                            _uiState.Game.OrderHandler.HandleOrder(order2);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    case IssueOrderType.GravSurvey:
+                        if (plot)
+                            DisplayPlotSurveyHere(galaxy, commanded.Value, geo: false);
+                        else
+                            DisplayTargetTree(candidates,
+                                e => e.GetView<GravSurveyView>() is { IsSurveyComplete: false },
+                                "gravsurvey-button",
+                                id => SubmitFleetCommand(new GravSurveyCommand(commanded.Value, id)),
+                                starTargetsSystem: bandWell,
+                                keepParentWhenChildrenRemain: bandWell,
+                                markDone: e => e.GetView<GravSurveyView>()?.IsSurveyComplete == true,
+                                spanLabel: bandSpan);
+                        break;
+                    case IssueOrderType.MineAsteroids:
+                        ImGui.TextWrapped("Mine surveyed asteroids in this system. The ship fills its hold, then unloads at the nearest colony that can take the ore.");
+                        if (ImGui.Button("Mine asteroids"))
+                            SubmitFleetCommand(new MineAsteroidsCommand(commanded.Value));
                         break;
                     case IssueOrderType.Jump:
-                        jumpPointList = _uiState.StarSystemStates[SelectedFleet.Manager.ManagerID].GetFilteredEntities(
-                            EntityFilter.Friendly | EntityFilter.Neutral,
-                            _uiState.Faction.Id,
-                            typeof(JumpPointDB));
-
-                        foreach(var jumpGate in jumpPointList)
-                        {
-                            if(!jumpGate.Entity.TryGetDatablob<JumpPointDB>(out var jumpGateDB)) continue;
-                            if(!jumpGateDB.IsDiscovered.Contains(_uiState.Faction.Id)) continue;
-
-                            var name = jumpGate.Name;
-                            if(ImGui.Button(name + "###jump-gate-button-" + name))
-                            {
-                                if(jumpGateDB.OwningEntity != null)
-                                {
-                                    var order = WarpFleetTowardsTargetOrder.CreateCommand(SelectedFleet, jumpGateDB.OwningEntity);
-                                    _uiState.Game.OrderHandler.HandleOrder(order);
-
-                                    JumpOrder.CreateAndExecute(_uiState.Game, _uiState.Faction, SelectedFleet, jumpGateDB);
-                                }
-                            }
-                        }
+                        // The server only projects a JumpPointView once this faction has discovered it.
+                        DisplayTargetTree(candidates,
+                            e => e.HasView<JumpPointView>(),
+                            "jump-gate-button",
+                            id => SubmitFleetCommand(new JumpCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
                         break;
                     case IssueOrderType.RefuelAt:
-                        colonyList = _uiState.StarSystemStates[SelectedFleet.Manager.ManagerID].GetFilteredEntities(
-                            EntityFilter.Friendly | EntityFilter.Neutral,
-                            _uiState.Faction.Id,
-                            typeof(ColonyInfoDB));
-
-                        foreach(var colony in colonyList)
+                        if (plot)
                         {
-                            if(!colony.Entity.TryGetDatablob<CargoStorageDB>(out var storageDB)) continue;
-
-                            var name = colony.Name;
-                            if(ImGui.Button(name + "###refuelAt-button-" + name))
-                            {
-
-                                //var order = MoveFleetTowardsTargetOrder.CreateCommand(SelectedFleet, jpSurveyableDB.OwningEntity);
-                                var order = WarpFleetTowardsTargetOrder.CreateCommand(SelectedFleet, colony.Entity);
-                                _uiState.Game.OrderHandler.HandleOrder(order);
-
-                                 CargoTransferOrder.CreateRefuelFleetCommand(colony.Entity,  SelectedFleet );
-                                //_uiState.Game.OrderHandler.HandleOrder(order2);
-
-                            }
+                            DisplayRefuelHere(galaxy, candidates, commanded.Value);
+                            break;
                         }
+                        DisplayTargetTree(candidates,
+                            e => e.Kind == BodyKind.Colony && e.HasView<CargoStorageView>(),
+                            "refuelAt-button",
+                            id => SubmitFleetCommand(new RefuelAtCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
+                        break;
+                    case IssueOrderType.Trade:
+                        if (orderShip != null)
+                            DisplayFreightPairs(galaxy, candidates, trade: true);
+                        else if (selectedFleet != null)
+                            DisplayFleetTrade(galaxy, candidates);
+                        break;
+                    case IssueOrderType.Haul:
+                    case IssueOrderType.HaulContract:
+                        DisplayFreightPairs(galaxy, candidates, trade: false);
+                        break;
+                    case IssueOrderType.MoveGoods:
+                        DisplayMoveGoods(galaxy, candidates, commanded.Value, plot ? null : selectedBand);
+                        break;
+                    case IssueOrderType.Bootstrap:
+                        if (BootstrapShip)
+                            DisplayBootstrap(galaxy, candidates, orderShip!, selectedBand);
+                        else if (BootstrapFleet)
+                            DisplayBootstrapFleet(galaxy, candidates, selectedFleet!, selectedBand);
+                        break;
+                    case IssueOrderType.LoadGoods:
+                        DisplayLoadGoods(candidates, commanded.Value);
+                        break;
+                    case IssueOrderType.UnloadGoods:
+                        DisplayUnloadGoods(galaxy, candidates, commanded.Value);
+                        break;
+                    case IssueOrderType.Wait:
+                        DisplayWait(galaxy, candidates);
                         break;
                 }
-
-                ImGui.EndChild();
             }
+            ImGui.EndChild();
         }
 
-        private void DisplayOrders()
+        private string FleetCommanderLabel()
         {
-            var xPosition = ImGui.GetCursorPosX();
-            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            
-            if (ImGui.BeginChild("Fleet Orders", new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y), true))
+            if(selectedFleet == null || selectedFleet.FlagshipName == null)
+                return "-";
+            return string.IsNullOrEmpty(selectedFleet.CommanderName) ? "None" : selectedFleet.CommanderName;
+        }
+
+        private void DisplayFleetCommanderRow()
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.Text("Fleet commander");
+            ImGui.PopStyleColor();
+            ImGui.NextColumn();
+            DisplayFleetCommanderValue();
+            ImGui.NextColumn();
+            ImGui.Separator();
+        }
+
+        private void DisplayFleetCommanderValue()
+        {
+            if (selectedFleet?.FlagshipId is not int flagshipId)
             {
-                var orderableDB = SelectedFleet.GetDataBlob<OrderableDB>();
-                DisplayHelpers.Header("Fleet Orders");
-                if (orderableDB.ActionList.Count == 0)
+                ImGui.Text("-");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("A fleet commander is the flagship's captain. This fleet has no flagship.");
+                return;
+            }
+
+            string name = selectedFleet.FlagshipName ?? "the flagship";
+            var flagship = FindShip(new[] { selectedFleet }, flagshipId);
+            DisplayCaptainButton(flagshipId, FleetCommanderLabel(),
+                "Seats a navy officer on " + name + ". That captain commands this fleet.", flagship, selectedFleet);
+        }
+
+        private void DisplayCaptainButton(int shipId, string label, string tooltip, ShipSnapshot? ship = null, FleetSnapshot? fleet = null)
+        {
+            var portrait = ship != null ? PortraitIdentity.Commander(ship)
+                : fleet != null ? PortraitIdentity.Commander(fleet)
+                : default;
+            PortraitRenderer.For(_uiState).Draw(portrait, PortraitRenderer.SmallSize);
+            ImGui.SameLine();
+            string? refusal = ship == null ? null : CrewRules.AssignCaptainRefusal(ship);
+            if (CrewBars.GatedSmallButton(label + "###captain-" + shipId, refusal, tooltip))
+                captainChooserShipId = shipId;
+        }
+
+        private void DisplayCaptainChooser(IClientGalaxy galaxy)
+        {
+            if (captainChooserShipId is not int shipId)
+                return;
+
+            var ship = FindShip(galaxy, shipId);
+            if (ship == null || CrewRules.AssignCaptainRefusal(ship) != null)
+            {
+                captainChooserShipId = null;
+                return;
+            }
+
+            var navy = galaxy.Commanders
+                .Where(commander => commander.Kind == CommanderKind.Navy)
+                .OrderBy(commander => commander.Name, StringComparer.Ordinal)
+                .ToList();
+            int current = ship.CommanderId ?? -1;
+            string post = string.IsNullOrEmpty(ship.Name) ? "Captain" : "Captain of " + ship.Name;
+            PersonAssignmentWindow.GetInstance().Present(
+                "Assign Captain",
+                post,
+                () => navy,
+                current,
+                selected => SubmitFleetCommand(new AssignCaptainCommand(shipId, selected)),
+                () => SubmitFleetCommand(new AssignCaptainCommand(shipId, -1)),
+                () => captainChooserShipId = null,
+                OfficerRow);
+        }
+
+        private static string OfficerRow(CommanderSnapshot person)
+        {
+            string rank = string.IsNullOrEmpty(person.RankName) ? "" : person.RankName + " ";
+            string post = string.IsNullOrEmpty(person.AssignmentName) ? "" : ", " + person.AssignmentName;
+            return rank + person.Name + post;
+        }
+
+        private string SubjectSpanLabel()
+        {
+            if(orderShip != null && !string.IsNullOrEmpty(orderShip.CommandSpan))
+                return orderShip.CommandSpan;
+            if(selectedFleet != null && !string.IsNullOrEmpty(selectedFleet.CommandSpan))
+                return selectedFleet.CommandSpan;
+            return CommandSpanLabels.Body;
+        }
+
+        // The span line plus what to change to open this band, when the ship can name it.
+        private string BandFix(OrderBand band)
+        {
+            string fix = orderShip == null ? "" : band == OrderBand.System ? orderShip.ReachFixSystem : band == OrderBand.Well ? orderShip.ReachFixWell : "";
+            return string.IsNullOrEmpty(fix) ? SpanLine() : SpanLine() + "\n" + fix;
+        }
+
+        private string SpanLine()
+        {
+            if(orderShip != null && !string.IsNullOrEmpty(orderShip.SpanLine))
+                return orderShip.SpanLine;
+            if(selectedFleet != null && !string.IsNullOrEmpty(selectedFleet.SpanLine))
+                return selectedFleet.SpanLine;
+            return "Body. This bridge covers this ship. No officer is seated.";
+        }
+
+        static int SpanRank(string label)
+        {
+            if(label == CommandSpanLabels.Well)
+                return 1;
+            if(label == CommandSpanLabels.System || label == CommandSpanLabels.Neighbor)
+                return 2;
+            return 0;
+        }
+
+        bool BandOpen(OrderBand band) => SpanRank(SubjectSpanLabel()) >= (int)band;
+
+        static string BandSpanLabel(OrderBand band) => band switch
+        {
+            OrderBand.Well => CommandSpanLabels.Well,
+            OrderBand.System => CommandSpanLabels.System,
+            _ => CommandSpanLabels.Body,
+        };
+
+        static string FreightSentence(OrderBand band) => band switch
+        {
+            OrderBand.Well => "Haul any two colonies in this star system.",
+            OrderBand.System => "One end may sit in a system one jump away.",
+            _ => "Haul two bodies in this well.",
+        };
+
+        private IReadOnlyList<string> LogisticsIds()
+        {
+            if(orderShip?.LogisticsSystemIds is { Count: > 1 } shipIds)
+                return shipIds;
+            if(selectedFleet?.LogisticsSystemIds is { Count: > 1 } fleetIds)
+                return fleetIds;
+            return Array.Empty<string>();
+        }
+
+        private IEnumerable<EntitySnapshot> LogisticsCandidates(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here)
+        {
+            var ids = LogisticsIds();
+            if(ids.Count <= 1)
+                return here;
+
+            var list = new List<EntitySnapshot>();
+            var seen = new HashSet<int>();
+            foreach(var id in ids)
+            {
+                var system = galaxy.GetSystem(id);
+                if(system == null)
+                    continue;
+                foreach(var entity in system.Entities)
                 {
-                    ImGui.Text("None");
+                    if(entity.Relation == OwnerRelation.Hostile || !seen.Add(entity.Id))
+                        continue;
+                    list.Add(entity);
+                }
+            }
+            return list.Count > 0 ? list : here;
+        }
+
+        private void DisplayCommandLine()
+        {
+            if (orderShip != null)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.Text("Captain");
+                ImGui.PopStyleColor();
+                ImGui.SameLine();
+                DisplayCaptainButton(orderShip.Id, CaptainLabel(orderShip), CaptainTooltip(orderShip), orderShip);
+            }
+            else
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.Text("Fleet commander");
+                ImGui.PopStyleColor();
+                ImGui.SameLine();
+                DisplayFleetCommanderValue();
+            }
+            ImGui.TextWrapped(SpanLine());
+            ImGui.Separator();
+        }
+
+        private static string NameOf(EntitySnapshot entity) => entity.GetView<NameView>()?.Name ?? "";
+
+        private static int? ParentIdOf(EntitySnapshot body) => MoveTargetHints.ParentId(body);
+
+        /// <summary>
+        /// One row in the order tree. Bands are not entities: they only fold asteroids that orbit a star.
+        /// </summary>
+        private sealed class OrderTreeNode
+        {
+            public EntitySnapshot? Entity;
+            public int Id;
+            public int StarId;
+            public bool IsBand;
+            public string Label = "";
+            /// <summary>Orbital slot in km for a band. Entity rows compute their slot when sorted.</summary>
+            public double SortKey;
+        }
+
+        private void DisplayChangeAltitude(IClientGalaxy galaxy, int shipId)
+        {
+            ImGui.TextWrapped("Hohmann to a circular orbit around the current parent. Circularise first if the leftover is eccentric.");
+            var entity = SubjectEntity(galaxy);
+            var system = galaxy.GetSystem(SubjectSystemId() ?? "");
+            var parent = entity != null && system != null ? entity.GetSoiParent(system) : null;
+            if (plotAltitudeM <= 0 && parent != null)
+                plotAltitudeM = parent.LowOrbitRadiusM();
+            float km = (float)(plotAltitudeM / 1000.0);
+            if (ImGui.InputFloat("Orbit radius (km)", ref km))
+                plotAltitudeM = km * 1000.0;
+            if (parent != null)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Low orbit"))
+                    plotAltitudeM = parent.LowOrbitRadiusM();
+            }
+            if (ImGui.Button("Queue change altitude") && plotAltitudeM > 0)
+                SubmitFleetCommand(new ChangeAltitudeCommand(shipId, plotAltitudeM));
+        }
+
+        /// <summary>
+        /// Star at the root, then targets nested by orbit. Siblings are ordered by distance from
+        /// their sun. Asteroids that orbit a star fold into one branch per gap between that star's
+        /// planets. The star is a button only for orders that use it as a whole-system anchor,
+        /// and only when the flagship bridge covers the system. Parentless targets (grav rings,
+        /// jump points) hang under the nearest star. When <paramref name="keepParentWhenChildrenRemain"/>
+        /// is set, a finished body stays in the tree while anything under it is still a target,
+        /// and stays a button when the flagship bridge covers that well or the whole system.
+        /// </summary>
+        private void DisplayTargetTree(
+            IEnumerable<EntitySnapshot> candidates,
+            Func<EntitySnapshot, bool> isTarget,
+            string buttonPrefix,
+            Action<int> submit,
+            bool starTargetsSystem,
+            bool keepParentWhenChildrenRemain = false,
+            Func<EntitySnapshot, bool>? markDone = null,
+            int? selectedId = null,
+            string? spanLabel = null,
+            Func<EntitySnapshot, string?>? blocked = null,
+            Action<int>? select = null,
+            bool selectOnClick = false,
+            Func<EntitySnapshot, string?>? hint = null)
+        {
+            string span = spanLabel ?? SubjectSpanLabel();
+            var byId = new Dictionary<int, EntitySnapshot>();
+            foreach(var entity in candidates)
+                byId[entity.Id] = entity;
+
+            var included = new Dictionary<int, EntitySnapshot>();
+            foreach(var entity in byId.Values)
+            {
+                if(entity.Kind == BodyKind.Star || isTarget(entity))
+                    IncludeWithAncestors(entity, byId, included);
+            }
+
+            var stars = new List<EntitySnapshot>();
+            foreach(var entity in included.Values)
+            {
+                if(entity.Kind == BodyKind.Star)
+                    stars.Add(entity);
+            }
+
+            var entityChildren = new Dictionary<int, List<EntitySnapshot>>();
+            var parentOf = new Dictionary<int, int>();
+            var rootEntities = new List<EntitySnapshot>();
+            foreach(var entity in included.Values)
+            {
+                int? parentId = ParentIdOf(entity);
+                if(parentId is int pid && pid != entity.Id && included.ContainsKey(pid))
+                {
+                    AddTreeChild(entityChildren, parentOf, pid, entity);
+                }
+                else if(parentId is null && entity.Kind != BodyKind.Star && stars.Count > 0)
+                {
+                    var star = NearestStar(entity, stars);
+                    AddTreeChild(entityChildren, parentOf, star.Id, entity);
                 }
                 else
                 {
-                    if (ImGui.BeginTable("FleetOrdersTable", 2, Styles.TableFlags))
-                    {
-                        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.None, 0.1f);
-                        ImGui.TableSetupColumn("Order", ImGuiTableColumnFlags.None, 1f);
-                        ImGui.TableHeadersRow();
+                    rootEntities.Add(entity);
+                }
+            }
 
-                        var actions = orderableDB.ActionList.ToArray();
-                        for (int i = 0; i < actions.Length; i++)
+            var children = new Dictionary<int, List<OrderTreeNode>>();
+            foreach(var pair in entityChildren)
+            {
+                var nodes = new List<OrderTreeNode>(pair.Value.Count);
+                foreach(var entity in pair.Value)
+                    nodes.Add(new OrderTreeNode { Entity = entity, Id = entity.Id });
+                children[pair.Key] = nodes;
+            }
+
+            var roots = new List<OrderTreeNode>(rootEntities.Count);
+            foreach(var entity in rootEntities)
+                roots.Add(new OrderTreeNode { Entity = entity, Id = entity.Id });
+
+            FoldAsteroidBands(children, parentOf, stars);
+
+            var coversWork = new HashSet<int>();
+            if(keepParentWhenChildrenRemain)
+            {
+                foreach(var entity in included.Values)
+                {
+                    if(!isTarget(entity))
+                        continue;
+                    var current = entity.Id;
+                    while(parentOf.TryGetValue(current, out var parent))
+                    {
+                        if(!coversWork.Add(parent))
+                            break;
+                        current = parent;
+                    }
+                }
+            }
+
+            foreach(var root in SortNodes(roots, stars, null))
+                DisplayTargetNode(root, children, stars, isTarget, coversWork, buttonPrefix, submit, starTargetsSystem, markDone, selectedId, span, blocked, select, selectOnClick, hint);
+        }
+
+        private static void AddTreeChild(Dictionary<int, List<EntitySnapshot>> children, Dictionary<int, int> parentOf, int parentId, EntitySnapshot child)
+        {
+            if(!children.TryGetValue(parentId, out var list))
+            {
+                list = new List<EntitySnapshot>();
+                children[parentId] = list;
+            }
+            list.Add(child);
+            parentOf[child.Id] = parentId;
+        }
+
+        /// <summary>
+        /// Pull asteroids that orbit a star out of that star's child list and into one closed
+        /// branch per gap between its planets. A gap with a single asteroid stays a normal row.
+        /// Membership uses semi-major axis, so a rock does not change branch as it orbits.
+        /// </summary>
+        private static void FoldAsteroidBands(
+            Dictionary<int, List<OrderTreeNode>> children,
+            Dictionary<int, int> parentOf,
+            List<EntitySnapshot> stars)
+        {
+            foreach(var star in stars)
+            {
+                if(!children.TryGetValue(star.Id, out var kids) || kids.Count == 0)
+                    continue;
+
+                var asteroids = new List<OrderTreeNode>();
+                var rest = new List<OrderTreeNode>();
+                foreach(var kid in kids)
+                {
+                    if(kid.Entity?.Kind == BodyKind.Asteroid)
+                        asteroids.Add(kid);
+                    else
+                        rest.Add(kid);
+                }
+                if(asteroids.Count < 2)
+                    continue;
+
+                var planets = new List<(OrderTreeNode node, double slot)>();
+                foreach(var kid in rest)
+                {
+                    if(kid.Entity?.Kind == BodyKind.Planet)
+                        planets.Add((kid, OrbitSlotKm(kid.Entity, star)));
+                }
+                planets.Sort((a, b) => a.slot.CompareTo(b.slot));
+
+                var groups = new Dictionary<int, List<OrderTreeNode>>();
+                foreach(var rock in asteroids)
+                {
+                    int gap = GapIndex(OrbitSlotKm(rock.Entity!, star), planets);
+                    if(!groups.TryGetValue(gap, out var group))
+                    {
+                        group = new List<OrderTreeNode>();
+                        groups[gap] = group;
+                    }
+                    group.Add(rock);
+                }
+
+                var folded = new List<OrderTreeNode>(rest);
+                foreach(var pair in groups)
+                {
+                    var members = pair.Value;
+                    if(members.Count < 2)
+                    {
+                        folded.AddRange(members);
+                        continue;
+                    }
+
+                    var band = new OrderTreeNode
+                    {
+                        Id = BandId(star.Id, pair.Key),
+                        IsBand = true,
+                        StarId = star.Id,
+                        Label = BandLabel(pair.Key, planets, members.Count),
+                        SortKey = MedianSlotKm(members, star),
+                    };
+                    folded.Add(band);
+                    children[band.Id] = members;
+                    parentOf[band.Id] = star.Id;
+                    foreach(var member in members)
+                        parentOf[member.Id] = band.Id;
+                }
+                children[star.Id] = folded;
+            }
+        }
+
+        private static int GapIndex(double slotKm, List<(OrderTreeNode node, double slot)> planets)
+        {
+            for(int i = 0; i < planets.Count; i++)
+            {
+                if(slotKm < planets[i].slot)
+                    return i;
+            }
+            return planets.Count;
+        }
+
+        private static string BandLabel(int gap, List<(OrderTreeNode node, double slot)> planets, int count)
+        {
+            string name;
+            if(planets.Count == 0)
+                name = "Asteroids";
+            else if(gap <= 0)
+                name = "Inside " + DisplayName(planets[0].node.Entity!);
+            else if(gap >= planets.Count)
+                name = "Beyond " + DisplayName(planets[planets.Count - 1].node.Entity!);
+            else
+                name = DisplayName(planets[gap - 1].node.Entity!) + " – " + DisplayName(planets[gap].node.Entity!);
+            return name + " (" + count + ")";
+        }
+
+        private static string DisplayName(EntitySnapshot entity)
+        {
+            string name = NameOf(entity);
+            return name.Length == 0 ? "Unknown" : name;
+        }
+
+        private static double MedianSlotKm(List<OrderTreeNode> members, EntitySnapshot star)
+        {
+            var slots = new List<double>(members.Count);
+            foreach(var member in members)
+                slots.Add(OrbitSlotKm(member.Entity!, star));
+            slots.Sort();
+            return slots[slots.Count / 2];
+        }
+
+        /// <summary>Negative, stable for a star and gap. Entity ids start at 0.</summary>
+        private static int BandId(int starId, int gap)
+        {
+            long packed = ((long)starId + 1L) * 1024L + gap + 1L;
+            if(packed > int.MaxValue)
+                packed = packed % int.MaxValue + 1L;
+            return (int)-packed;
+        }
+
+        /// <summary>
+        /// Semi-major axis when the body orbits this star. Otherwise its current distance.
+        /// </summary>
+        private static double OrbitSlotKm(EntitySnapshot entity, EntitySnapshot star)
+        {
+            if(entity.GetView<OrbitView>() is { } orbit
+                && orbit.ParentId == star.Id
+                && orbit.SemiMajorAxisKm > 0)
+                return orbit.SemiMajorAxisKm;
+
+            if(entity.GetView<PositionView>() is { } pos
+                && star.GetView<PositionView>() is { } starPos)
+                return Math.Sqrt(DistanceSquared(pos.AbsolutePosition, starPos.AbsolutePosition)) / 1000.0;
+
+            return double.MaxValue;
+        }
+
+        private static void IncludeWithAncestors(EntitySnapshot entity, Dictionary<int, EntitySnapshot> byId, Dictionary<int, EntitySnapshot> included)
+        {
+            var current = entity;
+            for(int guard = 0; guard < 32 && included.TryAdd(current.Id, current); guard++)
+            {
+                if(ParentIdOf(current) is not int parentId || parentId == current.Id)
+                    break;
+                if(!byId.TryGetValue(parentId, out var parent) || !IsOrbitalBody(parent))
+                    break;
+                current = parent;
+            }
+        }
+
+        private static bool IsOrbitalBody(EntitySnapshot entity)
+            => entity.Kind is BodyKind.Star or BodyKind.Planet or BodyKind.DwarfPlanet
+                or BodyKind.Moon or BodyKind.Asteroid or BodyKind.Comet;
+
+        private static EntitySnapshot NearestStar(EntitySnapshot entity, List<EntitySnapshot> stars)
+        {
+            if(stars.Count == 1 || entity.GetView<PositionView>() is not { } pos)
+                return stars[0];
+
+            var best = stars[0];
+            double bestDistance = double.MaxValue;
+            foreach(var star in stars)
+            {
+                if(star.Id == entity.Id || star.GetView<PositionView>() is not { } starPos)
+                    continue;
+                double distance = DistanceSquared(pos.AbsolutePosition, starPos.AbsolutePosition);
+                if(distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = star;
+                }
+            }
+            return best;
+        }
+
+        private static double DistanceFromSun(EntitySnapshot entity, List<EntitySnapshot> stars)
+        {
+            if(entity.GetView<PositionView>() is not { } pos)
+                return entity.Kind == BodyKind.Star ? 0 : double.MaxValue;
+
+            double best = double.MaxValue;
+            bool found = false;
+            foreach(var star in stars)
+            {
+                if(star.Id == entity.Id || star.GetView<PositionView>() is not { } starPos)
+                    continue;
+                double distance = DistanceSquared(pos.AbsolutePosition, starPos.AbsolutePosition);
+                if(distance < best)
+                {
+                    best = distance;
+                    found = true;
+                }
+            }
+            if(found)
+                return best;
+            return entity.Kind == BodyKind.Star
+                ? 0
+                : DistanceSquared(pos.AbsolutePosition, default);
+        }
+
+        private static double DistanceSquared(Vec3 a, Vec3 b)
+        {
+            double dx = a.X - b.X;
+            double dy = a.Y - b.Y;
+            double dz = a.Z - b.Z;
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        private static List<OrderTreeNode> SortNodes(List<OrderTreeNode> nodes, List<EntitySnapshot> stars, EntitySnapshot? aroundStar)
+            => nodes
+                .OrderBy(n => n.Entity?.Kind == BodyKind.Star ? 0 : 1)
+                .ThenBy(n => n.IsBand
+                    ? n.SortKey
+                    : aroundStar != null
+                        ? OrbitSlotKm(n.Entity!, aroundStar)
+                        : DistanceFromSun(n.Entity!, stars))
+                .ThenBy(n => n.IsBand ? n.Label : NameOf(n.Entity!), StringComparer.Ordinal)
+                .ToList();
+
+        private void DisplayTargetNode(
+            OrderTreeNode node,
+            Dictionary<int, List<OrderTreeNode>> children,
+            List<EntitySnapshot> stars,
+            Func<EntitySnapshot, bool> isTarget,
+            HashSet<int> coversWork,
+            string buttonPrefix,
+            Action<int> submit,
+            bool starTargetsSystem,
+            Func<EntitySnapshot, bool>? markDone,
+            int? selectedId,
+            string span,
+            Func<EntitySnapshot, string?>? blocked = null,
+            Action<int>? select = null,
+            bool selectOnClick = false,
+            Func<EntitySnapshot, string?>? hint = null)
+        {
+            // Refuel, load, and unload nest the colony under its planet. That planet starts closed,
+            // which hides the only button. Keep the path open so the colony stays on screen.
+            bool revealColony = buttonPrefix is "refuel-from" or "load-from" or "unload-to";
+            if(node.IsBand)
+            {
+                if(revealColony)
+                    ImGui.SetNextItemOpen(true, ImGuiCond.Always);
+                bool bandOpen = ImGui.TreeNodeEx($"{node.Label}###{buttonPrefix}-band-{node.Id}");
+                if(bandOpen)
+                {
+                    if(children.TryGetValue(node.Id, out var bandKids))
+                    {
+                        EntitySnapshot? star = null;
+                        foreach(var candidate in stars)
                         {
-                            ImGui.TableNextColumn();
-                            ImGui.Text((i + 1).ToString());
-                            ImGui.TableNextColumn();
-                            ImGui.Text(actions[i].Name);
-                            if (ImGui.IsItemHovered())
+                            if(candidate.Id == node.StarId)
+                            {
+                                star = candidate;
+                                break;
+                            }
+                        }
+                        foreach(var child in SortNodes(bandKids, stars, star))
+                            DisplayTargetNode(child, children, stars, isTarget, coversWork, buttonPrefix, submit, starTargetsSystem, markDone, selectedId, span, blocked, select, selectOnClick, hint);
+                    }
+                    ImGui.TreePop();
+                }
+                return;
+            }
+
+            EntitySnapshot entity = node.Entity!;
+            List<OrderTreeNode>? childList = null;
+            if(children.TryGetValue(node.Id, out var found) && found.Count > 0)
+                childList = found;
+
+            // A finished body stays in the tree while work remains under it. It is a button only
+            // when this bridge includes those bodies: Well is the body's own children, System is
+            // everything under it. Body span surveys the clicked body alone, which is already done.
+            bool systemSpan = span == CommandSpanLabels.System || span == CommandSpanLabels.Neighbor;
+            bool reachesChildren = systemSpan || span == CommandSpanLabels.Well;
+            bool starClickable = entity.Kind == BodyKind.Star && starTargetsSystem && systemSpan;
+            bool childWork = coversWork.Contains(entity.Id);
+            bool showDone = childWork && !isTarget(entity) && markDone != null && markDone(entity);
+            string? block = blocked?.Invoke(entity);
+            bool clickable = block == null && (starClickable || (entity.Kind != BodyKind.Star && (isTarget(entity) || (showDone && reachesChildren))));
+
+            var flags = ImGuiTreeNodeFlags.OpenOnArrow;
+            if(entity.Kind == BodyKind.Star || showDone)
+                flags |= ImGuiTreeNodeFlags.DefaultOpen;
+            if(childList == null)
+                flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+            if(revealColony)
+                ImGui.SetNextItemOpen(true, ImGuiCond.Always);
+
+            bool open = ImGui.TreeNodeEx($"##{buttonPrefix}-node-{entity.Id}", flags);
+            ImGui.SameLine();
+            string name = DisplayName(entity);
+            string doneTooltip = systemSpan
+                ? "This body is surveyed. Unsurveyed bodies under it are still included."
+                : "This body is surveyed. Unsurveyed bodies in its well are still included.";
+            string? autoRefusal = CrewRules.OrderRefusal(orderShip);
+            if(clickable)
+            {
+                int colors = 0;
+                if(showDone)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.22f, 0.28f, 0.34f, 1f));
+                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.30f, 0.40f, 0.48f, 1f));
+                    ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.18f, 0.32f, 0.42f, 1f));
+                    colors = 3;
+                }
+                else if(selectedId == node.Id)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Button, Styles.HighlightColor);
+                    colors = 1;
+                }
+                bool pressed = autoRefusal != null
+                    ? CrewBars.GatedSmallButton($"{name}###{buttonPrefix}-{node.Id}", autoRefusal)
+                    : ImGui.SmallButton($"{name}###{buttonPrefix}-{node.Id}");
+                if(pressed)
+                {
+                    if(selectOnClick)
+                        select?.Invoke(node.Id);
+                    else
+                        submit(node.Id);
+                }
+                if(showDone && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(doneTooltip);
+                if(colors > 0)
+                    ImGui.PopStyleColor(colors);
+                if(showDone)
+                {
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.Text("surveyed");
+                    ImGui.PopStyleColor();
+                    if(ImGui.IsItemHovered())
+                        ImGui.SetTooltip(doneTooltip);
+                }
+            }
+            else
+            {
+                ImGui.TextDisabled(name);
+                bool nameHovered = ImGui.IsItemHovered();
+                if(!string.IsNullOrEmpty(block))
+                {
+                    bool breaks = block.Contains('\n');
+                    if(!breaks)
+                        ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+                    if(breaks)
+                        ImGui.TextWrapped(block);
+                    else
+                        ImGui.Text(block);
+                    ImGui.PopStyleColor();
+                }
+                else if(showDone)
+                {
+                    ImGui.SameLine();
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.Text("surveyed");
+                    ImGui.PopStyleColor();
+                    if(nameHovered || ImGui.IsItemHovered())
+                        ImGui.SetTooltip("This body is surveyed. This bridge only covers the body you click, so pick an unsurveyed body under it.");
+                }
+                else if(nameHovered)
+                    ImGui.SetTooltip(SpanLine());
+            }
+
+            string? tag = hint?.Invoke(entity);
+            if(!string.IsNullOrEmpty(tag))
+            {
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.Text(tag);
+                ImGui.PopStyleColor();
+            }
+
+            if(childList != null && open)
+            {
+                EntitySnapshot? around = entity.Kind == BodyKind.Star ? entity : null;
+                foreach(var child in SortNodes(childList, stars, around))
+                    DisplayTargetNode(child, children, stars, isTarget, coversWork, buttonPrefix, submit, starTargetsSystem, markDone, selectedId, span, blocked, select, selectOnClick, hint);
+                ImGui.TreePop();
+            }
+        }
+
+        private void DisplayMoveGoods(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int commandedId, OrderBand? band)
+        {
+            ImGui.TextWrapped("One trip. Goods that do not fit stay behind.");
+            bool widen = band == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, candidates) : candidates;
+            var colonies = OwnedWarehouses(pool);
+            if(colonies.Count == 0)
+            {
+                ImGui.Text("No owned colonies with a warehouse in reach.");
+                return;
+            }
+
+            var placed = Place(galaxy, pool, widen);
+            bool InBand(EntitySnapshot colony, int otherId)
+                => band == null || HasPartner(colony, otherId, band.Value, placed);
+
+            if(!colonies.Any(colony => colony.Id == goodsSourceId && InBand(colony, goodsDestId)))
+                goodsSourceId = -1;
+            if(goodsDestId == goodsSourceId || !colonies.Any(colony => colony.Id == goodsDestId && InBand(colony, goodsSourceId)))
+                goodsDestId = -1;
+
+            string? Block(EntitySnapshot colony, int otherId)
+                => band != null && OwnedWarehouse(colony) && !InBand(colony, otherId) ? SpanLine() : null;
+
+            DisplayHelpers.Header("From");
+            DisplayTargetTree(pool,
+                e => OwnedWarehouse(e),
+                "goods-from",
+                id =>
+                {
+                    goodsSourceId = id;
+                    if(goodsDestId == id)
+                        goodsDestId = -1;
+                },
+                starTargetsSystem: false,
+                selectedId: goodsSourceId,
+                blocked: e => Block(e, goodsDestId));
+
+            DisplayHelpers.Header("To");
+            DisplayTargetTree(pool,
+                e => e.Id != goodsSourceId && OwnedWarehouse(e),
+                "goods-to",
+                id => goodsDestId = id,
+                starTargetsSystem: false,
+                selectedId: goodsDestId,
+                blocked: e => Block(e, goodsSourceId));
+
+            var source = colonies.FirstOrDefault(colony => colony.Id == goodsSourceId);
+            var dest = colonies.FirstOrDefault(colony => colony.Id == goodsDestId);
+            if(source == null || dest == null)
+                return;
+
+            var piles = Piles(source);
+            SyncAmounts(goodsAmounts, ref goodsSeedSource, source.Id, piles);
+            DisplayHelpers.Header("Cargo");
+            if(piles.Count == 0)
+            {
+                ImGui.Text("Nothing in the warehouse.");
+                return;
+            }
+            DrawPileAmounts(goodsAmounts, piles);
+            if(!ImGui.Button("Move goods"))
+                return;
+            var items = Chosen(goodsAmounts, piles);
+            if(items.Count == 0)
+                return;
+            if(orderShip == null)
+                SubmitFleetCommand(new FleetMoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+            else if(ManualPlot)
+                SubmitFleetCommand(new QueueMoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+            else
+                SubmitFleetCommand(new MoveGoodsCommand(commandedId, source.Id, dest.Id, items));
+        }
+
+        // Source, destination and crates for one captained ship. The From and To fields are Move goods':
+        // the same owned-warehouse trees, the same span blocking. The option lists and checks live in
+        // BootstrapPicker so they run without a window.
+        private void DisplayBootstrap(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, ShipSnapshot ship, OrderBand band)
+        {
+            ImGui.TextWrapped("One trip. The ship loads finished crates at the source, flies to the destination and mounts them from its hold with its Construction Bay.");
+            bool widen = band == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, candidates) : candidates;
+            var colonies = pool.Where(BootstrapPicker.IsPickable).OrderBy(e => NameOf(e), StringComparer.Ordinal).ToList();
+            if(colonies.Count == 0)
+            {
+                ImGui.Text("No owned colonies with a warehouse in reach.");
+                return;
+            }
+
+            var placed = Place(galaxy, pool, widen);
+            bool InBand(EntitySnapshot colony, int otherId) => HasPartner(colony, otherId, band, placed);
+
+            if(!colonies.Any(colony => colony.Id == bootSourceId && InBand(colony, bootDestId)))
+                bootSourceId = -1;
+            if(bootDestId == bootSourceId || !colonies.Any(colony => colony.Id == bootDestId && InBand(colony, bootSourceId)))
+                bootDestId = -1;
+
+            // Say which part holds reach back and what to change, or which band the pair belongs under.
+            string? Block(EntitySnapshot colony, int otherId)
+                => BootstrapPicker.IsPickable(colony) && !InBand(colony, otherId)
+                    ? BootstrapPicker.Blocked(ship, PairBand(colony, otherId, placed) is { } pair ? (BootstrapPicker.ReachBand)(int)pair : null, (BootstrapPicker.ReachBand)(int)band)
+                        ?? SpanLine()
+                    : null;
+
+            DisplayHelpers.Header("From");
+            DisplayTargetTree(pool,
+                e => BootstrapPicker.IsPickable(e),
+                "bootstrap-from",
+                id =>
+                {
+                    bootSourceId = id;
+                    if(bootDestId == id)
+                        bootDestId = -1;
+                },
+                starTargetsSystem: false,
+                selectedId: bootSourceId,
+                blocked: e => Block(e, bootDestId));
+
+            DisplayHelpers.Header("To");
+            DisplayTargetTree(pool,
+                e => BootstrapPicker.IsPickableDestination(e, bootSourceId),
+                "bootstrap-to",
+                id => bootDestId = id,
+                starTargetsSystem: false,
+                selectedId: bootDestId,
+                blocked: e => Block(e, bootSourceId));
+
+            var source = colonies.FirstOrDefault(colony => colony.Id == bootSourceId);
+            var dest = colonies.FirstOrDefault(colony => colony.Id == bootDestId);
+            if(source == null || dest == null)
+                return;
+
+            var options = BootstrapPicker.CrateOptions(source, SubjectEntity(galaxy));
+            BootstrapPicker.SyncCounts(bootCounts, options);
+            DisplayHelpers.Header("Crates");
+            if(options.Count == 0)
+            {
+                ImGui.TextWrapped("No finished crates at the source or in the hold.");
+                return;
+            }
+            foreach(var option in options)
+            {
+                int count = bootCounts[option.DesignId];
+                int cap = option.Available > int.MaxValue ? int.MaxValue : (int)option.Available;
+                ImGui.Text(option.Name);
+                ImGui.SameLine();
+                ImGui.Text(Stringify.Quantity(option.Available));
+                ImGui.SetNextItemWidth(120);
+                ImGui.InputInt("###bootstrap-" + option.DesignId, ref count);
+                ImGui.SameLine();
+                if(ImGui.SmallButton("All###bootstrap-all-" + option.DesignId))
+                    count = cap;
+                bootCounts[option.DesignId] = Math.Clamp(count, 0, cap);
+            }
+
+            var lines = BootstrapPicker.Requests(options, bootCounts);
+            string? problem = BootstrapPicker.Validate(ship, source.Id, dest.Id, lines, InBand(source, dest.Id));
+            if(problem != null)
+                ImGui.TextWrapped(problem);
+            if(problem != null)
+                ImGui.BeginDisabled();
+            bool send = ImGui.Button("Bootstrap colony");
+            if(problem != null)
+                ImGui.EndDisabled();
+            if(send && problem == null)
+                SubmitFleetCommand(new BootstrapColonyCommand(ship.Id, source.Id, dest.Id, lines));
+        }
+
+        // The fleet Bootstrap order. From and To are Move goods' owned-warehouse trees. The crate list is the
+        // player's prioritized list: top ships first, a quantity per line, up/down buttons to reorder. It starts
+        // from the mod's default list. The fleet hands the crates to its captained ships with a Construction Bay,
+        // sub-fleets included, over as many trips as it takes. List edits live in BootstrapOrderList.
+        private void DisplayBootstrapFleet(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, FleetSnapshot fleet, OrderBand band)
+        {
+            ImGui.TextWrapped("The crates and resources are sealed at the source when you send the order. The fleet's ships load them there and "
+                + "fly them to the destination. Whichever of the ship's Construction Bay or the destination colony has more free "
+                + "construction capacity mounts the crates, and the colony on a tie. Crates higher in the list ship first, and the "
+                + "resources go after every crate has arrived.");
+            bool widen = band == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, candidates) : candidates;
+            var colonies = pool.Where(BootstrapPicker.IsPickable).OrderBy(e => NameOf(e), StringComparer.Ordinal).ToList();
+            if(colonies.Count == 0)
+            {
+                ImGui.Text("No owned colonies with a warehouse in reach.");
+                return;
+            }
+
+            var placed = Place(galaxy, pool, widen);
+            bool InBand(EntitySnapshot colony, int otherId) => HasPartner(colony, otherId, band, placed);
+
+            if(!colonies.Any(colony => colony.Id == bootSourceId && InBand(colony, bootDestId)))
+                bootSourceId = -1;
+            if(bootDestId == bootSourceId || !colonies.Any(colony => colony.Id == bootDestId && InBand(colony, bootSourceId)))
+                bootDestId = -1;
+
+            string? Block(EntitySnapshot colony, int otherId)
+                => BootstrapPicker.IsPickable(colony) && !InBand(colony, otherId) ? SpanLine() : null;
+
+            DisplayHelpers.Header("From");
+            DisplayTargetTree(pool,
+                e => BootstrapPicker.IsPickable(e),
+                "fleet-bootstrap-from",
+                id =>
+                {
+                    bootSourceId = id;
+                    if(bootDestId == id)
+                        bootDestId = -1;
+                },
+                starTargetsSystem: false,
+                selectedId: bootSourceId,
+                blocked: e => Block(e, bootDestId));
+
+            DisplayHelpers.Header("To");
+            DisplayTargetTree(pool,
+                e => BootstrapPicker.IsPickableDestination(e, bootSourceId),
+                "fleet-bootstrap-to",
+                id => bootDestId = id,
+                starTargetsSystem: false,
+                selectedId: bootDestId,
+                blocked: e => Block(e, bootSourceId));
+
+            var designs = galaxy.ComponentDesigns;
+            if(designs == null)
+            {
+                ImGui.Text("No component designs yet.");
+                return;
+            }
+            if(bootList == null || bootListFleetId != fleet.Id)
+            {
+                bootList = BootstrapOrderList.FromDefaults(designs);
+                bootSites = new BootstrapSiteBuildList();
+                bootListFleetId = fleet.Id;
+                bootFitKey = "";
+            }
+
+            var pickedSource = colonies.FirstOrDefault(colony => colony.Id == bootSourceId);
+            var pickedDest = colonies.FirstOrDefault(colony => colony.Id == bootDestId);
+            var infraAtSource = BootstrapPicker.InfrastructureAtSource(designs, pickedSource);
+            var climate = BootstrapPicker.ClimateOf(pickedDest, id => pool.FirstOrDefault(e => e.Id == id));
+
+            // The best fit is the default whenever the pair changes. The combo below is the player's tweak.
+            string fitKey = bootSourceId + ":" + bootDestId;
+            if(fitKey != bootFitKey && climate != null)
+            {
+                bootFitKey = fitKey;
+                BootstrapPicker.ApplyBestFit(bootList, designs, infraAtSource, climate);
+            }
+            var infraProblem = BootstrapPicker.CheckInfrastructure(bootList, designs, infraAtSource, climate);
+            if(bootList.InfrastructureEntry(designs) is { } infraEntry && infraAtSource.Count > 0)
+            {
+                DisplayHelpers.Header("Infrastructure design");
+                var fits = climate == null
+                    ? new List<BootstrapPicker.InfrastructureOption>()
+                    : BootstrapPicker.FittingInfrastructure(infraAtSource, climate).ToList();
+                string bestId = fits.Count > 0 ? fits[0].DesignId : "";
+                ImGui.SetNextItemWidth(260);
+                if(ImGui.BeginCombo("###fleet-bootstrap-infra", infraEntry.Name + (infraEntry.DesignId == bestId ? " (best fit)" : "")))
+                {
+                    foreach(var option in infraAtSource)
+                    {
+                        string suffix = option.DesignId == bestId ? " (best fit)" : fits.Any(f => f.DesignId == option.DesignId) ? "" : " (does not fit)";
+                        if(ImGui.Selectable(option.Name + suffix + "###fleet-bootstrap-infra-" + option.DesignId, option.DesignId == infraEntry.DesignId))
+                            bootList.UseInfrastructure(designs, option.DesignId);
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Best fit###fleet-bootstrap-infra-best") && climate != null)
+                    BootstrapPicker.ApplyBestFit(bootList, designs, infraAtSource, climate);
+            }
+
+            DisplayHelpers.Header("Crates, in priority order");
+            ImGui.TextWrapped("Top of the list ships first. Up and down change the priority.");
+            for(int i = 0; i < bootList.Entries.Count; i++)
+            {
+                var entry = bootList.Entries[i];
+                string id = entry.DesignId;
+                ImGui.Text((i + 1) + ". " + entry.Name);
+                ImGui.SameLine();
+                int count = entry.Count;
+                ImGui.SetNextItemWidth(110);
+                if(ImGui.InputInt("###fleet-bootstrap-count-" + id, ref count))
+                    bootList.SetCount(i, count);
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Up###fleet-bootstrap-up-" + id))
+                {
+                    bootList.MoveUp(i);
+                    break;
+                }
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Down###fleet-bootstrap-down-" + id))
+                {
+                    bootList.MoveDown(i);
+                    break;
+                }
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Remove###fleet-bootstrap-remove-" + id))
+                {
+                    bootList.Remove(i);
+                    break;
+                }
+            }
+            if(bootList.Entries.Count == 0)
+                ImGui.Text("The list is empty.");
+
+            var addable = bootList.Addable(designs);
+            if(addable.Count > 0)
+            {
+                var chosen = addable.FirstOrDefault(d => d.Id == bootAddPick) ?? addable[0];
+                bootAddPick = chosen.Id;
+                ImGui.SetNextItemWidth(260);
+                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosen.Name))
+                {
+                    foreach(var design in addable)
+                    {
+                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
+                            bootAddPick = design.Id;
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.SameLine();
+                if(ImGui.Button("Add crate###fleet-bootstrap-add"))
+                    bootList.Add(chosen.Id, chosen.Name);
+            }
+            if(ImGui.SmallButton("Reset to default list###fleet-bootstrap-reset"))
+            {
+                bootList = BootstrapOrderList.FromDefaults(designs);
+                bootFitKey = "";
+            }
+
+            DisplayHelpers.Header("Built on site");
+            ImGui.TextWrapped("Facilities that cannot ride in a hold. The fleet hauls the resources they cost, after the crates arrive.");
+            for(int i = 0; i < bootSites.Entries.Count; i++)
+            {
+                var entry = bootSites.Entries[i];
+                string id = entry.DesignId;
+                ImGui.Text(entry.Name);
+                ImGui.SameLine();
+                int count = entry.Count;
+                ImGui.SetNextItemWidth(110);
+                if(ImGui.InputInt("###fleet-bootstrap-site-count-" + id, ref count))
+                    bootSites.SetCount(i, count);
+                ImGui.SameLine();
+                if(ImGui.SmallButton("Remove###fleet-bootstrap-site-remove-" + id))
+                {
+                    bootSites.Remove(i);
+                    break;
+                }
+            }
+            var sitesAddable = bootSites.Addable(designs);
+            if(sitesAddable.Count > 0)
+            {
+                var chosenSite = sitesAddable.FirstOrDefault(d => d.Id == bootSitePick) ?? sitesAddable[0];
+                bootSitePick = chosenSite.Id;
+                ImGui.SetNextItemWidth(260);
+                if(ImGui.BeginCombo("###fleet-bootstrap-site-pick", chosenSite.Name))
+                {
+                    foreach(var design in sitesAddable)
+                    {
+                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-site-add-" + design.Id, design.Id == bootSitePick))
+                            bootSitePick = design.Id;
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.SameLine();
+                if(ImGui.Button("Add facility###fleet-bootstrap-site-add"))
+                    bootSites.Add(chosenSite.Id, chosenSite.Name);
+            }
+            var derived = bootSites.DerivedResources(designs);
+            if(derived.Count > 0)
+            {
+                ImGui.Text("Resources to haul (worked out from the facilities):");
+                foreach(var resource in derived)
+                    ImGui.BulletText(resource.Name + ": " + resource.Amount);
+            }
+
+            var lines = bootList.Requests();
+            var source = pickedSource;
+            var dest = pickedDest;
+            string? problem = BootstrapOrderList.Validate(
+                CapableShips(fleet), source?.Id ?? -1, dest?.Id ?? -1, lines,
+                source != null && dest != null && InBand(source, dest.Id),
+                allAutomated: AllShipsAutomated(fleet))
+                ?? infraProblem;
+            if(problem != null)
+                ImGui.TextWrapped(problem);
+            if(problem != null)
+                ImGui.BeginDisabled();
+            bool send = ImGui.Button("Bootstrap###fleet-bootstrap-send");
+            if(problem != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(problem);
+            if(problem != null)
+                ImGui.EndDisabled();
+            if(send && problem == null && source != null && dest != null)
+                SubmitFleetCommand(new FleetBootstrapCommand(fleet.Id, source.Id, dest.Id, lines, bootSites.Requests(),
+                    bootList.InfrastructureEntry(designs)?.DesignId));
+        }
+
+        bool HasFuel(IClientGalaxy galaxy)
+        {
+            var fuelName = SubjectEntity(galaxy)?.GetView<ThrustView>()?.FuelName;
+            return !string.IsNullOrEmpty(fuelName);
+        }
+
+        private void DisplayRefuelHere(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int shipId)
+        {
+            string fuelName = SubjectEntity(galaxy)?.GetView<ThrustView>()?.FuelName ?? "";
+            if (string.IsNullOrEmpty(fuelName))
+            {
+                ImGui.Text("This ship has no fuel.");
+                return;
+            }
+
+            ImGui.TextWrapped("Fill the tank from a colony in cargo range. Loads " + fuelName + ".");
+            var stores = SubjectEntity(galaxy)?.GetView<CargoStorageView>()?.Stores;
+            var tank = stores?.FirstOrDefault(store => store.TypeId == "fuel-storage");
+            if (tank == null)
+            {
+                ImGui.Text("This ship has no fuel tank.");
+                return;
+            }
+            if (tank.FreeVolume <= 0)
+            {
+                var held = tank.Items.Where(item => item.Units > 0).Select(item => item.Name).ToList();
+                string contents = held.Count == 0 ? "other cargo" : string.Join(", ", held);
+                ImGui.TextWrapped("No room in the tank for " + fuelName + ". It holds " + contents + ".");
+                return;
+            }
+            var colonies = OwnedWarehouses(candidates)
+                .Where(colony => InCargoRange(colony) && FuelPile(colony, fuelName) != null)
+                .ToList();
+            if (colonies.Count == 0)
+            {
+                ImGui.Text("No colony in cargo range has " + fuelName + ".");
+                return;
+            }
+            if (colonies.All(colony => colony.Id != loadColonyId))
+                loadColonyId = colonies[0].Id;
+
+            DisplayHelpers.Header("From");
+            DisplayTargetTree(candidates,
+                e => OwnedWarehouse(e) && InCargoRange(e) && FuelPile(e, fuelName) != null,
+                "refuel-from",
+                id => loadColonyId = id,
+                starTargetsSystem: false,
+                selectedId: loadColonyId);
+
+            var source = colonies.FirstOrDefault(colony => colony.Id == loadColonyId);
+            var pile = source == null ? null : FuelPile(source, fuelName);
+            if (source == null || pile == null)
+                return;
+            ImGui.Text(pile.Name);
+            ImGui.SameLine();
+            ImGui.Text(Stringify.Quantity(pile.Units));
+            if (!ImGui.Button("Refuel###refuel-here"))
+                return;
+            SubmitFleetCommand(new LoadGoodsCommand(
+                shipId, source.Id, new[] { new CargoTransferItem(pile.Id, pile.Units) }));
+        }
+
+        static CargoItemView? FuelPile(EntitySnapshot colony, string fuelName)
+        {
+            foreach (var item in Piles(colony))
+            {
+                if (item.Units > 0 && string.Equals(item.Name, fuelName, StringComparison.Ordinal))
+                    return item;
+            }
+            return null;
+        }
+
+
+        int? WaitTargetId() => orderShip?.Id ?? selectedFleet?.FlagshipId;
+
+        void SeedWaitDate(DateTime now)
+        {
+            if (waitDateSeeded)
+                return;
+            var until = WaitOrderUi.DefaultUntil(now);
+            waitYear = until.Year;
+            waitMonth = until.Month;
+            waitDay = until.Day;
+            waitHour = until.Hour;
+            waitDateSeeded = true;
+        }
+
+        private void DisplayWait(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates)
+        {
+            int? shipId = WaitTargetId();
+            DateTime now = galaxy.Time.GameDateTime;
+            SeedWaitDate(now);
+
+            ImGui.TextWrapped("Queue a hold on this ship until a date, for a duration, or until a colony has stock.");
+            if (shipId == null)
+                ImGui.TextWrapped("Select a ship. Wait cannot be queued on the fleet itself.");
+
+            Option("Until date###wait-kind-date", waitKind == WaitIssueKind.UntilDate, true, "",
+                () => waitKind = WaitIssueKind.UntilDate);
+            Option("For duration###wait-kind-duration", waitKind == WaitIssueKind.ForDuration, true, "",
+                () => waitKind = WaitIssueKind.ForDuration);
+            Option("For stock###wait-kind-stock", waitKind == WaitIssueKind.ForStock, true, "",
+                () => waitKind = WaitIssueKind.ForStock);
+            ImGui.NewLine();
+
+            string? problem = shipId == null ? "Select a ship. Wait cannot be queued on the fleet itself." : null;
+            if (waitKind == WaitIssueKind.UntilDate)
+                DisplayWaitUntil(now, shipId, ref problem);
+            else if (waitKind == WaitIssueKind.ForDuration)
+                DisplayWaitDuration(shipId, ref problem);
+            else
+                DisplayWaitStock(galaxy, candidates, shipId, ref problem);
+        }
+
+        void DisplayWaitUntil(DateTime now, int? shipId, ref string? problem)
+        {
+            ImGui.Text("Current game date: " + DateDisplay.FormatDateTime(now));
+            ImGui.SetNextItemWidth(70);
+            ImGui.InputInt("Year###wait-year", ref waitYear);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Month###wait-month", ref waitMonth);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Day###wait-day", ref waitDay);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(50);
+            ImGui.InputInt("Hour###wait-hour", ref waitHour);
+
+            if (!WaitOrderUi.TryMakeDate(waitYear, waitMonth, waitDay, waitHour, out var until, out var dateError))
+                problem ??= dateError;
+            else
+                problem ??= WaitOrderUi.ValidateUntil(now, until);
+
+            if (until != default)
+                ImGui.Text("Wait until " + DateDisplay.FormatDateTime(until));
+
+            IssueWaitButton("Wait until###wait-until", problem, () =>
+            {
+                if (shipId == null)
+                    return;
+                if (!WaitOrderUi.TryMakeDate(waitYear, waitMonth, waitDay, waitHour, out var when, out _))
+                    return;
+                SubmitFleetCommand(new WaitUntilCommand(shipId.Value, when));
+            });
+        }
+
+        void DisplayWaitDuration(int? shipId, ref string? problem)
+        {
+            ImGui.SetNextItemWidth(80);
+            ImGui.InputDouble("###wait-duration-amount", ref waitDurationAmount, 0, 0, "%.2f");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            ImGui.Combo("###wait-duration-unit", ref waitDurationUnit, WaitOrderUi.DurationUnitLabels, WaitOrderUi.DurationUnitLabels.Length);
+
+            var unit = (WaitDurationUnit)Math.Clamp(waitDurationUnit, 0, WaitOrderUi.DurationUnitLabels.Length - 1);
+            problem ??= WaitOrderUi.ValidateDuration(waitDurationAmount, unit);
+            var seconds = WaitOrderUi.DurationSeconds(waitDurationAmount, unit);
+
+            IssueWaitButton("Wait###wait-duration", problem, () =>
+            {
+                if (shipId == null || seconds is not double duration)
+                    return;
+                SubmitFleetCommand(new WaitForDurationCommand(shipId.Value, duration));
+            });
+        }
+
+        void DisplayWaitStock(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int? shipId, ref string? problem)
+        {
+            var colonies = OwnedWarehouses(candidates);
+            if (colonies.Count == 0)
+            {
+                problem ??= "No owned colony is visible in this system.";
+                ImGui.TextWrapped(problem);
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            if (colonies.All(colony => colony.Id != waitColonyId))
+            {
+                var inRange = colonies.FirstOrDefault(InCargoRange);
+                waitColonyId = (inRange ?? colonies[0]).Id;
+                waitItemId = -1;
+            }
+
+            DisplayHelpers.Header("Colony");
+            DisplayTargetTree(candidates,
+                OwnedWarehouse,
+                "wait-stock-colony",
+                id => { waitColonyId = id; waitItemId = -1; },
+                starTargetsSystem: false,
+                selectedId: waitColonyId);
+
+            var colony = colonies.FirstOrDefault(c => c.Id == waitColonyId);
+            if (colony == null)
+            {
+                problem ??= "Choose a colony.";
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            var items = WaitStockItems(colony, shipId is int id ? galaxy.GetSystem(SubjectSystemId() ?? "")?.GetEntity(id) : null);
+            if (items.Count == 0)
+            {
+                problem ??= "No cargo items are listed at this colony.";
+                ImGui.TextWrapped(problem);
+                IssueWaitButton("Wait for stock###wait-stock", problem, () => { });
+                return;
+            }
+
+            int selected = Math.Max(0, items.FindIndex(item => item.Id == waitItemId));
+            waitItemId = items[selected].Id;
+            string[] labels = items.Select(WaitStockLabel).ToArray();
+            ImGui.SetNextItemWidth(280);
+            if (ImGui.Combo("Item###wait-stock-item", ref selected, labels, labels.Length))
+                waitItemId = items[Math.Clamp(selected, 0, items.Count - 1)].Id;
+
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Units###wait-stock-units", ref waitUnits);
+            if (waitUnits < 0)
+                waitUnits = 0;
+
+            problem ??= WaitOrderUi.ValidateStock(waitColonyId, waitItemId, waitUnits);
+            IssueWaitButton("Wait for stock###wait-stock", problem, () =>
+            {
+                if (shipId == null)
+                    return;
+                SubmitFleetCommand(new WaitForStockCommand(shipId.Value, waitColonyId, waitItemId, waitUnits));
+            });
+        }
+
+        void IssueWaitButton(string label, string? problem, Action issue)
+        {
+            if (problem != null)
+                ImGui.TextWrapped(problem);
+            if (problem != null)
+                ImGui.BeginDisabled();
+            bool send = ImGui.Button(label);
+            if (problem != null)
+                ImGui.EndDisabled();
+            if (send && problem == null)
+                issue();
+        }
+
+        static List<CargoItemView> WaitStockItems(EntitySnapshot colony, EntitySnapshot? ship)
+        {
+            var items = new List<CargoItemView>();
+            var seen = new HashSet<int>();
+            void AddFrom(EntitySnapshot? entity)
+            {
+                if (entity?.GetView<CargoStorageView>() is not { } storage)
+                    return;
+                foreach (var store in storage.Stores)
+                {
+                    foreach (var item in store.Items)
+                    {
+                        if (seen.Add(item.Id))
+                            items.Add(item);
+                    }
+                }
+            }
+            AddFrom(colony);
+            AddFrom(ship);
+            items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+            return items;
+        }
+
+        static string WaitStockLabel(CargoItemView item)
+        {
+            string label = item.Name;
+            if (item.Units > 0)
+                label += " (" + Stringify.Quantity(item.Units) + " on hand)";
+            else if (!string.IsNullOrEmpty(item.CargoId))
+                label += " (none on hand)";
+            return label;
+        }
+
+        private void DisplayLoadGoods(IEnumerable<EntitySnapshot> candidates, int shipId)
+        {
+            ImGui.TextWrapped("Load from a colony in cargo range. Goods that do not fit stay behind.");
+            var colonies = OwnedWarehouses(candidates).Where(InCargoRange).ToList();
+            if(colonies.Count == 0)
+            {
+                ImGui.Text("No colony in cargo range.");
+                return;
+            }
+            if(colonies.All(colony => colony.Id != loadColonyId))
+                loadColonyId = colonies[0].Id;
+
+            DisplayHelpers.Header("From");
+            DisplayTargetTree(candidates,
+                e => OwnedWarehouse(e) && InCargoRange(e),
+                "load-from",
+                id => loadColonyId = id,
+                starTargetsSystem: false,
+                selectedId: loadColonyId);
+
+            var source = colonies.FirstOrDefault(colony => colony.Id == loadColonyId);
+            if(source == null)
+                return;
+            var piles = Piles(source);
+            SyncAmounts(loadAmounts, ref loadSeedSource, source.Id, piles);
+            DisplayHelpers.Header("Cargo");
+            if(piles.Count == 0)
+            {
+                ImGui.Text("Nothing in the warehouse.");
+                return;
+            }
+            DrawPileAmounts(loadAmounts, piles);
+            if(!ImGui.Button("Load"))
+                return;
+            var items = Chosen(loadAmounts, piles);
+            if(items.Count == 0)
+                return;
+            SubmitFleetCommand(new LoadGoodsCommand(shipId, source.Id, items));
+        }
+
+        private void DisplayUnloadGoods(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> candidates, int shipId)
+        {
+            ImGui.TextWrapped("Unload onto a colony in cargo range. Goods that do not fit stay aboard.");
+            var ship = SubjectEntity(galaxy);
+            var colonies = OwnedWarehouses(candidates).Where(InCargoRange).ToList();
+            if(colonies.Count == 0)
+            {
+                ImGui.Text("No colony in cargo range.");
+                return;
+            }
+            if(colonies.All(colony => colony.Id != unloadColonyId))
+                unloadColonyId = colonies[0].Id;
+
+            DisplayHelpers.Header("To");
+            DisplayTargetTree(candidates,
+                e => OwnedWarehouse(e) && InCargoRange(e),
+                "unload-to",
+                id => unloadColonyId = id,
+                starTargetsSystem: false,
+                selectedId: unloadColonyId);
+
+            var dest = colonies.FirstOrDefault(colony => colony.Id == unloadColonyId);
+            if(dest == null || ship == null)
+                return;
+            var piles = Piles(ship);
+            SyncAmounts(unloadAmounts, ref unloadSeedShip, ship.Id, piles);
+            DisplayHelpers.Header("Cargo");
+            if(piles.Count == 0)
+            {
+                ImGui.Text("Nothing aboard.");
+                return;
+            }
+            DrawPileAmounts(unloadAmounts, piles);
+            if(!ImGui.Button("Unload"))
+                return;
+            var items = Chosen(unloadAmounts, piles);
+            if(items.Count == 0)
+                return;
+            SubmitFleetCommand(new UnloadGoodsCommand(shipId, dest.Id, items));
+        }
+
+        bool InCargoRange(EntitySnapshot colony)
+        {
+            if(orderShip == null)
+                return false;
+            foreach(var id in orderShip.ColoniesInCargoRange)
+            {
+                if(id == colony.Id)
+                    return true;
+            }
+            return false;
+        }
+
+        static bool OwnedWarehouse(EntitySnapshot entity)
+            => entity.Relation == OwnerRelation.Owned && entity.Kind == BodyKind.Colony && entity.HasView<CargoStorageView>();
+
+        static List<EntitySnapshot> OwnedWarehouses(IEnumerable<EntitySnapshot> candidates)
+            => candidates.Where(OwnedWarehouse).OrderBy(e => NameOf(e), StringComparer.Ordinal).ToList();
+
+        static List<CargoItemView> Piles(EntitySnapshot entity)
+        {
+            var piles = new List<CargoItemView>();
+            if(entity.GetView<CargoStorageView>() is not { } storage)
+                return piles;
+            foreach(var store in storage.Stores)
+            {
+                foreach(var item in store.Items)
+                {
+                    if(item.Units > 0)
+                        piles.Add(item);
+                }
+            }
+            piles.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+            return piles;
+        }
+
+        static void SyncAmounts(Dictionary<int, int> amounts, ref int seededFrom, int sourceKey, List<CargoItemView> piles)
+        {
+            if(seededFrom != sourceKey)
+            {
+                amounts.Clear();
+                seededFrom = sourceKey;
+            }
+            var live = new HashSet<int>();
+            foreach(var item in piles)
+            {
+                live.Add(item.Id);
+                int cap = item.Units > int.MaxValue ? int.MaxValue : (int)item.Units;
+                // A new pile starts at zero. The player sets the lines they want. All fills them.
+                if(!amounts.ContainsKey(item.Id))
+                    amounts[item.Id] = 0;
+                else if(amounts[item.Id] > cap)
+                    amounts[item.Id] = cap;
+                else if(amounts[item.Id] < 0)
+                    amounts[item.Id] = 0;
+            }
+            var drop = new List<int>();
+            foreach(var id in amounts.Keys)
+            {
+                if(!live.Contains(id))
+                    drop.Add(id);
+            }
+            foreach(var id in drop)
+                amounts.Remove(id);
+        }
+
+        static void DrawPileAmounts(Dictionary<int, int> amounts, List<CargoItemView> piles)
+        {
+            if(ImGui.SmallButton("All###piles-all"))
+            {
+                foreach(var item in piles)
+                    amounts[item.Id] = item.Units > int.MaxValue ? int.MaxValue : (int)item.Units;
+            }
+            ImGui.SameLine();
+            if(ImGui.SmallButton("None###piles-none"))
+            {
+                foreach(var item in piles)
+                    amounts[item.Id] = 0;
+            }
+            ImGui.SameLine();
+            ImGui.Text("Amounts start at zero.");
+
+            foreach(var item in piles)
+            {
+                if(!amounts.TryGetValue(item.Id, out var amount))
+                    continue;
+                int cap = item.Units > int.MaxValue ? int.MaxValue : (int)item.Units;
+                ImGui.Text(item.Name);
+                ImGui.SameLine();
+                ImGui.Text(Stringify.Quantity(item.Units));
+                ImGui.SetNextItemWidth(120);
+                ImGui.InputInt("###pile-" + item.Id, ref amount);
+                ImGui.SameLine();
+                if(ImGui.SmallButton("All###pile-all-" + item.Id))
+                    amount = cap;
+                if(amount < 0)
+                    amount = 0;
+                if(amount > cap)
+                    amount = cap;
+                amounts[item.Id] = amount;
+            }
+        }
+
+        static List<CargoTransferItem> Chosen(Dictionary<int, int> amounts, List<CargoItemView> piles)
+        {
+            var items = new List<CargoTransferItem>();
+            foreach(var item in piles)
+            {
+                if(!amounts.TryGetValue(item.Id, out var amount) || amount <= 0)
+                    continue;
+                long units = amount;
+                if(units > item.Units)
+                    units = item.Units;
+                items.Add(new CargoTransferItem(item.Id, units));
+            }
+            return items;
+        }
+
+        private void DisplayFleetTrade(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here)
+        {
+            if(selectedFleet == null)
+                return;
+            int fleetId = selectedFleet.Id;
+            ImGui.TextWrapped("Ships buy and sell around the body you pick.");
+            bool widen = selectedBand == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, here) : here;
+            DisplayTargetTree(pool,
+                e => e.HasView<BodyView>() && e.HasView<PositionView>(),
+                "trade-" + selectedBand,
+                id => SubmitFleetCommand(new FleetTradeCommand(fleetId, id)),
+                starTargetsSystem: selectedBand == OrderBand.System,
+                spanLabel: BandSpanLabel(selectedBand));
+        }
+
+        private void DisplayFreightPairs(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> here, bool trade)
+        {
+            bool widen = selectedBand == OrderBand.System;
+            var pool = widen ? LogisticsCandidates(galaxy, here) : here;
+            var placed = Place(galaxy, pool, widen);
+            var colonies = pool
+                .Where(e => e.Kind == BodyKind.Colony && e.HasView<MarketView>() && (trade || e.Relation == OwnerRelation.Owned))
+                .OrderBy(e => NameOf(e), StringComparer.Ordinal)
+                .ToList();
+            ImGui.TextWrapped(trade
+                ? "One buy and one sell inside this band."
+                : "One posted haul inside this band. A fleet splits that load across its holds.");
+
+            bool any = false;
+            for(int i = 0; i < colonies.Count; i++)
+            {
+                for(int j = 0; j < colonies.Count; j++)
+                {
+                    if(i == j)
+                        continue;
+                    var source = colonies[i];
+                    var dest = colonies[j];
+                    if(PairBand(source, dest.Id, placed) != selectedBand)
+                        continue;
+                    var sourceBook = source.GetView<MarketView>();
+                    var destBook = dest.GetView<MarketView>();
+                    if(sourceBook == null || destBook == null)
+                        continue;
+                    foreach(var sell in sourceBook.Goods.Where(good => good.SellQuantity > 0).OrderBy(good => good.Name, StringComparer.Ordinal))
+                    {
+                        var buy = destBook.Goods.FirstOrDefault(good => good.CargoId == sell.CargoId && good.BuyQuantity > 0);
+                        if(buy == null)
+                            continue;
+                        any = true;
+                        long units = Math.Min(sell.SellQuantity, buy.BuyQuantity);
+                        string id = "pair-" + source.Id + "-" + dest.Id + "-" + sell.CargoId;
+                        if(!ImGui.Button(NameOf(source) + " to " + NameOf(dest) + ": " + sell.Name + " (" + units + ")###" + id))
+                            continue;
+                        if(trade && orderShip != null)
+                            SubmitFleetCommand(new TradePairCommand(orderShip.Id, source.Id, dest.Id, sell.CargoId));
+                        else if(!trade && orderShip != null)
+                            SubmitFleetCommand(new HaulPairCommand(orderShip.Id, source.Id, dest.Id, sell.CargoId));
+                        else if(!trade && selectedFleet != null)
+                            SubmitFleetCommand(new FleetHaulContractCommand(selectedFleet.Id, source.Id, dest.Id, sell.CargoId));
+                    }
+                }
+            }
+
+            if(!any)
+                ImGui.Text(trade ? "No posted trade in this reach." : "No posted haul in this reach.");
+        }
+
+        sealed class Placed
+        {
+            public string Home = "";
+            public Dictionary<int, string> SystemOf = new();
+            public Dictionary<int, EntitySnapshot> ById = new();
+        }
+
+        Placed Place(IClientGalaxy galaxy, IEnumerable<EntitySnapshot> pool, bool widen)
+        {
+            var placed = new Placed { Home = SubjectSystemId() ?? "" };
+            if(!widen)
+            {
+                foreach(var entity in pool)
+                {
+                    placed.ById[entity.Id] = entity;
+                    placed.SystemOf[entity.Id] = placed.Home;
+                }
+                return placed;
+            }
+
+            var ids = LogisticsIds();
+            if(ids.Count <= 1)
+                ids = string.IsNullOrEmpty(placed.Home) ? ids : new[] { placed.Home };
+            foreach(var systemId in ids)
+            {
+                var system = galaxy.GetSystem(systemId);
+                if(system == null)
+                    continue;
+                foreach(var entity in system.Entities)
+                {
+                    if(entity.Relation == OwnerRelation.Hostile)
+                        continue;
+                    placed.ById[entity.Id] = entity;
+                    placed.SystemOf[entity.Id] = system.SystemId;
+                }
+            }
+            foreach(var entity in pool)
+            {
+                placed.ById[entity.Id] = entity;
+                if(!placed.SystemOf.ContainsKey(entity.Id))
+                    placed.SystemOf[entity.Id] = placed.Home;
+            }
+            return placed;
+        }
+
+        OrderBand? PairBand(EntitySnapshot colony, int otherId, Placed placed)
+        {
+            if(otherId >= 0 && otherId != colony.Id && placed.ById.TryGetValue(otherId, out var other))
+                return BandOf(colony, other, placed);
+            return null;
+        }
+
+        bool HasPartner(EntitySnapshot colony, int otherId, OrderBand band, Placed placed)
+        {
+            if(otherId >= 0 && otherId != colony.Id)
+                return PairBand(colony, otherId, placed) == band;
+            foreach(var candidate in placed.ById.Values)
+            {
+                if(candidate.Id == colony.Id || candidate.Kind != BodyKind.Colony)
+                    continue;
+                if(!candidate.HasView<CargoStorageView>() && !candidate.HasView<MarketView>())
+                    continue;
+                if(BandOf(colony, candidate, placed) == band)
+                    return true;
+            }
+            return false;
+        }
+
+        static OrderBand? BandOf(EntitySnapshot left, EntitySnapshot right, Placed placed)
+        {
+            string home = placed.Home;
+            string leftSystem = placed.SystemOf.TryGetValue(left.Id, out var leftId) ? leftId : home;
+            string rightSystem = placed.SystemOf.TryGetValue(right.Id, out var rightId) ? rightId : home;
+            if(leftSystem != home || rightSystem != home)
+                return OrderBand.System;
+            if(ShareWell(left, right, placed.ById))
+                return OrderBand.Ship;
+            return OrderBand.Well;
+        }
+
+        static bool ShareWell(EntitySnapshot left, EntitySnapshot right, Dictionary<int, EntitySnapshot> byId)
+        {
+            int a = BodyId(left);
+            int b = BodyId(right);
+            if(a == b)
+                return true;
+            if(!byId.TryGetValue(a, out var bodyA) || !byId.TryGetValue(b, out var bodyB))
+                return false;
+            int? parentA = ParentIdOf(bodyA);
+            int? parentB = ParentIdOf(bodyB);
+            if(parentB == a || parentA == b)
+                return true;
+            if(parentA == null || parentB == null || parentA != parentB)
+                return false;
+            return byId.TryGetValue(parentA.Value, out var parent) && ParentIdOf(parent) != null;
+        }
+
+        static int BodyId(EntitySnapshot colony)
+            => colony.GetView<ColonyView>()?.PlanetEntityId ?? colony.Id;
+
+        private void SelectTrip(int id)
+        {
+            if(tripTargetId != id)
+            {
+                moveOptions = new MoveOrderOptions();
+                moveDayNote = "";
+                moveSeenDay = int.MinValue;
+                moveShownMode = "";
+                moveCanPick = true;
+                movePork.Reset();
+                movePorkShip = int.MinValue;
+            }
+            tripTargetId = id;
+            moveReject = null;
+        }
+
+        private string? MoveHint(int? shipId, EntitySnapshot target, IClientSystem system)
+        {
+            if(shipId == null)
+                return null;
+            var ship = system.GetEntity(shipId.Value);
+            int? parent = ship != null ? ParentIdOf(ship) : selectedFleet?.OrbitingEntityId;
+            return MoveTargetHints.Of(target, parent, system.SystemId, system.SystemId, NoJumpLinks);
+        }
+
+        // Radios edit the options before the one preview, so a click is not a wasted plan.
+        // A porkchop cell click is the only second preview, and only when the cell changed.
+        private void DisplayTrip(IClientGalaxy galaxy, int? shipId, int commandedId, bool plot, IClientSystem system)
+        {
+            if(shipId == null || tripTargetId < 0)
+                return;
+            var client = _uiState.GameClient;
+            if(client == null)
+                return;
+
+            DateTime now = galaxy.Time.GameDateTime;
+            int day = GameDay(now);
+            var target = system.GetEntity(tripTargetId);
+
+            ImGui.Separator();
+            ImGui.Text(target == null ? "Trip" : "Trip to " + DisplayName(target));
+
+            var thrust = system.GetEntity(shipId.Value)?.GetView<ThrustView>();
+            bool canWarp = orderShip?.CanJump ?? selectedFleet?.CanJump ?? false;
+            bool canNewton = thrust == null || thrust.ThrustNewtons != 0;
+            double warpSpeed = system.GetEntity(shipId.Value)?.GetView<WarpAbilityView>()?.MaxSpeedMps ?? 0;
+            ImGui.Text("Mode");
+            ImGui.SameLine();
+            Option("Auto###move-mode-auto", moveOptions.Mode == MoveDriveChoice.Auto, true, "",
+                () => moveOptions = moveOptions with { Mode = MoveDriveChoice.Auto });
+            Option("Warp###move-mode-warp", moveOptions.Mode == MoveDriveChoice.Warp, canWarp, "no warp drive",
+                () => moveOptions = moveOptions with { Mode = MoveDriveChoice.Warp });
+            Option("Newtonian###move-mode-newton", moveOptions.Mode == MoveDriveChoice.Newtonian, canNewton, "no reaction drive",
+                () => moveOptions = moveOptions with { Mode = MoveDriveChoice.Newtonian });
+            ImGui.NewLine();
+
+            bool warpLeavesNow = moveOptions.Mode == MoveDriveChoice.Warp
+                || (moveOptions.Mode == MoveDriveChoice.Auto && moveShownMode == "Warp");
+            bool timingLive = !warpLeavesNow && (moveOptions.Mode == MoveDriveChoice.Newtonian
+                || (moveOptions.Mode == MoveDriveChoice.Auto && moveShownMode == "Newtonian"));
+            // Auto's first frame has no preview yet. Leave timing live so a Newtonian plan is not hidden.
+            if(moveOptions.Mode == MoveDriveChoice.Auto && moveShownMode.Length == 0)
+                timingLive = true;
+            bool pickLive = timingLive && moveCanPick;
+            ImGui.Text("Timing");
+            ImGui.SameLine();
+            // Warp leaves now. Show that radio selected, and leave the stored timing alone
+            // so a switch back to Newtonian still has the window the player picked.
+            Option("Best window###timing-best", !warpLeavesNow && moveOptions.Timing == DepartureTiming.BestWindow, timingLive, "warp leaves now",
+                () => moveOptions = moveOptions with { Timing = DepartureTiming.BestWindow });
+            Option("Depart now###timing-now", warpLeavesNow || moveOptions.Timing == DepartureTiming.DepartNow, timingLive, "warp leaves now",
+                () => moveOptions = moveOptions with { Timing = DepartureTiming.DepartNow });
+            Option("Pick###timing-pick", !warpLeavesNow && moveOptions.Timing == DepartureTiming.PickOnPorkchop, pickLive,
+                timingLive ? "the porkchop cannot price this trip" : "warp leaves now",
+                () => moveOptions = moveOptions with { Timing = DepartureTiming.PickOnPorkchop });
+            ImGui.NewLine();
+
+            bool showPork = timingLive && moveOptions.Timing == DepartureTiming.PickOnPorkchop;
+            bool porkPriced = false;
+            bool tripCost = false;
+            if(showPork)
+                porkPriced = EnsureMovePorkchop(system, shipId.Value, tripTargetId, now, out tripCost);
+
+            TripPreview preview = moveSession.Get(shipId.Value, tripTargetId, day, moveOptions,
+                options => client.PreviewMove(shipId.Value, tripTargetId, options));
+            if(showPork)
+                preview = DrawMovePorkchop(preview, client, shipId.Value, day, tripCost, porkPriced);
+
+            if(day != moveSeenDay)
+            {
+                if(moveSeenDay != int.MinValue && moveWasFeasible && !preview.Feasible)
+                    moveDayNote = "The day changed and this plan no longer fits.";
+                else if(moveSeenDay != int.MinValue)
+                    moveDayNote = "";
+                moveSeenDay = day;
+            }
+            moveWasFeasible = preview.Feasible;
+            moveShownMode = preview.Mode ?? "";
+            moveCanPick = preview.CanPickWindow;
+
+            if(!string.IsNullOrEmpty(preview.Mode))
+                ImGui.Text("Mode: " + preview.Mode);
+            ImGui.TextWrapped($"Δv {Stringify.Velocity(preview.DeltaV)}, have {Stringify.Velocity(preview.Have)}".Replace("%", "%%"));
+            if(preview.Feasible && preview.DepartInSeconds > 60 && preview.DepartInSeconds < 1e10)
+                ImGui.TextWrapped("Departure " + DateDisplay.FormatDateTime(now.AddSeconds(preview.DepartInSeconds)));
+            if(preview.Feasible && preview.EtaSeconds > 0 && preview.EtaSeconds < 1e10)
+                ImGui.TextWrapped("Arrival " + DateDisplay.FormatDateTime(now.AddSeconds(preview.EtaSeconds)));
+
+            foreach(var other in preview.Modes)
+                ImGui.TextWrapped(OtherModeLine(other, preview, warpSpeed));
+
+            // Fixed-fit columns with horizontal scroll: in the narrow orders panel a stretch table squeezed every
+            // column (and cut the dates); now each column keeps its width and the table scrolls sideways if needed.
+            var cellPad = ImGui.GetStyle().CellPadding;
+            float timingHeight = (preview.Timings.Count + 1) * (ImGui.GetTextLineHeight() + 2 * cellPad.Y + 1f)
+                + ImGui.GetStyle().ScrollbarSize + 4f;
+            if(preview.Timings.Count > 0 && ImGui.BeginTable("trip-timing", 6,
+                (Styles.TableFlags & ~SizingPolicies) | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.ScrollX, new Vector2(0, timingHeight)))
+            {
+                ImGui.TableSetupColumn("Timing");
+                ImGui.TableSetupColumn("Wait");
+                // Fixed to the longest date the format setting can give, so the stretch columns can't squeeze it.
+                ImGui.TableSetupColumn("Depart", ImGuiTableColumnFlags.WidthFixed,
+                    DateDisplay.DateTimeColumnWidth(t => ImGui.CalcTextSize(t).X, padding: 2 * cellPad.X));
+                ImGui.TableSetupColumn("Arrive");
+                ImGui.TableSetupColumn("Δv");
+                ImGui.TableSetupColumn("Fuel");
+                ImGui.TableHeadersRow();
+                TimingOffer? best = null;
+                TimingOffer? departNow = null;
+                foreach(var row in preview.Timings)
+                {
+                    if(row.Kind == DepartureTiming.BestWindow)
+                        best = row;
+                    if(row.Kind == DepartureTiming.DepartNow)
+                        departNow = row;
+                    ImGui.TableNextColumn();
+                    string name = TimingName(row.Kind);
+                    if(row.Kind == preview.Timing && row.Feasible)
+                        name += "  will fly this";
+                    ImGui.Text(name);
+                    ImGui.TableNextColumn();
+                    ImGui.Text(row.WaitSeconds < 60 ? "0" : WaitText(row.WaitSeconds));
+                    ImGui.TableNextColumn();
+                    ImGui.Text(row.WaitSeconds < 60 ? "now" : DateDisplay.FormatDateTime(now.AddSeconds(row.WaitSeconds)));
+                    ImGui.TableNextColumn();
+                    ImGui.Text("+" + WaitText(row.EtaSeconds));
+                    ImGui.TableNextColumn();
+                    ImGui.Text(Stringify.Velocity(row.DeltaV));
+                    ImGui.TableNextColumn();
+                    ImGui.Text(double.IsNaN(row.FuelKg) ? "—" : Stringify.Mass(row.FuelKg));
+                }
+                ImGui.EndTable();
+                if(best != null && departNow != null && best.Feasible && departNow.Feasible
+                    && best.DeltaV < departNow.DeltaV && departNow.DeltaV > 0)
+                {
+                    double saved = departNow.DeltaV - best.DeltaV;
+                    double pct = 100.0 * saved / departNow.DeltaV;
+                    ImGui.Text($"Best window saves {saved:N0} m/s ({pct:N0}%) for a {WaitText(best.WaitSeconds)} wait");
+                }
+            }
+
+            foreach(var leg in preview.Route)
+            {
+                double shown = leg.DeltaV;
+                if(leg.Kind == "warp" && !(shown > 1) && warpSpeed > 1)
+                    shown = warpSpeed;
+                ImGui.Text(leg.Kind + "  " + Stringify.Velocity(shown));
+            }
+            if(preview.LocalTransferAfterWarp)
+                Grey("After the warp, a local transfer is planned on arrival");
+            Grey(preview.TimingNote);
+            Grey(moveDayNote);
+
+            if(!preview.Feasible)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+                if(!string.IsNullOrEmpty(preview.Reason))
+                    ImGui.TextWrapped(preview.Reason);
+                ImGui.Text("Refused, nothing was started");
+                ImGui.PopStyleColor();
+                foreach(var alt in preview.Alternatives)
+                {
+                    string orbit = alt.Apoapsis > alt.Periapsis
+                        ? $"{Stringify.Distance(alt.Periapsis)} × {Stringify.Distance(alt.Apoapsis)}"
+                        : Stringify.Distance(alt.Periapsis);
+                    string label = $"{alt.Label} {Stringify.Velocity(alt.DeltaV)} {orbit}###trip-{tripTargetId}-{alt.Periapsis:F0}-{alt.Apoapsis:F0}";
+                    if(ImGui.SmallButton(label))
+                        moveOptions = moveOptions with { Periapsis = alt.Periapsis, Apoapsis = alt.Apoapsis };
+                }
+            }
+
+            ImGui.Text("Arrival");
+            ImGui.SameLine();
+            Option("Orbit###arrival-orbit", moveOptions.Arrival == ArrivalKind.Orbit, true, "",
+                () => moveOptions = moveOptions with { Arrival = ArrivalKind.Orbit });
+            Option("Flyby###arrival-flyby", moveOptions.Arrival == ArrivalKind.Flyby, false, "not built",
+                () => { });
+            Option("Stop###arrival-stop", moveOptions.Arrival == ArrivalKind.Stop, false, "not built",
+                () => { });
+            ImGui.NewLine();
+
+            double lowM = target?.LowOrbitRadiusM() ?? 0;
+            double periM = moveOptions.Periapsis > 0 ? moveOptions.Periapsis : lowM;
+            double periKm = periM / 1000.0;
+            double ecc = OrbitEccentricity(periM, moveOptions.Apoapsis);
+            ImGui.SetNextItemWidth(160);
+            if(ImGui.InputDouble("Periapsis (km)", ref periKm, 0, 0, "%.3f"))
+            {
+                double newPeri = Math.Max(0, periKm) * 1000.0;
+                double newApo = ecc > 0 && newPeri > 0 ? ApoapsisFrom(newPeri, ecc) : 0;
+                moveOptions = moveOptions with { Periapsis = newPeri, Apoapsis = newApo };
+            }
+            double eccMax = Math.Max(0.9, ecc);
+            ImGui.SetNextItemWidth(160);
+            if(ImGuiExt.SliderDouble("Eccentricity", ref ecc, 0, eccMax, "%.3f", ImGuiSliderFlags.AlwaysClamp))
+            {
+                double rp = moveOptions.Periapsis > 0 ? moveOptions.Periapsis : lowM;
+                double ra = ecc <= 1e-4 ? 0 : ApoapsisFrom(rp, ecc);
+                moveOptions = moveOptions with { Apoapsis = ra };
+            }
+            double apoM = moveOptions.Apoapsis > periM ? moveOptions.Apoapsis : periM;
+            Grey("Apoapsis " + (apoM > 0 ? Stringify.Distance(apoM) : "—"));
+            if((moveOptions.Periapsis != 0 || moveOptions.Apoapsis != 0) && ImGui.SmallButton("Low circular"))
+                moveOptions = moveOptions with { Periapsis = 0, Apoapsis = 0 };
+
+            bool canSend = preview.Feasible && moveOptions.Arrival == ArrivalKind.Orbit;
+            if(!canSend)
+                ImGui.BeginDisabled();
+            if(ImGui.Button("Execute") && canSend)
+                SubmitMove(commandedId, tripTargetId, plot);
+            if(!canSend)
+                ImGui.EndDisabled();
+
+            if(!string.IsNullOrEmpty(moveReject))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+                ImGui.TextWrapped(moveReject);
+                ImGui.PopStyleColor();
+            }
+        }
+
+        private bool EnsureMovePorkchop(IClientSystem system, int shipId, int bodyId, DateTime now, out bool tripCost)
+        {
+            tripCost = false;
+            if(!TryMovePorkchop(system, shipId, bodyId, out var shipKe, out var targetKe, out var departCost, out var arriveCost, out tripCost))
+            {
+                if(movePorkShip != int.MinValue)
+                {
+                    movePork.Reset();
+                    movePorkShip = int.MinValue;
+                }
+                return false;
+            }
+
+            int day = GameDay(now);
+            if(movePorkShip == shipId && movePorkBody == bodyId && movePorkDay == day)
+                return true;
+            movePork.Reset();
+            movePorkShip = shipId;
+            movePorkBody = bodyId;
+            movePorkDay = day;
+            if(!PorkchopPanel.TrySuggest(shipKe, targetKe, now, out double depart, out double tofMin, out double tofMax, out bool prograde))
+            {
+                movePorkShip = int.MinValue;
+                return false;
+            }
+            movePork.Start(shipKe, targetKe, now, depart, tofMin, tofMax, 48, prograde, departCost, arriveCost);
+            return true;
+        }
+
+        private static bool TryMovePorkchop(
+            IClientSystem system, int shipId, int bodyId,
+            out Pulsar4X.Orbital.KeplerElements shipKe,
+            out Pulsar4X.Orbital.KeplerElements targetKe,
+            out Func<Pulsar4X.Orbital.Vector3, Pulsar4X.Orbital.Vector3, double> departCost,
+            out Func<Pulsar4X.Orbital.Vector3, Pulsar4X.Orbital.Vector3, double> arriveCost,
+            out bool tripCost)
+        {
+            shipKe = default;
+            targetKe = default;
+            departCost = Pulsar4X.Orbital.TransferWindows.MagnitudeCost;
+            arriveCost = departCost;
+            tripCost = false;
+
+            var ship = system.GetEntity(shipId);
+            var target = system.GetEntity(bodyId);
+            var shipOrbit = ship?.ResolveOrbit();
+            var targetOrbit = target?.ResolveOrbit();
+            if(shipOrbit == null || targetOrbit == null || !(shipOrbit.StandardGravParameter > 0) || !(targetOrbit.StandardGravParameter > 0))
+                return false;
+
+            if(shipOrbit.ParentId is int shipParent && targetOrbit.ParentId == shipParent)
+            {
+                shipKe = shipOrbit.ToKeplerElements();
+                targetKe = targetOrbit.ToKeplerElements();
+                return true;
+            }
+
+            if(shipOrbit.ParentId is not int planetId || !(shipOrbit.SemiMajorAxisM > 1))
+                return false;
+            var planetOrbit = system.GetEntity(planetId)?.ResolveOrbit();
+            if(planetOrbit?.ParentId is not int starId || targetOrbit.ParentId != starId || !(planetOrbit.StandardGravParameter > 0))
+                return false;
+            double targetMass = target!.GetView<MassVolumeView>()?.MassKg ?? 0;
+            double rp = target.LowOrbitRadiusM();
+            if(!(targetMass > 0) || !(rp > 1))
+                return false;
+
+            double muPlanet = shipOrbit.StandardGravParameter;
+            double rPark = shipOrbit.SemiMajorAxisM;
+            double muTarget = Pulsar4X.Orbital.GeneralMath.StandardGravitationalParameter(targetMass);
+            shipKe = planetOrbit.ToKeplerElements();
+            targetKe = targetOrbit.ToKeplerElements();
+            departCost = (vInf, _) => PorkBurn(vInf, v => Pulsar4X.Orbital.OrbitalMath.EscapeBurn(muPlanet, rPark, v));
+            arriveCost = (vInf, _) => PorkBurn(vInf, v => Pulsar4X.Orbital.OrbitalMath.CaptureBurn(muTarget, v, rp));
+            tripCost = true;
+            return true;
+        }
+
+        private TripPreview DrawMovePorkchop(TripPreview preview, IGameClient client, int shipId, int day, bool tripCost, bool priced)
+        {
+            if(!priced)
+            {
+                ImGui.TextDisabled("the porkchop cannot price this trip");
+                return preview;
+            }
+            movePork.Take();
+            if(movePork.Scanning)
+            {
+                ImGui.Text("Scanning…");
+                return preview;
+            }
+            if(movePork.Error.Length > 0)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
+                ImGui.TextWrapped(movePork.Error);
+                ImGui.PopStyleColor();
+            }
+            if(movePork.Grid == null)
+                return preview;
+
+            movePork.MarkRule(preview.Have);
+            float ceiling = preview.Have > 0 && double.IsFinite(preview.Have) ? (float)preview.Have : 1_000_000f;
+            int beforeI = movePork.SelectedI;
+            int beforeJ = movePork.SelectedJ;
+            movePork.Draw(ceiling, tripCost);
+            if((movePork.SelectedI == beforeI && movePork.SelectedJ == beforeJ)
+                || movePork.Selected is not Pulsar4X.Orbital.TransferWindow cell)
+                return preview;
+
+            moveOptions = moveOptions with
+            {
+                PickedWindow = new WindowChoice(
+                    cell.Depart,
+                    cell.Arrive,
+                    new Vec3(cell.DepartDeltaV.X, cell.DepartDeltaV.Y, cell.DepartDeltaV.Z),
+                    new Vec3(cell.ArriveDeltaV.X, cell.ArriveDeltaV.Y, cell.ArriveDeltaV.Z))
+            };
+            return moveSession.Get(shipId, tripTargetId, day, moveOptions,
+                options => client.PreviewMove(shipId, tripTargetId, options));
+        }
+
+        private void SubmitMove(int commandedId, int bodyId, bool plot)
+        {
+            tripTargetId = bodyId;
+            GameCommand command = plot
+                ? new GoToBodyCommand(commandedId, bodyId, moveOptions.Periapsis, moveOptions.Apoapsis,
+                    moveOptions.Mode, moveOptions.Timing, moveOptions.PickedWindow, moveOptions.Arrival)
+                : new MoveToBodyCommand(commandedId, bodyId, moveOptions.Periapsis, moveOptions.Apoapsis,
+                    moveOptions.Mode, moveOptions.Timing, moveOptions.PickedWindow, moveOptions.Arrival);
+            var task = _uiState.GameClient?.SubmitCommandAsync(command);
+            if(task != null && task.IsCompleted)
+                moveReject = task.Result.Accepted ? null : task.Result.RejectionReason;
+        }
+
+        private static void Option(string label, bool on, bool enabled, string tip, Action pick)
+        {
+            if(!enabled)
+                ImGui.BeginDisabled();
+            if(ImGui.RadioButton(label, on) && enabled)
+                pick();
+            if(!enabled)
+            {
+                ImGui.EndDisabled();
+                if(tip.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(tip);
+            }
+            ImGui.SameLine();
+        }
+
+        private static void Grey(string text)
+        {
+            if(string.IsNullOrEmpty(text))
+                return;
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.TextWrapped(text);
+            ImGui.PopStyleColor();
+        }
+
+        private static string OtherModeLine(ModeOffer other, TripPreview preview, double warpSpeed)
+        {
+            double dv = other.Mode == "Warp" && !(other.DeltaV > 1) && warpSpeed > 1 ? warpSpeed : other.DeltaV;
+            if(other.Feasible && preview.Feasible && other.EtaSeconds + 60 < preview.EtaSeconds)
+            {
+                double sooner = preview.EtaSeconds - other.EtaSeconds;
+                return $"{other.Mode} would arrive {WaitText(sooner)} sooner, {Stringify.Velocity(dv)}";
+            }
+            if(other.Feasible && other.Mode == "Warp")
+                return $"Warp leaves now, arrives in {WaitText(other.EtaSeconds)}, {Stringify.Velocity(dv)}";
+            if(other.Feasible && other.Mode == "Newtonian")
+                return $"Newtonian would need {Stringify.Velocity(other.DeltaV)}, arrive in {WaitText(other.EtaSeconds)}";
+            return string.IsNullOrEmpty(other.Reason) ? other.Mode : $"{other.Mode}: {other.Reason}";
+        }
+
+        private static double OrbitEccentricity(double periapsis, double apoapsis)
+        {
+            if(!(periapsis > 0) || !(apoapsis > periapsis))
+                return 0;
+            double e = (apoapsis - periapsis) / (apoapsis + periapsis);
+            return double.IsFinite(e) && e > 0 ? e : 0;
+        }
+
+        private static double ApoapsisFrom(double periapsis, double eccentricity)
+        {
+            if(!(periapsis > 0) || !(eccentricity > 0) || eccentricity >= 1)
+                return 0;
+            return periapsis * (1 + eccentricity) / (1 - eccentricity);
+        }
+
+        private static string TimingName(DepartureTiming kind) => kind switch
+        {
+            DepartureTiming.DepartNow => "Depart now",
+            DepartureTiming.PickOnPorkchop => "Pick",
+            _ => "Best window",
+        };
+
+        // Same words as TransferPlanner.FormatWait. The client cannot reference the engine.
+        private static string WaitText(double seconds)
+        {
+            if(!double.IsFinite(seconds) || seconds < 60)
+                return "under a minute";
+            if(seconds < 3600)
+                return $"{Math.Max(1, (int)Math.Round(seconds / 60.0))} min";
+            if(seconds < 86400)
+            {
+                int hours = (int)(seconds / 3600.0);
+                int minutes = (int)Math.Round((seconds - hours * 3600.0) / 60.0);
+                if(minutes == 60)
+                {
+                    hours++;
+                    minutes = 0;
+                }
+                return minutes == 0 ? $"{hours} h" : $"{hours} h {minutes} min";
+            }
+            return $"{Math.Max(1, (int)Math.Round(seconds / 86400.0))} d";
+        }
+
+        private static int GameDay(DateTime now) => (int)(now.Date - DateTime.UnixEpoch).TotalDays;
+
+        private static double PorkBurn(Pulsar4X.Orbital.Vector3 vInf, Func<double, double> burn)
+        {
+            double v = vInf.Length();
+            if(!(v > 1) || !double.IsFinite(v))
+                return double.NaN;
+            double dv = burn(v);
+            return double.IsFinite(dv) && dv >= 0 ? dv : double.NaN;
+        }
+
+        private void SubmitFleetCommand(GameCommand command) => _uiState.GameClient?.SubmitCommandAsync(command);
+
+        private void DisplayOrders()
+        {
+            if(selectedFleet == null && orderShip == null)
+                return;
+
+            bool shipActionsOnly = orderShip != null && !ShipHasCaptain(orderShip);
+            string header = orderShip != null ? orderShip.Name : "Fleet orders";
+            GoalSnapshot? goal = orderShip != null ? orderShip.Goal : selectedFleet?.Goal;
+            IReadOnlyList<OrderSnapshot> orders = orderShip != null
+                ? orderShip.Orders
+                : selectedFleet?.Orders ?? Array.Empty<OrderSnapshot>();
+            int holderId = orderShip?.Id ?? selectedFleet!.Id;
+
+            DisplayHelpers.Header(header);
+            if (!shipActionsOnly && HasGoal(goal))
+            {
+                if (ImGui.BeginTable("SubjectGoal", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Goal", ImGuiTableColumnFlags.None, 0.4f);
+                    ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.None, 0.6f);
+                    ImGui.TableHeadersRow();
+                    ImGui.TableNextColumn();
+                    ImGui.Text(goal!.Name);
+                    ImGui.TableNextColumn();
+                    ImGui.Text(goal.Status);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(goal.Message);
+                    ImGui.EndTable();
+                }
+                if (CanCancelGoal(goal))
+                {
+                    if (ImGui.Button("Cancel now"))
+                        SubmitFleetCommand(new CancelGoalCommand(holderId, CancelTiming.Now));
+                    ImGui.SameLine();
+                    if (ImGui.Button("Cancel when convenient"))
+                        SubmitFleetCommand(new CancelGoalCommand(holderId, CancelTiming.WhenConvenient));
+                }
+            }
+
+            if (orders.Count == 0)
+            {
+                ImGui.Text("None");
+            }
+            else if (ImGui.BeginTable("SubjectOrders", 4, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            {
+                ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.None, 0.1f);
+                ImGui.TableSetupColumn("Order", ImGuiTableColumnFlags.None, 0.55f);
+                ImGui.TableSetupColumn("Pause", ImGuiTableColumnFlags.None, 0.15f);
+                ImGui.TableSetupColumn("Cancel", ImGuiTableColumnFlags.None, 0.2f);
+                ImGui.TableHeadersRow();
+
+                for (int i = 0; i < orders.Count; i++)
+                {
+                    var order = orders[i];
+                    ImGui.TableNextColumn();
+                    ImGui.Text((i + 1).ToString());
+                    ImGui.TableNextColumn();
+                    // Progress is null while waiting for stock (and for any unknown order); the bar stays hidden.
+                    OrderRowProgress.DrawBehindLabel(order.Progress);
+                    string caption = WaitOrderUi.OrderLabel(order);
+                    if (order.IsEditableManeuver && orderShip != null && orderShip.SystemId.Length > 0)
+                    {
+                        if (ImGui.Selectable(caption + "##edit-" + i))
+                            _uiState.OpenManeuverPanelForOrder(orderShip.Id, orderShip.SystemId, order);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip("Click to edit or delete this order");
+                    }
+                    else
+                    {
+                        ImGui.TextUnformatted(caption);
+                        if (ImGui.IsItemHovered())
+                        {
+                            string tip = order.IsWaiting && !string.IsNullOrEmpty(order.StatusText)
+                                ? order.StatusText
+                                : (order.IsRunning ? "Running" : order.IsFinished ? "Finished" : order.Details ?? "");
+                            if (tip.Length > 0)
                             {
                                 ImGui.BeginTooltip();
-                                ImGui.Text("IsRunning: " + actions[i].IsRunning);
-                                ImGui.Text("IsFinished: " + actions[i].GetIsFinished);
+                                ImGui.TextUnformatted(tip);
                                 ImGui.EndTooltip();
                             }
                         }
-
-                        ImGui.EndTable();
                     }
+                    ImGui.TableNextColumn();
+                    if (order.OrderId.Length > 0)
+                    {
+                        bool pause = order.PauseOnAction;
+                        if (ImGui.Checkbox("##pause-" + order.OrderId, ref pause))
+                        {
+                            SubmitFleetCommand(new SetOrderPauseCommand(holderId, order.OrderId, pause));
+                        }
+                    }
+                    ImGui.TableNextColumn();
+                    if (order.OrderId.Length > 0 && ImGui.SmallButton("Cancel##" + order.OrderId))
+                        SubmitFleetCommand(new CancelOrderCommand(holderId, order.OrderId));
                 }
-                ImGui.EndChild();
-            }
-            ImGui.SetCursorPosX(xPosition);
-        }
-        
-        private void DisplayShips()
-        {
-            if(SelectedFleet == null) return;
 
-            var xPosition = ImGui.GetCursorPosX();
-            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            if (ImGui.BeginChild("FleetSummary2", new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y * 0.5f - 24f), true))
+                ImGui.EndTable();
+            }
+        }
+
+        private void DisplayInspectedShip(IClientGalaxy galaxy, EntitySnapshot ship, string systemId)
+        {
+            if (ImGui.BeginChild("InspectShip"))
             {
-                DisplayHelpers.Header("Assigned Ships");
-
-                ImGui.PushStyleColor(ImGuiCol.FrameBg, Styles.InvisibleColor);
-                if (ImGui.BeginListBox("###assigned-ships", ImGui.GetContentRegionAvail()))
+                ImGui.BeginTabBar("InspectShipTabBar", ImGuiTabBarFlags.None);
+                if (ImGui.BeginTabItem("Summary"))
                 {
-                    var fleet = SelectedFleet.GetDataBlob<FleetDB>();
-                    foreach (var ship in fleet.GetChildren())
+                    Vector2 size = ImGui.GetContentRegionAvail();
+                    if (ImGui.BeginChild("InspectShipSummary", size, ImGuiChildFlags.Borders))
                     {
-                        // Only display ships
-                        if (ship.HasDataBlob<FleetDB>()) continue;
+                        if (ImGui.CollapsingHeader("Ship", ImGuiTreeNodeFlags.DefaultOpen))
+                        {
+                            ImGui.TextDisabled("Not your ship. View only.");
+                            ImGui.Columns(2, "##inspect-ship-summary", true);
 
-                        if (!selectedShips.ContainsKey(ship))
-                        {
-                            selectedShips.Add(ship, false);
+                            string name = ship.GetView<NameView>()?.Name ?? "Unknown ship";
+                            DisplayHelpers.PrintRow("Name", name);
+                            DisplayHelpers.PrintRow("Owner", ForeignEntities.FactionName(galaxy.Stances, ship.FactionId));
+
+                            var shipView = ship.GetView<ShipView>();
+                            string design = string.IsNullOrEmpty(shipView?.DesignName) ? "-" : shipView!.DesignName;
+                            DisplayHelpers.PrintRow("Design", design);
+                            string captain = string.IsNullOrEmpty(shipView?.CommanderName) ? "Unknown" : shipView!.CommanderName!;
+                            DisplayHelpers.PrintRow("Captain", captain);
+                            if (shipView != null && shipView.TotalComponents > 0)
+                            {
+                                DisplayHelpers.PrintRow("Status",
+                                    shipView.OperationalComponents + " / " + shipView.TotalComponents + " components");
+                            }
+
+                            string systemName = galaxy.GetSystem(systemId)?.Name ?? "Unknown";
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                            ImGui.Text("Current System");
+                            ImGui.PopStyleColor();
+                            ImGui.NextColumn();
+                            if (ImGui.SmallButton(systemName + "##inspect-system"))
+                                _uiState.SetActiveSystem(systemId);
+                            ImGui.NextColumn();
+                            ImGui.Separator();
+
+                            int? parentId = ship.GetView<PositionView>()?.ParentId;
+                            var parent = parentId is int pid ? galaxy.GetSystem(systemId)?.GetEntity(pid) : null;
+                            if (parent != null)
+                            {
+                                string parentName = parent.GetView<NameView>()?.Name ?? "Unknown";
+                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                                ImGui.Text("Orbiting");
+                                ImGui.PopStyleColor();
+                                ImGui.NextColumn();
+                                if (ImGui.SmallButton(parentName + "##inspect-orbit"))
+                                    _uiState.EntityClicked(parent.Id, systemId, MouseButtons.Primary);
+                                ImGui.NextColumn();
+                                ImGui.Separator();
+                            }
+
+                            string activity = "Unknown";
+                            if (ship.GetView<OrdersView>() is { } orders)
+                            {
+                                activity = "Idle";
+                                if (orders.goal.Name.Length > 0)
+                                    activity = orders.goal.Name;
+                                else if (orders.Orders.Count > 0)
+                                    activity = orders.Orders[0].Name;
+                            }
+                            DisplayHelpers.PrintRow("Activity", activity, separator: false);
+                            ImGui.Columns(1);
                         }
 
-                        string name = ship.GetName(factionID);
-                        if (fleet.FlagShipID == ship.Id)
+                        if (ship.GetView<CargoStorageView>() is { } cargo
+                            && ImGui.CollapsingHeader("Cargo", ImGuiTreeNodeFlags.DefaultOpen))
                         {
-                            name = "(F) " + name;
+                            cargo.Display(ship.Id, _uiState, readOnly: true);
                         }
-                        if (ImGui.Selectable(name, selectedShips[ship], ImGuiSelectableFlags.SpanAllColumns))
-                        {
-                            selectedShips[ship] = !selectedShips[ship];
-                        }
-                        DisplayHelpers.ShipTooltip(ship, factionID);
-                        DisplayShipContextMenu(selectedShips, ship);
                     }
-                    ImGui.EndListBox();
+                    ImGui.EndChild();
+                    ImGui.EndTabItem();
                 }
-                ImGui.PopStyleColor();
-                
-                
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() - Styles.ButtonVerticalOffset);
-                if(ImGui.Button("Select All/None", new Vector2(Styles.LeftColumnWidthLg, 0f)))
-                {
-                    bool selectAll = !selectedShips.Values.Any(v => v == true);
-                    foreach(var (ship, selected) in selectedShips)
-                    {
-                        selectedShips[ship] = selectAll;
-                    }
-                }
-                
-                ImGui.EndChild();
+                ImGui.EndTabBar();
             }
-            ImGui.SetCursorPosX(xPosition);
+            ImGui.EndChild();
         }
 
-        private void DisplayFleetList()
+        private void DisplayFleetList(IClientGalaxy galaxy)
         {
-            if(factionRoot == null) return;
-
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            if(ImGui.BeginChild("FleetListSelection", new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y - 24f), true))
+            if(ImGui.BeginChild("FleetListSelection", new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y - 24f), ImGuiChildFlags.Borders))
             {
                 DisplayHelpers.Header("Fleets", "Select a fleet to manage it.");
 
                 // We need a drop target here so nested items can be un-nested to the root of the tree
                 DisplayEmptyDropTarget();
 
-                foreach(var fleet in factionRoot.GetChildren())
+                foreach(var fleet in galaxy.Fleets)
                 {
                     DisplayFleetItem(fleet);
+                }
+
+                DisplayUnassignedBranch(galaxy.UnattachedShips);
+
+                if (inspectShip != null)
+                {
+                    ImGui.Separator();
+                    string factionName = ForeignEntities.FactionName(galaxy.Stances, inspectShip.FactionId);
+                    if (ImGui.TreeNodeEx(factionName + "###inspect-faction", ImGuiTreeNodeFlags.DefaultOpen))
+                    {
+                        string shipName = inspectShip.GetView<NameView>()?.Name ?? "Unknown ship";
+                        ImGui.TreeNodeEx(shipName + "###inspect-ship-" + inspectShip.Id,
+                            ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen | ImGuiTreeNodeFlags.Selected);
+                        ImGui.TreePop();
+                    }
                 }
 
                 var sizeLeft = ImGui.GetContentRegionAvail();
                 ImGui.InvisibleButton("invis-droptarget", new Vector2(sizeLeft.X, 32f));
                 DisplayEmptyDropTarget();
-
-                if(factionRoot.GetChildren().Where(x => !x.HasDataBlob<FleetDB>()).Count() > 0)
-                {
-                    DisplayHelpers.Header("Unattached Ships");
-
-                    foreach(var ship in factionRoot.GetChildren())
-                    {
-                        if(ship.HasDataBlob<FleetDB>()) continue;
-
-                        if(!selectedUnattachedShips.ContainsKey(ship))
-                        {
-                            selectedUnattachedShips.Add(ship, false);
-                        }
-
-                        if(ImGui.Selectable(ship.GetName(factionID), selectedUnattachedShips[ship]))
-                        {
-                            selectedUnattachedShips[ship] = !selectedUnattachedShips[ship];
-                        }
-                        DisplayHelpers.ShipTooltip(ship, factionID);
-                        DisplayShipContextMenu(selectedUnattachedShips, ship, isUnattached: true);
-                    }
-                }
-
-                ImGui.EndChild();
             }
+            ImGui.EndChild();
 
-            if(ImGui.Button("Create New Fleet", new Vector2(Styles.LeftColumnWidthLg, 0f)))
+            if(inspectShip == null && ImGui.Button("Create New Fleet", new Vector2(Styles.LeftColumnWidthLg, 0f)))
             {
-                string name = NameFactory.GetFleetName(_uiState.Game);
-                var order = FleetOrder.CreateFleetOrder(name, _uiState.Faction, _uiState.SelectedSystem);
-                _uiState.Game.OrderHandler.HandleOrder(order);
+                if(_uiState.GameClient != null && !string.IsNullOrEmpty(_uiState.SelectedStarSystemId))
+                {
+                    // The fleet is created (and named) server-side; the FleetsChanged push adds it here.
+                    SubmitFleetCommand(new CreateFleetCommand(_uiState.GameClient.Session.FactionId, _uiState.SelectedStarSystemId));
+                }
             }
         }
 
-        private void DisplayFleetItem(Entity fleet)
+        private void DisplayFleetItem(FleetSnapshot fleet)
         {
-            if(!fleet.TryGetDatablob<FleetDB>(out var fleetInfo))
-            {
-                return;
-            }
-
             ImGui.PushID(fleet.Id.ToString());
-            string name = fleet.GetName(factionID);
-            var flags = ImGuiTreeNodeFlags.DefaultOpen;
+            string name = fleet.Name;
+            bool hasChildren = fleet.SubFleets.Count > 0 || fleet.Ships.Count > 0;
+            // The arrow, or a double-click, opens the fleet. A single click on the name only selects it.
+            var flags = ImGuiTreeNodeFlags.DefaultOpen | ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick;
+            if(!hasChildren)
+                flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
 
-            if(fleetInfo.GetChildren().Where(x => x.HasDataBlob<FleetDB>()).Count() == 0)
-            {
-                flags |= ImGuiTreeNodeFlags.Leaf;
-            }
-
-            if(SelectedFleet == fleet)
+            // A ship subject owns the pane. The fleet row stays unselected until it is clicked again.
+            if(selectedFleetId == fleet.Id && orderShipId == null)
             {
                 flags |= ImGuiTreeNodeFlags.Selected;
             }
 
             string description = "";
 
-            fleet.TryGetDatablob<OrderableDB>(out var orderableDB);
-
-            if(orderableDB == null || orderableDB.ActionList.Count == 0)
+            if(fleet.Orders.Count == 0)
             {
                 description = "No Orders";
             }
             else
             {
-                foreach(var order in orderableDB.ActionList)
+                foreach(var order in fleet.Orders)
                 {
                     description += order.Name + "\n";
                 }
@@ -845,46 +3802,134 @@ namespace Pulsar4X.SDL2UI
             if(ImGui.IsItemHovered())
                 DisplayHelpers.DescriptiveTooltip(name, "Fleet", description);
 
-            if(isTreeOpen)
-            {
-                if(ImGui.IsItemClicked())
-                {
-                    SelectFleet(fleet);
-                }
-                DisplayContextMenu(fleet);
-                DisplayDropSource(fleet, name);
-                DisplayDropTarget(fleet);
-                foreach(var child in fleetInfo.GetChildren())
-                {
-                    DisplayFleetItem(child);
-                }
-                ImGui.TreePop();
-            }
+            if(ImGui.IsItemClicked())
+                SelectFleet(fleet.Id);
+            DisplayContextMenu(fleet);
+            DisplayDropSource(fleet.Id, name);
+            DisplayFleetDropTarget(fleet);
 
-            if(!isTreeOpen)
+            if(hasChildren && isTreeOpen)
             {
-                DisplayContextMenu(fleet);
-                DisplayDropSource(fleet, name);
-                DisplayDropTarget(fleet);
+                foreach(var ship in fleet.Ships)
+                    DisplayFleetShip(fleet, ship);
+                foreach(var subFleet in fleet.SubFleets)
+                    DisplayFleetItem(subFleet);
+                ImGui.TreePop();
             }
             ImGui.PopID();
         }
 
-        private void DisplayContextMenu(Entity fleet)
+        private void DisplayFleetShip(FleetSnapshot fleet, ShipSnapshot ship)
+        {
+            ImGui.PushID("ship-" + ship.Id);
+            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+            bool checkedForDrag = selectedFleetId == fleet.Id && selectedShips.TryGetValue(ship.Id, out var selected) && selected;
+            if(checkedForDrag || orderShipId == ship.Id)
+                flags |= ImGuiTreeNodeFlags.Selected;
+
+            string name = ship.Id == fleet.FlagshipId ? "(F) " + ship.Name : ship.Name;
+            ImGui.TreeNodeEx($"{name}###fleet-ship-{ship.Id}", flags);
+            if(ImGui.IsItemClicked(ImGuiMouseButton.Left) && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                if(selectedFleetId != fleet.Id)
+                    SelectFleet(fleet.Id);
+                if(!selectedShips.ContainsKey(ship.Id))
+                    selectedShips[ship.Id] = false;
+                selectedShips[ship.Id] = !selectedShips[ship.Id];
+                // SelectFleet clears the ship subject. Put it back: the pane follows the ship.
+                orderShipId = ship.Id;
+                autoSelectFirstFleet = false;
+            }
+            DisplayHelpers.ShipTooltip(ship);
+            DisplayShipContextMenu(selectedShips, ship, fleet);
+            DisplayShipDropSource(ship, selectedFleetId == fleet.Id ? selectedShips : null);
+            // A ship row accepts ships only. A fleet dropped here must not nest under this fleet.
+            DisplayShipDropTarget(fleet);
+            // Recompute from the live entity view each frame (same CrewRules check as the Crew tab).
+            // The fleet-tree ShipSnapshot is only refreshed on FleetsChanged, so it can stay
+            // under-crewed after a top-up or a refit.
+            var live = LiveShipView(ship);
+            if (CrewRules.FleetCrewWarning(live, ship))
+            {
+                int aboard = live?.CrewAboard ?? ship.CrewAboard;
+                int required = live?.CrewRequired ?? ship.CrewRequired;
+                ImGui.SameLine();
+                CrewBars.Badge("crew", CrewBars.ShortColour,
+                    "Under-crewed: " + aboard.ToString("N0") + " of " + required.ToString("N0") + " crew aboard.");
+            }
+            if (live?.NoCaptain ?? ship.NoCaptain)
+            {
+                ImGui.SameLine();
+                CrewBars.Badge("captain", CrewBars.ShortColour, "No captain.");
+            }
+            ImGui.PopID();
+        }
+
+        /// <summary>The entity <see cref="ShipView"/> the Crew tab uses, or null if it is not in the galaxy yet.</summary>
+        private ShipView? LiveShipView(ShipSnapshot ship)
+        {
+            var galaxy = _uiState.GameClient?.Galaxy;
+            if (galaxy == null)
+                return null;
+            string systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
+            if (string.IsNullOrEmpty(systemId))
+                return null;
+            return galaxy.GetSystem(systemId)?.GetEntity(ship.Id)?.GetView<ShipView>();
+        }
+
+        private void DisplayUnassignedBranch(IReadOnlyList<ShipSnapshot> ships)
+        {
+            var flags = ImGuiTreeNodeFlags.DefaultOpen;
+            if(ships.Count == 0)
+                flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+
+            bool open = ImGui.TreeNodeEx("Unassigned###unassigned-ships", flags);
+            DisplayUnassignedDropTarget();
+            if(ships.Count > 0 && open)
+            {
+                foreach(var ship in ships)
+                    DisplayUnassignedShip(ship);
+                ImGui.TreePop();
+            }
+        }
+
+        private void DisplayUnassignedShip(ShipSnapshot ship)
+        {
+            ImGui.PushID("loose-" + ship.Id);
+            if(!selectedUnattachedShips.ContainsKey(ship.Id))
+                selectedUnattachedShips[ship.Id] = false;
+
+            var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+            if(selectedUnattachedShips[ship.Id] || orderShipId == ship.Id)
+                flags |= ImGuiTreeNodeFlags.Selected;
+
+            ImGui.TreeNodeEx($"{ship.Name}###loose-ship-{ship.Id}", flags);
+            if(ImGui.IsItemClicked(ImGuiMouseButton.Left) && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                selectedUnattachedShips[ship.Id] = !selectedUnattachedShips[ship.Id];
+                OrderShip(ship.Id);
+            }
+            DisplayHelpers.ShipTooltip(ship);
+            DisplayShipContextMenu(selectedUnattachedShips, ship, owner: null);
+            DisplayShipDropSource(ship, selectedUnattachedShips);
+            DisplayUnassignedDropTarget();
+            ImGui.PopID();
+        }
+
+        private void DisplayContextMenu(FleetSnapshot fleet)
         {
             if(ImGui.BeginPopupContextItem())
             {
                 if(ImGui.MenuItem("Rename"))
                 {
-                    RenameWindow.GetInstance().SetEntity(fleet);
+                    RenameWindow.GetInstance().SetTarget(fleet.Id, fleet.Name);
                     RenameWindow.GetInstance().SetActive(true);
                 }
                 ImGui.Separator();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
                 if(ImGui.MenuItem("Disband###delete-" + fleet.Id))
                 {
-                    var order = FleetOrder.DisbandFleet(factionID, fleet);
-                    _uiState.Game.OrderHandler.HandleOrder(order);
+                    SubmitFleetCommand(new DisbandFleetCommand(fleet.Id));
                     SelectFleet(null);
                 }
                 ImGui.PopStyleColor();
@@ -892,32 +3937,46 @@ namespace Pulsar4X.SDL2UI
             }
         }
 
-        private void DisplayShipContextMenu(Dictionary<Entity, bool> selected, Entity ship, bool isUnattached = false)
+        private void DisplayShipContextMenu(Dictionary<int, bool> selected, ShipSnapshot ship, FleetSnapshot? owner)
         {
-            if(SelectedFleet == null || factionRoot == null) return;
+            var galaxy = _uiState.GameClient?.Galaxy;
+            if(galaxy == null) return;
 
             if(ImGui.BeginPopupContextItem())
             {
+                if(ImGui.MenuItem("Give orders"))
+                    OrderShip(ship.Id);
                 if(ImGui.MenuItem("View Ship"))
                 {
-                    _uiState.EntityClicked(ship.Id, _uiState.SelectedStarSysGuid, MouseButtons.Primary);
+                    var systemId = string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId;
+                    _uiState.EntityClicked(ship.Id, systemId, MouseButtons.Primary);
                 }
-                if(!isUnattached)
+                if(owner != null)
                 {
-                    if(selectedFleetFlagship != null && ship.Id == selectedFleetFlagship.Id)
+                    bool isFlagship = ship.Id == owner.FlagshipId;
+                    if(isFlagship)
                     {
                         ImGui.BeginDisabled();
                     }
-                    if(ImGui.MenuItem("Promote to Flagship"))
+                    string? flagRefusal = CrewRules.SetFlagshipRefusal(ship);
+                    if (flagRefusal != null)
                     {
-                        var setFlagshipOrder = FleetOrder.SetFlagShip(factionID, SelectedFleet, ship);
-                        _uiState.Game.OrderHandler.HandleOrder(setFlagshipOrder);
-                        SelectFleet(SelectedFleet);
+                        ImGui.BeginDisabled();
+                        ImGui.MenuItem("Promote to Flagship");
+                        ImGui.EndDisabled();
+                        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(flagRefusal);
                     }
-                    if(selectedFleetFlagship != null && ship.Id == selectedFleetFlagship.Id)
+                    else if(ImGui.MenuItem("Promote to Flagship"))
+                    {
+                        SubmitFleetCommand(new SetFlagshipCommand(owner.Id, ship.Id));
+                    }
+                    if(isFlagship)
                     {
                         ImGui.EndDisabled();
                     }
+                    if(ImGui.MenuItem("Remove from fleet"))
+                        SubmitFleetCommand(new DetachShipCommand(ship.Id));
                 }
                 ImGui.Separator();
 
@@ -925,9 +3984,9 @@ namespace Pulsar4X.SDL2UI
                 {
                     ImGui.Text("Re-assign ships to:");
                     ImGui.Separator();
-                    foreach(var fleet in factionRoot.GetChildren())
+                    foreach(var fleet in galaxy.Fleets)
                     {
-                        DisplayShipAssignmentOption(selected, ship, fleet, isUnattached: isUnattached);
+                        DisplayShipAssignmentOption(selected, ship, fleet, currentFleetId: owner?.Id);
                     }
                     ImGui.EndMenu();
                 }
@@ -935,52 +3994,37 @@ namespace Pulsar4X.SDL2UI
             }
         }
 
-        private void DisplayShipAssignmentOption(Dictionary<Entity, bool> selected, Entity ship, Entity fleet, int depth = 0, bool isUnattached = false)
+        private void DisplayShipAssignmentOption(Dictionary<int, bool> selected, ShipSnapshot ship, FleetSnapshot fleet, int depth = 0, int? currentFleetId = null)
         {
-            if(!fleet.HasDataBlob<FleetDB>()
-                || factionRoot == null
-                || factionRoot.OwningEntity == null
-                || SelectedFleet == null)
-                return;
-
             for(int i = 0; i < depth; i++)
             {
                 ImGui.InvisibleButton("invis", new Vector2(8, 8));
                 ImGui.SameLine();
             }
 
-            if(fleet == SelectedFleet && !isUnattached)
+            if(fleet.Id == currentFleetId)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.Text(fleet.GetName(factionID));
+                ImGui.Text(fleet.Name);
                 ImGui.PopStyleColor();
             }
             else
             {
                 ImGui.PushID(fleet.Id.ToString());
-                if(ImGui.MenuItem(fleet.GetName(factionID)))
+                if(ImGui.MenuItem(fleet.Name))
                 {
+                    // The server detaches each ship from whichever fleet (or the faction root)
+                    // currently holds it, so no unassign bookkeeping is needed here.
                     if(!selected.Any(x => x.Value))
                     {
-                        var unassignFrom = factionRoot.Children.Contains(ship) ? factionRoot.OwningEntity : SelectedFleet;
-                        var unassignOrder = FleetOrder.UnassignShip(factionID, unassignFrom, ship);
-                        _uiState.Game.OrderHandler.HandleOrder(unassignOrder);
-
-                        var assignOrder = FleetOrder.AssignShip(factionID, fleet, ship);
-                        _uiState.Game.OrderHandler.HandleOrder(assignOrder);
+                        SubmitFleetCommand(new ReassignShipCommand(ship.Id, fleet.Id));
                     }
                     else
                     {
-                        foreach(var (selectedShip, isSelected) in selected)
+                        foreach(var (selectedShipId, isSelected) in selected)
                         {
                             if(!isSelected) continue;
-
-                            var unassignFrom = factionRoot.Children.Contains(selectedShip) ? factionRoot.OwningEntity : SelectedFleet;
-                            var unassignOrder = FleetOrder.UnassignShip(factionID, unassignFrom, selectedShip);
-                            _uiState.Game.OrderHandler.HandleOrder(unassignOrder);
-
-                            var assignOrder = FleetOrder.AssignShip(factionID, fleet, selectedShip);
-                            _uiState.Game.OrderHandler.HandleOrder(assignOrder);
+                            SubmitFleetCommand(new ReassignShipCommand(selectedShipId, fleet.Id));
                         }
                         // Clean up the selections
                         selected.Clear();
@@ -989,9 +4033,9 @@ namespace Pulsar4X.SDL2UI
                 ImGui.PopID();
             }
 
-            foreach(var child in fleet.GetDataBlob<FleetDB>().GetChildren())
+            foreach(var subFleet in fleet.SubFleets)
             {
-                DisplayShipAssignmentOption(selected, ship, child, depth + 1, isUnattached);
+                DisplayShipAssignmentOption(selected, ship, subFleet, depth + 1, currentFleetId);
             }
         }
 
@@ -1000,39 +4044,127 @@ namespace Pulsar4X.SDL2UI
             if(ImGui.BeginDragDropTarget())
             {
                 ImGui.AcceptDragDropPayload("FLEET", ImGuiDragDropFlags.None);
-                if(ImGui.IsMouseReleased(ImGuiMouseButton.Left) && dragEntity != Entity.InvalidEntity)
+                if(ImGui.IsMouseReleased(ImGuiMouseButton.Left) && dragFleetId != -1)
                 {
-                    if(factionRoot != null && factionRoot.OwningEntity !=null)
+                    if(_uiState.GameClient != null)
                     {
-                        var order = FleetOrder.ChangeParent(factionID, dragEntity, factionRoot.OwningEntity);
-                        _uiState.Game.OrderHandler.HandleOrder(order);
+                        // Dropping on empty space re-parents to the faction root.
+                        SubmitFleetCommand(new ChangeFleetParentCommand(dragFleetId, _uiState.GameClient.Session.FactionId));
+                        dragFleetId = -1;
                     }
                 }
                 ImGui.EndDragDropTarget();
             }
         }
 
-        private void DisplayDropTarget(Entity fleet)
+        private void DisplayFleetDropTarget(FleetSnapshot fleet)
         {
-            // Begin Drag Target
-            if (ImGui.BeginDragDropTarget())
+            if(!ImGui.BeginDragDropTarget())
+                return;
+
+            ImGui.AcceptDragDropPayload("FLEET", ImGuiDragDropFlags.None);
+            ImGui.AcceptDragDropPayload("SHIP", ImGuiDragDropFlags.None);
+            if(ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             {
-                ImGui.AcceptDragDropPayload("FLEET", ImGuiDragDropFlags.None);
-                if(ImGui.IsMouseReleased(ImGuiMouseButton.Left) && dragEntity != Entity.InvalidEntity)
+                if(dragFleetId != -1 && dragFleetId != fleet.Id)
                 {
-                    var order = FleetOrder.ChangeParent(factionID, dragEntity, fleet);
-                    _uiState.Game.OrderHandler.HandleOrder(order);
+                    SubmitFleetCommand(new ChangeFleetParentCommand(dragFleetId, fleet.Id));
+                    dragFleetId = -1;
                 }
-                ImGui.EndDragDropTarget();
+                else if(dragShipIds.Count > 0)
+                {
+                    DropShipsOnFleet(fleet);
+                }
             }
+            ImGui.EndDragDropTarget();
         }
 
-        private void DisplayDropSource(Entity fleet, string name)
+        private void DisplayShipDropTarget(FleetSnapshot fleet)
+        {
+            if(!ImGui.BeginDragDropTarget())
+                return;
+
+            ImGui.AcceptDragDropPayload("SHIP", ImGuiDragDropFlags.None);
+            if(ImGui.IsMouseReleased(ImGuiMouseButton.Left) && dragShipIds.Count > 0)
+                DropShipsOnFleet(fleet);
+            ImGui.EndDragDropTarget();
+        }
+
+        private void DisplayUnassignedDropTarget()
+        {
+            if(!ImGui.BeginDragDropTarget())
+                return;
+
+            ImGui.AcceptDragDropPayload("SHIP", ImGuiDragDropFlags.None);
+            if(ImGui.IsMouseReleased(ImGuiMouseButton.Left) && dragShipIds.Count > 0)
+            {
+                var loose = new HashSet<int>();
+                var galaxy = _uiState.GameClient?.Galaxy;
+                if(galaxy != null)
+                {
+                    foreach(var ship in galaxy.UnattachedShips)
+                        loose.Add(ship.Id);
+                }
+                int focusId = dragShipIds[dragShipIds.Count - 1];
+                foreach(var shipId in dragShipIds)
+                {
+                    if(!loose.Contains(shipId))
+                        SubmitFleetCommand(new DetachShipCommand(shipId));
+                }
+                dragShipIds.Clear();
+                selectedShips.Clear();
+                selectedUnattachedShips.Clear();
+                // The ship that just left the fleet is what the pane should show.
+                OrderShip(focusId);
+            }
+            ImGui.EndDragDropTarget();
+        }
+
+        private void DropShipsOnFleet(FleetSnapshot fleet)
+        {
+            var already = new HashSet<int>();
+            foreach(var ship in fleet.Ships)
+                already.Add(ship.Id);
+            foreach(var shipId in dragShipIds)
+            {
+                if(!already.Contains(shipId))
+                    SubmitFleetCommand(new ReassignShipCommand(shipId, fleet.Id));
+            }
+            dragShipIds.Clear();
+            selectedShips.Clear();
+            selectedUnattachedShips.Clear();
+        }
+
+        private void DisplayShipDropSource(ShipSnapshot ship, Dictionary<int, bool>? selected)
+        {
+            if(!ImGui.BeginDragDropSource(ImGuiDragDropFlags.SourceNoDisableHover))
+                return;
+
+            dragFleetId = -1;
+            dragShipIds.Clear();
+            if(selected != null && selected.TryGetValue(ship.Id, out var on) && on)
+            {
+                foreach(var (id, isSelected) in selected)
+                {
+                    if(isSelected)
+                        dragShipIds.Add(id);
+                }
+            }
+            if(!dragShipIds.Contains(ship.Id))
+                dragShipIds.Add(ship.Id);
+
+            ImGui.SetDragDropPayload("SHIP", IntPtr.Zero, 0);
+            ImGui.Text(dragShipIds.Count == 1 ? ship.Name : dragShipIds.Count + " ships");
+            ImGui.EndDragDropSource();
+        }
+
+        private void DisplayDropSource(int fleetId, string name)
         {
             // Begin drag source
             if(ImGui.BeginDragDropSource(ImGuiDragDropFlags.SourceNoDisableHover))
             {
-                dragEntity = fleet;
+                dragFleetId = fleetId;
+                dragShipIds.Clear();
 
                 ImGui.SetDragDropPayload("FLEET", IntPtr.Zero, 0);
                 ImGui.Text(name);
@@ -1040,18 +4172,287 @@ namespace Pulsar4X.SDL2UI
             }
         }
 
-        private void DisplayActionItem(EntityCommand action)
+        #region Standing Orders editor
+
+        /// <summary>The local working copy, (re)loaded from the snapshot when nothing is being
+        /// edited; player edits are kept until saved or the fleet selection changes.</summary>
+        private List<StandingOrderEdit> EditedOrders(FleetSnapshot fleet)
         {
-            ImGui.PushID(action.GetHashCode());
-            var size = ImGui.GetContentRegionAvail();
-            ImGui.Text(OrderRegistry.ActionDescriptions[action.GetType()]);
-            ImGui.SameLine();
-            ImGui.SetCursorPosX(size.X - 12f);
-            if(ImGui.Button("x"))
+            if (editedOrders != null
+                && (standingOrdersDirty || ReferenceEquals(editedOrdersSource, fleet.StandingOrders)))
+                return editedOrders;
+
+            editedOrders = new List<StandingOrderEdit>(fleet.StandingOrders.Count);
+            foreach (var order in fleet.StandingOrders)
             {
-                selectedOrder?.Actions.Remove(action);
+                var edit = new StandingOrderEdit
+                {
+                    NameBuffer = string.IsNullOrEmpty(order.Name) ? new byte[32] : Utils.BytesFromString(order.Name, 32),
+                    Actions = order.Actions.ToList(),
+                };
+                foreach (var condition in order.Conditions)
+                {
+                    edit.Conditions.Add(new StandingOrderConditionEdit
+                    {
+                        ConditionType = condition.ConditionType,
+                        Comparison = condition.Comparison,
+                        Threshold = condition.Threshold,
+                        Logic = condition.Logic ?? StandingOrderLogic.And,
+                    });
+                }
+                editedOrders.Add(edit);
             }
-            ImGui.PopID();
+
+            editedOrdersSource = fleet.StandingOrders;
+            standingOrdersDirty = false;
+            if (selectedOrderIndex >= editedOrders.Count)
+                selectedOrderIndex = -1;
+            return editedOrders;
         }
+
+        private void SaveStandingOrders(int fleetId, List<StandingOrderEdit> orders)
+        {
+            var payload = new List<StandingOrder>(orders.Count);
+            foreach (var edit in orders)
+            {
+                var conditions = new List<StandingOrderCondition>(edit.Conditions.Count);
+                for (int i = 0; i < edit.Conditions.Count; i++)
+                {
+                    var condition = edit.Conditions[i];
+                    conditions.Add(new StandingOrderCondition(
+                        condition.ConditionType,
+                        condition.Comparison,
+                        condition.Threshold,
+                        i < edit.Conditions.Count - 1 ? condition.Logic : null));
+                }
+                payload.Add(new StandingOrder(Utils.StringFromBytes(edit.NameBuffer), conditions, edit.Actions.ToList()));
+            }
+
+            _uiState.GameClient?.SubmitCommandAsync(new SetStandingOrdersCommand(fleetId, payload));
+            // Keep the local copy on screen until the refreshed fleet snapshot is pushed back.
+            standingOrdersDirty = false;
+            editedOrdersSource = null;
+        }
+
+        private void DisplayStandingOrdersTab()
+        {
+            if(selectedFleetId is not { } fleetId || selectedFleet == null)
+                return;
+
+            if(ImGui.BeginTabItem("Standing Orders"))
+            {
+                var orders = EditedOrders(selectedFleet);
+
+                var size = ImGui.GetContentRegionAvail();
+                var firstChildSize = new Vector2(size.X * 0.33f, size.Y);
+                var secondChildSize = new Vector2(size.X * 0.67f - (size.X * 0.01f), size.Y);
+                if(ImGui.BeginChild("StandingOrders-List", firstChildSize, ImGuiChildFlags.Borders))
+                {
+                    var sizeAvailable = ImGui.GetContentRegionAvail();
+                    DisplayHelpers.Header("Order List");
+                    if(orders.Count > 0)
+                    {
+                        for(int i = 0; i < orders.Count; i++)
+                        {
+                            ImGui.PushID("###" + i);
+                            bool isSelected = selectedOrderIndex == i;
+                            string name = Utils.StringFromBytes(orders[i].NameBuffer);
+                            if(string.IsNullOrEmpty(name)) name = "<un-named>";
+                            if(ImGui.Selectable((i + 1) + ". " + name, ref isSelected))
+                            {
+                                selectedOrderIndex = i;
+                            }
+                            if(ImGui.BeginPopupContextItem())
+                            {
+                                if(i > 0 && ImGui.MenuItem("Move Up"))
+                                {
+                                    (orders[i - 1], orders[i]) = (orders[i], orders[i - 1]);
+                                    if(selectedOrderIndex == i) selectedOrderIndex = i - 1;
+                                    else if(selectedOrderIndex == i - 1) selectedOrderIndex = i;
+                                    standingOrdersDirty = true;
+                                }
+                                if(i < orders.Count - 1 && ImGui.MenuItem("Move Down"))
+                                {
+                                    (orders[i + 1], orders[i]) = (orders[i], orders[i + 1]);
+                                    if(selectedOrderIndex == i) selectedOrderIndex = i + 1;
+                                    else if(selectedOrderIndex == i + 1) selectedOrderIndex = i;
+                                    standingOrdersDirty = true;
+                                }
+                                if(ImGui.MenuItem("Delete Order"))
+                                {
+                                    orders.RemoveAt(i);
+                                    if(selectedOrderIndex == i) selectedOrderIndex = -1;
+                                    else if(selectedOrderIndex > i) selectedOrderIndex--;
+                                    standingOrdersDirty = true;
+                                }
+                                ImGui.EndPopup();
+                            }
+                            ImGui.PopID();
+                        }
+                    }
+                    else
+                    {
+                        ImGui.Text("No orders");
+                    }
+
+                    ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
+                    if(ImGui.Button("Create New Order", new Vector2(sizeAvailable.X, 0)))
+                    {
+                        orders.Add(new StandingOrderEdit());
+                        standingOrdersDirty = true;
+
+                        // if this is the first order, select it
+                        if(orders.Count == 1)
+                            selectedOrderIndex = 0;
+                    }
+                }
+                ImGui.EndChild();
+                ImGui.SameLine();
+                if(ImGui.BeginChild("StandingOrders-edit", secondChildSize, ImGuiChildFlags.Borders)
+                    && selectedOrderIndex >= 0 && selectedOrderIndex < orders.Count)
+                {
+                    var selectedOrder = orders[selectedOrderIndex];
+                    var sizeAvailable = ImGui.GetContentRegionAvail();
+                    DisplayHelpers.Header("Order Name");
+                    if(ImGui.InputText("###order-name-input", selectedOrder.NameBuffer, 32))
+                    {
+                        standingOrdersDirty = true;
+                    }
+                    ImGui.NewLine();
+                    DisplayHelpers.Header("Conditions", "If the conditions listed are true, the actions will execute.");
+
+                    var conditions = selectedOrder.Conditions;
+                    for(int i = 0; i < conditions.Count; i++)
+                    {
+                        var condition = conditions[i];
+                        var conditionType = StandingOrderConditionTypes.FirstOrDefault(t => t.Id == condition.ConditionType);
+                        ImGui.PushID(i);
+                        ImGui.Button(conditionType.Label ?? condition.ConditionType, new Vector2(Math.Max(sizeAvailable.X * 0.4f, 128f), 0f));
+
+                        int value = (int)condition.Threshold;
+                        int comparisonIndex = (int)condition.Comparison;
+                        ImGui.SameLine();
+                        ImGui.SetNextItemWidth(Math.Max(sizeAvailable.X * 0.075f, 16f));
+                        if(ImGui.Combo("###orderComparison", ref comparisonIndex, orderComparisons, orderComparisons.Length))
+                        {
+                            condition.Comparison = (StandingOrderComparison)comparisonIndex;
+                            standingOrdersDirty = true;
+                        }
+                        ImGui.SameLine();
+                        ImGui.SetNextItemWidth(Math.Max(sizeAvailable.X * 0.15f, 32f));
+                        if(ImGui.InputInt(conditionType.Description + "###orderValue", ref value, 1, 5))
+                        {
+                            if(value < conditionType.Min) value = (int)conditionType.Min;
+                            if(value > conditionType.Max) value = (int)conditionType.Max;
+
+                            condition.Threshold = value;
+                            standingOrdersDirty = true;
+                        }
+
+                        // Show the logical operators UI on all but the last item
+                        ImGui.SameLine();
+                        var position = ImGui.GetCursorPos();
+                        if(i < conditions.Count - 1)
+                        {
+                            ImGui.SetCursorPosY(position.Y + 12f);
+                            if(condition.Logic == StandingOrderLogic.And)
+                            {
+                                ImGui.SetCursorPosX(sizeAvailable.X - 82f);
+                                if(ImGui.Button("AND"))
+                                {
+                                    condition.Logic = StandingOrderLogic.Or;
+                                    standingOrdersDirty = true;
+                                }
+                            }
+                            else
+                            {
+                                ImGui.SetCursorPosX(sizeAvailable.X - 48f);
+                                if(ImGui.Button("OR"))
+                                {
+                                    condition.Logic = StandingOrderLogic.And;
+                                    standingOrdersDirty = true;
+                                }
+                            }
+                        }
+                        ImGui.SameLine();
+                        ImGui.SetCursorPos(position);
+                        ImGui.SetCursorPosX(sizeAvailable.X - 12f);
+                        if(ImGui.Button("x"))
+                        {
+                            conditions.RemoveAt(i);
+                            standingOrdersDirty = true;
+                            ImGui.PopID();
+                            break;
+                        }
+                        ImGui.PopID();
+                    }
+
+                    if(ImGui.Button("Add Condition"))
+                    {
+                        if(orderConditionsIndex >= 0 && orderConditionsIndex < StandingOrderConditionTypes.Length)
+                        {
+                            var conditionType = StandingOrderConditionTypes[orderConditionsIndex];
+                            conditions.Add(new StandingOrderConditionEdit
+                            {
+                                ConditionType = conditionType.Id,
+                                Comparison = StandingOrderComparison.LessThan,
+                                Threshold = 30f,
+                            });
+                            standingOrdersDirty = true;
+                        }
+                    }
+                    ImGui.SameLine();
+                    var conditionLabels = StandingOrderConditionTypes.Select(t => t.Label).ToArray();
+                    if(ImGui.Combo("###order-add-condition-list", ref orderConditionsIndex, conditionLabels, conditionLabels.Length))
+                    {
+                    }
+
+                    ImGui.NewLine();
+                    DisplayHelpers.Header("Actions", "The actions listed will execute in the order in which they are listed.");
+
+                    for(int i = 0; i < selectedOrder.Actions.Count; i++)
+                    {
+                        ImGui.PushID("action" + i);
+                        var actionSize = ImGui.GetContentRegionAvail();
+                        var actionLabel = StandingOrderActionTypes.FirstOrDefault(t => t.Id == selectedOrder.Actions[i]).Label;
+                        ImGui.Text(actionLabel ?? selectedOrder.Actions[i]);
+                        ImGui.SameLine();
+                        ImGui.SetCursorPosX(actionSize.X - 12f);
+                        if(ImGui.Button("x"))
+                        {
+                            selectedOrder.Actions.RemoveAt(i);
+                            standingOrdersDirty = true;
+                            ImGui.PopID();
+                            break;
+                        }
+                        ImGui.PopID();
+                    }
+
+                    if(ImGui.Button("Add Action"))
+                    {
+                        if(orderActionsIndex >= 0 && orderActionsIndex < StandingOrderActionTypes.Length)
+                        {
+                            selectedOrder.Actions.Add(StandingOrderActionTypes[orderActionsIndex].Id);
+                            standingOrdersDirty = true;
+                        }
+                    }
+                    ImGui.SameLine();
+                    var actionLabels = StandingOrderActionTypes.Select(t => t.Label).ToArray();
+                    if(ImGui.Combo("###order-add-action-list", ref orderActionsIndex, actionLabels, actionLabels.Length))
+                    {
+                    }
+
+                    ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
+                    if(ImGui.Button(standingOrdersDirty ? "Save*" : "Save", new Vector2(sizeAvailable.X, 0)))
+                    {
+                        SaveStandingOrders(fleetId, orders);
+                    }
+                }
+                ImGui.EndChild();
+                ImGui.EndTabItem();
+            }
+        }
+
+        #endregion
     }
 }

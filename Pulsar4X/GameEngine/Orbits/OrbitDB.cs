@@ -10,6 +10,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Sensors;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Orbits
 {
@@ -20,7 +21,6 @@ namespace Pulsar4X.Orbits
         /// <summary>
         /// Stored in Meters
         /// </summary>
-        [JsonProperty]
         public double SemiMajorAxis { get; protected set; }
 
 
@@ -29,7 +29,6 @@ namespace Pulsar4X.Orbits
         /// Shape of the orbit. 0 = perfectly circular, 1 = parabolic.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double Eccentricity { get; protected set; }
 
 		/// <summary>
@@ -37,7 +36,6 @@ namespace Pulsar4X.Orbits
 		/// in radians.
 		/// </summary>
 		[PublicAPI]
-        [JsonProperty]
         public double Inclination { get; protected set; }
 
         /// <summary>
@@ -45,7 +43,6 @@ namespace Pulsar4X.Orbits
         /// the reference frame stored in radians.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double LongitudeOfAscendingNode { get; protected set; }
 
 
@@ -53,7 +50,6 @@ namespace Pulsar4X.Orbits
         /// Angle from the Ascending Node to the Periapsis stored in radians.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public  double ArgumentOfPeriapsis { get; protected set; }
 
 
@@ -63,60 +59,61 @@ namespace Pulsar4X.Orbits
         /// Stored in radians.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double MeanAnomalyAtEpoch { get; protected set; }
+
+        /// <summary>
+        /// True anomaly at <see cref="Epoch"/>. Warp leftover hyperbolas cannot
+        /// reconstruct this from mean anomaly; drop-in copies it from the leftover Kepler.
+        /// </summary>
+        public double TrueAnomalyAtEpoch { get; protected set; } = double.NaN;
 
         /// <summary>
         /// reference time. Orbital parameters are stored relative to this reference.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public DateTime Epoch { get; internal set; }
 
 		/// <summary>
 		/// 2-Body gravitational parameter of system in m^3/s^2
 		/// </summary>
 		[PublicAPI]
-        [JsonProperty]
 		public double GravitationalParameter_m3S2 { get; protected set; }
 
-        [JsonProperty]
-        public double SOI_m { get; protected set; } = double.MaxValue;
+        /// <summary>
+        /// This body's sphere, in metres. Same number as <see cref="EntityExtensions.GetSOI_m"/>.
+        /// The star, and an orbit that is not on an entity yet, are infinite.
+        /// </summary>
+        public double SOI_m => OwningEntity != null ? OwningEntity.GetSOI_m() : double.PositiveInfinity;
 
 
         /// <summary>
         /// Orbital Period of orbit.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public TimeSpan OrbitalPeriod { get; private set; }
 
 		/// <summary>
 		/// Mean Motion of orbit. in Radians/Sec.
 		/// </summary>
 		[PublicAPI]
-        [JsonProperty]
 		public double MeanMotion { get; protected set; }
 
         /// <summary>
         /// Point in orbit furthest from the ParentBody. Measured in m.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double Apoapsis { get; private set; }
 
         /// <summary>
         /// Point in orbit closest to the ParentBody. Measured in m.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double Periapsis { get; private set; }
 
         /// <summary>
         /// Stationary orbits don't have all of the data to update. They always return (0, 0).
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public bool IsStationary { get; private set; } = false;
 
         [JsonProperty]
@@ -125,6 +122,43 @@ namespace Pulsar4X.Orbits
         internal double _myMass;
 
         internal Vector2 _position;
+
+        /// <summary>
+        /// On the slow (hourly) cadence: <see cref="OrbitUpdateSlowProcessor"/> refreshes it and the
+        /// 5-minute <see cref="OrbitProcessor"/> skips it. Not saved; <see cref="SlowOrbits.Classify"/>
+        /// sets it on the first orbit pass (new game, after a load, or for a replacement orbit).
+        /// </summary>
+        [JsonIgnore]
+        internal bool UpdateSlow;
+        [JsonIgnore]
+        internal bool SlowChecked;
+
+        // Cached trigonometric values for performance
+        private double _cachedCosLoAN;
+        private double _cachedSinLoAN;
+        private double _cachedCosIncl;
+        private double _cachedSinIncl;
+        private bool _trigCacheValid = false;
+
+        /// <summary>
+        /// The EnterSOI interrupt this orbit scheduled. Default means this orbit scheduled none,
+        /// so an interrupt left by a replaced orbit is ignored.
+        /// </summary>
+        [JsonProperty]
+        internal DateTime EntryDueAt;
+
+        /// <summary>The rescan interrupt. Default means this orbit scheduled none.</summary>
+        [JsonProperty]
+        internal DateTime EntryRescanAt;
+
+        /// <summary>
+        /// Position samples taken by the last entry scan. A band reject leaves this at zero.
+        /// </summary>
+        public static int SoiEntryPositionChecks;
+
+        internal bool EntryIsDue(DateTime at) => EntryDueAt != default && EntryDueAt == at;
+
+        internal bool RescanIsDue(DateTime at) => EntryRescanAt != default && EntryRescanAt == at;
 
         #region Construction Interface
 
@@ -160,7 +194,7 @@ namespace Pulsar4X.Orbits
             var d = (pos - relativePos).Length();
             if (d > 1)
             {
-                Event e = Event.Create(EventType.Opps, atDateTime, $"Positional difference of {Stringify.Distance(d)} when creating orbit from velocity", entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
+                Event e = Event.Create(EventType.EngineError, atDateTime, $"Positional difference of {Stringify.Distance(d)} when creating orbit from velocity", entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
                 EventManager.Instance.Publish(e);
 
                 //other info:
@@ -218,7 +252,8 @@ namespace Pulsar4X.Orbits
                 LongitudeOfAscendingNode = ke.LoAN,
                 ArgumentOfPeriapsis = ke.AoP,
                 MeanAnomalyAtEpoch = ke.MeanAnomalyAtEpoch,
-                Epoch = atDateTime,
+                TrueAnomalyAtEpoch = ke.TrueAnomalyAtEpoch,
+                Epoch = ke.Epoch != default ? ke.Epoch : atDateTime,
 
                 _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
                 _myMass = myMass
@@ -254,6 +289,7 @@ namespace Pulsar4X.Orbits
                 LongitudeOfAscendingNode = 0,
                 ArgumentOfPeriapsis = 0,
                 MeanAnomalyAtEpoch = m0,
+                TrueAnomalyAtEpoch = m0,
                 Epoch = atDatetime,
 
                 _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
@@ -291,6 +327,7 @@ namespace Pulsar4X.Orbits
                 LongitudeOfAscendingNode = 0,
                 ArgumentOfPeriapsis = 0,
                 MeanAnomalyAtEpoch = m0,
+                TrueAnomalyAtEpoch = m0,
                 Epoch = atDatetime,
 
                 _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
@@ -481,6 +518,7 @@ namespace Pulsar4X.Orbits
             LongitudeOfAscendingNode = toCopy.LongitudeOfAscendingNode;
             ArgumentOfPeriapsis = toCopy.ArgumentOfPeriapsis;
             MeanAnomalyAtEpoch = toCopy.MeanAnomalyAtEpoch;
+            TrueAnomalyAtEpoch = toCopy.TrueAnomalyAtEpoch;
             _parentMass = toCopy._parentMass;
             _myMass = toCopy._myMass;
             Epoch = toCopy.Epoch;
@@ -515,8 +553,30 @@ namespace Pulsar4X.Orbits
             Apoapsis = EllipseMath.Apoapsis(Eccentricity, SemiMajorAxis);
             Periapsis = EllipseMath.Periapsis(Eccentricity, SemiMajorAxis);
 
-            SOI_m = OrbitMath.GetSOI(SemiMajorAxis, _myMass, _parentMass);
+            // Cache trigonometric values for performance
+            UpdateTrigCache();
+        }
 
+        /// <summary>
+        /// Updates cached trigonometric values
+        /// </summary>
+        internal void UpdateTrigCache()
+        {
+            _cachedCosLoAN = Math.Cos(LongitudeOfAscendingNode);
+            _cachedSinLoAN = Math.Sin(LongitudeOfAscendingNode);
+            _cachedCosIncl = Math.Cos(Inclination);
+            _cachedSinIncl = Math.Sin(Inclination);
+            _trigCacheValid = true;
+        }
+
+        /// <summary>
+        /// Gets cached trigonometric values for position calculations
+        /// </summary>
+        internal (double cosLoAN, double sinLoAN, double cosIncl, double sinIncl) GetCachedTrigValues()
+        {
+            if (!_trigCacheValid)
+                UpdateTrigCache();
+            return (_cachedCosLoAN, _cachedSinLoAN, _cachedCosIncl, _cachedSinIncl);
         }
 
         [OnDeserialized]
@@ -529,7 +589,7 @@ namespace Pulsar4X.Orbits
         {
             KeplerElements ke = new KeplerElements();
             ke.SemiMajorAxis = SemiMajorAxis;                                            //a
-            ke.SemiMinorAxis = SemiMajorAxis * Math.Sqrt(1 - Eccentricity * Eccentricity);//b
+            ke.SemiMinorAxis = EllipseMath.SemiMinorAxis(SemiMajorAxis, Eccentricity);//b
             ke.Eccentricity = Eccentricity;                                              //e
             ke.Periapsis = Periapsis;                                                    //q
             ke.Apoapsis = Apoapsis;                                                      //Q
@@ -542,7 +602,30 @@ namespace Pulsar4X.Orbits
             ke.LinearEccentricity = Eccentricity * SemiMajorAxis;                        //ae
             ke.Period = OrbitalPeriod.TotalSeconds;
 			ke.StandardGravParameter = GravitationalParameter_m3S2;
-            ke.TrueAnomalyAtEpoch = OrbitMath.TrueAnomalyFromTime(GravitationalParameter_m3S2, SemiMajorAxis ,Eccentricity, MeanAnomalyAtEpoch, 0) ;   //ν or f or  θ
+            ke.TrueAnomalyAtEpoch = double.IsFinite(TrueAnomalyAtEpoch)
+                ? TrueAnomalyAtEpoch
+                : OrbitMath.TrueAnomalyFromTime(GravitationalParameter_m3S2, SemiMajorAxis ,Eccentricity, MeanAnomalyAtEpoch, 0);
+			return ke;
+        }
+
+        public KeplerElements GetElements(double preCalculatedTrueAnomaly)
+        {
+            KeplerElements ke = new KeplerElements();
+            ke.SemiMajorAxis = SemiMajorAxis;                                            //a
+            ke.SemiMinorAxis = EllipseMath.SemiMinorAxis(SemiMajorAxis, Eccentricity);//b
+            ke.Eccentricity = Eccentricity;                                              //e
+            ke.Periapsis = Periapsis;                                                    //q
+            ke.Apoapsis = Apoapsis;                                                      //Q
+            ke.LoAN = LongitudeOfAscendingNode;                                          //Ω (upper case Omega)
+            ke.AoP = ArgumentOfPeriapsis;                                                //ω (lower case omega)
+            ke.Inclination = Inclination;                                                //i
+            ke.MeanMotion = MeanMotion;                                                  //n
+            ke.MeanAnomalyAtEpoch = MeanAnomalyAtEpoch;                                  //M0
+            ke.Epoch = Epoch;
+            ke.LinearEccentricity = Eccentricity * SemiMajorAxis;                        //ae
+            ke.Period = OrbitalPeriod.TotalSeconds;
+			ke.StandardGravParameter = GravitationalParameter_m3S2;
+            ke.TrueAnomalyAtEpoch = preCalculatedTrueAnomaly;                            //ν or f or  θ (use pre-calculated value)
 			return ke;
         }
 
@@ -571,23 +654,374 @@ namespace Pulsar4X.Orbits
                 OwningEntity.RemoveDataBlob<WarpMovingDB>();
             }
 
+            // A replacement orbit on a slow body: the position getter stops solving the old one.
+            // The next orbit pass classifies this instance (OrbitUpdateSlowDB) and relinks it.
+            if (OwningEntity.TryGetDataBlob<PositionDB>(out var exactPos)
+                && exactPos.ExactOrbit != null && exactPos.ExactOrbit != this)
+                exactPos.UnlinkExactOrbit();
+
             if (OwningEntity.GetDataBlob<PositionDB>().Parent != Parent)
                 OwningEntity.GetDataBlob<PositionDB>().SetParent(Parent);
 
-            if (Eccentricity >= 1)
-            {
-                var soiParent = OwningEntity.GetSOIParentEntity();
-                var soiRadius = OrbitMath.GetSOIRadius(soiParent.GetDataBlob<OrbitDB>());
-                if (soiRadius is not double.NaN)//radius will return nan if for example soiParent is the sun.
-                {
-                    var soiChangeAt = OrbitMath.TimeToRadius(this, soiRadius);
-                    OwningEntity.Manager.ManagerSubpulses.AddEntityInterupt(soiChangeAt, nameof(ChangeSOIProcessor), OwningEntity);
-                }
-                else//in this case we dont need to do a transition. might need to destroy it or something.
-                {
+            // A system body's orbit is what cached transfer windows are built from.
+            if (OwningEntity.Manager is StarSystem bodySystem && bodySystem.Game != null
+                && OwningEntity.HasDataBlob<SystemBodyInfoDB>())
+                TransferWindowQuery.Invalidate(bodySystem.Game, bodySystem.ID);
 
+            // A hyperbola always leaves. A bound ellipse leaves only when its apoapsis
+            // crosses the parent's sphere. The star's sphere is infinite, so neither schedules.
+            if (TryParentSphere(out double soiRadius)
+                && (Eccentricity >= 1 || (Eccentricity < 1 && Apoapsis > soiRadius)))
+            {
+                var soiChangeAt = OrbitMath.TimeToRadius(this, soiRadius);
+                var now = OwningEntity.Manager.ManagerSubpulses.StarSysDateTime;
+                if (soiChangeAt >= now)
+                    OwningEntity.Manager.ManagerSubpulses.AddEntityInterupt(soiChangeAt, nameof(ChangeSOIProcessor), OwningEntity);
+            }
+
+            // SOI entry prediction for ships/projectiles (not system bodies)
+            if (!OwningEntity.HasDataBlob<SystemBodyInfoDB>())
+            {
+                ScheduleSOIEntry();
+            }
+        }
+
+        /// <summary>
+        /// The parent's sphere. False at the star, where the sphere is infinite.
+        /// </summary>
+        bool TryParentSphere(out double soiRadius)
+        {
+            soiRadius = 0;
+            var soiParent = OwningEntity?.GetSOIParentEntity();
+            if (soiParent == null)
+                return false;
+            soiRadius = soiParent.GetSOI_m();
+            return double.IsFinite(soiRadius) && soiRadius > 0;
+        }
+
+        /// <summary>
+        /// Scans the orbit for encounters with sibling bodies and schedules an
+        /// <see cref="EnterSOIProcessor"/> interrupt at the crossing. An empty scan
+        /// schedules <see cref="SoiEntryRescanProcessor"/> at the horizon instead of
+        /// deciding the ship never meets anyone.
+        /// </summary>
+        private void ScheduleSOIEntry() => ScheduleSOIEntryFrom(Epoch);
+
+        internal void ScheduleSOIEntryFrom(DateTime from)
+        {
+            SoiEntryPositionChecks = 0;
+            EntryDueAt = default;
+            EntryRescanAt = default;
+            if (Parent == null || !Parent.HasDataBlob<OrbitDB>() || OwningEntity?.Manager == null)
+                return;
+            if (!TryRadialBand(this, out double shipInner, out double shipOuter))
+                return;
+
+            var siblings = Parent.GetDataBlob<OrbitDB>().Children;
+            if (siblings.Count == 0)
+                return;
+
+            double shipSpeed = MaxOrbitalSpeed(this);
+            Entity? hitChild = null;
+            DateTime hitOutside = default;
+            DateTime hitInside = DateTime.MaxValue;
+            DateTime? rescanAt = null;
+
+            foreach (var child in siblings)
+            {
+                if (child == OwningEntity)
+                    continue;
+                if (!child.HasDataBlob<OrbitDB>() || !child.HasDataBlob<MassVolumeDB>())
+                    continue;
+                // A sphere at or inside the body (Phobos) is not a frame change.
+                if (!child.HasExteriorSoi())
+                    continue;
+                double childSoi = child.GetSOI_m();
+
+                var childOrbit = child.GetDataBlob<OrbitDB>();
+                if (!TryRadialBand(childOrbit, out double childInner, out double childOuter))
+                    continue;
+                // Distance from the parent is a necessary condition. Two comparisons,
+                // and no position sample, drops a sibling the ship can never reach.
+                if (shipInner > childOuter + childSoi || childInner - childSoi > shipOuter)
+                    continue;
+
+                DateTime horizon = ChildHorizon(childOrbit, from, out bool frameExit);
+                if (hitChild != null && horizon > hitInside)
+                    horizon = hitInside;
+                if (horizon <= from)
+                    continue;
+
+                bool truncated = false;
+                bool found = TryAdvanceToCrossing(
+                    childOrbit, childSoi, from, horizon, shipSpeed, MaxOrbitalSpeed(childOrbit),
+                    out DateTime outsideAt, out DateTime insideAt, ref truncated);
+                if (found && insideAt < hitInside)
+                {
+                    hitInside = insideAt;
+                    hitOutside = outsideAt;
+                    hitChild = child;
+                    rescanAt = null;
+                }
+                else if (!found && (truncated || !frameExit))
+                {
+                    DateTime at = truncated && outsideAt > from ? outsideAt : horizon;
+                    if (rescanAt == null || at < rescanAt)
+                        rescanAt = at;
                 }
             }
+
+            var manager = OwningEntity.Manager;
+            DateTime now = manager.ManagerSubpulses.StarSysDateTime;
+            if (hitChild != null)
+            {
+                DateTime cross = BisectEntry(hitChild, hitOutside, hitInside);
+                if (cross > now)
+                {
+                    EntryDueAt = cross;
+                    manager.ManagerSubpulses.AddEntityInterupt(cross, nameof(EnterSOIProcessor), OwningEntity);
+                }
+                return;
+            }
+
+            if (rescanAt is DateTime again && again > now && again > from)
+            {
+                EntryRescanAt = again;
+                manager.ManagerSubpulses.AddEntityInterupt(again, nameof(SoiEntryRescanProcessor), OwningEntity);
+            }
+        }
+
+        /// <summary>
+        /// Bound orbits sweep periapsis to apoapsis. A hyperbola sweeps from periapsis
+        /// out to the radius where this frame ends.
+        /// </summary>
+        static bool TryRadialBand(OrbitDB orbit, out double inner, out double outer)
+        {
+            inner = 0;
+            outer = 0;
+            double peri = orbit.Periapsis;
+            if (!(peri >= 0) || !double.IsFinite(peri))
+                return false;
+            if (orbit.Eccentricity < 1)
+            {
+                double apo = orbit.Apoapsis;
+                if (!double.IsFinite(apo) || apo < peri)
+                    return false;
+                inner = peri;
+                outer = apo;
+                return true;
+            }
+
+            inner = peri;
+            outer = LeaveRadius(orbit);
+            return outer > inner;
+        }
+
+        static double LeaveRadius(OrbitDB orbit)
+        {
+            var body = orbit.OwningEntity;
+            if (body == null)
+                return double.PositiveInfinity;
+            var parent = body.GetSOIParentEntity();
+            if (parent == null)
+                return double.PositiveInfinity;
+            double soi = parent.GetSOI_m();
+            if (!double.IsFinite(soi) || !(soi > 0))
+                return double.PositiveInfinity;
+            return soi;
+        }
+
+        /// <summary>Speed at periapsis. Nothing in the orbit is faster than this.</summary>
+        static double MaxOrbitalSpeed(OrbitDB orbit)
+        {
+            double mu = orbit.GravitationalParameter_m3S2;
+            double rp = orbit.Periapsis;
+            double a = orbit.SemiMajorAxis;
+            if (!(mu > 0) || !(rp > 1) || !double.IsFinite(a) || a == 0)
+                return 0;
+            double v2 = mu * (2.0 / rp - 1.0 / a);
+            if (!(v2 > 0) || !double.IsFinite(v2))
+                return 0;
+            return Math.Sqrt(v2);
+        }
+
+        /// <summary>
+        /// The earlier of the ship's frame change, one synodic period, and ten years.
+        /// <paramref name="frameExit"/> is set when that frame change is the one that won.
+        /// </summary>
+        DateTime ChildHorizon(OrbitDB childOrbit, DateTime from, out bool frameExit)
+        {
+            frameExit = false;
+            DateTime horizon = from.AddYears(10);
+            double leave = LeaveRadius(this);
+            if (double.IsFinite(leave) && (Eccentricity >= 1 || (double.IsFinite(Apoapsis) && Apoapsis > leave)))
+            {
+                try
+                {
+                    DateTime exit = OrbitMath.TimeToRadius(this, leave);
+                    if (exit > from && exit < horizon)
+                    {
+                        horizon = exit;
+                        frameExit = true;
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                }
+            }
+
+            double synodic = SynodicSeconds(OrbitalPeriod.TotalSeconds, childOrbit.OrbitalPeriod.TotalSeconds);
+            if (double.IsFinite(synodic) && synodic > 60)
+            {
+                DateTime synEnd;
+                try
+                {
+                    synEnd = from.AddSeconds(synodic);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    synEnd = DateTime.MaxValue;
+                }
+                if (synEnd < horizon)
+                {
+                    horizon = synEnd;
+                    frameExit = false;
+                }
+            }
+
+            return horizon;
+        }
+
+        static double SynodicSeconds(double period1, double period2)
+        {
+            if (!(period1 > 0) || !(period2 > 0) || !double.IsFinite(period1) || !double.IsFinite(period2))
+                return double.PositiveInfinity;
+            if (period1 >= TimeSpan.MaxValue.TotalSeconds * 0.5 || period2 >= TimeSpan.MaxValue.TotalSeconds * 0.5)
+                return double.PositiveInfinity;
+            double difference = Math.Abs(1.0 / period1 - 1.0 / period2);
+            if (difference < 1e-30)
+                return double.PositiveInfinity;
+            return 1.0 / difference;
+        }
+
+        /// <summary>
+        /// Step by gap / (vShip + vChild). That step cannot jump a crossing.
+        /// The 60 s floor ignores a graze shorter than 60 s of relative travel:
+        /// at 15 km/s that is 900 km, against a sphere of hundreds of thousands of km.
+        /// </summary>
+        bool TryAdvanceToCrossing(
+            OrbitDB childOrbit, double childSoi, DateTime from, DateTime horizon,
+            double shipSpeed, double childSpeed,
+            out DateTime outsideAt, out DateTime insideAt, ref bool truncated)
+        {
+            outsideAt = from;
+            insideAt = from;
+            const int maxSteps = 20000;
+            const double floorSeconds = 60;
+            double vSum = shipSpeed + childSpeed;
+            DateTime t = from;
+            double gap = Gap(childOrbit, childSoi, t);
+            bool outside = gap > 0;
+            if (outside)
+                outsideAt = t;
+
+            for (int step = 0; step < maxSteps && t < horizon; step++)
+            {
+                double dt;
+                if (!(vSum > 1))
+                {
+                    if (gap > 0)
+                        return false;
+                    dt = floorSeconds;
+                }
+                else
+                {
+                    dt = Math.Abs(gap) / vSum;
+                    if (dt < floorSeconds)
+                        dt = floorSeconds;
+                }
+
+                double remain = (horizon - t).TotalSeconds;
+                if (dt > remain)
+                    dt = remain;
+                if (!(dt >= 1) || !double.IsFinite(dt))
+                    return false;
+
+                DateTime next;
+                try
+                {
+                    next = t.AddSeconds(dt);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    return false;
+                }
+
+                double nextGap = Gap(childOrbit, childSoi, next);
+                if (!outside)
+                {
+                    if (nextGap > 0)
+                    {
+                        outside = true;
+                        outsideAt = next;
+                    }
+                }
+                else if (nextGap <= 0)
+                {
+                    insideAt = next;
+                    return true;
+                }
+                else
+                {
+                    outsideAt = next;
+                }
+
+                t = next;
+                gap = nextGap;
+            }
+
+            if (t < horizon)
+                truncated = true;
+            outsideAt = t;
+            return false;
+        }
+
+        double Gap(OrbitDB childOrbit, double childSoi, DateTime at)
+        {
+            SoiEntryPositionChecks += 2;
+            return (PositionAt(this, at) - PositionAt(childOrbit, at)).Length() - childSoi;
+        }
+
+        static Vector3 PositionAt(OrbitDB orbit, DateTime at)
+        {
+            try
+            {
+                return orbit.GetPosition(at);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                return new Vector3(double.NaN, double.NaN, double.NaN);
+            }
+        }
+
+        DateTime BisectEntry(Entity child, DateTime outsideAt, DateTime insideAt)
+        {
+            var childOrbit = child.GetDataBlob<OrbitDB>();
+            double childSoi = child.GetSOI_m();
+            DateTime lo = outsideAt;
+            DateTime hi = insideAt;
+            for (int iter = 0; iter < 20; iter++)
+            {
+                var mid = new DateTime(lo.Ticks / 2 + hi.Ticks / 2);
+                SoiEntryPositionChecks += 2;
+                double dist = (PositionAt(this, mid) - PositionAt(childOrbit, mid)).Length();
+                if (dist < childSoi)
+                    hi = mid;
+                else
+                    lo = mid;
+            }
+
+            return hi;
         }
 
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Names;
@@ -11,23 +12,32 @@ namespace Pulsar4X.People
     {
         public new static List<Type> GetDependencies() => new List<Type>() { typeof(NameDB) };
 
-        [JsonProperty]
         public string Name { get; internal set; }
-
-        [JsonProperty]
         public int Rank { get; internal set; }
-
-        [JsonProperty]
         public CommanderTypes Type { get; internal set; }
-
-        [JsonProperty]
         public int Experience { get; internal set; } = 0;
-
-        [JsonProperty]
         public int ExperienceCap { get; internal set; } = 0;
-
+        /// <summary>Per-domain XP (Command / Nav / Survey). <see cref="Experience"/> is the sum.</summary>
+        public Dictionary<SkillDomain, int> Skills { get; internal set; } = new();
         public DateTime CommissionedOn { get; internal set; }
-        public DateTime RankedOn {get; internal set; }
+        public DateTime RankedOn { get; internal set; }
+        public int AssignedTo { get; internal set; } = -1;
+
+        /// <summary>
+        /// The number the Client's portrait renderer turns into this person's face. Set once when the person is created
+        /// (<see cref="CommanderFactory.Create"/>), kept for life and saved. 0 means not set yet: an old save gets one derived
+        /// from the entity id on load (<see cref="Portraits"/>).
+        /// </summary>
+        [JsonProperty]
+        public int PortraitSeed { get; internal set; }
+
+        /// <summary>
+        /// The species entity this person belongs to, or -1 when unknown (the founding staff, and anyone saved before this existed).
+        /// It picks the portrait pack; a view falls back to the owning faction's primary species when it is -1.
+        /// </summary>
+        [JsonProperty]
+        public int SpeciesId { get; internal set; } = -1;
+
 
         public CommanderDB() { }
 
@@ -46,8 +56,11 @@ namespace Pulsar4X.People
             Type = commanderDB.Type;
             Experience = commanderDB.Experience;
             ExperienceCap = commanderDB.ExperienceCap;
+            Skills = new Dictionary<SkillDomain, int>(commanderDB.Skills);
             CommissionedOn = commanderDB.CommissionedOn;
             RankedOn = commanderDB.RankedOn;
+            PortraitSeed = commanderDB.PortraitSeed;
+            SpeciesId = commanderDB.SpeciesId;
         }
 
         public override object Clone()

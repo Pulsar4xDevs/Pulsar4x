@@ -154,7 +154,8 @@ namespace Pulsar4X.DataStructures
         GuiTextSelectionFormula = 128,
         GuiSelectionMaxMinInt = 256,
         GuiFuelTypeSelection = 512,
-        GuiTechCategorySelection = 1024
+        GuiTechCategorySelection = 1024,
+        GuiSelectionMinMaxRange = 2048
     }
 
     public enum PulseActionEnum
@@ -175,6 +176,8 @@ namespace Pulsar4X.DataStructures
         MissingResources,
         Processing,
         Completed,
+        /// <summary>A stock order whose item is at or above its "when stock drops below" level: nothing is built until it drops.</summary>
+        Idle,
     }
 
     public enum ComparisonType
@@ -261,6 +264,7 @@ namespace Pulsar4X.DataStructures
     {
         Navy,
         Ground,
+        Scientist,
         Civilian
     }
 

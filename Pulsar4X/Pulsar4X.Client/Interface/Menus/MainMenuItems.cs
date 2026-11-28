@@ -2,49 +2,66 @@
 using ImGuiNET;
 using System.IO;
 using Pulsar4X.Client.Interface.Menus;
-using Pulsar4X.SDL2UI.ModFileEditing;
 using System.Numerics;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Feedback;
 using System.Diagnostics;
 
-namespace Pulsar4X.SDL2UI
+namespace Pulsar4X.Client
 {
-    public class MainMenuItems : PulsarGuiWindow
+    public class MainMenuItems : UniquePulsarGuiWindow<MainMenuItems>
     {
 
         bool _saveGame = false;
+        string _quickstartError = "";
         System.Numerics.Vector2 _buttonSize = new System.Numerics.Vector2(400, 24);
         new ImGuiWindowFlags _flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar;
         private MainMenuItems(){}
         internal static MainMenuItems GetInstance()
         {
-            if (!_uiState.LoadedWindows.ContainsKey(typeof(MainMenuItems)))
+            if(_uiState.TryGetUniqueWindow<MainMenuItems>(out var window))
             {
-                return new MainMenuItems();
+                return window;
             }
-            return (MainMenuItems)_uiState.LoadedWindows[typeof(MainMenuItems)];
+
+            return _uiState.AddUniqueWindow(new MainMenuItems());
         }
 
 
         internal override void Display()
         {
-            if (IsActive)
+            if(!IsActive) return;
+
+            System.Numerics.Vector2 size = new System.Numerics.Vector2(412, 300);
+            System.Numerics.Vector2 pos = new System.Numerics.Vector2(
+                    _uiState.ViewPort.Size.Width / 2 - size.X / 2,
+                    _uiState.ViewPort.Size.Height / 2 - size.Y / 2);
+
+            ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(10, 10));
+            using (var w = Window.Scope("Pulsar4X Main Menu", ref IsActive, _flags))
             {
-                System.Numerics.Vector2 size = new System.Numerics.Vector2(412, 300);
-                System.Numerics.Vector2 pos = new System.Numerics.Vector2(_uiState.MainWinSize.X / 2 - size.X / 2, _uiState.MainWinSize.Y / 2 - size.Y / 2);
-                ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
-                ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
-                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(10, 10));
-                if (ImGui.Begin("Pulsar4X Main Menu", ref IsActive, _flags))
+                if (w.Visible)
                 {
-                    ImGui.Image(_uiState.Img_MainMenuLogo(), new System.Numerics.Vector2(400, 200));
+                    ImGui.Image(_uiState.Img_MainMenuLogo().ToTextureRef(), new System.Numerics.Vector2(400, 200));
 
                     if (ImGui.Button("New Game...", _buttonSize) || _uiState.debugnewgame)
                     {
+                        _quickstartError = "";
                         //_uiState.NewGameOptions.IsActive = true;
                         var newgameoptions = NewGameMenu.GetInstance();
                         newgameoptions.SetActive(true);
                         this.IsActive = false;
+                    }
+                    if (ImGui.Button("Quickstart", _buttonSize))
+                    {
+                        _quickstartError = "";
+                        var error = NewGameMenu.QuickstartGame();
+                        if (error == null)
+                            this.IsActive = false;
+                        else
+                            _quickstartError = error;
                     }
                     if (_uiState.IsGameLoaded)
                     {
@@ -52,36 +69,42 @@ namespace Pulsar4X.SDL2UI
                         {
                             _saveGame = !_saveGame;
 
-                            // Set the save name equal to the game name by default (player can change it in the dialog)
-                            SaveGame.GetInstance().UpdateSaveName(_uiState.Game.Name);
+                            // Set the save name equal to the corporation name by default (player can change it in the dialog)
+                            string corpName = _uiState.GameClient?.Galaxy.Faction?.Name ?? "Unknown";
+                            string dateTime = _uiState.SelectedSystemTime.ToString("yyyy-MM-dd_HH-mm-ss");
+                            string unsanitizedName = $"{corpName} - {dateTime}";
+
+                            // Remove any invalid filename characters
+                            char[] invalidChars = Path.GetInvalidFileNameChars();
+                            string saveName = string.Join("_", unsanitizedName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
+
+                            SaveGame.GetInstance().UpdateSaveName(saveName);
                             SaveGame.GetInstance().ToggleActive();
                             SetActive(false);
                         }
 
-                        if (ImGui.Button("Options", _buttonSize))
+                        if (ImGui.Button("Settings", _buttonSize))
                         {
                             SettingsWindow.GetInstance().ToggleActive();
                             this.SetActive(false);
                         }
-                        if (ImGui.Button("Editor", _buttonSize))
-                        {
-                            ModFileEditor.GetInstance().ToggleActive();
-                            this.SetActive(false);
-                        }
-
+                    
                         if(ImGui.Button("Preferences", _buttonSize))
                         {
                             SystemViewPreferences.GetInstance().ToggleActive();
                             this.SetActive(false);
                         }
 
-                        if (ImGui.Button("SM Mode", _buttonSize))
+                        // Host-registered dev tools that asked for a main-menu button (e.g. SM Mode).
+                        foreach (var tool in _uiState.DevTools)
                         {
-                            var pannel = SMWindow.GetInstance();
-                            _uiState.ActiveWindow = pannel;
-                            pannel.SetActive();
-                            _uiState.ToggleGameMaster();
-                            this.IsActive = false;
+                            if (tool.Placement != DevToolPlacement.MainMenu)
+                                continue;
+                            if (ImGui.Button(tool.Label, _buttonSize))
+                            {
+                                tool.Toggle();
+                                this.IsActive = false;
+                            }
                         }
                     }
 
@@ -90,8 +113,11 @@ namespace Pulsar4X.SDL2UI
                         ImGui.BeginDisabled();
                     if (ImGui.Button("Resume Last Save", _buttonSize))
                     {
-                        LoadGame.GetInstance().LoadLatest();
-                        SetActive(false);
+                        var load = LoadGame.GetInstance();
+                        if (load.LoadLatest())
+                            SetActive(false);
+                        else
+                            load.SetActive(true);
                     }
                     if(disabled)
                         ImGui.EndDisabled();
@@ -100,48 +126,61 @@ namespace Pulsar4X.SDL2UI
                         LoadGame.GetInstance().ToggleActive();
                         SetActive(false);
                     }
-                    //ImGui.Button("Connect to a Network Game", buttonSize);
-                }
+                
 
-                if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))
-                {
-                    try
+                    if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))
                     {
-                        ProcessStartInfo psi = new ProcessStartInfo
+                        try
                         {
-                            FileName = "https://discord.gg/3uwCQSn",
-                            UseShellExecute = true
-                        };
-                        Process.Start(psi);
+                            ProcessStartInfo psi = new ProcessStartInfo
+                            {
+                                FileName = "https://discord.gg/3uwCQSn",
+                                UseShellExecute = true
+                            };
+                            Process.Start(psi);
+                        }
+                        catch (Exception ex)
+                        {
+                            // Handle any errors
+                            Console.WriteLine($"Error opening URL: {ex.Message}");
+                        }
                     }
-                    catch (Exception ex)
+
+                    if (ImGui.Button("Send Feedback... (F8)", _buttonSize))
                     {
-                        // Handle any errors
-                        Console.WriteLine($"Error opening URL: {ex.Message}");
+                        FeedbackWindow.GetInstance().RequestOpenInGame();
+                        SetActive(false);
                     }
-                }
 
-                if(ImGui.Button("Exit to Desktop", _buttonSize))
-                {
-                    _uiState.ViewPort.IsAlive = false;
-                }
+                    if(ImGui.Button("Exit to Desktop", _buttonSize))
+                    {
+                        SetActive(false);
+                        if (!FeedbackWindow.TryHoldQuit())
+                            _uiState.ViewPort.IsAlive = false;
+                    }
 
-                ImGui.End();
-                ImGui.PopStyleVar();
+                    if (!string.IsNullOrEmpty(_quickstartError))
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+                        ImGui.TextWrapped(_quickstartError);
+                        ImGui.PopStyleColor();
+                    }
+            
+                }
             }
-        }
-
-        public override void OnGameTickChange(DateTime newDate)
-        {
-        }
-
-        public override void OnSystemTickChange(DateTime newDate)
-        {
+            ImGui.PopStyleVar();
         }
 
         private bool DoAnySavesExist()
         {
-            var path = Path.Combine(PulsarMainWindow.GetAppDataPath(), PulsarMainWindow.SavesPath);
+            var appDataDirectory = PulsarMainWindow.GetAppDataPath();
+
+            if(string.IsNullOrEmpty(appDataDirectory))
+            {
+                return false;
+            }
+
+            var path = Path.Combine(appDataDirectory, PulsarMainWindow.SavesPath);
             var saveFiles = Directory.GetFiles(path, "*.sav");
 
             return saveFiles.Length > 0;

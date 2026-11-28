@@ -10,9 +10,9 @@ using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
-using Pulsar4X.Fleets;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
+using Pulsar4X.Names;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Ships
@@ -20,6 +20,37 @@ namespace Pulsar4X.Ships
     [JsonObject]
     public class ShipDesign : ICargoable, IConstructableDesign, ISerializable
     {
+        /// <summary>Finite collector area (m²) capable of conversion under suitable illumination,
+        /// zero if none, or NaN if any positive-count panel is malformed or the area overflows.
+        /// This is NOT a power rating; runtime supplies the local spectrum.</summary>
+        public static double GetSolarCollectionArea(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            double area = 0;
+            foreach (var (design, count) in components)
+            {
+                if (count <= 0 || !design.TryGetAttribute<Pulsar4X.Energy.EnergySolarGenerationAtb>(out var panel))
+                    continue;
+                var band = panel.AbsorptionWaveformCapability;
+                // Validate every installed panel before skipping inert ones: NaN can poison
+                // the runtime sum even when a different panel provides useful conversion.
+                if (!double.IsFinite(panel.Area_m2) || panel.Area_m2 < 0
+                    || !double.IsFinite(panel.BestEfficiency) || panel.BestEfficiency < 0
+                    || !double.IsFinite(panel.WorstEfficiency) || panel.WorstEfficiency < 0
+                    || band == null || !double.IsFinite(band.WavelengthMin_nm)
+                    || !double.IsFinite(band.WavelengthAverage_nm) || !double.IsFinite(band.WavelengthMax_nm)
+                    || band.WavelengthMax_nm < band.WavelengthMin_nm)
+                    return double.NaN;
+                if (panel.Area_m2 == 0 || (panel.BestEfficiency == 0 && panel.WorstEfficiency == 0)
+                    || band.WavelengthMax_nm == band.WavelengthMin_nm)
+                    continue;
+                double contribution = panel.Area_m2 * count;
+                if (!double.IsFinite(contribution) || !double.IsFinite(area + contribution))
+                    return double.NaN;
+                area += contribution;
+            }
+            return area;
+        }
+
         public ConstructableGuiHints GuiHints { get; } = ConstructableGuiHints.CanBeLaunched;
         public int ID { get; private set; } = Game.GetEntityID();
         public string UniqueID { get; private set; } = Guid.NewGuid().ToString();
@@ -27,6 +58,9 @@ namespace Pulsar4X.Ships
         public string CargoTypeID { get; }
         public int DesignVersion { get; set; }= 0;
         public bool IsObsolete { get; set; } = false;
+        /// <summary>Fleet role: park at a survey parent, do not take survey jobs. Copied to
+        /// <see cref="ShipInfoDB.Tanker"/> at spawn.</summary>
+        public bool Tanker { get; set; } = false;
         public bool IsValid { get; set; } = true; // Used by ship designer & production
         public long MassPerUnit { get; private set; }
         public double VolumePerUnit { get; private set; }
@@ -52,8 +86,46 @@ namespace Pulsar4X.Ships
         public Dictionary<string, long> MaterialCosts = new Dictionary<string, long>();
         public Dictionary<string, long> ComponentCosts = new Dictionary<string, long>();
         public Dictionary<string, long> ShipInstanceCost = new Dictionary<string, long>();
+        /// <summary>Crew the design needs: part crew, without the captain; 0 for an automated design (no bridge). See <see cref="ShipCrew.CrewRequired"/>.</summary>
         public int CrewReq;
+
+        /// <summary>Crew bunks the design has (crew quarters only; a bridge's cabins are <see cref="OfficerSlots"/>). <see cref="ShipCrew.Berths"/>.</summary>
+        public int CrewBerths;
+
+        /// <summary>Officer slots the design's bridges give (the captain for now).</summary>
+        public int OfficerSlots;
+
+        /// <summary>True when the design has a bridge and so wants a captain; false means automated (no crew, no orders of its own).</summary>
+        public bool NeedsCaptain;
         public long IndustryPointCosts { get; private set; }
+
+        /// <summary>
+        /// Assembly energy of the hull job, kWh: IndustryPointCosts x ship-assembly EnergyPerPoint
+        /// (5 kWh). The components are their own jobs and carry their own energy.
+        /// </summary>
+        [JsonProperty]
+        public double EnergyCost { get; private set; }
+
+        /// <summary>
+        /// Everything a ship takes to build, kWh: assembly plus each component's build energy
+        /// x its count. Shown as "Build energy" in the ship designer.
+        /// </summary>
+        public double TotalBuildEnergy => EnergyCost + ComponentBuildEnergy(Components);
+
+        /// <summary>Σ component build energy x count, kWh.</summary>
+        public static double ComponentBuildEnergy(IEnumerable<(ComponentDesign design, int count)>? components)
+        {
+            double sum = 0;
+            if (components == null)
+                return sum;
+            foreach (var (design, count) in components)
+                sum += design.EnergyCost * count;
+            return sum;
+        }
+
+        /// <summary>Assembly energy of a hull of this mass, kWh, as <see cref="Recalculate"/> sets it.</summary>
+        public static double AssemblyEnergy(FactionDataStore data, long massPerUnit)
+            => (long)(massPerUnit * 0.1) * data.EnergyPerPoint("ship-assembly");
 
         //TODO: this is one of those places where moddata has bled into hardcode...
         //the guid here is from IndustryTypeData.json "Ship Assembly"
@@ -67,16 +139,26 @@ namespace Pulsar4X.Ships
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(designInfo.ResourceCosts);
             batchJob.ProductionPointsLeft = designInfo.IndustryPointCosts;
 
-            var faction = industryEntity.GetFactionOwner;
-            var industryParent = industryEntity.GetSOIParentEntity();
-
-            if(industryParent == null) throw new NullReferenceException("industryParent cannot be null");
-
-            var ship = ShipFactory.CreateShip((ShipDesign)designInfo, faction, industryParent);
-            if(faction.TryGetDatablob<FleetDB>(out var fleetDB))
+            // The hull stays on this slip. LaunchComplexProcessor is the only path that creates the ship.
+            var shipDesign = (ShipDesign)designInfo;
+            // Named after its design ("Newton Tug I", "Newton Tug II", ...) like the starting ships, so the
+            // ship can be traced back to the job. A random theme name used to make it look unrelated.
+            string shipName = NextShipName(industryEntity, shipDesign.Name);
+            var line = industryDB.ProductionLines[productionLine];
+            line.Hulls.Add(new IndustryAbilityDB.YardHull
             {
-                fleetDB.AddChild(ship);
-            }
+                DesignId = shipDesign.UniqueID,
+                Name = shipName,
+                Mass = shipDesign.MassPerUnit,
+            });
+            if (industryEntity.Manager != null)
+                Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+                    Pulsar4X.Events.EventType.ProductionCompleted,
+                    industryEntity.StarSysDateTime,
+                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",
+                    industryEntity.FactionOwnerID,
+                    industryEntity.Manager.ManagerID,
+                    industryEntity.Id));
 
             if (batchJob.NumberCompleted == batchJob.NumberOrdered)
             {
@@ -87,6 +169,43 @@ namespace Pulsar4X.Ships
                     industryDB.ProductionLines[productionLine].Jobs.Add(batchJob);
                 }
             }
+        }
+
+        /// <summary>The design name and the next roman numeral not used by the faction's ships or hulls waiting on a slip.</summary>
+        internal static string NextShipName(Entity industryEntity, string designName)
+        {
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var game = industryEntity.Manager?.Game;
+            if (game != null)
+            {
+                foreach (var system in game.Systems)
+                {
+                    foreach (var ship in system.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>())
+                        if (ship.FactionOwnerID == industryEntity.FactionOwnerID && ship.TryGetDataBlob<NameDB>(out var name))
+                            taken.Add(name.GetName(industryEntity.FactionOwnerID));
+                    foreach (var yard in system.GetAllEntitiesWithDataBlob<IndustryAbilityDB>())
+                        if (yard.FactionOwnerID == industryEntity.FactionOwnerID)
+                            foreach (var l in yard.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+                                foreach (var hull in l.Hulls)
+                                    taken.Add(hull.Name);
+                }
+            }
+            for (int n = 1; ; n++)
+            {
+                string candidate = designName + " " + Roman(n);
+                if (!taken.Contains(candidate))
+                    return candidate;
+            }
+        }
+
+        static string Roman(int n)
+        {
+            var parts = new (int Value, string Text)[] { (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I") };
+            var text = new System.Text.StringBuilder();
+            foreach (var (value, roman) in parts)
+                for (; n >= value; n -= value)
+                    text.Append(roman);
+            return text.ToString();
         }
 
         public int CreditCost;
@@ -104,12 +223,33 @@ namespace Pulsar4X.Ships
             Name = name;
             Components = components;
             Armor = armor;
+            Recalculate(faction);
+        }
+
+        /// <summary>
+        /// Recalculates all derived properties (costs, mass, crew, etc.) from the current Components and Armor.
+        /// </summary>
+        public void Recalculate(FactionInfoDB faction)
+        {
             MassPerUnit = 0;
-            foreach (var component in components)
+            CrewReq = 0;
+            CreditCost = 0;
+            VolumePerUnit = 0;
+            ResourceCosts.Clear();
+            MineralCosts.Clear();
+            MaterialCosts.Clear();
+            ComponentCosts.Clear();
+            ShipInstanceCost.Clear();
+
+            CrewBerths = ShipCrew.Berths(Components);
+            OfficerSlots = ShipCrew.OfficerSlots(Components);
+            NeedsCaptain = ShipCrew.NeedsCaptain(Components);
+            CrewReq = ShipCrew.CrewRequired(Components);
+
+            foreach (var component in Components)
             {
                 MassPerUnit += component.design.MassPerUnit * component.count;
-                CrewReq += component.design.CrewReq;
-                CreditCost += component.design.CreditCost;
+                CreditCost += component.design.CreditCost * component.count;
                 VolumePerUnit += component.design.VolumePerUnit * component.count;
                 if (ComponentCosts.ContainsKey(component.design.UniqueID))
                 {
@@ -121,21 +261,23 @@ namespace Pulsar4X.Ships
                 }
 
             }
-            DamageProfileDB = new EntityDamageProfileDB(components, armor);
+            DamageProfileDB = new EntityDamageProfileDB(Components, Armor);
             var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods);
             MassPerUnit += (long)Math.Round(armorMass);
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             MaterialCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             IndustryPointCosts = (long)(MassPerUnit * 0.1);
+            EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID);
         }
-        
+
         /// <summary>
-        /// this just stores the design in the factionInfo
+        /// Recalculates derived properties and stores the design in the factionInfo.
         /// </summary>
         /// <param name="faction"></param>
         public void Initialise(FactionInfoDB faction)
         {
+            Recalculate(faction);
             faction.ShipDesigns[UniqueID] = this;
             faction.IndustryDesigns[UniqueID] = this;
         }
@@ -214,7 +356,7 @@ namespace Pulsar4X.Ships
             return dict;
         }
 
-        
+
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
             info.AddValue(nameof(UniqueID), UniqueID);
@@ -222,6 +364,7 @@ namespace Pulsar4X.Ships
             info.AddValue(nameof(_factionId), _factionId);
             info.AddValue(nameof(Armor), Armor);
             info.AddValue(nameof(Components), Components);
+            info.AddValue(nameof(Tanker), Tanker);
         }
 
         /// <summary>
@@ -232,10 +375,14 @@ namespace Pulsar4X.Ships
         {
             var components = new List<(ComponentDesign design, int count)>(Components);
             var armor = Armor;
-            var newDesign = new ShipDesign(faction, Name, components, armor);
-            
+            var newDesign = new ShipDesign(faction, Name, components, armor)
+            {
+                Tanker = Tanker,
+                IsObsolete = IsObsolete,
+            };
+
             return newDesign;
-            
+
         }
     }
 }

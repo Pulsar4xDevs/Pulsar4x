@@ -11,30 +11,36 @@ namespace Pulsar4X.Ships
 
         #region Properties
 
-        [JsonProperty]
-        public int CommanderID { get; internal set; } = -1;
+        /// <summary>The captain. Seating or clearing one boards or lands them in the crew count (ShipCrew.SyncCaptain).</summary>
+        [JsonIgnore]
+        public int CommanderID
+        {
+            get => _commanderID;
+            internal set
+            {
+                _commanderID = value;
+                if (OwningEntity != null)
+                    ShipCrew.SyncCaptain(OwningEntity);
+            }
+        }
 
-        [JsonProperty]
+        // Saved under the old property name; loading sets the field, so it does not board anyone.
+        [JsonProperty("CommanderID")] int _commanderID = -1;
+
         public ShipDesign Design { get; private set; }
 
-        [JsonProperty]
         public bool Conscript { get; set; }
 
         // Should we have these: ??
-        [JsonProperty]
         public bool Tanker { get; set; }
-        [JsonProperty]
         public bool Collier { get; set; }
-        [JsonProperty]
         public bool SupplyShip { get; set; }
 
         /// <summary>
         /// The Ships health minus its armour and sheilds, i.e. the total HTK of all its internal Components.
         /// </summary>
-        [JsonProperty]
         public int InternalHTK { get; set; }
 
-        [JsonProperty]
         public bool IsMilitary { get; set; }
 
         //public float Tonnage { get; set; }
@@ -49,14 +55,21 @@ namespace Pulsar4X.Ships
         #region Constructors
 
         [JsonConstructor]
-        private ShipInfoDB()
+        internal ShipInfoDB()
         {
         }
 
         public ShipInfoDB(ShipDesign design)
         {
             Design = design;
-            //design.ID
+            Tanker = design.Tanker;
+        }
+
+        /// <summary>A finished refit whose parts match a chosen design adopts that design.</summary>
+        internal void SetDesign(ShipDesign design)
+        {
+            Design = design;
+            Tanker = design.Tanker;
         }
 
         public ShipInfoDB(ShipInfoDB shipInfoDB)

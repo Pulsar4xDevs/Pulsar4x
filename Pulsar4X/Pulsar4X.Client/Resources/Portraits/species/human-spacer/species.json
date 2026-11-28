@@ -1,0 +1,153 @@
+{
+  "id": "human-spacer",
+  "name": "Human (spacer)",
+  "author": "Grok Bot (AI-generated for the Pulsar4X project)",
+  "version": "1.0.0",
+  "license": "Generated for Pulsar4X; see ART-LICENSE.md",
+  "layers": [
+    {
+      "id": "background",
+      "folder": "background",
+      "tint": "none",
+      "emptyChance": 0,
+      "byRole": false,
+      "shared": true
+    },
+    {
+      "id": "neck",
+      "folder": "neck",
+      "tint": "skin",
+      "emptyChance": 0,
+      "byRole": false
+    },
+    {
+      "id": "uniform",
+      "folder": "uniform",
+      "tint": "uniform",
+      "emptyChance": 0,
+      "byRole": true
+    },
+    {
+      "id": "head",
+      "folder": "head",
+      "tint": "skin",
+      "emptyChance": 0,
+      "byRole": false
+    },
+    {
+      "id": "eye-whites",
+      "folder": "eye-whites",
+      "tint": "none",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "eyes",
+      "folder": "eyes",
+      "tint": "eye",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "brows",
+      "folder": "brows",
+      "tint": "hair",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "nose",
+      "folder": "nose",
+      "tint": "skin",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "nose"
+    },
+    {
+      "id": "mouth",
+      "folder": "mouth",
+      "tint": "none",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "mouth"
+    },
+    {
+      "id": "facial-hair",
+      "folder": "facial-hair",
+      "tint": "hair",
+      "emptyChance": 0.7,
+      "byRole": false,
+      "anchor": "mouth"
+    },
+    {
+      "id": "hair",
+      "folder": "hair",
+      "tint": "hair",
+      "emptyChance": 0.12,
+      "byRole": false,
+      "anchor": "hairline"
+    },
+    {
+      "id": "extras",
+      "folder": "extras",
+      "tint": "none",
+      "emptyChance": 0.35,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "insignia",
+      "folder": "insignia",
+      "tint": "faction",
+      "emptyChance": 0.2,
+      "byRole": false,
+      "shared": true
+    },
+    {
+      "id": "badge",
+      "folder": "badge",
+      "tint": "none",
+      "emptyChance": 0.35,
+      "byRole": false,
+      "shared": true
+    }
+  ],
+  "palettes": {
+    "skin": [
+      "#F3E6DC",
+      "#E8D6C8",
+      "#E2D0C6",
+      "#D4C8BC",
+      "#C4B8B0",
+      "#A89690",
+      "#8E7A78",
+      "#6A5A58"
+    ],
+    "hair": [
+      "#1A1A1C",
+      "#2C2A2A",
+      "#4A423C",
+      "#6B6560",
+      "#9A9AA0",
+      "#C8C8CC",
+      "#8A7A6A",
+      "#5A6570"
+    ],
+    "eye": [
+      "#6B7280",
+      "#5A7A8C",
+      "#4A6B4A",
+      "#8A7A4A",
+      "#3A3028"
+    ],
+    "uniform": [
+      "#FFFFFF",
+      "#F4F1EC",
+      "#ECEFF4",
+      "#F2F0E8"
+    ]
+  }
+}

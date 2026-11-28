@@ -2,14 +2,22 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine.Auth;
 using Pulsar4X.Engine.Sensors;
 using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
 using System.Reflection;
 using Pulsar4X.Messaging;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Ships;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Pulsar4X.Engine
 {
@@ -46,6 +54,35 @@ namespace Pulsar4X.Engine
 
         private object _lockObj = new object();
 
+        /// <summary>
+        /// <see cref="GetAllEntitiesWithDataBlob{T}()"/>'s answers, per datablob type, in the order the full scan gives
+        /// (the entity dictionary's order). A type's entry is dropped when a datablob of that type is set or removed, and
+        /// every entry when an entity is added or removed; the stamps keep a scan that raced a change from being stored.
+        /// </summary>
+        [JsonIgnore] private Dictionary<Type, Entity[]>? _withBlobIndex;
+        [JsonIgnore] private Dictionary<Type, long>? _withBlobStamps;
+        [JsonIgnore] private long _entitiesStamp;
+        private readonly object _withBlobLock = new object();
+
+        void ForgetEntitiesWithBlob(Type type)
+        {
+            lock (_withBlobLock)
+            {
+                _withBlobIndex?.Remove(type);
+                _withBlobStamps ??= new();
+                _withBlobStamps[type] = _withBlobStamps.GetValueOrDefault(type) + 1;
+            }
+        }
+
+        void ForgetAllEntitiesWithBlob()
+        {
+            lock (_withBlobLock)
+            {
+                _withBlobIndex?.Clear();
+                _entitiesStamp++;
+            }
+        }
+
         internal List<Entity> _entitiesTaggedForRemoval = new List<Entity>();
 
         [JsonProperty]
@@ -74,12 +111,18 @@ namespace Pulsar4X.Engine
         /// <param name="entity"></param>
         /// <returns></returns>
         public delegate bool FilterEntities(Entity entity);
-        
+
         #region PsudoRNG
 
         [JsonProperty] private int _rngSeed = -1;
 
         public Random RNG;
+
+        // Portrait seeds come from their own counter-based stream (see Portraits), so drawing one never moves RNG.
+        [JsonProperty] private int _portraitDraws;
+
+        /// <summary>The next person's portrait seed: a hash of this manager's master seed and a saved counter. Never 0.</summary>
+        internal int NextPortraitSeed() => Pulsar4X.People.Portraits.Derive(_rngSeed, ++_portraitDraws);
 
         internal int RNGNext()
         {
@@ -89,7 +132,7 @@ namespace Pulsar4X.Engine
         {
             return RNG.Next(maxValue);
         }
-        
+
         internal int RNGNext(int min, int max)
         {
             var next = RNG.Next(min, max);
@@ -121,22 +164,15 @@ namespace Pulsar4X.Engine
             if (!postLoad)
             {
                 if (seed == -1)
-                {
                     _rngSeed = game.GlobalManager.RNGNext();
-                }
                 else
-                {
                     _rngSeed = seed;
-                }
+
+                RNG = new Random(seed);
             }
             else
-            {
-                if (_rngSeed == 0)
-                    throw new Exception("postload but seed is not set");
-            }
+                RNG = new Random(_rngSeed);
 
-            RNG = new Random(seed);
-            
             SetEntities();
             InitializeManagerSubPulse(game, postLoad);
 
@@ -155,7 +191,7 @@ namespace Pulsar4X.Engine
             ManagerSubpulses.Initialize(this, game.ProcessorManager);
         }
 
-        private void SetEntities()
+        internal void SetEntities()
         {
             // Make sure all the entities have the manager set
             foreach (var (id, entity) in _entities)
@@ -192,7 +228,30 @@ namespace Pulsar4X.Engine
 
         #region Entity Management Functions
 
-        public async void AddEntity(Entity entity, IEnumerable<BaseDataBlob>? dataBlobs = null)
+        /// <summary>
+        /// Raises a message to the subscribers without waiting for them. These callers used to be
+        /// <c>async void</c>, which hands any exception to the thread pool and ends the process, and
+        /// also moved a throw from the entity code itself off the calling thread, so the sim step's
+        /// fault catch never saw it. A handler that fails before its first await rethrows here, on
+        /// the caller. One that fails later is recorded as the engine's last fault.
+        /// </summary>
+        private void PublishObserved(Message message)
+        {
+            Task task = MessagePublisher.Instance.Publish(message);
+            if (task.IsCompletedSuccessfully)
+                return;
+            if (task.IsFaulted)
+                ExceptionDispatchInfo.Capture(task.Exception!.GetBaseException()).Throw();
+
+            var game = Game;
+            task.ContinueWith(
+                t => game.TimePulse.NoteBackgroundFault(t.Exception!.GetBaseException()),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        public void AddEntity(Entity entity, IEnumerable<BaseDataBlob>? dataBlobs = null)
         {
             if (_entities.ContainsKey(entity.Id))
                 throw new ArgumentException($"Entity with ID {entity.Id} already exists");
@@ -201,6 +260,7 @@ namespace Pulsar4X.Engine
 
             // Add the entity
             _entities[entity.Id] = entity;
+            ForgetAllEntitiesWithBlob();
 
             // Add any specified datablobs
             if (dataBlobs != null)
@@ -217,7 +277,7 @@ namespace Pulsar4X.Engine
             entity.IsValid = true;
 
             // Update listeners
-            await MessagePublisher.Instance.Publish(
+            PublishObserved(
                 Message.Create(
                     MessageTypes.EntityAdded,
                     entity.Id,
@@ -246,6 +306,11 @@ namespace Pulsar4X.Engine
             }
 
             AddEntity(entity, dataBlobs);
+
+            if (this is StarSystem starSystem)
+            {
+                starSystem.UpdateActivityState();
+            }
         }
 
 
@@ -263,7 +328,7 @@ namespace Pulsar4X.Engine
             return _entities.ContainsKey(entityID);
         }
 
-        internal async void TagEntityForRemoval(Entity entity)
+        internal void TagEntityForRemoval(Entity entity)
         {
             //check we've not already tagged this.
             if (!_entitiesTaggedForRemoval.Contains(entity))
@@ -277,7 +342,7 @@ namespace Pulsar4X.Engine
                 entity.IsValid = false;
                 ManagerSubpulses.RemoveEntity(entity);
                 _entitiesTaggedForRemoval.Add(entity);
-                await MessagePublisher.Instance.Publish(
+                PublishObserved(
                     Message.Create(
                         MessageTypes.EntityRemoved,
                         entity.Id,
@@ -294,27 +359,38 @@ namespace Pulsar4X.Engine
         {
             foreach (var entity in _entitiesTaggedForRemoval)
             {
-                foreach (var (type, dictionary) in _datablobStores)
-                {
-                    if(dictionary.ContainsKey(entity.Id))
-                        dictionary[entity.Id].OnRemovedFromEntity();
+                // If the entity was transferred to another manager via Transfer(),
+                // its Manager now points to the new manager. The datablob objects in
+                // our stores are the SAME objects now used by the new manager, so we
+                // must NOT call OnRemovedFromEntity() on them (that would destroy
+                // their tree hierarchy - PositionDB parent, FleetDB children, etc.).
+                bool wasTransferred = entity.Manager != null && entity.Manager != this;
 
-                    dictionary.Remove(entity.Id);
+                foreach (var dataStore in _datablobStores.Values)
+                {
+                    if(!wasTransferred && dataStore.TryGetValue(entity.Id, out var value))
+                    {
+                        value.OnRemovedFromEntity();
+                    }
+
+                    dataStore.Remove(entity.Id);
                 }
-                foreach (var (key, value) in _factionSensorContacts)
+
+                foreach (var value in _factionSensorContacts.Values)
                 {
                     value.RemoveContact(entity.Id);
                 }
 
                 if(entity.FactionOwnerID == Game.NeutralFactionId)
                 {
-                    foreach(var (factionId, factionContactList) in _factionNeutralContacts)
+                    foreach(var factionContactList in _factionNeutralContacts.Values)
                     {
                         factionContactList.Remove(entity.Id);
                     }
                 }
 
                 //actualy remove it from the manager here.
+                ForgetAllEntitiesWithBlob();
                 if (!_entities.Remove(entity.Id))
                 {
                     throw new KeyNotFoundException($"Entity with ID {entity.Id} not found in manager.");
@@ -322,6 +398,21 @@ namespace Pulsar4X.Engine
 
             }
             _entitiesTaggedForRemoval.Clear();
+
+            if (this is StarSystem starSys)
+            {
+                starSys.UpdateActivityState();
+            }
+        }
+
+        public bool HasFactionEntities()
+        {
+            foreach (var (id, entity) in _entities)
+            {
+                if (entity.FactionOwnerID != Game.NeutralFactionId && entity.FactionOwnerID != 0)
+                    return true;
+            }
+            return false;
         }
 
         public List<BaseDataBlob> GetAllDataBlobsForEntity(int entityID)
@@ -366,33 +457,51 @@ namespace Pulsar4X.Engine
             return new List<T>();  // Return an empty list if no datablobs of the specified type exist
         }
 
+        [Obsolete("Use TryGetDataBlob<T>() instead.")]
         internal T GetDataBlob<T>(int entityID) where T : BaseDataBlob
         {
             Type blobType = typeof(T);
+            if(TryGetDataBlob<T>(entityID, out var dataBlob))
+            {
+                return dataBlob;
+            }
 
-            if(!_datablobStores.ContainsKey(blobType) || !_datablobStores[blobType].ContainsKey(entityID))
-                throw new KeyNotFoundException($"BlobType {blobType} not found in Manager: {ManagerID}");
-
-            return (T)_datablobStores[blobType][entityID];
+            throw new KeyNotFoundException($"BlobType {blobType} not found in Manager: {ManagerID}");
         }
 
+        [Obsolete("Use TryGetDataBlob<T>() instead.")]
         internal BaseDataBlob GetDataBlob(int entityID, Type type)
         {
-            return _datablobStores[type][entityID];
+            if(TryGetDataBlob(entityID, type, out var dataBlob))
+            {
+                return (BaseDataBlob)dataBlob;
+            }
+
+            throw new KeyNotFoundException($"BlobType {type} not found in Manager: {ManagerID}");
         }
 
         internal bool HasDataBlob<T>(int entityID) where T: BaseDataBlob
         {
             Type blobType = typeof(T);
-            return _datablobStores.ContainsKey(blobType) && _datablobStores[blobType].ContainsKey(entityID);
+            if (_datablobStores.TryGetValue(blobType, out var dataStore))
+            {
+                return dataStore.ContainsKey(entityID);
+            }
+
+            return false;
         }
 
         internal bool HasDataBlob(int entityID, Type type)
         {
-            return _datablobStores.ContainsKey(type) && _datablobStores[type].ContainsKey(entityID);
+            if(_datablobStores.TryGetValue(type, out var dataStore))
+            {
+                return dataStore.ContainsKey(entityID);
+            }
+
+            return false;
         }
 
-        internal bool TryGetDataBlob(int entityID, Type blobType, out object? value)
+        internal bool TryGetDataBlob(int entityID, Type blobType, [NotNullWhen(true)] out object? value)
         {
             if(_datablobStores.TryGetValue(blobType, out var dataStore))
             {
@@ -409,7 +518,7 @@ namespace Pulsar4X.Engine
             return false;
         }
 
-        internal bool TryGetDataBlob<T>(int entityID, out T? value) where T : BaseDataBlob
+        internal bool TryGetDataBlob<T>(int entityID, [NotNullWhen(true)] out T? value) where T : BaseDataBlob
         {
             Type blobType = typeof(T);
             if (TryGetDataBlob(entityID, blobType, out object? objValue))
@@ -421,19 +530,23 @@ namespace Pulsar4X.Engine
             return false;
         }
 
-        internal async void SetDataBlob<T>(int entityId, T dataBlob, bool updateListeners = true) where T : BaseDataBlob
+        internal void SetDataBlob<T>(int entityId, T dataBlob, bool updateListeners = true) where T : BaseDataBlob
         {
-            if (dataBlob is null)
-                throw new ArgumentNullException(nameof(dataBlob));
-            if(!_entities.ContainsKey(entityId))
+            ArgumentNullException.ThrowIfNull(dataBlob);
+
+            if(!_entities.TryGetValue(entityId, out Entity? entity))
                 throw new ArgumentException("Entity ID does not exist");
 
             Type type = dataBlob.GetType();
-            if (!_datablobStores.ContainsKey(type))
-                _datablobStores[type] = new SafeDictionary<int, BaseDataBlob>();
+            if(!_datablobStores.TryGetValue(type, out var dataStore))
+            {
+                dataStore = new SafeDictionary<int, BaseDataBlob>();
+                _datablobStores[type] = dataStore;
+            }
 
-            _datablobStores[type][entityId] = dataBlob;
-            dataBlob.OwningEntity = _entities[entityId];
+            dataStore[entityId] = dataBlob;
+            ForgetEntitiesWithBlob(type);
+            dataBlob.OwningEntity = entity;
             dataBlob.OnSetToEntity();
             ManagerSubpulses.AddSystemInterupt(dataBlob);
 
@@ -446,19 +559,20 @@ namespace Pulsar4X.Engine
                         null,
                         dataBlob);
 
-                await MessagePublisher.Instance.Publish(message);
+                PublishObserved(message);
             }
         }
 
-        public async void RemoveDatablob<T>(int entityId) where T : BaseDataBlob
+        public void RemoveDatablob<T>(int entityId) where T : BaseDataBlob
         {
             var type = typeof(T);
-            if (_datablobStores.ContainsKey(type))
+            if(_datablobStores.TryGetValue(type, out var dataStore))
             {
-                var blob = _datablobStores[type][entityId];
+                var blob = dataStore[entityId];
                 blob.OnRemovedFromEntity();
                 blob.OwningEntity = null;
                 _datablobStores[type].Remove(entityId);
+                ForgetEntitiesWithBlob(type);
 
                 var message = Message.Create(
                         MessageTypes.DBRemoved,
@@ -467,7 +581,7 @@ namespace Pulsar4X.Engine
                         null,
                         blob);
 
-                await MessagePublisher.Instance.Publish(message);
+                PublishObserved(message);
             }
         }
 
@@ -520,11 +634,36 @@ namespace Pulsar4X.Engine
         public List<Entity> GetAllEntitiesWithDataBlob<T>() where T : BaseDataBlob
         {
             var type = typeof(T);
-            if(_datablobStores.TryGetValue(type, out var blobStore))
+            if(!_datablobStores.TryGetValue(type, out var blobStore))
+                return new List<Entity>();
+
+            long entitiesStamp, typeStamp;
+            lock (_withBlobLock)
             {
-                return _entities.Values.Where(e => blobStore.ContainsKey(e.Id)).ToList();
+                if (_withBlobIndex != null && _withBlobIndex.TryGetValue(type, out var known))
+                    return new List<Entity>(known);
+                entitiesStamp = _entitiesStamp;
+                typeStamp = _withBlobStamps?.GetValueOrDefault(type) ?? 0;
             }
 
+            // The full scan, once per change: the entity dictionary's order, filtered by the type's store (its key
+            // collection answers without taking the store's lock per entity).
+            var keys = blobStore.Keys;
+            var found = _entities.Values.Where(e => keys.Contains(e.Id)).ToArray();
+
+            lock (_withBlobLock)
+            {
+                if (entitiesStamp == _entitiesStamp && typeStamp == (_withBlobStamps?.GetValueOrDefault(type) ?? 0))
+                    (_withBlobIndex ??= new())[type] = found;
+            }
+            return new List<Entity>(found);
+        }
+
+        /// <summary>The full scan <see cref="GetAllEntitiesWithDataBlob{T}()"/> did before its index (tests compare the two).</summary>
+        internal List<Entity> ScanEntitiesWithDataBlob<T>() where T : BaseDataBlob
+        {
+            if(_datablobStores.TryGetValue(typeof(T), out var blobStore))
+                return _entities.Values.Where(e => blobStore.ContainsKey(e.Id)).ToList();
             return new List<Entity>();
         }
 
@@ -613,13 +752,13 @@ namespace Pulsar4X.Engine
             return _factionSensorContacts[factionId];
         }
 
-        public async void HideNeutralEntityFromFaction(int factionId, int entityId)
+        public void HideNeutralEntityFromFaction(int factionId, int entityId)
         {
             SetupDefaultNeutralEntitiesForFaction(factionId);
 
             _factionNeutralContacts[factionId].Remove(entityId);
 
-            await MessagePublisher.Instance.Publish(
+            PublishObserved(
                 Message.Create(
                     MessageTypes.EntityHidden,
                     entityId,
@@ -627,13 +766,13 @@ namespace Pulsar4X.Engine
                     factionId));
         }
 
-        public async void ShowNeutralEntityToFaction(int factionId, int entityId)
+        public void ShowNeutralEntityToFaction(int factionId, int entityId)
         {
             SetupDefaultNeutralEntitiesForFaction(factionId);
 
             _factionNeutralContacts[factionId].Add(entityId);
 
-            await MessagePublisher.Instance.Publish(
+            PublishObserved(
                 Message.Create(
                     MessageTypes.EntityRevealed,
                     entityId,
@@ -720,12 +859,56 @@ namespace Pulsar4X.Engine
             if(factionId == Game.GameMasterFaction.Id) return _entities.Values.ToList();
 
             return _entities.Values.Where(entity =>
-                ((entityFilter.HasFlag(EntityFilter.Friendly) && entity.FactionOwnerID == factionId) ||
-                (entityFilter.HasFlag(EntityFilter.Neutral) && entity.FactionOwnerID == Game.NeutralFactionId && EvaluateNeutralEntity(entity, factionId)) ||
-                (entityFilter.HasFlag(EntityFilter.Hostile) && entity.FactionOwnerID != factionId && entity.FactionOwnerID != Game.NeutralFactionId && EvaluateSensorContact(entity, factionId))) &&
+                PassesRelationFilter(entity, entityFilter, factionId) &&
                 (datablobFilter == null || datablobFilter.Count == 0 || EvaluateDataBlobs(entity, datablobFilter, filterLogic)) &&
                 (filter == null || filter(entity)))
                 .ToList();
+        }
+
+        /// <summary>Whether the faction can see this entity, under the same rules as
+        /// <see cref="GetFilteredEntities(EntityFilter, int)"/> with all filters set.</summary>
+        public bool IsEntityVisibleToFaction(Entity entity, int factionId)
+        {
+            if (factionId == Game.GameMasterFaction.Id) return true;
+
+            const EntityFilter all = EntityFilter.Friendly | EntityFilter.Neutral | EntityFilter.Hostile;
+            return PassesRelationFilter(entity, all, factionId);
+        }
+
+        /// <summary>
+        /// Owned entities match Friendly. Unowned neutrals match Neutral. Every other owner matches
+        /// Hostile when a sensor contact exists, or when that owner has granted this viewer ship
+        /// positions or colony trade. The grant does not rename Friendly.
+        /// </summary>
+        private bool PassesRelationFilter(Entity entity, EntityFilter entityFilter, int factionId)
+        {
+            if (entityFilter.HasFlag(EntityFilter.Friendly) && entity.FactionOwnerID == factionId)
+                return true;
+            if (entityFilter.HasFlag(EntityFilter.Neutral)
+                && entity.FactionOwnerID == Game.NeutralFactionId
+                && EvaluateNeutralEntity(entity, factionId))
+                return true;
+            if (entityFilter.HasFlag(EntityFilter.Hostile)
+                && entity.FactionOwnerID != factionId
+                && entity.FactionOwnerID != Game.NeutralFactionId
+                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId)))
+                return true;
+            return false;
+        }
+
+        /// <summary>The owner has opened this ship or colony to the viewer. One direction is enough.</summary>
+        private bool GrantedByOwner(Entity entity, int viewerFactionId)
+        {
+            if (Game == null)
+                return false;
+            int owner = entity.FactionOwnerID;
+            if (entity.HasDataBlob<ShipInfoDB>()
+                && FactionStanceRules.Granted(Game, owner, viewerFactionId, FactionGrants.Positions))
+                return true;
+            if (entity.HasDataBlob<ColonyInfoDB>()
+                && FactionStanceRules.Granted(Game, owner, viewerFactionId, FactionGrants.Trade))
+                return true;
+            return false;
         }
 
         private bool EvaluateNeutralEntity(Entity entity, int factionId)

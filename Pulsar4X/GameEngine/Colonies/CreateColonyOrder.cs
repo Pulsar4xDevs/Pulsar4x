@@ -1,4 +1,5 @@
 using System;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Events;
@@ -6,7 +7,7 @@ using Pulsar4X.Extensions;
 
 namespace Pulsar4X.Colonies;
 
-public class CreateColonyOrder : EntityCommand
+public class CreateColonyOrder : EntityAction
 {
     public Entity TargetSystemBody { get; private set; }
     public Entity Species { get; private set; }
@@ -19,7 +20,6 @@ public class CreateColonyOrder : EntityCommand
 
     public override string Details => $"Create Colony on {TargetSystemBody.ToString()}";
 
-    private Entity _entityCommanding;
     internal override Entity EntityCommanding => _entityCommanding;
 
     public static CreateColonyOrder CreateCommand(Entity faction, Entity species, Entity targetBody)
@@ -36,14 +36,15 @@ public class CreateColonyOrder : EntityCommand
         return command;
     }
 
-    public override EntityCommand Clone()
+    public override EntityAction Clone()
     {
         throw new NotImplementedException();
     }
 
     internal override bool IsFinished()
     {
-        _isFinished = TargetSystemBody.IsOrHasColony().Item1;
+        // Scoped to this faction: another faction's colony on the same body does not count.
+        _isFinished = TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _);
         return _isFinished;
     }
 
@@ -54,7 +55,9 @@ public class CreateColonyOrder : EntityCommand
         EventManager.Instance.Publish(
             Event.Create(
                 EventType.ColonyCreated,
-                atDateTime,
+                // The commanding entity is the faction, whose global manager's clock stays at the game
+                // start; the colony's own system clock is the real date it was founded.
+                TargetSystemBody.StarSysDateTime,
                 $"{colonyName} has been created",
                 RequestingFactionGuid,
                 _entityCommanding.Manager.ManagerID,
@@ -63,6 +66,7 @@ public class CreateColonyOrder : EntityCommand
 
     internal override bool IsValidCommand(Game game)
     {
-        return true;
+        // A faction founds at most one colony per body. Other factions' colonies do not block it.
+        return !TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _);
     }
 }

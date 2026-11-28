@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Orbital;
 using Pulsar4X.Extensions;
 using Pulsar4X.Interfaces;
@@ -46,20 +48,43 @@ namespace Pulsar4X.Storage
         {
             var transferData = transferDB.TransferData;
             var transferRange = transferDB.ParentStorageDB.TransferRangeDv_mps;
-            var transferRate = transferDB.ParentStorageDB.TransferRate;
+            // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
+            double transferRate = transferDB.ParentStorageDB.TransferRate
+                * (transferDB.ParentStorageDB.OwningEntity is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1);
             double dv_mps = CalcDVDifference_m(transferData.PrimaryEntity, transferData.SecondaryEntity);
-            
+
 
             double massTransferable = transferRate * deltaSeconds;
             if(dv_mps > transferRange || massTransferable <=0)
                 return;//early out if we're out of range or no more mass to move.
-            
+
+            // Work done on a unit that one pass could not pay for is kept for the next pass.
+            // Without it a unit heavier than rate x pass length (a 2000 kg prefab on a 3 kg/s ship
+            // gets 180 kg a minute) never moved, because only whole units move.
+            massTransferable += transferDB.CarriedWork_kg;
+
             massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable);
             massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable);
-            
+
+            // Carry only what could still be part-way into one unit of what is left in escrow.
+            double heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
+            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(massTransferable, 0, heaviestPending) : 0;
+
             UpdateMassFuelAndDeltaV(transferData.PrimaryEntity);
             UpdateMassFuelAndDeltaV(transferData.SecondaryEntity);
 
+        }
+
+        private static double HeaviestPendingUnit(SafeList<(ICargoable item, long count, double mass)> escroList)
+        {
+            double heaviest = 0;
+            for (int index = 0; index < escroList.Count; index++)
+            {
+                var tuple = escroList[index];
+                if (tuple.item != null && tuple.count > 0 && tuple.item.MassPerUnit > heaviest)
+                    heaviest = tuple.item.MassPerUnit;
+            }
+            return heaviest;
         }
 
         private double MoveFromEscro(SafeList<(ICargoable item, long count, double mass)> escroList, CargoStorageDB moveTo, CargoStorageDB moveFrom, double massTransferable)
@@ -69,32 +94,116 @@ namespace Pulsar4X.Storage
             {
                 (ICargoable cargoItem, long count, double mass) tuple = escroList[index];
                 var cargoItem = tuple.cargoItem;
+                if (cargoItem == null || tuple.count <= 0 || cargoItem.MassPerUnit <= 0)
+                    continue;
+
                 double itemMassPerUnit = cargoItem.MassPerUnit;
                 double massToXfer = Math.Min(massTransferable, tuple.mass);
-                massToXfer = Math.Min(massToXfer, CargoMath.GetFreeMass(moveTo, cargoItem));
-                
-                double massLeft = tuple.mass - massToXfer;
-                //we use Ceaaling here to signify whole part items not fully moved yet. 
-                long itemsLeft = (int)Math.Ceiling(massLeft * itemMassPerUnit);
-                var countToXfer = tuple.count - itemsLeft;
-                escroList[index] = (cargoItem,itemsLeft, massLeft);
-                
-                //add items to cargo of seconddary entity store
-                moveTo.AddCargoByUnit(cargoItem, countToXfer);
-                
-                //update mass and volume of primary entity store.
-                double volumeStoring = countToXfer * cargoItem.VolumePerUnit;
-                double massStoring = countToXfer * cargoItem.MassPerUnit;
-                TypeStore store = moveFrom.TypeStores[cargoItem.CargoTypeID];
-                store.FreeVolume += volumeStoring;
-                moveFrom.TotalStoredMass += massStoring;
-                
-                massTransferable -= massToXfer;
-                totalMassXfered += massToXfer;
+                // People land on a colony's books. The colony has no passenger store, so its free
+                // mass is not the limit. Warehouse goods still stop at the destination's free mass.
+                bool landing = IsPassengerLanding(cargoItem, moveTo);
+                bool fromBooks = IsPassengerBooks(cargoItem, moveFrom);
+                if (!landing)
+                    massToXfer = Math.Min(massToXfer, CargoMath.GetFreeMass(moveTo, cargoItem));
+
+                // Whole units only. Ceiling left one unit in escrow forever when a float remainder
+                // was just under one item, and that leftover was then subtracted from free space again.
+                long affordable = (long)Math.Floor((massToXfer + 1e-6) / itemMassPerUnit);
+                long countToXfer = Math.Min(tuple.count, Math.Max(0, affordable));
+                long itemsLeft = tuple.count - countToXfer;
+                double massLeft = itemsLeft == 0 ? 0 : tuple.mass - countToXfer * itemMassPerUnit;
+                if (massLeft < 0)
+                    massLeft = 0;
+                escroList[index] = (cargoItem, itemsLeft, massLeft);
+
+                long moved;
+                if (countToXfer <= 0)
+                {
+                    moved = 0;
+                }
+                else if (landing)
+                {
+                    var colony = moveTo.OwningEntity!;
+                    var ship = moveFrom.OwningEntity!;
+                    long landed = PassengerAdapter.LandAvailable(colony, ship, (SpeciesCargo)cargoItem, countToXfer);
+                    long staying = countToXfer - landed;
+                    // Volume was never freed. Put the people the colony cannot take back in the hold.
+                    if (staying > 0)
+                        PutUnitsBack(moveFrom, cargoItem, staying);
+                    moved = landed;
+                }
+                else
+                {
+                    long added = moveTo.AddCargoByUnit(cargoItem, countToXfer);
+                    long staying = countToXfer - added;
+                    if (staying > 0)
+                    {
+                        if (fromBooks && cargoItem is SpeciesCargo passengers)
+                            ReturnPeople(moveFrom.OwningEntity, passengers, staying);
+                        else
+                            PutUnitsBack(moveFrom, cargoItem, staying);
+                    }
+                    moved = added;
+                }
+
+                // Escrow only took the units. Release the reserved volume once, and take the mass
+                // off the source once, for the units that actually left. A colony's books are not
+                // a store: boarding must not change its warehouse mass or volume.
+                if (!fromBooks && moved > 0 && moveFrom.TypeStores.TryGetValue(cargoItem.CargoTypeID, out var store))
+                {
+                    store.FreeVolume += moved * cargoItem.VolumePerUnit;
+                    moveFrom.TotalStoredMass -= moved * cargoItem.MassPerUnit;
+                    if (moveFrom.TotalStoredMass < 0 && moveFrom.TotalStoredMass > -1e-6)
+                        moveFrom.TotalStoredMass = 0;
+                }
+
+                double massAccounted = countToXfer * itemMassPerUnit;
+                if (massAccounted > massTransferable)
+                    massAccounted = massTransferable;
+                massTransferable -= massAccounted;
+                totalMassXfered += massAccounted;
             }
             return totalMassXfered;
         }
-        
+
+        static bool IsPassengerLanding(ICargoable cargo, CargoStorageDB dest)
+        {
+            return cargo is SpeciesCargo
+                && dest?.OwningEntity is { IsValid: true } colony
+                && colony.HasDataBlob<ColonyInfoDB>();
+        }
+
+        static bool IsPassengerBooks(ICargoable cargo, CargoStorageDB source)
+        {
+            return cargo is SpeciesCargo
+                && source?.OwningEntity is { IsValid: true } colony
+                && colony.HasDataBlob<ColonyInfoDB>();
+        }
+
+        static void PutUnitsBack(CargoStorageDB store, ICargoable item, long count)
+        {
+            if (count <= 0 || store == null || item == null)
+                return;
+            if (!store.TypeStores.TryGetValue(item.CargoTypeID, out var type))
+                return;
+            if (type.CurrentStoreInUnits.ContainsKey(item.ID))
+                type.CurrentStoreInUnits[item.ID] += count;
+            else
+                type.CurrentStoreInUnits.Add(item.ID, count);
+            if (!type.Cargoables.ContainsKey(item.ID))
+                type.Cargoables.Add(item.ID, item);
+        }
+
+        static void ReturnPeople(Entity colony, SpeciesCargo passengers, long count)
+        {
+            if (count <= 0 || colony == null || !colony.TryGetDataBlob<ColonyInfoDB>(out var info))
+                return;
+            if (info.Population.ContainsKey(passengers.SpeciesId))
+                info.Population[passengers.SpeciesId] += count;
+            else
+                info.Population.Add(passengers.SpeciesId, count);
+        }
+
         /// <summary>
         /// Add cargo and updates the entites MassTotal
         /// </summary>
@@ -107,6 +216,22 @@ namespace Pulsar4X.Storage
             double amountSuccess = cargo.AddCargoByUnit(item, amount);
             UpdateMassFuelAndDeltaV(entity);
             return amountSuccess;
+        }
+
+        /// <summary>
+        /// Starting cargo of a component design is one instance per count.
+        /// A stored design object is not a part the yard can mount.
+        /// </summary>
+        internal static void AddStartingCount(Entity entity, ICargoable item, int amount)
+        {
+            if (item is Pulsar4X.Components.ComponentDesign design)
+            {
+                for (int i = 0; i < amount; i++)
+                    AddCargoItems(entity, new Pulsar4X.Components.ComponentInstance(design), 1);
+                return;
+            }
+
+            AddCargoItems(entity, item, amount);
         }
 
         /// <summary>
@@ -150,7 +275,7 @@ namespace Pulsar4X.Storage
         }
 
 
-        
+
         /// <summary>
         /// Add or Removes cargo and updates the entites MassTotal
         /// </summary>
@@ -167,11 +292,11 @@ namespace Pulsar4X.Storage
 
         internal static void UpdateMassFuelAndDeltaV(Entity entity)
         {
-            if(!entity.TryGetDatablob(out NewtonThrustAbilityDB newtdb))
+            if(!entity.TryGetDataBlob(out NewtonThrustAbilityDB newtdb))
                 return;
-            if (!entity.TryGetDatablob(out MassVolumeDB massdb))
+            if (!entity.TryGetDataBlob(out MassVolumeDB massdb))
                 return;
-            if(!entity.TryGetDatablob(out CargoStorageDB storedb))
+            if(!entity.TryGetDataBlob(out CargoStorageDB storedb))
                 return;
 
             massdb.UpdateMassTotal();
@@ -223,7 +348,7 @@ namespace Pulsar4X.Storage
             var hohmann = OrbitalMath.Hohmann(sgp, r1, r2);
             dvDif = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
             return dvDif;
-            
+
         }
 
 
@@ -291,7 +416,7 @@ namespace Pulsar4X.Storage
                 transferRate = 0;
             return (int)transferRate;
         }
-        
+
 
         public static (double bestDVRange, double bestRate) GetBestRangeRate(Entity from, Entity to)
         {

@@ -6,20 +6,17 @@ namespace Pulsar4X.Movement
 {
     public class NewtonThrustAbilityDB : BaseDataBlob, IAbilityDescription
     {
-        [JsonProperty]
         public double ThrustInNewtons = 0;
         //public double SpecificImpulseASL = 0;
-        [JsonProperty]
         public double ExhaustVelocity = 0;
-        [JsonProperty]
         public string FuelType; //todo: change this to a list and enable multple fuel types.
 
         /// <summary>
         /// in Kg/s
         /// </summary>
-        [JsonProperty]
         public double FuelBurnRate = 0;
-        [JsonProperty]
+        /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the engines have no Power Draw.</summary>
+        public double PowerDraw_kW = 0;
         public double TotalFuel_kg { get; private set; }
 
         /// <summary>
@@ -31,7 +28,6 @@ namespace Pulsar4X.Movement
         /// <summary>
         /// Amount of DeltaV the ship has availible.
         /// </summary>
-        [JsonProperty]
         public double DeltaV { get; private set; } = 0;
 
         /// <summary>
@@ -102,6 +98,7 @@ namespace Pulsar4X.Movement
             ExhaustVelocity = db.ExhaustVelocity;
             FuelType = db.FuelType;
             FuelBurnRate = db.FuelBurnRate;
+            PowerDraw_kW = db.PowerDraw_kW;
             //DryMass_kg = db.DryMass_kg;
             TotalFuel_kg = db.TotalFuel_kg;
             DeltaV = db.DeltaV;

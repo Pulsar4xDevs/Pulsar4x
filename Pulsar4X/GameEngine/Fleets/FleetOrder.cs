@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
+using Pulsar4X.Messaging;
 
 namespace Pulsar4X.Fleets
 {
@@ -15,7 +18,7 @@ namespace Pulsar4X.Fleets
         SetFlagShip,
         ToggleInheritOrders,
     }
-    public class FleetOrder : EntityCommand
+    public class FleetOrder : EntityAction
     {
         public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
 
@@ -28,7 +31,6 @@ namespace Pulsar4X.Fleets
         public override string Details => Name;
 
         private Entity _factionEntity;
-        private Entity _entityCommanding;
         private Entity _targetEntity;
         private string _requestedName;
         private EntityManager _manager;
@@ -126,6 +128,23 @@ namespace Pulsar4X.Fleets
             };
 
             return order;
+        }
+
+        /// <summary>
+        /// True when nesting <paramref name="fleet"/> under <paramref name="newParent"/> would make a cycle:
+        /// the new parent is the fleet itself or one of its descendants.
+        /// </summary>
+        internal static bool WouldCycle(Entity fleet, Entity newParent)
+        {
+            var seen = new HashSet<int>();
+            Entity? node = newParent;
+            while (node != null && node != Entity.InvalidEntity && seen.Add(node.Id))
+            {
+                if (node.Id == fleet.Id)
+                    return true;
+                node = node.TryGetDataBlob<FleetDB>(out var db) ? db.Parent : null;
+            }
+            return false;
         }
 
         internal override void Execute(DateTime atDateTime)
@@ -231,6 +250,10 @@ namespace Pulsar4X.Fleets
                     break;
             }
 
+            // Fleet operations reshape the faction's fleet tree via TreeHierarchyDB (no entity add/
+            // remove), so signal the change explicitly for any observers (e.g. the API layer).
+            MessagePublisher.Instance.Publish(Message.Create(MessageTypes.FleetReorganized, factionId: RequestingFactionGuid));
+
             _isFinished = true;
         }
 
@@ -256,12 +279,14 @@ namespace Pulsar4X.Fleets
                     {
                         return false;
                     }
+                    if (OrderType == FleetOrderType.ChangeParent && WouldCycle(_entityCommanding, _targetEntity))
+                        return false;
                     return RequestingFactionGuid == _entityCommanding.FactionOwnerID;
             }
             return false;
         }
 
-        public override EntityCommand Clone()
+        public override EntityAction Clone()
         {
             throw new NotImplementedException();
         }

@@ -13,7 +13,6 @@ namespace Pulsar4X.Galaxy
     /// </summary>
     public class PopulationSupportAtbDB : BaseDataBlob, IComponentDesignAttribute
     {
-        [JsonProperty]
         // Population capacity at 1.0 colony cost
         // Infrastructure = 10000
         public int PopulationCapacity { get; internal set; }
@@ -34,7 +33,8 @@ namespace Pulsar4X.Galaxy
 
         public void OnComponentInstallation(Entity ship, ComponentInstance component)
         {
-            throw new System.NotImplementedException();
+            // Population support is summed on demand by ComponentInstancesDBExtensions
+            // .GetPopulationSupportValue (tolerance-gated), not accumulated here.
         }
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)

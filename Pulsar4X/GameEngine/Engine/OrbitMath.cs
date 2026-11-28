@@ -41,6 +41,32 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
+        /// Fuel cost to reach a given orbit radius from the surface.
+        /// If targetOrbitRadius is &lt;= 0 or below low orbit, defaults to low orbit.
+        /// </summary>
+        /// <param name="planetEntity"></param>
+        /// <param name="payload">mass of the payload in kg</param>
+        /// <param name="targetOrbitRadius">orbit radius in meters from planet center</param>
+        /// <returns>mass of fuel required in kg</returns>
+        public static double FuelCostToOrbit(Entity planetEntity, double payload, double targetOrbitRadius)
+        {
+            var planetRadius = planetEntity.GetDataBlob<MassVolumeDB>().RadiusInM;
+            var planetMass = planetEntity.GetDataBlob<MassVolumeDB>().MassDry;
+            var lowOrbit = LowOrbitRadius(planetRadius);
+
+            if (targetOrbitRadius <= 0 || targetOrbitRadius < lowOrbit)
+                targetOrbitRadius = lowOrbit;
+
+            var exhaustVelocity = 3000;
+            var sgp = GeneralMath.StandardGravitationalParameter(payload + planetMass);
+            Vector3 pos = targetOrbitRadius * Vector3.UnitX;
+
+            var vel = OrbitalMath.ObjectLocalVelocityPolar(sgp, pos, targetOrbitRadius, 0, 0, 0);
+            var fuelCost = OrbitalMath.TsiolkovskyFuelCost(payload, exhaustVelocity, vel.speed);
+            return fuelCost;
+        }
+
+        /// <summary>
         /// Mass of fuel burned for a given DV change.
         /// </summary>
         /// <param name="ship"></param>
@@ -223,7 +249,10 @@ namespace Pulsar4X.Engine
             {
                 return Vector3.Zero;
             }
-            return OrbitalMath.GetPosition(orbit.SemiMajorAxis, orbit.Eccentricity, orbit.LongitudeOfAscendingNode, orbit.ArgumentOfPeriapsis, orbit.Inclination, trueAnomaly);
+            // Use cached trigonometric values for performance
+            var (cosLoAN, sinLoAN, cosIncl, sinIncl) = orbit.GetCachedTrigValues();
+            return OrbitalMath.GetPosition(orbit.SemiMajorAxis, orbit.Eccentricity, orbit.ArgumentOfPeriapsis, trueAnomaly,
+                cosLoAN, sinLoAN, cosIncl, sinIncl);
         }
 
         public static Vector3 GetAbsolutePosition(OrbitDB orbit, DateTime atDateTime)
@@ -259,18 +288,29 @@ namespace Pulsar4X.Engine
         /// <param name="atDateTime">At date time.</param>
         public static Vector3 InstantaneousOrbitalVelocityVector_m(OrbitDB orbit, DateTime atDateTime)
         {
-            var position = GetPosition(orbit, atDateTime);
+            if (orbit.GravitationalParameter_m3S2 == 0 || orbit.SemiMajorAxis == 0)
+                return new Vector3(); //so we're not returning NaN;
+            // One Kepler solve: the position and the velocity share the true anomaly.
+            return InstantaneousOrbitalVelocityVector_m(orbit, atDateTime, orbit.GetTrueAnomaly(atDateTime));
+        }
+
+        /// <summary>
+        /// Parent relative velocity vector.
+        /// </summary>
+        /// <returns>The orbital vector relative to the parent</returns>
+        /// <param name="orbit">Orbit.</param>
+        /// <param name="atDateTime">At date time.</param>
+        /// <param name="preCalculatedTrueAnomaly">Pre-calculated true anomaly to avoid redundant calculation.</param>
+        public static Vector3 InstantaneousOrbitalVelocityVector_m(OrbitDB orbit, DateTime atDateTime, double preCalculatedTrueAnomaly)
+        {
             var sma = orbit.SemiMajorAxis;
             if (orbit.GravitationalParameter_m3S2 == 0 || sma == 0)
                 return new Vector3(); //so we're not returning NaN;
-            var sgp = orbit.GravitationalParameter_m3S2;
-
-            double e = orbit.Eccentricity;
-            double trueAnomaly = orbit.GetTrueAnomaly(atDateTime);
-            double aoP = orbit.ArgumentOfPeriapsis;
-            double i = orbit.Inclination;
-            double loAN = orbit.LongitudeOfAscendingNode;
-            return ParentLocalVeclocityVector(sgp, position, sma, e, trueAnomaly, aoP, i, loAN);
+            var position = GetPosition(orbit, preCalculatedTrueAnomaly);
+            // Cached cos/sin of LoAN and inclination: no per-call rotation matrices (perf 2026-11-28).
+            var (cosLoAN, sinLoAN, cosIncl, sinIncl) = orbit.GetCachedTrigValues();
+            return ParentLocalVeclocityVector(orbit.GravitationalParameter_m3S2, position, sma, orbit.Eccentricity,
+                preCalculatedTrueAnomaly, orbit.ArgumentOfPeriapsis, cosLoAN, sinLoAN, cosIncl, sinIncl);
         }
 
         /// <summary>
@@ -298,18 +338,17 @@ namespace Pulsar4X.Engine
         public static double GetTrueAnomaly(OrbitDB orbit, DateTime time)
         {
             TimeSpan timeSinceEpoch = time - orbit.Epoch;
-
-            // Don't attempt to calculate large timeframes.
-            while (timeSinceEpoch > orbit.OrbitalPeriod && orbit.OrbitalPeriod.Ticks != 0)
-            {
-                long years = timeSinceEpoch.Ticks / orbit.OrbitalPeriod.Ticks;
-                timeSinceEpoch -= TimeSpan.FromTicks(years * orbit.OrbitalPeriod.Ticks);
-                orbit.Epoch += TimeSpan.FromTicks(years * orbit.OrbitalPeriod.Ticks);
-            }
-
             var secondsFromEpoch = timeSinceEpoch.TotalSeconds;
+
             if (orbit.Eccentricity < 1) //elliptical orbit
             {
+                // For elliptical orbits, normalize time using modulo to avoid large numbers
+                // GetMeanAnomalyFromTime already normalizes the angle, so we just need to handle the time
+                if (orbit.OrbitalPeriod.Ticks != 0 && Math.Abs(secondsFromEpoch) > orbit.OrbitalPeriod.TotalSeconds)
+                {
+                    secondsFromEpoch = secondsFromEpoch % orbit.OrbitalPeriod.TotalSeconds;
+                }
+
                 double o_M0 = orbit.MeanAnomalyAtEpoch;
                 double o_M1 = GetMeanAnomalyFromTime(o_M0, orbit.MeanMotion, secondsFromEpoch);
                 double o_E = GetEccentricAnomaly(orbit, o_M1);
@@ -317,10 +356,28 @@ namespace Pulsar4X.Engine
             }
             else //hyperbolic orbit
             {
-                double o_Mh = GetHyperbolicMeanAnomalyFromTime(orbit.MeanMotion, secondsFromEpoch);
-                double o_F =  GetHyperbolicAnomaly(orbit, o_Mh);
-                return TrueAnomalyFromHyperbolicAnomaly(orbit.Eccentricity, o_F);
+                if (Math.Abs(secondsFromEpoch) < 1e-6 && double.IsFinite(orbit.TrueAnomalyAtEpoch))
+                    return orbit.TrueAnomalyAtEpoch;
+                var ta = TrueAnomalyFromTime(orbit.GravitationalParameter_m3S2, orbit.SemiMajorAxis, orbit.Eccentricity, orbit.MeanAnomalyAtEpoch, secondsFromEpoch);
+                if (double.IsFinite(orbit.TrueAnomalyAtEpoch)
+                    && (!double.IsFinite(ta) || !HyperbolicPositionUsable(orbit, ta)))
+                    return orbit.TrueAnomalyAtEpoch;
+                if (!double.IsFinite(ta) && secondsFromEpoch != 0)
+                    return TrueAnomalyFromTime(orbit.GravitationalParameter_m3S2, orbit.SemiMajorAxis, orbit.Eccentricity, orbit.MeanAnomalyAtEpoch, 0);
+                return ta;
             }
+        }
+
+        static bool HyperbolicPositionUsable(OrbitDB orbit, double trueAnomaly)
+        {
+            var pos = OrbitalMath.GetPosition(
+                orbit.SemiMajorAxis, orbit.Eccentricity,
+                orbit.LongitudeOfAscendingNode, orbit.ArgumentOfPeriapsis,
+                orbit.Inclination, trueAnomaly);
+            if (!double.IsFinite(pos.X) || !double.IsFinite(pos.Y) || !double.IsFinite(pos.Z))
+                return false;
+            double len = pos.Length();
+            return len >= 1 && len <= 1e14;
         }
 
         /// <summary>
@@ -334,7 +391,7 @@ namespace Pulsar4X.Engine
             if(!TryGetEccentricAnomaly(orbit.Eccentricity, currentMeanAnomaly, out double E))
             {
                 var datetime = orbit.Parent.StarSysDateTime;
-                var e = Event.Create(EventType.Opps, datetime, "Non-convergence of Newton's method while calculating Eccentric Anomaly.");
+                var e = Event.Create(EventType.EngineError, datetime, "Non-convergence of Newton's method while calculating Eccentric Anomaly.");
                 EventManager.Instance.Publish(e);
             }
             return E;
@@ -351,7 +408,7 @@ namespace Pulsar4X.Engine
             if(!TryGetHyperbolicAnomaly(orbit.Eccentricity, hyperbolicMeanAnomaly, out double F))
             {
                 var datetime = orbit.Parent.StarSysDateTime;
-                var e = Event.Create(EventType.Opps, datetime, "Non-convergence of Newton's method while calculating Hyperbolic Anomaly.");
+                var e = Event.Create(EventType.EngineError, datetime, "Non-convergence of Newton's method while calculating Hyperbolic Anomaly.");
                 EventManager.Instance.Publish(e);
             }
             return F;
@@ -407,24 +464,41 @@ namespace Pulsar4X.Engine
         /// <param name="parent">Parent Entity</param>
         /// <param name="child">Child Entity</param>
         /// <returns></returns>
-        public static double SGP(Entity parent, Entity child)
-        {
-            var mass = parent.GetDataBlob<MassVolumeDB>().MassTotal;
-            mass += child.GetDataBlob<MassVolumeDB>().MassTotal;
-            return mass * UniversalConstants.Science.GravitationalConstant;
-
-        }
+        public static double SGP(Entity parent, Entity child) =>
+            GeneralMath.StandardGravitationalParameter(
+                    parent.GetDataBlob<MassVolumeDB>().MassTotal,
+                    child.GetDataBlob<MassVolumeDB>().MassTotal);
 
         /// <summary>
-        /// returns the SOI radius of *this* orbital body,
-        /// ie for the SOI radius of earth give the orbitDB of earth.
-        /// TODO: what do we want to return if orbit is the sun? currently returning null.
+        /// Capture and brake planning stop this far inside the sphere.
+        /// Exit detection uses the sphere itself, not this margin.
         /// </summary>
-        /// <param name="orbit"></param>
-        /// <returns></returns>
+        public const double SoiCaptureFraction = 0.9;
+
+        /// <summary>
+        /// A scheduled exit is stale when the ship is still this far inside the sphere.
+        /// </summary>
+        public const double SoiExitEpsilon = 1e-6;
+
+        /// <summary>
+        /// A body's sphere is a patched-conic frame only when it is at least this many low-orbit
+        /// radii (<see cref="LowOrbitRadius(double)"/>, 1.1 body radii). Below that no parking or
+        /// capture orbit fits inside it with margin: a one-level capture needs its aim inside 0.8
+        /// of the sphere, and the bound orbit inside <see cref="SoiCaptureFraction"/>. Sol Deimos
+        /// (sphere ~8.3 km, low orbit ~6.8 km) and Phobos (sphere inside the body) are both below
+        /// it, so ships rendezvous with them around Mars instead of entering their spheres.
+        /// </summary>
+        public const double MinSoiLowOrbits = 1.5;
+
+        /// <summary>
+        /// Sphere of this body, in metres. Same number as <c>Entity.GetSOI_m</c>.
+        /// The star, and an orbit that is not on an entity yet, are infinite.
+        /// </summary>
         public static double GetSOIRadius(OrbitDB orbit)
         {
-            return GetSOI(orbit.SemiMajorAxis, orbit._myMass, orbit._parentMass);
+            if (orbit?.OwningEntity == null)
+                return double.PositiveInfinity;
+            return orbit.OwningEntity.GetSOI_m();
         }
 
         public static OrbitDB FindSOIForOrbit(OrbitDB orbit, Vector3 AbsolutePosition)

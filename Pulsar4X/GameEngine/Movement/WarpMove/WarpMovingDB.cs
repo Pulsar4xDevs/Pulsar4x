@@ -18,15 +18,11 @@ namespace Pulsar4X.Movement
     {
 
         #region InWarpData
-        [JsonProperty]
         public bool HasStarted { get; internal set; } = false;
 
-        [JsonProperty]
         public DateTime LastProcessDateTime = new DateTime();
-        [JsonProperty]
         public float Heading_Radians { get; internal set; }
 
-        [JsonProperty]
         public Vector3 CurrentNonNewtonionVectorMS { get; internal set; }
 
         [JsonProperty]
@@ -42,27 +38,29 @@ namespace Pulsar4X.Movement
 
         #region StartPointData
 
-        [JsonProperty]
         public DateTime EntryDateTime { get; internal set; }
-        [JsonProperty]
         public Vector3 SavedNewtonionVector { get; internal set; }
 
-        [JsonProperty]
         public Vector3 EntryPointAbsolute { get; internal set; }
 
         #endregion
 
         #region EndPointData
 
-        [JsonProperty]
         public DateTime PredictedExitTime { get; internal set; }
 
-        [JsonProperty]
         public Vector3 ExitPointAbsolute { get; internal set; }
 
-        [JsonProperty]
         public Vector3 ExitPointrelative { get; internal set; }
-        [JsonProperty]
+
+        /// <summary>
+        /// Sustain booked when this bubble opened. Old saves leave this 0 and ChargedSustain false.
+        /// </summary>
+        public double SustainDemandKW { get; internal set; }
+
+        public bool ChargedSustain { get; internal set; }
+
+        public string LimitLine { get; internal set; } = "";
         public KeplerElements EndpointTargetOrbit { get; private set; }
 
         [JsonProperty]
@@ -71,6 +69,7 @@ namespace Pulsar4X.Movement
 
         [JsonProperty] 
         internal PositionDB TargetPositionDB;
+        [JsonIgnore]
         public PositionDB GetTargetPosDB
         {
             get { return TargetPositionDB; }
@@ -120,7 +119,7 @@ namespace Pulsar4X.Movement
             var targetIntercept = WarpMath.GetInterceptPosition(thisEntity, targetEntity, EntryDateTime, offsetPosition);
 
             var startState = MoveMath.GetAbsoluteState(thisEntity);
-            ExitPointAbsolute = targetIntercept.position + offsetPosition;
+            ExitPointAbsolute = targetIntercept.position;
             EntryPointAbsolute = startState.pos;
             ExitPointrelative = offsetPosition;
             PredictedExitTime = targetIntercept.etiDateTime;
@@ -144,6 +143,9 @@ namespace Pulsar4X.Movement
 
             HasStarted = db.HasStarted;
             TargetPositionDB = db.TargetPositionDB;
+            SustainDemandKW = db.SustainDemandKW;
+            ChargedSustain = db.ChargedSustain;
+            LimitLine = db.LimitLine;
 
         }
         // JSON deserialization callback.

@@ -1,0 +1,1182 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Extensions;
+using Pulsar4X.Industry;
+using Pulsar4X.Factions;
+using Pulsar4X.Storage;
+using Pulsar4X.Technology;
+using Pulsar4X.Weapons;
+
+using Pulsar4X.Client.Host;
+
+namespace Pulsar4X.Client
+{
+
+    /// <summary>
+    /// If no component template is selected what should we show?
+    /// </summary>
+    public enum NoTemplateState
+    {
+        PleaseSelect,
+        Created
+    }
+
+    /// <summary>
+    /// The interactive designer runs CLIENT-side — per-input formula evaluation is far too chatty
+    /// for a server round-trip — against the design-time data exposed by
+    /// <see cref="IDesignDataProvider"/>. The server is only involved at the single write: Save
+    /// submits a <c>CreateComponentDesignCommand</c> carrying the designer's player-set inputs
+    /// (via <see cref="DesignerInputs.Extract"/>), which the server replays and validates.
+    /// </summary>
+    public sealed class ComponentDesignDisplay
+    {
+        private static ComponentDesignDisplay? instance = null;
+        private static readonly object padlock = new object();
+
+        private NoTemplateState NoTemplateState = NoTemplateState.PleaseSelect;
+        private ComponentDesigner? _componentDesigner;
+        public ComponentTemplateBlueprint? Template { get; private set;}
+        // Set when the server rejects a submitted design; shown so a failed save isn't silent.
+        private string? _saveError;
+        // The saved design currently loaded into the sliders; used to color improved/worsened stats.
+        private ComponentDesignSummary? _baselineDesign;
+        private static byte[] _nameInputBuffer = new byte[128];
+        private static Tech[]? _techSDs;
+        private static string[]? _techNames;
+        private static int _techSelectedIndex = -1;
+        private static string[]? _listNames;
+
+
+        private ComponentDesignDisplay() { }
+
+        internal static ComponentDesignDisplay GetInstance() {
+            lock(padlock)
+            {
+                if(instance == null)
+                {
+                    instance = new ComponentDesignDisplay();
+                }
+            }
+
+            return instance;
+        }
+
+        private static bool TryGetDesignData(GlobalUIState state, out FactionInfoDB info, out FactionTechDB techs)
+        {
+            if (state.Lifecycle is IDesignDataProvider provider)
+                return provider.TryGetDesignData(out info, out techs);
+
+            info = null!;
+            techs = null!;
+            return false;
+        }
+
+        public void SetTemplate(ComponentTemplateSummary template, GlobalUIState state)
+        {
+            if (!TryGetDesignData(state, out var info, out var techs)
+                || !info.Data.ComponentTemplates.TryGetValue(template.Id, out var blueprint))
+                return;
+
+            Template = blueprint;
+            _saveError = null;
+            _baselineDesign = null;
+            _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
+
+            NoTemplateState = NoTemplateState.Created;
+        }
+
+        public void SetFromComponent(ComponentDesignSummary component, GlobalUIState state)
+        {
+            if (!TryGetDesignData(state, out var info, out var techs)
+                || !info.Data.ComponentTemplates.TryGetValue(component.TemplateId, out var blueprint))
+                return;
+
+            Template = blueprint;
+            _saveError = null;
+            _baselineDesign = component;
+            _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
+
+            NoTemplateState = NoTemplateState.Created;
+
+            _nameInputBuffer = Utils.BytesFromString(component.Name);
+
+            // Replay the design's saved inputs, then restore the fuel combos' selection state
+            // (the only list selection the designer doesn't recover from a value).
+            DesignerInputs.Apply(_componentDesigner, component.PropertyValues);
+            foreach (var property in _componentDesigner.ComponentDesignProperties.Values)
+            {
+                if (property.GuiHint != GuiHint.GuiFuelTypeSelection) continue;
+                var cargoTypesToDisplay = GetFuelTypes(property, info);
+                property.ListSelection = cargoTypesToDisplay.FindIndex(item => item.UniqueID == property.ValueString);
+            }
+        }
+
+        internal void Display(GlobalUIState uiState)
+        {
+            if(Template == null)
+            {
+                switch (NoTemplateState)
+                {
+                    case NoTemplateState.PleaseSelect:
+                        DisplayPleaseSelectTemplate();
+                        break;
+                    case NoTemplateState.Created:
+                        DisplayCreatedTemplate();
+                        break;
+                }
+                return;
+            }
+
+            if (!TryGetDesignData(uiState, out var designInfo, out _))
+                return;
+
+            var windowContentSize = ImGui.GetContentRegionAvail();
+            if (ImGui.BeginChild("ComponentDesignChildWindow", new Vector2(windowContentSize.X * 0.5f, windowContentSize.Y), ImGuiChildFlags.Borders))
+            {
+                DisplayHelpers.Header("Specifications",
+                    "Configure the specifications for the component below.\n\n" +
+                    "Different settings will determine the statistics and capabilities\n" +
+                    "of the component.");
+
+                GuiDesignUI(uiState, designInfo); //Part design
+            }
+            ImGui.EndChild();
+            ImGui.SameLine();
+            //ImGui.SetCursorPosY(27f);
+
+            var position = ImGui.GetCursorPos();
+            if (ImGui.BeginChild("ComponentDesignChildWindow2", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.65f), ImGuiChildFlags.Borders))
+            {
+                GuiCostText(designInfo); //Print cost
+            }
+            ImGui.EndChild();
+
+            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.662f));
+            if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.34f), ImGuiChildFlags.Borders))
+            {
+                var sizeAvailable = ImGui.GetContentRegionAvail();
+
+                DisplayHelpers.Header("Finalize the Design");
+                ImGui.Text("Name");
+                ImGui.InputText("###designname", _nameInputBuffer, (uint)_nameInputBuffer.Length);
+                if (_saveError != null)
+                    ImGui.TextColored(Styles.BadColor, _saveError);
+                ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
+                if(ImGui.Button("Save", new Vector2(sizeAvailable.X, 0)))
+                {
+                    if(!_nameInputBuffer.All(b => b == 0)
+                       && _componentDesigner != null
+                       && uiState.GameClient != null)
+                    {
+                        // The design itself is created server-side: submit the designer's player-set
+                        // inputs and let the server replay and validate them.
+                        string name = Utils.StringFromBytes(_nameInputBuffer);
+                        uiState.GameClient.SubmitCommandAsync(new CreateComponentDesignCommand(
+                                uiState.GameClient.Session.FactionId,
+                                Template.UniqueID,
+                                name,
+                                DesignerInputs.Extract(_componentDesigner)))
+                            .ContinueWith(task =>
+                            {
+                                if (task.IsCompletedSuccessfully && !task.Result.Accepted)
+                                    _saveError = task.Result.RejectionReason ?? "The server rejected the design.";
+                            });
+
+                        //we reset the designer here, so we don't end up trying to edit the previous design.
+                        NoTemplateState = NoTemplateState.Created;
+                        Template = null;
+                        _componentDesigner = null;
+                        _baselineDesign = null;
+                        _nameInputBuffer = new byte[128];
+                    }
+                }
+            }
+            ImGui.EndChild();
+        }
+
+        internal void GuiDesignUI(GlobalUIState uiState, FactionInfoDB designInfo) //Creates all UI elements need for designing the Component
+        {
+            // FIXME: compact mode should be an option in the game settings?
+            // if (ImGui.Button("Compact"))
+            // {
+            //     compactmod = !compactmod;
+            // }
+
+            //ImGui.NewLine();
+
+            if (_componentDesigner != null) //Make sure comp is selected
+            {
+                // Build the set of properties consumed as "partners" by a range slider — don't render them on their own.
+                var pairedPartners = new HashSet<string>();
+                foreach (var p in _componentDesigner.ComponentDesignProperties.Values)
+                {
+                    if (p.GuiHint == GuiHint.GuiSelectionMinMaxRange && !string.IsNullOrEmpty(p.PairedPropertyName))
+                        pairedPartners.Add(p.PairedPropertyName);
+                }
+
+                foreach (ComponentDesignProperty attribute in _componentDesigner.ComponentDesignProperties.Values) //For each property of the comp type
+                {
+                    if (pairedPartners.Contains(attribute.Name)) continue;
+
+                    ImGui.PushID(attribute.Name);
+
+                    if (attribute.IsEnabled)
+                    {
+                        switch (attribute.GuiHint) //Either
+                        {
+                            case 0:
+                                break;
+                            case GuiHint.None:
+                                break;
+                            case GuiHint.GuiTechSelectionList: //Let the user pick a type from a list
+                                GuiHintTechSelection(attribute, designInfo);
+                                break;
+                            case GuiHint.GuiSelectionMaxMin: //Set a value
+                                GuiHintMaxMin(attribute);
+                                break;
+                            case GuiHint.GuiSelectionMaxMinInt:
+                                GuiHintMaxMinInt(attribute);
+                                break;
+                            case GuiHint.GuiSelectionMinMaxRange:
+                                GuiHintMinMaxRange(attribute);
+                                break;
+                            case GuiHint.GuiTextDisplay: //Display a stat
+                                //GuiHintText(attribute);
+                                break;
+                            case GuiHint.GuiEnumSelectionList: //Let the user pick a type from a hard coded list
+                                GuiHintEnumSelection(attribute);
+                                break;
+                            case GuiHint.GuiOrdnanceSelectionList:
+                                GuiHintOrdnanceSelection(attribute, designInfo);
+                                break;
+                            case GuiHint.GuiTextSelectionFormula:
+                                GuiHintTextSelectionFormula(attribute);
+                                break;
+                            case GuiHint.GuiFuelTypeSelection:
+                                GuiHintFuelTypeSelection(attribute, designInfo);
+                                break;
+                            case GuiHint.GuiTechCategorySelection:
+                                GuiHintTechCategorySelection(attribute, uiState);
+                                break;
+                            default:
+                                throw new ArgumentOutOfRangeException();
+                        }
+                    }
+
+                    ImGui.PopID();
+                }
+
+                ImGui.NewLine();
+            }
+            else //Tell the user they don't have a comp type selected
+            {
+                ImGui.NewLine();
+                ImGui.Text("No component type selected");
+                ImGui.NewLine();
+            }
+        }
+
+        private void GuiCostText(FactionInfoDB designInfo) //Prints a 2 col table with the costs of the part
+        {
+            if (_componentDesigner != null) //If a part time is selected
+            {
+                DisplayHelpers.Header("Statistics");
+
+                if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+                    ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch, 0.45f);
+                    ImGui.TableHeadersRow();
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Type");
+                    ImGui.TableNextColumn();
+                    ImGui.Text(_componentDesigner.ComponentType);
+
+                    var activeMountTypes = _componentDesigner.GetActiveMountTypes();
+                    if(activeMountTypes.Count > 0)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text("Installs On or In");
+                        ImGui.TableNextColumn();
+                        for(int i = 0; i < activeMountTypes.Count; i++)
+                        {
+                            if(i < activeMountTypes.Count - 1)
+                            {
+                                ImGui.Text(activeMountTypes[i].ToDescription() +  ",");
+                                ImGui.SameLine();
+                            }
+                            else
+                            {
+                                ImGui.Text(activeMountTypes[i].ToDescription());
+                            }
+                        }
+                    }
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Mass");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        ComponentUpgradeHelper.FormatValue(_componentDesigner.MassValue, "kg"),
+                        _baselineDesign?.MassPerUnit,
+                        _componentDesigner.MassValue,
+                        "kg",
+                        "Mass");
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Volume");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        ComponentUpgradeHelper.FormatValue(_componentDesigner.VolumeM3Value, "m^3"),
+                        _baselineDesign?.VolumePerUnit,
+                        _componentDesigner.VolumeM3Value,
+                        "m^3",
+                        "Volume");
+
+                    if(_componentDesigner.CrewReqValue > 0)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text("Crew Required");
+                        ImGui.TableNextColumn();
+                        RenderValueWithDelta(
+                            _componentDesigner.CrewReqValue.ToString(Styles.IntFormat),
+                            _baselineDesign?.CrewRequired,
+                            _componentDesigner.CrewReqValue,
+                            null,
+                            "Crew Required");
+                    }
+
+                    foreach (ComponentDesignProperty attribute in _componentDesigner.ComponentDesignProperties.Values) //For each property of the comp type
+                    {
+                        if(attribute.IsEnabled && attribute.GuiHint == GuiHint.GuiTextDisplay)
+                        {
+                            ImGui.TableNextColumn();
+                            ImGui.Text("");
+                            ImGui.SameLine();
+                            ImGui.Text(attribute.Name);
+                            if(ImGui.IsItemHovered())
+                                ImGui.SetTooltip(attribute.Description);
+                            ImGui.TableNextColumn();
+
+                            double value;
+                            try { value = attribute.Value; }
+                            catch { continue; }
+
+                            string displayStr = ComponentUpgradeHelper.FormatValue(value, attribute.Unit);
+
+                            string fallbackTooltip = attribute.Unit.IsNotNullOrEmpty()
+                                ? ThrustToMassFormat.Format(value) + " " + attribute.Unit
+                                : ThrustToMassFormat.Format(value);
+
+                            double? oldVal = null;
+                            if (_baselineDesign?.DisplayStats != null
+                                && _baselineDesign.DisplayStats.TryGetValue(attribute.Name, out var baselineStat))
+                            {
+                                oldVal = baselineStat;
+                            }
+
+                            RenderValueWithDelta(displayStr, oldVal, value, attribute.Unit, attribute.Name, fallbackTooltip);
+                        }
+                        else if(attribute.IsEnabled && attribute.GuiHint == GuiHint.GuiFuelTypeSelection)
+                        {
+                            var cargo = (ProcessedMaterial)designInfo.Data.CargoGoods.GetMaterial(attribute.ValueString);
+                            ImGui.TableNextColumn();
+                            ImGui.Text("");
+                            ImGui.SameLine();
+                            ImGui.Text(attribute.Name); // "Fuel Type" on engines, "Launch Fuel" on a launch complex
+                            ImGui.TableNextColumn();
+                            ImGui.Text(cargo.Name);
+                            if(ImGui.IsItemHovered())
+                                ImGui.SetTooltip(cargo.Description);
+                        }
+                    }
+                    ImGui.EndTable();
+                }
+
+                ImGui.NewLine();
+                DisplayHelpers.Header("Costs");
+
+                if(ImGui.BeginTable("DesignCostsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None);
+                    ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.None);
+                    ImGui.TableHeadersRow();
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Cost");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        _componentDesigner.CreditCostValue.ToString(Styles.IntFormat),
+                        _baselineDesign?.CreditCost,
+                        _componentDesigner.CreditCostValue,
+                        null,
+                        "Cost");
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Research");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        _componentDesigner.ResearchCostValue.ToString(Styles.IntFormat) + " RP",
+                        _baselineDesign?.ResearchCost,
+                        _componentDesigner.ResearchCostValue,
+                        "RP",
+                        "Research");
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Production");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        _componentDesigner.IndustryPointCostsValue.ToString(Styles.IntFormat) + " IP",
+                        _baselineDesign?.IndustryPoints,
+                        _componentDesigner.IndustryPointCostsValue,
+                        "IP",
+                        "Production");
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text("");
+                    ImGui.SameLine();
+                    ImGui.Text("Build energy");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Drawn from the colony grid while the job runs, not stockpiled.\nNot refunded when the item is scrapped.");
+                    ImGui.TableNextColumn();
+                    RenderValueWithDelta(
+                        Stringify.EnergyKwh(_componentDesigner.EnergyCostValue),
+                        _baselineDesign?.EnergyCost,
+                        _componentDesigner.EnergyCostValue,
+                        "kWh",
+                        "Build energy");
+
+                    ImGui.EndTable();
+                }
+
+                ImGui.NewLine();
+                DisplayHelpers.Header("Resources Required");
+
+                if(ImGui.BeginTable("DesignResourceCostsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                {
+                    ImGui.TableSetupColumn("Resource", ImGuiTableColumnFlags.None);
+                    ImGui.TableSetupColumn("Quantity Needed", ImGuiTableColumnFlags.None);
+                    ImGui.TableHeadersRow();
+
+                    foreach (var kvp in _componentDesigner.ResourceCostValues)
+                    {
+                        var resource = designInfo.Data.CargoGoods.GetAny(kvp.Key);
+                        if (resource == null)
+                            resource = (ICargoable)designInfo.IndustryDesigns[kvp.Key];
+
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text(resource.Name);
+                        ImGui.TableNextColumn();
+
+                        double? oldAmount = null;
+                        if (_baselineDesign?.ResourceCosts != null)
+                        {
+                            foreach (var line in _baselineDesign.ResourceCosts)
+                            {
+                                if (line.CargoId == kvp.Key)
+                                {
+                                    oldAmount = line.Amount;
+                                    break;
+                                }
+                            }
+                        }
+
+                        RenderValueWithDelta(
+                            kvp.Value.ToString(Styles.IntFormat),
+                            oldAmount,
+                            kvp.Value,
+                            null,
+                            resource.Name,
+                            isResourceCost: true);
+                    }
+                    ImGui.EndTable();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Colors a statistic when it has improved (green) or worsened (amber) versus the loaded
+        /// baseline design, and shows a signed delta tooltip. Neutral changes keep the default
+        /// color but still note the delta. Tooltips always use TextUnformatted so '%' units are safe.
+        /// </summary>
+        private void RenderValueWithDelta(
+            string display,
+            double? oldValue,
+            double newValue,
+            string? unit,
+            string statName,
+            string? fallbackTooltip = null,
+            bool isResourceCost = false)
+        {
+            var change = StatChange.Unchanged;
+            if (oldValue is double old)
+                change = ComponentUpgradeHelper.ClassifyChange(old, newValue, ComponentUpgradeHelper.ClassifyStat(statName, isResourceCost));
+
+            if (change == StatChange.Better)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
+            else if (change == StatChange.Worse)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+
+            ImGui.TextUnformatted(display);
+
+            if (ImGui.IsItemHovered())
+            {
+                string? tip = null;
+                if (change != StatChange.Unchanged && oldValue is double baseline)
+                    tip = ComponentUpgradeHelper.FormatSignedDelta(newValue - baseline, unit);
+                else if (!string.IsNullOrEmpty(fallbackTooltip))
+                    tip = fallbackTooltip;
+
+                if (!string.IsNullOrEmpty(tip))
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.TextUnformatted(tip);
+                    ImGui.EndTooltip();
+                }
+            }
+
+            if (change == StatChange.Better || change == StatChange.Worse)
+                ImGui.PopStyleColor();
+        }
+
+        private void GuiHintText(ComponentDesignProperty property)
+        {
+            var value = property.Value;
+            var strUnit = property.Unit;
+            var displayStr = "";
+            switch (strUnit)
+            {
+                case "KJ":
+                {
+                    displayStr = Stringify.Energy(value);
+                    break;
+                }
+                default:
+                {
+                    displayStr = property.Value.ToString() + " " + property.Unit;
+                    break;
+                }
+
+
+            }
+
+            Title(property.Name, displayStr);
+        }
+
+        private void GuiHintMaxMin(ComponentDesignProperty property)
+        {
+            Title(property.Name, property.Description);
+
+            property.SetMax();
+            property.SetMin();
+            //attribute.SetValue();
+            property.SetStep();
+
+            var max = property.MaxValue;
+            var min = property.MinValue;
+            double val = property.Value;
+            var io = ImGui.GetIO();
+            double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
+            double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
+            IntPtr valPtr;
+            IntPtr maxPtr;
+            IntPtr minPtr;
+            IntPtr stepPtr;
+            IntPtr fstepPtr;
+
+            unsafe
+            {
+                valPtr = new IntPtr(&val);
+                maxPtr = new IntPtr(&max);
+                minPtr = new IntPtr(&min);
+                stepPtr = new IntPtr(&step);
+                fstepPtr = new IntPtr(&fstep);
+            }
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.SliderScalar("##scaler" + property.Name, ImGuiDataType.Double, valPtr, minPtr, maxPtr))
+            {
+                property.SetValueFromInput(val);
+            }
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.InputScalar("##input" + property.Name, ImGuiDataType.Double, valPtr, stepPtr, fstepPtr))
+                property.SetValueFromInput(val);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            ImGui.NewLine();
+        }
+
+        private void GuiHintMaxMinInt(ComponentDesignProperty property)
+        {
+            Title(property.Name, property.Description);
+
+            property.SetMax();
+            property.SetMin();
+            //attribute.SetValue();
+            property.SetStep();
+
+            var max = property.MaxValue;
+            var min = property.MinValue;
+            int val = (int)property.Value;
+            var io = ImGui.GetIO();
+            double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
+            double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if(ImGui.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max))
+            {
+                property.SetValueFromInput(val);
+            }
+
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if(ImGui.InputInt("##input" + property.Name, ref val, (int)step, (int)fstep))
+            {
+                property.SetValueFromInput(val);
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            ImGui.NewLine();
+        }
+
+        private void GuiHintMinMaxRange(ComponentDesignProperty lowProperty)
+        {
+            // Resolve the paired (upper-bound) property.
+            if (string.IsNullOrEmpty(lowProperty.PairedPropertyName)
+                || !_componentDesigner!.ComponentDesignProperties.TryGetValue(
+                    lowProperty.PairedPropertyName, out var highProperty))
+            {
+                ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f),
+                    $"[range slider misconfigured: '{lowProperty.Name}' has no PairedPropertyName]");
+                return;
+            }
+
+            lowProperty.SetMin(); lowProperty.SetMax(); lowProperty.SetStep();
+            lowProperty.SetMaxRange();
+            highProperty.SetMin(); highProperty.SetMax();
+
+            // The two properties share the same allowed band — the wider of the two ends wins.
+            double axisMin = Math.Min(lowProperty.MinValue, highProperty.MinValue);
+            double axisMax = Math.Max(lowProperty.MaxValue, highProperty.MaxValue);
+            double maxGap = lowProperty.MaxRangeValue;
+            if (axisMax <= axisMin)
+            {
+                ImGui.Text(lowProperty.Name + " / " + highProperty.Name + ": no range available");
+                return;
+            }
+
+            double lowVal = lowProperty.Value;
+            double highVal = highProperty.Value;
+
+            // Anchor X / width come from window state, not the cursor — cursor-based reads
+            // can drift between two consecutive widgets when something upstream leaves the
+            // cursor at a slightly different X, producing visibly misaligned tracks between
+            // the paired gravity and pressure sliders. Window pos/size are frame-stable.
+            float padX = ImGui.GetStyle().WindowPadding.X;
+            float widgetLeftAnchorX = ImGui.GetWindowPos().X + padX;
+            float widgetAvailWidth = ImGui.GetWindowSize().X - padX * 2f;
+
+            Title(lowProperty.Name + " ↔ " + highProperty.Name, lowProperty.Description);
+
+            float width = widgetAvailWidth;
+            const float TrackHeight = 8f;
+            const float HandleRadius = 8f;
+            // Inset so a handle at the end of the track is not flush with the row edge.
+            // Labels hang off the outer side of their handle and can use this inset.
+            const float Padding = 28f;
+            float trackY = ImGui.GetCursorScreenPos().Y + HandleRadius + 4f;
+            float trackLeftX = widgetLeftAnchorX + Padding;
+            float trackRightX = widgetLeftAnchorX + width - Padding;
+            float trackWidth = trackRightX - trackLeftX;
+            if (trackWidth < 1f) { ImGui.Dummy(new Vector2(width, 1f)); return; }
+
+            double ValueToPx(double v) => trackLeftX + (v - axisMin) / (axisMax - axisMin) * trackWidth;
+            double PxToValue(float x) => axisMin + (x - trackLeftX) / trackWidth * (axisMax - axisMin);
+            double PxDeltaToValue(float dx) => dx / trackWidth * (axisMax - axisMin);
+
+            float lowPx = (float)ValueToPx(lowVal);
+            float highPx = (float)ValueToPx(highVal);
+
+            var drawList = ImGui.GetWindowDrawList();
+            uint colTrack = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.20f, 0.24f, 1.0f));
+            uint colFill = ImGui.ColorConvertFloat4ToU32(new Vector4(0.30f, 0.65f, 1.00f, 0.85f));
+            uint colHandle = ImGui.ColorConvertFloat4ToU32(new Vector4(0.85f, 0.90f, 1.00f, 1.00f));
+            uint colHandleHover = ImGui.ColorConvertFloat4ToU32(new Vector4(1.00f, 1.00f, 1.00f, 1.00f));
+            uint colHandleOutline = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.15f, 0.25f, 1.00f));
+
+            drawList.AddRectFilled(
+                new Vector2(trackLeftX, trackY - TrackHeight * 0.5f),
+                new Vector2(trackRightX, trackY + TrackHeight * 0.5f),
+                colTrack, 2f);
+
+            drawList.AddRectFilled(
+                new Vector2(lowPx, trackY - TrackHeight * 0.5f),
+                new Vector2(highPx, trackY + TrackHeight * 0.5f),
+                colFill, 2f);
+
+            // Label boxes are known before the hit targets so a drag on the number
+            // moves the same handle as the dot.
+            uint colLabelBg = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.14f, 0.22f, 0.95f));
+            uint colLabelBgHot = ImGui.ColorConvertFloat4ToU32(new Vector4(0.16f, 0.24f, 0.38f, 0.98f));
+            uint colLabelBorder = ImGui.ColorConvertFloat4ToU32(new Vector4(0.55f, 0.75f, 1.00f, 1.00f));
+            uint colLabelText = ImGui.ColorConvertFloat4ToU32(new Vector4(0.92f, 0.96f, 1.00f, 1.00f));
+            float labelGap = 6f;
+            float labelTopY = trackY + HandleRadius + labelGap;
+            float peakOverhang = 7f;
+            float labelPadX = 6f;
+            float labelPadY = 3f;
+
+            string lowText = ThrustToMassFormat.Format(lowVal);
+            string highText = ThrustToMassFormat.Format(highVal);
+            var lowBox = PeakedLabelDraw.Measure(lowText, labelPadX, labelPadY);
+            var highBox = PeakedLabelDraw.Measure(highText, labelPadX, labelPadY);
+            float lowBoxW = lowBox.Width;
+            float lowBoxH = lowBox.Height;
+            float highBoxW = highBox.Width;
+            float highBoxH = highBox.Height;
+
+            // Left-handed min: peak on the right edge of the box. Right-handed max: peak on the left.
+            // A narrow band still overlaps after that hang, so push the min left and the max right.
+            float widgetLeftX = widgetLeftAnchorX;
+            float widgetRightX = widgetLeftAnchorX + width;
+            float lowLeft = PeakedLabelUi.ClampLeft(
+                PeakedLabelUi.PreferredLeft(lowPx, lowBox, PeakedLabelHang.HangLeft),
+                lowBoxW, widgetLeftX, widgetRightX);
+            float highLeft = PeakedLabelUi.ClampLeft(
+                PeakedLabelUi.PreferredLeft(highPx, highBox, PeakedLabelHang.HangRight),
+                highBoxW, widgetLeftX, widgetRightX);
+
+            // The slot between the labels is the center triangle plus a hair of air on each side.
+            const float midTriW = 8f;
+            const float midTriH = 6f;
+            const float labelGapX = midTriW + 4f;
+            PeakedLabelUi.PushPairApart(
+                ref lowLeft, lowBoxW, ref highLeft, highBoxW,
+                widgetLeftX, widgetRightX, labelGapX);
+
+            float gapLeft = lowLeft + lowBoxW;
+            float gapRight = highLeft;
+            float gapW = gapRight - gapLeft;
+            float triW = MathF.Min(midTriW, gapW - 4f);
+            bool showMidTri = triW >= 4f;
+            float midTriX = (gapLeft + gapRight) * 0.5f;
+            float midTriTop = labelTopY - midTriH;
+            bool midActive = false;
+            bool midHot = false;
+
+            // Hit targets: the track between the dots, each dot, each value label,
+            // and the center triangle. The track rect is inset by a handle radius
+            // so it does not cover the dots. The triangle is submitted after the
+            // labels so a label keeps the click where they meet.
+            var startCursor = ImGui.GetCursorPos();
+            var startScreen = ImGui.GetCursorScreenPos();
+
+            float midLeft = lowPx + HandleRadius;
+            float midRight = highPx - HandleRadius;
+            if (midRight > midLeft)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(midLeft, trackY - TrackHeight));
+                ImGui.InvisibleButton("##midDrag" + lowProperty.Name,
+                    new Vector2(midRight - midLeft, TrackHeight * 2f));
+                midActive = ImGui.IsItemActive();
+                midHot = midActive || ImGui.IsItemHovered();
+            }
+
+            ImGui.SetCursorScreenPos(new Vector2(lowPx - HandleRadius, trackY - HandleRadius));
+            ImGui.InvisibleButton("##lowHandle" + lowProperty.Name,
+                new Vector2(HandleRadius * 2f, HandleRadius * 2f));
+            bool lowActive = ImGui.IsItemActive();
+            bool lowHot = lowActive || ImGui.IsItemHovered();
+            ImGui.SetCursorScreenPos(new Vector2(lowLeft, labelTopY - peakOverhang));
+            ImGui.InvisibleButton("##lowLabel" + lowProperty.Name,
+                new Vector2(lowBoxW, lowBoxH + peakOverhang));
+            lowActive |= ImGui.IsItemActive();
+            lowHot |= lowActive || ImGui.IsItemHovered();
+            if (lowActive)
+            {
+                float dx = ImGui.GetIO().MouseDelta.X;
+                if (dx != 0)
+                {
+                    // low must stay >= highVal - maxGap (gap constraint) AND >= axisMin AND <= highVal
+                    double lowFloor = Math.Max(axisMin, highVal - maxGap);
+                    double newLow = Math.Clamp(lowVal + PxDeltaToValue(dx), lowFloor, highVal);
+                    lowProperty.SetValueFromInput(newLow);
+                }
+            }
+
+            ImGui.SetCursorScreenPos(new Vector2(highPx - HandleRadius, trackY - HandleRadius));
+            ImGui.InvisibleButton("##highHandle" + lowProperty.Name,
+                new Vector2(HandleRadius * 2f, HandleRadius * 2f));
+            bool highActive = ImGui.IsItemActive();
+            bool highHot = highActive || ImGui.IsItemHovered();
+            ImGui.SetCursorScreenPos(new Vector2(highLeft, labelTopY - peakOverhang));
+            ImGui.InvisibleButton("##highLabel" + lowProperty.Name,
+                new Vector2(highBoxW, highBoxH + peakOverhang));
+            highActive |= ImGui.IsItemActive();
+            highHot |= highActive || ImGui.IsItemHovered();
+            if (highActive)
+            {
+                float dx = ImGui.GetIO().MouseDelta.X;
+                if (dx != 0)
+                {
+                    // high must stay <= lowVal + maxGap (gap constraint) AND >= lowVal AND <= axisMax
+                    double highCeil = Math.Min(axisMax, lowVal + maxGap);
+                    double newHigh = Math.Clamp(highVal + PxDeltaToValue(dx), lowVal, highCeil);
+                    highProperty.SetValueFromInput(newHigh);
+                }
+            }
+
+            if (showMidTri)
+            {
+                float hitW = MathF.Min(gapW, triW + 6f);
+                ImGui.SetCursorScreenPos(new Vector2(midTriX - hitW * 0.5f, midTriTop));
+                ImGui.InvisibleButton("##midTri" + lowProperty.Name,
+                    new Vector2(hitW, midTriH + 8f));
+                midActive |= ImGui.IsItemActive();
+                midHot |= midActive || ImGui.IsItemHovered();
+            }
+
+            if (midActive)
+            {
+                float dx = ImGui.GetIO().MouseDelta.X;
+                if (dx != 0)
+                {
+                    double delta = PxDeltaToValue(dx);
+                    // Clamp so neither bound crosses the shared axis limits.
+                    double maxUp = axisMax - highVal;
+                    double maxDown = axisMin - lowVal;
+                    delta = Math.Clamp(delta, maxDown, maxUp);
+                    if (Math.Abs(delta) > 0)
+                    {
+                        lowProperty.SetValueFromInput(lowVal + delta);
+                        highProperty.SetValueFromInput(highVal + delta);
+                    }
+                }
+            }
+            else if (midHot)
+            {
+                ImGui.SetTooltip("Drag to shift the whole range");
+            }
+
+            if (lowHot || highHot || midHot)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEW);
+
+            // Draw handles last so they sit on top of the fill.
+            drawList.AddCircleFilled(new Vector2(lowPx, trackY), HandleRadius,
+                lowHot ? colHandleHover : colHandle);
+            drawList.AddCircle(new Vector2(lowPx, trackY), HandleRadius, colHandleOutline, 16, 1.5f);
+            drawList.AddCircleFilled(new Vector2(highPx, trackY), HandleRadius,
+                highHot ? colHandleHover : colHandle);
+            drawList.AddCircle(new Vector2(highPx, trackY), HandleRadius, colHandleOutline, 16, 1.5f);
+
+            float lowLabelBottomY = PeakedLabelDraw.Draw(
+                drawList, lowPx, labelTopY, peakOverhang, labelPadX, labelPadY,
+                lowLeft, lowText, lowHot ? colLabelBgHot : colLabelBg, lowHot ? colHandleHover : colLabelBorder,
+                colLabelText);
+            float highLabelBottomY = PeakedLabelDraw.Draw(
+                drawList, highPx, labelTopY, peakOverhang, labelPadX, labelPadY,
+                highLeft, highText, highHot ? colLabelBgHot : colLabelBg, highHot ? colHandleHover : colLabelBorder,
+                colLabelText);
+
+            if (showMidTri)
+            {
+                var triTip = new Vector2(midTriX, midTriTop);
+                var triL = new Vector2(midTriX - triW * 0.5f, labelTopY);
+                var triR = new Vector2(midTriX + triW * 0.5f, labelTopY);
+                uint triFill = midHot ? colLabelBgHot : colLabelBg;
+                uint triBorder = midHot ? colHandleHover : colLabelBorder;
+                drawList.AddTriangleFilled(triTip, triL, triR, triFill);
+                drawList.AddLine(triTip, triL, triBorder, 1.2f);
+                drawList.AddLine(triL, triR, triBorder, 1.2f);
+                drawList.AddLine(triR, triTip, triBorder, 1.2f);
+            }
+
+            float labelsBottomY = Math.Max(lowLabelBottomY, highLabelBottomY);
+            // Height is from the reserved start of the widget, not the cursor left by the last
+            // InvisibleButton (which sits in the label band and made this Dummy too short, so the
+            // typed inputs overlapped the peaked labels).
+            float widgetHeight = MathF.Max(1f, labelsBottomY - startScreen.Y + 8f);
+            ImGui.SetCursorPos(startCursor);
+            ImGui.Dummy(new Vector2(width, widgetHeight));
+            ImGui.Spacing();
+
+            // Typed and stepped fields so a value can be entered precisely, not only dragged.
+            float gap = ImGui.GetStyle().ItemSpacing.X;
+            float rowW = ImGui.GetContentRegionAvail().X;
+            float inputW = MathF.Max(40f, (rowW - gap) * 0.5f);
+            double baseStep = lowProperty.StepValue != 0 ? lowProperty.StepValue : (axisMax - axisMin) / 100.0;
+            var rangeIo = ImGui.GetIO();
+            double rangeStep = DesignerModifierStep.Amount(baseStep, rangeIo.KeyShift, rangeIo.KeyCtrl);
+            double rangeFast = DesignerModifierStep.Amount(baseStep, false, true);
+            double lowEdit = lowVal;
+            double highEdit = highVal;
+            unsafe
+            {
+                double* lowPtr = &lowEdit;
+                double* highPtr = &highEdit;
+                double* stepPtr = &rangeStep;
+                double* fastPtr = &rangeFast;
+                ImGui.SetNextItemWidth(inputW);
+                if (ImGui.InputScalar("##range-low" + lowProperty.Name, ImGuiDataType.Double,
+                        new IntPtr(lowPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
+                {
+                    double lowFloor = Math.Max(axisMin, highVal - maxGap);
+                    lowProperty.SetValueFromInput(Math.Clamp(lowEdit, lowFloor, highVal));
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Minimum. " + DesignerModifierStep.Tooltip);
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(inputW);
+                if (ImGui.InputScalar("##range-high" + lowProperty.Name, ImGuiDataType.Double,
+                        new IntPtr(highPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
+                {
+                    double highCeil = Math.Min(axisMax, lowVal + maxGap);
+                    highProperty.SetValueFromInput(Math.Clamp(highEdit, lowVal, highCeil));
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Maximum. " + DesignerModifierStep.Tooltip);
+            }
+            ImGui.NewLine();
+        }
+
+        private void GuiHintTechSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
+        {
+            Title(property.Name, property.Description);
+
+            int i = 0;
+            _techSDs = new Tech[property.GuidDictionary.Count];
+            _techNames = new string[property.GuidDictionary.Count];
+            foreach (var kvp in property.GuidDictionary)
+            {
+                Tech sd = designInfo.Data.Techs[(string)kvp.Key];
+                _techSDs[i] = sd;
+                _techNames[i] = sd.Name;
+                i++;
+            }
+
+            ImGui.TextWrapped(property.Value.ToString());
+
+            if (ImGui.Combo("Select Tech", ref _techSelectedIndex, _techNames, _techNames.Length))
+            {
+                property.SetValueFromString(_techSDs[_techSelectedIndex].UniqueID);
+            }
+
+            ImGui.NewLine();
+        }
+
+        private void GuiHintEnumSelection(ComponentDesignProperty property)
+        {
+            _listNames = Enum.GetNames(property.EnumType);
+
+            int maxValue = Math.Min((int)property.MaxValue, _listNames.Length);
+            int minValue = Math.Max((int)property.MinValue, 0);
+            int length = maxValue - minValue;
+
+            _listNames = new string[length];
+            for (int i = 0; i < length; i++)
+            {
+                _listNames[i] = Enum.GetName(property.EnumType, i + minValue) ?? string.Empty;
+            }
+
+            Title(property.Name, property.Description);
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, length))
+            {
+                int enumVal = (int)Enum.Parse(property.EnumType, _listNames[property.ListSelection]);
+                property.SetValueFromInput(enumVal);
+            }
+
+            ImGui.NewLine();
+        }
+
+        private void GuiHintOrdnanceSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
+        {
+            var dict = designInfo.MissileDesigns;
+            _listNames = new string[dict.Count];
+            OrdnanceDesign[] ordnances = new OrdnanceDesign[dict.Count];
+            int i = 0;
+            foreach (var kvp in dict)
+            {
+                _listNames[i] = kvp.Value.Name;
+                ordnances[i] = kvp.Value;
+            }
+
+            Title(property.Name, property.Description);
+
+            ImGui.TextWrapped(property.Value.ToString());
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            {
+                property.SetValueFromString(ordnances[property.ListSelection].UniqueID);
+            }
+
+            ImGui.NewLine();
+        }
+
+        private void GuiHintFuelTypeSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
+        {
+
+            var cargoTypesToDisplay = GetFuelTypes(property, designInfo);
+            var names = new List<string>();
+            foreach (var cargoType in cargoTypesToDisplay)
+            {
+                names.Add(cargoType.Name);
+            }
+
+            string[] arrayNames = names.ToArray();
+
+            Title(property.Name, property.Description);
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if(ImGui.Combo("###cargotypeselection", ref property.ListSelection, arrayNames, arrayNames.Length))
+            {
+                property.SetValueFromString(cargoTypesToDisplay[property.ListSelection].UniqueID);
+            }
+        }
+
+        List<ICargoable> GetFuelTypes(ComponentDesignProperty property, FactionInfoDB designInfo)
+        {
+            var cargoTypesToDisplay = new List<ICargoable>();
+
+            foreach(string cargoType in property.GuidDictionary.Keys)
+            {
+                var fuelType = property.GuidDictionary[cargoType].StrResult;
+                string cargoTypeID = cargoType.ToString();
+                var cargos = designInfo.Data.CargoGoods.GetAll().Where(c => c.Value.CargoTypeID.Equals(cargoTypeID));
+                foreach(var cargo in cargos)
+                {
+                    if(cargo.Value is ProcessedMaterial
+                       && ((ProcessedMaterial)cargo.Value).Formulas != null
+                       && ((ProcessedMaterial)cargo.Value).Formulas.ContainsKey("ExhaustVelocity")
+                       && ((ProcessedMaterial)cargo.Value).Formulas["ExhaustVelocity"].IsNotNullOrEmpty()
+                       && ((ProcessedMaterial)cargo.Value).Formulas.ContainsKey("FuelType")
+                       && ((ProcessedMaterial)cargo.Value).Formulas["FuelType"] == fuelType)
+                    {
+                        cargoTypesToDisplay.Add(cargo.Value);
+                    }
+                }
+            }
+            return cargoTypesToDisplay;
+        }
+
+        private void GuiHintTextSelectionFormula(ComponentDesignProperty property)
+        {
+            _listNames = new string[property.GuidDictionary.Count];
+
+            int i = 0;
+            foreach (var kvp in property.GuidDictionary)
+            {
+                _listNames[i] = (string)kvp.Key;
+                i++;
+            }
+
+            Title(property.Name, property.Description);
+
+            ImGui.TextWrapped(property.Value.ToString());
+
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            {
+                var key = _listNames[property.ListSelection];
+                var value = property.GuidDictionary[key];
+                property.SetValueFromDictionaryExpression(_listNames[property.ListSelection]);
+            }
+        }
+
+        private void GuiHintTechCategorySelection(ComponentDesignProperty property, GlobalUIState uiState)
+        {
+            _listNames = new string[GameLifecycle.Instance!.Game!.TechCategories.Count];
+
+            int i = 0;
+            foreach (var kvp in GameLifecycle.Instance!.Game!.TechCategories)
+            {
+                _listNames[i] = (string)kvp.Value.Name;
+                i++;
+            }
+
+            Title(property.Name, property.Description);
+            var sizeAvailable = ImGui.GetContentRegionAvail();
+            ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            {
+                var name = _listNames[property.ListSelection];
+                var value = GameLifecycle.Instance!.Game!.TechCategories.Where(c => c.Value.Name.Equals(name)).First();
+                property.SetValueFromString(value.Key);
+            }
+        }
+
+        private void DisplayPleaseSelectTemplate()
+        {
+            var windowContentSize = ImGui.GetContentRegionAvail();
+            if (ImGui.BeginChild("ComponentDesignSelectTemplate", windowContentSize, ImGuiChildFlags.None))
+            {
+                string message = "Please select a template on the left.";
+                var size = ImGui.GetContentRegionAvail();
+                var textSize = ImGui.CalcTextSize(message);
+                ImGui.SetCursorPos(new Vector2(size.X / 2 - textSize.X / 2, size.Y / 2 - textSize.Y / 2));
+                ImGui.Text(message);
+            }
+            ImGui.EndChild();
+        }
+
+        private void DisplayCreatedTemplate()
+        {
+            var windowContentSize = ImGui.GetContentRegionAvail();
+            if (ImGui.BeginChild("ComponentDesignCreated", windowContentSize, ImGuiChildFlags.None))
+            {
+                string message = "Design has been created, it will now be availble to Research.";
+                var size = ImGui.GetContentRegionAvail();
+                var textSize = ImGui.CalcTextSize(message);
+                ImGui.SetCursorPos(new Vector2(size.X / 2 - textSize.X / 2, size.Y / 2 - textSize.Y / 2));
+                ImGui.Text(message);
+            }
+            ImGui.EndChild();
+        }
+
+        private void Title(string title, string tooltip)
+        {
+            ImGui.Text(title);
+
+            if(tooltip.IsNullOrEmpty()) return;
+
+            ImGui.SameLine();
+            ImGui.Text("[?]");
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(tooltip);
+        }
+    }
+}
