@@ -37,7 +37,7 @@ OrbitalMath's LICENSE, COPYING and COPYING.LESSER.
 | Asteroid orbits in `Pulsar4X/GameData/systems/sol/asteroids-*.json` (via `SolBodies`) | From the JPL Small-Body Database (NASA/JPL-Caltech, https://ssd.jpl.nasa.gov/). US government data; JPL asks for credit, given here. |
 | `Pulsar4X.Client/Resources/discord-mark-white.png` | Discord brand asset, used as a link to the community server under Discord's brand guidelines. Not covered by the project licence. |
 | Character portraits (`Pulsar4X.Client/Resources/Portraits`) | Made for the project; see `ART-LICENSE.md` there. |
-| Other icons, ship icons, logos and `character.png` | Believed to be project-original (contributed by Pulsar4X developers); provenance not recorded. |
+| Other icons, ship icons and logos | Believed to be project-original (contributed by Pulsar4X developers); provenance not recorded. |
 
 ## Development and test only (not shipped)
 
