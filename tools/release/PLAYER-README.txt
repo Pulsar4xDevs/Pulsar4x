@@ -17,6 +17,9 @@ Unzip the whole folder somewhere you can write to, then start the game. You do n
 Saves, settings and logs go in your user data folder, not in this folder. The game's data (mods) is the Data folder
 next to the program; do not move it.
 
+The window uses the Pulsar4X logo (on Windows the program file does too). The Linux zip includes pulsar4x.desktop
+if you want a menu entry; give Exec, Icon and Path absolute paths to this folder if your desktop needs them.
+
 Command line: --version prints the version and exits; --data <folder> uses another mods folder; --resources <folder>
 uses another resources folder.
 

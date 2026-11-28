@@ -49,6 +49,8 @@ The version in the zip names, the program's `--version` and the assembly is the 
   `Data/` next to the program unless `--data <folder>` is given. Saves and settings still go to the user data folder.
 - **Linux** is published with invariant globalization, so the game starts without libicu installed
   (`-p:PulsarInvariantGlobalization=false` to turn it off).
+- **Icon:** Windows embeds `Resources/pulsaricon.ico` in the exe (`ApplicationIcon`). Linux (and the running window on
+  every OS) uses `Resources/pulsaricon.png` via `SDL_SetWindowIcon`. Linux zips also include `pulsar4x.desktop`.
 - The settings are in `Pulsar4X/build/Publish.targets`; the zipping (modes, layout) is `tools/release.py`.
 - The OrbitalMath licence texts are added to `LICENSES/OrbitalMath/` from the clone the build fetched.
 

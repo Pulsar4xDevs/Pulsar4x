@@ -76,6 +76,8 @@ def make_zip(rid, version, publish_dir, out_dir):
             rel = p.relative_to(publish_dir)
             add(rel.as_posix(), p.read_bytes(), 0o755 if is_executable(rid, rel) else 0o644)
         add("README.txt", (ROOT / "tools" / "release" / "PLAYER-README.txt").read_bytes(), 0o644)
+        if rid.startswith("linux"):
+            add("pulsar4x.desktop", (ROOT / "tools" / "release" / "pulsar4x.desktop").read_bytes(), 0o644)
     return zip_path
 
 
