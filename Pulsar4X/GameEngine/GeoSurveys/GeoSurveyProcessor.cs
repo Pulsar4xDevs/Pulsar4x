@@ -44,53 +44,19 @@ public class GeoSurveyProcessor : IInstanceProcessor
             if (!geoSurveyableDB.NeedsSurvey(factionId, tier))
                 return;
 
-            uint points = totalSurveyPoints;
             var game = Target.Manager?.Game ?? Fleet.Manager?.Game;
-            // Loop while points remain, even after the ship is capped: leftover from
-            // finishing L1 must be banked into L2 rather than discarded because
-            // NeedsSurvey becomes false at the cap.
-            while (points > 0)
+            var completed = GeoSurveyLevels.ApplyCrustSurveyPoints(geoSurveyableDB, factionId, totalSurveyPoints, tier);
+            foreach (var level in completed)
             {
-                int next = GeoSurveyLevels.GetLevel(geoSurveyableDB, factionId) + 1;
-                if (next > 4)
-                    break;
-                if (next > tier)
-                {
-                    // Bank leftover toward the next unpaid level so it carries over once
-                    // the ship can survey that level (e.g. after tech-crust-survey).
-                    GeoSurveyLevels.BankTowardNextLevel(geoSurveyableDB, factionId, next, points);
-                    break;
-                }
-                if (!geoSurveyableDB.NeedsSurvey(factionId, tier))
-                    break;
-                if (!geoSurveyableDB.LevelPointsLeft.TryGetValue(factionId, out var left))
-                {
-                    left = GeoSurveyLevels.LevelCost(geoSurveyableDB.PointsRequired, next);
-                    geoSurveyableDB.LevelPointsLeft[factionId] = left;
-                    geoSurveyableDB.GeoSurveyStatus[factionId] = left;
-                }
-
-                if (points >= left)
-                {
-                    points -= left;
-                    GeoSurveyLevels.MarkComplete(geoSurveyableDB, factionId, (byte)next);
-                    GrantForLevel(info, game, (byte)next);
-                    EventManager.Instance.Publish(
-                        Event.Create(
-                            EventType.GeoSurveyCompleted,
-                            atDateTime,
-                            $"Geo Survey of {Target.GetName(factionId)} complete ({GeoSurveyLevels.LevelName(next)})",
-                            factionId,
-                            Target.Manager.ManagerID,
-                            Target.Id));
-                }
-                else
-                {
-                    left -= points;
-                    geoSurveyableDB.LevelPointsLeft[factionId] = left;
-                    geoSurveyableDB.GeoSurveyStatus[factionId] = left;
-                    points = 0;
-                }
+                GrantForLevel(info, game, level);
+                EventManager.Instance.Publish(
+                    Event.Create(
+                        EventType.GeoSurveyCompleted,
+                        atDateTime,
+                        $"Geo Survey of {Target.GetName(factionId)} complete ({GeoSurveyLevels.LevelName(level)})",
+                        factionId,
+                        Target.Manager.ManagerID,
+                        Target.Id));
             }
         }
     }

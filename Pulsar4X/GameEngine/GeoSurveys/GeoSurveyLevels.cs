@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -203,6 +205,52 @@ public static class GeoSurveyLevels
     }
 
     /// <summary>
+    /// Apply survey points to crust levels, banking leftover at the ship/station
+    /// tier cap the same way for both. Returns each level completed in this call.
+    /// </summary>
+    public static List<byte> ApplyCrustSurveyPoints(GeoSurveyableDB db, int factionId, uint points, int tier)
+    {
+        var completed = new List<byte>();
+        if (db == null || points == 0)
+            return completed;
+        EnsureDerived(db, factionId);
+        while (points > 0)
+        {
+            int next = GetLevel(db, factionId) + 1;
+            if (next > 4)
+                break;
+            if (next > tier)
+            {
+                BankTowardNextLevel(db, factionId, next, points);
+                break;
+            }
+            if (!NeedsSurvey(db, factionId, tier))
+                break;
+            if (!db.LevelPointsLeft.TryGetValue(factionId, out var left))
+            {
+                left = LevelCost(db.PointsRequired, next);
+                db.LevelPointsLeft[factionId] = left;
+                db.GeoSurveyStatus[factionId] = left;
+            }
+
+            if (points >= left)
+            {
+                points -= left;
+                MarkComplete(db, factionId, (byte)next);
+                completed.Add((byte)next);
+            }
+            else
+            {
+                left -= points;
+                db.LevelPointsLeft[factionId] = left;
+                db.GeoSurveyStatus[factionId] = left;
+                points = 0;
+            }
+        }
+        return completed;
+    }
+
+    /// <summary>
     /// True when this faction may found a colony on the body: bodies with a survey
     /// record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
     /// </summary>
@@ -391,5 +439,201 @@ public static class GeoSurveyLevels
             if (earth.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 MarkComplete(geo, faction.Id, CrustLevel);
         }
+    }
+
+    public const string LayerCrust = "crust";
+    public const string LayerMantle = "mantle";
+    public const string LayerSeabed = "seabed";
+
+    /// <summary>
+    /// Used when a body has no <c>GeoSurveyPointsRequired</c> (Earth, or a
+    /// <see cref="GeoSurveyableDB"/> with <c>PointsRequired == 0</c>).
+    /// </summary>
+    public const uint DefaultPointsRequired = 250;
+
+    public static string NormalizeLayer(string? layer)
+        => (layer ?? "").Trim().ToLowerInvariant();
+
+    public static bool TryParseLayer(string? layer, out DepositLayer result)
+    {
+        switch (NormalizeLayer(layer))
+        {
+            case LayerCrust: result = DepositLayer.Crust; return true;
+            case LayerMantle: result = DepositLayer.Mantle; return true;
+            case LayerSeabed: result = DepositLayer.Seabed; return true;
+            default:
+                result = default;
+                return false;
+        }
+    }
+
+    public static string LayerKey(DepositLayer layer) => layer switch
+    {
+        DepositLayer.Crust => LayerCrust,
+        DepositLayer.Mantle => LayerMantle,
+        DepositLayer.Seabed => LayerSeabed,
+        _ => LayerCrust
+    };
+
+    public static uint EffectivePointsRequired(GeoSurveyableDB? db)
+        => db != null && db.PointsRequired > 0 ? db.PointsRequired : DefaultPointsRequired;
+
+    public static uint LayerCost(uint pointsRequired, DepositLayer layer)
+    {
+        uint p = pointsRequired > 0 ? pointsRequired : DefaultPointsRequired;
+        return layer switch
+        {
+            DepositLayer.Mantle => 3 * p,
+            DepositLayer.Seabed => 4 * p,
+            _ => LevelCost(p, CrustLevel)
+        };
+    }
+
+    public static uint LayerCost(GeoSurveyableDB? db, DepositLayer layer)
+        => LayerCost(EffectivePointsRequired(db), layer);
+
+    public static SafeDictionary<int, uint>? LayerPointsDict(GeoSurveyableDB db, DepositLayer layer)
+        => layer switch
+        {
+            DepositLayer.Mantle => db.MantlePointsLeft,
+            DepositLayer.Seabed => db.SeabedPointsLeft,
+            _ => null
+        };
+
+    /// <summary>
+    /// Crust uses <see cref="HasLevel"/> at L2. Mantle and seabed are complete when
+    /// their per-faction remaining is 0.
+    /// </summary>
+    public static bool HasLayer(GeoSurveyableDB? db, int factionId, DepositLayer layer)
+    {
+        if (layer == DepositLayer.Crust)
+            return db != null && HasLevel(db, factionId, CrustLevel);
+        if (db == null)
+            return false;
+        var dict = LayerPointsDict(db, layer);
+        return dict != null && dict.TryGetValue(factionId, out var left) && left == 0;
+    }
+
+    public static bool HasLayerStarted(GeoSurveyableDB? db, int factionId, DepositLayer layer)
+    {
+        if (layer == DepositLayer.Crust)
+            return db != null && HasSurveyStarted(db, factionId);
+        if (db == null)
+            return false;
+        var dict = LayerPointsDict(db, layer);
+        return dict != null && dict.ContainsKey(factionId);
+    }
+
+    public static uint LayerPointsRemaining(GeoSurveyableDB? db, int factionId, DepositLayer layer)
+    {
+        uint cost = LayerCost(db, layer);
+        if (layer == DepositLayer.Crust)
+            return 0; // crust remaining is stage-based; use CurrentStageRemaining
+        if (db == null)
+            return cost;
+        var dict = LayerPointsDict(db, layer);
+        if (dict == null)
+            return cost;
+        if (!dict.TryGetValue(factionId, out var left))
+            return cost;
+        return left;
+    }
+
+    public static bool CanSurveyLayer(Entity body, DepositLayer layer)
+    {
+        if (body == null)
+            return false;
+        return layer switch
+        {
+            DepositLayer.Crust => true,
+            DepositLayer.Mantle => MiningHelper.HasMantle(body),
+            DepositLayer.Seabed => MiningHelper.HasOcean(body),
+            _ => false
+        };
+    }
+
+    /// <summary>True when this faction still has work a station of this layer can do.</summary>
+    public static bool LayerNeedsSurvey(GeoSurveyableDB db, int factionId, DepositLayer layer, Game? game)
+    {
+        if (layer == DepositLayer.Crust)
+        {
+            int tier = 1;
+            if (game != null)
+                tier = ShipSurveyTier(game, factionId);
+            return NeedsSurvey(db, factionId, tier);
+        }
+        return !HasLayer(db, factionId, layer);
+    }
+
+    public static float LayerPercent(GeoSurveyableDB? db, int factionId, DepositLayer layer)
+    {
+        if (HasLayer(db, factionId, layer))
+            return 100f;
+        uint cost = LayerCost(db, layer);
+        if (cost == 0)
+            return 100f;
+        if (!HasLayerStarted(db, factionId, layer))
+            return 0f;
+        uint left = LayerPointsRemaining(db, factionId, layer);
+        return (1f - (float)left / cost) * 100f;
+    }
+
+    public static GeoSurveyLayerView LayerView(GeoSurveyableDB? db, int factionId, DepositLayer layer)
+    {
+        uint cost = LayerCost(db, layer);
+        bool complete = HasLayer(db, factionId, layer);
+        bool started = HasLayerStarted(db, factionId, layer);
+        uint left = complete ? 0 : LayerPointsRemaining(db, factionId, layer);
+        long completed = complete ? cost : (started ? (long)cost - left : 0);
+        if (completed < 0)
+            completed = 0;
+        return new GeoSurveyLayerView(layer, complete, started, LayerPercent(db, factionId, layer), cost, completed);
+    }
+
+    /// <summary>
+    /// Attach a <see cref="GeoSurveyableDB"/> with <see cref="DefaultPointsRequired"/> when
+    /// the body has none (Earth). Factions that already have a colony on the body, or
+    /// already know its crust, are marked L2 so adding the record does not suddenly
+    /// impose the L1 founding gate on them.
+    /// </summary>
+    public static GeoSurveyableDB EnsureSurveyRecord(Entity body, Game? game = null)
+    {
+        if (body.TryGetDataBlob<GeoSurveyableDB>(out var existing))
+            return existing;
+
+        var geo = new GeoSurveyableDB { PointsRequired = DefaultPointsRequired };
+        body.SetDataBlob(geo);
+        if (game == null)
+            return geo;
+
+        var owners = new HashSet<int>();
+        var manager = body.Manager;
+        if (manager != null)
+        {
+            foreach (var colony in manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            {
+                if (colony.TryGetDataBlob<ColonyInfoDB>(out var info) && info.PlanetEntity == body)
+                    owners.Add(colony.FactionOwnerID);
+            }
+        }
+        if (body.TryGetDataBlob<MineralsDB>(out var minerals) && minerals.Minerals != null)
+        {
+            foreach (var kv in game.Factions)
+            {
+                if (!kv.Value.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                    continue;
+                foreach (var deposit in minerals.Minerals.Values)
+                {
+                    if (deposit.Amount.GetAccess(factionInfo.FactionMask) != AccessLevel.None)
+                    {
+                        owners.Add(kv.Key);
+                        break;
+                    }
+                }
+            }
+        }
+        foreach (var id in owners)
+            MarkComplete(geo, id, CrustLevel);
+        return geo;
     }
 }

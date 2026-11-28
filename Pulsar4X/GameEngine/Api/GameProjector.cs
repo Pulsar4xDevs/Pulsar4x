@@ -338,7 +338,7 @@ namespace Pulsar4X.Engine.Api
                 ? (e.FactionOwnerID == f ? ToShipView(sh, e, f) : new ShipView(sh.Design?.Name ?? ""))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
-            (e, f) => e.TryGetDataBlob<GeoSurveyableDB>(out var g) ? ToGeoSurveyView(g, f, e.Manager?.Game) : null,
+            (e, f) => ToGeoSurveyView(e, f),
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
             (e, f) => e.TryGetDataBlob<MineralsDB>(out var md) ? ToMineralDepositsView(md, e, f) : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
@@ -773,8 +773,27 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static GeoSurveyView ToGeoSurveyView(GeoSurveyableDB g, int factionId, Game? game)
+        private static GeoSurveyView? ToGeoSurveyView(Entity body, int factionId)
         {
+            bool hasGeo = body.TryGetDataBlob<GeoSurveyableDB>(out var g);
+            bool hasMantle = MiningHelper.HasMantle(body);
+            bool hasSeabed = MiningHelper.HasOcean(body);
+            if (!hasGeo && !hasMantle && !hasSeabed)
+                return null;
+
+            var game = body.Manager?.Game;
+            var layers = new List<GeoSurveyLayerView>();
+            if (hasMantle)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Mantle));
+            if (hasSeabed)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Seabed));
+            var layerList = layers.Count > 0 ? layers : null;
+
+            if (!hasGeo)
+            {
+                return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
+            }
+
             int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
             GeoSurveyLevels.EnsureDerived(g, factionId);
             bool started = g.HasSurveyStarted(factionId);
@@ -798,7 +817,7 @@ namespace Pulsar4X.Engine.Api
             if (completed < 0)
                 completed = 0;
 
-            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier);
+            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList);
         }
 
         private static GravSurveyView ToGravSurveyView(JPSurveyableDB j, int factionId)

@@ -1147,6 +1147,15 @@ public sealed record WarpMovingView(double SpeedMps) : IComponentView
 }
 
 /// <summary>Geological survey state of a body, scoped to the requesting faction.</summary>
+public sealed record GeoSurveyLayerView(
+    DepositLayer Layer,
+    bool IsComplete = false,
+    bool HasStarted = false,
+    /// <summary>0–100 of this layer, 0 if it has not started and 100 if complete.</summary>
+    double PercentComplete = 0,
+    long PointsRequired = 0,
+    long PointsCompleted = 0);
+
 public sealed record GeoSurveyView(
     bool IsSurveyComplete,
     bool HasSurveyStarted = false,
@@ -1154,10 +1163,16 @@ public sealed record GeoSurveyView(
     double PercentComplete = 0,
     long PointsRequired = 0,
     long PointsCompleted = 0,
-    /// <summary>Highest completed survey level for this faction (0 unsurveyed, 1 recon, 2 crust).</summary>
+    /// <summary>Highest completed crust survey level for this faction (0 unsurveyed, 1 recon, 2 crust).</summary>
     int Level = 0,
     /// <summary>Highest ship survey level this faction can currently perform (1 without Crust Survey, 2 with it).</summary>
-    int ShipTierCap = 1) : IComponentView;
+    int ShipTierCap = 1,
+    /// <summary>
+    /// Mantle and/or seabed progress for this faction, when the body has that layer.
+    /// Crust stays on <see cref="Level"/> / <see cref="PercentComplete"/>. Null when the body
+    /// has neither a mantle nor a seabed. Added for Uxie; trailing and optional.
+    /// </summary>
+    IReadOnlyList<GeoSurveyLayerView>? Layers = null) : IComponentView;
 
 /// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
 public sealed record ColonizableView : IComponentView;

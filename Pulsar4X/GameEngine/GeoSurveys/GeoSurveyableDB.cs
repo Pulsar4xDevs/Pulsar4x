@@ -20,4 +20,14 @@ public class GeoSurveyableDB : BaseDataBlob
 
     /// <summary>Points left on the level currently in progress, for ship stages.</summary>
     public SafeDictionary<int, uint> LevelPointsLeft { get; set; } = new ();
+
+    /// <summary>
+    /// Points left on a mantle survey, per faction. Missing = not started; 0 = complete.
+    /// Mantle and seabed are siblings, not linear L3/L4; crust stays on
+    /// <see cref="SurveyLevel"/> / <see cref="HasLevel"/>.
+    /// </summary>
+    public SafeDictionary<int, uint> MantlePointsLeft { get; set; } = new ();
+
+    /// <summary>Points left on a seabed survey, per faction. Missing = not started; 0 = complete.</summary>
+    public SafeDictionary<int, uint> SeabedPointsLeft { get; set; } = new ();
 }

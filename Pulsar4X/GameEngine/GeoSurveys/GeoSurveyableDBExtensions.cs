@@ -14,4 +14,7 @@ public static class GeoSurveyableDBExtensions
 
     public static bool HasSurveyStarted(this GeoSurveyableDB geoSurveyableDB, int factionId)
         => GeoSurveyLevels.HasSurveyStarted(geoSurveyableDB, factionId);
+
+    public static bool HasLayer(this GeoSurveyableDB geoSurveyableDB, int factionId, Pulsar4X.Api.DepositLayer layer)
+        => GeoSurveyLevels.HasLayer(geoSurveyableDB, factionId, layer);
 }

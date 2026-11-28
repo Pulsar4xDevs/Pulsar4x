@@ -86,6 +86,12 @@ namespace Pulsar4X.Energy
         /// <summary>Share of its nameplate a construction office draws with an empty queue.</summary>
         public const double ConstructionIdleShare = 0.1;
 
+        /// <summary>
+        /// Share of its nameplate a survey station draws with nothing left to survey on
+        /// this body, or when the body cannot take that layer (no mantle, no ocean).
+        /// </summary>
+        public const double SurveyIdleShare = 0.1;
+
         public const string ScrappingLineId = "scrapping";
 
         /// <summary>
@@ -130,6 +136,8 @@ namespace Pulsar4X.Energy
                 return MineWorking(colonyEntity, mine) ? null : MiningIdleShare;
             if (design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out var construction))
                 return ConstructionWorking(colonyEntity, construction) ? null : ConstructionIdleShare;
+            if (design.TryGetAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out var survey))
+                return SurveyWorking(colonyEntity, survey) ? null : SurveyIdleShare;
             return null;
         }
 
@@ -213,10 +221,35 @@ namespace Pulsar4X.Energy
             return sb.ToString();
         }
 
+        /// <summary>
+        /// A survey station works while its layer still has unpaid work on this colony's
+        /// body and the body can have that layer.
+        /// </summary>
+        internal static bool SurveyWorking(Entity colonyEntity, Pulsar4X.GeoSurveys.GroundSurveyAtb survey)
+        {
+            if (colonyEntity == null
+                || !Pulsar4X.GeoSurveys.GeoSurveyLevels.TryParseLayer(survey.Layer, out var layer)
+                || !colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var info)
+                || info.PlanetEntity == null)
+                return false;
+            var body = info.PlanetEntity;
+            if (!Pulsar4X.GeoSurveys.GeoSurveyLevels.CanSurveyLayer(body, layer))
+                return false;
+            var geo = body.TryGetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>(out var existing)
+                ? existing
+                : null;
+            // A body with no survey record still has crust/mantle/seabed work to do
+            // (Earth); don't attach a record just to test idle state.
+            if (geo == null)
+                return Pulsar4X.GeoSurveys.GeoSurveyLevels.CanSurveyLayer(body, layer);
+            return Pulsar4X.GeoSurveys.GeoSurveyLevels.LayerNeedsSurvey(geo, colonyEntity.FactionOwnerID, layer, colonyEntity.Manager?.Game);
+        }
+
         static bool IdleCapable(ComponentDesign design)
             => design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
             || design.TryGetAttribute<Pulsar4X.Industry.MineResourcesAtbDB>(out _)
-            || design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out _);
+            || design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out _)
+            || design.TryGetAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out _);
 
         /// <summary>
         /// Instant demand refresh, for a change to what the colony is building (an industry job
