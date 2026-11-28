@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for the Linux native-deps Docker scripts.
 # Sourced after versions.sh. Not executed on its own.
 
@@ -51,4 +52,36 @@ install_dotnet_sdk() {
   export DOTNET_ROOT="$dest"
   export PATH="$dest:$PATH"
   dotnet --list-sdks
+}
+
+# True when the "docker" command is really Podman (podman-docker shim), whose
+# `docker --version` prints "podman version X". Rootless Podman maps the
+# container root user to the invoking user, so files written into bind mounts
+# already belong to the host user. Real Docker leaves them owned by root.
+container_engine_is_podman() {
+  docker --version 2>&1 | grep -qi podman
+}
+
+# Arguments for `docker run` so that files created in bind mounts end up owned
+# by the host user. Prints nothing under Podman (see above). Prints
+# "-e HOST_UID=.. -e HOST_GID=.." under real Docker; the container script then
+# runs `chown_to_host <paths>` before exiting.
+container_owner_args() {
+  if ! container_engine_is_podman; then
+    echo "-e HOST_UID=$(id -u) -e HOST_GID=$(id -g)"
+  fi
+}
+
+# Inside the container: give files to the host user when HOST_UID is set.
+chown_to_host() {
+  if [ -n "${HOST_UID:-}" ]; then
+    chown -R "${HOST_UID}:${HOST_GID:-$HOST_UID}" "$@"
+  fi
+}
+
+# Clone only the listed submodules of the repo in $1 at their pinned commits.
+# $1 = repo checkout, remaining args = submodule paths.
+checkout_submodules() {
+  local repo="$1"; shift
+  git -C "$repo" submodule update --init --depth 1 -- "$@"
 }

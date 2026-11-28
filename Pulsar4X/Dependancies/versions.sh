@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # Pulsar4X native dependency pins.
 # Sourced by Build-Imgui.sh and Build-SDL3.sh. This is the one place to bump
 # versions. See Pulsar4X/docs/native-deps.md for the maintainer procedure.
@@ -15,8 +16,10 @@
 #   Linux libSDL3_image.so  = 3.5.0 (unreleased main, 15 Mar 2026)
 #   Linux libSDL3_ttf.so    = 3.3.0 (unreleased main, 15 Mar 2026)
 #   SDL3-CS.dll             = wrapper 3.4.2.x (commit below; targets SDL 3.4.2)
-#   win-x64/SDL3.dll        = release 3.2.20 (no Windows build script yet)
-# Bumping SDL should be a coordinated Linux + Windows update.
+#   win-x64 and osx-*      = built from the same SDL / image / ttf commits below
+#                            (Windows_NativeDeps/Build-Windows.sh,
+#                            macOS_NativeDeps/Build-macOS.sh).
+# Bumping SDL means rebuilding Linux, Windows and macOS from this one file.
 
 # ---------------------------------------------------------------------------
 # Steam Linux Runtime sniper SDK
@@ -85,3 +88,20 @@ SDL3_CS_LANG_VERSION="12"
 DOTNET_SDK_VERSION="8.0.427"
 DOTNET_SDK_TARBALL_URL="https://builds.dotnet.microsoft.com/dotnet/Sdk/${DOTNET_SDK_VERSION}/dotnet-sdk-${DOTNET_SDK_VERSION}-linux-x64.tar.gz"
 DOTNET_SDK_TARBALL_SHA512="85725692f465f5024b9b42a159a29d9f73e8c57ad9e8bfe1e7028a505d18031d68931e8aa3f9de44145b08170dde897c8a78e1aa18d4219698b6891af7095d39"
+
+# ---------------------------------------------------------------------------
+# Windows cross-build toolchain (Build-Windows.sh): llvm-mingw in a container,
+# targeting x86_64-w64-mingw32 with the UCRT runtime. llvm-mingw 20261117
+# (clang 23.1.6, Ubuntu 24.04 based). The digest is the multi-arch index
+# digest of that tag on 2026-11-28; it is authoritative.
+# ---------------------------------------------------------------------------
+MINGW_IMAGE_NAME="docker.io/mstorsjo/llvm-mingw"
+MINGW_IMAGE_TAG="20261117"
+MINGW_IMAGE_DIGEST="sha256:7b8c46ceb9a469e9fd93678d59294bf3a8e518f1fb5f92555eb1f7bf1bf695d7"
+MINGW_IMAGE="${MINGW_IMAGE_NAME}@${MINGW_IMAGE_DIGEST}"
+
+# ---------------------------------------------------------------------------
+# macOS build (Build-macOS.sh): earliest macOS the natives run on. SDL 3 itself
+# requires 10.13 on x86_64 and 11.0 on arm64; 11.0 for both keeps one rule.
+# ---------------------------------------------------------------------------
+MACOS_DEPLOYMENT_TARGET="11.0"

@@ -20,7 +20,7 @@
 #
 # The .NET 8 SDK in the container cannot build C# 14 / net10, so the script
 # rewrites TargetFrameworks and LangVersion on SDL3-CS before compiling.
-# There is no Windows equivalent of this script yet.
+# Windows and macOS: Windows_NativeDeps/Build-Windows.sh and macOS_NativeDeps/Build-macOS.sh.
 
 set -euo pipefail
 
