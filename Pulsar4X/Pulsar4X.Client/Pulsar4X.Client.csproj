@@ -94,7 +94,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
-    <ProjectReference Include="..\external\OrbitalMath\Pulsar4X.Orbital.csproj" />
+    <ProjectReference Include="$(OrbitalMathPath)Pulsar4X.Orbital.csproj" />
   </ItemGroup>
 
   <ItemGroup>

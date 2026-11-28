@@ -1,12 +1,28 @@
 <Project>
   <!-- Licence and package metadata for every Pulsar4X project. See LICENSE at the repo root.
-       external/OrbitalMath (LGPL-3.0-or-later) has its own Directory.Build.props, so MSBuild
-       stops there and does not read this file for the submodule. -->
+       external/OrbitalMath (LGPL-3.0-or-later) is a separate repository that is fetched at build
+       time (see build/OrbitalMath.targets). It has its own Directory.Build.props, so MSBuild stops
+       there and does not read this file for it. -->
   <PropertyGroup>
     <Authors>Pulsar4XDevs</Authors>
     <Copyright>Copyright (c) Pulsar4X contributors</Copyright>
     <PackageProjectUrl>https://github.com/Pulsar4xDevs/Pulsar4x</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Pulsar4xDevs/Pulsar4x</RepositoryUrl>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <!-- OrbitalMath is not part of this repository: the build clones it into external/OrbitalMath and keeps it
+       on the latest main (build/OrbitalMath.targets). Project references use $(OrbitalMathPath).
+         -p:OrbitalMathPath=/abs/path/to/OrbitalMath   use your own checkout; nothing is cloned or pulled there
+         -p:OrbitalMathAutoUpdate=false                 never pull (a missing default folder is still cloned)
+         -p:OrbitalMathUpdateIntervalSeconds=N          pull at most every N seconds (default 300, 0 = every build) -->
+  <PropertyGroup>
+    <OrbitalMathDefaultPath>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'external', 'OrbitalMath'))</OrbitalMathDefaultPath>
+    <OrbitalMathPath Condition="'$(OrbitalMathPath)' == ''">$(OrbitalMathDefaultPath)</OrbitalMathPath>
+    <OrbitalMathPath>$([MSBuild]::EnsureTrailingSlash('$(OrbitalMathPath)'))</OrbitalMathPath>
+    <OrbitalMathUrl Condition="'$(OrbitalMathUrl)' == ''">https://github.com/Pulsar4xDevs/OrbitalMath</OrbitalMathUrl>
+    <OrbitalMathBranch Condition="'$(OrbitalMathBranch)' == ''">main</OrbitalMathBranch>
+    <OrbitalMathAutoUpdate Condition="'$(OrbitalMathAutoUpdate)' == ''">true</OrbitalMathAutoUpdate>
+    <OrbitalMathUpdateIntervalSeconds Condition="'$(OrbitalMathUpdateIntervalSeconds)' == ''">300</OrbitalMathUpdateIntervalSeconds>
   </PropertyGroup>
 </Project>
