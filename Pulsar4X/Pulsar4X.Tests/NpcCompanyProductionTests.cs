@@ -184,6 +184,21 @@ public class NpcCompanyProductionTests
     }
 
     [Test]
+    public void CharterSizing_ReadsTheSponsorsBakedMineRate_AndTheCompanyMinesAtThatSameRate()
+    {
+        // AMC starts at Mining Production Efficiency level 1 (1.25x of the 22,500 base). The kit's mine rate is read from
+        // the sponsor's baked design, and the chartered company's own copy of the design is baked from the same level.
+        const string ironMine = "default-design-iron-mine";
+        long sponsorRate = Info(_amc).ComponentDesigns[ironMine].GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[Iron];
+        Assert.That(Info(_amc).Data.Techs["tech-mining-production"].Level, Is.EqualTo(1));
+        Assert.That(sponsorRate, Is.EqualTo(28_125), "22,500 x (1 + 1 x 0.25)");
+
+        var iron = ForceSpawn(Iron);
+        long companyRate = Info(iron).ComponentDesigns[ironMine].GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[Iron];
+        Assert.That(companyRate, Is.EqualTo(sponsorRate), "the estimate the charter was sized on is the rate the company really gets");
+    }
+
+    [Test]
     public void CharteredCompanies_ProduceAndList_RefinedManufacturedMinedAndFarmGoods()
     {
         // Inputs are listed by the sponsor so the company can buy them; do not drain the founding-good markets.

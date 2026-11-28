@@ -76,9 +76,9 @@
         },
         {
           "Name": "MiningAmount",
-          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate. Any by-product is 25% of this.'",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate, times the Mining Production Efficiency multiplier at the moment you design it. Any by-product is 25% of this.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * (1 + TechLevel('tech-mining-production') * 1.5) * 5"
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
         },
         {
           "Name": "MiningAmountDict",
@@ -146,7 +146,7 @@
           "Name": "MiningAmount",
           "DescriptionFormula": "'Kilograms per day of each mineral on this body, before accessibility. Mining Production Efficiency multiplies it.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Size') * 100 * (1 + TechLevel('tech-mining-production') * 1.5)"
+          "PropertyFormula": "PropertyValue('Size') * 100 * TechData('tech-mining-production')"
         },
         {
           "Name": "MiningAmountDict",

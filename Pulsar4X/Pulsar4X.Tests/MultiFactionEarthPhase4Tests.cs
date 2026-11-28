@@ -275,8 +275,10 @@ public class MultiFactionEarthPhase4Tests
     /// <summary>
     /// Earth's mined minerals at start rates (company plus the three blocs), in both scenarios:
     /// the bloc kits are sized so AMC, the raw-goods bloc, mines and SPC and ECN do not.
-    /// AMC starts with tech-mining-production (level 1: 2.5× mine output), so the 60M homeworld
-    /// minimum lasts ~6.6 years for aluminium, regolith and water (hydrocarbons ~9.6). The phase-4
+    /// AMC starts with tech-mining-production (level 1: 1.25× the dedicated mine's 22,500 kg/day). Since the
+    /// dedicated mines replaced the generic mine (5× the per-mineral rate) the 60M homeworld minimum lasts
+    /// only ~2.3 years for iron and ~4 for aluminium and copper, so this test is red at the base commit too
+    /// (the miner-list and 6.5-year asserts below describe the pre-dedicated-mine start). The phase-4
     /// 10-year floor no longer holds at that rate. Raising MinHomeworldMineralAmmount is a Jon
     /// decision — the plan says not to silently buff Earth's randomHW deposits.
     /// </summary>
@@ -319,7 +321,7 @@ public class MultiFactionEarthPhase4Tests
         }
         TestContext.Out.WriteLine(string.Join("\n", report));
         Assert.That(report, Is.Not.Empty, "something mines Earth");
-        // Only the company (1 mine, no mining-production tech) and AMC (2 mines × 2.5) should mine.
+        // Only the company (no mining-production tech) and AMC (level 1, 1.25×) should mine.
         Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=8212500" }), string.Join("\n", report));
         Assert.That(annualByName["Iron"], Is.EqualTo(9_855_000L), string.Join("\n", report));
         // 60M min ÷ 9,855,000/y ≈ 6.6 years; don't let a further rate increase slip under that.
