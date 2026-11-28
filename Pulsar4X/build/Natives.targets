@@ -1,0 +1,35 @@
+<Project>
+  <!--
+    Native libraries (SDL3, SDL3_image, SDL3_ttf, cimgui) of the client, for builds and publishes alike. Imported by
+    Pulsar4X.Client.Host.csproj, the executable: it is the project that gets `-r <rid>` (MSBuild does not hand the RID to
+    the Client library it references, so the Client cannot choose them). They live in Pulsar4X.Client/Libs/<rid>/ and
+    are copied flat into the output root and the publish folder; the tests get them through their Host reference.
+
+      <rid> is $(RuntimeIdentifier) when it is set (dotnet build/publish -r <rid>), otherwise the RID of the machine
+      doing the build, so a plain `dotnet build` still copies what runs on that machine.
+      Supported folders: win-x64, linux-x64, osx-arm64, osx-x64. A missing or empty folder is not an error: nothing is
+      copied (osx-* has no libraries until they are checked in; build/Publish.targets and tools/release.py warn then).
+      README* files in the folders are documentation and never copied.
+  -->
+  <PropertyGroup>
+    <PulsarNativeRid>$(RuntimeIdentifier)</PulsarNativeRid>
+    <_PulsarArch>x64</_PulsarArch>
+    <_PulsarArch Condition="'$(PulsarNativeRid)' == '' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</_PulsarArch>
+    <_PulsarArch Condition="'$(PulsarNativeRid)' != '' And $(PulsarNativeRid.EndsWith('arm64'))">arm64</_PulsarArch>
+    <PulsarNativeRid Condition="'$(PulsarNativeRid)' == '' And $([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))">win-$(_PulsarArch)</PulsarNativeRid>
+    <PulsarNativeRid Condition="'$(PulsarNativeRid)' == '' And $([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Linux)))">linux-$(_PulsarArch)</PulsarNativeRid>
+    <PulsarNativeRid Condition="'$(PulsarNativeRid)' == '' And $([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX)))">osx-$(_PulsarArch)</PulsarNativeRid>
+    <!-- Version-specific or musl RIDs (win10-x64, linux-musl-x64) use the plain folder of their OS. -->
+    <PulsarNativeRid Condition="$(PulsarNativeRid.StartsWith('win'))">win-$(_PulsarArch)</PulsarNativeRid>
+    <PulsarNativeRid Condition="$(PulsarNativeRid.StartsWith('linux'))">linux-$(_PulsarArch)</PulsarNativeRid>
+    <PulsarNativeRid Condition="$(PulsarNativeRid.StartsWith('osx'))">osx-$(_PulsarArch)</PulsarNativeRid>
+    <PulsarNativeDir>$(MSBuildProjectDirectory)/../Pulsar4X.Client/Libs/$(PulsarNativeRid)/</PulsarNativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(PulsarNativeDir)*" Exclude="$(PulsarNativeDir)README*">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <Link>%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+</Project>

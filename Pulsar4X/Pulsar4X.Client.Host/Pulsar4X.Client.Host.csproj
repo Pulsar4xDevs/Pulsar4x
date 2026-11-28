@@ -36,6 +36,11 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Native libraries for the build/publish RID (or this machine's): build/Natives.targets.
+       Self-contained publish (alpha release zips): build/Publish.targets. -->
+  <Import Project="..\build\Natives.targets" />
+  <Import Project="..\build\Publish.targets" />
+
   <PropertyGroup>
     <AppDataPath Condition="'$(OS)' == 'Windows_NT'">$(APPDATA)\Pulsar4X\Pulsar4X</AppDataPath>
     <AppDataPath Condition="'$(OS)' != 'Windows_NT'">$(HOME)/.local/share/Pulsar4X/Pulsar4X</AppDataPath>

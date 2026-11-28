@@ -35,21 +35,7 @@
     </Content>
   </ItemGroup>
 
-    <ItemGroup>
-        <!-- Linux dependencies -->
-        <Content Include="Libs/linux-x64/*" Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Linux)))' ">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-            <Link>%(Filename)%(Extension)</Link>
-        </Content>
-    </ItemGroup>
-    <ItemGroup>
-        <!-- Windows dependencies -->
-        <Content Include="Libs/win-x64/*" Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' ">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-            <Link>%(Filename)%(Extension)</Link>
-        </Content>
-    </ItemGroup>
-
+  <!-- The native libraries in Libs/<rid> are copied by the Host project: build/Natives.targets -->
   <ItemGroup>
     <Reference Include="ImGui.NET">
       <HintPath>Libs\ImGui.NET.dll</HintPath>
