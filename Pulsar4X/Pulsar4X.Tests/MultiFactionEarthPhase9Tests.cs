@@ -85,8 +85,9 @@ public class MultiFactionEarthPhase9Tests
             var info = company.GetDataBlob<FactionInfoDB>();
 
             Assert.That(company.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
-            Assert.That(Pop(colony), Is.EqualTo(FactionSpawner.SeedPeople));
-            Assert.That(Pop(_amc), Is.EqualTo(popBefore - FactionSpawner.SeedPeople));
+            Assert.That(Pop(colony), Is.GreaterThanOrEqualTo(FactionSpawner.SeedPeople));
+            Assert.That(Pop(colony) % FactionSpawner.SeedPeople, Is.EqualTo(0), "population is the base seed times kit scale");
+            Assert.That(Pop(_amc), Is.EqualTo(popBefore - Pop(colony)));
             Assert.That(Funds(company), Is.EqualTo(FactionSpawner.SeedFunds));
             Assert.That(Funds(_amc), Is.EqualTo(fundsBefore - FactionSpawner.SeedFunds));
             Assert.That(info.SponsorFactionId, Is.EqualTo(_amc.FactionOwnerID));
@@ -97,10 +98,11 @@ public class MultiFactionEarthPhase9Tests
             Assert.That(info.Stances[_player.Id], Is.EqualTo(FactionStance.Friendly));
             Assert.That(Info(_player).Stances[company.Id], Is.EqualTo(FactionStance.Friendly));
             Assert.That(FactionStanceRules.CanTrade(info, _player.Id, Info(_player), company.Id), Is.True);
-            // It sells iron: the row is priced. With nothing mined yet there is nothing to offer, so no listing takes a slot.
+            // It sells iron: the row is priced. After a short run there is iron to offer, so the listing is present.
             Assert.That(colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[Iron].Ask, Is.GreaterThan(0));
-            if (MarketBook.TryGet(colony, Iron, out var listing))
-                Assert.That(listing.SellQuantity, Is.GreaterThan(0), "a listing only when there is iron to sell");
+            AdvanceDays(10);
+            Assert.That(MarketBook.TryGet(colony, Iron, out var listing), Is.True, "the company lists iron once it has mined some");
+            Assert.That(listing.SellQuantity, Is.GreaterThan(0), "the iron listing has a quantity");
 
             Assert.That(seen, Has.Count.EqualTo(1));
             Assert.That(seen[0].Message, Does.Contain("Americas Compact has chartered Americas Iron Co."));
@@ -113,7 +115,7 @@ public class MultiFactionEarthPhase9Tests
     }
 
     [Test]
-    public void MonthlyCheck_Spawns_WhenUnmetPremiumDemandHasLasted180Days_AndThereIsNoSeller()
+    public void MonthlyCheck_Spawns_WhenUnmetPremiumDemandHasLasted180Days()
     {
         PrepareUnmetIron(_amc, Now.AddDays(-FactionSpawner.UnmetDays));
         _game.NpcCompanies.UnmetSince[_sol.ID + ":" + Iron] = Now.AddDays(-FactionSpawner.UnmetDays);
@@ -126,16 +128,26 @@ public class MultiFactionEarthPhase9Tests
     }
 
     [Test]
-    public void MonthlyCheck_DoesNotSpawn_WhenASellerListsTheGood()
+    public void MonthlyCheck_Spawns_WhenPriceStaysHigh_EvenIfASellerListsTheGood()
     {
         PrepareUnmetIron(_amc, Now.AddDays(-FactionSpawner.UnmetDays));
         _game.NpcCompanies.UnmetSince[_sol.ID + ":" + Iron] = Now.AddDays(-FactionSpawner.UnmetDays);
-        // AMC also sells iron, which is the usual start; make sure a seller is present.
-        MarketBook.SetListing(_amc, new MarketListing { CargoId = Iron, SellQuantity = 100, Ask = 10 });
+        // A small seller must no longer block a charter once the price has stayed at the full premium.
+        MarketBook.TryGet(_amc, Iron, out var existing);
+        MarketBook.SetListing(_amc, new MarketListing
+        {
+            CargoId = Iron,
+            SellQuantity = 100,
+            Ask = 10,
+            BuyQuantity = existing?.BuyQuantity ?? 10_000,
+            Bid = existing?.Bid ?? 1,
+        });
 
         FactionSpawner.TickSystem(_game, _sol, Now);
 
-        Assert.That(_game.Factions.Values.Any(f => f.GetDataBlob<FactionInfoDB>().SponsorFactionId == _amc.FactionOwnerID), Is.False);
+        var company = _game.Factions.Values.SingleOrDefault(f => f.GetDataBlob<FactionInfoDB>().SponsorFactionId == _amc.FactionOwnerID);
+        Assert.That(company, Is.Not.Null, "a high price lasting 180 days charters a company even when a seller is listed");
+        Assert.That(company!.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
     }
 
     [Test]
@@ -257,12 +269,12 @@ public class MultiFactionEarthPhase9Tests
         Assert.That(loaded.NpcCompanies.Spawned, Has.Count.EqualTo(1));
         Assert.That(loaded.NpcCompanies.Spawned[0].FactionId, Is.EqualTo(id));
         Assert.That(info.Colonies, Has.Count.EqualTo(1));
-        Assert.That(Pop(info.Colonies[0]), Is.EqualTo(FactionSpawner.SeedPeople));
+        Assert.That(Pop(info.Colonies[0]), Is.GreaterThanOrEqualTo(FactionSpawner.SeedPeople));
     }
 
     void PrepareUnmetIron(Entity buyer, DateTime shortSince)
     {
-        // Strip every iron sale in the system so the good has no seller.
+        // Strip standing iron sales so the test can set a known buy and, where needed, a small seller of its own.
         foreach (var colony in Colonies())
         {
             if (MarketBook.TryGet(colony, Iron, out var listing) && listing.SellQuantity > 0)
@@ -280,6 +292,17 @@ public class MultiFactionEarthPhase9Tests
         row.BidFactor = 0.75;
         row.ShortSince = shortSince;
         MarketBook.SetListing(_amc, new MarketListing { CargoId = Iron, BuyQuantity = 10_000, Bid = 1 });
+    }
+
+    void AdvanceDays(int days)
+    {
+        var target = _game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(days);
+        for (int step = 0; step < 200 && _game.TimePulse.GameGlobalDateTime < target; step++)
+        {
+            _game.TimePulse.TimeStep(target);
+            Assert.That(_game.TimePulse.LastFault, Is.Null, "time step fault");
+        }
+        Assert.That(_game.TimePulse.GameGlobalDateTime, Is.GreaterThanOrEqualTo(target), "time did not reach the target past event pauses");
     }
 
     static void Drain(FactionInfoDB info, Entity colony)
@@ -337,13 +360,20 @@ public class MultiFactionEarthPhase9Tests
         var company = colony.GetFactionOwner;
         int companyId = company.Id;
         var info = company.GetDataBlob<FactionInfoDB>();
-        // The NPC colony has no industry of its own: give it one refining line and a repeat job on it.
-        if (!colony.HasDataBlob<Pulsar4X.Industry.IndustryAbilityDB>())
-            colony.SetDataBlob(new Pulsar4X.Industry.IndustryAbilityDB(new Dictionary<string, Pulsar4X.Industry.IndustryAbilityDB.ProductionLine>
-            {
-                ["refinery-line"] = new() { Name = "Refinery", IndustryTypeRates = new() { ["refining"] = 100 } },
-            }));
+        // A chartered company now has its own industry lines. Keep a known refining line for the job this test tracks.
         const string lineId = "refinery-line";
+        if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
+        {
+            industry = new Pulsar4X.Industry.IndustryAbilityDB(new Dictionary<string, Pulsar4X.Industry.IndustryAbilityDB.ProductionLine>
+            {
+                [lineId] = new() { Name = "Refinery", IndustryTypeRates = new() { ["refining"] = 100 } },
+            });
+            colony.SetDataBlob(industry);
+        }
+        else if (!industry.ProductionLines.ContainsKey(lineId))
+        {
+            industry.ProductionLines[lineId] = new() { Name = "Refinery", IndustryTypeRates = new() { ["refining"] = 100 } };
+        }
         var plastic = (Pulsar4X.Interfaces.IConstructableDesign)info.Data.CargoGoods.GetAny("plastic")!;
         var job = new Pulsar4X.Industry.IndustryJob(plastic);
         job.InitialiseJob(1, true);

@@ -75,6 +75,8 @@ public class ManageWarehousePlan : IGoalPlanner
                 ids.Add(id);
                 if (row.UsePerDay > 0)
                     Raise(market, id, row.UsePerDay * RunwayDays);
+                if (row.BidFactor > 0 && row.Min > 0)
+                    Raise(market, id, row.Min);
                 if (row.Bid <= 0 && row.Min > 0)
                     Raise(make, id, row.Min);
                 // A good it makes and sells: Make up to OutputMakeDays of output, Sell above RunwayDays of it.

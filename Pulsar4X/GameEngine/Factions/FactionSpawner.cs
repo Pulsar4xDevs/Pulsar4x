@@ -17,24 +17,57 @@ using Pulsar4X.Names;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Energy;
 
 namespace Pulsar4X.Factions
 {
     /// <summary>
-    /// Multi-faction phase 9: monthly check that charters a company when a system's unmet demand has
-    /// sat at the full shortage premium for 180 days with no seller, and folds a company back into
-    /// its sponsor after six months broke with no stock.
+    /// Multi-faction phase 9: monthly check that charters a company when a system's buy price has
+    /// sat at the full shortage premium (<see cref="HighPricePremium"/>) for <see cref="UnmetDays"/>,
+    /// and folds a company back into its sponsor after six months broke with no stock. A seller in
+    /// the system no longer blocks the charter: the trigger is a high price that lasts the period.
     /// </summary>
     public static class FactionSpawner
     {
+        /// <summary>
+        /// Days the high-price signal must last before a charter. Same window as cooldown and fold,
+        /// so a brief spike cannot found a company, and Phase 9 tests that set UnmetSince to now-180
+        /// stay aligned. The premium itself only starts once the bid is at this cap, after
+        /// <see cref="BlocDemand.PremiumDays"/> days short, so first-shortage to charter is about 270 days.
+        /// </summary>
         public const int UnmetDays = 180;
+        /// <summary>
+        /// Full shortage premium (the BlocDemand cap): bid = seed ask × BidFactor × 2, which is 1.5×
+        /// the seed ask at the usual 0.75 bid factor. Chosen because it is already the "this market
+        /// cannot cover demand" flag; a lower cut would charter on ordinary reorders.
+        /// </summary>
+        public const double HighPricePremium = 2;
+        /// <summary>
+        /// Ceiling on how many times a charter kit's production and support installations are
+        /// multiplied to cover unmet daily quantity. 8× covers a large Earth iron gap (about 5× a
+        /// single mine) without exploding a 32-faction game.
+        /// </summary>
+        public const int MaxKitScale = 8;
+        /// <summary>
+        /// Days of output a chartered company keeps back from sale. Blocs use a 30-day runway; a company is
+        /// founded to supply a short market, so it lists what it makes (a 0-day runway) and keeps making
+        /// toward <see cref="ManageWarehousePlan.OutputMakeDays"/>.
+        /// </summary>
+        public const int CompanySellDays = 0;
         public const int CooldownDays = 180;
         public const int FoldDays = 180;
         public const int SeedPeople = 5000;
+        /// <summary>Starting population for a charter of this kit scale (base seed times the scale factor).</summary>
+        public static int PeopleForScale(int scale) => SeedPeople * Math.Clamp(scale, 1, MaxKitScale);
         public const decimal SeedFunds = 5_000_000m;
         public const int FactionHeadroom = 4;
         public const int DefaultMaxSpawned = 6;
         public const string SettingsId = "npc-company-settings";
+        const double NominalMinePerDay = 1000;
+        const double NominalRefineryPoints = 500;
+        const double NominalFactoryPoints = 100;
+        const double FarmSitePointsPerDay = 2000; // farm-site default Size 5000 × 0.4
+        const double FarmSmallPointsPerDay = 1000; // farm-small Size 2500 × 0.4
 
         public static void TickSystem(Game game, StarSystem system, DateTime now)
         {
@@ -139,7 +172,6 @@ namespace Pulsar4X.Factions
         static Dictionary<string, DemandState> UnmetPremiumGoods(Game game, StarSystem system, DateTime now)
         {
             var buys = new Dictionary<string, DemandState>(StringComparer.Ordinal);
-            var selling = new HashSet<string>(StringComparer.Ordinal);
             var premium = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var colony in Colonies(system))
@@ -150,8 +182,6 @@ namespace Pulsar4X.Factions
                     {
                         if (listing.Relocation || string.IsNullOrEmpty(listing.CargoId))
                             continue;
-                        if (listing.SellQuantity > 0)
-                            selling.Add(listing.CargoId);
                         if (listing.BuyQuantity > 0)
                         {
                             if (!buys.TryGetValue(listing.CargoId, out var state))
@@ -173,7 +203,7 @@ namespace Pulsar4X.Factions
                 {
                     foreach (var row in policy.Rows.Values)
                     {
-                        if (row.BidFactor > 0 && BlocDemand.Premium(row, now) >= 2)
+                        if (row.BidFactor > 0 && BlocDemand.Premium(row, now) >= HighPricePremium)
                             premium.Add(row.CargoId);
                     }
                 }
@@ -182,7 +212,9 @@ namespace Pulsar4X.Factions
             var result = new Dictionary<string, DemandState>(StringComparer.Ordinal);
             foreach (var (id, state) in buys)
             {
-                if (state.TotalBuy <= 0 || selling.Contains(id) || !premium.Contains(id) || state.Sponsor == null)
+                // A seller no longer blocks the charter: the trigger is a price that has stayed at
+                // the full shortage premium, not the absence of a listing.
+                if (state.TotalBuy <= 0 || !premium.Contains(id) || state.Sponsor == null)
                     continue;
                 result[id] = state;
             }
@@ -204,43 +236,40 @@ namespace Pulsar4X.Factions
                 return null;
             if (sponsorInfo.Money.GetCurrentFunds() < SeedFunds)
                 return null;
-            if (!TryTakePeople(sponsorColony, SeedPeople, out var species, out _))
-                return null;
 
             var kit = KitFor(game, cargoId);
             if (kit == null)
-            {
-                ReturnPeople(sponsorColony, species, SeedPeople);
                 return null;
-            }
 
             var body = PlaceOn(game, system, sponsor, sponsorColony, cargoId, kit);
             if (body == null)
-            {
-                ReturnPeople(sponsorColony, species, SeedPeople);
                 return null;
-            }
 
             string goodName = GoodName(sponsorInfo.Data, cargoId);
             string companyName = UniqueName(game, CompanyName(game, sponsor, goodName));
             string abbr = Abbreviation(companyName);
+
+            int scale = KitScale(system, cargoId, kit, body, sponsorInfo);
+            int people = PeopleForScale(scale);
+            if (!TryTakePeople(sponsorColony, people, out var species, out _))
+                return null;
+            var installations = ScaledInstallations(kit, scale);
+            var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>()).ToList();
+            double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit) * scale);
 
             var blueprint = new ColonyBlueprint
             {
                 UniqueID = "npc-company-" + cargoId,
                 Name = companyName,
                 OwnerFaction = companyName,
-                StartingPopulation = SeedPeople,
+                StartingPopulation = people,
                 StartingCrewPool = 0,
                 Body = body.GetDataBlob<NameDB>().DefaultName,
                 System = system.ID,
-                Installations = kit.Installations,
-                Cargo = kit.Cargo,
-                ComponentDesigns = kit.Installations?.Select(i => i.Id).Distinct(StringComparer.Ordinal).ToList(),
-                Market = new List<ColonyBlueprint.MarketRowBlueprint>
-                {
-                    new() { CargoId = cargoId, Role = "Sell" }
-                },
+                Installations = installations,
+                Cargo = cargo,
+                ComponentDesigns = installations.Select(i => i.Id).Distinct(StringComparer.Ordinal).ToList(),
+                Market = CharterMarket(sponsorInfo, cargoId, targetPerDay),
                 SeatAdministrator = true,
                 SeatIndustryHead = true,
                 TechFromStartingItems = true,
@@ -270,13 +299,24 @@ namespace Pulsar4X.Factions
                 SpeciesCargo.Register(info.Data, info.Species);
 
                 CopyLibraries(sponsorInfo, info);
+                UnlockRecipeTree(info, cargoId);
+                RegisterRecipes(info);
                 SeedStances(game, company, info);
 
                 colony = ColonyFactory.CreateFromBlueprint(game, company, species, system, body, blueprint);
+                RegisterRecipes(info);
+                ApplyFoundingMake(colony, cargoId, targetPerDay);
+                SeedInputBuys(game, colony, info, cargoId, targetPerDay);
+                SeedPlantFuel(colony, info, cargoId);
+                Workforce.Ensure(colony);
+                Workforce.Recalc(colony, initial: true);
+                ReserveKitStores(colony, cargo, cargoId);
+                Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colony);
+                Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colony);
             }
             catch
             {
-                ReturnPeople(sponsorColony, species, SeedPeople);
+                ReturnPeople(sponsorColony, species, people);
                 sponsorInfo.Money.AddIncome(now, TransactionCategory.Charter, $"Refund: {companyName} failed to found", SeedFunds);
                 if (company != null)
                 {
@@ -563,7 +603,9 @@ namespace Pulsar4X.Factions
                     best = body;
                 }
             }
-            return best ?? (CanProduce(sponsor, sponsorBody, cargoId, kit) ? sponsorBody : sponsorBody);
+            // Sponsor cannot produce this mineral here: only a body with a deposit will do.
+            // Refuse the charter when the system has none, rather than founding a mine that cannot work.
+            return best;
         }
 
         static bool CanProduce(Entity sponsor, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
@@ -576,8 +618,12 @@ namespace Pulsar4X.Factions
         }
 
         static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount)
+            => HasDeposit(info, body, cargoId, out amount, out _);
+
+        static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount, out double accessibility)
         {
             amount = 0;
+            accessibility = 0;
             if (!body.TryGetDataBlob<MineralsDB>(out var minerals))
                 return false;
             int id;
@@ -597,7 +643,268 @@ namespace Pulsar4X.Factions
             if (!minerals.Minerals.TryGetValue(id, out var deposit))
                 return false;
             amount = deposit.Amount.For(info.FactionMask) ?? 0;
+            accessibility = deposit.Accessibility;
             return amount > 0 || deposit.Accessibility > 0;
+        }
+
+
+        static int KitScale(StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo)
+        {
+            double need = UnmetQuantityPerDay(system, cargoId);
+            double one = EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit);
+            if (need <= 0 || one <= 0)
+                return 1;
+            return (int)Math.Min(MaxKitScale, Math.Max(1, Math.Ceiling(need / one)));
+        }
+
+        static double UnmetQuantityPerDay(StarSystem system, string cargoId)
+        {
+            long buy = 0;
+            double use = 0;
+            foreach (var colony in Colonies(system))
+            {
+                if (MarketBook.TryGet(colony, cargoId, out var listing) && !listing.Relocation)
+                    buy += Math.Max(0, listing.BuyQuantity);
+                if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)
+                    && policy.Rows.TryGetValue(cargoId, out var row) && row.UsePerDay > 0)
+                    use += row.UsePerDay;
+            }
+            return Math.Max(use, buy / (double)ManageWarehousePlan.RunwayDays);
+        }
+
+        static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
+        {
+            int mines = InstallationCount(kit, id => IsMine(id));
+            int refineries = InstallationCount(kit, id => id.Contains("refinery", StringComparison.OrdinalIgnoreCase));
+            int factories = InstallationCount(kit, id => id.Contains("factory", StringComparison.OrdinalIgnoreCase));
+            double farmPoints = FarmPoints(kit);
+
+            var recipe = MaterialOf(sponsorInfo.Data, cargoId);
+            if (recipe != null && recipe.IndustryPointCosts > 0 && recipe.OutputAmount > 0)
+            {
+                double ip = 0;
+                if (string.Equals(recipe.IndustryTypeID, "refining", StringComparison.OrdinalIgnoreCase))
+                    ip = refineries * NominalRefineryPoints;
+                else if (string.Equals(recipe.IndustryTypeID, "manufacturing", StringComparison.OrdinalIgnoreCase))
+                    ip = factories * NominalFactoryPoints;
+                else if (string.Equals(recipe.IndustryTypeID, "agriculture", StringComparison.OrdinalIgnoreCase))
+                    ip = farmPoints;
+                if (ip > 0)
+                    return ip / recipe.IndustryPointCosts * recipe.OutputAmount;
+            }
+
+            if (string.Equals(kit.Category, "farm", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cargoId, ColonyNeeds.FoodId, StringComparison.Ordinal))
+                return Math.Max(1, farmPoints);
+
+            if (mines > 0 && HasDeposit(sponsorInfo, body, cargoId, out _, out double accessibility))
+                return mines * NominalMinePerDay * Math.Max(0, accessibility);
+
+            if (mines > 0)
+                return mines * NominalMinePerDay;
+            if (farmPoints > 0)
+                return farmPoints;
+            if (refineries > 0)
+                return NominalRefineryPoints;
+            if (factories > 0)
+                return NominalFactoryPoints;
+            return 0;
+        }
+
+        static int InstallationCount(NpcCompanyKitBlueprint kit, Func<string, bool> match)
+            => kit.Installations?.Sum(i => match(i.Id ?? "") ? (int)i.Amount : 0) ?? 0;
+
+        static bool IsMine(string id)
+            => id.Contains("mine", StringComparison.OrdinalIgnoreCase)
+               && !id.Contains("admin", StringComparison.OrdinalIgnoreCase);
+
+        static double FarmPoints(NpcCompanyKitBlueprint kit)
+        {
+            double points = 0;
+            if (kit.Installations == null)
+                return 0;
+            foreach (var item in kit.Installations)
+            {
+                string id = item.Id ?? "";
+                if (id.Contains("farm-small", StringComparison.OrdinalIgnoreCase))
+                    points += item.Amount * FarmSmallPointsPerDay;
+                else if (id.Contains("farm", StringComparison.OrdinalIgnoreCase))
+                    points += item.Amount * FarmSitePointsPerDay;
+            }
+            return points;
+        }
+
+        static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(NpcCompanyKitBlueprint kit, int scale)
+        {
+            scale = Math.Clamp(scale, 1, MaxKitScale);
+            var list = new List<ColonyBlueprint.StartingItemBlueprint>();
+            foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
+            {
+                uint amount = item.Amount;
+                if (scale > 1 && ScalesWithDemand(item.Id))
+                    amount = (uint)Math.Min(uint.MaxValue, (long)item.Amount * scale);
+                list.Add(new ColonyBlueprint.StartingItemBlueprint { Id = item.Id, Amount = amount, Type = item.Type });
+            }
+            return list;
+        }
+
+        static bool ScalesWithDemand(string? id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return false;
+            if (id.Contains("city-hall", StringComparison.OrdinalIgnoreCase)
+                || id.Contains("logistics-office", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
+        }
+
+        static List<ColonyBlueprint.MarketRowBlueprint> CharterMarket(FactionInfoDB info, string cargoId, double targetPerDay)
+        {
+            // Do not set GapPerDay: SeedMarketRows would copy it into the policy Min, and RunMarketPlan
+            // uses policy Min as a sell hold, so a 75-day Make target would keep the founding good off
+            // the market. IndustryMin is applied after the colony is created.
+            var row = new ColonyBlueprint.MarketRowBlueprint
+            {
+                CargoId = cargoId,
+                Role = "Sell",
+            };
+            if (CompanySellDays > 0)
+                row.Max = Math.Max(1, (long)Math.Ceiling(targetPerDay * CompanySellDays));
+            return new List<ColonyBlueprint.MarketRowBlueprint> { row };
+        }
+
+        static void ApplyFoundingMake(Entity colony, string cargoId, double targetPerDay)
+        {
+            long make = Math.Max(1, (long)Math.Ceiling(targetPerDay * ManageWarehousePlan.OutputMakeDays));
+            long? sellAbove = CompanySellDays > 0
+                ? Math.Max(1, (long)Math.Ceiling(targetPerDay * CompanySellDays))
+                : null;
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row))
+                row.Min = make; // Make target; RunMarketPlan does not hold this back from sale
+            var existing = StockRules.Get(colony, cargoId);
+            StockRules.WriteAdminRule(colony, cargoId,
+                existing?.MarketMin,
+                make,
+                existing?.IndustryMax,
+                sellAbove);
+        }
+
+        static void UnlockRecipeTree(FactionInfoDB info, string cargoId)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            void Walk(string id)
+            {
+                if (string.IsNullOrEmpty(id) || !seen.Add(id))
+                    return;
+                if (info.Data.LockedCargoGoods.Contains(id))
+                    info.Data.Unlock(id);
+                var material = MaterialOf(info.Data, id);
+                if (material?.ResourceCosts == null)
+                    return;
+                foreach (var input in material.ResourceCosts.Keys)
+                    Walk(input);
+            }
+            Walk(cargoId);
+        }
+
+        static void RegisterRecipes(FactionInfoDB info)
+        {
+            foreach (var mat in info.Data.CargoGoods.GetMaterialsList())
+                info.IndustryDesigns[mat.UniqueID] = mat;
+        }
+
+        static void SeedInputBuys(Game game, Entity colony, FactionInfoDB info, string cargoId, double targetPerDay)
+        {
+            var recipe = MaterialOf(info.Data, cargoId);
+            if (recipe?.ResourceCosts == null || recipe.ResourceCosts.Count == 0 || recipe.OutputAmount <= 0)
+                return;
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+                colony.SetDataBlob(policy = new ColonyMarketPolicyDB());
+            foreach (var (inputId, cost) in recipe.ResourceCosts)
+            {
+                if (cost <= 0 || !info.Data.CargoGoods.Contains(inputId))
+                    continue;
+                double inputPerDay = targetPerDay * cost / recipe.OutputAmount;
+                long hold = Math.Max(cost, (long)Math.Ceiling(ManageWarehousePlan.RunwayDays * inputPerDay));
+                decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
+                if (!policy.Rows.TryGetValue(inputId, out var row))
+                    policy.Rows[inputId] = row = new MarketPolicyRow { CargoId = inputId };
+                row.CargoId = inputId;
+                row.Min = Math.Max(row.Min, hold);
+                row.Ask = ask > 0 ? ask : row.Ask;
+                if (row.BidFactor <= 0)
+                    row.BidFactor = 0.75;
+                if (row.Bid <= 0 && ask > 0)
+                    row.Bid = Math.Round(ask * (decimal)row.BidFactor, 2, MidpointRounding.AwayFromZero);
+                // UsePerDay stays 0: this is a buy-and-hold, not a consumption sink.
+                var existing = StockRules.Get(colony, inputId);
+                StockRules.WriteAdminRule(colony, inputId,
+                    Math.Max(existing?.MarketMin ?? 0, hold),
+                    existing?.Min,
+                    existing?.IndustryMax,
+                    existing?.Max);
+            }
+        }
+
+        static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
+        {
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power) || power.Plants == null)
+                return;
+            var fuelIds = power.Plants
+                .Select(p => p.FuelId)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct(StringComparer.Ordinal);
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+                return;
+            foreach (var fuelId in fuelIds)
+            {
+                if (info.Data.LockedCargoGoods.Contains(fuelId))
+                    info.Data.Unlock(fuelId);
+                var cargo = info.Data.CargoGoods.GetAny(fuelId);
+                if (cargo == null)
+                    continue;
+                long want = ColonyPowerProcessor.FuelReserveUnits(colony, fuelId);
+                if (want <= 0)
+                    want = 1_000;
+                long have = storage.GetUnitsStored(cargo, includeEscro: false);
+                if (have < want)
+                    storage.AddCargoByUnit(cargo, want - have);
+                if (string.Equals(fuelId, foundingGood, StringComparison.Ordinal))
+                    continue;
+                var existing = StockRules.Get(colony, fuelId);
+                StockRules.WriteAdminRule(colony, fuelId,
+                    Math.Max(existing?.MarketMin ?? 0, want),
+                    existing?.Min,
+                    existing?.IndustryMax,
+                    Math.Max(existing?.Max ?? 0, want));
+            }
+        }
+
+        static void ReserveKitStores(Entity colony, IEnumerable<ColonyBlueprint.StartingItemBlueprint> cargo, string foundingGood)
+        {
+            foreach (var item in cargo)
+            {
+                if (string.IsNullOrEmpty(item.Id) || item.Amount == 0)
+                    continue;
+                if (string.Equals(item.Id, foundingGood, StringComparison.Ordinal))
+                    continue;
+                long amount = item.Amount;
+                var existing = StockRules.Get(colony, item.Id);
+                StockRules.WriteAdminRule(colony, item.Id,
+                    Math.Max(existing?.MarketMin ?? 0, amount),
+                    existing?.Min,
+                    existing?.IndustryMax,
+                    Math.Max(existing?.Max ?? 0, amount));
+            }
+        }
+
+        static ProcessedMaterial? MaterialOf(FactionDataStore data, string cargoId)
+        {
+            if (data.CargoGoods.IsMaterial(cargoId))
+                return data.CargoGoods.GetMaterial(cargoId);
+            if (data.LockedCargoGoods.IsMaterial(cargoId))
+                return data.LockedCargoGoods.GetMaterial(cargoId);
+            return null;
         }
 
         static void CopyLibraries(FactionInfoDB from, FactionInfoDB to)
