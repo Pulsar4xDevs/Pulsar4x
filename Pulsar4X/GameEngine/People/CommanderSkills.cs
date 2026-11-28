@@ -44,6 +44,33 @@ public static class CommanderSkills
         db.Experience = total;
     }
 
+    /// <summary>
+    /// Grants <paramref name="amount"/> in <paramref name="domain"/>, but no more than
+    /// <paramref name="dailyCap"/> minus what this commander already received in that domain
+    /// on <paramref name="atDateTime"/>'s game day. Returns the points actually granted.
+    /// </summary>
+    public static int GrantDaily(CommanderDB db, SkillDomain domain, DateTime atDateTime, int amount, int dailyCap)
+    {
+        if (amount <= 0 || dailyCap <= 0)
+            return 0;
+        if (db.DailySkillGrantDate.Date != atDateTime.Date)
+        {
+            db.DailySkillGrantDate = atDateTime.Date;
+            db.DailySkillGranted.Clear();
+        }
+        int already = db.DailySkillGranted.TryGetValue(domain, out var v) ? v : 0;
+        int room = dailyCap - already;
+        if (room <= 0)
+            return 0;
+        int grant = Math.Min(amount, room);
+        int before = Get(db, domain);
+        Grant(db, domain, grant);
+        int given = Get(db, domain) - before;
+        if (given > 0)
+            db.DailySkillGranted[domain] = already + given;
+        return given;
+    }
+
     /// <summary>1.0 at skill 0. Each point of skill adds 0.01. A filled cap of 100 stays 2.0.</summary>
     public static float Quality(CommanderDB db, SkillDomain domain)
         => 1f + Get(db, domain) / 100f;

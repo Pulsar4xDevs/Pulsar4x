@@ -8,6 +8,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Factions;
 using Pulsar4X.Engine;
+using GameEngine.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
@@ -335,6 +336,11 @@ namespace Pulsar4X.Industry
                             batchJob.Status = IndustryJobStatus.Completed;
                             designInfo.OnConstructionComplete(industryEntity, stockpile, prodLineID, batchJob, designInfo);
 
+                            // The batch is done: a one-shot met its count, or a repeat/stock job reset NumberCompleted to 0.
+                            if (batchJob.NumberCompleted == batchJob.NumberOrdered
+                                || (batchJob.Auto && batchJob.NumberCompleted == 0))
+                                IndustrySeat.GrantForCompletedJob(industryEntity, industryEntity.StarSysDateTime);
+
                             // A stock order's batch is done (the repeat reset its count): it waits for the stock to drop again,
                             // or starts the next batch (and re-chains its feeders) when stock is already below the level.
                             if (batchJob.StockThreshold != null && batchJob.NumberCompleted == 0)
@@ -545,6 +551,94 @@ namespace Pulsar4X.Industry
         }
 
         /// <summary>
+        /// Resource units this job still needs for every remaining item (the current item's unpaid
+        /// inputs plus a full recipe for each item not yet started). Used by <see cref="AutoAddSubJobs"/>
+        /// so feeder jobs are sized for the whole parent order, not one unit.
+        /// </summary>
+        internal static Dictionary<string, long> RemainingResourceDemand(IndustryJob job)
+        {
+            var demand = new Dictionary<string, long>();
+            if (job.ResourcesCosts == null || job.ResourcesCosts.Count == 0)
+                return demand;
+            long leftover = Math.Max(0, job.NumberOrdered - job.NumberCompleted);
+            if (leftover <= 0)
+                return demand;
+            long costSum = 0;
+            foreach (var v in job.ResourcesCosts.Values)
+                costSum += v;
+            long remainingSum = 0;
+            foreach (var v in job.ResourcesRequiredRemaining.Values)
+                remainingSum += v;
+            bool currentStarted = leftover > 0
+                && (job.ProductionPointsLeft < job.ProductionPointsCost || remainingSum < costSum);
+            long fullAfterCurrent = currentStarted ? leftover - 1 : leftover;
+            foreach (var kv in job.ResourcesCosts)
+            {
+                long n = kv.Value * fullAfterCurrent;
+                if (currentStarted)
+                {
+                    job.ResourcesRequiredRemaining.TryGetValue(kv.Key, out long rem);
+                    n += rem;
+                }
+                if (n > 0)
+                    demand[kv.Key] = n;
+            }
+            return demand;
+        }
+
+        /// <summary>
+        /// A queued or in-progress job on this colony for <paramref name="itemGuid"/> that can still take more
+        /// units (not a finished job, not an idle stock order waiting for stock to drop). Prefers a job already
+        /// being worked, then a queued one. Null when none exists.
+        /// </summary>
+        internal static IndustryJob? ExistingOpenJob(Entity colony, string itemGuid, IndustryJob? except = null)
+        {
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+                return null;
+            IndustryJob? queued = null;
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                foreach (var job in line.Jobs)
+                {
+                    if (ReferenceEquals(job, except) || job.Refit != null || job.Recycle != null || job.ItemGuid != itemGuid)
+                        continue;
+                    if (job.NumberCompleted >= job.NumberOrdered)
+                        continue;
+                    if (job.StockThreshold != null && !job.StockBatchStarted
+                        && job.Status == IndustryJobStatus.Idle)
+                        continue;
+                    if (job.Status == IndustryJobStatus.Processing
+                        || job.Status == IndustryJobStatus.MissingResources)
+                        return job;
+                    queued ??= job;
+                }
+            }
+            return queued;
+        }
+
+        /// <summary>
+        /// Adds <paramref name="extraBatches"/> to an existing open job for this design, then re-chains its
+        /// feeders so they cover the new remaining demand. Returns false when there is no such job.
+        /// </summary>
+        internal static bool TryAddToExistingJob(Entity colony, IConstructableDesign design, ushort extraBatches,
+            string why, out IndustryJob job, bool autoAddSubJobs = true, IndustryJob? except = null)
+        {
+            job = ExistingOpenJob(colony, design.UniqueID, except)!;
+            if (job == null || extraBatches == 0)
+                return false;
+            int next = Math.Min(job.NumberOrdered + extraBatches, ushort.MaxValue);
+            int added = next - job.NumberOrdered;
+            if (added <= 0)
+                return true;
+            job.NumberOrdered = (ushort)next;
+            ShipLogBook.NoteIndustryChange(colony,
+                $"{HeadName(colony)} added {added} {job.Name} to the existing job ({why}); it is now {job.NumberOrdered}");
+            if (autoAddSubJobs)
+                AutoAddSubJobs(colony, job);
+            return true;
+        }
+
+        /// <summary>
         /// Queues a one-shot job on this colony's fastest accepting line for each buildable input the stockpile is
         /// short of, recursively, and writes one colony log line per job, in the industry head's name. This is the
         /// industry head's work: the caller checks <see cref="GameEngine.People.IndustrySeat.HasHead"/> first.
@@ -560,7 +654,7 @@ namespace Pulsar4X.Industry
                 throw new Exception("Unable to find IndustryAbilityDB");
             }
 
-            foreach (var shortfall in InputShortfalls(industryEntity, job.ResourcesRequiredRemaining, stockpile, job))
+            foreach (var shortfall in InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job))
             {
                 if (shortfall.Builder is not { } des)
                     continue; // a raw resource: nothing here can build it

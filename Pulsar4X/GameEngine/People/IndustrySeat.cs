@@ -16,6 +16,23 @@ public static class IndustrySeat
 {
     public const string BothPosts = "One person cannot hold both the city-hall chair and the industry seat.";
 
+    /// <summary>Industry XP granted to the seated industry head for one completed factory job.</summary>
+    public const int JobXp = 1;
+
+    /// <summary>Industry XP an industry head may earn from completed factory jobs in one game day.</summary>
+    public const int JobXpDailyCap = 10;
+
+    /// <summary>
+    /// Grants <see cref="JobXp"/> Industry to the seated industry head when a factory job's batch finishes.
+    /// No-op with no head, or once the daily cap is reached. Returns the points granted.
+    /// </summary>
+    public static int GrantForCompletedJob(Entity colony, DateTime atDateTime)
+    {
+        if (!TryGetHead(colony, out var head) || !head.TryGetDataBlob<CommanderDB>(out var db))
+            return 0;
+        return CommanderSkills.GrantDaily(db, SkillDomain.Industry, atDateTime, JobXp, JobXpDailyCap);
+    }
+
     /// <summary>
     /// The seated head's entity id, or -1 when the seat is empty, the colony has none, or the stored id no longer
     /// names a live person of the colony's faction (see <see cref="TryGetHead"/>).
