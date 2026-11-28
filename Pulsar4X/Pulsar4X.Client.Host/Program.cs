@@ -1,24 +1,23 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Feedback;
 using Pulsar4X.Client.Host;
 
-// `--version`: print the version and exit before anything graphical starts (used by the release smoke test).
-if (args.Contains("--version"))
+// `--version` (any case): print the version and exit before anything graphical starts
+// (used by the release smoke test).
+if (HostArguments.WantsVersion(args))
 {
-    var assembly = Assembly.GetExecutingAssembly();
-    Console.WriteLine("Pulsar4X " + (assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? assembly.GetName().Version?.ToString()));
+    Console.WriteLine(HostArguments.FormatVersion(Assembly.GetExecutingAssembly()));
     return;
 }
 // A published build carries its mods in <app>/Data (nothing copies them to the user's folder as the dev build does).
-// An explicit --data/-d still wins.
+// An explicit --data/-d with a path still wins. A bare -d/--data with no path is treated
+// as unset (with a warning) so it does not suppress that default.
 var shippedMods = Path.Combine(AppContext.BaseDirectory, "Data");
-if (Directory.Exists(shippedMods) && !args.Any(a => a is "--data" or "-d"))
-    args = args.Concat(new[] { "--data", shippedMods }).ToArray();
+args = HostArguments.ApplyShippedModsDefault(args, shippedMods, Console.Out);
 
 #if TRACE
 Trace.Listeners.Add(new ConsoleTraceListener());

@@ -59,10 +59,13 @@ redistributable** is needed. File names are unchanged (`SDL3.dll`, `SDL3_image.d
 
 ## macOS
 
-- **The macOS zips do not run until the macOS native libraries are checked in** (`Libs/osx-arm64` and `Libs/osx-x64`, produced
+- **The macOS zips are not produced until the macOS native libraries are checked in** (`Libs/osx-arm64` and `Libs/osx-x64`, produced
   by `Dependancies/macOS_NativeDeps/Build-macOS.sh` or CI: `libSDL3.dylib` and `libSDL3.0.dylib` (both real files, not
-  symlinks), the same pair for `_image` and `_ttf`, and `cimgui.dylib`). Until then the script and the workflow print a
-  warning and still produce the zips. How to build and commit them is in [native-deps.md](native-deps.md).
+  symlinks), the same pair for `_image` and `_ttf`, and `cimgui.dylib`). `tools/release.py` will not write a zip that
+  cannot start: in an all-RIDs run it skips any RID that has no natives (a notice, not a zip); if that RID was the only
+  one requested (`--rids osx-arm64`) it exits with an error. The release workflow does the same for its osx jobs (skip
+  with a notice in the all-RIDs matrix, so the Windows and Linux zips can still be drafted). How to build and commit
+  the natives is in [native-deps.md](native-deps.md).
 - The libraries and the .NET apphost are **ad-hoc signed and not notarised**. macOS quarantine, the `xattr` / right-click
   Open workaround, and notarisation (which needs Jon's Apple Developer account) are described in
   [native-deps.md, "macOS quarantine and notarisation"](native-deps.md#macos-quarantine-and-notarisation). The player
@@ -70,7 +73,7 @@ redistributable** is needed. File names are unchanged (`SDL3.dll`, `SDL3_image.d
 
 ## Checks before publishing the draft
 
-- `./Pulsar4X.Client.Host --version` prints `Pulsar4X <version>`.
+- `./Pulsar4X.Client.Host --version` (any case) prints `Pulsar4X <version>`.
 - `Data/basemod`, the natives, `Pulsar4X.Orbital.dll`, `LICENSE` and `LICENSES/` are in the folder.
 - On Linux, `ls -l` shows the program and the `.so` files executable.
 - Start the game and begin a new game from the main menu (the workflow only checks that it starts).

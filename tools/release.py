@@ -92,13 +92,28 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     if shutil.which("dotnet") is None:
         sys.exit("dotnet was not found on the PATH (the .NET 8 SDK is needed)")
-    results, warnings = [], []
-    for rid in args.rids:
-        if not natives_present(rid):
-            warnings.append(f"{rid}: Pulsar4X.Client/Libs/{rid} has no native libraries yet, so that zip will not start")
-            print("WARNING:", warnings[-1], flush=True)
-            if os.environ.get("GITHUB_ACTIONS"):
-                print(f"::warning::{warnings[-1]}", flush=True)
+    # Missing natives: fail if this RID was the only one requested (an explicit
+    # `--rids osx-arm64`, or a CI job for one platform). Skip that RID with a
+    # notice when several were asked for (the default all-four run), so a
+    # broken zip is never written. Libs/osx-* currently hold only a README.
+    requested = list(args.rids)
+    to_build, skipped = [], []
+    for rid in requested:
+        if natives_present(rid):
+            to_build.append(rid)
+            continue
+        msg = (f"{rid}: Pulsar4X.Client/Libs/{rid} has no native libraries "
+               "(no .dylib/.so/.dll besides a README), so a zip for that RID would not start.")
+        if len(requested) == 1:
+            sys.exit(msg + " Refusing to build it. Add the natives (see Pulsar4X/docs/native-deps.md) and re-run.")
+        skipped.append(msg)
+        print("SKIP:", msg, "Skipping this RID.", flush=True)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::notice::{msg} Skipping this RID.", flush=True)
+    if not to_build:
+        sys.exit("No requested RID has native libraries; nothing to package.")
+    results = []
+    for rid in to_build:
         folder = out / f"publish-{rid}"
         publish(rid, version, args.configuration, folder)
         z = make_zip(rid, version, folder, out)
@@ -107,8 +122,8 @@ def main():
         results.append(z)
         print(f"{z.name}  {z.stat().st_size / 1e6:.1f} MB", flush=True)
     print()
-    for w in warnings:
-        print("WARNING:", w)
+    for w in skipped:
+        print("SKIP:", w)
     print(f"{len(results)} zip(s) in {out}")
 
 
