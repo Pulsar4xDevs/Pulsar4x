@@ -126,13 +126,13 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Scenario / Earth start colonies keep full (exact) amounts. Charter founding
-            // is L2 crust knowledge, which is also full readings.
+            // Scenario start, PlacePlayerColonies and PlaceOwnedColonies (exactMineralReadings,
+            // the default) grant full L2 crust, including a formal survey mark, the same as
+            // CreateColony. Charter founding (exactMineralReadings: false) already granted full
+            // readings and marked L2; it still does.
             if (systemBody.TryGetDataBlob<MineralsDB>(out var mineralsDB))
-            {
-                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
-            }
-            if (!exactMineralReadings && systemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                GeoSurveyLevels.GrantCrustAccess(mineralsDB, systemBody, factionInfo, game, GeoSurveyLevels.CrustLevel);
+            if (systemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 GeoSurveyLevels.MarkComplete(geo, faction.Id, GeoSurveyLevels.CrustLevel);
 
             // Add starting installations

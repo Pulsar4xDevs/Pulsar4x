@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -6,6 +7,7 @@ using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
@@ -198,6 +200,37 @@ public class GeoSurveyLevelTests
     {
         var (game, faction) = StartLikeTheMenu("Pulsar4x.Scenario.WarpTechStart");
         AssertEarthCrustKnown(game, faction);
+    }
+
+    [Test]
+    public void WarpStart_PlayersMarsOutpost_IsCrustL2_WithFullReadings()
+    {
+        var (game, faction) = StartLikeTheMenu("Pulsar4x.Scenario.WarpTechStart");
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var sol = game.Systems.Single(s => s.ID == "system-sol");
+        var mars = NameLookup.GetFirstEntityWithName(sol, "Mars");
+        // colony-mars-outpost is placed as "Mars HQ" (player starts use "Planet HQ", not the blueprint name).
+        var outpost = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+            .Single(c => c.FactionOwnerID == faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == mars);
+        Assert.That(outpost.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Mars HQ"));
+
+        Assert.That(mars.TryGetDataBlob<GeoSurveyableDB>(out var geo), Is.True, "Mars has a survey record");
+        Assert.That(GeoSurveyLevels.GetLevel(geo, faction.Id), Is.EqualTo(GeoSurveyLevels.CrustLevel), "stored level");
+        Assert.That(GeoSurveyLevels.ProjectedCrustLevel(mars, geo, faction.Id), Is.EqualTo(GeoSurveyLevels.CrustLevel), "projected level");
+
+        Assert.That(mars.TryGetDataBlob<MineralsDB>(out var minerals), Is.True);
+        Assert.That(minerals.Minerals, Is.Not.Empty);
+        foreach (var deposit in minerals.Minerals.Values)
+        {
+            Assert.That(deposit.Amount.GetAccess(info.FactionMask), Is.EqualTo(AccessLevel.Full));
+            Assert.That(deposit.Amount.For(info.FactionMask), Is.EqualTo(deposit.Amount.Actual));
+        }
+
+        var view = new GameProjector(game).ProjectEntity(mars, faction.Id);
+        Assert.That(view.GetView<GeoSurveyView>()!.Level, Is.EqualTo(2));
+        var crust = view.GetView<MineralDepositsView>()!.Deposits.Where(r => r.Layer == DepositLayer.Crust).ToList();
+        Assert.That(crust, Is.Not.Empty);
+        Assert.That(crust.All(r => r.Access == DepositAccess.Full), Is.True);
     }
 
     [Test]
