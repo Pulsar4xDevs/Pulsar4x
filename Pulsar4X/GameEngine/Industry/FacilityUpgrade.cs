@@ -135,6 +135,8 @@ public static class FacilityUpgrade
             return NotInstallation;
         if (IsQueued(construction, lineId))
             return InProgress;
+        if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(design, colony) is { } layerRefusal)
+            return layerRefusal;
 
         if (LocalConstructionJob.IsCrate(design))
         {

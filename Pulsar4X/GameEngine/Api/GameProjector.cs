@@ -2001,41 +2001,49 @@ namespace Pulsar4X.Engine.Api
             colony.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             var rows = new List<MineralMiningRow>(deposits.Minerals.Count);
-            foreach (var (mineralId, deposit) in deposits.Minerals)
+            foreach (var layer in MiningHelper.Layers)
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
-
-                long? stockpile = null;
-                if (storage != null)
+                var layerDeposits = deposits.For(layer);
+                var actualRates = mining?.ActualRate(layer);
+                foreach (var (mineralId, deposit) in layerDeposits)
                 {
-                    var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
-                    stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                    // Crust rows always list (amount masked); mantle and seabed rows only appear once
+                    // the viewer's faction has surveyed that layer, so an unsurveyed layer is not leaked.
+                    if (layer != DepositLayer.Crust && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
+
+                    long? stockpile = null;
+                    if (storage != null)
+                    {
+                        var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
+                        stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    }
+
+                    bool canMine = actualRates != null && actualRates.ContainsKey(mineralId);
+                    long annualProduction = canMine ? 365 * actualRates![mineralId] : 0;
+
+                    long? available = deposit.Amount.For(factionMask);
+                    long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId, layer);
+                    rows.Add(new MineralMiningRow(
+                        mineralId,
+                        mineral.Name,
+                        mineral.Description,
+                        stockpile,
+                        available,
+                        deposit.Accessibility,
+                        annualProduction,
+                        canMine,
+                        layer)
+                    {
+                        BodyAnnualProduction = bodyAnnual,
+                        YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
+                    });
                 }
-
-                bool canMine = mining != null && mining.ActualMiningRate.ContainsKey(mineralId);
-                long annualProduction = canMine ? 365 * mining!.ActualMiningRate[mineralId] : 0;
-
-                long? available = deposit.Amount.For(factionMask);
-                long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId);
-                rows.Add(new MineralMiningRow(
-                    mineralId,
-                    mineral.Name,
-                    mineral.Description,
-                    stockpile,
-                    available,
-                    deposit.Accessibility,
-                    annualProduction,
-                    canMine,
-                    DepositLayer.Crust)
-                {
-                    BodyAnnualProduction = bodyAnnual,
-                    YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
-                });
             }
 
             return new ColonyMiningView(mining?.NumberOfMines ?? 0)
             {
-                Minerals = rows.OrderBy(r => r.Name).ToList(),
+                Minerals = rows.OrderBy(r => r.Name).ThenBy(r => r.Layer).ToList(),
             };
         }
 

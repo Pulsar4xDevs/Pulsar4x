@@ -9,6 +9,12 @@ public class GeoSurveyableDB : BaseDataBlob
     public uint PointsRequired { get; set; }
 
     /// <summary>
+    /// True for a record attached to a body that had none (Earth). Such a body stays exempt from
+    /// the L1 founding requirement for every faction, including ones that found after the record exists.
+    /// </summary>
+    public bool ReconExempt { get; set; }
+
+    /// <summary>
     /// Stores the status of the geosurveys that have been conducted by each faction
     /// Key: faction id
     /// Value: the points remaining to complete the survey (current stage, once levels are in use)

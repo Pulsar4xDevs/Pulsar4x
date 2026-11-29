@@ -1227,8 +1227,7 @@ namespace Pulsar4X.Engine.Api
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo) || factionInfo.Species.Count == 0)
                 return CommandResult.Reject("The faction has no species to settle the colony with.");
 
-            if (body.TryGetDataBlob<GeoSurveyableDB>(out var geo)
-                && !geo.HasLevel(faction.Id, GeoSurveyLevels.ReconLevel))
+            if (!GeoSurveyLevels.CanFoundColony(body, faction.Id))
                 return CommandResult.Reject("This body has not been reconnoitred yet.");
 
             return Dispatch(Pulsar4X.Colonies.CreateColonyOrder.CreateCommand(faction, factionInfo.Species[0], body));
@@ -2785,12 +2784,18 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("That component is already in the construction queue.");
 
             if (colony)
+            {
+                if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } layerRefusal)
+                    return CommandResult.Reject(layerRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance));
+            }
 
             if (install.ColonyId is not int colonyId)
                 return CommandResult.Reject("No colony in transfer range.");
             if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason))
                 return CommandResult.Reject(reason);
+            if (GeoSurveyLevels.InstallRefusal(instance.Design, target) is { } targetRefusal)
+                return CommandResult.Reject(targetRefusal);
 
             return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, target));
         }
@@ -2856,6 +2861,8 @@ namespace Pulsar4X.Engine.Api
                 && commanded.TryGetDataBlob<LocalConstructionDB>(out var construction)
                 && construction.PointsPerDay > 0)
             {
+                if (GeoSurveyLevels.InstallRefusal(componentDesign, commanded) is { } installRefusal)
+                    return CommandResult.Reject(installRefusal);
                 job.InstallOn = commanded;
             }
 
@@ -3036,11 +3043,17 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("That component is already in the construction queue.");
 
                 if (colony)
+                {
+                    if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } mountLayerRefusal)
+                        return CommandResult.Reject(mountLayerRefusal);
                     return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance));
+                }
                 if (add.ColonyId is not int mountColonyId)
                     return CommandResult.Reject("No colony in transfer range.");
                 if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason))
                     return CommandResult.Reject(mountReason);
+                if (GeoSurveyLevels.InstallRefusal(instance.Design, mountTarget) is { } mountTargetRefusal)
+                    return CommandResult.Reject(mountTargetRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, mountTarget));
             }
 
@@ -3050,11 +3063,17 @@ namespace Pulsar4X.Engine.Api
                     : "That design is carried as cargo. Queue a crate from the hold.");
 
             if (colony)
+            {
+                if (GeoSurveyLevels.InstallRefusal(design, commanded) is { } assembleLayerRefusal)
+                    return CommandResult.Reject(assembleLayerRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design));
+            }
             if (add.ColonyId is not int assembleColonyId)
                 return CommandResult.Reject("No colony in transfer range.");
             if (!TryResolveConstructionColony(commanded, assembleColonyId, out var assembleTarget, out var assembleReason))
                 return CommandResult.Reject(assembleReason);
+            if (GeoSurveyLevels.InstallRefusal(design, assembleTarget) is { } assembleTargetRefusal)
+                return CommandResult.Reject(assembleTargetRefusal);
             return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design, assembleTarget));
         }
 

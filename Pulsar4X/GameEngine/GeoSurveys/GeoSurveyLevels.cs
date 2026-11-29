@@ -252,13 +252,17 @@ public static class GeoSurveyLevels
 
     /// <summary>
     /// True when this faction may found a colony on the body: bodies with a survey
-    /// record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
+    /// record need at least L1 recon. Earth (no record, or an on-demand record marked
+    /// <see cref="GeoSurveyableDB.ReconExempt"/>) is exempt for every faction.
     /// </summary>
     public static bool CanFoundColony(Entity body, int factionId)
     {
         if (body == null)
             return false;
         if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+            return true;
+        // Earth gets a record on demand (a survey station); that must not impose the gate on later factions.
+        if (geo.ReconExempt)
             return true;
         return HasLevel(geo, factionId, ReconLevel);
     }
@@ -552,6 +556,39 @@ public static class GeoSurveyLevels
         };
     }
 
+    /// <summary>
+    /// Why <paramref name="design"/> cannot be built or installed at <paramref name="colony"/>: a survey
+    /// station or mine for a layer the colony's body does not have (mantle needs a Terrestrial, Moon or
+    /// DwarfPlanet; seabed needs <see cref="MiningHelper.HasOcean"/>). Null when it can.
+    /// Run-time stays guarded too (GroundSurveyProcessor), but a dead facility must not be built.
+    /// </summary>
+    public static string? InstallRefusal(Pulsar4X.Components.ComponentDesign? design, Entity? colony)
+    {
+        if (design == null || colony == null)
+            return null;
+        string? layerKey = null;
+        string noun = "facility";
+        if (design.AttributesByType.TryGetValue(typeof(GroundSurveyAtb), out var survey) && survey is GroundSurveyAtb station)
+        {
+            layerKey = station.Layer;
+            noun = "survey station";
+        }
+        else if (design.AttributesByType.TryGetValue(typeof(MineResourcesAtbDB), out var mine) && mine is MineResourcesAtbDB atb)
+        {
+            layerKey = atb.Layer;
+            noun = "mine";
+        }
+        if (layerKey == null || !TryParseLayer(layerKey, out var layer) || layer == DepositLayer.Crust)
+            return null;
+        if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfo) || !colonyInfo.PlanetEntity.IsValid)
+            return null;
+        if (CanSurveyLayer(colonyInfo.PlanetEntity, layer))
+            return null;
+        return layer == DepositLayer.Seabed
+            ? $"A seabed {noun} needs a body with an ocean."
+            : $"A mantle {noun} needs a terrestrial planet, moon or dwarf planet.";
+    }
+
     /// <summary>True when this faction still has work a station of this layer can do.</summary>
     public static bool LayerNeedsSurvey(GeoSurveyableDB db, int factionId, DepositLayer layer, Game? game)
     {
@@ -601,7 +638,7 @@ public static class GeoSurveyLevels
         if (body.TryGetDataBlob<GeoSurveyableDB>(out var existing))
             return existing;
 
-        var geo = new GeoSurveyableDB { PointsRequired = DefaultPointsRequired };
+        var geo = new GeoSurveyableDB { PointsRequired = DefaultPointsRequired, ReconExempt = true };
         body.SetDataBlob(geo);
         if (game == null)
             return geo;

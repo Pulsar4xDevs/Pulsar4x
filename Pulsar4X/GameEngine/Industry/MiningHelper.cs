@@ -198,6 +198,23 @@ namespace Pulsar4X.Industry
             return total;
         }
 
+        /// <summary>
+        /// Annual production of one mineral on one layer by every colony on the body (all factions).
+        /// Depletion of a layer's deposit is judged against this, not the all-layer sum.
+        /// </summary>
+        public static long BodyAnnualProduction(Entity body, int mineralId, DepositLayer layer)
+        {
+            long total = 0;
+            foreach (var colony in body.ColoniesOnBody())
+            {
+                if (!colony.TryGetDataBlob<MiningDB>(out var mining))
+                    continue;
+                if (mining.ActualRate(layer).TryGetValue(mineralId, out var rate))
+                    total += 365 * rate;
+            }
+            return total;
+        }
+
         /// <summary>Years until <paramref name="amount"/> runs out at <paramref name="annual"/>; null if nothing mines it.</summary>
         public static double? YearsToDepletion(long? amount, long annual)
             => amount is long a && annual > 0 ? (double)a / annual : null;

@@ -96,6 +96,8 @@ public class AddToConstructionQueueOrder : EntityAction
             return false;
         if (_upgradeLineId != null)
             return _design != null && FacilityUpgrade.Rejection(_actor, _upgradeLineId, _design, _instance) == null;
+        if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(_instance?.Design ?? _design, _targetColony ?? _actor) != null)
+            return false;
         if (!_actor.TryGetDataBlob<LocalConstructionDB>(out var construction) || construction.PointsPerDay <= 0)
             return false;
         if (_targetColony != null)
