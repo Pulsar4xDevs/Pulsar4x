@@ -6,6 +6,7 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Industry;
@@ -22,6 +23,48 @@ namespace Pulsar4X.GeoSurveys;
 public static class GeoSurveyLevels
 {
     public const string CrustSurveyTechId = "tech-crust-survey";
+    public const string MantleSurveyTechId = "tech-mantle-survey";
+    public const string SeabedSurveyTechId = "tech-seabed-survey";
+
+    /// <summary>The tech that opens survey stations and mines for <paramref name="layer"/>.</summary>
+    public static string SurveyTechId(DepositLayer layer) => layer switch
+    {
+        DepositLayer.Mantle => MantleSurveyTechId,
+        DepositLayer.Seabed => SeabedSurveyTechId,
+        _ => CrustSurveyTechId,
+    };
+
+    /// <summary>True when any deposit on the layer is readable by the mask (access is not None).</summary>
+    public static bool LayerKnownTo(MineralsDB? minerals, DepositLayer layer, int factionMask)
+    {
+        if (minerals == null)
+            return false;
+        foreach (var deposit in minerals.For(layer).Values)
+        {
+            if (deposit.Amount.GetAccess(factionMask) != AccessLevel.None)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The sponsor/company hand-over: every layer <paramref name="fromMask"/> can read is granted to
+    /// <paramref name="toMask"/> as full (exact) readings. Returns the layers handed over.
+    /// </summary>
+    public static List<DepositLayer> HandOverReadings(MineralsDB? minerals, int fromMask, int toMask)
+    {
+        var handed = new List<DepositLayer>();
+        if (minerals == null)
+            return handed;
+        foreach (var layer in MiningHelper.Layers)
+        {
+            if (!LayerKnownTo(minerals, layer, fromMask))
+                continue;
+            minerals.GrantLayerAccess(layer, toMask);
+            handed.Add(layer);
+        }
+        return handed;
+    }
     public const byte ReconLevel = 1;
     public const byte CrustLevel = 2;
 
@@ -265,6 +308,24 @@ public static class GeoSurveyLevels
         if (geo.ReconExempt)
             return true;
         return HasLevel(geo, factionId, ReconLevel);
+    }
+
+    /// <summary>
+    /// The crust level a faction should be shown for a body. The stored level, raised for start knowledge that never ran a
+    /// survey: the owner of a colony on a recon-exempt body (Earth, no record or an on-demand
+    /// <see cref="GeoSurveyableDB.ReconExempt"/> one) reads as crust L2, and any other faction on such a body as at least L1.
+    /// A body with no minerals (a gas giant) has no crust to project.
+    /// </summary>
+    public static int ProjectedCrustLevel(Entity body, GeoSurveyableDB? geo, int factionId)
+    {
+        int level = geo != null ? GetLevel(geo, factionId) : 0;
+        bool exempt = geo != null ? geo.ReconExempt : body.HasDataBlob<MineralsDB>();
+        if (!exempt)
+            return level;
+        if (level >= CrustLevel)
+            return level;
+        bool owns = body.ColoniesOnBody().Any(c => c.FactionOwnerID == factionId);
+        return owns ? CrustLevel : Math.Max(level, (int)ReconLevel);
     }
 
     /// <summary>Give this faction formal L1 recon without running a survey.</summary>

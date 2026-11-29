@@ -789,12 +789,19 @@ namespace Pulsar4X.Engine.Api
                 layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Seabed));
             var layerList = layers.Count > 0 ? layers : null;
 
+            // Start knowledge that never ran a survey still shows: the owner of Earth is crust L2, others on a
+            // recon-exempt body at least L1.
+            int projected = GeoSurveyLevels.ProjectedCrustLevel(body, g, factionId);
+            int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
+
             if (!hasGeo)
             {
-                return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
+                if (projected == 0)
+                    return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(done, true, done ? 100 : 0, 0, 0, projected, tier, layerList);
             }
 
-            int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
             GeoSurveyLevels.EnsureDerived(g, factionId);
             bool started = g.HasSurveyStarted(factionId);
             int level = GeoSurveyLevels.GetLevel(g, factionId);
@@ -816,6 +823,13 @@ namespace Pulsar4X.Engine.Api
             }
             if (completed < 0)
                 completed = 0;
+
+            if (projected > level)
+            {
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(g.IsSurveyComplete(factionId) || done, true, done ? 100 : percent,
+                    done ? g.PointsRequired : stageCost, done ? g.PointsRequired : completed, projected, tier, layerList);
+            }
 
             return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList);
         }
@@ -847,12 +861,23 @@ namespace Pulsar4X.Engine.Api
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
 
+            // A crust surveyed to L2 (or Earth's start knowledge) reads in full: access follows the survey level, not the mask.
+            body.TryGetDataBlob<GeoSurveyableDB>(out var surveyRecord);
+            bool crustFull = GeoSurveyLevels.ProjectedCrustLevel(body, surveyRecord, factionId) >= GeoSurveyLevels.CrustLevel;
+
             var rows = new List<MineralDepositRow>();
             foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
             {
                 foreach (var (mineralId, deposit) in minerals.For(layer))
                 {
                     if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+
+                    if (layer == DepositLayer.Crust && crustFull)
+                    {
+                        rows.Add(new MineralDepositRow(mineralId, mineral.Name, DepositAccess.Full,
+                            deposit.Amount.Actual, deposit.Accessibility, layer));
+                        continue;
+                    }
 
                     var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
                     // Un-surveyed deposits must not leak their existence/accessibility to the faction.
@@ -2637,7 +2662,8 @@ namespace Pulsar4X.Engine.Api
                             continue;
                         crates.Add(new ConstructionCrateView(
                             instance.ID, instance.Design.UniqueID, instance.Name,
-                            LocalConstructionJob.MountCost(instance.MassPerUnit)));
+                            LocalConstructionJob.MountCost(instance.MassPerUnit),
+                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
                     }
                 }
             }
@@ -2668,6 +2694,7 @@ namespace Pulsar4X.Engine.Api
                 sites.Add(new ConstructionSiteView(design.UniqueID, design.Name, design.IndustryPointCosts)
                 {
                     MissingResources = missing,
+                    Refusal = isShip ? null : GeoSurveyLevels.InstallRefusal(design, entity),
                 });
             }
 

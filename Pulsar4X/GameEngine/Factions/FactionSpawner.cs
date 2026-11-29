@@ -83,6 +83,7 @@ namespace Pulsar4X.Factions
             game.NpcCompanies ??= new NpcCompanyBook();
             FoldDue(game, system, now);
             ConsiderSpawn(game, system, now);
+            NpcGeoPlan.TickSystem(game, system, now);
         }
 
         /// <summary>Test helper: run the monthly check on every system.</summary>
@@ -248,21 +249,26 @@ namespace Pulsar4X.Factions
             if (kit == null)
                 return null;
 
-            var body = PlaceOn(game, system, sponsor, sponsorColony, cargoId, kit);
-            if (body == null)
+            var placed = PlaceOn(game, system, sponsor, sponsorColony, cargoId, kit);
+            if (placed == null)
                 return null;
+            var body = placed.Value.Body;
+            var layer = placed.Value.Layer;
+            // A mantle or seabed charter mines with the sponsor's design for that layer, in place of the kit's crust mine.
+            if (layer != DepositLayer.Crust)
+                kit = WithLayerMine(kit, placed.Value.MineDesignId!);
 
             string goodName = GoodName(sponsorInfo.Data, cargoId);
             string companyName = UniqueName(game, CompanyName(game, sponsor, goodName));
             string abbr = Abbreviation(companyName);
 
-            int scale = KitScale(system, cargoId, kit, body, sponsorInfo);
+            int scale = KitScale(system, cargoId, kit, body, sponsorInfo, layer);
             int people = PeopleForScale(scale);
             if (!TryTakePeople(sponsorColony, people, out var species, out _))
                 return null;
             var installations = ScaledInstallations(kit, scale);
             var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>()).ToList();
-            double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit) * scale);
+            double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit, layer) * scale);
 
             var blueprint = new ColonyBlueprint
             {
@@ -311,6 +317,12 @@ namespace Pulsar4X.Factions
                 SeedStances(game, company, info);
 
                 colony = ColonyFactory.CreateFromBlueprint(game, company, species, system, body, blueprint, exactMineralReadings: false);
+                // The sponsor hands over full readings of every layer it knows on this body, then the mines recalc.
+                if (body.TryGetDataBlob<MineralsDB>(out var bodyMinerals))
+                {
+                    GeoSurveyLevels.HandOverReadings(bodyMinerals, sponsorInfo.FactionMask, info.FactionMask);
+                    MiningHelper.RefreshBodyMiningRates(body);
+                }
                 RegisterRecipes(info);
                 ApplyFoundingMake(colony, cargoId, targetPerDay);
                 SeedInputBuys(game, colony, info, cargoId, targetPerDay);
@@ -395,7 +407,12 @@ namespace Pulsar4X.Factions
                 RehomeColonyPeople(colony, info, sponsorInfo, company, sponsor);
                 if (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo)
                     && colonyInfo.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals))
+                {
                     minerals.GrantFactionAccess(sponsorInfo.FactionMask);
+                    // Everything the company read on this body, mantle and seabed included, goes up as full readings.
+                    GeoSurveyLevels.HandOverReadings(minerals, info.FactionMask, sponsorInfo.FactionMask);
+                    MiningHelper.RefreshBodyMiningRates(colonyInfo.PlanetEntity);
+                }
             }
 
             RehomeShipsAndFleets(game, company, sponsor);
@@ -592,12 +609,14 @@ namespace Pulsar4X.Factions
                 ?? kits.Values.FirstOrDefault();
         }
 
-        static Entity? PlaceOn(Game game, StarSystem system, Entity sponsor, Entity sponsorColony, string cargoId, NpcCompanyKitBlueprint kit)
+        internal readonly record struct Placement(Entity Body, DepositLayer Layer, string? MineDesignId);
+
+        static Placement? PlaceOn(Game game, StarSystem system, Entity sponsor, Entity sponsorColony, string cargoId, NpcCompanyKitBlueprint kit)
         {
             var sponsorBody = sponsorColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (CanProduce(sponsor, sponsorBody, cargoId, kit)
                 && GeoSurveyLevels.CanFoundColony(sponsorBody, sponsor.Id))
-                return sponsorBody;
+                return new Placement(sponsorBody, DepositLayer.Crust, null);
             var info = sponsor.GetDataBlob<FactionInfoDB>();
             Entity? best = null;
             long bestAmount = -1;
@@ -611,9 +630,96 @@ namespace Pulsar4X.Factions
                     best = body;
                 }
             }
-            // Sponsor cannot produce this mineral here: only a body with a deposit will do.
-            // Refuse the charter when the system has none, rather than founding a mine that cannot work.
+            if (best != null)
+                return new Placement(best, DepositLayer.Crust, null);
+            // Sponsor cannot produce this mineral from any crust deposit. A mantle or seabed deposit it has
+            // surveyed will do, if it holds a mine design for that layer. Refuse the charter when the system
+            // has none, rather than founding a mine that cannot work.
+            return PlaceOnLayer(game, system, info, cargoId, kit);
+        }
+
+        /// <summary>
+        /// Mantle or seabed placement for a mining kit: the sponsor must have the layer known on the body
+        /// (<see cref="HasDeposit(FactionInfoDB, Entity, string, DepositLayer, out long, out double)"/>) and a baked mine design
+        /// for that layer and mineral that the data can also give the company. The biggest deposit wins.
+        /// </summary>
+        static Placement? PlaceOnLayer(Game game, StarSystem system, FactionInfoDB info, string cargoId, NpcCompanyKitBlueprint kit)
+        {
+            if (!string.Equals(kit.Category, "mining", StringComparison.OrdinalIgnoreCase))
+                return null;
+            Placement? best = null;
+            long bestAmount = -1;
+            foreach (var layer in MiningHelper.Layers)
+            {
+                if (layer == DepositLayer.Crust)
+                    continue;
+                string? designId = FindLayerMineDesign(game, info, cargoId, layer);
+                if (designId == null)
+                    continue;
+                foreach (var body in system.GetAllEntitiesWithDataBlob<MineralsDB>())
+                {
+                    if (!HasDeposit(info, body, cargoId, layer, out long amount, out _))
+                        continue;
+                    if (amount > bestAmount
+                        || (amount == bestAmount && best != null && body.Id < best.Value.Body.Id))
+                    {
+                        bestAmount = amount;
+                        best = new Placement(body, layer, designId);
+                    }
+                }
+            }
             return best;
+        }
+
+        /// <summary>
+        /// Id of a baked mine design the faction holds for this layer whose main mineral is <paramref name="cargoId"/>,
+        /// when the scenario data can also hand it to a new company. Null when there is none.
+        /// </summary>
+        internal static string? FindLayerMineDesign(Game game, FactionInfoDB info, string cargoId, DepositLayer layer)
+        {
+            string? found = null;
+            foreach (var (id, design) in info.ComponentDesigns.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                if (design == null || !design.TryGetAttribute<MineResourcesAtbDB>(out var atb))
+                    continue;
+                if (!GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) || parsed != layer)
+                    continue;
+                if (MainMineral(atb) != cargoId)
+                    continue;
+                if (game.StartingGameData == null || !game.StartingGameData.ComponentDesigns.ContainsKey(design.UniqueID))
+                    continue;
+                found = design.UniqueID;
+                break;
+            }
+            return found;
+        }
+
+        /// <summary>The mineral a mine design digs at the highest rate (its by-products are listed beside it).</summary>
+        internal static string? MainMineral(MineResourcesAtbDB atb)
+            => atb.ResourcesPerEconTick == null || atb.ResourcesPerEconTick.Count == 0
+                ? null
+                : atb.ResourcesPerEconTick.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal).First().Key;
+
+        static NpcCompanyKitBlueprint WithLayerMine(NpcCompanyKitBlueprint kit, string mineDesignId)
+        {
+            var copy = new NpcCompanyKitBlueprint
+            {
+                UniqueID = kit.UniqueID,
+                Category = kit.Category,
+                Goods = kit.Goods,
+                Cargo = kit.Cargo,
+                Installations = new List<ColonyBlueprint.StartingItemBlueprint>(),
+            };
+            foreach (var item in kit.Installations ?? new List<ColonyBlueprint.StartingItemBlueprint>())
+            {
+                copy.Installations.Add(new ColonyBlueprint.StartingItemBlueprint
+                {
+                    Id = IsMine(item.Id ?? "") ? mineDesignId : item.Id,
+                    Amount = item.Amount,
+                    Type = item.Type,
+                });
+            }
+            return copy;
         }
 
         static bool CanProduce(Entity sponsor, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
@@ -629,6 +735,37 @@ namespace Pulsar4X.Factions
 
         internal static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount)
             => HasDeposit(info, body, cargoId, out amount, out _);
+
+        /// <summary>
+        /// Crust is the existing check. Mantle and seabed need the layer to exist on the body and the faction to have
+        /// read it (access is not None): a new layer is never omniscient. Accessibility uses that layer's mining tech.
+        /// </summary>
+        internal static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, DepositLayer layer, out long amount, out double accessibility)
+        {
+            if (layer == DepositLayer.Crust)
+                return HasDeposit(info, body, cargoId, out amount, out accessibility);
+            amount = 0;
+            accessibility = 0;
+            if (!GeoSurveyLevels.CanSurveyLayer(body, layer) || !body.TryGetDataBlob<MineralsDB>(out var minerals))
+                return false;
+            int id;
+            if (info.Data.CargoGoods.IsMineral(cargoId))
+                id = info.Data.CargoGoods.GetMineral(cargoId).ID;
+            else if (info.Data.LockedCargoGoods.IsMineral(cargoId))
+                id = info.Data.LockedCargoGoods.GetMineral(cargoId).ID;
+            else
+                return false;
+            if (!minerals.For(layer).TryGetValue(id, out var deposit))
+                return false;
+            int factionId = info.OwningEntity != null && info.OwningEntity.IsValid ? info.OwningEntity.Id : 0;
+            if (!GeoSurveyLevels.CanFoundColony(body, factionId))
+                return false;
+            if (!MiningHelper.LayerIsKnown(deposit, info.FactionMask))
+                return false;
+            amount = deposit.Amount.For(info.FactionMask) ?? 0;
+            accessibility = MiningHelper.EffectiveAccessibility(deposit, MiningHelper.AccessibilityBonus(info, layer));
+            return amount > 0;
+        }
 
         internal static bool HasDeposit(FactionInfoDB info, Entity body, string cargoId, out long amount, out double accessibility)
         {
@@ -665,16 +802,16 @@ namespace Pulsar4X.Factions
         }
 
 
-        static int KitScale(StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo)
+        static int KitScale(StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo, DepositLayer layer = DepositLayer.Crust)
         {
             double need = UnmetQuantityPerDay(system, cargoId);
-            double one = EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit);
+            double one = EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit, layer);
             if (need <= 0 || one <= 0)
                 return 1;
             return (int)Math.Min(MaxKitScale, Math.Max(1, Math.Ceiling(need / one)));
         }
 
-        static double UnmetQuantityPerDay(StarSystem system, string cargoId)
+        internal static double UnmetQuantityPerDay(StarSystem system, string cargoId)
         {
             long buy = 0;
             double use = 0;
@@ -689,7 +826,7 @@ namespace Pulsar4X.Factions
             return Math.Max(use, buy / (double)ManageWarehousePlan.RunwayDays);
         }
 
-        internal static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
+        internal static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit, DepositLayer layer = DepositLayer.Crust)
         {
             int mines = InstallationCount(kit, id => IsMine(id));
             int refineries = InstallationCount(kit, id => id.Contains("refinery", StringComparison.OrdinalIgnoreCase));
@@ -717,7 +854,7 @@ namespace Pulsar4X.Factions
             if (mines > 0)
             {
                 double perDay = MineOutputPerDay(sponsorInfo, cargoId, kit);
-                if (HasDeposit(sponsorInfo, body, cargoId, out _, out double accessibility))
+                if (HasDeposit(sponsorInfo, body, cargoId, layer, out _, out double accessibility))
                     return perDay * Math.Max(0, accessibility);
                 return perDay;
             }

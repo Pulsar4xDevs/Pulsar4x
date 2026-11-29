@@ -1941,12 +1941,22 @@ public sealed record ConstructionJobView(
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>
-public sealed record ConstructionCrateView(int ComponentId, string DesignId, string Name, long MountCost);
+public sealed record ConstructionCrateView(
+    int ComponentId,
+    string DesignId,
+    string Name,
+    long MountCost,
+    /// <summary>Why this crate cannot be mounted on this colony (a mantle or seabed facility on a body without that layer), from
+    /// <c>GeoSurveyLevels.InstallRefusal</c>. Null when it can, and for a ship's view (the target colony is not known yet).</summary>
+    string? Refusal = null);
 
 /// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
 public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
 {
     public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
+
+    /// <summary>Why this design cannot be built on this colony (see <see cref="ConstructionCrateView.Refusal"/>). Null when it can.</summary>
+    public string? Refusal { get; init; }
 }
 
 /// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>

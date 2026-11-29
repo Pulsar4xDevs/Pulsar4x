@@ -22,6 +22,8 @@ public enum TransactionCategory
     CrewTransfer,
     /// <summary>Multi-faction phase 9: seed funds paid by a sponsor to charter a runtime NPC company, or returned on fold.</summary>
     Charter,
+    /// <summary>Geo survey phase 6: credits an NPC spends to put a survey station or mantle/seabed mine on its colony.</summary>
+    Construction,
 }
 
 public class Transaction
