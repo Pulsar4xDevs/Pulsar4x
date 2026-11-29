@@ -22,6 +22,8 @@ namespace Pulsar4X.Client
         private bool _rightPaneIsRefit;
         private bool _rightPaneIsUpgrade;
         private string? _upgradeDesignId;
+        // Why the last facility upgrade was refused (the selection clears on click, so this draws above it).
+        private readonly CommandRefusalNotice _upgradeNotice = new();
         private string? _refitLineId;
         private int _refitShipIndex;
         private int _refitShipId;
@@ -618,6 +620,7 @@ namespace Pulsar4X.Client
         {
             if (line.FacilityDesignName.Length > 0)
                 ImGui.Text("Current design: " + line.FacilityDesignName);
+            _upgradeNotice.Draw(entityId);
             if (line.UpgradeInProgress)
             {
                 ImGui.Text(line.UpgradeReason);
@@ -667,7 +670,7 @@ namespace Pulsar4X.Client
                 ImGui.BeginDisabled();
             if (ImGui.Button("Queue upgrade to " + selected.Name))
             {
-                uiState.GameClient?.SubmitCommandAsync(new UpgradeFacilityCommand(entityId, line.Id, selected.DesignId));
+                _upgradeNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(new UpgradeFacilityCommand(entityId, line.Id, selected.DesignId)));
                 _upgradeDesignId = null;
             }
             if (blocked)

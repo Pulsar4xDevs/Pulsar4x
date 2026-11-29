@@ -634,6 +634,23 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>The faction's survey level and, once a body has a mantle or an ocean, each layer's state.</summary>
+        private void DisplayLayerSurvey(GeoSurveyView? geo)
+        {
+            if (geo == null) return;
+            SectionLabel("SURVEY");
+            ImGui.Indent();
+            // The crust row already says how far the ship survey has got; mantle and seabed follow when the body has them.
+            GeoSurveyDisplay.DrawLayerRows(geo);
+            if (GeoSurveyUi.IsCappedBelowCrust(geo))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.TextUnformatted("Ships are limited to Recon until Crust Survey is researched.");
+                ImGui.PopStyleColor();
+            }
+            ImGui.Unindent();
+        }
+
         private void DisplaySurveyInfo()
         {
             if (_entity?.GetView<GravSurveyView>() is { } gravSurvey && _system != null)
@@ -673,31 +690,16 @@ namespace Pulsar4X.Client
             if (geoSurvey != null)
             {
                 const string rewardSummary =
-                    "Reveals:\n"
-                    + "  • Atmospheric composition\n"
-                    + "  • Mineral deposits and their accessibility\n"
-                    + "  • Surface conditions used to assess colonization";
-                float fill = 0f;
-                string tooltip;
-                if (geoSurvey.HasSurveyStarted && geoSurvey.PointsRequired > 0)
-                {
-                    fill = (float)(geoSurvey.PercentComplete / 100.0);
-                    if (geoSurvey.IsSurveyComplete)
-                    {
-                        tooltip = "Geological Survey\nComplete. Mineral and atmospheric data are available below.";
-                    }
-                    else
-                    {
-                        tooltip = "Geological Survey\nIn progress: " + geoSurvey.PercentComplete.ToString("0") + "%"
-                            + " (" + geoSurvey.PointsCompleted + " / " + geoSurvey.PointsRequired + " survey points)\n\n"
-                            + rewardSummary;
-                    }
-                }
-                else
-                {
-                    tooltip = "Geological Survey\nNot started. Send a ship with geo-survey ability to scan this body.\n\n"
-                        + rewardSummary;
-                }
+                    "Recon reveals:\n"
+                    + "  • Gravity, temperature and atmosphere\n"
+                    + "  • Approximate mineral amounts\n"
+                    + "Crust survey gives exact crust minerals. Mantle and seabed need a survey station.";
+                float fill = GeoSurveyUi.OverallFill(geoSurvey);
+                string tooltip = GeoSurveyUi.Tooltip(geoSurvey);
+                if (!GeoSurveyUi.HasRecon(geoSurvey) && !geoSurvey.HasSurveyStarted)
+                    tooltip += "\nNot started. Send a ship with geo-survey ability to scan this body.";
+                if (!GeoSurveyUi.HasCrust(geoSurvey))
+                    tooltip += "\n\n" + rewardSummary;
                 stages.Add(new SurveyProgressBar.Stage("Geo Survey", fill, tooltip));
             }
 
@@ -1067,10 +1069,13 @@ namespace Pulsar4X.Client
 
         private void DisplaySystemBodyContent()
         {
-            bool isGeoSurveyed = _entity!.GetView<GeoSurveyView>()?.IsSurveyComplete ?? false;
+            var geoView = _entity!.GetView<GeoSurveyView>();
+            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
+            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
 
             DisplayProgressIndicator();
-            if (!isGeoSurveyed)
+            DisplayLayerSurvey(geoView);
+            if (!GeoSurveyUi.HasCrust(geoView))
                 IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
 
             if (_entity.GetView<BodyView>() is { } body)
@@ -1096,7 +1101,7 @@ namespace Pulsar4X.Client
             if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();
@@ -1104,10 +1109,13 @@ namespace Pulsar4X.Client
 
         private void DisplaySmallBodyContent()
         {
-            bool isGeoSurveyed = _entity!.GetView<GeoSurveyView>()?.IsSurveyComplete ?? false;
+            var geoView = _entity!.GetView<GeoSurveyView>();
+            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
+            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
 
             DisplayProgressIndicator();
-            if (!isGeoSurveyed)
+            DisplayLayerSurvey(geoView);
+            if (!GeoSurveyUi.HasCrust(geoView))
                 IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
 
             if (_entity.GetView<BodyView>() is { } body)
@@ -1126,7 +1134,7 @@ namespace Pulsar4X.Client
             if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();
@@ -1184,11 +1192,11 @@ namespace Pulsar4X.Client
             DisplayOrders();
             DisplayColonyManagementLinks();
 
-            if (_entity.GetView<GeoSurveyView>()?.IsSurveyComplete == true
+            if (GeoSurveyUi.ShowMinerals(_entity.GetView<GeoSurveyView>())
                 && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();

@@ -14,6 +14,8 @@ namespace Pulsar4X.Client
     {
         private int _selectedCrateId = -1;
         private string _selectedSiteId = "";
+        // Why the last "Add to Queue" was refused (e.g. a seabed mine on a body with no ocean).
+        private readonly CommandRefusalNotice _queueNotice = new();
         static readonly Dictionary<int, int> PickedColonies = new();
 
         internal ColonyConstructionDisplay() { }
@@ -423,19 +425,20 @@ namespace Pulsar4X.Client
             {
                 if (selectedCrate != null)
                 {
-                    uiState.GameClient?.SubmitCommandAsync(construction.IsShip
+                    _queueNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId));
+                        : new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId)));
                 }
                 else if (selectedSite != null)
                 {
-                    uiState.GameClient?.SubmitCommandAsync(construction.IsShip
+                    _queueNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, selectedSite.DesignId, null, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, selectedSite.DesignId));
+                        : new AddToConstructionQueueCommand(entityId, selectedSite.DesignId)));
                 }
             }
 
             ImGui.PopStyleColor(3);
+            _queueNotice.Draw(entityId);
 
             if (!hasSelection)
             {
