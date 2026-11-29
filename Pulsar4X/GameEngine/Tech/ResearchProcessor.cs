@@ -115,6 +115,9 @@ namespace Pulsar4X.Technology
             // If the tech level increased the tech research completed
             if (tech.Level > currentLvl)
             {
+                if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
+                    Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(entity.Manager?.Game ?? _game, factionInfoDB, unlocked);
+
                 // Remove the current tech from the queue
                 if(!researcherDB.TechQueue.TryDequeue(out var result))
                     throw new Exception("Unable to dequeue from tech queue");

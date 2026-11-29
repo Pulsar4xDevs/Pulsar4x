@@ -20,6 +20,9 @@ public class GroundSurveyAtb : IComponentDesignAttribute
     [JsonProperty]
     public double Speed { get; set; }
 
+    [JsonConstructor]
+    private GroundSurveyAtb() { }
+
     public GroundSurveyAtb(string layer, double speed)
     {
         Layer = GeoSurveyLevels.NormalizeLayer(layer);

@@ -291,29 +291,56 @@ public class GeoNpcLayersTests
         var info = Info(amcFaction);
         decimal fundsBefore = info.Money.GetCurrentFunds();
         Assert.That(Level(info, MantleSurvey), Is.EqualTo(0));
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-survey-station"), Is.False, "start pin: no baked mantle designs yet");
 
-        Tick(); // researches mantle survey; no designs yet, so nothing to build
+        Tick(); // researches Mantle Survey, the hook grants the baked designs, and a station goes up the same month
         Assert.That(Level(info, MantleSurvey), Is.EqualTo(1), "the bloc researched Mantle Survey");
         Assert.That(info.Money.GetCurrentFunds(), Is.LessThan(fundsBefore));
-        Assert.That(info.ComponentDesigns.Values.Any(d => d.HasAttribute<GroundSurveyAtb>()), Is.False, "it never designs its own");
         Assert.That(info.Data.Techs.ContainsKey("tech-mantle-mining"), Is.True, "Mantle Survey unlocked Mantle Mining");
-
-        var mantleStation = MakeDesign(amcFaction, "test-mantle-station", "mantle-survey-station", ("Survey Speed", 10));
-        Tick(); // researches seabed survey and installs the mantle station
-        Assert.That(Level(info, SeabedSurvey), Is.EqualTo(1));
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-survey-station"), Is.True);
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-iron-mine"), Is.True);
+        Assert.That(info.ComponentDesigns.Keys.Count(k => k.StartsWith("default-design-mantle-") && k.EndsWith("-mine")), Is.EqualTo(6));
         var stationColonies = ColoniesOf(amcFaction)
             .Where(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) && a.SpeedFor(DepositLayer.Mantle) > 0).ToList();
-        Assert.That(stationColonies, Has.Count.EqualTo(1), "one mantle station went up");
+        Assert.That(stationColonies, Has.Count.EqualTo(1), "the baked mantle station was installed the month it was granted");
         Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == Pulsar4X.Factions.TransactionCategory.Construction), Is.True, "and it was paid for");
         Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == Pulsar4X.Factions.TransactionCategory.Research), Is.True);
 
-        MakeDesign(amcFaction, "test-seabed-station", "seabed-survey-station", ("Survey Speed", 10));
-        Tick();
+        Tick(); // researches Seabed Survey, grants the baked seabed designs, and builds a seabed station on Earth
+        Assert.That(Level(info, SeabedSurvey), Is.EqualTo(1));
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-seabed-survey-station"), Is.True);
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-seabed-copper-mine"), Is.True);
+        Assert.That(info.ComponentDesigns.Keys.Count(k => k.StartsWith("default-design-seabed-") && k.EndsWith("-mine")), Is.EqualTo(4));
         Assert.That(ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Seabed) : 0),
             Is.GreaterThan(0), "Earth has an ocean, so the seabed station is allowed");
         var again = ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Mantle) : 0);
         Assert.That(again, Is.EqualTo(stationColonies[0].GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Mantle)), "no second station for a layer already covered");
-        _ = mantleStation;
+    }
+
+    [Test]
+    public void ThePlayer_UnlockingTheSameTech_GainsNoBakedDesigns()
+    {
+        var info = Info(_player);
+        Assert.That(info.AutoHires, Is.False);
+        int mantleBefore = Level(info, MantleSurvey);
+        var designsBefore = info.ComponentDesigns.Keys.OrderBy(k => k).ToList();
+
+        // The player can already research this; incrementing it must not add the catalog designs.
+        if (info.Data.LockedTechs.ContainsKey(MantleSurvey))
+            info.Data.Unlock(MantleSurvey);
+        Assert.That(info.Data.Techs.ContainsKey(MantleSurvey), Is.True);
+        if (Level(info, MantleSurvey) < 1)
+            info.Data.IncrementTechLevel(MantleSurvey);
+        var tech = info.Data.Techs[MantleSurvey];
+        if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
+            NpcCatalogDesigns.AfterTechLevelUp(_game, info, unlocked);
+
+        Assert.That(Level(info, MantleSurvey), Is.GreaterThanOrEqualTo(1));
+        Assert.That(info.Data.ComponentTemplates.ContainsKey("mantle-mine"), Is.True, "the template itself still unlocks");
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-survey-station"), Is.False);
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-iron-mine"), Is.False);
+        Assert.That(info.ComponentDesigns.Keys.OrderBy(k => k).ToList(), Is.EqualTo(designsBefore), "the player's design list is unchanged");
+        _ = mantleBefore;
     }
 
     [Test]
@@ -321,8 +348,8 @@ public class GeoNpcLayersTests
     {
         var amcFaction = Amc;
         var info = Info(amcFaction);
-        Tick(); // Mantle Survey
-        var design = MakeDesign(amcFaction, "test-mantle-iron-mine", "mantle-mine", ("Area", 1_000_000), ("Mineral Type", "iron"));
+        Tick(); // Mantle Survey: the hook grants default-design-mantle-iron-mine
+        var design = info.ComponentDesigns["default-design-mantle-iron-mine"];
         Assert.That(design.GetAttribute<MineResourcesAtbDB>().Layer, Is.EqualTo("mantle"));
         Assert.That(FactionSpawner.MainMineral(design.GetAttribute<MineResourcesAtbDB>()), Is.EqualTo("iron"));
 
@@ -334,24 +361,26 @@ public class GeoNpcLayersTests
         WantIron();
 
         Tick();
-        Assert.That(colonies.Sum(c => MantleMines(c)), Is.Zero, "the mantle is unread, so no mine");
+        Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.Zero, "the mantle is unread, so no mine");
 
         body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         Tick();
-        Assert.That(colonies.Sum(c => MantleMines(c)), Is.EqualTo(1), "now it mines the mantle iron");
-        var minedOn = colonies.Single(c => MantleMines(c) == 1);
+        Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.EqualTo(1), "now it mines the mantle iron");
+        var minedOn = colonies.Single(c => MantleMines(c, "iron") == 1);
         Assert.That(minedOn.GetDataBlob<MiningDB>().BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True);
 
         Tick();
-        Assert.That(colonies.Sum(c => MantleMines(c)), Is.EqualTo(1), "it does not stack mines for a mineral it already mines");
+        Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.EqualTo(1), "it does not stack mines for a mineral it already mines");
     }
 
-    static int MantleMines(Entity colony)
+    static int MantleMines(Entity colony, string? cargoId = null)
     {
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
             return 0;
         return instances.DesignsAndComponentCount
-            .Where(kv => kv.Key.TryGetAttribute<MineResourcesAtbDB>(out var m) && m.Layer == "mantle")
+            .Where(kv => kv.Key.TryGetAttribute<MineResourcesAtbDB>(out var m)
+                && m.Layer == "mantle"
+                && (cargoId == null || FactionSpawner.MainMineral(m) == cargoId || (m.ResourcesPerEconTick?.ContainsKey(cargoId) ?? false)))
             .Sum(kv => kv.Value);
     }
 
@@ -399,16 +428,11 @@ public class GeoNpcLayersTests
         var playerInfo = Info(_player);
         int mantleBefore = Level(playerInfo, MantleSurvey);
         decimal playerFunds = playerInfo.Money.GetCurrentFunds();
+        var playerDesigns = playerInfo.ComponentDesigns.Keys.OrderBy(k => k).ToList();
         Tick();
         Assert.That(Level(playerInfo, MantleSurvey), Is.EqualTo(mantleBefore));
         Assert.That(playerInfo.Money.GetCurrentFunds(), Is.EqualTo(playerFunds));
-
-        // A rich NPC with no designs researches and builds nothing it can't.
-        var eu = Info(Faction("Euro Consortium"));
-        for (int i = 0; i < 4; i++)
-            Tick();
-        Assert.That(ColoniesOf(Faction("Euro Consortium")).Any(c => c.HasDataBlob<GroundSurveyAbilityDB>() && c.GetDataBlob<GroundSurveyAbilityDB>().HasAnySpeed), Is.False);
-        Assert.That(eu.Money.GetAllTransactions().Any(t => t.Category == Pulsar4X.Factions.TransactionCategory.Construction), Is.False);
+        Assert.That(playerInfo.ComponentDesigns.Keys.OrderBy(k => k).ToList(), Is.EqualTo(playerDesigns), "a monthly tick never grants the player baked designs");
     }
 
     // ---------------------------------------------------------------- item 2: charter on a mantle deposit
@@ -422,25 +446,16 @@ public class GeoNpcLayersTests
         var host = amcColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
         int ironId = info.Data.CargoGoods["iron"].ID;
 
-        // Mantle Survey unlocks the mantle mine template; the sponsor holds a baked mantle iron mine design.
+        // Mantle Survey unlocks the mantle mine template; the hook grants Tweaker's baked mantle mines.
         info.Data.IncrementTechLevel(MantleSurvey);
-        const string designId = "test-baked-mantle-iron-mine";
-        var blueprint = new ComponentDesignBlueprint
-        {
-            UniqueID = designId,
-            Name = designId,
-            TemplateId = "mantle-mine",
-            Properties = new List<ComponentDesignBlueprint.Property>
-            {
-                new() { Key = "Area", Value = JToken.FromObject(1_000_000) },
-                new() { Key = "Mineral Type", Value = JToken.FromObject("iron") },
-            },
-        };
-        _game.StartingGameData!.ComponentDesigns[designId] = blueprint;
-        MakeDesign(amcFaction, designId, "mantle-mine", ("Area", 1_000_000), ("Mineral Type", "iron"));
+        var tech = info.Data.Techs[MantleSurvey];
+        if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
+            NpcCatalogDesigns.AfterTechLevelUp(_game, info, unlocked);
+        const string designId = "default-design-mantle-iron-mine";
+        Assert.That(info.ComponentDesigns.ContainsKey(designId), Is.True, "the sponsor now holds the catalog mantle iron mine");
         Assert.That(FactionSpawner.FindLayerMineDesign(_game, info, "iron", DepositLayer.Mantle), Is.EqualTo(designId));
-        Assert.That(FactionSpawner.FindLayerMineDesign(_game, info, "iron", DepositLayer.Seabed), Is.Null);
-        Assert.That(FactionSpawner.FindLayerMineDesign(_game, info, "copper", DepositLayer.Mantle), Is.Null);
+        Assert.That(FactionSpawner.FindLayerMineDesign(_game, info, "iron", DepositLayer.Seabed), Is.Null, "seabed survey is still at 0");
+        Assert.That(FactionSpawner.FindLayerMineDesign(_game, info, "copper", DepositLayer.Mantle), Is.EqualTo("default-design-mantle-copper-mine"));
 
         // No crust iron anywhere in the system; the sponsor has read a big mantle deposit on its own body.
         foreach (var body in Sol.GetAllEntitiesWithDataBlob<MineralsDB>())

@@ -117,6 +117,9 @@ namespace Pulsar4X.Factions
                 return;
             info.Money.AddExpense(now, TransactionCategory.Research, $"Research: {tech.Name}", cost);
             info.Data.IncrementTechLevel(id);
+            var researched = info.Data.Techs[id];
+            if (researched.Unlocks != null && researched.Unlocks.TryGetValue(researched.Level, out var unlocked))
+                NpcCatalogDesigns.AfterTechLevelUp(game, info, unlocked);
             MiningHelper.RefreshFactionMiningRates(game, factionId);
         }
 
@@ -185,8 +188,6 @@ namespace Pulsar4X.Factions
             var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (body == null || !body.IsValid || !body.TryGetDataBlob<MineralsDB>(out var minerals))
                 return false;
-            colony.TryGetDataBlob<MiningDB>(out var mining);
-
             foreach (var layer in MiningHelper.Layers.Where(l => l != DepositLayer.Crust))
             {
                 if (!LayerTechOpen(info, layer) || !GeoSurveyLevels.CanSurveyLayer(body, layer))
@@ -204,7 +205,7 @@ namespace Pulsar4X.Factions
                     if (cargoId == null)
                         continue;
                     double unmet = FactionSpawner.UnmetQuantityPerDay(system, cargoId);
-                    if (unmet > 0 && !(mining != null && mining.BaseRate(layer).TryGetValue(mineralId, out var have) && have > 0))
+                    if (unmet > 0 && !HasMineFor(colony, layer, cargoId))
                         wanted.Add((cargoId, unmet));
                 }
                 foreach (var (cargoId, _) in wanted.OrderByDescending(w => w.Unmet).ThenBy(w => w.Id, StringComparer.Ordinal))
@@ -236,6 +237,23 @@ namespace Pulsar4X.Factions
                     return design;
             }
             return null;
+        }
+
+        static bool HasMineFor(Entity colony, DepositLayer layer, string cargoId)
+        {
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+                return false;
+            foreach (var (design, amount) in instances.DesignsAndComponentCount)
+            {
+                if (amount <= 0 || !design.TryGetAttribute<MineResourcesAtbDB>(out var atb))
+                    continue;
+                if (!GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) || parsed != layer)
+                    continue;
+                if (FactionSpawner.MainMineral(atb) == cargoId
+                    || (atb.ResourcesPerEconTick != null && atb.ResourcesPerEconTick.ContainsKey(cargoId)))
+                    return true;
+            }
+            return false;
         }
 
         static int CountMines(Entity colony, DepositLayer layer)

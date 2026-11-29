@@ -172,6 +172,9 @@ public class MultiFactionEarthPhase9Tests
         var workforce = _amc.GetDataBlob<ColonyWorkforceDB>();
         workforce.Commuters.TryGetValue(_amc.FactionOwnerID, out var commutersBefore);
         workforce.Commuters[companyId] = 250;
+        // A monthly tick may now also install an NPC survey station (phase 6 hook), which Recalc's
+        // and would lay off these stuffed commuters. Hold them as the target headcount.
+        Pulsar4X.Colonies.Workforce.SetTarget(_amc, (workforce.Employed + workforce.CommuterTotal) + 1);
 
         var seen = new List<Event>();
         void OnEvent(Event e) => seen.Add(e);

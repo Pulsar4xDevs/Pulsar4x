@@ -323,6 +323,8 @@ namespace Pulsar4X.Factions
                     GeoSurveyLevels.HandOverReadings(bodyMinerals, sponsorInfo.FactionMask, info.FactionMask);
                     MiningHelper.RefreshBodyMiningRates(body);
                 }
+                // Kit designs are already on the company; add any other catalog designs for templates it inherited.
+                NpcCatalogDesigns.GrantMissing(game, info);
                 RegisterRecipes(info);
                 ApplyFoundingMake(colony, cargoId, targetPerDay);
                 SeedInputBuys(game, colony, info, cargoId, targetPerDay);
