@@ -127,13 +127,10 @@ namespace Pulsar4X.Colonies
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
             // Scenario / Earth start colonies keep full (exact) amounts. Charter founding
-            // follows the player path: partial crust readings and a formal L2 mark.
+            // is L2 crust knowledge, which is also full readings.
             if (systemBody.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
-                if (exactMineralReadings)
-                    mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
-                else
-                    mineralsDB.GrantFactionPartialAccess(factionInfo.FactionMask);
+                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
             }
             if (!exactMineralReadings && systemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 GeoSurveyLevels.MarkComplete(geo, faction.Id, GeoSurveyLevels.CrustLevel);
@@ -549,11 +546,11 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Founding grants partial (±20%) crust readings, the same as an L2 ship survey.
-            // Earth's start colonies go through CreateFromBlueprint and keep full (exact) amounts.
+            // Founding is L2 crust knowledge: full (exact) readings, the same as a completed ship survey.
+            // Earth's start colonies go through CreateFromBlueprint and also keep full amounts.
             if (planetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
-                mineralsDB.GrantFactionPartialAccess(factionInfo.FactionMask);
+                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
             }
             if (planetEntity.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 GeoSurveyLevels.MarkComplete(geo, factionEntity.Id, GeoSurveyLevels.CrustLevel);

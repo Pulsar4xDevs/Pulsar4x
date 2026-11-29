@@ -487,7 +487,7 @@ namespace Pulsar4X.Factions
                     break;
                 var geo = body.GetDataBlob<GeoSurveyableDB>();
                 GeoSurveyLevels.MarkComplete(geo, survey.Id, GeoSurveyLevels.CrustLevel);
-                body.GetDataBlob<MineralsDB>().GrantFactionPartialAccess(surveyInfo.FactionMask);
+                body.GetDataBlob<MineralsDB>().GrantFactionAccess(surveyInfo.FactionMask);
                 if (!IntelBook.TryConsign(
                         depot,
                         survey,

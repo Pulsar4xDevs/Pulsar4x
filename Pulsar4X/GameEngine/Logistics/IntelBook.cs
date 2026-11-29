@@ -525,7 +525,7 @@ public static class IntelBook
             && game.Factions.TryGetValue(buyerId, out var buyer)
             && buyer.TryGetDataBlob<FactionInfoDB>(out var info))
         {
-            minerals.GrantFactionPartialAccess(info.FactionMask);
+            minerals.GrantFactionAccess(info.FactionMask);
         }
 
         EventManager.Instance.Publish(

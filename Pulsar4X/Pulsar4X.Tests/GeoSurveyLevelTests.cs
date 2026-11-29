@@ -129,10 +129,10 @@ public class GeoSurveyLevelTests
         Assert.That(minerals.Minerals[3].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.None),
             "an accessible but poor deposit stays hidden until L2");
 
-        minerals.GrantFactionPartialAccess(mask);
-        Assert.That(minerals.Minerals[2].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
-        Assert.That(minerals.Minerals[3].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
-        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
+        minerals.GrantFactionAccess(mask);
+        Assert.That(minerals.Minerals[2].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full), "L2 grants full readings of the rest");
+        Assert.That(minerals.Minerals[3].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
+        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
     }
 
     [Test]
@@ -166,12 +166,13 @@ public class GeoSurveyLevelTests
 
         var geo = body.GetDataBlob<GeoSurveyableDB>();
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.True);
-        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
-        Assert.That(minerals.Minerals[2].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
+        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full), "L2 crust is exact");
+        Assert.That(minerals.Minerals[2].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
+        Assert.That(minerals.Minerals[1].Amount.For(mask), Is.EqualTo(100_000L));
     }
 
     [Test]
-    public void CreateColony_RequiresL1WhenTheBodyHasASurveyRecord_AndGrantsPartial()
+    public void CreateColony_RequiresL1WhenTheBodyHasASurveyRecord_AndGrantsFull()
     {
         var (game, sys, faction, info, body, _) = TinySurvey(giveCrustSurvey: false, speed: 1);
         var species = SpeciesOn(sys, faction);
@@ -186,10 +187,10 @@ public class GeoSurveyLevelTests
         minerals.Minerals[1] = Deposit(1_000, 0.1);
         var colony = ColonyFactory.CreateColony(faction, species, body, 100);
         Assert.That(colony, Is.Not.Null);
-        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
-        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.Not.EqualTo(AccessLevel.Full));
+        Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
+        Assert.That(minerals.Minerals[1].Amount.For(mask), Is.EqualTo(1_000L));
         Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.True,
-            "founding counts as crust knowledge (partial readings, formal L2)");
+            "founding counts as crust knowledge (full readings, formal L2)");
     }
 
     [Test]

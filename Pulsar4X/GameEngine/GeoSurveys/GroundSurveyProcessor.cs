@@ -148,11 +148,7 @@ public class GroundSurveyProcessor : IHotloopProcessor
     {
         if (info == null || !body.TryGetDataBlob<MineralsDB>(out var minerals))
             return;
-        if (level >= GeoSurveyLevels.CrustLevel)
-            minerals.GrantFactionPartialAccess(info.FactionMask);
-        else if (level == GeoSurveyLevels.ReconLevel)
-            GeoSurveyLevels.GrantReconAccess(minerals, body, info.FactionMask, game);
-        MiningHelper.RefreshBodyMiningRates(body);
+        GeoSurveyLevels.GrantCrustAccess(minerals, body, info, game, level);
     }
 
     static void PublishCompleted(Entity body, int factionId, DateTime atDateTime, string text)

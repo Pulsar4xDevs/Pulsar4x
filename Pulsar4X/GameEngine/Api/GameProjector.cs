@@ -861,23 +861,12 @@ namespace Pulsar4X.Engine.Api
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
 
-            // A crust surveyed to L2 (or Earth's start knowledge) reads in full: access follows the survey level, not the mask.
-            body.TryGetDataBlob<GeoSurveyableDB>(out var surveyRecord);
-            bool crustFull = GeoSurveyLevels.ProjectedCrustLevel(body, surveyRecord, factionId) >= GeoSurveyLevels.CrustLevel;
-
             var rows = new List<MineralDepositRow>();
             foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
             {
                 foreach (var (mineralId, deposit) in minerals.For(layer))
                 {
                     if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
-
-                    if (layer == DepositLayer.Crust && crustFull)
-                    {
-                        rows.Add(new MineralDepositRow(mineralId, mineral.Name, DepositAccess.Full,
-                            deposit.Amount.Actual, deposit.Accessibility, layer));
-                        continue;
-                    }
 
                     var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
                     // Un-surveyed deposits must not leak their existence/accessibility to the faction.

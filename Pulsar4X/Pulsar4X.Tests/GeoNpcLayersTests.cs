@@ -534,7 +534,7 @@ public class GeoNpcLayersTests
     }
 
     [Test]
-    public void TheProjector_MakesCrustAccessFollowTheSurveyLevel_FullAtL2_PartialAtL1()
+    public void TheProjector_ReadsStoredAccess_PartialAtL1_FullAtL2()
     {
         var mars = NameLookup.GetFirstEntityWithName(Sol, "Mars");
         var geo = mars.GetDataBlob<GeoSurveyableDB>();
@@ -544,19 +544,21 @@ public class GeoNpcLayersTests
         var projector = new Pulsar4X.Engine.Api.GameProjector(_game);
         Assert.That(minerals.Minerals, Is.Not.Empty);
 
-        // L1: recon readings, partial.
+        // L1: recon readings are partial in the engine, and the projector follows the mask.
         GeoSurveyLevels.MarkComplete(geo, viewer.Id, GeoSurveyLevels.ReconLevel);
         minerals.GrantFactionPartialAccess(mask);
         var rows = projector.ProjectEntity(mars, viewer.Id).GetView<MineralDepositsView>()!.Deposits.Where(r => r.Layer == DepositLayer.Crust).ToList();
         Assert.That(rows, Is.Not.Empty);
-        Assert.That(rows.All(r => r.Access == DepositAccess.Partial), Is.True, "L1 reads partial: " + string.Join(",", rows.Select(r => r.Name + "=" + r.Access + "/mask=" + minerals.Minerals[r.MineralId].Amount.GetAccess(mask))));
+        Assert.That(rows.All(r => r.Access == DepositAccess.Partial), Is.True, "L1 reads partial");
+        Assert.That(minerals.Minerals.Values.All(d => d.Amount.GetAccess(mask) == AccessLevel.Partial), Is.True);
 
-        // L2: the same partial mask (a survey grants partial; an old save looks the same), now shown in full.
+        // L2: the engine grants full readings, and the projector shows those stored amounts.
+        GeoSurveyLevels.GrantCrustAccess(minerals, mars, Info(viewer), _game, GeoSurveyLevels.CrustLevel);
         GeoSurveyLevels.MarkComplete(geo, viewer.Id, GeoSurveyLevels.CrustLevel);
-        Assert.That(minerals.Minerals.Values.All(d => d.Amount.GetAccess(mask) == AccessLevel.Partial), Is.True, "the mask is still partial");
+        Assert.That(minerals.Minerals.Values.All(d => d.Amount.GetAccess(mask) == AccessLevel.Full), Is.True, "L2 is full in the engine");
         var view = projector.ProjectEntity(mars, viewer.Id);
         rows = view.GetView<MineralDepositsView>()!.Deposits.Where(r => r.Layer == DepositLayer.Crust).ToList();
-        Assert.That(rows.All(r => r.Access == DepositAccess.Full), Is.True, "L2 crust reads full");
+        Assert.That(rows.All(r => r.Access == DepositAccess.Full), Is.True, "the projector follows the mask");
         foreach (var row in rows)
             Assert.That(row.Amount, Is.EqualTo(minerals.Minerals[row.MineralId].Amount.Actual));
         Assert.That(view.GetView<GeoSurveyView>()!.Level, Is.EqualTo(2));

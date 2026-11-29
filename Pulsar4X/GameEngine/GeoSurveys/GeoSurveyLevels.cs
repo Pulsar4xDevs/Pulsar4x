@@ -475,9 +475,23 @@ public static class GeoSurveyLevels
         => GrantReconAccess(minerals, factionMask, ReconMinAccessibility(game), ReconMinAmount(game, body));
 
     /// <summary>
-    /// Earth's crust is known at least at L2 (partial, all deposits) to every faction present at
-    /// game start. The scenario / Earth exemption grants this, not Crust Survey. Factions that
-    /// already have full (exact) start-colony knowledge keep it: GrantPartial does not downgrade Full.
+    /// L2 and above grant full (exact) crust readings; L1 grants recon (partial, rich and accessible only).
+    /// Ship surveys, ground stations, founding, charts and the Earth start all use this.
+    /// </summary>
+    public static void GrantCrustAccess(MineralsDB? minerals, Entity body, FactionInfoDB? info, Game? game, byte level)
+    {
+        if (info == null || minerals == null)
+            return;
+        if (level >= CrustLevel)
+            minerals.GrantFactionAccess(info.FactionMask);
+        else if (level == ReconLevel)
+            GrantReconAccess(minerals, body, info.FactionMask, game);
+        MiningHelper.RefreshBodyMiningRates(body);
+    }
+
+    /// <summary>
+    /// Earth's crust is known at L2 (full, exact amounts) to every faction present at
+    /// game start. The scenario / Earth exemption grants this, not Crust Survey.
     /// If Earth later has a survey record, starting factions are marked L2 there.
     /// </summary>
     public static void GrantEarthCrustToStartingFactions(Game? game)
@@ -500,7 +514,7 @@ public static class GeoSurveyLevels
         {
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
                 continue;
-            minerals.GrantFactionPartialAccess(info.FactionMask);
+            minerals.GrantFactionAccess(info.FactionMask);
             if (earth.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 MarkComplete(geo, faction.Id, CrustLevel);
         }
