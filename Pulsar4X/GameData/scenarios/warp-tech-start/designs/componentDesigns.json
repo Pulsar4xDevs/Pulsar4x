@@ -1089,5 +1089,158 @@
         { "Key": "Area", "Value": 200000 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-iron-mine",
+      "Name": "Mantle Iron Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "iron" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-nickel-mine",
+      "Name": "Mantle Nickel Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "nickel" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-chromium-mine",
+      "Name": "Mantle Chromium Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "chromium" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-rare-earth-elements-mine",
+      "Name": "Mantle Rare Earth Elements Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "rare-earth-elements" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-copper-mine",
+      "Name": "Mantle Copper Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-water-mine",
+      "Name": "Mantle Water Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "water" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-cobalt-mine",
+      "Name": "Seabed Cobalt Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "cobalt" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-copper-mine",
+      "Name": "Seabed Copper Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-nickel-mine",
+      "Name": "Seabed Nickel Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "nickel" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-hydrocarbons-mine",
+      "Name": "Seabed Hydrocarbons Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "hydrocarbons" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crust-survey-station",
+      "Name": "Crust Survey Station",
+      "TemplateId": "crust-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-survey-station",
+      "Name": "Mantle Survey Station",
+      "TemplateId": "mantle-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-survey-station",
+      "Name": "Seabed Survey Station",
+      "TemplateId": "seabed-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
   }
 ]
