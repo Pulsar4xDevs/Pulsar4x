@@ -10,6 +10,8 @@ using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
+using Pulsar4X.Industry.Orders;
+using Pulsar4X.Storage;
 using Pulsar4X.People;
 using Pulsar4X.Technology;
 
@@ -28,17 +30,15 @@ namespace Pulsar4X.Factions
     ///    (<see cref="AssignScientistOrder"/>), and <see cref="ResearchProcessor"/> does the points, the daily lab cost
     ///    and the level-up. A faction with no idle lab researches nothing that month.
     ///  - Build: a survey station for a layer its colony's body has but it has not surveyed, or a mantle/seabed mine for
-    ///    a mineral in demand in the system that the faction can already read. Also abstracted: it pays the design's
-    ///    credit cost and the installation appears. It builds only from designs it already holds (no runtime
-    ///    designing), only where <see cref="GeoSurveyLevels.InstallRefusal"/> allows, and only with the crew, power and
-    ///    funds to run it. With no such design it does nothing.
+    ///    a mineral in demand in the system that the faction can already read. Built the player's way: the colony's
+    ///    construction site assembles it (<see cref="AddToConstructionQueueOrder.CreateAssemble(Entity, ComponentDesign)"/>)
+    ///    from materials in its warehouse over construction days. Short materials get a buy-and-hold row and the job
+    ///    is queued once they are in. It builds only from designs it already holds (no runtime designing), only where
+    ///    <see cref="GeoSurveyLevels.InstallRefusal"/> allows, and only with the crew and power to run it. With no such
+    ///    design, or no construction site, it does nothing.
     /// </summary>
     internal static class NpcGeoPlan
     {
-        /// <summary>An NPC invests only with at least this much in hand, and spends at most a tenth of its funds a step.</summary>
-        internal const decimal MinFundsToInvest = 10_000_000m;
-        /// <summary>Floor on an install price: stands in for the materials and build time an NPC does not pay.</summary>
-        internal const decimal DefaultBuildCost = 250_000m;
         internal const int MaxMinesPerLayerPerColony = 4;
 
         public static void TickSystem(Game game, StarSystem system, DateTime now)
@@ -149,19 +149,13 @@ namespace Pulsar4X.Factions
                 lab.Manager.Game.OrderHandler.HandleOrder(AssignScientistOrder.Create(lab, free.Id));
         }
 
-        static bool CanAfford(FactionInfoDB info, decimal cost)
-        {
-            decimal funds = info.Money.GetCurrentFunds();
-            return funds >= MinFundsToInvest && cost <= funds / 10m;
-        }
-
         // ------------------------------------------------------------------ building
 
         static void BuildStep(Game game, StarSystem system, int factionId, FactionInfoDB info, IReadOnlyList<Entity> colonies, DateTime now)
         {
             foreach (var colony in colonies)
             {
-                if (TryBuildStation(game, factionId, info, colony, now) || TryBuildMine(system, info, colony, now))
+                if (TryBuildStation(game, factionId, info, colony) || TryBuildMine(game, system, info, colony))
                     return;
             }
         }
@@ -169,7 +163,7 @@ namespace Pulsar4X.Factions
         static bool LayerTechOpen(FactionInfoDB info, DepositLayer layer)
             => info.Data.Techs.TryGetValue(GeoSurveyLevels.SurveyTechId(layer), out var t) && t.Level >= 1;
 
-        static bool TryBuildStation(Game game, int factionId, FactionInfoDB info, Entity colony, DateTime now)
+        static bool TryBuildStation(Game game, int factionId, FactionInfoDB info, Entity colony)
         {
             var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (body == null || !body.IsValid)
@@ -191,7 +185,7 @@ namespace Pulsar4X.Factions
                 if (ability != null && ability.SpeedFor(layer) > 0)
                     continue;
                 var design = FindStation(info, layer);
-                if (design != null && TryInstall(info, colony, design, now, $"Survey station ({GeoSurveyLevels.LayerKey(layer)})"))
+                if (design != null && TryQueueBuild(game, info, colony, design))
                     return true;
             }
             return false;
@@ -209,7 +203,7 @@ namespace Pulsar4X.Factions
             return null;
         }
 
-        static bool TryBuildMine(StarSystem system, FactionInfoDB info, Entity colony, DateTime now)
+        static bool TryBuildMine(Game game, StarSystem system, FactionInfoDB info, Entity colony)
         {
             var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
             if (body == null || !body.IsValid || !body.TryGetDataBlob<MineralsDB>(out var minerals))
@@ -237,7 +231,7 @@ namespace Pulsar4X.Factions
                 foreach (var (cargoId, _) in wanted.OrderByDescending(w => w.Unmet).ThenBy(w => w.Id, StringComparer.Ordinal))
                 {
                     var design = FindMine(info, cargoId, layer);
-                    if (design != null && TryInstall(info, colony, design, now, $"{GeoSurveyLevels.LayerKey(layer)} mine ({cargoId})"))
+                    if (design != null && TryQueueBuild(game, info, colony, design))
                         return true;
                 }
             }
@@ -296,26 +290,47 @@ namespace Pulsar4X.Factions
             return count;
         }
 
-        /// <summary>Pays for and installs one unit if the install gate, funds, crew and power allow it.</summary>
-        static bool TryInstall(FactionInfoDB info, Entity colony, ComponentDesign design, DateTime now, string what)
+        /// <summary>
+        /// Queue one unit on the colony's own construction site, as the player's Construction tab does. True when a
+        /// job for this design is queued now or already waiting (this month's build step is used either way).
+        /// False, with nothing queued, when it cannot be built here: refused for the body, no construction site,
+        /// short of crew or power to run it, or short of materials (a buy-and-hold row is asked for those).
+        /// </summary>
+        internal static bool TryQueueBuild(Game game, FactionInfoDB info, Entity colony, ComponentDesign design)
         {
             if (GeoSurveyLevels.InstallRefusal(design, colony) != null)
                 return false;
-            decimal cost = Math.Max(design.CreditCost, DefaultBuildCost);
-            if (!CanAfford(info, cost))
+            if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site) || site.PointsPerDay <= 0)
                 return false;
+            if (site.BuildQueue.Any(j => j.Design?.UniqueID == design.UniqueID))
+                return true;
             if (design.CrewReq > 0 && Workforce.Civilians(colony) < design.CrewReq)
                 return false;
             if (design.TryGetAttribute<PowerConsumerAtb>(out var power) && power.Draw_kW > 0
                 && colony.TryGetDataBlob<ColonyPowerDB>(out var grid) && grid.Balance_kW < power.Draw_kW)
                 return false;
 
-            info.Money.AddExpense(now, TransactionCategory.Construction, $"{what} on {colony.GetDataBlob<NameDB>().DefaultName}", cost);
-            colony.AddComponent(design, 1);
-            MiningHelper.RefreshBodyMiningRates(colony.GetDataBlob<ColonyInfoDB>().PlanetEntity);
-            Workforce.Recalc(colony);
-            ColonyPowerProcessor.Recalc(colony);
-            return true;
+            // A queued assemble that is short of an input waits at the head and holds up the whole site, so the
+            // NPC only queues with every material in its warehouse and asks the market for the rest.
+            bool shortOfAny = false;
+            colony.TryGetDataBlob<CargoStorageDB>(out var storage);
+            foreach (var (resourceId, amount) in design.ResourceCosts ?? new Dictionary<string, long>())
+            {
+                if (amount <= 0)
+                    continue;
+                long held = storage != null && LocalConstructionProcessor.TryResolve(info, resourceId, out var cargoable)
+                    ? storage.GetUnitsStored(cargoable, false)
+                    : 0;
+                if (held < amount)
+                {
+                    shortOfAny = true;
+                    FactionSpawner.RequestHold(game, colony, info, resourceId, amount);
+                }
+            }
+            if (shortOfAny)
+                return false;
+
+            return game.OrderHandler.HandleOrder(AddToConstructionQueueOrder.CreateAssemble(colony, design));
         }
     }
 }

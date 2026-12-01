@@ -1018,24 +1018,42 @@ namespace Pulsar4X.Factions
                     continue;
                 double inputPerDay = targetPerDay * cost / recipe.OutputAmount;
                 long hold = Math.Max(cost, (long)Math.Ceiling(ManageWarehousePlan.RunwayDays * inputPerDay));
-                decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
-                if (!policy.Rows.TryGetValue(inputId, out var row))
-                    policy.Rows[inputId] = row = new MarketPolicyRow { CargoId = inputId };
-                row.CargoId = inputId;
-                row.Min = Math.Max(row.Min, hold);
-                row.Ask = ask > 0 ? ask : row.Ask;
-                if (row.BidFactor <= 0)
-                    row.BidFactor = 0.75;
-                if (row.Bid <= 0 && ask > 0)
-                    row.Bid = Math.Round(ask * (decimal)row.BidFactor, 2, MidpointRounding.AwayFromZero);
-                // UsePerDay stays 0: this is a buy-and-hold, not a consumption sink.
-                var existing = StockRules.Get(colony, inputId);
-                StockRules.WriteAdminRule(colony, inputId,
-                    Math.Max(existing?.MarketMin ?? 0, hold),
-                    existing?.Min,
-                    existing?.IndustryMax,
-                    existing?.Max);
+                RequestHold(game, colony, info, policy, inputId, hold);
             }
+        }
+
+        /// <summary>
+        /// Ask the colony's market head to buy and hold at least <paramref name="hold"/> of <paramref name="inputId"/>:
+        /// a buy row at the seed bid and a warehouse market minimum, the same rows a player sets.
+        /// </summary>
+        internal static void RequestHold(Game game, Entity colony, FactionInfoDB info, string inputId, long hold)
+        {
+            if (hold <= 0 || !info.Data.CargoGoods.Contains(inputId))
+                return;
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+                colony.SetDataBlob(policy = new ColonyMarketPolicyDB());
+            RequestHold(game, colony, info, policy, inputId, hold);
+        }
+
+        static void RequestHold(Game game, Entity colony, FactionInfoDB info, ColonyMarketPolicyDB policy, string inputId, long hold)
+        {
+            decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
+            if (!policy.Rows.TryGetValue(inputId, out var row))
+                policy.Rows[inputId] = row = new MarketPolicyRow { CargoId = inputId };
+            row.CargoId = inputId;
+            row.Min = Math.Max(row.Min, hold);
+            row.Ask = ask > 0 ? ask : row.Ask;
+            if (row.BidFactor <= 0)
+                row.BidFactor = 0.75;
+            if (row.Bid <= 0 && ask > 0)
+                row.Bid = Math.Round(ask * (decimal)row.BidFactor, 2, MidpointRounding.AwayFromZero);
+            // UsePerDay stays 0: this is a buy-and-hold, not a consumption sink.
+            var existing = StockRules.Get(colony, inputId);
+            StockRules.WriteAdminRule(colony, inputId,
+                Math.Max(existing?.MarketMin ?? 0, hold),
+                existing?.Min,
+                existing?.IndustryMax,
+                existing?.Max);
         }
 
         static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)

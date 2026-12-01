@@ -135,6 +135,36 @@ public class GeoNpcLayersTests
         new ResearchProcessor().DoResearch(lab, Now);
     }
 
+    /// <summary>Put the materials for <paramref name="units"/> of <paramref name="design"/> in the colony warehouse.</summary>
+    static void StockFor(Entity colony, ComponentDesign design, int units = 1)
+    {
+        var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        foreach (var (id, amount) in design.ResourceCosts)
+        {
+            Assert.That(LocalConstructionProcessor.TryResolve(info, id, out var cargo), Is.True, id);
+            storage.AddCargoByUnitUnbounded(cargo, amount * units);
+        }
+    }
+
+    /// <summary>Stock every design queued on the colony's site, then run its construction days until the queue is empty.</summary>
+    static int BuildOut(Entity colony, int maxDays = 20_000)
+    {
+        var site = colony.GetDataBlob<LocalConstructionDB>();
+        var processor = new LocalConstructionProcessor();
+        int days = 0;
+        while (site.BuildQueue.Count > 0 && days < maxDays)
+        {
+            processor.ProcessEntity(colony, 86_400);
+            days++;
+        }
+        Assert.That(site.BuildQueue, Is.Empty, "the construction queue finished");
+        return days;
+    }
+
+    static bool Queued(Entity colony, string designId)
+        => colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.BuildQueue.Any(j => j.Design.UniqueID == designId);
+
     /// <summary>Month tick that queues <paramref name="tech"/>, then the lab finishes it.</summary>
     void ResearchViaLab(Entity faction, string tech)
     {
@@ -323,12 +353,25 @@ public class GeoNpcLayersTests
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-mantle-iron-mine"), Is.True);
         Assert.That(info.ComponentDesigns.Keys.Count(k => k.StartsWith("default-design-mantle-") && k.EndsWith("-mine")), Is.EqualTo(6));
 
-        decimal fundsBefore = info.Money.GetCurrentFunds();
-        Tick(); // builds the station from the design it now holds, and queues Seabed Survey
+        var earthColony = ColoniesOf(amcFaction).First();
+        var mantleStation = info.ComponentDesigns["default-design-mantle-survey-station"];
+        Tick(); // short of materials: nothing queued, a buy-and-hold row asked for instead (and Seabed Survey queued)
+        Assert.That(Queued(earthColony, mantleStation.UniqueID), Is.False, "nothing is queued without the materials");
+        Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == Pulsar4X.Factions.TransactionCategory.Construction), Is.False, "no lump-sum build");
+        var shortInput = mantleStation.ResourceCosts.Keys.First(id => StockRules.Get(earthColony, id)?.MarketMin > 0);
+        Assert.That(shortInput, Is.Not.Null, "a market minimum asks the market head to buy a missing input");
+
+        StockFor(earthColony, mantleStation);
+        Tick(); // the materials are in: the station is queued on Earth's construction site
+        Assert.That(Queued(earthColony, mantleStation.UniqueID), Is.True, "queued on the construction site");
+        Assert.That(ColoniesOf(amcFaction).Any(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) && a.SpeedFor(DepositLayer.Mantle) > 0),
+            Is.False, "not installed until it is built");
+        Tick();
+        Assert.That(earthColony.GetDataBlob<LocalConstructionDB>().BuildQueue.Count(j => j.Design.UniqueID == mantleStation.UniqueID), Is.EqualTo(1), "not queued twice");
+        Assert.That(BuildOut(earthColony), Is.GreaterThan(1), "it takes construction days");
         var stationColonies = ColoniesOf(amcFaction)
             .Where(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) && a.SpeedFor(DepositLayer.Mantle) > 0).ToList();
         Assert.That(stationColonies, Has.Count.EqualTo(1), "the baked mantle station was installed");
-        Assert.That(info.Money.GetCurrentFunds(), Is.LessThan(fundsBefore), "and it was paid for");
         Assert.That(LabsQueuing(amcFaction, SeabedSurvey), Has.Count.EqualTo(1), "Seabed Survey is next, on a lab");
 
         FinishResearch(amcFaction, SeabedSurvey);
@@ -336,7 +379,9 @@ public class GeoNpcLayersTests
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-seabed-survey-station"), Is.True);
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-seabed-copper-mine"), Is.True);
         Assert.That(info.ComponentDesigns.Keys.Count(k => k.StartsWith("default-design-seabed-") && k.EndsWith("-mine")), Is.EqualTo(4));
+        StockFor(earthColony, info.ComponentDesigns["default-design-seabed-survey-station"]);
         Tick();
+        BuildOut(earthColony);
         Assert.That(ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Seabed) : 0),
             Is.GreaterThan(0), "Earth has an ocean, so the seabed station is allowed");
         var again = ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Mantle) : 0);
@@ -421,12 +466,20 @@ public class GeoNpcLayersTests
         Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.Zero, "the mantle is unread, so no mine");
 
         body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
+        // Take the station off the table (its layer is read now) and stock the mine's materials.
+        StockFor(host, design);
+        StockFor(host, info.ComponentDesigns["default-design-mantle-survey-station"]);
         Tick();
+        BuildOut(host);
+        Tick();
+        BuildOut(host);
         Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.EqualTo(1), "now it mines the mantle iron");
         var minedOn = colonies.Single(c => MantleMines(c, "iron") == 1);
         Assert.That(minedOn.GetDataBlob<MiningDB>().BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True);
 
+        StockFor(host, design);
         Tick();
+        Assert.That(Queued(host, design.UniqueID), Is.False, "it does not queue a second mine for a mineral it already mines");
         Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.EqualTo(1), "it does not stack mines for a mineral it already mines");
     }
 
@@ -465,8 +518,16 @@ public class GeoNpcLayersTests
         body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Seabed, info.FactionMask);
         WantIron();
 
+        if (!colony.HasDataBlob<LocalConstructionDB>())
+            colony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 500 });
+        StockFor(colony, seabedStation);
+        StockFor(colony, seabedMine);
+        StockFor(colony, info.ComponentDesigns["test-luna-mantle-station"]);
         for (int i = 0; i < 3; i++)
+        {
             Tick();
+            BuildOut(colony);
+        }
 
         Assert.That(colony.GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Mantle), Is.GreaterThan(0), "control: the mantle station went up");
         Assert.That(colony.GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Seabed), Is.Zero);

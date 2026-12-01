@@ -11,6 +11,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
+using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
@@ -108,5 +109,50 @@ public class NpcLabsIndustryTests
         new ResearchProcessor().DoResearch(lab, Now);
         Assert.That(info.Data.Techs[next].ResearchProgress, Is.GreaterThan(progress), "the lab is powered and paid for, so its day adds points");
         Assert.That(info.AccruedResearch, Is.GreaterThan(0m), "the lab day is on the month's research bill");
+    }
+
+    [Test]
+    public void ACharteredCompany_BuildsOnItsOwnConstructionSite_FromWarehouseMaterials()
+    {
+        var colony = Spawn("iron");
+        var info = Info(colony);
+        var lab = info.ComponentDesigns["default-design-research-lab"];
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        foreach (var (id, amount) in lab.ResourceCosts)
+        {
+            Assert.That(LocalConstructionProcessor.TryResolve(info, id, out var cargo), Is.True, id);
+            long have = storage.GetUnitsStored(cargo, false);
+            if (have < amount)
+                storage.AddCargoByUnitUnbounded(cargo, amount - have);
+        }
+        var site = colony.GetDataBlob<LocalConstructionDB>();
+        Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True, "queued through AddToConstructionQueueOrder");
+        Assert.That(site.BuildQueue.Count(j => j.Design.UniqueID == lab.UniqueID), Is.EqualTo(1));
+        Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True);
+        Assert.That(site.BuildQueue.Count(j => j.Design.UniqueID == lab.UniqueID), Is.EqualTo(1), "not queued twice");
+
+        var processor = new LocalConstructionProcessor();
+        int days = 0;
+        while (site.BuildQueue.Count > 0 && days++ < 20_000)
+            processor.ProcessEntity(colony, 86_400);
+        Assert.That(site.BuildQueue, Is.Empty);
+        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(2), "a second lab, built at the site's pace");
+        Assert.That(days, Is.GreaterThan(1));
+    }
+
+    [Test]
+    public void ACharteredCompany_ShortOfMaterials_QueuesNothing_AndAsksTheMarket()
+    {
+        var colony = Spawn("iron");
+        var info = Info(colony);
+        var lab = info.ComponentDesigns["default-design-research-lab"];
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        foreach (var id in lab.ResourceCosts.Keys)
+            if (LocalConstructionProcessor.TryResolve(info, id, out var cargo))
+                storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
+        Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.False);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        Assert.That(lab.ResourceCosts.Keys.All(id => (Pulsar4X.Logistics.StockRules.Get(colony, id)?.MarketMin ?? 0) >= lab.ResourceCosts[id]),
+            Is.True, "a buy-and-hold row for every missing input");
     }
 }
