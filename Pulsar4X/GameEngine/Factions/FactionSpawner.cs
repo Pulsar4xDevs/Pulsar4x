@@ -251,6 +251,10 @@ namespace Pulsar4X.Factions
                 // the full shortage premium, not the absence of a listing.
                 if (state.TotalBuy <= 0 || !premium.Contains(id) || state.Sponsor == null)
                     continue;
+                // One live company per good per system (bloc and player demand alike): don't start
+                // a second unmet clock, or charter "Americas Methalox Co. 2", while the first is live.
+                if (HasLiveCompanyFor(game, system, id))
+                    continue;
                 result[id] = state;
             }
             return result;
@@ -273,9 +277,22 @@ namespace Pulsar4X.Factions
                && info.NpcEconomy
                && info.SponsorFactionId == 0;
 
+        /// <summary>
+        /// A live chartered company in this system already founded to produce and sell this good
+        /// (<see cref="SpawnedCompany.CargoId"/>, faction still in the game).
+        /// </summary>
+        internal static bool HasLiveCompanyFor(Game game, StarSystem system, string cargoId)
+            => game?.NpcCompanies?.Spawned != null && system != null && !string.IsNullOrEmpty(cargoId)
+               && game.NpcCompanies.Spawned.Any(s =>
+                   s.SystemId == system.ID
+                   && string.Equals(s.CargoId, cargoId, StringComparison.Ordinal)
+                   && game.Factions.ContainsKey(s.FactionId));
+
         static Entity? Spawn(Game game, StarSystem system, string cargoId, Entity sponsorColony, DateTime now, bool forced)
         {
             if (!CanSpawnIn(game, system, now, out _))
+                return null;
+            if (HasLiveCompanyFor(game, system, cargoId))
                 return null;
             if (!game.Factions.TryGetValue(sponsorColony.FactionOwnerID, out var sponsor)
                 || !sponsor.TryGetDataBlob<FactionInfoDB>(out var sponsorInfo))

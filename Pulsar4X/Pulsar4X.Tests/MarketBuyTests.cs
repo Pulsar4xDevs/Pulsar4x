@@ -157,4 +157,26 @@ public class MarketBuyTests
         FactionSpawner.TickSystem(_game, Sol, Now);
         Assert.That(Chartered("water"), Is.EqualTo(0));
     }
+
+    [Test]
+    public void ALiveCompanyForAGood_BlocksASecondCharterOfThatGood()
+    {
+        Run(StartMarketBuy("silicon", 20000, 3));
+        CharterPass();
+        Assert.That(Chartered("silicon"), Is.EqualTo(1));
+        var first = _game.NpcCompanies.Spawned.Single(c => c.CargoId == "silicon");
+        Assert.That(_game.Factions.ContainsKey(first.FactionId), Is.True);
+
+        // The six-month system cooldown would also block; clear it so only the same-cargo gate applies.
+        _game.NpcCompanies.LastSpawnBySystem[Sol.ID] = Now.AddDays(-FactionSpawner.CooldownDays);
+        _game.NpcCompanies.UnmetSince[Sol.ID + ":silicon"] = Now.AddDays(-FactionSpawner.UnmetDays);
+        FactionSpawner.TickSystem(_game, Sol, Now);
+        Assert.That(Chartered("silicon"), Is.EqualTo(1), "a live silicon company already supplies this system");
+
+        var sponsor = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == first.SponsorFactionId);
+        Assert.That(FactionSpawner.TrySpawn(_game, Sol, "silicon", sponsor, Now), Is.Null,
+            "TrySpawn also refuses a second live company for the same good");
+        Assert.That(Chartered("silicon"), Is.EqualTo(1));
+    }
 }
