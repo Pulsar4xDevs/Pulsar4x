@@ -248,4 +248,30 @@ public class NpcLabsIndustryTests
         var after = StockRules.Get(colony, shortId);
         Assert.That(after?.MarketMin ?? 0, Is.LessThan(holdMin), "the construction hold was lowered once the job no longer needed it");
     }
+    [TestCase("Luna Concord")]
+    [TestCase("Ceres Depot")]
+    public void LunaAndCeres_StartWithALabAndAnL1ConstructionSite_AndTheLabRuns(string colonyName)
+    {
+        var colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Single(c => c.GetDataBlob<NameDB>().DefaultName == colonyName);
+        var installed = Installed(colony);
+        Assert.That(installed, Does.Contain("default-design-local-construction-site"));
+        Assert.That(installed, Does.Contain("default-design-research-lab"));
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.GreaterThan(0), "the site can build");
+        Assert.That(colony.GetFactionOwner.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey("default-design-research-lab"), Is.True);
+        var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
+            .Where(l => l.FactionOwnerID == colony.FactionOwnerID).ToList();
+        Assert.That(lab, Is.Not.Empty, "the faction owns a lab chair");
+        Assert.That(colony.GetDataBlob<ColonyPowerDB>().Balance_kW, Is.GreaterThanOrEqualTo(0), "the lab and site are powered");
+
+        var finfo = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+        string? next = NpcGeoPlan.NextTech(finfo, new[] { colony });
+        FactionSpawner.TickSystem(_game, _sol, Now);
+        // Ceres has no mine yet and its survey techs are already open, so it has nothing to research until it builds one.
+        if (colonyName == "Luna Concord")
+            Assert.That(next, Is.Not.Null, "Luna mines, so it has a mining tech to research");
+        if (next != null)
+            Assert.That(lab.Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(next)), Is.True,
+                colonyName + " queues " + next + " on its own lab");
+    }
 }
