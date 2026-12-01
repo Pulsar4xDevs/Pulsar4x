@@ -270,6 +270,7 @@ namespace Pulsar4X.Client
 
             // Render any windows that have registered themselves
             _state.WindowManager.RenderActiveWindows();
+            _state.DisplayMapContextMenu();
             FeedbackWindow.GetInstance().DrawOverlay();
             DisplaySimulationFault();
 

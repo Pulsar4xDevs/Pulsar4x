@@ -55,7 +55,10 @@ namespace Pulsar4X.Client
             if (sevent.Button.Button == 1)
                 state.EntityClicked(_entityId, _sysId, MouseButtons.Primary);
             else if (sevent.Button.Button == 3)
+            {
                 state.EntityClicked(_entityId, _sysId, MouseButtons.Alt);
+                state.RequestMapContextMenu(_entityId);
+            }
             return true;
         }
 

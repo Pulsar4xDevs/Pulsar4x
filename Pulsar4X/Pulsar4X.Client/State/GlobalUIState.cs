@@ -109,6 +109,8 @@ namespace Pulsar4X.Client
         internal SystemMapRendering? SelectedSysMapRender => GalacticMap == null ? null : GalacticMap.SelectedSysMapRender;
         internal DateTime PrimarySystemDateTime;
         internal EntityContextMenu? ContextMenu { get; set; }
+        private int? _mapContextMenuEntityId;
+        private bool _openMapContextMenu;
         internal Camera Camera;
         internal SDL3Window ViewPort { get; private set; }
 
@@ -382,6 +384,8 @@ namespace Pulsar4X.Client
             PrimaryEntity = null;
             SelectedStarSystemId = "";
             ContextMenu = null;
+            _mapContextMenuEntityId = null;
+            _openMapContextMenu = false;
             ActiveWindow = null;
             SMenabled = false;
         }
@@ -806,6 +810,39 @@ namespace Pulsar4X.Client
 
             PrimaryEntity = new EntityState(snapshot, starSys);
             ActiveWindow?.EntitySelectedAsPrimary(PrimaryEntity);
+        }
+
+        /// <summary>
+        /// Open the map entity context menu (rename / pin / primary) on the next ImGui frame.
+        /// Used for both nametag and body-disc right clicks; OpenPopup must run during ImGui.
+        /// </summary>
+        internal void RequestMapContextMenu(int entityId)
+        {
+            ContextMenu = new EntityContextMenu(this, entityId);
+            _mapContextMenuEntityId = entityId;
+            _openMapContextMenu = true;
+        }
+
+        internal void DisplayMapContextMenu()
+        {
+            if (_mapContextMenuEntityId is not int id)
+                return;
+            string name = "MapEntityContext##" + id;
+            if (_openMapContextMenu)
+            {
+                ImGui.OpenPopup(name);
+                _openMapContextMenu = false;
+            }
+            if (ImGui.BeginPopup(name))
+            {
+                ContextMenu?.Display();
+                ImGui.EndPopup();
+            }
+            else
+            {
+                _mapContextMenuEntityId = null;
+                ContextMenu = null;
+            }
         }
 
         internal void EntityClicked(int entityGuid, string starSys, MouseButtons button)
