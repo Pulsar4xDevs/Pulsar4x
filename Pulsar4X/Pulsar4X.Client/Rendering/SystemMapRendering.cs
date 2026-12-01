@@ -19,6 +19,20 @@ namespace Pulsar4X.Client.Rendering
         /// </summary>
         public static bool CanIcon(EntitySnapshot entity)
             => entity.Views is { Count: > 0 };
+
+        /// <summary>
+        /// Body icons stay clickable when the name is hidden at this zoom.
+        /// Labels are only enabled when the type is shown and the layout has chosen
+        /// to draw the name. View prefs hide both.
+        /// </summary>
+        public static bool InteractableEnabled(bool viewPrefAllows, bool isLabel, bool labelShown)
+        {
+            if (!viewPrefAllows)
+                return false;
+            if (isLabel)
+                return labelShown;
+            return true;
+        }
     }
 
     internal class SystemMapRendering : UpdateWindowState
@@ -435,14 +449,9 @@ namespace Pulsar4X.Client.Rendering
                 _updateLabels = false;
 
                 var prefs = SystemViewPreferences.GetInstance();
-
-                foreach (var item in _interactable.Values)
-                {
-                    foreach (var i in item)
-                        i.IsDisabled = true;
-                }
-
                 var zoom = _camera.ZoomLevel;
+
+                var shownLabels = new HashSet<int>();
                 var lbl = _allLabels
                     .Where(x => prefs.ShouldDisplay("map", x.BodyType)
                         && zoom >= _minZoomForLabel[x.BodyType]);
@@ -450,11 +459,22 @@ namespace Pulsar4X.Client.Rendering
                 _visibleLabels.Clear();
                 foreach (var i in _distributor(lbl))
                 {
-                    if (!_interactable.TryGetValue(i.EntityId, out var states))
-                        continue;
-                    foreach (var j in states)
-                        j.IsDisabled = false;
+                    shownLabels.Add(i.EntityId);
                     _visibleLabels.Add(i);
+                }
+
+                foreach (var (entityId, states) in _interactable)
+                {
+                    var label = states.Select(s => s.Item).OfType<EntityLabel>().FirstOrDefault();
+                    bool viewPrefAllows = label == null
+                        || prefs.ShouldDisplay("map", label.BodyType);
+                    bool labelShown = shownLabels.Contains(entityId);
+                    foreach (var state in states)
+                    {
+                        bool isLabel = state.Item is EntityLabel;
+                        state.IsDisabled = !SystemMapIcons.InteractableEnabled(
+                            viewPrefAllows, isLabel, labelShown);
+                    }
                 }
 
                 _interactableGrouped = _interactable

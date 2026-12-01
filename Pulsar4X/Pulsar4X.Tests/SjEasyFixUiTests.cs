@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
+using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Tests;
 
@@ -38,5 +39,17 @@ public class SjEasyFixUiTests
             "an already-open card is reused for a different body");
         Assert.That(EntityCardExtensions.PreferExistingCard(new[] { idle }, 99, "sol"), Is.SameAs(idle));
         Assert.That(EntityCardExtensions.PreferExistingCard(Array.Empty<EntityCard>(), 1, "sol"), Is.Null);
+    }
+
+    [Test]
+    public void MapIcons_StayClickableWhenTheLabelIsHidden()
+    {
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: false, isLabel: false, labelShown: false), Is.False);
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: false, isLabel: true, labelShown: true), Is.False);
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: true, labelShown: false), Is.False);
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: true, labelShown: true), Is.True);
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: false, labelShown: false), Is.True,
+            "body icons stay enabled when the name is hidden");
+        Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: false, labelShown: true), Is.True);
     }
 }
