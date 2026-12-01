@@ -145,7 +145,7 @@ public class NpcCompanyProductionTests
         // Hydrocarbons is an input of plastic: the buy row and hold must be in place, with no use sink.
         var policy = plastic.GetDataBlob<ColonyMarketPolicyDB>();
         Assert.That(policy.Rows.ContainsKey(Hydrocarbons), Is.True, "seeded a Buy row for the hydrocarbon input");
-        Assert.That(policy.Rows[Hydrocarbons].Bid, Is.EqualTo(EnergyPricing.SeedBid(_game, company, Hydrocarbons)), "player SeedBid, not an NPC-only factor");
+        Assert.That(policy.Rows[Hydrocarbons].Bid, Is.EqualTo(StockRules.OpeningBid(_game, plastic, company, Hydrocarbons)), "the player's opening bid (best ask), not an NPC-only factor");
         Assert.That(policy.Rows[Hydrocarbons].UsePerDay, Is.EqualTo(0), "input buys are a hold, not a consumption sink");
         Assert.That(policy.Rows[Hydrocarbons].Min, Is.GreaterThanOrEqualTo(1), "the hold covers at least one batch");
         var hydroRule = StockRules.Get(plastic, Hydrocarbons);

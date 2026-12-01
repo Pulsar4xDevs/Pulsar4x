@@ -1061,7 +1061,7 @@ namespace Pulsar4X.Factions
         /// <summary>
         /// Ask the colony to buy and hold at least <paramref name="hold"/> of <paramref name="inputId"/>, through the
         /// same <see cref="SetStockRangeCommand"/> a player issues from the warehouse (MarketMin). The market pass then
-        /// seeds an auto-priced bid at <see cref="EnergyPricing.SeedBid"/> (the player's SeedBidShare, 0.5 of the ask).
+        /// opens the bid at <see cref="StockRules.OpeningBid"/>, the same rule the player's market pass uses.
         /// </summary>
         internal static void RequestHold(Game game, Entity colony, FactionInfoDB info, string inputId, long hold)
         {
@@ -1073,9 +1073,9 @@ namespace Pulsar4X.Factions
                 colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, existing?.Max));
 
             // The warehouse command is the range; the market policy command is the bid, same as the player's market UI.
-            // SeedBid is the player's default (SeedBidShare of the ask). An existing higher bid is left alone.
+            // OpeningBid is the player's rule (the best available ask, the seed ask if no one sells). An existing higher bid is left alone.
             decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
-            decimal bid = EnergyPricing.SeedBid(game, info, inputId);
+            decimal bid = StockRules.OpeningBid(game, colony, info, inputId);
             long policyMin = hold;
             long policyMax = hold;
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(inputId, out var row))

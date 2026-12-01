@@ -80,8 +80,8 @@ namespace Pulsar4X.Factions
 
         /// <summary>
         /// Daily pass: raise a still-short buy to the listed (or seed) ask through the player's market command,
-        /// and clear a construction hold once the job no longer needs it. RequestHold itself only seeds SeedBid
-        /// (the player's SeedBidShare); a same-body fill needs ask &lt;= bid.
+        /// and clear a construction hold once the job no longer needs it. RequestHold opens the bid at
+        /// <see cref="StockRules.OpeningBid"/> (the player's rule); this re-opens it if the best ask has since risen.
         /// </summary>
         internal static void TickHolds(Game game, StarSystem system)
         {
@@ -520,7 +520,7 @@ namespace Pulsar4X.Factions
                 policy = new ColonyMarketPolicyDB();
                 colony.SetDataBlob(policy);
             }
-            // Same first step as the player's market pass: an auto-priced row at SeedBid (SeedBidShare of the ask).
+            // Same first step as the player's market pass: an auto-priced row opened at StockRules.OpeningBid.
             // A charter policy row may already exist with Bid 0 (not AutoPriced); seed the player's bid
             // through SetMarketPolicyCommand in that case.
             if (!policy.Rows.TryGetValue(cargoId, out var row) || row.Bid <= 0)
@@ -529,7 +529,7 @@ namespace Pulsar4X.Factions
                 if (policy.Rows.TryGetValue(cargoId, out row) && row.Bid > 0)
                     return;
                 decimal seedAsk = EnergyPricing.SeedAsk(game, info, cargoId);
-                decimal seedBid = EnergyPricing.SeedBid(game, info, cargoId);
+                decimal seedBid = StockRules.OpeningBid(game, colony, info, cargoId);
                 if (seedBid <= 0)
                     return;
                 long min = Math.Max(row?.Min ?? 0, units);
@@ -539,10 +539,10 @@ namespace Pulsar4X.Factions
                 return;
             }
             decimal ask = row.Ask > 0 ? row.Ask : EnergyPricing.SeedAsk(game, info, cargoId);
-            decimal listed = FactionSpawner.LowestAskOnBody(game, colony, cargoId);
-            decimal target = listed > 0 ? listed : ask;
+            // The prices move: re-open at the best available ask now (same rule as the player's opening bid).
+            decimal target = StockRules.OpeningBid(game, colony, info, cargoId);
             if (target <= 0 || row.Bid >= target)
-                return; // already at the listed or seed ask; the player has no further auto-escalation.
+                return; // already at the best ask; the player has no further auto-escalation.
             long policyMin = Math.Max(row.Min, units);
             FactionSpawner.Issue(game, colony, new SetMarketPolicyCommand(
                 colony.Id, cargoId, policyMin, PolicyMax(row, policyMin), AutoProduce: row.AutoProduce,

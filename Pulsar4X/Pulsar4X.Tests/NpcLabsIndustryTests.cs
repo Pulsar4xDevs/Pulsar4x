@@ -203,7 +203,7 @@ public class NpcLabsIndustryTests
     }
 
     [Test]
-    public void AConstructionHold_UsesThePlayersSeedBid_ThenRaisesToTheAsk_AndClearsWhenBuilt()
+    public void AConstructionHold_UsesThePlayersOpeningBid_ThenReopensAtARisenAsk_AndClearsWhenBuilt()
     {
         var colony = Spawn("iron");
         var info = Info(colony);
@@ -219,15 +219,17 @@ public class NpcLabsIndustryTests
         Assert.That(rule.AdminSet, Is.False, "SetStockRange, not an admin rule");
         long holdMin = rule.MarketMin!.Value;
         colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy);
-        Assert.That(policy!.Rows[shortId].Bid, Is.EqualTo(EnergyPricing.SeedBid(_game, info, shortId)), "RequestHold seeds the player's SeedBid");
-        decimal seedBid = policy.Rows[shortId].Bid;
-        decimal ask = policy.Rows[shortId].Ask;
-        Assert.That(seedBid, Is.LessThan(ask), "SeedBidShare is below the ask, so it will not fill on its own");
+        Assert.That(policy!.Rows[shortId].Bid, Is.GreaterThanOrEqualTo(StockRules.OpeningBid(_game, colony, info, shortId)),
+            "RequestHold opens at the player's opening bid (the best available ask)");
 
-        // Still short, and the planner still wants the facility: raise the bid to the ask, as a player would.
+        // The best ask rises: the next pass re-opens the bid there, through the player's SetMarketPolicyCommand.
+        decimal raised = policy.Rows[shortId].Bid * 2;
+        colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[shortId].Ask = raised;
+        MarketBook.SetListing(_amc, new MarketListing { CargoId = shortId, SellQuantity = 1_000_000, Ask = raised });
         colony.GetDataBlob<LocalConstructionDB>().MaterialHolds[shortId].Touched = true;
         NpcGeoPlan.SettleConstructionHolds(_game, new[] { colony });
-        Assert.That(policy.Rows[shortId].Bid, Is.EqualTo(ask), "raised to the ask so a seller at the seed ask can fill it");
+        Assert.That(policy.Rows[shortId].Bid, Is.GreaterThanOrEqualTo(StockRules.OpeningBid(_game, colony, info, shortId)),
+            "bid follows the best ask");
 
         // Materials arrive and the job is built: the next settle (no longer touched, queue empty) restores the range.
         foreach (var (id, amount) in lab.ResourceCosts)
