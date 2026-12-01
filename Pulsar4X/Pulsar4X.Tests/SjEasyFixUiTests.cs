@@ -100,4 +100,14 @@ public class SjEasyFixUiTests
         Assert.That(points[^1].X, Is.EqualTo(points[0].X));
         Assert.That(points[^1].Y, Is.EqualTo(points[0].Y));
     }
+
+    [Test]
+    public void MeasureClick_IgnoresAPanSizedDrag()
+    {
+        Assert.That(DistanceRuler.IsClickNotDrag(0, 0), Is.True);
+        Assert.That(DistanceRuler.IsClickNotDrag(3, 3), Is.True);
+        Assert.That(DistanceRuler.IsClickNotDrag(5, 0), Is.True, "on the threshold still counts as a click");
+        Assert.That(DistanceRuler.IsClickNotDrag(6, 0), Is.False);
+        Assert.That(DistanceRuler.IsClickNotDrag(4, 4), Is.False, "4-4 is past a 5 px radius");
+    }
 }
