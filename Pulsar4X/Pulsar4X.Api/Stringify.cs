@@ -271,16 +271,27 @@ namespace Pulsar4X.Api
             return volLtr.ToString(format) + " Ltr";
         }
 
+        /// <summary>One astronomical unit in metres.</summary>
+        public const double AuMetres = 149597870700.0;
+
+        /// <summary>One light-second in metres.</summary>
+        public const double LightSecondMetres = 299792458.0;
+
         public static string Distance(double length_m,  string format = "#,0.###")
         {
 
             string stringDistance = "0 m";
             double abslen = Math.Abs(length_m);
             double len;
-            if (abslen > 149597870700.0 * 0.1)
+            if (abslen > AuMetres * 0.1)
             {
-                len = length_m / 149597870700.0;
+                len = length_m / AuMetres;
                 stringDistance = len.ToString(format) + " AU";
+            }
+            else if (abslen >= LightSecondMetres)
+            {
+                len = length_m / LightSecondMetres;
+                stringDistance = len.ToString(format) + " ls";
             }
             else if (abslen > 1.0e3)
             {

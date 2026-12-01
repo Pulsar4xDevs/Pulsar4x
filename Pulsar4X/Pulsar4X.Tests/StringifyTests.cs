@@ -31,4 +31,15 @@ public class StringifyTests
         Assert.AreEqual("1GL", Stringify.VolumeLtr(1e6));
         Assert.AreEqual("1 gigalitre", Stringify.VolumeLtr(1e6, fullSuffix: true));
     }
+
+    [Test]
+    public void Distance_UsesLightSecondsBetweenKilometresAndAu()
+    {
+        Assert.AreEqual("1 ls", Stringify.Distance(Stringify.LightSecondMetres));
+        Assert.AreEqual("2 ls", Stringify.Distance(Stringify.LightSecondMetres * 2));
+        Assert.AreEqual("299.792 Km", Stringify.Distance(299792.458)); // just under 1 ls stays in km
+        // 0.1 AU is still the AU threshold (~49.9 ls).
+        Assert.That(Stringify.Distance(Stringify.AuMetres * 0.1 + 1), Does.EndWith(" AU"));
+        Assert.That(Stringify.Distance(Stringify.AuMetres * 0.05), Does.EndWith(" ls"));
+    }
 }
