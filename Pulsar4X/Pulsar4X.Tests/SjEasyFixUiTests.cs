@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Tests;
 
@@ -51,5 +52,52 @@ public class SjEasyFixUiTests
         Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: false, labelShown: false), Is.True,
             "body icons stay enabled when the name is hidden");
         Assert.That(SystemMapIcons.InteractableEnabled(viewPrefAllows: true, isLabel: false, labelShown: true), Is.True);
+    }
+
+    [Test]
+    public void AsteroidOutline_ClosesAndScanlineFillsASquare()
+    {
+        var open = new[]
+        {
+            new Vector2 { X = 0, Y = 0 },
+            new Vector2 { X = 10, Y = 0 },
+            new Vector2 { X = 10, Y = 10 },
+            new Vector2 { X = 0, Y = 10 },
+            new Vector2 { X = 1, Y = 1 }, // not yet closed
+        };
+        AsteroidShape.ClosePath(open);
+        Assert.That(open[^1].X, Is.EqualTo(open[0].X));
+        Assert.That(open[^1].Y, Is.EqualTo(open[0].Y));
+        Assert.That(AsteroidShape.VertexCount(open), Is.EqualTo(4));
+
+        var square = new[]
+        {
+            new Vector2 { X = 0, Y = 0 },
+            new Vector2 { X = 10, Y = 0 },
+            new Vector2 { X = 10, Y = 10 },
+            new Vector2 { X = 0, Y = 10 },
+            new Vector2 { X = 0, Y = 0 },
+        };
+        var xs = new List<double>();
+        AsteroidShape.ScanlineCrossings(square, AsteroidShape.VertexCount(square), 5, xs);
+        Assert.That(xs, Is.EqualTo(new[] { 0.0, 10.0 }));
+    }
+
+    [Test]
+    public void AsteroidJag_PullsTowardCenterAndCloses()
+    {
+        var points = new[]
+        {
+            new Vector2 { X = 0, Y = 100 },
+            new Vector2 { X = 100, Y = 0 },
+            new Vector2 { X = 0, Y = -100 },
+            new Vector2 { X = -100, Y = 0 },
+            new Vector2 { X = 0, Y = 100 },
+        };
+        AsteroidShape.JagTowardCenterAndClose(points, segmentCount: 4, pullAmount: () => 20);
+        Assert.That(points[0].Y, Is.EqualTo(80).Within(0.001), "even vertices move toward the origin");
+        Assert.That(points[1].X, Is.EqualTo(100).Within(0.001), "odd vertices stay put");
+        Assert.That(points[^1].X, Is.EqualTo(points[0].X));
+        Assert.That(points[^1].Y, Is.EqualTo(points[0].Y));
     }
 }
