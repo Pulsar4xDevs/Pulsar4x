@@ -300,7 +300,9 @@ namespace Pulsar4X.Factions
                 company.FactionOwnerID = company.Id;
                 var info = company.GetDataBlob<FactionInfoDB>();
                 info.AutoHires = true;
-                info.NpcEconomy = false;
+                // Jon, 2 Dec 2026: companies run the player's economy rules: they pay crew and staff wages and their labs'
+                // daily cost, and collect the residents' tax, like the Earth blocs (FactionSpending.PaysWages).
+                info.NpcEconomy = true;
                 info.SponsorFactionId = sponsor.Id;
                 info.SpawnedGood = cargoId;
                 info.Money.AddIncome(now, TransactionCategory.Charter,

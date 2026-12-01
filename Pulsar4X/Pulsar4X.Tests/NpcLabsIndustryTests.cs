@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Industry;
+using Pulsar4X.Modding;
+using Pulsar4X.Names;
+using Pulsar4X.Technology;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// NPC labs and industry, session C (Jon, 2 Dec 2026): a chartered company starts with a small construction site,
+/// a research lab and the production facility its output needs, runs the player's economy (NpcEconomy), and
+/// queues its research on its own lab like the Earth blocs do.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class NpcLabsIndustryTests
+{
+    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+    Game _game = null!;
+    Entity _amc = null!;
+    StarSystem _sol = null!;
+    DateTime Now => _game.TimePulse.GameGlobalDateTime;
+
+    [SetUp]
+    public void SetUp()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
+        var result = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
+        Assert.That(result, Is.Not.Null);
+        _game = result!.Value.game;
+        _game.Settings.EnforceSingleThread = true;
+        _amc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
+        _sol = (StarSystem)_amc.Manager!;
+    }
+
+    Entity Spawn(string cargoId)
+    {
+        _game.NpcCompanies.LastSpawnBySystem.Remove(_sol.ID);
+        if (_game.Settings.MaxSpawnedFactions > 0 && _game.Settings.MaxSpawnedFactions < 8)
+            _game.Settings.MaxSpawnedFactions = 8;
+        var colony = FactionSpawner.TrySpawn(_game, _sol, cargoId, _amc, Now);
+        Assert.That(colony, Is.Not.Null, "forced spawn of " + cargoId);
+        return colony!;
+    }
+
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+
+    static HashSet<string> Installed(Entity colony)
+        => colony.GetDataBlob<ComponentInstancesDB>().DesignsAndComponentCount
+            .Where(kv => kv.Value > 0).Select(kv => kv.Key.UniqueID).ToHashSet();
+
+    [TestCase("iron", "default-design-iron-mine")]
+    [TestCase("stainless-steel", "default-design-refinery-site")]
+    [TestCase("consumer-goods", "default-design-factory-site")]
+    [TestCase("food", "default-design-farm-site")]
+    public void ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds(string cargoId, string producer)
+    {
+        var colony = Spawn(cargoId);
+        var installed = Installed(colony);
+        Assert.That(installed, Does.Contain("default-design-local-construction-site"));
+        Assert.That(installed, Does.Contain("default-design-research-lab"));
+        Assert.That(installed, Does.Contain(producer), cargoId + " is made by " + producer);
+        Assert.That(colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.PointsPerDay > 0, Is.True, "the site gives installation points");
+        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(1), "one lab entity, owned by the company");
+    }
+
+    [Test]
+    public void ACharteredCompany_RunsThePlayersEconomy_AndPaysWages()
+    {
+        var colony = Spawn("iron");
+        var info = Info(colony);
+        Assert.That(info.NpcEconomy, Is.True);
+        Assert.That(FactionSpending.PaysWages(_game, colony.FactionOwnerID), Is.True);
+        Assert.That(info.AutoHires, Is.True);
+    }
+
+    [Test]
+    public void ACharteredCompany_QueuesItsResearchOnItsOwnLab_AndTheLabDayAddsPoints()
+    {
+        var colony = Spawn("iron");
+        var info = Info(colony);
+        var cols = info.Colonies.ToList();
+        string? next = NpcGeoPlan.NextTech(info, cols);
+        Assert.That(next, Is.Not.Null, "the company has an open geo tech to research");
+        int levelBefore = info.Data.Techs[next!].Level;
+
+        FactionSpawner.TickSystem(_game, _sol, Now);
+
+        var lab = NpcGeoPlan.Labs(_game, colony.FactionOwnerID).Single();
+        var researcher = lab.GetDataBlob<ResearcherDB>();
+        Assert.That(researcher.TechQueue.Contains(next), Is.True, next + " queued on the company's lab");
+        Assert.That(info.Data.Techs[next].Level, Is.EqualTo(levelBefore), "not granted by the month tick");
+        Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.Research), Is.False, "no lump-sum research bill");
+
+        int progress = info.Data.Techs[next].ResearchProgress;
+        new ResearchProcessor().DoResearch(lab, Now);
+        Assert.That(info.Data.Techs[next].ResearchProgress, Is.GreaterThan(progress), "the lab is powered and paid for, so its day adds points");
+        Assert.That(info.AccruedResearch, Is.GreaterThan(0m), "the lab day is on the month's research bill");
+    }
+}

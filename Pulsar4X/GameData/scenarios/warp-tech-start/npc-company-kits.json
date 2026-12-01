@@ -19,6 +19,14 @@
       "Goods": [],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-iron-mine",
           "Amount": 1
         },
@@ -72,6 +80,14 @@
         "hydrocarbons"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-hydrocarbons-mine",
           "Amount": 1
@@ -127,6 +143,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-iron-mine",
           "Amount": 1
         },
@@ -180,6 +204,14 @@
         "aluminium"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-aluminium-mine",
           "Amount": 1
@@ -235,6 +267,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-copper-mine",
           "Amount": 1
         },
@@ -288,6 +328,14 @@
         "titanium"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-titanium-mine",
           "Amount": 1
@@ -343,6 +391,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-lithium-mine",
           "Amount": 1
         },
@@ -396,6 +452,14 @@
         "chromium"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-chromium-mine",
           "Amount": 1
@@ -451,6 +515,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-fissionables-mine",
           "Amount": 1
         },
@@ -504,6 +576,14 @@
         "silicon"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-silicon-mine",
           "Amount": 1
@@ -559,6 +639,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-graphite-mine",
           "Amount": 1
         },
@@ -612,6 +700,14 @@
         "tungsten"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-tungsten-mine",
           "Amount": 1
@@ -667,6 +763,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-nickel-mine",
           "Amount": 1
         },
@@ -720,6 +824,14 @@
         "cobalt"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-nickel-mine",
           "Amount": 1
@@ -775,6 +887,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-ice-mine",
           "Amount": 1
         },
@@ -829,6 +949,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-rare-earth-elements-mine",
           "Amount": 1
         },
@@ -882,6 +1010,14 @@
         "regolith"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-regolith-mine",
           "Amount": 1
@@ -942,6 +1078,14 @@
       ],
       "Installations": [
         {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-refinery-site",
           "Amount": 1
         },
@@ -995,6 +1139,14 @@
         "food"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-farm-site",
           "Amount": 2
@@ -1057,6 +1209,14 @@
         "space-crete"
       ],
       "Installations": [
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
         {
           "Id": "default-design-factory-site",
           "Amount": 1
