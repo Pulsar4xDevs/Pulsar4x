@@ -8,6 +8,11 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Industry.Orders;
+using Pulsar4X.People;
+using Pulsar4X.Logistics;
+using Pulsar4X.Energy;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Industry;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
@@ -152,7 +157,95 @@ public class NpcLabsIndustryTests
                 storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
         Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.False);
         Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(lab.ResourceCosts.Keys.All(id => (Pulsar4X.Logistics.StockRules.Get(colony, id)?.MarketMin ?? 0) >= lab.ResourceCosts[id]),
+        Assert.That(lab.ResourceCosts.Keys.All(id => (StockRules.Get(colony, id)?.MarketMin ?? 0) >= lab.ResourceCosts[id]),
             Is.True, "a buy-and-hold row for every missing input");
+        Assert.That(lab.ResourceCosts.Keys.All(id => StockRules.Get(colony, id) is { AdminSet: false }),
+            Is.True, "the hold was set through SetStockRange, not WriteAdminRule");
+    }
+
+    [Test]
+    public void AStartLab_HasOnlyTheOldScientistTeam_UntilACommanderIsHired()
+    {
+        var earth = _amc;
+        var labs = NpcGeoPlan.Labs(_game, earth.FactionOwnerID);
+        Assert.That(labs, Is.Not.Empty, "Americas Compact starts with a lab");
+        Assert.That(labs.All(l => l.GetDataBlob<ResearcherDB>().ScientistId < 0), Is.True, "no commander in the chair yet");
+        Assert.That(earth.GetDataBlob<TeamsHousedDB>().TeamsByType.TryGetValue(TeamTypes.Science, out var science) && science.Count > 0,
+            Is.True, "the start-game Scientist team is housed, which used to block AutoHire");
+
+        Recruitment.Refresh(earth, Now);
+        var lab = labs.Single();
+        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.GreaterThanOrEqualTo(0),
+            "AutoHire hired a lab technician into the empty chair");
+        Assert.That(_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<CommanderDB>())
+            .Single(c => c.Id == lab.GetDataBlob<ResearcherDB>().ScientistId)
+            .GetDataBlob<CommanderDB>().Type, Is.EqualTo(CommanderTypes.Scientist));
+    }
+
+    [Test]
+    public void ACharteredCompany_HiresACommanderScientist_AndReseatsIfTheChairIsEmptied()
+    {
+        var colony = Spawn("iron");
+        var lab = NpcGeoPlan.Labs(_game, colony.FactionOwnerID).Single();
+        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.LessThan(0), "the kit scientist team is not a lab chair");
+
+        Recruitment.Refresh(colony, Now);
+        FactionSpawner.TickSystem(_game, _sol, Now);
+        int scientistId = lab.GetDataBlob<ResearcherDB>().ScientistId;
+        Assert.That(scientistId, Is.GreaterThanOrEqualTo(0), "hired and seated through the recruitment path");
+
+        // The tech is now queued (or will be). Empty the chair; the next planner pass must retry seating,
+        // not return early just because the tech is already in the queue.
+        _game.OrderHandler.HandleOrder(UnassignScientistOrder.Create(lab, scientistId));
+        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.LessThan(0));
+        FactionSpawner.TickSystem(_game, _sol, Now);
+        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.EqualTo(scientistId), "the same free commander was reseated");
+    }
+
+    [Test]
+    public void AConstructionHold_UsesThePlayersSeedBid_ThenRaisesToTheAsk_AndClearsWhenBuilt()
+    {
+        var colony = Spawn("iron");
+        var info = Info(colony);
+        var lab = info.ComponentDesigns["default-design-research-lab"];
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        foreach (var id in lab.ResourceCosts.Keys)
+            if (LocalConstructionProcessor.TryResolve(info, id, out var cargo))
+                storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
+
+        Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.False);
+        var shortId = lab.ResourceCosts.Keys.First(id => (StockRules.Get(colony, id)?.MarketMin ?? 0) > 0);
+        var rule = StockRules.Get(colony, shortId)!;
+        Assert.That(rule.AdminSet, Is.False, "SetStockRange, not an admin rule");
+        long holdMin = rule.MarketMin!.Value;
+        colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy);
+        Assert.That(policy!.Rows[shortId].Bid, Is.EqualTo(EnergyPricing.SeedBid(_game, info, shortId)), "RequestHold seeds the player's SeedBid");
+        decimal seedBid = policy.Rows[shortId].Bid;
+        decimal ask = policy.Rows[shortId].Ask;
+        Assert.That(seedBid, Is.LessThan(ask), "SeedBidShare is below the ask, so it will not fill on its own");
+
+        // Still short, and the planner still wants the facility: raise the bid to the ask, as a player would.
+        colony.GetDataBlob<LocalConstructionDB>().MaterialHolds[shortId].Touched = true;
+        NpcGeoPlan.SettleConstructionHolds(_game, new[] { colony });
+        Assert.That(policy.Rows[shortId].Bid, Is.EqualTo(ask), "raised to the ask so a seller at the seed ask can fill it");
+
+        // Materials arrive and the job is built: the next settle (no longer touched, queue empty) restores the range.
+        foreach (var (id, amount) in lab.ResourceCosts)
+        {
+            LocalConstructionProcessor.TryResolve(info, id, out var cargo);
+            storage.AddCargoByUnitUnbounded(cargo, amount);
+        }
+        Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True);
+        var site = colony.GetDataBlob<LocalConstructionDB>();
+        var processor = new LocalConstructionProcessor();
+        int days = 0;
+        while (site.BuildQueue.Count > 0 && days++ < 20_000)
+            processor.ProcessEntity(colony, 86_400);
+        Assert.That(site.BuildQueue, Is.Empty);
+        foreach (var h in site.MaterialHolds.Values)
+            h.Touched = false;
+        NpcGeoPlan.SettleConstructionHolds(_game, new[] { colony });
+        var after = StockRules.Get(colony, shortId);
+        Assert.That(after?.MarketMin ?? 0, Is.LessThan(holdMin), "the construction hold was lowered once the job no longer needed it");
     }
 }

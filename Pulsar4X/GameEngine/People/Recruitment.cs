@@ -278,6 +278,20 @@ namespace Pulsar4X.People
             return false;
         }
 
+        /// <summary>True when a lab on this colony has no commander scientist in its chair.</summary>
+        static bool EmptyLabOn(Entity colony)
+        {
+            foreach (var lab in colony.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>())
+            {
+                if (lab.FactionOwnerID != colony.FactionOwnerID)
+                    continue;
+                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (researcher.LocationId == colony.Id && researcher.ScientistId < 0)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// A faction that hires for itself fills empty admin seats first, then an empty industry seat, then a lab
         /// technician if the colony has a lab and nobody to run it. A player faction never auto-hires, so a player's
@@ -319,9 +333,10 @@ namespace Pulsar4X.People
 
             if (pool.Candidates.Count == 0 || !HasLab(colony))
                 return;
-            var teams = colony.GetDataBlob<TeamsHousedDB>();
-            bool hasScientist = teams.TeamsByType.TryGetValue(DataStructures.TeamTypes.Science, out var science) && science.Count > 0;
-            if (!hasScientist)
+            // A start-colony "Scientist" team (ColonyFactory) is not a lab chair. Hire a commander
+            // technician only when a lab on this colony has no assigned CommanderDB scientist, the
+            // same empty-chair check a player uses.
+            if (EmptyLabOn(colony))
                 Hire(faction, colony, pool.Candidates[0].Id, HireRole.LabTechnician, out _, out _);
         }
     }

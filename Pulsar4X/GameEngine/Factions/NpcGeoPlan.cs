@@ -8,6 +8,9 @@ using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Logistics;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Industry.Orders;
@@ -57,8 +60,11 @@ namespace Pulsar4X.Factions
             {
                 IsNpc(game, factionId, out var info);
                 colonies.Sort((a, b) => a.Id.CompareTo(b.Id));
+                StaffLabs(game, factionId);
                 ResearchStep(game, factionId, info!, colonies);
+                ClearHoldTouches(colonies);
                 BuildStep(game, system, factionId, info!, colonies, now);
+                SettleConstructionHolds(game, colonies);
             }
         }
 
@@ -70,6 +76,51 @@ namespace Pulsar4X.Factions
             if (!game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out info))
                 return false;
             return info.AutoHires;
+        }
+
+        /// <summary>
+        /// Daily pass: raise a still-short buy to the listed (or seed) ask through the player's market command,
+        /// and clear a construction hold once the job no longer needs it. RequestHold itself only seeds SeedBid
+        /// (the player's SeedBidShare); a same-body fill needs ask &lt;= bid.
+        /// </summary>
+        internal static void TickHolds(Game game, StarSystem system)
+        {
+            if (game == null || system == null)
+                return;
+            var colonies = new List<Entity>();
+            foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            {
+                if (!IsNpc(game, colony.FactionOwnerID, out _))
+                    continue;
+                colonies.Add(colony);
+            }
+            if (colonies.Count == 0)
+                return;
+            SettleConstructionHolds(game, colonies);
+            EscalateWarehouseBuys(game, colonies);
+        }
+
+        /// <summary>The colony's own daily market pass: raise still-short buys, then the market can fill them this pass.</summary>
+        internal static void TickHoldsForColony(Game game, Entity colony)
+        {
+            if (game == null || colony == null || !IsNpc(game, colony.FactionOwnerID, out _))
+                return;
+            SettleConstructionHolds(game, new[] { colony });
+            EscalateWarehouseBuys(game, new[] { colony });
+        }
+
+        static bool IsCharteredCompany(Game game, int factionId)
+            => game.NpcCompanies?.Spawned != null && game.NpcCompanies.Spawned.Any(c => c.FactionId == factionId);
+
+        static void ClearHoldTouches(IReadOnlyList<Entity> colonies)
+        {
+            foreach (var colony in colonies)
+            {
+                if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site))
+                    continue;
+                foreach (var hold in site.MaterialHolds.Values)
+                    hold.Touched = false;
+            }
         }
 
         // ------------------------------------------------------------------ research
@@ -115,13 +166,41 @@ namespace Pulsar4X.Factions
                 return;
             var labs = Labs(game, factionId);
             // Already being researched somewhere (this or another system's planner queued it): wait for it.
+            // Staffing ran first this pass, so an empty chair is retried even while the tech stays queued.
             if (labs.Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(id)))
                 return;
             var lab = labs.FirstOrDefault(l => !l.GetDataBlob<ResearcherDB>().TechQueue.TryPeek(out _));
             if (lab == null)
                 return;
-            SeatScientist(lab, factionId);
             game.OrderHandler.HandleOrder(AddTechToQueueOrder.Create(lab, id));
+        }
+
+        /// <summary>
+        /// For every lab of the faction with no commander in the chair: seat a free scientist, or hire a lab
+        /// technician from the colony's candidate pool through <see cref="HireCandidateCommand"/> (the player's
+        /// recruitment path). The housed start-game Scientist team is not a lab chair.
+        /// </summary>
+        internal static void StaffLabs(Game game, int factionId)
+        {
+            if (!game.Factions.TryGetValue(factionId, out var faction))
+                return;
+            foreach (var lab in Labs(game, factionId))
+            {
+                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (researcher.ScientistId >= 0)
+                    continue;
+                SeatScientist(game, lab, factionId);
+                if (lab.GetDataBlob<ResearcherDB>().ScientistId >= 0)
+                    continue;
+                if (lab.Manager == null || !lab.Manager.TryGetEntityById(researcher.LocationId, out var colony)
+                    || !colony.HasDataBlob<ColonyInfoDB>()
+                    || !colony.TryGetDataBlob<CandidatePoolDB>(out var pool)
+                    || pool.Candidates.Count == 0)
+                    continue;
+                int candidateId = pool.Candidates[0].Id;
+                new CommandTranslator(game).Translate(faction, colony,
+                    new HireCandidateCommand(colony.Id, candidateId, Pulsar4X.Api.HireRole.LabTechnician));
+            }
         }
 
         /// <summary>The faction's labs in every system, in id order.</summary>
@@ -133,12 +212,13 @@ namespace Pulsar4X.Factions
                 .ToList();
 
         /// <summary>Seat an unassigned scientist of the faction in an empty lab, as the player would.</summary>
-        static void SeatScientist(Entity lab, int factionId)
+        static void SeatScientist(Game game, Entity lab, int factionId)
         {
             var researcher = lab.GetDataBlob<ResearcherDB>();
             if (researcher.ScientistId >= 0 || lab.Manager == null)
                 return;
-            var free = lab.Manager.GetAllEntitiesWithDataBlob<CommanderDB>()
+            var free = game.Systems
+                .SelectMany(sys => sys.GetAllEntitiesWithDataBlob<CommanderDB>())
                 .Where(c => c.FactionOwnerID == factionId)
                 .Select(c => (Entity: c, Db: c.GetDataBlob<CommanderDB>()))
                 .Where(c => c.Db.Type == DataStructures.CommanderTypes.Scientist && c.Db.AssignedTo < 0)
@@ -324,13 +404,161 @@ namespace Pulsar4X.Factions
                 if (held < amount)
                 {
                     shortOfAny = true;
-                    FactionSpawner.RequestHold(game, colony, info, resourceId, amount);
+                    RecordConstructionHold(game, info, colony, site, resourceId, amount);
                 }
             }
             if (shortOfAny)
                 return false;
 
             return game.OrderHandler.HandleOrder(AddToConstructionQueueOrder.CreateAssemble(colony, design));
+        }
+
+        static void RecordConstructionHold(Game game, FactionInfoDB info, Entity colony, LocalConstructionDB site, string resourceId, long amount)
+        {
+            var existingRule = StockRules.Get(colony, resourceId);
+            if (!site.MaterialHolds.TryGetValue(resourceId, out var hold))
+            {
+                hold = new ConstructionMaterialHold { PreviousMarketMin = existingRule?.MarketMin };
+                site.MaterialHolds[resourceId] = hold;
+            }
+            hold.Units = Math.Max(hold.Units, amount);
+            hold.Touched = true;
+            FactionSpawner.RequestHold(game, colony, info, resourceId, amount);
+            hold.AppliedMarketMin = StockRules.Get(colony, resourceId)?.MarketMin;
+        }
+
+        /// <summary>
+        /// After the month's build step: raise the bid (the player's SetMarketPolicyCommand) on a still-short
+        /// construction hold, or restore the previous stock range when the site no longer needs the input.
+        /// </summary>
+        internal static void SettleConstructionHolds(Game game, IReadOnlyList<Entity> colonies)
+        {
+            foreach (var colony in colonies)
+            {
+                if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site) || site.MaterialHolds.Count == 0)
+                    continue;
+                if (!game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
+                    || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                    continue;
+
+                var needed = new Dictionary<string, long>(StringComparer.Ordinal);
+                foreach (var job in site.BuildQueue)
+                {
+                    if (job.ResourcesRemaining == null)
+                        continue;
+                    foreach (var (id, remaining) in job.ResourcesRemaining)
+                    {
+                        if (remaining > 0)
+                            needed[id] = needed.GetValueOrDefault(id) + remaining;
+                    }
+                }
+
+                colony.TryGetDataBlob<CargoStorageDB>(out var storage);
+                foreach (var (id, hold) in site.MaterialHolds.ToList())
+                {
+                    long queueNeed = needed.GetValueOrDefault(id);
+                    long stock = 0;
+                    if (storage != null && LocalConstructionProcessor.TryResolve(info, id, out var cargoable))
+                        stock = storage.GetUnitsStored(cargoable, false);
+                    if (queueNeed > 0)
+                        hold.SeenInQueue = true;
+
+                    // Keep the hold while a queued job still needs the input, or while this month's build
+                    // step asked for it and that job has not yet been queued. If we're short, raise the bid
+                    // the way a player would (SetMarketPolicy to the listed or seed ask).
+                    if (queueNeed > 0 || (hold.Touched && !hold.SeenInQueue))
+                    {
+                        if (stock < Math.Max(queueNeed, hold.Units))
+                            EscalateHoldBid(game, colony, info, id, hold.Units);
+                        continue;
+                    }
+                    ReleaseConstructionHold(game, colony, site, id, hold);
+                }
+            }
+        }
+
+        static long PolicyMax(MarketPolicyRow? row, long min)
+            => Math.Max(row?.Max ?? 0, min); // SetMarketPolicyCommand refuses Max < Min; 0 means unset.
+
+        /// <summary>
+        /// A warehouse MarketMin that is still short (recipe inputs from SeedInputBuys, or any other player-style
+        /// hold): raise the bid to the listed or seed ask. The player has no further auto-escalation beyond that.
+        /// </summary>
+        static void EscalateWarehouseBuys(Game game, IReadOnlyList<Entity> colonies)
+        {
+            foreach (var colony in colonies)
+            {
+                // Only chartered companies: bloc demand rows use BidFactor/Premium, and SetMarketPolicyCommand
+                // replaces the whole row. Leave Luna Concord and Ceres Depot alone.
+                if (!IsCharteredCompany(game, colony.FactionOwnerID))
+                    continue;
+                if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var rules) || rules.Rules.Count == 0)
+                    continue;
+                if (!game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
+                    || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                    continue;
+                foreach (var rule in rules.Rules.Values)
+                {
+                    if (rule.MarketMin is not long min || min <= 0)
+                        continue;
+                    if (!info.Data.CargoGoods.Contains(rule.CargoId))
+                        continue;
+                    var cargo = info.Data.CargoGoods.GetAny(rule.CargoId);
+                    if (cargo == null)
+                        continue;
+                    if (MarketBook.Stock(colony, cargo) >= min)
+                        continue;
+                    EscalateHoldBid(game, colony, info, rule.CargoId, min);
+                }
+            }
+        }
+
+        static void EscalateHoldBid(Game game, Entity colony, FactionInfoDB info, string cargoId, long units)
+        {
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
+            {
+                policy = new ColonyMarketPolicyDB();
+                colony.SetDataBlob(policy);
+            }
+            // Same first step as the player's market pass: an auto-priced row at SeedBid (SeedBidShare of the ask).
+            // A charter policy row may already exist with Bid 0 (not AutoPriced); seed the player's bid
+            // through SetMarketPolicyCommand in that case.
+            if (!policy.Rows.TryGetValue(cargoId, out var row) || row.Bid <= 0)
+            {
+                StockRules.AddSellRows(colony, policy);
+                if (policy.Rows.TryGetValue(cargoId, out row) && row.Bid > 0)
+                    return;
+                decimal seedAsk = EnergyPricing.SeedAsk(game, info, cargoId);
+                decimal seedBid = EnergyPricing.SeedBid(game, info, cargoId);
+                if (seedBid <= 0)
+                    return;
+                long min = Math.Max(row?.Min ?? 0, units);
+                FactionSpawner.Issue(game, colony, new SetMarketPolicyCommand(
+                    colony.Id, cargoId, min, PolicyMax(row, min), AutoProduce: row?.AutoProduce ?? false,
+                    Ask: (row != null && row.Ask > 0) ? row.Ask : seedAsk, Bid: seedBid));
+                return;
+            }
+            decimal ask = row.Ask > 0 ? row.Ask : EnergyPricing.SeedAsk(game, info, cargoId);
+            decimal listed = FactionSpawner.LowestAskOnBody(game, colony, cargoId);
+            decimal target = listed > 0 ? listed : ask;
+            if (target <= 0 || row.Bid >= target)
+                return; // already at the listed or seed ask; the player has no further auto-escalation.
+            long policyMin = Math.Max(row.Min, units);
+            FactionSpawner.Issue(game, colony, new SetMarketPolicyCommand(
+                colony.Id, cargoId, policyMin, PolicyMax(row, policyMin), AutoProduce: row.AutoProduce,
+                Ask: ask > 0 ? ask : target, Bid: target));
+        }
+
+
+        static void ReleaseConstructionHold(Game game, Entity colony, LocalConstructionDB site, string cargoId, ConstructionMaterialHold hold)
+        {
+            var existing = StockRules.Get(colony, cargoId);
+            if (existing != null && existing.MarketMin == hold.AppliedMarketMin)
+            {
+                FactionSpawner.Issue(game, colony, new SetStockRangeCommand(
+                    colony.Id, cargoId, hold.PreviousMarketMin, existing.Min, existing.IndustryMax, existing.Max));
+            }
+            site.MaterialHolds.Remove(cargoId);
         }
     }
 }

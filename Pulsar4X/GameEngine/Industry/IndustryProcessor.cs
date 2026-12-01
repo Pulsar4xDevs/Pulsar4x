@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Industry
 {
@@ -36,6 +37,9 @@ namespace Pulsar4X.Industry
             {
                 ProcessEntity(entity, deltaSeconds);
             }
+
+            if (manager is StarSystem system && manager.Game != null)
+                NpcGeoPlan.TickHolds(manager.Game, system);
 
             return entities.Count;
 

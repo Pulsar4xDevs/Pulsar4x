@@ -8,6 +8,8 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Events;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
@@ -1010,50 +1012,76 @@ namespace Pulsar4X.Factions
             var recipe = MaterialOf(info.Data, cargoId);
             if (recipe?.ResourceCosts == null || recipe.ResourceCosts.Count == 0 || recipe.OutputAmount <= 0)
                 return;
-            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
-                colony.SetDataBlob(policy = new ColonyMarketPolicyDB());
             foreach (var (inputId, cost) in recipe.ResourceCosts)
             {
                 if (cost <= 0 || !info.Data.CargoGoods.Contains(inputId))
                     continue;
                 double inputPerDay = targetPerDay * cost / recipe.OutputAmount;
                 long hold = Math.Max(cost, (long)Math.Ceiling(ManageWarehousePlan.RunwayDays * inputPerDay));
-                RequestHold(game, colony, info, policy, inputId, hold);
+                RequestHold(game, colony, info, inputId, hold);
             }
         }
 
         /// <summary>
-        /// Ask the colony's market head to buy and hold at least <paramref name="hold"/> of <paramref name="inputId"/>:
-        /// a buy row at the seed bid and a warehouse market minimum, the same rows a player sets.
+        /// Ask the colony to buy and hold at least <paramref name="hold"/> of <paramref name="inputId"/>, through the
+        /// same <see cref="SetStockRangeCommand"/> a player issues from the warehouse (MarketMin). The market pass then
+        /// seeds an auto-priced bid at <see cref="EnergyPricing.SeedBid"/> (the player's SeedBidShare, 0.5 of the ask).
         /// </summary>
         internal static void RequestHold(Game game, Entity colony, FactionInfoDB info, string inputId, long hold)
         {
             if (hold <= 0 || !info.Data.CargoGoods.Contains(inputId))
                 return;
-            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
-                colony.SetDataBlob(policy = new ColonyMarketPolicyDB());
-            RequestHold(game, colony, info, policy, inputId, hold);
+            var existing = StockRules.Get(colony, inputId);
+            long marketMin = Math.Max(existing?.MarketMin ?? 0, hold);
+            Issue(game, colony, new SetStockRangeCommand(
+                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, existing?.Max));
+
+            // The warehouse command is the range; the market policy command is the bid, same as the player's market UI.
+            // SeedBid is the player's default (SeedBidShare of the ask). An existing higher bid is left alone.
+            decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
+            decimal bid = EnergyPricing.SeedBid(game, info, inputId);
+            long policyMin = hold;
+            long policyMax = hold;
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(inputId, out var row))
+            {
+                policyMin = Math.Max(row.Min, hold);
+                policyMax = Math.Max(row.Max, policyMin);
+                if (row.Ask > 0)
+                    ask = row.Ask;
+                if (row.Bid > bid)
+                    bid = row.Bid;
+            }
+            else
+                policyMax = policyMin;
+            if (bid > 0 || ask > 0)
+                Issue(game, colony, new SetMarketPolicyCommand(
+                    colony.Id, inputId, policyMin, policyMax, AutoProduce: false, Ask: ask, Bid: bid));
         }
 
-        static void RequestHold(Game game, Entity colony, FactionInfoDB info, ColonyMarketPolicyDB policy, string inputId, long hold)
+        /// <summary>The lowest posted sell ask for this cargo on the same body, or 0 if no one is selling.</summary>
+        internal static decimal LowestAskOnBody(Game game, Entity buyer, string cargoId)
         {
-            decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
-            if (!policy.Rows.TryGetValue(inputId, out var row))
-                policy.Rows[inputId] = row = new MarketPolicyRow { CargoId = inputId };
-            row.CargoId = inputId;
-            row.Min = Math.Max(row.Min, hold);
-            row.Ask = ask > 0 ? ask : row.Ask;
-            if (row.BidFactor <= 0)
-                row.BidFactor = 0.75;
-            if (row.Bid <= 0 && ask > 0)
-                row.Bid = Math.Round(ask * (decimal)row.BidFactor, 2, MidpointRounding.AwayFromZero);
-            // UsePerDay stays 0: this is a buy-and-hold, not a consumption sink.
-            var existing = StockRules.Get(colony, inputId);
-            StockRules.WriteAdminRule(colony, inputId,
-                Math.Max(existing?.MarketMin ?? 0, hold),
-                existing?.Min,
-                existing?.IndustryMax,
-                existing?.Max);
+            if (game == null || buyer == null || !buyer.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) || colonyInfo.PlanetEntity == null)
+                return 0;
+            decimal lowest = 0;
+            foreach (var seller in colonyInfo.PlanetEntity.ColoniesOnBody())
+            {
+                if (seller.Id == buyer.Id || !FactionStanceRules.CanTrade(game, buyer.FactionOwnerID, seller.FactionOwnerID))
+                    continue;
+                if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation
+                    && sell.SellQuantity > 0 && sell.Ask > 0
+                    && (lowest <= 0 || sell.Ask < lowest))
+                    lowest = sell.Ask;
+            }
+            return lowest;
+        }
+
+        /// <summary>Issue a player command as this colony's faction, through the same translator the UI uses.</summary>
+        internal static CommandResult Issue(Game game, Entity colony, GameCommand command)
+        {
+            if (game == null || colony == null || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction))
+                return CommandResult.Reject("Faction not found.");
+            return new CommandTranslator(game).Translate(faction, colony, command);
         }
 
         static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
