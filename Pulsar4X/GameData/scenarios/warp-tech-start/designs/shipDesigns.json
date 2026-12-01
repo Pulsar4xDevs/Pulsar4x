@@ -200,7 +200,7 @@
     "Type": "ShipDesign",
     "Payload": {
       "UniqueID": "default-ship-design-geo-surveyor",
-      "Name": "Geo Surveyor",
+      "Name": "Crust Surveyor",
       "Armor": {
         "Id": "plastic-armor",
         "Thickness": 1

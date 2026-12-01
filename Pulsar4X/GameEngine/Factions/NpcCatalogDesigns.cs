@@ -53,7 +53,7 @@ namespace Pulsar4X.Factions
         }
 
         /// <summary>
-        /// Catch-up used after a charter copies the sponsor's libraries: grant baked survey-station and
+        /// Catch-up used after a charter copies the sponsor's libraries: grant baked survey-station, Crust Surveyor and
         /// mantle/seabed mine designs whose templates the company already holds, skipping kit designs
         /// <c>CreateFromBlueprint</c> has already added. Other catalog designs are left alone.
         /// </summary>
@@ -63,12 +63,43 @@ namespace Pulsar4X.Factions
                 return;
             AfterTechLevelUp(game, info, new[]
             {
+                "crust-surveyor",
                 "crust-survey-station",
                 "mantle-survey-station",
                 "seabed-survey-station",
                 "mantle-mine",
                 "seabed-mine",
             });
+        }
+
+        /// <summary>
+        /// Grant catalog designs for the given templates even to the player. Used when a ship
+        /// scanner template is unlocked (Crust Surveyor) so Early Tech is not left to invent one.
+        /// Idempotent: already-held designs are skipped.
+        /// </summary>
+        internal static void GrantCatalogDesignsFor(Game? game, FactionInfoDB info, IEnumerable<string>? templateIds)
+        {
+            if (game?.StartingGameData?.ComponentDesigns == null || info == null || templateIds == null)
+                return;
+            var faction = info.OwningEntity;
+            if (faction == null || !faction.IsValid)
+                return;
+            if (Depth > 0)
+                return;
+            Depth++;
+            try
+            {
+                foreach (var templateId in templateIds.Distinct(StringComparer.Ordinal))
+                {
+                    if (string.IsNullOrEmpty(templateId) || !info.Data.ComponentTemplates.ContainsKey(templateId))
+                        continue;
+                    GrantForTemplate(game, faction, info, templateId);
+                }
+            }
+            finally
+            {
+                Depth--;
+            }
         }
 
         static void GrantForTemplate(Game game, Entity faction, FactionInfoDB info, string templateId)

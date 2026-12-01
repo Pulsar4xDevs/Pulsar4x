@@ -1228,7 +1228,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The faction has no species to settle the colony with.");
 
             if (!GeoSurveyLevels.CanFoundColony(body, faction.Id))
-                return CommandResult.Reject("This body has not been reconnoitred yet.");
+                return CommandResult.Reject("This body has not had a Surface survey yet.");
 
             return Dispatch(Pulsar4X.Colonies.CreateColonyOrder.CreateCommand(faction, factionInfo.Species[0], body));
         }
@@ -1858,9 +1858,16 @@ namespace Pulsar4X.Engine.Api
                 return rejected;
             if (!ship.HasDataBlob<GeoSurveyAbilityDB>())
                 return CommandResult.Reject("The ship has no geological survey gear.");
-            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable)
-                || !surveyable.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
                 return CommandResult.Reject("Nothing to geo-survey here.");
+            int shipTier = GeoSurveyLevels.ShipSurveyTier(ship);
+            if (!surveyable.NeedsSurvey(ship.FactionOwnerID, shipTier))
+            {
+                int cap = GeoSurveyLevels.FactionSurveyTierCap(ship.Manager?.Game, ship.FactionOwnerID);
+                if (cap > shipTier && surveyable.NeedsSurvey(ship.FactionOwnerID, cap))
+                    return CommandResult.Reject("This ship needs a Crust Surveyor to survey this body further.");
+                return CommandResult.Reject("Nothing to geo-survey here.");
+            }
             if (!IsAtGeoSite(ship, body))
                 return CommandResult.Reject("The ship is not at this body.");
             return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));

@@ -107,13 +107,16 @@ namespace Pulsar4X.Client
             => view == null || EffectiveLevel(view) >= CrustLevel ? "" : LevelName(EffectiveLevel(view) + 1);
 
         /// <summary>
-        /// A one-line note for the survey order picker when some listed body has reached the ship cap
-        /// below crust. Null when there is nothing to explain.
+        /// A one-line note for the survey order picker when some listed body has reached the
+        /// faction's ship scanner cap below crust (Surface Surveyor only, before Crust Survey
+        /// is researched). Null when there is nothing to explain. This is not a mixed-fleet
+        /// assignment rule: a body already at Surface is not finished if a Crust Surveyor
+        /// can still raise it.
         /// </summary>
         public static string? TierNote(IEnumerable<GeoSurveyView?> bodies)
         {
             if (bodies.Any(IsCappedBelowCrust))
-                return "Ships here can only take a body to Surface level. Research Crust Survey and fit a Crust Surveyor for the next stage; bodies already at Surface are marked done.";
+                return "Ships here can only take a body to Surface level. Research Crust Survey and fit a Crust Surveyor for the next stage; bodies already at Surface still need a Crust Surveyor.";
             return null;
         }
 

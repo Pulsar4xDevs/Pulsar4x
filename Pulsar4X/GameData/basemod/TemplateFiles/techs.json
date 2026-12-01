@@ -76,7 +76,7 @@
     "Payload": {
       "UniqueID": "tech-electromagnetic-sensors",
       "Name": "Electromagnetic Sensors",
-      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Geological Surveyor.",
+      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Surface Surveyor.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",

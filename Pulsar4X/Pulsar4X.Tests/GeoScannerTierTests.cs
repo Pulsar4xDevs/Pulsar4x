@@ -233,7 +233,27 @@ public class GeoScannerTierTests
         Assert.That(store.ComponentTemplates.ContainsKey("seabed-mine"), Is.True);
     }
 
-    static ComponentDesign Design(Entity faction, FactionDataStore data, string templateId, int speed)
+    [Test]
+    public void ResearchingCrustSurvey_GrantsTheCatalogCrustSurveyorDesignToThePlayer()
+    {
+        var store = LoadWarp();
+        // Early Tech also loads the warp catalog, plus its own Mk0 crust design.
+        new ModLoader().LoadScenario("Data/scenarios/early-tech/scenarioInfo.json", store);
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        var faction = FactionFactory.CreateBasicFaction(game, "Early", "ET", 0);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor"), Is.False);
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor-early"), Is.False);
+
+        GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
+        NpcCatalogDesigns.GrantCatalogDesignsFor(game, info, new[] { "crust-surveyor" });
+
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor"), Is.True, "warp catalog design");
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor-early"), Is.True, "early-tech Mk0");
+        Assert.That(info.ComponentDesigns["default-design-crust-surveyor-early"].GetAttribute<GeoSurveyAtb>().Tier, Is.EqualTo(2));
+    }
+
+        static ComponentDesign Design(Entity faction, FactionDataStore data, string templateId, int speed)
     {
         var blueprint = new ComponentDesignBlueprint
         {

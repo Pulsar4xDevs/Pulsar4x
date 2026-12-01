@@ -91,7 +91,8 @@ public class ServeyBodyPlanner : IGoalPlanner
     /// An asteroid: that rock, then other asteroids within
     /// <see cref="AsteroidSurveyRadius_m"/> (or <see cref="AsteroidSurveyRadiusWithTanker_m"/>
     /// when a tanker can move), nearest first. Command span does not clip that sphere.
-    /// Closest free ship takes the current POI.
+    /// Closest free ship whose own scanners can still progress the body takes the current POI
+    /// (a Surface Surveyor is never sent to a body that only needs a Crust Surveyor).
     /// A flagged fleet tanker is sent to orbit the parent (<see cref="GoalType.MoveTo"/>).
     /// Does not mutate <paramref name="goal"/> — agent applies the returned status.
     /// Re-entrant: skips ships already working this parent goal; skips POIs already assigned.
@@ -153,10 +154,12 @@ public class ServeyBodyPlanner : IGoalPlanner
             if (freeShips.Count == 0)
                 break;
 
-            Entity bestShip = freeShips[0];
+            Entity? bestShip = null;
             double bestDist = double.MaxValue;
             foreach (var ship in freeShips)
             {
+                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
+                    continue;
                 double d = ship.GetDataBlob<PositionDB>()
                     .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
                 if (d < bestDist)
@@ -165,6 +168,9 @@ public class ServeyBodyPlanner : IGoalPlanner
                     bestShip = ship;
                 }
             }
+
+            if (bestShip == null)
+                continue;
 
             freeShips.Remove(bestShip);
             subGoals.Add((bestShip, new Goal(GoalType.ServeyBodies)

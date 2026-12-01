@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Factions;
 using Pulsar4X.Engine;
@@ -116,7 +117,14 @@ namespace Pulsar4X.Technology
             if (tech.Level > currentLvl)
             {
                 if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
-                    Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(entity.Manager?.Game ?? _game, factionInfoDB, unlocked);
+                {
+                    var game = entity.Manager?.Game ?? _game;
+                    Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(game, factionInfoDB, unlocked);
+                    // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
+                    // would leave Early Tech without a Crust Surveyor design after researching the tech.
+                    Pulsar4X.Factions.NpcCatalogDesigns.GrantCatalogDesignsFor(game, factionInfoDB,
+                        unlocked.Where(id => id == "crust-surveyor" || id == "geo-surveyor"));
+                }
 
                 // Remove the current tech from the queue
                 if(!researcherDB.TechQueue.TryDequeue(out var result))
