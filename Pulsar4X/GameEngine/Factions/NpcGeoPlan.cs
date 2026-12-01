@@ -11,6 +11,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.People;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.Factions
 {
@@ -22,8 +23,10 @@ namespace Pulsar4X.Factions
     /// human. Each month, per faction, it takes at most one research step and at most one build step:
     ///
     ///  - Research: the survey techs (crust, then mantle and seabed where one of its colonies has that layer) and the
-    ///    mining techs for layers it mines. Research is abstracted: no labs or scientists, the NPC pays credits per
-    ///    research point and the level is granted at once, when it holds at least <see cref="MinFundsToInvest"/>.
+    ///    mining techs for layers it mines. Research uses the player's systems and rules: the NPC queues the tech on an
+    ///    idle lab of its own (<see cref="AddTechToQueueOrder"/>), seats a free scientist there if it has one
+    ///    (<see cref="AssignScientistOrder"/>), and <see cref="ResearchProcessor"/> does the points, the daily lab cost
+    ///    and the level-up. A faction with no idle lab researches nothing that month.
     ///  - Build: a survey station for a layer its colony's body has but it has not surveyed, or a mantle/seabed mine for
     ///    a mineral in demand in the system that the faction can already read. Also abstracted: it pays the design's
     ///    credit cost and the installation appears. It builds only from designs it already holds (no runtime
@@ -34,7 +37,6 @@ namespace Pulsar4X.Factions
     {
         /// <summary>An NPC invests only with at least this much in hand, and spends at most a tenth of its funds a step.</summary>
         internal const decimal MinFundsToInvest = 10_000_000m;
-        internal const decimal CreditsPerResearchPoint = 100m;
         /// <summary>Floor on an install price: stands in for the materials and build time an NPC does not pay.</summary>
         internal const decimal DefaultBuildCost = 250_000m;
         internal const int MaxMinesPerLayerPerColony = 4;
@@ -55,7 +57,7 @@ namespace Pulsar4X.Factions
             {
                 IsNpc(game, factionId, out var info);
                 colonies.Sort((a, b) => a.Id.CompareTo(b.Id));
-                ResearchStep(game, factionId, info!, colonies, now);
+                ResearchStep(game, factionId, info!, colonies);
                 BuildStep(game, system, factionId, info!, colonies, now);
             }
         }
@@ -106,21 +108,45 @@ namespace Pulsar4X.Factions
         static bool Mines(Entity colony, DepositLayer layer)
             => colony.TryGetDataBlob<MiningDB>(out var db) && db.BaseRate(layer).Values.Any(v => v > 0);
 
-        static void ResearchStep(Game game, int factionId, FactionInfoDB info, IReadOnlyList<Entity> colonies, DateTime now)
+        static void ResearchStep(Game game, int factionId, FactionInfoDB info, IReadOnlyList<Entity> colonies)
         {
             string? id = NextTech(info, colonies);
-            if (id == null)
+            if (id == null || AddTechToQueueOrder.QueueRefusal(info.Data, id) != null || !info.Data.IsResearchable(id))
                 return;
-            var tech = info.Data.Techs[id];
-            decimal cost = Math.Max(1, tech.ResearchCost) * CreditsPerResearchPoint;
-            if (!CanAfford(info, cost))
+            var labs = Labs(game, factionId);
+            // Already being researched somewhere (this or another system's planner queued it): wait for it.
+            if (labs.Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(id)))
                 return;
-            info.Money.AddExpense(now, TransactionCategory.Research, $"Research: {tech.Name}", cost);
-            info.Data.IncrementTechLevel(id);
-            var researched = info.Data.Techs[id];
-            if (researched.Unlocks != null && researched.Unlocks.TryGetValue(researched.Level, out var unlocked))
-                NpcCatalogDesigns.AfterTechLevelUp(game, info, unlocked);
-            MiningHelper.RefreshFactionMiningRates(game, factionId);
+            var lab = labs.FirstOrDefault(l => !l.GetDataBlob<ResearcherDB>().TechQueue.TryPeek(out _));
+            if (lab == null)
+                return;
+            SeatScientist(lab, factionId);
+            game.OrderHandler.HandleOrder(AddTechToQueueOrder.Create(lab, id));
+        }
+
+        /// <summary>The faction's labs in every system, in id order.</summary>
+        internal static List<Entity> Labs(Game game, int factionId)
+            => game.Systems
+                .SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
+                .Where(l => l.FactionOwnerID == factionId && l.IsValid)
+                .OrderBy(l => l.Id)
+                .ToList();
+
+        /// <summary>Seat an unassigned scientist of the faction in an empty lab, as the player would.</summary>
+        static void SeatScientist(Entity lab, int factionId)
+        {
+            var researcher = lab.GetDataBlob<ResearcherDB>();
+            if (researcher.ScientistId >= 0 || lab.Manager == null)
+                return;
+            var free = lab.Manager.GetAllEntitiesWithDataBlob<CommanderDB>()
+                .Where(c => c.FactionOwnerID == factionId)
+                .Select(c => (Entity: c, Db: c.GetDataBlob<CommanderDB>()))
+                .Where(c => c.Db.Type == DataStructures.CommanderTypes.Scientist && c.Db.AssignedTo < 0)
+                .OrderBy(c => c.Entity.Id)
+                .Select(c => c.Entity)
+                .FirstOrDefault();
+            if (free != null)
+                lab.Manager.Game.OrderHandler.HandleOrder(AssignScientistOrder.Create(lab, free.Id));
         }
 
         static bool CanAfford(FactionInfoDB info, decimal cost)
