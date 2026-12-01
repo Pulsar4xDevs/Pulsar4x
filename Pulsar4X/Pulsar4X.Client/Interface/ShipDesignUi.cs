@@ -120,4 +120,11 @@ public static class ShipDesignUi
         rows.Sort((a, b) => string.Compare(a.TypeName, b.TypeName, StringComparison.OrdinalIgnoreCase));
         return rows;
     }
+
+    /// <summary>
+    /// Fixed width for the x / ^ / v action buttons so they are not clipped when
+    /// the Current Design pane is narrow.
+    /// </summary>
+    public static float ActionsColumnWidth(float buttonWidth, float itemSpacingX, float cellPaddingX)
+        => buttonWidth * 3f + itemSpacingX * 2f + cellPaddingX * 2f;
 }

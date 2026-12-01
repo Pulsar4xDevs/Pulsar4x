@@ -110,4 +110,10 @@ public class SjEasyFixUiTests
         Assert.That(DistanceRuler.IsClickNotDrag(6, 0), Is.False);
         Assert.That(DistanceRuler.IsClickNotDrag(4, 4), Is.False, "4-4 is past a 5 px radius");
     }
+
+    [Test]
+    public void ShipDesignActionsColumn_FitsThreeButtons()
+    {
+        Assert.That(ShipDesignUi.ActionsColumnWidth(20, 4, 2), Is.EqualTo(20 * 3 + 4 * 2 + 2 * 2));
+    }
 }
