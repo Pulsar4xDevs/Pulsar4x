@@ -249,12 +249,32 @@ namespace Pulsar4X.Client
             }
         }
 
+        // The body tree only changes when the system's entities do, so it is built once per
+        // system version instead of being gathered, sorted and labelled every frame.
+        static IClientSystem? s_treeSystem;
+        static int s_treeVersion = -1;
+        static List<EntitySnapshot> s_treeRoots = new();
+        static Dictionary<int, List<EntitySnapshot>> s_treeChildren = new();
+        static Dictionary<int, string> s_treeLabels = new();
+
         private static void DisplayBodies()
         {
             if (_uiState.GameClient == null) return;
 
             var system = _uiState.GameClient?.Galaxy.GetSystem(_uiState.SelectedStarSystemId);
             if (system == null) return;
+
+            if (!ReferenceEquals(system, s_treeSystem) || system.Version != s_treeVersion)
+                BuildBodyTree(system);
+
+            var prefs = SystemViewPreferences.GetInstance();
+            DisplayBodyGroup(s_treeRoots, -1, s_treeChildren, prefs, 0);
+        }
+
+        private static void BuildBodyTree(IClientSystem system)
+        {
+            s_treeSystem = system;
+            s_treeVersion = system.Version;
 
             // Gather all celestial bodies in the system keyed by entity id so we can
             // reconstruct the orbital hierarchy (stars -> planets -> moons etc).
@@ -266,8 +286,12 @@ namespace Pulsar4X.Client
             // celestial body in this set is treated as a root (e.g. the primary star).
             var children = new Dictionary<int, List<EntitySnapshot>>();
             var roots = new List<EntitySnapshot>();
+            var labels = new Dictionary<int, string>();
             foreach (var body in bodies.Values)
             {
+                var shortName = UserOrbitSettings.OrbitBodyTypeShortNames[(int)UserOrbitSettings.FromBodyKind(body.Kind)];
+                labels[body.Id] = $"{shortName}  {NameOf(body)}";
+
                 int? parentId = ParentIdOf(body);
                 if (parentId is { } pid && pid != body.Id && bodies.ContainsKey(pid))
                 {
@@ -284,24 +308,28 @@ namespace Pulsar4X.Client
                 }
             }
 
-            var prefs = SystemViewPreferences.GetInstance();
-            DisplayBodyGroup(roots, -1, children, prefs, 0);
+            // Sort every sibling list once, here, rather than on each draw.
+            s_treeRoots = SortBodies(roots).ToList();
+            s_treeChildren = children.ToDictionary(kv => kv.Key, kv => SortBodies(kv.Value).ToList());
+            s_treeLabels = labels;
         }
 
         /// <summary>
-        /// Draws a sibling list. When asteroids are shown and there are two or more of them they
-        /// fold into one closed "Asteroids (N)" tree node (after the other siblings) instead of
-        /// swamping the list. A lone asteroid stays a normal row; hidden asteroids add no node.
+        /// Draws a sibling list (already sorted by <see cref="BuildBodyTree"/>). When asteroids are
+        /// shown and there are two or more of them they fold into one closed "Asteroids (N)" tree
+        /// node (after the other siblings) instead of swamping the list. A lone asteroid stays a
+        /// normal row; hidden asteroids add no node.
         /// </summary>
-        private static void DisplayBodyGroup(List<EntitySnapshot> siblings, int parentId,
+        private static void DisplayBodyGroup(List<EntitySnapshot> sorted, int parentId,
             Dictionary<int, List<EntitySnapshot>> children, SystemViewPreferences prefs, int visibleDepth)
         {
-            var sorted = SortBodies(siblings).ToList();
             bool showAsteroids = prefs.ShouldDisplay("map", UserOrbitSettings.OrbitBodyType.Asteroid);
-            var rocks = showAsteroids
-                ? sorted.Where(b => b.Kind == BodyKind.Asteroid).ToList()
-                : new List<EntitySnapshot>();
-            bool fold = rocks.Count >= 2;
+            int rockCount = 0;
+            if (showAsteroids)
+                foreach (var body in sorted)
+                    if (body.Kind == BodyKind.Asteroid)
+                        rockCount++;
+            bool fold = rockCount >= 2;
 
             foreach (var body in sorted)
             {
@@ -316,10 +344,11 @@ namespace Pulsar4X.Client
             float indent = visibleDepth * IndentStep;
             if (indent > 0) ImGui.Indent(indent);
             // The tree node supplies its own indent for the rows inside it.
-            if (ImGui.TreeNodeEx($"Asteroids ({rocks.Count})###asteroids-{parentId}", ImGuiTreeNodeFlags.None))
+            if (ImGui.TreeNodeEx($"Asteroids ({rockCount})###asteroids-{parentId}", ImGuiTreeNodeFlags.None))
             {
-                foreach (var rock in rocks)
-                    DisplayBodyNode(rock, children, prefs, 0);
+                foreach (var rock in sorted)
+                    if (rock.Kind == BodyKind.Asteroid)
+                        DisplayBodyNode(rock, children, prefs, 0);
                 ImGui.TreePop();
             }
             if (indent > 0) ImGui.Unindent(indent);
@@ -359,10 +388,10 @@ namespace Pulsar4X.Client
                 float indent = visibleDepth * IndentStep;
                 if (indent > 0) ImGui.Indent(indent);
 
-                string name = NameOf(body);
                 bool selected = _uiState.LastClickedEntity?.Id == body.Id;
-                var shortName = UserOrbitSettings.OrbitBodyTypeShortNames[(int)orbitType];
-                if (ImGui.Selectable($"{shortName}  {name}", selected))
+                if (!s_treeLabels.TryGetValue(body.Id, out var label))
+                    label = $"{UserOrbitSettings.OrbitBodyTypeShortNames[(int)orbitType]}  {NameOf(body)}";
+                if (ImGui.Selectable(label, selected))
                 {
                     _uiState.EntityClicked(body.Id, _uiState.SelectedStarSystemId, MouseButtons.Primary);
                     if (body.GetView<PositionView>() is { } pos)
@@ -372,7 +401,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                 {
                     var tip = UserOrbitSettings.OrbitBodyTypeTooltips[(int)orbitType];
-                    ImGui.SetTooltip($"{name} ({tip})");
+                    ImGui.SetTooltip($"{NameOf(body)} ({tip})");
                 }
 
                 if (indent > 0) ImGui.Unindent(indent);

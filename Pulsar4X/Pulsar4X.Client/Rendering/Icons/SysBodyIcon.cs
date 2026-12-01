@@ -134,6 +134,9 @@ namespace Pulsar4X.Client
             base.OnFrameUpdate(matrix, camera);
         }
 
+        /// <summary>Scratch rows for the filled disc. UI thread only.</summary>
+        static SDL.FRect[] s_rowRects = new SDL.FRect[256];
+
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
             if (DrawShapes == null || DrawShapes.Length == 0)
@@ -170,6 +173,13 @@ namespace Pulsar4X.Client
                     byte fillG = (byte)Math.Min(255, (int)((shape.Color.G + 80) * brighten));
                     byte fillB = (byte)Math.Min(255, (int)((shape.Color.B + 80) * brighten));
                     SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, shape.Color.A);
+
+                    // One 1px-tall rect per row (the same pixels a horizontal line from xStart to
+                    // xEnd covers), handed to SDL in a single call rather than a call per row.
+                    int rows = y1 - y0 + 1;
+                    if (s_rowRects.Length < rows)
+                        s_rowRects = new SDL.FRect[Math.Max(rows, s_rowRects.Length * 2)];
+                    int count = 0;
                     for (int y = y0; y <= y1; y++)
                     {
                         double dy = y - cy;
@@ -181,8 +191,10 @@ namespace Pulsar4X.Client
                         int xStart = (int)Math.Max(0, Math.Ceiling(cx - xSpan));
                         int xEnd = (int)Math.Min(viewW, Math.Floor(cx + xSpan));
                         if (xStart <= xEnd)
-                            SDL.RenderLine(rendererPtr, xStart, y, xEnd, y);
+                            s_rowRects[count++] = new SDL.FRect { X = xStart, Y = y, W = xEnd - xStart + 1, H = 1 };
                     }
+                    if (count > 0)
+                        SDL.RenderFillRects(rendererPtr, s_rowRects, count);
                 }
                 return; // skip outline for filled bodies
             }

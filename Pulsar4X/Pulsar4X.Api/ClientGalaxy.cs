@@ -45,4 +45,10 @@ public interface IClientSystem
     DateTime DateTime { get; }
     IReadOnlyCollection<EntitySnapshot> Entities { get; }
     EntitySnapshot? GetEntity(int entityId);
+
+    /// <summary>
+    /// Bumped whenever an entity in <see cref="Entities"/> is added, replaced or removed. UI code
+    /// can cache work derived from the entity set and redo it only when this changes.
+    /// </summary>
+    int Version { get; }
 }

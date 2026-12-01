@@ -45,6 +45,13 @@ namespace Pulsar4X.Client
         ulong _fpsFrames = 0;
         ulong _fpsLastMeasurementTime = 0;
         float _fpsLastMeasurement = 0;
+        float _fpsTextValue;
+        string? _fpsText;
+        string[]? _debugVersionLines;
+
+        /// <summary>Debug overlay text rendered to a texture, kept until its line's text changes.</summary>
+        record struct CachedText(string Text, IntPtr Texture, int Width, int Height);
+        static readonly Dictionary<int, CachedText> s_debugTextCache = new();
 
         public PulsarMainWindow(string[] args)
             : base(AppName)
@@ -220,14 +227,15 @@ namespace Pulsar4X.Client
             // If in DEBUG render the build version in the corner of the screen.
             // This file #defines DEBUG when TRACE is set, so Release builds show it too.
 #if DEBUG
-            var version = "Version: " + AssemblyInfo.GetDisplayVersion();
-            RenderDebugText(this.Renderer, version, 50);
-
-            var iver = "ImGui version: " + ImGui.GetVersion();
-            RenderDebugText(this.Renderer, iver, 50 + _debugSDLFontHeight);
-
-            var sver = "SDL version: " + SDL.GetRevision();
-            RenderDebugText(this.Renderer, sver, 50 + _debugSDLFontHeight * 2);
+            // These never change, and GetDisplayVersion reads assembly attributes: build them once.
+            _debugVersionLines ??= new[]
+            {
+                "Version: " + AssemblyInfo.GetDisplayVersion(),
+                "ImGui version: " + ImGui.GetVersion(),
+                "SDL version: " + SDL.GetRevision(),
+            };
+            for (int i = 0; i < _debugVersionLines.Length; i++)
+                RenderDebugText(this.Renderer, _debugVersionLines[i], 50 + _debugSDLFontHeight * i);
 #endif
 
             // Show FPS counter if enabled
@@ -245,7 +253,12 @@ namespace Pulsar4X.Client
                     _fpsLastMeasurementTime = currentTime;
                 }
 
-                var fps = "FPS: " + _fpsLastMeasurement.ToString();
+                if (_fpsText == null || _fpsTextValue != _fpsLastMeasurement)
+                {
+                    _fpsTextValue = _fpsLastMeasurement;
+                    _fpsText = "FPS: " + _fpsLastMeasurement.ToString();
+                }
+                var fps = _fpsText;
                 RenderDebugText(this.Renderer, fps, 50 + _debugSDLFontHeight * 4);
             }
         }
@@ -309,6 +322,8 @@ namespace Pulsar4X.Client
 
             // save the game settings on exit
             _state.GameSettings.Save();
+
+            ClearDebugTextCache();
 
             // Cleanup SDL TTF
             SDL3.TTF.CloseFont(Styles.SDLDefaultFont);
@@ -486,53 +501,68 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// Draws a line of SDL_ttf text at (5, y). The texture is cached per line (keyed by y) and
+        /// only re-rendered when that line's text changes, instead of a surface and texture each frame.
+        /// </summary>
         private static void RenderDebugText(IntPtr renderer, string text, int y)
         {
             if (renderer == IntPtr.Zero)
                 return;
 
-            SDL.Color white = new () {
-                R = 255,
-                G = 255,
-                B = 255,
-                A = 255
-            };
+            if (!s_debugTextCache.TryGetValue(y, out var cached) || cached.Text != text)
+            {
+                if (cached.Texture != IntPtr.Zero)
+                    SDL.DestroyTexture(cached.Texture);
+                s_debugTextCache.Remove(y);
 
-            IntPtr surface = SDL3.TTF.RenderTextSolid(
-                    Styles.SDLDefaultFont,
-                    text,
-                    0,
-                    white);
+                SDL.Color white = new () {
+                    R = 255,
+                    G = 255,
+                    B = 255,
+                    A = 255
+                };
 
-            if (surface == IntPtr.Zero) {
-                Trace.WriteLine("RenderDebugText: failed to create surface");
-                return;
-            }
+                IntPtr surface = SDL3.TTF.RenderTextSolid(
+                        Styles.SDLDefaultFont,
+                        text,
+                        0,
+                        white);
 
-            IntPtr texture = SDL.CreateTextureFromSurface(renderer, surface);
+                if (surface == IntPtr.Zero) {
+                    Trace.WriteLine("RenderDebugText: failed to create surface");
+                    return;
+                }
 
-            if (texture == IntPtr.Zero) {
+                IntPtr texture = SDL.CreateTextureFromSurface(renderer, surface);
                 SDL.DestroySurface(surface);
 
-                Trace.WriteLine("RenderDebugText: failed to create texture from surface");
-                return;
-            }
+                if (texture == IntPtr.Zero) {
+                    Trace.WriteLine("RenderDebugText: failed to create texture from surface");
+                    return;
+                }
 
-            int h;
-            int w;
-            SDL3.TTF.GetStringSize(Styles.SDLDefaultFont, text, 0, out w, out h);
+                SDL3.TTF.GetStringSize(Styles.SDLDefaultFont, text, 0, out int w, out int h);
+                cached = new CachedText(text, texture, w, h);
+                s_debugTextCache[y] = cached;
+            }
 
             SDL.FRect frect = new () {
                 X = 5,
                 Y = y,
-                W = w,
-                H = h
+                W = cached.Width,
+                H = cached.Height
             };
 
-            SDL.RenderTexture(renderer, texture, IntPtr.Zero, ref frect);
+            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, ref frect);
+        }
 
-            SDL.DestroyTexture(texture);
-            SDL.DestroySurface(surface);
+        private static void ClearDebugTextCache()
+        {
+            foreach (var cached in s_debugTextCache.Values)
+                if (cached.Texture != IntPtr.Zero)
+                    SDL.DestroyTexture(cached.Texture);
+            s_debugTextCache.Clear();
         }
     }
 }

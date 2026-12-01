@@ -79,8 +79,18 @@ public sealed class EntitySnapshot
     public BodyKind Kind { get; init; }
     public IReadOnlyList<IComponentView> Views { get; init; } = Array.Empty<IComponentView>();
 
-    public T? GetView<T>() where T : class, IComponentView => Views.OfType<T>().FirstOrDefault();
-    public bool HasView<T>() where T : class, IComponentView => Views.Any(static v => v is T);
+    // Indexed loops rather than LINQ: the client calls these for many entities every frame,
+    // and OfType/Any allocated an iterator and an enumerator per call.
+    public T? GetView<T>() where T : class, IComponentView
+    {
+        var views = Views;
+        for (int i = 0; i < views.Count; i++)
+            if (views[i] is T view)
+                return view;
+        return null;
+    }
+
+    public bool HasView<T>() where T : class, IComponentView => GetView<T>() != null;
 }
 
 /// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>

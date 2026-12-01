@@ -46,6 +46,9 @@ namespace Pulsar4X.Client.Rendering
         // so a reference change means the entity changed and its icons need rebuilding. This is
         // sync bookkeeping only — nothing reads game data from it.
         Dictionary<int, EntitySnapshot> _iconedSnapshots = new ();
+        readonly HashSet<int> _syncSeen = new ();
+        IClientSystem? _syncedSystem;
+        int _syncedVersion;
 
         DateTime _lastPhysicsTime;
 
@@ -93,7 +96,7 @@ namespace Pulsar4X.Client.Rendering
 
             var mainWin = (PulsarMainWindow)window;
             mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) => {
-                if (mainWin.PlatformBackend.WantsMouseCapture())
+                if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
 
                 foreach (var i in _interactableGrouped)
@@ -119,7 +122,7 @@ namespace Pulsar4X.Client.Rendering
                 }
             };
             mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
-                if (mainWin.PlatformBackend.WantsMouseCapture())
+                if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
 
                 foreach (var i in _interactableGrouped)
@@ -145,6 +148,8 @@ namespace Pulsar4X.Client.Rendering
                 }
             };
             mainWin.MouseMoveOccured += (object sender, SDL.Event e) => {
+                if (!_isDisplayed)
+                    return;
                 foreach (var i in _interactableGrouped)
                 {
                     var key = i.Key;
@@ -365,8 +370,15 @@ namespace Pulsar4X.Client.Rendering
             if (system == null)
                 return;
 
+            // Nothing to reconcile when the system's entity set hasn't changed since last time.
+            if (ReferenceEquals(system, _syncedSystem) && system.Version == _syncedVersion)
+                return;
+            _syncedSystem = system;
+            _syncedVersion = system.Version;
+
             bool changed = false;
-            var seen = new HashSet<int>();
+            var seen = _syncSeen;
+            seen.Clear();
             foreach (var entity in system.Entities)
             {
                 seen.Add(entity.Id);
@@ -382,19 +394,27 @@ namespace Pulsar4X.Client.Rendering
                 changed = true;
             }
 
-            foreach (var entityId in _iconedSnapshots.Keys.Where(id => !seen.Contains(id)).ToList())
+            // Every seen entity is in _iconedSnapshots, so equal counts mean nothing departed.
+            if (_iconedSnapshots.Count != seen.Count)
             {
-                RemoveIconable(entityId);
-                _iconedSnapshots.Remove(entityId);
-                changed = true;
+                foreach (var entityId in _iconedSnapshots.Keys.Where(id => !seen.Contains(id)).ToList())
+                {
+                    RemoveIconable(entityId);
+                    _iconedSnapshots.Remove(entityId);
+                    changed = true;
+                }
             }
 
             if (changed)
                 _updateLabels = true;
         }
 
-        internal void Update()
+        /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
+        bool _isDisplayed;
+
+        internal void Update(bool frameUpdate = true)
         {
+            _isDisplayed = frameUpdate;
             if (_systemId == null) return;
 
             SyncIcons();
@@ -407,6 +427,9 @@ namespace Pulsar4X.Client.Rendering
                 _lastPhysicsTime = time;
                 RunPhysicsUpdate();
             }
+
+            if (!frameUpdate)
+                return;
 
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)

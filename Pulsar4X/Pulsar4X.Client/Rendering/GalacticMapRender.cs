@@ -157,9 +157,12 @@ namespace Pulsar4X.Client
         {
             SyncKnownSystems();
 
+            // Only the system on screen needs its icons moved to the camera each frame; the rest
+            // just keep their icon set and physics in step with the galaxy.
+            string? drawn = _state.Camera.ZoomLevel < 0.99 ? null : SelectedStarSysGuid;
             foreach(var (id, system) in RenderedMaps)
             {
-                system.Update();
+                system.Update(frameUpdate: id == drawn);
             }
         }
 

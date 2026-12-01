@@ -173,71 +173,69 @@ public class ImGuiSDL3Renderer : IDisposable
         RestoreRendererState(oldState);
     }
 
+    // Reused across draw commands and frames (grow only); a fresh pair per command was steady garbage.
+    SDL.Vertex[] _vertexScratch = new SDL.Vertex[1024];
+    int[] _indexScratch = new int[2048];
+
     private unsafe bool RenderDrawCommand(ImDrawListPtr drawList, ImDrawCmdPtr cmd, nint texId, Vector2 scale)
     {
         // Get indices and vertices for this command
         int indexOffset = (int)cmd.IdxOffset;
         int vertexOffset = (int)cmd.VtxOffset;
         int elemCount = (int)cmd.ElemCount;
+        if (elemCount <= 0)
+            return true;
 
-        // Create SDL vertices just for the vertices used by this command
-        // Determine the vertex range by looking at the indices
-        ushort minVertexIdx = ushort.MaxValue;
-        ushort maxVertexIdx = 0;
+        ushort* idx = (ushort*)drawList.IdxBuffer.Data + indexOffset;
+        ImDrawVert* vtx = (ImDrawVert*)drawList.VtxBuffer.Data + vertexOffset;
 
+        // Only convert the vertex range this command's indices touch.
+        int minVertexIdx = ushort.MaxValue;
+        int maxVertexIdx = 0;
         for (int i = 0; i < elemCount; i++)
         {
-            ushort idx = drawList.IdxBuffer[indexOffset + i];
-            minVertexIdx = Math.Min(minVertexIdx, idx);
-            maxVertexIdx = Math.Max(maxVertexIdx, idx);
+            int v = idx[i];
+            if (v < minVertexIdx) minVertexIdx = v;
+            if (v > maxVertexIdx) maxVertexIdx = v;
         }
 
-        // Adjust for the vertex offset
-        minVertexIdx = (ushort)(minVertexIdx + vertexOffset);
-        maxVertexIdx = (ushort)(maxVertexIdx + vertexOffset);
-
-        // Calculate the number of vertices we need
         int numVertices = maxVertexIdx - minVertexIdx + 1;
+        if (_vertexScratch.Length < numVertices)
+            _vertexScratch = new SDL.Vertex[Math.Max(numVertices, _vertexScratch.Length * 2)];
+        if (_indexScratch.Length < elemCount)
+            _indexScratch = new int[Math.Max(elemCount, _indexScratch.Length * 2)];
 
-        // Create arrays for the vertices and indices we're going to use
-        SDL.Vertex[] vertices = new SDL.Vertex[numVertices];
-        int[] indices = new int[elemCount];
-
-        // Convert only the vertices we need
+        const float inv255 = 1f / 255f;
         for (int i = 0; i < numVertices; i++)
         {
-            int vertIdx = minVertexIdx + i;
-            ImDrawVertPtr srcVert = drawList.VtxBuffer[vertIdx];
+            ImDrawVert* src = vtx + minVertexIdx + i;
 
-            // Convert from ImGui ABGR color to SDL RGBA color
-            uint col = srcVert.col;
-            byte r = (byte)((col >> 0) & 0xFF);  // Extract R from the least significant byte
-            byte g = (byte)((col >> 8) & 0xFF);  // Extract G
-            byte b = (byte)((col >> 16) & 0xFF); // Extract B
-            byte a = (byte)((col >> 24) & 0xFF); // Extract A from the most significant byte
-
-            vertices[i] = new SDL.Vertex
+            // ImGui packs colour as ABGR (R in the low byte).
+            uint col = src->col;
+            _vertexScratch[i] = new SDL.Vertex
             {
-                Position = new SDL.FPoint { X = srcVert.pos.X, Y = srcVert.pos.Y },
-                Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = b / 255f, A = a / 255f },
-                TexCoord = new SDL.FPoint { X = srcVert.uv.X, Y = srcVert.uv.Y }
+                Position = new SDL.FPoint { X = src->pos.X, Y = src->pos.Y },
+                Color = new SDL.FColor
+                {
+                    R = (col & 0xFF) * inv255,
+                    G = ((col >> 8) & 0xFF) * inv255,
+                    B = ((col >> 16) & 0xFF) * inv255,
+                    A = ((col >> 24) & 0xFF) * inv255,
+                },
+                TexCoord = new SDL.FPoint { X = src->uv.X, Y = src->uv.Y }
             };
         }
 
-        // Adjust indices to be relative to our new vertex array
+        // Indices relative to the converted range
         for (int i = 0; i < elemCount; i++)
-        {
-            ushort originalIdx = drawList.IdxBuffer[indexOffset + i];
-            indices[i] = (ushort)(originalIdx - (minVertexIdx - vertexOffset));
-        }
+            _indexScratch[i] = idx[i] - minVertexIdx;
 
-        // Call your SDL.RenderGeometry wrapper with the managed arrays
         return SDL.RenderGeometry(
             Renderer,
             texId,
-            vertices,
+            _vertexScratch,
             numVertices,
-            indices,
+            _indexScratch,
             elemCount
         );
     }
