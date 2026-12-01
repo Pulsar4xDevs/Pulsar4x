@@ -1,0 +1,52 @@
+{
+  "comment": "Buy a good the player cannot make. SetStockRule's Min is the industry's Make and posts no bid; MarketMin (SetStockRangeCommand) makes the market bid, but the seed bid is half the ask, so a same-body NPC seller (Americas Compact lists 50000 water at 0.94) is never reached. A priced bid at or above the ask fills at once. Earth HQ is entity 1444 for seed 12345678; check the first snapshot if the id moves.",
+  "start": {
+    "scenario": "Pulsar4x.Scenario.EarlyTech",
+    "seed": 12345678
+  },
+  "continueOnLookupError": true,
+  "ignoreEvents": [
+    "GlobalDateChange",
+    "PopulationChanged"
+  ],
+  "steps": [
+    {
+      "marketHead": {
+        "colony": "Earth",
+        "commander": "first-available"
+      }
+    },
+    {
+      "raw": "SetStockRangeCommand",
+      "args": {
+        "TargetEntityId": 1444,
+        "CargoId": "water",
+        "MarketMin": 5000
+      }
+    },
+    {
+      "raw": "SetMarketPolicyCommand",
+      "args": {
+        "TargetEntityId": 1444,
+        "CargoId": "water",
+        "Min": 5000,
+        "Max": 100000,
+        "AutoProduce": false,
+        "Ask": 0,
+        "Bid": 1.0
+      }
+    },
+    {
+      "days": 3
+    },
+    {
+      "snapshot": "d3"
+    },
+    {
+      "days": 30
+    },
+    {
+      "snapshot": "d33"
+    }
+  ]
+}
