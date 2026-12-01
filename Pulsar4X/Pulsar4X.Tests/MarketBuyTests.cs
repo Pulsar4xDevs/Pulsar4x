@@ -9,6 +9,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Logistics;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Storage;
+using Pulsar4X.Energy;
 
 namespace Pulsar4X.Tests;
 
@@ -51,27 +52,109 @@ public class MarketBuyTests
         Assert.That(Water, Is.EqualTo(0));
     }
 
+    string StartMarketBuy(string cargo, long marketMin, int days) => $@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
+              {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""{cargo}"", ""MarketMin"": {marketMin} }} }},
+              {{ ""days"": {days} }}";
+
+    StarSystem Sol => (StarSystem)_earth.Manager!;
+
     [Test]
-    public void MarketMin_PostsABid_ButTheSeedBidIsHalfTheAsk_SoNothingFills()
+    public void ThePlayerColony_IsRecognisedAsThePlayers()
+        => Assert.That(StockRules.IsPlayerColony(_earth), Is.True);
+
+    [Test]
+    public void MarketMin_OpensTheBidAtTheBestSameBodyAsk_AndBuysFromTheBloc()
     {
-        Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
-              {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""MarketMin"": 5000 }} }},
-              {{ ""days"": 10 }}");
-        Assert.That(MarketBook.TryGet(_earth, "water", out var mine), Is.True);
-        Assert.That(mine.BuyQuantity, Is.EqualTo(5000));
-        var seller = _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.ColoniesOnBody()
-            .Select(c => MarketBook.TryGet(c, "water", out var l) && l.SellQuantity > 0 ? l : null).Single(l => l != null)!;
-        Assert.That(mine.Bid, Is.LessThan(seller.Ask), "a same-body buy only fills when the bid reaches the ask");
-        Assert.That(Water, Is.EqualTo(0));
+        Run(StartMarketBuy("water", 5000, 5));
+        // Americas Compact lists 50000 water at the seed ask; the player's bid now reaches it, so it fills with no further step.
+        Assert.That(Water, Is.EqualTo(5000));
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        Assert.That(info.Money.GetCurrentFunds(), Is.LessThan(25_000_000m), "paid the ask");
     }
 
     [Test]
-    public void ABidAtOrAboveTheNpcAsk_BuysWaterFromTheBlocOnTheSameBody()
+    public void MarketMin_WithNoSeller_OpensAtTheFullSeedAsk_NotHalfOfIt()
+    {
+        Run(StartMarketBuy("silicon", 20000, 3));
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        Assert.That(MarketBook.TryGet(_earth, "silicon", out var mine), Is.True);
+        Assert.That(mine.BuyQuantity, Is.GreaterThan(0));
+        Assert.That(mine.Bid, Is.EqualTo(EnergyPricing.SeedAsk(_game, info, "silicon")));
+    }
+
+    [Test]
+    public void MarketMin_BidFollowsTheLowestReachableAsk()
+    {
+        Run(StartMarketBuy("space-crete", 5000, 3));
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        decimal seed = EnergyPricing.SeedAsk(_game, info, "space-crete");
+        Assert.That(MarketBook.TryGet(_earth, "space-crete", out var before), Is.True);
+        Assert.That(before.Bid, Is.EqualTo(seed));
+
+        // A seller on Earth posts above the seed ask; the auto-priced bid follows it on the next market pass.
+        var bloc = _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.ColoniesOnBody().First(c => c.Id != _earth.Id);
+        Assert.That(MarketBook.SetListing(bloc, new MarketListing { CargoId = "space-crete", SellQuantity = 100, Ask = seed + 2m }), Is.True);
+        Run(@"{ ""days"": 3 }");
+        Assert.That(MarketBook.TryGet(_earth, "space-crete", out var after), Is.True);
+        Assert.That(after.Bid, Is.EqualTo(seed + 2m));
+    }
+
+    [Test]
+    public void APlayerPricedBid_IsLeftAlone()
     {
         Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
               {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""MarketMin"": 5000 }} }},
-              {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""Min"": 5000, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 1.0 }} }},
+              {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""Min"": 5000, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 0.01 }} }},
               {{ ""days"": 5 }}");
+        Assert.That(Water, Is.EqualTo(0));
+        Assert.That(MarketBook.TryGet(_earth, "water", out var l) && l.Bid == 0.01m, Is.True);
+    }
+
+    // ---- charter from player demand ----
+
+    DateTime Now => _game.TimePulse.GameGlobalDateTime;
+
+    int Chartered(string cargo) => _game.NpcCompanies.Spawned.Count(c => c.CargoId == cargo);
+
+    void CharterPass()
+    {
+        // The unmet window is 180 days; start it now and let it run out, as the Phase 9 tests do.
+        FactionSpawner.TickSystem(_game, Sol, Now);
+        _game.NpcCompanies.UnmetSince[Sol.ID + ":silicon"] = Now.AddDays(-FactionSpawner.UnmetDays);
+        FactionSpawner.TickSystem(_game, Sol, Now);
+    }
+
+    [Test]
+    public void PlayerDemand_UnfilledAtTheFullPriceForTheWindow_ChartersACompany_SponsoredByABloc()
+    {
+        Run(StartMarketBuy("silicon", 20000, 3));
+        Assert.That(Chartered("silicon"), Is.EqualTo(0));
+        CharterPass();
+        Assert.That(Chartered("silicon"), Is.EqualTo(1), "a silicon company was chartered for the player's bid");
+        var spawned = _game.NpcCompanies.Spawned.Single(c => c.CargoId == "silicon");
+        Assert.That(spawned.SponsorFactionId, Is.Not.EqualTo(_faction.Id), "a bloc pays for the charter");
+        Assert.That(_game.Factions[spawned.SponsorFactionId].GetDataBlob<FactionInfoDB>().NpcEconomy, Is.True);
+    }
+
+    [Test]
+    public void PlayerDemand_BelowTheFullPrice_DoesNotCharter()
+    {
+        Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
+              {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""silicon"", ""MarketMin"": 20000 }} }},
+              {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""silicon"", ""Min"": 20000, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 0.01 }} }},
+              {{ ""days"": 3 }}");
+        CharterPass();
+        Assert.That(Chartered("silicon"), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void PlayerDemand_FilledByASeller_DoesNotCharter()
+    {
+        Run(StartMarketBuy("water", 5000, 5));
         Assert.That(Water, Is.EqualTo(5000));
+        FactionSpawner.TickSystem(_game, Sol, Now);
+        _game.NpcCompanies.UnmetSince[Sol.ID + ":water"] = Now.AddDays(-FactionSpawner.UnmetDays);
+        FactionSpawner.TickSystem(_game, Sol, Now);
+        Assert.That(Chartered("water"), Is.EqualTo(0));
     }
 }

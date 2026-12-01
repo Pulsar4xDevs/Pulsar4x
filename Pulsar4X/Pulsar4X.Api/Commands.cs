@@ -347,9 +347,11 @@ public sealed record UnseatMarketHeadCommand(int TargetEntityId) : GameCommand(T
 
 /// <summary>
 /// Sets the warehouse IndustryMin and MarketMax for one item at the colony <c>TargetEntityId</c>, keeping its
-/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin (Make): a production target that isn't held
+/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin (Make): a production target, NOT a purchase: it
+/// posts no bid and buys nothing (use <see cref="SetStockRangeCommand"/>'s MarketMin to buy), and it isn't held
 /// back from sale. With the industry seat filled, production is queued toward it. <see cref="Max"/> is the
-/// MarketMax (Sell): with the market seat filled, stock above it is listed for sale, even if Make is higher.
+/// MarketMax (Sell above): with the market seat filled, stock above it is listed for sale, even if Make is higher.
+/// It is a sale threshold, not a cap on stock: mines and factories keep producing past it.
 /// These two bounds are independent of each other and of the kept pair, so Max may sit below Min; each pair only
 /// needs its own min &lt;= max. Industry never recycles below MarketMin. Where the ranges overlap, the higher min
 /// / lower max acts first, with a 30-day wait. Null leaves a bound unset; both null clears the whole rule.
@@ -359,7 +361,8 @@ public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, lon
 
 /// <summary>
 /// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>. The market range
-/// (<see cref="MarketMin"/> buy below, market seat; <see cref="MarketMax"/> sell above, market seat) and the
+/// (<see cref="MarketMin"/> buy up to, market seat: the bid opens at the best ask the colony can reach, else the full
+/// seed ask; <see cref="MarketMax"/> sell above, market seat: a sale threshold, not a cap) and the
 /// industry range (<see cref="IndustryMin"/> produce toward, industry seat; <see cref="IndustryMax"/> recycle
 /// above, industry seat) are independent: each pair only needs its own min &lt;= max, and either range may sit
 /// inside, overlap or lie outside the other. IndustryMin is a production target that isn't held back from sale:

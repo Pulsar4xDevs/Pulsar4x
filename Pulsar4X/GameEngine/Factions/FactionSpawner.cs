@@ -183,6 +183,7 @@ namespace Pulsar4X.Factions
         {
             var buys = new Dictionary<string, DemandState>(StringComparer.Ordinal);
             var premium = new HashSet<string>(StringComparer.Ordinal);
+            var playerDemand = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var colony in Colonies(system))
             {
@@ -217,11 +218,35 @@ namespace Pulsar4X.Factions
                             premium.Add(row.CargoId);
                     }
                 }
+                // The player's demand counts like a bloc's: a buy listing that is still unfilled at the full seed ask or
+                // better is the player's "this market cannot cover me" (the same flag as a bloc's full premium). The
+                // UnmetDays wait then applies as it does for a bloc.
+                if (StockRules.IsPlayerColony(colony) && colony.TryGetDataBlob<LogiBaseDB>(out var playerBook)
+                    && game.Factions.TryGetValue(colony.FactionOwnerID, out var playerFaction)
+                    && playerFaction.TryGetDataBlob<FactionInfoDB>(out var playerInfo))
+                {
+                    foreach (var listing in playerBook.Listings.Values)
+                    {
+                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                            continue;
+                        decimal seedAsk = EnergyPricing.SeedAsk(game, playerInfo, listing.CargoId);
+                        if (seedAsk > 0 && listing.Bid >= seedAsk)
+                        {
+                            premium.Add(listing.CargoId);
+                            playerDemand.Add(listing.CargoId);
+                        }
+                    }
+                }
             }
 
             var result = new Dictionary<string, DemandState>(StringComparer.Ordinal);
+            Entity? fallbackSponsor = null;
             foreach (var (id, state) in buys)
             {
+                // A player-only shortage has no bloc buying the good to sponsor the charter: the system's richest bloc
+                // colony (lowest id on a tie) stands in, as the sponsor of a charter it pays for.
+                if (state.Sponsor == null && playerDemand.Contains(id))
+                    state.Sponsor = fallbackSponsor ??= PlayerDemandSponsor(game, system);
                 // A seller no longer blocks the charter: the trigger is a price that has stayed at
                 // the full shortage premium, not the absence of a listing.
                 if (state.TotalBuy <= 0 || !premium.Contains(id) || state.Sponsor == null)
@@ -230,6 +255,17 @@ namespace Pulsar4X.Factions
             }
             return result;
         }
+
+        /// <summary>The bloc colony in this system that sponsors a charter for the player's demand: the one with the most funds that can afford the seed funds.</summary>
+        static Entity? PlayerDemandSponsor(Game game, StarSystem system)
+            => Colonies(system)
+                .Where(c => IsBloc(game, c)
+                    && game.Factions.TryGetValue(c.FactionOwnerID, out var f)
+                    && f.TryGetDataBlob<FactionInfoDB>(out var fi)
+                    && fi.Money.GetCurrentFunds() >= SeedFunds)
+                .OrderByDescending(c => game.Factions[c.FactionOwnerID].GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds())
+                .ThenBy(c => c.Id)
+                .FirstOrDefault();
 
         static bool IsBloc(Game game, Entity colony)
             => game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
