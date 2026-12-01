@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -21,5 +22,21 @@ public class SjEasyFixUiTests
 
         var unassigned = assigned with { AssignmentName = null, RankName = null, Rank = 2 };
         Assert.That(CommanderWindow.NameTooltipText(unassigned), Is.EqualTo("Rank 2\nUnassigned"));
+    }
+
+    [Test]
+    public void EntityCard_PrefersAnAlreadyOpenCardForTheSameBody()
+    {
+        var same = new EntityCard("a", 10, "sol");
+        same.SetActive(true);
+        var other = new EntityCard("b", 11, "sol");
+        other.SetActive(true);
+        var idle = new EntityCard("c", 12, "sol");
+
+        Assert.That(EntityCardExtensions.PreferExistingCard(new[] { idle, other, same }, 10, "sol"), Is.SameAs(same));
+        Assert.That(EntityCardExtensions.PreferExistingCard(new[] { idle, other }, 99, "sol"), Is.SameAs(other),
+            "an already-open card is reused for a different body");
+        Assert.That(EntityCardExtensions.PreferExistingCard(new[] { idle }, 99, "sol"), Is.SameAs(idle));
+        Assert.That(EntityCardExtensions.PreferExistingCard(Array.Empty<EntityCard>(), 1, "sol"), Is.Null);
     }
 }

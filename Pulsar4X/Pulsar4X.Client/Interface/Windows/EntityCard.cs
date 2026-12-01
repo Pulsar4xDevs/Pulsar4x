@@ -36,13 +36,21 @@ namespace Pulsar4X.Client
 
             if (manager.NamedWindowsByType.TryGetValue(typeof(EntityCard), out var windowList))
             {
-                // Reuse an existing inactive window if available
-                foreach (var window in windowList.Cast<EntityCard>().Where(w => !w.GetActive()))
+                var cards = windowList.Cast<EntityCard>().ToList();
+                var chosen = PreferExistingCard(cards, entity.EntityId, entity.SystemId);
+                if (chosen != null)
                 {
-                    window.SetEntity(entity.EntityId, entity.SystemId);
-                    window.SetActive(true);
-                    DeactivateAllOtherWindows(window);
-                    return window;
+                    bool alreadyShowing = chosen.IsShowing &&
+                        chosen.EntityId == entity.EntityId &&
+                        chosen.SystemId == entity.SystemId;
+                    if (!alreadyShowing)
+                        chosen.SetEntity(entity.EntityId, entity.SystemId);
+                    // Reopen a closing card; a card already showing this entity is left alone
+                    // so the open animation does not replay (the shuffle/flicker).
+                    if (!alreadyShowing)
+                        chosen.SetActive(true);
+                    DeactivateAllOtherWindows(chosen);
+                    return chosen;
                 }
             }
             string name = "EntityCard|" + _idCounter++;
@@ -51,6 +59,27 @@ namespace Pulsar4X.Client
             entityCard.SetActive(true);
             DeactivateAllOtherWindows(entityCard);
             return entityCard;
+        }
+
+        /// <summary>
+        /// Pick a card to show <paramref name="entityId"/>: one already showing it, else any
+        /// currently open card (swap its entity), else an inactive card to reuse.
+        /// </summary>
+        internal static EntityCard? PreferExistingCard(IEnumerable<EntityCard> cards, int entityId, string systemId)
+        {
+            EntityCard? matchingActive = null;
+            EntityCard? otherActive = null;
+            EntityCard? inactive = null;
+            foreach (var card in cards)
+            {
+                if (card.IsShowing && card.EntityId == entityId && card.SystemId == systemId)
+                    matchingActive ??= card;
+                else if (card.IsShowing)
+                    otherActive ??= card;
+                else
+                    inactive ??= card;
+            }
+            return matchingActive ?? otherActive ?? inactive;
         }
     }
 
@@ -96,17 +125,31 @@ namespace Pulsar4X.Client
             SystemId = systemId;
         }
 
+        /// <summary>True when the card is open or opening, not closing or closed.</summary>
+        internal bool IsShowing => IsActive && _animationState != AnimationState.Closing;
+
         public new void SetActive(bool activeVal = true)
         {
-            if (activeVal && !IsActive)
+            if (activeVal)
             {
-                // Starting to open
-                _animationState = AnimationState.Opening;
-                _animationStartTime = DateTime.Now;
-                _animationProgress = 0f;
-                IsActive = true;
+                if (_animationState == AnimationState.Closing)
+                {
+                    // Re-selecting while the close animation is running: snap back open
+                    // instead of spawning a second card.
+                    _animationState = AnimationState.Open;
+                    _animationProgress = 1f;
+                    IsActive = true;
+                }
+                else if (!IsActive)
+                {
+                    // Starting to open
+                    _animationState = AnimationState.Opening;
+                    _animationStartTime = DateTime.Now;
+                    _animationProgress = 0f;
+                    IsActive = true;
+                }
             }
-            else if (!activeVal && IsActive)
+            else if (IsActive)
             {
                 // Starting to close
                 _animationState = AnimationState.Closing;
