@@ -14,7 +14,7 @@ namespace Pulsar4X.Client
             if (GeoSurveyUi.MineralsArePartial(geo))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Recon only: amounts are approximate. A crust survey gives exact figures.");
+                ImGui.TextUnformatted("Surface survey only: amounts are approximate. A crust survey gives exact figures.");
                 ImGui.PopStyleColor();
             }
 

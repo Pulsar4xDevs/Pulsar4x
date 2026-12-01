@@ -1733,7 +1733,7 @@
       "UniqueID": "crust-survey-station",
       "Name": "Crust Survey Station",
       "Formulas": {
-        "Description": "A colony's own crust survey station. It surveys the crust of the body it stands on, about twice as fast as a Geological Surveyor ship of the same tech, but only there. Speeds add across stations on a colony.",
+        "Description": "A colony's own crust survey station. It surveys the crust of the body it stands on, about twice as fast as a Surface Surveyor ship of the same tech, but only there. Speeds add across stations on a colony.",
         "Mass": "PropertyValue('Survey Speed') * 5000",
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
@@ -1772,7 +1772,7 @@
         {
           "Name": "Survey Speed",
           "Units": "survey points per day",
-          "DescriptionFormula": "'Survey points per day on the crust of this body. The maximum is twice the Geological Surveyor maximum and rises with Geological Surveyor levels, at the moment you design it.'",
+          "DescriptionFormula": "'Survey points per day on the crust of this body. The maximum is twice the Surface Surveyor maximum and rises with Surface Surveyor levels, at the moment you design it.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "20 * TechData('tech-geo-surveyor')",
@@ -1796,13 +1796,13 @@
       "UniqueID": "mantle-survey-station",
       "Name": "Mantle Survey Station",
       "Formulas": {
-        "Description": "Deep-boring and seismic survey of the mantle under a colony. Mantle survey costs three times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
-        "Mass": "PropertyValue('Survey Speed') * 10000",
+        "Description": "Deep-boring and seismic survey of the mantle under a colony. Mantle survey costs four times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 15000",
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
-        "CrewReq": "20 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "CrewReq": "30 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
         "ResearchCost": "0",
-        "CreditCost": "240 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "CreditCost": "360 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
       "ResourceCost": {
@@ -1821,9 +1821,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Seismic sources, drilling rigs and compute: about 300 kW at the default size.'",
+          "DescriptionFormula": "'Seismic sources, drilling rigs and compute: about 450 kW at the default size.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "300 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+          "PropertyFormula": "450 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
         },
         {
           "Name": "DBargsPower",
@@ -1859,13 +1859,13 @@
       "UniqueID": "seabed-survey-station",
       "Name": "Seabed Survey Station",
       "Formulas": {
-        "Description": "A colony's survey platform for the seabed. It needs a body with an ocean. Seabed survey costs four times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
-        "Mass": "PropertyValue('Survey Speed') * 15000",
+        "Description": "A colony's survey platform for the seabed. It needs a body with an ocean. Seabed survey costs three times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 6000",
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
-        "CrewReq": "30 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "CrewReq": "12 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
         "ResearchCost": "0",
-        "CreditCost": "360 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "CreditCost": "150 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
       "ResourceCost": {
@@ -1884,9 +1884,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Sonar, submersibles, platform systems and compute: about 450 kW at the default size.'",
+          "DescriptionFormula": "'Sonar, submersibles, platform systems and compute: about 180 kW at the default size.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "450 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+          "PropertyFormula": "180 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
         },
         {
           "Name": "DBargsPower",

@@ -37,7 +37,7 @@ namespace Pulsar4X.Client
     /// <summary>
     /// Pure, ImGui-free helpers that turn the per-faction <see cref="GeoSurveyView"/> into the
     /// words and yes/no answers the survey screens show. Survey is tiered: level 0 unsurveyed,
-    /// 1 recon, 2 crust. A ship can raise a body up to <see cref="GeoSurveyView.ShipTierCap"/>;
+    /// 1 Surface, 2 Crust. A ship can raise a body up to the level of its scanners (Surface Surveyor 1, Crust Surveyor 2); <see cref="GeoSurveyView.ShipTierCap"/> is the best the faction can field;
     /// mantle and seabed are surveyed by facilities and arrive in <see cref="GeoSurveyView.Layers"/>.
     /// The old "IsSurveyComplete" really meant "crust done", so it is no longer a good test for
     /// "does this body still need a ship" or "can the player see its basics".
@@ -67,25 +67,25 @@ namespace Pulsar4X.Client
         public static string LevelName(int level) => level switch
         {
             <= 0 => "Unsurveyed",
-            1 => "Recon",
+            1 => "Surface",
             _ => "Crust",
         };
 
         // ---- what the player may see ---------------------------------------------------
 
-        /// <summary>Recon (level 1) or better: gravity, temperature, atmosphere and partial minerals are readable.</summary>
+        /// <summary>Surface (level 1) or better: gravity, temperature, atmosphere and partial minerals are readable.</summary>
         public static bool HasRecon(GeoSurveyView? view) => EffectiveLevel(view) >= ReconLevel;
 
         /// <summary>Crust (level 2): the full crust deposit amounts and the faction's own geo chart is not worth buying.</summary>
         public static bool HasCrust(GeoSurveyView? view) => EffectiveLevel(view) >= CrustLevel;
 
-        /// <summary>A recon-only body shows its minerals with approximate amounts.</summary>
+        /// <summary>A surface-only body shows its minerals with approximate amounts.</summary>
         public static bool MineralsArePartial(GeoSurveyView? view) => EffectiveLevel(view) == ReconLevel;
 
-        /// <summary>Mineral info is shown from recon on.</summary>
+        /// <summary>Mineral info is shown from Surface on.</summary>
         public static bool ShowMinerals(GeoSurveyView? view) => HasRecon(view);
 
-        /// <summary>A colony can be founded from recon on.</summary>
+        /// <summary>A colony can be founded from Surface on.</summary>
         public static bool CanFoundColony(GeoSurveyView? view) => HasRecon(view);
 
         // ---- ship orders ---------------------------------------------------------------
@@ -102,7 +102,7 @@ namespace Pulsar4X.Client
         public static bool IsCappedBelowCrust(GeoSurveyView? view)
             => DoneAtShipCap(view) && EffectiveLevel(view) < CrustLevel;
 
-        /// <summary>The stage a ship works on next: "Recon" or "Crust"; empty when nothing remains.</summary>
+        /// <summary>The stage a ship works on next: "Surface" or "Crust"; empty when nothing remains.</summary>
         public static string NextStageName(GeoSurveyView? view)
             => view == null || EffectiveLevel(view) >= CrustLevel ? "" : LevelName(EffectiveLevel(view) + 1);
 
@@ -113,7 +113,7 @@ namespace Pulsar4X.Client
         public static string? TierNote(IEnumerable<GeoSurveyView?> bodies)
         {
             if (bodies.Any(IsCappedBelowCrust))
-                return "Ships here can only take a body to Recon. Research Crust Survey to unlock the next stage; bodies already at Recon are marked done.";
+                return "Ships here can only take a body to Surface level. Research Crust Survey and fit a Crust Surveyor for the next stage; bodies already at Surface are marked done.";
             return null;
         }
 
@@ -156,14 +156,14 @@ namespace Pulsar4X.Client
             return Percent(view.PercentComplete);
         }
 
-        /// <summary>Compact cell for the system table: "-", "R", "R 40%", "C", "C+M+S", "Surveyable".</summary>
+        /// <summary>Compact cell for the system table: "-", "Su", "Su 40%", "C", "C+M+S", "Surveyable".</summary>
         public static string Badge(GeoSurveyView? view)
         {
             if (view == null) return "";
             int level = EffectiveLevel(view);
             string stage = StageProgressText(view);
             if (level <= 0) return stage.Length > 0 ? "- " + stage : "Surveyable";
-            string text = level >= CrustLevel ? "C" : "R";
+            string text = level >= CrustLevel ? "C" : "Su";
             var done = Layers(view).Where(l => l.IsComplete).Select(l => l.Layer).ToList();
             if (done.Contains(DepositLayer.Mantle)) text += "+M";
             if (done.Contains(DepositLayer.Seabed)) text += "+S";
@@ -179,12 +179,12 @@ namespace Pulsar4X.Client
             var lines = new List<string>
             {
                 "Geological survey: " + LevelName(EffectiveLevel(view)),
-                "Ships can survey up to: " + LevelName(ShipCap(view)),
+                "Best survey scanner you can field: " + LevelName(ShipCap(view)) + (ShipCap(view) >= CrustLevel ? " (needs a Crust Surveyor)" : " (Surface Surveyor)"),
             };
             foreach (var row in LayerRows(view))
                 lines.Add(row.Name + ": " + row.State);
             if (IsCappedBelowCrust(view))
-                lines.Add("Research Crust Survey to take this body further with ships.");
+                lines.Add("Research Crust Survey and fit a Crust Surveyor to take this body further with ships.");
             return string.Join("\n", lines);
         }
 
@@ -241,14 +241,14 @@ namespace Pulsar4X.Client
                 return new SurveyLayerRow(DepositLayer.Crust, "Crust", "Surveyed", SurveyTone.Good, true, true);
             if (level == ReconLevel)
             {
-                string state = "Recon done";
-                if (IsCappedBelowCrust(view)) state += "; needs Crust Survey tech";
+                string state = "Surface done";
+                if (IsCappedBelowCrust(view)) state += "; needs Crust Survey tech and a Crust Surveyor";
                 else if (stage.Length > 0) state += "; crust " + stage;
                 else state += "; crust not started";
                 return new SurveyLayerRow(DepositLayer.Crust, "Crust", state, SurveyTone.Ok, true, false);
             }
             return stage.Length > 0
-                ? new SurveyLayerRow(DepositLayer.Crust, "Crust", "Recon " + stage, SurveyTone.Ok, true, false)
+                ? new SurveyLayerRow(DepositLayer.Crust, "Crust", "Surface " + stage, SurveyTone.Ok, true, false)
                 : new SurveyLayerRow(DepositLayer.Crust, "Crust", "Not surveyed", SurveyTone.Bad, true, false);
         }
 
@@ -319,7 +319,7 @@ namespace Pulsar4X.Client
                             : LockedNote;
                     else
                         note = "No minerals found";
-                    // A crust that has recon but no rows is empty, not locked.
+                    // A crust that has a surface survey but no rows is empty, not locked.
                     if (layer == DepositLayer.Crust && HasRecon(geo)) locked = false;
                 }
                 groups.Add(new DepositGroup<T>(layer, LayerTitle(layer), exists, locked, note, rows));

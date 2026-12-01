@@ -106,7 +106,7 @@ public class GroundSurveyTests
     public void TwoStations_AddTheirSpeed()
     {
         var (game, sys, faction, info, body, colony) = ColonyOn(BodyType.Terrestrial, points: 50);
-        // Mantle costs 3P = 150. One station at 10 would leave 140; two leave 130.
+        // Mantle costs 4P = 200. One station at 10 would leave 190; two leave 180.
         colony.AddComponent(Station("mantle", 10, "test-mantle-a"));
         colony.AddComponent(Station("mantle", 10, "test-mantle-b"));
 
@@ -115,7 +115,7 @@ public class GroundSurveyTests
 
         var geo = body.GetDataBlob<GeoSurveyableDB>();
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Mantle), Is.False);
-        Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(130u));
+        Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(180u));
     }
 
     [Test]
@@ -269,7 +269,7 @@ public class GroundSurveyTests
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
         var geo = body.GetDataBlob<GeoSurveyableDB>();
-        Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(140u), "3P=150, speed 10");
+        Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(190u), "4P=200, speed 10");
     }
 
     // ---- helpers ----

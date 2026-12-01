@@ -84,11 +84,11 @@ public class GeoSurveyLevelTests
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "SurveyTier", "ST", 0);
         var info = faction.GetDataBlob<FactionInfoDB>();
-        Assert.That(GeoSurveyLevels.ShipSurveyTier(info), Is.EqualTo(1));
+        Assert.That(GeoSurveyLevels.FactionSurveyTierCap(info), Is.EqualTo(1));
         GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
         Assert.That(info.Data.Techs.ContainsKey(GeoSurveyLevels.CrustSurveyTechId), Is.True);
         Assert.That(info.Data.Techs[GeoSurveyLevels.CrustSurveyTechId].Level, Is.GreaterThanOrEqualTo(1));
-        Assert.That(GeoSurveyLevels.ShipSurveyTier(info), Is.EqualTo(2));
+        Assert.That(GeoSurveyLevels.FactionSurveyTierCap(info), Is.EqualTo(2));
     }
 
     [Test]
@@ -248,7 +248,7 @@ public class GeoSurveyLevelTests
             Assert.That(crust.Level, Is.EqualTo(0), "early-tech opens Crust Survey for research, it does not start researched");
         Assert.That(data.Techs.TryGetValue(GeoSurveyLevels.CrustSurveyTechId, out var researched) && researched.Level >= 1, Is.False,
             "early-tech does not start with Crust Survey researched");
-        Assert.That(GeoSurveyLevels.ShipSurveyTier(info), Is.EqualTo(1));
+        Assert.That(GeoSurveyLevels.FactionSurveyTierCap(info), Is.EqualTo(1));
 
         AssertEarthCrustKnown(game, faction);
 
@@ -350,7 +350,7 @@ public class GeoSurveyLevelTests
         sys.AddEntity(ship, new Pulsar4X.Datablobs.BaseDataBlob[]
         {
             new NameDB("Surveyor"),
-            new GeoSurveyAbilityDB { Speed = speed },
+            new GeoSurveyAbilityDB { Speed = speed, CrustSpeed = giveCrustSurvey ? speed : 0 },
         });
         ship.FactionOwnerID = faction.Id;
         game.Factions[faction.Id] = faction;

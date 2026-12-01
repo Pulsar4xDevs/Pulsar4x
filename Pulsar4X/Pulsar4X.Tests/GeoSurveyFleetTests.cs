@@ -639,7 +639,7 @@ namespace Pulsar4X.Tests
             var farther = AddBody(sol, "Farther", 1e22, 1_000_000, smaAu: 1.2, geoPoints: 50);
 
             var faction = FactionFactory.CreateFaction(Game, "tier-target-" + Guid.NewGuid().ToString("N"));
-            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
 
             var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
             var ship = MakeSurveyShip(sol, origin + new Vector3(1_000_000, 0, 0), faction, "Surveyor");
@@ -670,8 +670,13 @@ namespace Pulsar4X.Tests
 
             ClearWarpOrders(ship, sol, _epoch);
             GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+            var stillTier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(stillTier1.Filter(closer), Is.False,
+                "researching Crust Survey alone does not upgrade a ship that only carries a Surface Surveyor");
 
+            // Fitting a Crust Surveyor is what raises the ship's tier.
+            ship.GetDataBlob<GeoSurveyAbilityDB>().CrustSpeed = ship.GetDataBlob<GeoSurveyAbilityDB>().Speed;
             var tier2 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
             Assert.That(tier2.Filter(closer), Is.True, "a crust-capable ship still has L2 to do on the L1 body");
             Assert.That(tier2.Filter(farther), Is.True);
@@ -941,7 +946,11 @@ namespace Pulsar4X.Tests
         Entity MakeSurveyShip(Entity parent, Vector3 abs, Entity faction, string name)
         {
             var ship = MakeFueledWarpShip(parent, abs, faction, name);
-            ship.SetDataBlob(new GeoSurveyAbilityDB { Speed = 600 });
+            // A survey ship carries a Crust Surveyor when its faction has the Crust Survey tech (the tech
+            // unlocks the component), otherwise a Surface Surveyor.
+            bool crust = faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                         && GeoSurveyLevels.FactionSurveyTierCap(factionInfo) >= GeoSurveyLevels.CrustLevel;
+            ship.SetDataBlob(new GeoSurveyAbilityDB { Speed = 600, CrustSpeed = crust ? 600u : 0u });
             return ship;
         }
 

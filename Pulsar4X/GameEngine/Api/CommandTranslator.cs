@@ -1859,7 +1859,7 @@ namespace Pulsar4X.Engine.Api
             if (!ship.HasDataBlob<GeoSurveyAbilityDB>())
                 return CommandResult.Reject("The ship has no geological survey gear.");
             if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable)
-                || !surveyable.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship.Manager?.Game, ship.FactionOwnerID)))
+                || !surveyable.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
                 return CommandResult.Reject("Nothing to geo-survey here.");
             if (!IsAtGeoSite(ship, body))
                 return CommandResult.Reject("The ship is not at this body.");

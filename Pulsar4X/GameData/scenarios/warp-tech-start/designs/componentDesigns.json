@@ -236,8 +236,19 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-geo-surveyor",
-      "Name": "Geo Surveyor Mk1",
+      "Name": "Surface Surveyor Mk1",
       "TemplateId": "geo-surveyor",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crust-surveyor",
+      "Name": "Crust Surveyor Mk1",
+      "TemplateId": "crust-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 1 }
       ]

@@ -1163,9 +1163,9 @@ public sealed record GeoSurveyView(
     double PercentComplete = 0,
     long PointsRequired = 0,
     long PointsCompleted = 0,
-    /// <summary>Highest completed crust survey level for this faction (0 unsurveyed, 1 recon, 2 crust).</summary>
+    /// <summary>Highest completed crust survey level for this faction (0 unsurveyed, 1 surface, 2 crust).</summary>
     int Level = 0,
-    /// <summary>Highest ship survey level this faction can currently perform (1 without Crust Survey, 2 with it).</summary>
+    /// <summary>Highest ship survey level this faction can field a scanner for (1 without Crust Survey, 2 with it: it unlocks the Crust Surveyor). A given ship's reach depends on the scanners it carries.</summary>
     int ShipTierCap = 1,
     /// <summary>
     /// Mantle and/or seabed progress for this faction, when the body has that layer.

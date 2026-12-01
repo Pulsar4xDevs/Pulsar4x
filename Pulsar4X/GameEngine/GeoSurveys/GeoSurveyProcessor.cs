@@ -39,7 +39,7 @@ public class GeoSurveyProcessor : IInstanceProcessor
             else if (Fleet.TryGetDataBlob<FactionInfoDB>(out var selfInfo))
                 info = selfInfo;
 
-            int tier = GeoSurveyLevels.ShipSurveyTier(info);
+            int tier = GeoSurveyLevels.ShipSurveyTier(Fleet);
             GeoSurveyLevels.EnsureDerived(geoSurveyableDB, factionId);
             if (!geoSurveyableDB.NeedsSurvey(factionId, tier))
                 return;
