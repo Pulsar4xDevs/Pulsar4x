@@ -42,7 +42,7 @@ namespace Pulsar4X.Client
     /// The old "IsSurveyComplete" really meant "crust done", so it is no longer a good test for
     /// "does this body still need a ship" or "can the player see its basics".
     /// </summary>
-    public static class GeoSurveyUi
+    public static partial class GeoSurveyUi
     {
         public const int ReconLevel = 1;
         public const int CrustLevel = 2;
