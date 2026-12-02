@@ -119,8 +119,16 @@ public class PrefabFacilitiesTests
         Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-2", "default-design-grid-battery-50t",
             "default-design-farm-small", "default-design-ice-mine" }));
 
-        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID), Is.EqualTo(new[] { "default-design-city-hall" }));
-        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EqualTo(new[] { "default-design-city-hall" }));
+        // NPC labs: Luna Concord and Ceres Depot also start with a research lab and an L1
+        // construction site (both site-built). City hall remains unique to these two outposts.
+        var lunaAndCeresSites = new[]
+        {
+            "default-design-city-hall",
+            "default-design-local-construction-site",
+            "default-design-research-lab",
+        };
+        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
+        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
     }
 
     [Test]
