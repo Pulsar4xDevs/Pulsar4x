@@ -7,8 +7,10 @@ namespace Pulsar4X.Client
 {
     public static class Styles
     {
-        // Fonts
+        // Fonts. DefaultFont is whichever of PixelFont / VectorFont is currently selected.
         public static ImFontPtr DefaultFont;
+        public static ImFontPtr PixelFont;
+        public static ImFontPtr VectorFont;
         public static ImFontPtr MonospaceFont;
         public static ImFontPtr MediumFont;
 

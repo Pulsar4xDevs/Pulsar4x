@@ -410,6 +410,20 @@ public class ImGuiSDL3 : IDisposable
     }
 
     /// <summary>
+    /// Load ImGui's embedded ProggyClean pixel font (1.92 AddFontDefaultBitmap). Designed for 13 px;
+    /// stays crisp at exact multiples of that size.
+    /// Oversample is left at the ImGui automatic default (0).
+    /// </summary>
+    public unsafe ImFontPtr LoadDefaultBitmapFont(float fontSize = 13f)
+    {
+        ImFontAtlasPtr fontAtlas = ImGui.GetIO().Fonts;
+        ImFontConfigPtr config = new (ImGuiNative.ImFontConfig_ImFontConfig());
+        config.PixelSnapH = true;
+        config.SizePixels = fontSize;
+        return fontAtlas.AddFontDefaultBitmap(config);
+    }
+
+    /// <summary>
     /// Load ImGui's embedded ProggyForever vector font (1.92+). Unlike the bitmap ProggyClean default,
     /// this is designed to stay sharp when FontScaleMain rebakes it at non-13 px sizes.
     /// Oversample is left at the ImGui automatic default (0).

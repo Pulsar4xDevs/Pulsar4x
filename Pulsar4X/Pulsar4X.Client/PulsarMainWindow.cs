@@ -106,7 +106,7 @@ namespace Pulsar4X.Client
                 // Apply UI scaling once the theme is in place: the unscaled style is saved, then scaled from that copy.
                 UiScaler.Initialize(this.Renderer);
                 UiScaler.CaptureBaseStyle();
-                UiScaler.Apply(_state.GameSettings.UIScale);
+                UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
 
             }
             catch(Exception e)
@@ -121,11 +121,11 @@ namespace Pulsar4X.Client
         private void PopulateStyles()
         {
             // Map labels still use ProggyClean through SDL_ttf (SetFontSize already rebakes at the scaled size).
-            // The ImGui default font is ProggyForever (AddFontDefaultVector): ProggyClean is a 13 px pixel font
-            // and, as ocornut notes, does not scale nicely even when 1.92 rebakes it via FontScaleMain.
-            // https://github.com/ocornut/imgui/blob/master/docs/FONTS.md
+            // Both ImGui default fonts are loaded into the atlas; UiScaler switches io.FontDefault before NewFrame.
+            // DejaVu special glyphs are merged into each. https://github.com/ocornut/imgui/blob/master/docs/FONTS.md
             var defaultFont = "ProggyClean.ttf";
             var defaultFontPath = Path.Combine(ResourcesPath, defaultFont);
+            const string dejaVuGlyphs = "ΩωΝνΔδθΘϖ⚙⚖⚡•️";
 
             Trace.WriteLine("loading font: " + defaultFontPath);
             if (!File.Exists(defaultFontPath))
@@ -136,9 +136,13 @@ namespace Pulsar4X.Client
             Styles.SDLLabelFont = SDL3.TTF.OpenFont(defaultFontPath, UiScale.BaseLabelPx);
             if (Styles.SDLLabelFont == IntPtr.Zero)
                 Trace.WriteLine("WARNING: TTF.OpenFont (label font) failed: " + SDL.GetError());
-            Styles.DefaultFont = PlatformBackend.LoadDefaultVectorFont(UiScale.BaseFontPx);
 
-            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, "ΩωΝνΔδθΘϖ⚙⚖⚡•️", true);
+            Styles.PixelFont = PlatformBackend.LoadDefaultBitmapFont(UiScale.BaseFontPx);
+            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, dejaVuGlyphs, true);
+            Styles.VectorFont = PlatformBackend.LoadDefaultVectorFont(UiScale.BaseFontPx);
+            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, dejaVuGlyphs, true);
+            Styles.DefaultFont = Styles.PixelFont;
+
             Styles.MonospaceFont = PlatformBackend.LoadFont(ResourcesPath, "JetBrainsMono-Regular.ttf", 14f);
             Styles.MediumFont = PlatformBackend.LoadFont(ResourcesPath, "Roboto-Medium.ttf", 14f);
 
@@ -218,9 +222,9 @@ namespace Pulsar4X.Client
         public override void Update()
         {
             base.Update();
-            // Apply a scale change from the Settings buttons here, before ImGui.NewFrame,
+            // Apply a scale or UI-font change from Settings here, before ImGui.NewFrame,
             // so the font atlas is not rebuilt mid-draw.
-            UiScaler.Apply(_state.GameSettings.UIScale);
+            UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
             _state.Update();
         }
 

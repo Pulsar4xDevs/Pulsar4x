@@ -13,11 +13,55 @@ public static class UiScale
     public const float Max = 3.0f;
     public const float Default = 1.0f;
 
-    /// <summary>Pixel size of the default ImGui font (ProggyForever / AddFontDefaultVector at 13 px).</summary>
+    /// <summary>Pixel size of the default ImGui fonts (ProggyClean and ProggyForever are both authored at 13 px).</summary>
     public const float BaseFontPx = 13f;
 
     /// <summary>Pixel size of the map label font at scale 1.</summary>
     public const float BaseLabelPx = 16f;
+
+    /// <summary>
+    /// Saved UI font setting. Auto picks ProggyClean when the rasterised size is an exact multiple
+    /// of <see cref="BaseFontPx"/> (100%, 200%, 300%) and ProggyForever otherwise.
+    /// </summary>
+    public enum UiFontMode
+    {
+        ProggyClean,
+        ProggyForever,
+        Auto,
+    }
+
+    public static readonly string[] FontModeLabels =
+    {
+        "ProggyClean (pixel)",
+        "ProggyForever (vector)",
+        "Auto",
+    };
+
+    /// <summary>Unknown or out-of-range values become the default (ProggyClean).</summary>
+    public static UiFontMode SanitizeFont(UiFontMode mode)
+        => Enum.IsDefined(typeof(UiFontMode), mode) ? mode : UiFontMode.ProggyClean;
+
+    /// <summary>
+    /// True when the effective font size is a whole multiple of 13 px (100%, 200%, 300%).
+    /// Those sizes are where the pixel font stays crisp.
+    /// </summary>
+    public static bool IsMultipleOfBaseFontPx(float effectiveScale)
+    {
+        float px = BaseFontPx * effectiveScale;
+        int rounded = (int)MathF.Round(px);
+        return MathF.Abs(px - rounded) < 1e-3f && rounded > 0 && rounded % (int)BaseFontPx == 0;
+    }
+
+    /// <summary>Which of the two default fonts should be active for this setting and effective scale.</summary>
+    public static bool UsePixelFont(UiFontMode mode, float effectiveScale)
+    {
+        return SanitizeFont(mode) switch
+        {
+            UiFontMode.ProggyForever => false,
+            UiFontMode.Auto => IsMultipleOfBaseFontPx(effectiveScale),
+            _ => true,
+        };
+    }
 
     /// <summary>The largest font we ask for (Roboto/Medium headings are pushed at 16 px) is rasterised at this many
     /// times its pixel size per row of the atlas; keep that many rows free so the atlas can always hold the glyphs.</summary>

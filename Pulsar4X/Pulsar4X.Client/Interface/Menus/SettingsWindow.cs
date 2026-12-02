@@ -263,6 +263,21 @@ namespace Pulsar4X.Client
                 settings.UIScale = UiScale.StepUp(uiScale, texCap);
             ImGui.EndDisabled();
 
+            // UI Font: stored now, applied at the start of the next frame (same path as scale).
+            int fontMode = (int)UiScale.SanitizeFont(settings.UIFont);
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("UI Font");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(ImGui.GetFontSize() * 16f);
+            if (ImGui.Combo("##ui-font", ref fontMode, UiScale.FontModeLabels, UiScale.FontModeLabels.Length))
+                settings.UIFont = (UiScale.UiFontMode)fontMode;
+            if (ImGui.IsItemHovered())
+            {
+                bool pixel = UiScale.UsePixelFont(settings.UIFont, UiScale.Effective(uiScale, texCap));
+                string active = pixel ? "ProggyClean" : "ProggyForever";
+                ImGui.SetTooltip("ProggyClean is a 13 px pixel font and is sharp at 100%, 200% and 300%. ProggyForever is a vector font and scales more evenly. Auto uses ProggyClean at those sizes and ProggyForever otherwise.\nCurrently using " + active + ".");
+            }
+
             // Show Tooltips
             bool showTooltips = settings.ShowTooltips;
             if (ImGui.Checkbox("Show Tooltips", ref showTooltips))
@@ -501,7 +516,7 @@ namespace Pulsar4X.Client
         {
             _uiState.GameSettings = new GameSettings();
             _uiState.GameSettings.ApplyDateDisplay();
-            // Scale is applied at the start of the next frame (see PulsarMainWindow.Update).
+            // Scale and UI font are applied at the start of the next frame (see PulsarMainWindow.Update).
         }
     }
 }

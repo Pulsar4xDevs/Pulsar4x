@@ -233,4 +233,47 @@ public class UiScaleTests
         Assert.That(UiScale.Percent(3f, 8192), Is.EqualTo(300));
         Assert.That(UiScale.Percent(UiScale.Min, 8192), Is.EqualTo(54)); // 7/13
     }
+
+    [Test]
+    public void UsePixelFont_FixedChoicesIgnoreScale()
+    {
+        foreach (float scale in new[] { 0.5f, 1f, 20f / 13f, 2f, 3f })
+        {
+            Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.ProggyClean, scale), Is.True, $"clean {scale}");
+            Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.ProggyForever, scale), Is.False, $"forever {scale}");
+        }
+    }
+
+    [Test]
+    public void UsePixelFont_Auto_UsesCleanOnExact13PxMultiples()
+    {
+        const int tex = 8192;
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(1f, tex)), Is.True);   // 13 px, 100%
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(2f, tex)), Is.True);   // 26 px, 200%
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(3f, tex)), Is.True);   // 39 px, 300%
+        Assert.That(UiScale.IsMultipleOfBaseFontPx(1f), Is.True);
+        Assert.That(UiScale.IsMultipleOfBaseFontPx(2f), Is.True);
+        Assert.That(UiScale.IsMultipleOfBaseFontPx(3f), Is.True);
+    }
+
+    [Test]
+    public void UsePixelFont_Auto_UsesForeverOffThe13PxGrid()
+    {
+        const int tex = 8192;
+        // 154% is 20 px; 54% is 7 px; 108% is 14 px.
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(20f / 13f, tex)), Is.False);
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(UiScale.Min, tex)), Is.False);
+        Assert.That(UiScale.UsePixelFont(UiScale.UiFontMode.Auto, UiScale.Effective(14f / 13f, tex)), Is.False);
+        Assert.That(UiScale.IsMultipleOfBaseFontPx(20f / 13f), Is.False);
+        Assert.That(UiScale.IsMultipleOfBaseFontPx(7f / 13f), Is.False);
+    }
+
+    [Test]
+    public void SanitizeFont_UnknownValuesBecomeProggyClean()
+    {
+        Assert.That(UiScale.SanitizeFont(UiScale.UiFontMode.Auto), Is.EqualTo(UiScale.UiFontMode.Auto));
+        Assert.That(UiScale.SanitizeFont((UiScale.UiFontMode)99), Is.EqualTo(UiScale.UiFontMode.ProggyClean));
+        Assert.That(UiScale.UsePixelFont((UiScale.UiFontMode)99, 20f / 13f), Is.True);
+    }
 }
+

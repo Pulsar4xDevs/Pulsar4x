@@ -18,6 +18,8 @@ public static unsafe class UiScaler
     static ImGuiStyle _baseStyle;
     static bool _haveBase;
     static float _applied = -1f;
+    static bool _haveFont;
+    static bool _appliedPixel;
 
     /// <summary>The largest texture the renderer supports, 0 if unknown. Caps the scale so the font atlas fits.</summary>
     public static int MaxTextureSize { get; private set; }
@@ -59,50 +61,72 @@ public static unsafe class UiScaler
         _baseStyle = *ImGui.GetStyle().NativePtr;
         _haveBase = true;
         _applied = -1f;
+        _haveFont = false;
     }
 
-    /// <summary>Applies a scale (clamped, snapped to whole font pixels and capped to the texture limit). Returns the scale used.</summary>
-    public static float Apply(float requested)
+    /// <summary>
+    /// Applies a scale (clamped, snapped to whole font pixels and capped to the texture limit) and
+    /// selects the default ImGui font. Call before <c>ImGui.NewFrame</c>. Returns the scale used.
+    /// </summary>
+    public static float Apply(float requested, UiScale.UiFontMode font = UiScale.UiFontMode.ProggyClean)
     {
         float scale = UiScale.Effective(requested, MaxTextureSize);
-        if (scale == _applied)
+        bool pixel = UiScale.UsePixelFont(font, scale);
+        if (scale == _applied && _haveFont && pixel == _appliedPixel)
             return scale;
 
-        var style = ImGui.GetStyle();
-        if (_haveBase)
+        if (scale != _applied)
         {
-            // Restore the unscaled sizes, but keep the values ImGui manages itself.
-            float fontSizeBase = style.FontSizeBase;
-            float nextFontSizeBase = style._NextFrameFontSizeBase;
-            float dpi = style.FontScaleDpi;
-            *style.NativePtr = _baseStyle;
-            style.FontSizeBase = fontSizeBase;
-            style._NextFrameFontSizeBase = nextFontSizeBase;
-            style.FontScaleDpi = dpi;
-            style.ScaleAllSizes(scale);
+            var style = ImGui.GetStyle();
+            if (_haveBase)
+            {
+                // Restore the unscaled sizes, but keep the values ImGui manages itself.
+                float fontSizeBase = style.FontSizeBase;
+                float nextFontSizeBase = style._NextFrameFontSizeBase;
+                float dpi = style.FontScaleDpi;
+                *style.NativePtr = _baseStyle;
+                style.FontSizeBase = fontSizeBase;
+                style._NextFrameFontSizeBase = nextFontSizeBase;
+                style.FontScaleDpi = dpi;
+                style.ScaleAllSizes(scale);
 
-            // ScaleAllSizes truncates, so a 1 px line becomes 0 px below scale 1. A zero-thickness separator trips an
-            // ImGui assert, and borders would vanish. Keep every visible line at least 1 px.
-            var b = _baseStyle;
-            style.SeparatorSize = UiScale.ScaleThickness(b.SeparatorSize, scale);
-            style.SeparatorTextBorderSize = UiScale.ScaleThickness(b.SeparatorTextBorderSize, scale);
-            style.WindowBorderSize = UiScale.ScaleThickness(b.WindowBorderSize, scale);
-            style.ChildBorderSize = UiScale.ScaleThickness(b.ChildBorderSize, scale);
-            style.PopupBorderSize = UiScale.ScaleThickness(b.PopupBorderSize, scale);
-            style.FrameBorderSize = UiScale.ScaleThickness(b.FrameBorderSize, scale);
-            style.TabBorderSize = UiScale.ScaleThickness(b.TabBorderSize, scale);
-            style.TabBarBorderSize = UiScale.ScaleThickness(b.TabBarBorderSize, scale);
-            style.TabBarOverlineSize = UiScale.ScaleThickness(b.TabBarOverlineSize, scale);
-            style.ImageBorderSize = UiScale.ScaleThickness(b.ImageBorderSize, scale);
-            style.DragDropTargetBorderSize = UiScale.ScaleThickness(b.DragDropTargetBorderSize, scale);
-            style.GrabMinSize = UiScale.ScaleThickness(b.GrabMinSize, scale);
-            style.ScrollbarSize = UiScale.ScaleThickness(b.ScrollbarSize, scale);
+                // ScaleAllSizes truncates, so a 1 px line becomes 0 px below scale 1. A zero-thickness separator trips an
+                // ImGui assert, and borders would vanish. Keep every visible line at least 1 px.
+                var b = _baseStyle;
+                style.SeparatorSize = UiScale.ScaleThickness(b.SeparatorSize, scale);
+                style.SeparatorTextBorderSize = UiScale.ScaleThickness(b.SeparatorTextBorderSize, scale);
+                style.WindowBorderSize = UiScale.ScaleThickness(b.WindowBorderSize, scale);
+                style.ChildBorderSize = UiScale.ScaleThickness(b.ChildBorderSize, scale);
+                style.PopupBorderSize = UiScale.ScaleThickness(b.PopupBorderSize, scale);
+                style.FrameBorderSize = UiScale.ScaleThickness(b.FrameBorderSize, scale);
+                style.TabBorderSize = UiScale.ScaleThickness(b.TabBorderSize, scale);
+                style.TabBarBorderSize = UiScale.ScaleThickness(b.TabBarBorderSize, scale);
+                style.TabBarOverlineSize = UiScale.ScaleThickness(b.TabBarOverlineSize, scale);
+                style.ImageBorderSize = UiScale.ScaleThickness(b.ImageBorderSize, scale);
+                style.DragDropTargetBorderSize = UiScale.ScaleThickness(b.DragDropTargetBorderSize, scale);
+                style.GrabMinSize = UiScale.ScaleThickness(b.GrabMinSize, scale);
+                style.ScrollbarSize = UiScale.ScaleThickness(b.ScrollbarSize, scale);
+            }
+            style.FontScaleMain = scale;
+            if (_haveBase)
+                ApplyLabelFont(scale);
+            _applied = scale;
         }
-        style.FontScaleMain = scale;
-        _applied = scale;
 
-        ApplyLabelFont(scale);
+        ApplyUiFont(pixel);
         return scale;
+    }
+
+    static void ApplyUiFont(bool pixel)
+    {
+        var font = pixel ? Styles.PixelFont : Styles.VectorFont;
+        if (font.NativePtr == null)
+            return;
+        // ImGui.NET exposes FontDefault as a read-only wrapper; set the underlying ImGuiIO field.
+        ImGui.GetIO().NativePtr->FontDefault = font.NativePtr;
+        Styles.DefaultFont = font;
+        _appliedPixel = pixel;
+        _haveFont = true;
     }
 
     static void ApplyLabelFont(float scale)
