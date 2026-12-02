@@ -49,8 +49,8 @@ public class SurveyTreeTests
         Assert.That(Node(tree, SurveyTreeIds.Surface).State, Is.EqualTo(SurveyTreeNodeState.Available));
         Assert.That(Node(tree, SurveyTreeIds.Crust).State, Is.EqualTo(SurveyTreeNodeState.Locked));
         Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.Locked));
-        Assert.That(Node(tree, SurveyTreeIds.Seabed).State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
-        Assert.That(Node(tree, SurveyTreeIds.Mantle).State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
+        Assert.That(tree.Node(SurveyTreeIds.Seabed), Is.Null, "no ocean: Seabed is omitted");
+        Assert.That(tree.Node(SurveyTreeIds.Mantle), Is.Null, "no mantle: Mantle is omitted");
         Assert.That(Kind(tree, SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface), Is.EqualTo(SurveyTreeEdgeKind.Open));
         Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Crust), Is.EqualTo(SurveyTreeEdgeKind.Closed));
         Assert.That(Kind(tree, SurveyTreeIds.Surface, SurveyTreeIds.Infra), Is.EqualTo(SurveyTreeEdgeKind.Closed));
@@ -139,22 +139,23 @@ public class SurveyTreeTests
         Assert.That(mantle.Fill, Is.EqualTo(0.25f).Within(0.001f));
         Assert.That(mantle.Tooltip, Does.Contain("100 / 400 points"));
         Assert.That(mantle.Tooltip, Does.Contain("In progress 25%"));
-        var seabed = Node(tree, SurveyTreeIds.Seabed);
-        Assert.That(seabed.State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
-        Assert.That(seabed.Status, Is.EqualTo("N/A"));
-        Assert.That(seabed.Tooltip, Does.Contain("No ocean"));
+        Assert.That(tree.Node(SurveyTreeIds.Seabed), Is.Null, "no ocean: Seabed node is omitted");
+        Assert.That(tree.Edges, Has.None.Matches<SurveyTreeEdge>(e => e.ToId == SurveyTreeIds.Seabed));
         Assert.That(Kind(tree, SurveyTreeIds.Infra, SurveyTreeIds.Mantle), Is.EqualTo(SurveyTreeEdgeKind.Travelled));
-        Assert.That(Kind(tree, SurveyTreeIds.Infra, SurveyTreeIds.Seabed), Is.EqualTo(SurveyTreeEdgeKind.Closed));
     }
 
     [Test]
-    public void AsteroidOrGasGiantSkipsInfraAndFacilityLayers()
+    public void AsteroidOrGasGiantOmitsInfraAndFacilityLayers()
     {
         var tree = GeoSurveyUi.BuildTree(Geo(0), NoSite());
-        Assert.That(Node(tree, SurveyTreeIds.Infra).State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
-        Assert.That(Node(tree, SurveyTreeIds.Seabed).State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
-        Assert.That(Node(tree, SurveyTreeIds.Mantle).State, Is.EqualTo(SurveyTreeNodeState.NotApplicable));
-        Assert.That(Node(tree, SurveyTreeIds.Infra).Tooltip, Does.Contain("cannot host a colony"));
+        Assert.That(tree.Node(SurveyTreeIds.Infra), Is.Null);
+        Assert.That(tree.Node(SurveyTreeIds.Seabed), Is.Null);
+        Assert.That(tree.Node(SurveyTreeIds.Mantle), Is.Null);
+        Assert.That(tree.Edges, Has.None.Matches<SurveyTreeEdge>(e =>
+            e.FromId == SurveyTreeIds.Infra || e.ToId == SurveyTreeIds.Infra
+            || e.ToId == SurveyTreeIds.Seabed || e.ToId == SurveyTreeIds.Mantle));
+        Assert.That(tree.Nodes.Select(n => n.Id).ToArray(),
+            Is.EqualTo(new[] { SurveyTreeIds.Unsurveyed, SurveyTreeIds.Surface, SurveyTreeIds.Crust }));
     }
 
     [Test]
@@ -210,9 +211,8 @@ public class SurveyTreeTests
         Assert.That(infra.Center.X, Is.EqualTo(crust.Center.X).Within(0.01f));
         Assert.That(seabed.Center.X, Is.GreaterThan(infra.Center.X), "Seabed is up-right of Infra");
         Assert.That(seabed.Center.Y, Is.EqualTo(crust.Center.Y).Within(0.01f));
-        Assert.That(mantle.Center.X, Is.GreaterThan(infra.Center.X), "Mantle is further right of Infra");
+        Assert.That(mantle.Center.X, Is.GreaterThan(seabed.Center.X), "Mantle sits further right than Seabed");
         Assert.That(mantle.Center.Y, Is.EqualTo(infra.Center.Y).Within(0.01f));
-        Assert.That(seabed.Center.X, Is.EqualTo(mantle.Center.X).Within(0.01f));
 
         // Top-row labels sit above their circles; mid and bottom labels sit below.
         Assert.That(crust.LabelPos.Y + crust.LabelSize.Y, Is.LessThanOrEqualTo(crust.Center.Y - crust.Radius + 0.01f));
@@ -246,11 +246,41 @@ public class SurveyTreeTests
     }
 
     [Test]
-    public void StatusLineShowsPercentOrNa()
+    public void LayoutOmitsMissingSeabedAndKeepsMantleToTheRight()
+    {
+        var tree = GeoSurveyUi.BuildTree(
+            Geo(2, layers: new[] { Layer(DepositLayer.Mantle) }),
+            Site(infra: true));
+        Assert.That(tree.Node(SurveyTreeIds.Seabed), Is.Null);
+
+        Vector2 Measure(string s) => new(s.Length * 7f, 13f);
+        var layout = SurveyProgressTree.Arrange(tree, Measure, 400f, 13f);
+        Assert.That(layout.Node(SurveyTreeIds.Seabed), Is.Null);
+        Assert.That(layout.Nodes, Has.Count.EqualTo(5));
+        var infra = layout.Node(SurveyTreeIds.Infra)!.Value;
+        var mantle = layout.Node(SurveyTreeIds.Mantle)!.Value;
+        var crust = layout.Node(SurveyTreeIds.Crust)!.Value;
+        Assert.That(mantle.Center.X, Is.GreaterThan(infra.Center.X), "Mantle stays to the right of Infra");
+        Assert.That(mantle.Center.Y, Is.EqualTo(infra.Center.Y).Within(0.01f));
+        // With Seabed gone, Mantle packs into the next column rather than leaving a hole.
+        Assert.That(mantle.Center.X, Is.GreaterThan(crust.Center.X));
+
+        var boxes = layout.Nodes.Select(LabelBox).ToList();
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            for (int j = i + 1; j < boxes.Count; j++)
+            {
+                Assert.That(Intersects(boxes[i], boxes[j]), Is.False,
+                    layout.Nodes[i].Id + " label overlaps " + layout.Nodes[j].Id);
+            }
+        }
+    }
+
+    [Test]
+    public void StatusLineShowsPercent()
     {
         var tree = GeoSurveyUi.BuildTree(Geo(0, started: true, percent: 40), Site());
         Assert.That(SurveyProgressTree.StatusLine(Node(tree, SurveyTreeIds.Surface)), Is.EqualTo("40%"));
-        Assert.That(SurveyProgressTree.StatusLine(Node(tree, SurveyTreeIds.Seabed)), Is.EqualTo("N/A"));
         Assert.That(SurveyProgressTree.StatusLine(Node(tree, SurveyTreeIds.Unsurveyed)), Is.Empty);
     }
 

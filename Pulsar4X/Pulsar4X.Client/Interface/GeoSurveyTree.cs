@@ -68,8 +68,8 @@ namespace Pulsar4X.Client
         /// The entity-tab survey graphic: Unsurveyed leads to Surface; Surface forks to Crust
         /// (ship) and Infra (colony infrastructure); Infra forks to Seabed and Mantle
         /// (survey stations). Infra is a gate, not a geological survey level — stations are
-        /// built on an established colony. Seabed and Mantle are omitted from play on bodies
-        /// that lack them, and show as N/A.
+        /// built on an established colony. Seabed, Mantle and Infra are left out of the
+        /// tree (and have no connecting line) when they do not apply.
         /// </summary>
         public static SurveyTreeModel BuildTree(GeoSurveyView? view, SurveyTreeColony colony = default)
         {
@@ -84,15 +84,27 @@ namespace Pulsar4X.Client
                 "No mantle", "This body has no mantle, so a mantle survey does not apply.",
                 "a Mantle Survey Station", infra);
 
-            var nodes = new[] { unsurveyed, surface, crust, infra, seabed, mantle };
-            var edges = new[]
+            var nodes = new List<SurveyTreeNode> { unsurveyed, surface, crust };
+            var edges = new List<SurveyTreeEdge>
             {
                 Edge(unsurveyed, surface),
                 Edge(surface, crust),
-                Edge(surface, infra),
-                Edge(infra, seabed),
-                Edge(infra, mantle),
             };
+            if (infra.State != SurveyTreeNodeState.NotApplicable)
+            {
+                nodes.Add(infra);
+                edges.Add(Edge(surface, infra));
+                if (seabed.State != SurveyTreeNodeState.NotApplicable)
+                {
+                    nodes.Add(seabed);
+                    edges.Add(Edge(infra, seabed));
+                }
+                if (mantle.State != SurveyTreeNodeState.NotApplicable)
+                {
+                    nodes.Add(mantle);
+                    edges.Add(Edge(infra, mantle));
+                }
+            }
             return new SurveyTreeModel(nodes, edges);
         }
 

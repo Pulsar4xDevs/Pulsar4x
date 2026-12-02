@@ -72,6 +72,8 @@ public static class SurveyProgressTree
     }
 
     // Column, row: row 0 top (Crust, Seabed), 1 mid (Unsurveyed, Surface), 2 bottom (Infra, Mantle).
+    // Mantle sits one column further right than Seabed, so it reads as the deeper stage.
+    private const int ColumnCount = 5;
     private static readonly (string Id, int Col, int Row)[] Slots =
     {
         (SurveyTreeIds.Unsurveyed, 0, 1),
@@ -79,7 +81,7 @@ public static class SurveyProgressTree
         (SurveyTreeIds.Crust, 2, 0),
         (SurveyTreeIds.Infra, 2, 2),
         (SurveyTreeIds.Seabed, 3, 0),
-        (SurveyTreeIds.Mantle, 3, 2),
+        (SurveyTreeIds.Mantle, 4, 2),
     };
 
     /// <summary>
@@ -121,31 +123,60 @@ public static class SurveyProgressTree
             statusSize[slot.Id] = extra.Length > 0 ? measure(extra) : Vector2.Zero;
         }
 
-        float[] colWidth = new float[4];
-        for (int c = 0; c < 4; c++)
+        // Drop unused preferred columns (a missing Seabed, for example) so the remaining
+        // nodes pack tightly, while keeping their left-to-right order. Mantle stays to
+        // the right of Seabed when both are present.
+        var pack = new Dictionary<int, int>();
+        int packedCount = 0;
+        for (int c = 0; c < ColumnCount; c++)
+        {
+            bool used = false;
+            foreach (var slot in Slots)
+            {
+                if (slot.Col == c && byId.ContainsKey(slot.Id))
+                {
+                    used = true;
+                    break;
+                }
+            }
+            if (used)
+                pack[c] = packedCount++;
+        }
+        if (packedCount == 0)
+            packedCount = 1;
+
+        float[] colWidth = new float[packedCount];
+        for (int c = 0; c < packedCount; c++)
             colWidth[c] = radius * 2f;
         foreach (var slot in Slots)
         {
+            if (!byId.ContainsKey(slot.Id) || !pack.TryGetValue(slot.Col, out int packed))
+                continue;
             float w = MathF.Max(labelSize[slot.Id].X, statusSize[slot.Id].X);
             w = MathF.Max(w, radius * 2f);
-            if (w > colWidth[slot.Col]) colWidth[slot.Col] = w;
+            if (w > colWidth[packed]) colWidth[packed] = w;
         }
 
         float topBlock = 0f, midBlock = 0f, botBlock = 0f;
+        bool hasTop = false, hasBot = false;
         foreach (var slot in Slots)
         {
+            if (!byId.ContainsKey(slot.Id)) continue;
             float block = labelSize[slot.Id].Y + (statusSize[slot.Id].Y > 0 ? pad * 0.25f + statusSize[slot.Id].Y : 0f);
-            if (slot.Row == 0) topBlock = MathF.Max(topBlock, block);
+            if (slot.Row == 0) { topBlock = MathF.Max(topBlock, block); hasTop = true; }
             else if (slot.Row == 1) midBlock = MathF.Max(midBlock, block);
-            else botBlock = MathF.Max(botBlock, block);
+            else { botBlock = MathF.Max(botBlock, block); hasBot = true; }
         }
 
+        int gapCount = Math.Max(0, packedCount - 1);
         float gap = comfortableGap;
         float ContentWidth(float g)
         {
-            float w = colWidth[0] + colWidth[1] + colWidth[2] + colWidth[3] + g * 3f;
+            float w = 0f;
+            for (int c = 0; c < packedCount; c++)
+                w += colWidth[c];
             // Inset so the first and last labels are not clipped.
-            w += pad * 2f;
+            w += g * gapCount + pad * 2f;
             return w;
         }
 
@@ -153,8 +184,10 @@ public static class SurveyProgressTree
         if (availableWidth > 0 && width > availableWidth)
         {
             float extra = width - availableWidth;
-            float shrink = MathF.Min(extra, (comfortableGap - minGap) * 3f);
-            gap = comfortableGap - shrink / 3f;
+            float shrinkable = (comfortableGap - minGap) * Math.Max(1, gapCount);
+            float shrink = MathF.Min(extra, shrinkable);
+            if (gapCount > 0)
+                gap = comfortableGap - shrink / gapCount;
             if (gap < minGap) gap = minGap;
             width = ContentWidth(gap);
             if (width > availableWidth)
@@ -162,30 +195,52 @@ public static class SurveyProgressTree
         }
 
         float inner = MathF.Max(0, width - pad * 2f);
-        float natural = colWidth[0] + colWidth[1] + colWidth[2] + colWidth[3] + gap * 3f;
+        float natural = 0f;
+        for (int c = 0; c < packedCount; c++)
+            natural += colWidth[c];
+        natural += gap * gapCount;
         float xScale = natural > 0 && inner < natural ? inner / natural : 1f;
 
-        float[] colCenter = new float[4];
+        float[] colCenter = new float[packedCount];
         float x = pad;
-        for (int c = 0; c < 4; c++)
+        for (int c = 0; c < packedCount; c++)
         {
             float w = colWidth[c] * xScale;
-            float g = c < 3 ? gap * xScale : 0f;
+            float g = c < gapCount ? gap * xScale : 0f;
             colCenter[c] = x + w * 0.5f;
             x += w + g;
         }
 
-        float topY = pad + topBlock + pad + radius;
-        float midY = topY + radius + pad + radius;
-        float botY = midY + radius + pad + midBlock + pad + radius;
+        float midY;
+        float topY = 0f;
+        if (hasTop)
+        {
+            topY = pad + topBlock + pad + radius;
+            midY = topY + radius + pad + radius;
+        }
+        else
+        {
+            midY = pad + radius;
+        }
+        float botY = midY;
+        float height;
+        if (hasBot)
+        {
+            botY = midY + radius + pad + midBlock + pad + radius;
+            height = botY + radius + pad + botBlock + pad;
+        }
+        else
+        {
+            height = midY + radius + pad + midBlock + pad;
+        }
         float[] rowY = { topY, midY, botY };
-        float height = botY + radius + pad + botBlock + pad;
 
         var placed = new List<PlacedNode>(Slots.Length);
         foreach (var slot in Slots)
         {
-            if (!byId.ContainsKey(slot.Id)) continue;
-            var center = new Vector2(colCenter[slot.Col], rowY[slot.Row]);
+            if (!byId.ContainsKey(slot.Id) || !pack.TryGetValue(slot.Col, out int packedCol))
+                continue;
+            var center = new Vector2(colCenter[packedCol], rowY[slot.Row]);
             var ls = labelSize[slot.Id];
             var ss = statusSize[slot.Id];
             Vector2 labelPos, statusPos;
