@@ -67,6 +67,39 @@ public static class UiScale
         return s;
     }
 
+    /// <summary>One font-pixel of scale (1/13). The +/− buttons move by this after snapping.</summary>
+    public const float FontPixelStep = 1f / BaseFontPx;
+
+    /// <summary>The next lower whole-font-pixel scale, or the minimum if already there.</summary>
+    public static float StepDown(float requested, int maxTextureSize)
+    {
+        float current = Effective(requested, maxTextureSize);
+        float min = Effective(Min, maxTextureSize);
+        if (current <= min)
+            return min;
+        return Effective(current - FontPixelStep, maxTextureSize);
+    }
+
+    /// <summary>The next higher whole-font-pixel scale, or the maximum (texture-capped) if already there.</summary>
+    public static float StepUp(float requested, int maxTextureSize)
+    {
+        float current = Effective(requested, maxTextureSize);
+        float max = Effective(Max, maxTextureSize);
+        if (current >= max)
+            return max;
+        return Effective(current + FontPixelStep, maxTextureSize);
+    }
+
+    public static bool CanStepDown(float requested, int maxTextureSize)
+        => Effective(requested, maxTextureSize) > Effective(Min, maxTextureSize);
+
+    public static bool CanStepUp(float requested, int maxTextureSize)
+        => Effective(requested, maxTextureSize) < Effective(Max, maxTextureSize);
+
+    /// <summary>The applied scale as a whole percentage, e.g. 100 for 1.0, 154 for 20/13.</summary>
+    public static int Percent(float requested, int maxTextureSize)
+        => (int)MathF.Round(Effective(requested, maxTextureSize) * 100f);
+
     /// <summary>Font pixel size for a base size at a scale (at least 1).</summary>
     public static float ScaledPx(float basePx, float scale)
         => MathF.Max(1f, MathF.Round(basePx * Sanitize(scale)));

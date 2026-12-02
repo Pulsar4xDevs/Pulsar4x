@@ -16,6 +16,13 @@ namespace Pulsar4X.Client
         private bool _showSelectorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
+        private bool _selectMapTab = false;
+
+        internal void OpenOnMapTab()
+        {
+            _selectMapTab = true;
+            SetActive(true);
+        }
 
         private SettingsWindow()
         {
@@ -63,21 +70,17 @@ namespace Pulsar4X.Client
                     {
                         if (ImGui.BeginTabBar("SettingsTabs"))
                         {
-                            if (ImGui.BeginTabItem("Display"))
+                            if (ImGui.BeginTabItem("Display & Interface"))
                             {
                                 DisplayVideoSettings();
+                                ImGui.Spacing();
+                                DisplayInterfaceSettings();
                                 ImGui.EndTabItem();
                             }
 
                             if (ImGui.BeginTabItem("Audio"))
                             {
                                 DisplayAudioSettings();
-                                ImGui.EndTabItem();
-                            }
-
-                            if (ImGui.BeginTabItem("Interface"))
-                            {
-                                DisplayInterfaceSettings();
                                 ImGui.EndTabItem();
                             }
 
@@ -93,11 +96,13 @@ namespace Pulsar4X.Client
                                 ImGui.EndTabItem();
                             }
 
-                            if (ImGui.BeginTabItem("Map"))
+                            var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                            if (BeginTabItem("Map", mapFlags))
                             {
                                 DisplayMapSettings();
                                 ImGui.EndTabItem();
                             }
+                            _selectMapTab = false;
 
                             ImGui.EndTabBar();
                         }
@@ -233,18 +238,30 @@ namespace Pulsar4X.Client
 
             var settings = _uiState.GameSettings;
 
-            // UI Scale
-            // The scale is applied when the slider is released, not on every drag step: each distinct scale makes
-            // ImGui bake a new set of glyphs, and doing that every frame while dragging is what used to crash the client.
+            // UI Scale: − and + step through whole-font-pixel sizes. The new value is stored now
+            // and applied at the start of the next frame, so the font atlas is not rebuilt mid-draw.
+            int texCap = UiScaler.MaxTextureSize;
             float uiScale = settings.UIScale;
-            if (ImGui.SliderFloat("UI Scale", ref uiScale, UiScale.Min, UiScale.Max, "%.2f"))
-                settings.UIScale = UiScale.Sanitize(uiScale);
-            if (ImGui.IsItemDeactivatedAfterEdit())
-                UiScaler.Apply(settings.UIScale);
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("UI Scale");
             ImGui.SameLine();
-            ImGui.TextDisabled($"(in use: {UiScaler.EffectiveScale:0.00}x, {UiScale.ScaledPx(UiScale.BaseFontPx, UiScaler.EffectiveScale):0} px text)");
+            ImGui.BeginDisabled(!UiScale.CanStepDown(uiScale, texCap));
+            if (ImGui.Button("-"))
+                settings.UIScale = UiScale.StepDown(uiScale, texCap);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted($"{UiScale.Percent(uiScale, texCap)}%");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Applied when you let go of the slider. Snapped so text lands on whole pixels, and capped to what the graphics card can hold.");
+            {
+                float inUse = UiScale.Effective(uiScale, texCap);
+                ImGui.SetTooltip($"{UiScale.ScaledPx(UiScale.BaseFontPx, inUse):0} px text. Each step is one pixel of the default font, capped to what the graphics card can hold.");
+            }
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!UiScale.CanStepUp(uiScale, texCap));
+            if (ImGui.Button("+"))
+                settings.UIScale = UiScale.StepUp(uiScale, texCap);
+            ImGui.EndDisabled();
 
             // Show Tooltips
             bool showTooltips = settings.ShowTooltips;
@@ -371,7 +388,13 @@ namespace Pulsar4X.Client
 
         private void DisplayMapSettings()
         {
-            ImGui.Text("Map Settings");
+            ImGui.Text("System Views");
+            ImGui.Separator();
+            SystemViewPreferences.GetInstance().DisplayEditor();
+
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.Text("Orbit Appearance");
             ImGui.Separator();
 
             for (int i = 0; i < Utils.EnumEntries<UserOrbitSettings.OrbitBodyType>(); i++)
@@ -448,6 +471,20 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// ImGui.NET has no flags-only BeginTabItem, only a (label, ref p_open, flags) overload that draws a close button.
+        /// This calls the native function with a null p_open so the tab can be selected without a close button.
+        /// </summary>
+        static unsafe bool BeginTabItem(string label, ImGuiTabItemFlags flags)
+        {
+            int len = System.Text.Encoding.UTF8.GetByteCount(label);
+            Span<byte> bytes = stackalloc byte[len + 1];
+            System.Text.Encoding.UTF8.GetBytes(label, bytes);
+            bytes[len] = 0;
+            fixed (byte* ptr = bytes)
+                return ImGuiNative.igBeginTabItem(ptr, null, flags) != 0;
+        }
+
         private void ApplySettings()
         {
             _uiState.GameSettings.ApplyDateDisplay();
@@ -464,7 +501,7 @@ namespace Pulsar4X.Client
         {
             _uiState.GameSettings = new GameSettings();
             _uiState.GameSettings.ApplyDateDisplay();
-            UiScaler.Apply(UiScale.Default);
+            // Scale is applied at the start of the next frame (see PulsarMainWindow.Update).
         }
     }
 }

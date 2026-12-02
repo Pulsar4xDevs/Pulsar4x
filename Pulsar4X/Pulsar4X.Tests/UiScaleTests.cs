@@ -154,4 +154,83 @@ public class UiScaleTests
         var p = UiScale.ClampWindowPos(new Vector2(5000, 0), new Vector2(20, 20), new Vector2(800, 600));
         Assert.That(p.X, Is.LessThanOrEqualTo(800f - 20f + 0.001f));
     }
+
+    [Test]
+    public void StepUp_WalksEveryWholeFontPixelThenStops()
+    {
+        const int tex = 8192;
+        float s = UiScale.Effective(UiScale.Min, tex);
+        int steps = 0;
+        float prev = s;
+        while (UiScale.CanStepUp(s, tex))
+        {
+            s = UiScale.StepUp(s, tex);
+            Assert.That(s, Is.GreaterThan(prev));
+            float px = UiScale.BaseFontPx * s;
+            Assert.That(px, Is.EqualTo(System.MathF.Round(px)).Within(1e-3f));
+            prev = s;
+            steps++;
+            Assert.That(steps, Is.LessThan(100), "must terminate");
+        }
+        Assert.That(s, Is.EqualTo(UiScale.Effective(UiScale.Max, tex)));
+        Assert.That(UiScale.StepUp(s, tex), Is.EqualTo(s));
+        Assert.That(UiScale.CanStepUp(s, tex), Is.False);
+        // 7 px through 39 px inclusive is 32 steps up from the minimum.
+        Assert.That(steps, Is.EqualTo(32));
+    }
+
+    [Test]
+    public void StepDown_WalksBackToTheMinimumThenStops()
+    {
+        const int tex = 8192;
+        float s = UiScale.Effective(UiScale.Max, tex);
+        int steps = 0;
+        while (UiScale.CanStepDown(s, tex))
+        {
+            float next = UiScale.StepDown(s, tex);
+            Assert.That(next, Is.LessThan(s));
+            s = next;
+            steps++;
+            Assert.That(steps, Is.LessThan(100), "must terminate");
+        }
+        Assert.That(s, Is.EqualTo(UiScale.Effective(UiScale.Min, tex)));
+        Assert.That(UiScale.StepDown(s, tex), Is.EqualTo(s));
+        Assert.That(UiScale.CanStepDown(s, tex), Is.False);
+        Assert.That(steps, Is.EqualTo(32));
+    }
+
+    [Test]
+    public void StepDown_AndStepUp_FromOffStepGoToAdjacentSteps()
+    {
+        // 1.5 x 13 = 19.5 px snaps to 20 px; − goes to 19, + goes to 21.
+        const float off = 1.5f;
+        const int tex = 8192;
+        float snapped = UiScale.Effective(off, tex);
+        Assert.That(snapped, Is.EqualTo(20f / 13f).Within(1e-5f));
+        Assert.That(UiScale.StepDown(off, tex), Is.EqualTo(19f / 13f).Within(1e-5f));
+        Assert.That(UiScale.StepUp(off, tex), Is.EqualTo(21f / 13f).Within(1e-5f));
+        Assert.That(UiScale.CanStepDown(off, tex), Is.True);
+        Assert.That(UiScale.CanStepUp(off, tex), Is.True);
+    }
+
+    [Test]
+    public void Step_RespectsTextureCap()
+    {
+        const int tex = 1024;
+        float cap = UiScale.Effective(UiScale.Max, tex);
+        Assert.That(cap, Is.LessThan(UiScale.Max));
+        Assert.That(UiScale.CanStepUp(cap, tex), Is.False);
+        Assert.That(UiScale.StepUp(cap, tex), Is.EqualTo(cap));
+        Assert.That(UiScale.CanStepDown(cap, tex), Is.True);
+        Assert.That(UiScale.StepDown(cap, tex), Is.LessThan(cap));
+    }
+
+    [Test]
+    public void Percent_IsTheSnappedScaleAsAWholeNumber()
+    {
+        Assert.That(UiScale.Percent(1f, 8192), Is.EqualTo(100));
+        Assert.That(UiScale.Percent(1.5f, 8192), Is.EqualTo(154)); // 20/13
+        Assert.That(UiScale.Percent(3f, 8192), Is.EqualTo(300));
+        Assert.That(UiScale.Percent(UiScale.Min, 8192), Is.EqualTo(54)); // 7/13
+    }
 }

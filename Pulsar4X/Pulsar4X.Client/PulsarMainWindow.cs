@@ -216,6 +216,9 @@ namespace Pulsar4X.Client
         public override void Update()
         {
             base.Update();
+            // Apply a scale change from the Settings buttons here, before ImGui.NewFrame,
+            // so the font atlas is not rebuilt mid-draw.
+            UiScaler.Apply(_state.GameSettings.UIScale);
             _state.Update();
         }
 

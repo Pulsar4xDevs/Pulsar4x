@@ -10,8 +10,8 @@ namespace Pulsar4X.Client;
 /// Applies the UI scale setting to ImGui and the map labels.
 /// ImGui 1.92 rasterises each font at its final pixel size (base size x <c>FontScaleMain</c>), so text is sharp rather than a
 /// stretched bitmap. The style sizes (padding, spacing, rounding) are scaled once from a saved copy of the unscaled style, so
-/// changing the scale many times never compounds. Call <see cref="Apply"/> only when the value is settled (slider released),
-/// because every distinct scale makes ImGui bake new glyphs into the font atlas.
+/// changing the scale many times never compounds. Call <see cref="Apply"/> at the start of a frame (before ImGui.NewFrame),
+/// not mid-draw: every distinct scale makes ImGui bake new glyphs into the font atlas.
 /// </summary>
 public static unsafe class UiScaler
 {
