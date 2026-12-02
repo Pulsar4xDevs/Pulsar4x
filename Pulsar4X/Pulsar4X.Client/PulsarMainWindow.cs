@@ -120,10 +120,12 @@ namespace Pulsar4X.Client
 
         private void PopulateStyles()
         {
-            // Load fonts - texture will be created automatically by the new texture system
+            // Map labels still use ProggyClean through SDL_ttf (SetFontSize already rebakes at the scaled size).
+            // The ImGui default font is ProggyForever (AddFontDefaultVector): ProggyClean is a 13 px pixel font
+            // and, as ocornut notes, does not scale nicely even when 1.92 rebakes it via FontScaleMain.
+            // https://github.com/ocornut/imgui/blob/master/docs/FONTS.md
             var defaultFont = "ProggyClean.ttf";
             var defaultFontPath = Path.Combine(ResourcesPath, defaultFont);
-            var defaultFontSize = 13f;
 
             Trace.WriteLine("loading font: " + defaultFontPath);
             if (!File.Exists(defaultFontPath))
@@ -134,7 +136,7 @@ namespace Pulsar4X.Client
             Styles.SDLLabelFont = SDL3.TTF.OpenFont(defaultFontPath, UiScale.BaseLabelPx);
             if (Styles.SDLLabelFont == IntPtr.Zero)
                 Trace.WriteLine("WARNING: TTF.OpenFont (label font) failed: " + SDL.GetError());
-            Styles.DefaultFont = PlatformBackend.LoadFont(ResourcesPath, defaultFont, defaultFontSize);
+            Styles.DefaultFont = PlatformBackend.LoadDefaultVectorFont(UiScale.BaseFontPx);
 
             PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, "ΩωΝνΔδθΘϖ⚙⚖⚡•️", true);
             Styles.MonospaceFont = PlatformBackend.LoadFont(ResourcesPath, "JetBrainsMono-Regular.ttf", 14f);

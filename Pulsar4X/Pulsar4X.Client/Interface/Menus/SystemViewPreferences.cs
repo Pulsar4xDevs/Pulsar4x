@@ -357,7 +357,7 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
             var tip = UserOrbitSettings.OrbitBodyTypeTooltips[idx];
 
             bool isChecked = Views[_selectedEditorViewIndex].FilterCheckmarks[type];
-            if(ImGui.Checkbox(tip, ref isChecked))
+            if(ImGui.Checkbox($"{tip}##view-filter-{(int)type}", ref isChecked))
             {
                 Views[_selectedEditorViewIndex].FilterCheckmarks[type] = isChecked;
                 SaveViewIni(Views[_selectedEditorViewIndex]);

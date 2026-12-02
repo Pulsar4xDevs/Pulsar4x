@@ -78,6 +78,20 @@ namespace Pulsar4X.Client
                                 ImGui.EndTabItem();
                             }
 
+                            var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                            if (BeginTabItem("Map", mapFlags))
+                            {
+                                DisplayMapSettings();
+                                ImGui.EndTabItem();
+                            }
+                            _selectMapTab = false;
+
+                            if (_uiState.IsGameLoaded && ImGui.BeginTabItem("Game"))
+                            {
+                                DisplayGameSettings();
+                                ImGui.EndTabItem();
+                            }
+
                             if (ImGui.BeginTabItem("Audio"))
                             {
                                 DisplayAudioSettings();
@@ -89,20 +103,6 @@ namespace Pulsar4X.Client
                                 DisplayDebugSettings();
                                 ImGui.EndTabItem();
                             }
-
-                            if (_uiState.IsGameLoaded && ImGui.BeginTabItem("Game"))
-                            {
-                                DisplayGameSettings();
-                                ImGui.EndTabItem();
-                            }
-
-                            var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                            if (BeginTabItem("Map", mapFlags))
-                            {
-                                DisplayMapSettings();
-                                ImGui.EndTabItem();
-                            }
-                            _selectMapTab = false;
 
                             ImGui.EndTabBar();
                         }
@@ -401,7 +401,7 @@ namespace Pulsar4X.Client
             {
                 UserOrbitSettings.OrbitBodyType otype = (UserOrbitSettings.OrbitBodyType)i;
                 string typeStr = otype.ToString();
-                if (ImGui.TreeNode(typeStr))
+                if (ImGui.TreeNode($"{typeStr}##orbit-body-{i}"))
                 {
                     float _nameZoomLevel = _uiState.DrawNameZoomLvl[otype];
                     ImGui.SliderFloat("Draw Names at Zoom: ", ref _nameZoomLevel, 0.01f, 10000f);
@@ -420,7 +420,7 @@ namespace Pulsar4X.Client
                     {
                         UserOrbitSettings.OrbitTrajectoryType trtype = (UserOrbitSettings.OrbitTrajectoryType)j;
                         string trtypeStr = trtype.ToString();
-                        if (ImGui.TreeNode(trtypeStr))
+                        if (ImGui.TreeNode($"{trtypeStr}##orbit-traj-{i}-{j}"))
                         {
                             UserOrbitSettings _userOrbitSettings = _userOrbitSettingsMtx[i][j];
                             int _arcSegments = _userOrbitSettings.NumberOfArcSegments;

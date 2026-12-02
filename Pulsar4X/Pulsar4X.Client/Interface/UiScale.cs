@@ -13,7 +13,7 @@ public static class UiScale
     public const float Max = 3.0f;
     public const float Default = 1.0f;
 
-    /// <summary>Pixel size of the default ImGui font (ProggyClean is a pixel font designed for 13 px).</summary>
+    /// <summary>Pixel size of the default ImGui font (ProggyForever / AddFontDefaultVector at 13 px).</summary>
     public const float BaseFontPx = 13f;
 
     /// <summary>Pixel size of the map label font at scale 1.</summary>
@@ -33,8 +33,8 @@ public static class UiScale
     }
 
     /// <summary>
-    /// Rounds so the default font lands on a whole number of pixels. A pixel font drawn at 19.5 px gets soft,
-    /// uneven edges; at 19 or 20 px it stays crisp.
+    /// Rounds so the default font lands on a whole number of pixels. Fractional sizes still look softer
+    /// after rasterisation, even with a vector font and PixelSnapH.
     /// </summary>
     public static float SnapToWholeFontPixels(float scale)
     {
