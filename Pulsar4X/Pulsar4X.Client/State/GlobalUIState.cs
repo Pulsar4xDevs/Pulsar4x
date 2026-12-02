@@ -31,6 +31,7 @@ namespace Pulsar4X.Client
         internal string? SimulationFaultReport { get; set; }
         //internal PulsarGuiWindow distanceRulerWindow { get; set; }
         internal static readonly Dictionary<Type, string> NamesForMenus = new() {
+            {typeof(ZoomToThisBlankMenuHelper), "Zoom to this"},
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
             {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},

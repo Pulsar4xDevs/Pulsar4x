@@ -38,6 +38,7 @@ namespace Pulsar4X.Client
 
             //Creates all the context buttons
             ContextButton(typeof(SelectPrimaryBlankMenuHelper));
+            ContextButton(typeof(ZoomToThisBlankMenuHelper));
             ContextButton(typeof(PinCameraBlankMenuHelper));
             ContextButton(typeof(RenameWindow));
             ContextButton(typeof(FireControl));

@@ -79,8 +79,10 @@ namespace Pulsar4X.Client
 
         public SDL3Window _viewPort;
 
-        double MAX_ZOOMLEVEL = 1.496e+11;
-        double MIN_ZOOMLEVEL = 1e-2; // Reasonable min zoom to prevent zooming out so far that coordinates overflow
+        /// <summary>Pixels per AU at maximum zoom-in (about 1 px per metre).</summary>
+        public const double MaxZoomLevel = 1.496e+11;
+        /// <summary>Pixels per AU at maximum zoom-out. Prevents coordinates overflowing.</summary>
+        public const double MinZoomLevel = 1e-2;
 
         /// <summary>
         /// Construct a new Camera class within the Graphic Control Viewport.
@@ -148,6 +150,18 @@ namespace Pulsar4X.Client
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
+        }
+
+        /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
+        /// <see cref="MaxZoomLevel"/>, and notifies listeners so map labels refresh.
+        /// There is no smooth-zoom animation; this is instant, matching <see cref="ZoomIn"/> /
+        /// <see cref="ZoomOut"/>.</summary>
+        public void SetZoomLevel(float zoom)
+        {
+            if (float.IsNaN(zoom) || float.IsInfinity(zoom))
+                return;
+            ZoomLevel = (float)Math.Clamp((double)zoom, MinZoomLevel, MaxZoomLevel);
+            ZoomOccured?.Invoke(this, ZoomLevel);
         }
 
         public CameraState SaveState()
@@ -318,7 +332,7 @@ namespace Pulsar4X.Client
         public void ZoomIn(int mouseX, int mouseY)
         {
             var worldCoord = WorldCoordinate_m(mouseX, mouseY);
-            if (ZoomLevel < MAX_ZOOMLEVEL)
+            if (ZoomLevel < MaxZoomLevel)
             {
                 ZoomLevel *= zoomSpeed;
                 double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) * zoomSpeed;
@@ -337,7 +351,7 @@ namespace Pulsar4X.Client
         {
             var worldCoord = WorldCoordinate_m(mouseX, mouseY);
 
-            if (ZoomLevel > MIN_ZOOMLEVEL)
+            if (ZoomLevel > MinZoomLevel)
             {
                 ZoomLevel /= zoomSpeed;
                 double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) / zoomSpeed;
