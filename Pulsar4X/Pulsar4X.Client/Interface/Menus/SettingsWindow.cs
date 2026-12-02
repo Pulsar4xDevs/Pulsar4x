@@ -142,8 +142,8 @@ namespace Pulsar4X.Client
             
             // Debug info
             var currentWindowSize = _uiState.ViewPort.Size;
-            ImGui.Text($"Current Window Size: {(int)currentWindowSize.Width}x{(int)currentWindowSize.Height}");
-            ImGui.Text("GameSettings Size: " + ((settings.WindowWidth > 0 && settings.WindowHeight > 0) ?
+            ImGui.TextUnformatted($"Current Window Size: {(int)currentWindowSize.Width}x{(int)currentWindowSize.Height}");
+            ImGui.TextUnformatted("GameSettings Size: " + ((settings.WindowWidth > 0 && settings.WindowHeight > 0) ?
                         $"{settings.WindowWidth}x{settings.WindowHeight}" :
                         "Automatic"));
             ImGui.Separator();
@@ -255,7 +255,7 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 float inUse = UiScale.Effective(uiScale, texCap);
-                ImGui.SetTooltip($"{UiScale.ScaledPx(UiScale.BaseFontPx, inUse):0} px text. Each step is one pixel of the default font, capped to what the graphics card can hold.");
+                SetTooltipUnformatted($"{UiScale.ScaledPx(UiScale.BaseFontPx, inUse):0} px text. Each step is one pixel of the default font, capped to what the graphics card can hold.");
             }
             ImGui.SameLine();
             ImGui.BeginDisabled(!UiScale.CanStepUp(uiScale, texCap));
@@ -275,7 +275,7 @@ namespace Pulsar4X.Client
             {
                 bool pixel = UiScale.UsePixelFont(settings.UIFont, UiScale.Effective(uiScale, texCap));
                 string active = pixel ? "ProggyClean" : "ProggyForever";
-                ImGui.SetTooltip("ProggyClean is a 13 px pixel font and is sharp at 100%, 200% and 300%. ProggyForever is a vector font and scales more evenly. Auto uses ProggyClean at those sizes and ProggyForever otherwise.\nCurrently using " + active + ".");
+                SetTooltipUnformatted("ProggyClean is a 13 px pixel font and is sharp at 100%, 200% and 300%. ProggyForever is a vector font and scales more evenly. Auto uses ProggyClean at those sizes and ProggyForever otherwise.\nCurrently using " + active + ".");
             }
 
             // Show Tooltips
@@ -305,7 +305,9 @@ namespace Pulsar4X.Client
                 settings.TimeStyle = (TimeStyle)timeStyle;
                 settings.ApplyDateDisplay();
             }
-            ImGui.TextDisabled("Example: " + DateDisplay.FormatDateTime(new DateTime(2050, 1, 15, 14, 5, 9), seconds: true));
+            ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+            ImGui.TextUnformatted("Example: " + DateDisplay.FormatDateTime(new DateTime(2050, 1, 15, 14, 5, 9), seconds: true));
+            ImGui.PopStyleColor();
         }
 
         private void DisplayDebugSettings()
@@ -382,9 +384,9 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (relativeOrbitVelocity)
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter an orbit: \n Using a vector relative to it's origin parent");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using a vector relative to it's origin parent");
                 else
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter an orbit: \n Using the absolute Vector (ie raltive to the root'sun'");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using the absolute Vector (ie raltive to the root'sun'");
             }
 
             bool strictNewtonion = rules.StrictNewtonion;
@@ -395,9 +397,9 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (strictNewtonion)
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
                 else
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
             }
         }
 
@@ -429,7 +431,7 @@ namespace Pulsar4X.Client
                             settings.IconMinPixels = iconSize;
                     }
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Minimum on-screen size of this body's icon, in pixels.\nZooming in still grows the icon up to the body's real radius.");
+                        SetTooltipUnformatted("Minimum on-screen size of this body's icon, in pixels.\nZooming in still grows the icon up to the body's real radius.");
 
                     for (int j = 0; j < Utils.EnumEntries<UserOrbitSettings.OrbitTrajectoryType>(); j++)
                     {
@@ -484,6 +486,17 @@ namespace Pulsar4X.Client
             {
                 ((PulsarMainWindow)_uiState.ViewPort).SaveOrbitSettings();
             }
+        }
+
+        /// <summary>
+        /// ImGui.SetTooltip treats its argument as a printf format string, so a literal '%'
+        /// (or any user/runtime text that happens to contain one) garbles the tooltip.
+        /// </summary>
+        static void SetTooltipUnformatted(string text)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
         }
 
         /// <summary>
