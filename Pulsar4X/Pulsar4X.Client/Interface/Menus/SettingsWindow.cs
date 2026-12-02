@@ -16,6 +16,13 @@ namespace Pulsar4X.Client
         private bool _showSelectorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
+        private bool _selectMapTab = false;
+
+        internal void OpenOnMapTab()
+        {
+            _selectMapTab = true;
+            SetActive(true);
+        }
 
         private SettingsWindow()
         {
@@ -63,9 +70,25 @@ namespace Pulsar4X.Client
                     {
                         if (ImGui.BeginTabBar("SettingsTabs"))
                         {
-                            if (ImGui.BeginTabItem("Display"))
+                            if (ImGui.BeginTabItem("Display & Interface"))
                             {
                                 DisplayVideoSettings();
+                                ImGui.Spacing();
+                                DisplayInterfaceSettings();
+                                ImGui.EndTabItem();
+                            }
+
+                            var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                            if (BeginTabItem("Map", mapFlags))
+                            {
+                                DisplayMapSettings();
+                                ImGui.EndTabItem();
+                            }
+                            _selectMapTab = false;
+
+                            if (_uiState.IsGameLoaded && ImGui.BeginTabItem("Game"))
+                            {
+                                DisplayGameSettings();
                                 ImGui.EndTabItem();
                             }
 
@@ -75,27 +98,9 @@ namespace Pulsar4X.Client
                                 ImGui.EndTabItem();
                             }
 
-                            if (ImGui.BeginTabItem("Interface"))
-                            {
-                                DisplayInterfaceSettings();
-                                ImGui.EndTabItem();
-                            }
-
                             if (ImGui.BeginTabItem("Debug"))
                             {
                                 DisplayDebugSettings();
-                                ImGui.EndTabItem();
-                            }
-
-                            if (_uiState.IsGameLoaded && ImGui.BeginTabItem("Game"))
-                            {
-                                DisplayGameSettings();
-                                ImGui.EndTabItem();
-                            }
-
-                            if (ImGui.BeginTabItem("Map"))
-                            {
-                                DisplayMapSettings();
                                 ImGui.EndTabItem();
                             }
 
@@ -137,8 +142,8 @@ namespace Pulsar4X.Client
             
             // Debug info
             var currentWindowSize = _uiState.ViewPort.Size;
-            ImGui.Text($"Current Window Size: {(int)currentWindowSize.Width}x{(int)currentWindowSize.Height}");
-            ImGui.Text("GameSettings Size: " + ((settings.WindowWidth > 0 && settings.WindowHeight > 0) ?
+            ImGui.TextUnformatted($"Current Window Size: {(int)currentWindowSize.Width}x{(int)currentWindowSize.Height}");
+            ImGui.TextUnformatted("GameSettings Size: " + ((settings.WindowWidth > 0 && settings.WindowHeight > 0) ?
                         $"{settings.WindowWidth}x{settings.WindowHeight}" :
                         "Automatic"));
             ImGui.Separator();
@@ -233,14 +238,44 @@ namespace Pulsar4X.Client
 
             var settings = _uiState.GameSettings;
 
-            // UI Scale
+            // UI Scale: − and + step through whole-font-pixel sizes. The new value is stored now
+            // and applied at the start of the next frame, so the font atlas is not rebuilt mid-draw.
+            int texCap = UiScaler.MaxTextureSize;
             float uiScale = settings.UIScale;
-            if (ImGui.SliderFloat("UI Scale", ref uiScale, 0.5f, 3.0f, "%.2f"))
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("UI Scale");
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!UiScale.CanStepDown(uiScale, texCap));
+            if (ImGui.Button("-"))
+                settings.UIScale = UiScale.StepDown(uiScale, texCap);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted($"{UiScale.Percent(uiScale, texCap)}%");
+            if (ImGui.IsItemHovered())
             {
-                settings.UIScale = uiScale;
-                // Apply UI scale immediately
-                ImGui.GetStyle().FontScaleMain = uiScale;
-                //ImGui.GetStyle().ScaleAllSizes(uiScale);
+                float inUse = UiScale.Effective(uiScale, texCap);
+                SetTooltipUnformatted($"{UiScale.ScaledPx(UiScale.BaseFontPx, inUse):0} px text. Each step is one pixel of the default font, capped to what the graphics card can hold.");
+            }
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!UiScale.CanStepUp(uiScale, texCap));
+            if (ImGui.Button("+"))
+                settings.UIScale = UiScale.StepUp(uiScale, texCap);
+            ImGui.EndDisabled();
+
+            // UI Font: stored now, applied at the start of the next frame (same path as scale).
+            int fontMode = (int)UiScale.SanitizeFont(settings.UIFont);
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text("UI Font");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(ImGui.GetFontSize() * 16f);
+            if (ImGui.Combo("##ui-font", ref fontMode, UiScale.FontModeLabels, UiScale.FontModeLabels.Length))
+                settings.UIFont = (UiScale.UiFontMode)fontMode;
+            if (ImGui.IsItemHovered())
+            {
+                bool pixel = UiScale.UsePixelFont(settings.UIFont, UiScale.Effective(uiScale, texCap));
+                string active = pixel ? "ProggyClean" : "ProggyForever";
+                SetTooltipUnformatted("ProggyClean is a 13 px pixel font and is sharp at 100%, 200% and 300%. ProggyForever is a vector font and scales more evenly. Auto uses ProggyClean at those sizes and ProggyForever otherwise.\nCurrently using " + active + ".");
             }
 
             // Show Tooltips
@@ -270,7 +305,9 @@ namespace Pulsar4X.Client
                 settings.TimeStyle = (TimeStyle)timeStyle;
                 settings.ApplyDateDisplay();
             }
-            ImGui.TextDisabled("Example: " + DateDisplay.FormatDateTime(new DateTime(2050, 1, 15, 14, 5, 9), seconds: true));
+            ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+            ImGui.TextUnformatted("Example: " + DateDisplay.FormatDateTime(new DateTime(2050, 1, 15, 14, 5, 9), seconds: true));
+            ImGui.PopStyleColor();
         }
 
         private void DisplayDebugSettings()
@@ -347,9 +384,9 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (relativeOrbitVelocity)
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter an orbit: \n Using a vector relative to it's origin parent");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using a vector relative to it's origin parent");
                 else
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter an orbit: \n Using the absolute Vector (ie raltive to the root'sun'");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter an orbit: \n Using the absolute Vector (ie raltive to the root'sun'");
             }
 
             bool strictNewtonion = rules.StrictNewtonion;
@@ -360,22 +397,28 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
             {
                 if (strictNewtonion)
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
                 else
-                    ImGui.SetTooltip("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
+                    SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
             }
         }
 
         private void DisplayMapSettings()
         {
-            ImGui.Text("Map Settings");
+            ImGui.Text("System Views");
+            ImGui.Separator();
+            SystemViewPreferences.GetInstance().DisplayEditor();
+
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.Text("Orbit Appearance");
             ImGui.Separator();
 
             for (int i = 0; i < Utils.EnumEntries<UserOrbitSettings.OrbitBodyType>(); i++)
             {
                 UserOrbitSettings.OrbitBodyType otype = (UserOrbitSettings.OrbitBodyType)i;
                 string typeStr = otype.ToString();
-                if (ImGui.TreeNode(typeStr))
+                if (ImGui.TreeNode($"{typeStr}##orbit-body-{i}"))
                 {
                     float _nameZoomLevel = _uiState.DrawNameZoomLvl[otype];
                     ImGui.SliderFloat("Draw Names at Zoom: ", ref _nameZoomLevel, 0.01f, 10000f);
@@ -388,13 +431,13 @@ namespace Pulsar4X.Client
                             settings.IconMinPixels = iconSize;
                     }
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Minimum on-screen size of this body's icon, in pixels.\nZooming in still grows the icon up to the body's real radius.");
+                        SetTooltipUnformatted("Minimum on-screen size of this body's icon, in pixels.\nZooming in still grows the icon up to the body's real radius.");
 
                     for (int j = 0; j < Utils.EnumEntries<UserOrbitSettings.OrbitTrajectoryType>(); j++)
                     {
                         UserOrbitSettings.OrbitTrajectoryType trtype = (UserOrbitSettings.OrbitTrajectoryType)j;
                         string trtypeStr = trtype.ToString();
-                        if (ImGui.TreeNode(trtypeStr))
+                        if (ImGui.TreeNode($"{trtypeStr}##orbit-traj-{i}-{j}"))
                         {
                             UserOrbitSettings _userOrbitSettings = _userOrbitSettingsMtx[i][j];
                             int _arcSegments = _userOrbitSettings.NumberOfArcSegments;
@@ -445,6 +488,31 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// ImGui.SetTooltip treats its argument as a printf format string, so a literal '%'
+        /// (or any user/runtime text that happens to contain one) garbles the tooltip.
+        /// </summary>
+        static void SetTooltipUnformatted(string text)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
+        }
+
+        /// <summary>
+        /// ImGui.NET has no flags-only BeginTabItem, only a (label, ref p_open, flags) overload that draws a close button.
+        /// This calls the native function with a null p_open so the tab can be selected without a close button.
+        /// </summary>
+        static unsafe bool BeginTabItem(string label, ImGuiTabItemFlags flags)
+        {
+            int len = System.Text.Encoding.UTF8.GetByteCount(label);
+            Span<byte> bytes = stackalloc byte[len + 1];
+            System.Text.Encoding.UTF8.GetBytes(label, bytes);
+            bytes[len] = 0;
+            fixed (byte* ptr = bytes)
+                return ImGuiNative.igBeginTabItem(ptr, null, flags) != 0;
+        }
+
         private void ApplySettings()
         {
             _uiState.GameSettings.ApplyDateDisplay();
@@ -461,8 +529,7 @@ namespace Pulsar4X.Client
         {
             _uiState.GameSettings = new GameSettings();
             _uiState.GameSettings.ApplyDateDisplay();
-            ImGui.GetStyle().FontScaleMain = 1.0f;
-            //ImGui.GetStyle().ScaleAllSizes(1.0f);
+            // Scale and UI font are applied at the start of the next frame (see PulsarMainWindow.Update).
         }
     }
 }

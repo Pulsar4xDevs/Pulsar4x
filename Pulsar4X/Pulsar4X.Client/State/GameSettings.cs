@@ -25,6 +25,9 @@ namespace Pulsar4X.Client
 
         // UI Settings
         public float UIScale { get; set; } = 1.0f;
+        /// <summary>Default ImGui UI font. See <see cref="UiScale.UiFontMode"/>.</summary>
+        public UiScale.UiFontMode UIFont { get; set; } = UiScale.UiFontMode.ProggyClean;
+
         public bool ShowTooltips { get; set; } = true;
         public bool ShowFPS { get; set; } = false;
         /// <summary>Retired: replaced by <see cref="TimeStyle"/>. Still read so old settings files load; not used.</summary>
@@ -85,6 +88,7 @@ namespace Pulsar4X.Client
 
                 var settings = JsonConvert.DeserializeObject<GameSettings>(json) ?? new GameSettings();
 
+                settings.UIFont = UiScale.SanitizeFont(settings.UIFont);
                 settings.ApplyDateDisplay();
 
                 return settings;

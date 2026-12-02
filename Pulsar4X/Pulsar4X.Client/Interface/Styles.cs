@@ -7,12 +7,20 @@ namespace Pulsar4X.Client
 {
     public static class Styles
     {
-        // Fonts
+        // Fonts. DefaultFont is whichever of PixelFont / VectorFont is currently selected.
         public static ImFontPtr DefaultFont;
+        public static ImFontPtr PixelFont;
+        public static ImFontPtr VectorFont;
         public static ImFontPtr MonospaceFont;
         public static ImFontPtr MediumFont;
 
         public static IntPtr SDLDefaultFont;
+
+        /// <summary>SDL_ttf font for the map labels. Its size follows the UI scale (see <see cref="UiScaler"/>).</summary>
+        public static IntPtr SDLLabelFont;
+
+        /// <summary>Bumped whenever the label font size changes, so cached label text is redrawn.</summary>
+        public static int LabelFontGeneration;
 
         public static ITheme Theme = new DefaultTheme();
 

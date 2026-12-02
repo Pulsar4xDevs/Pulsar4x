@@ -98,13 +98,15 @@ namespace Pulsar4X.Client
                 // Apply game settings (resolution, display mode, etc.) - this should override old preferences
                 _state.GameSettings.ApplyDisplaySettings(this);
 
-                // Apply UI scaling
-                ImGui.GetStyle().FontScaleMain = _state.GameSettings.UIScale;
-
                 // Apply any saved user orbit settings
                 LoadUserOrbitSettings();
 
                 PopulateStyles();
+
+                // Apply UI scaling once the theme is in place: the unscaled style is saved, then scaled from that copy.
+                UiScaler.Initialize(this.Renderer);
+                UiScaler.CaptureBaseStyle();
+                UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
 
             }
             catch(Exception e)
@@ -118,10 +120,12 @@ namespace Pulsar4X.Client
 
         private void PopulateStyles()
         {
-            // Load fonts - texture will be created automatically by the new texture system
+            // Map labels still use ProggyClean through SDL_ttf (SetFontSize already rebakes at the scaled size).
+            // Both ImGui default fonts are loaded into the atlas; UiScaler switches io.FontDefault before NewFrame.
+            // DejaVu special glyphs are merged into each. https://github.com/ocornut/imgui/blob/master/docs/FONTS.md
             var defaultFont = "ProggyClean.ttf";
             var defaultFontPath = Path.Combine(ResourcesPath, defaultFont);
-            var defaultFontSize = 13f;
+            const string dejaVuGlyphs = "ΩωΝνΔδθΘϖ⚙⚖⚡•️";
 
             Trace.WriteLine("loading font: " + defaultFontPath);
             if (!File.Exists(defaultFontPath))
@@ -129,9 +133,16 @@ namespace Pulsar4X.Client
             Styles.SDLDefaultFont = SDL3.TTF.OpenFont(defaultFontPath, 16f); // FIXME: set this and imgui font to same size. 13f looks terrible.
             if (Styles.SDLDefaultFont == IntPtr.Zero)
                 Trace.WriteLine("WARNING: TTF.OpenFont failed: " + SDL.GetError());
-            Styles.DefaultFont = PlatformBackend.LoadFont(ResourcesPath, defaultFont, defaultFontSize);
+            Styles.SDLLabelFont = SDL3.TTF.OpenFont(defaultFontPath, UiScale.BaseLabelPx);
+            if (Styles.SDLLabelFont == IntPtr.Zero)
+                Trace.WriteLine("WARNING: TTF.OpenFont (label font) failed: " + SDL.GetError());
 
-            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, "ΩωΝνΔδθΘϖ⚙⚖⚡•️", true);
+            Styles.PixelFont = PlatformBackend.LoadDefaultBitmapFont(UiScale.BaseFontPx);
+            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, dejaVuGlyphs, true);
+            Styles.VectorFont = PlatformBackend.LoadDefaultVectorFont(UiScale.BaseFontPx);
+            PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, dejaVuGlyphs, true);
+            Styles.DefaultFont = Styles.PixelFont;
+
             Styles.MonospaceFont = PlatformBackend.LoadFont(ResourcesPath, "JetBrainsMono-Regular.ttf", 14f);
             Styles.MediumFont = PlatformBackend.LoadFont(ResourcesPath, "Roboto-Medium.ttf", 14f);
 
@@ -211,6 +222,9 @@ namespace Pulsar4X.Client
         public override void Update()
         {
             base.Update();
+            // Apply a scale or UI-font change from Settings here, before ImGui.NewFrame,
+            // so the font atlas is not rebuilt mid-draw.
+            UiScaler.Apply(_state.GameSettings.UIScale, _state.GameSettings.UIFont);
             _state.Update();
         }
 
@@ -328,6 +342,8 @@ namespace Pulsar4X.Client
 
             // Cleanup SDL TTF
             SDL3.TTF.CloseFont(Styles.SDLDefaultFont);
+            if (Styles.SDLLabelFont != IntPtr.Zero)
+                SDL3.TTF.CloseFont(Styles.SDLLabelFont);
         }
 
         /// <summary>
