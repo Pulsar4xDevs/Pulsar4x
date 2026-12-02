@@ -266,10 +266,13 @@ namespace Pulsar4X.Engine
             }
         }
 
-        protected override void OnAfterEntityRemovalPass()
+        protected override void OnAfterEntityRemovalPass(int removedEntities)
         {
-            base.OnAfterEntityRemovalPass();
-            UpdateActivityState();
+            base.OnAfterEntityRemovalPass(removedEntities);
+            if (removedEntities > 0)
+            {
+                UpdateActivityState();
+            }
         }
     }
 }

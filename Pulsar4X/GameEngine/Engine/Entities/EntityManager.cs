@@ -323,7 +323,8 @@ namespace Pulsar4X.Engine
         /// Invoked after all entities tagged for removal have been removed.
         /// </summary>
         /// <remarks>Override to add custom behavior when the removal pass runs.</remarks>
-        protected virtual void OnAfterEntityRemovalPass()
+        /// <param name="removedEntities">The number of entities that were removed.</param>
+        protected virtual void OnAfterEntityRemovalPass(int removedEntities)
         {}
 
         /// <summary>
@@ -409,9 +410,10 @@ namespace Pulsar4X.Engine
                 }
 
             }
+            int removedEntities = _entitiesTaggedForRemoval.Count;
             _entitiesTaggedForRemoval.Clear();
 
-            OnAfterEntityRemovalPass();
+            OnAfterEntityRemovalPass(removedEntities);
         }
 
         public bool HasFactionEntities()
