@@ -159,6 +159,42 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// Scanline fill of a simple polygon, clipped to a viewport. A closed path
+        /// (last point equal to first) is accepted; the duplicate is ignored.
+        /// </summary>
+        public static void FillPolygon(IntPtr renderer, Orbital.Vector2[] points, int viewW, int viewH)
+        {
+            if (points == null || points.Length < 3 || viewW <= 0 || viewH <= 0)
+                return;
+
+            int n = AsteroidShape.VertexCount(points);
+            if (n < 3)
+                return;
+
+            double minY = points[0].Y, maxY = points[0].Y;
+            for (int i = 1; i < n; i++)
+            {
+                if (points[i].Y < minY) minY = points[i].Y;
+                if (points[i].Y > maxY) maxY = points[i].Y;
+            }
+
+            int y0 = (int)Math.Max(0, Math.Ceiling(minY));
+            int y1 = (int)Math.Min(viewH, Math.Floor(maxY));
+            var xs = new List<double>(n);
+            for (int y = y0; y <= y1; y++)
+            {
+                AsteroidShape.ScanlineCrossings(points, n, y, xs);
+                for (int i = 0; i + 1 < xs.Count; i += 2)
+                {
+                    int xStart = (int)Math.Max(0, Math.Ceiling(xs[i]));
+                    int xEnd = (int)Math.Min(viewW, Math.Floor(xs[i + 1]));
+                    if (xStart <= xEnd)
+                        SDL.RenderLine(renderer, xStart, y, xEnd, y);
+                }
+            }
+        }
+
         public static void DrawArc(IntPtr renderer, int posX, int posY, double xWidth, double yWidth, double startAngleRadians, double arcAngleRadians)
         {
             byte _numberOfArcSegments = 255;

@@ -156,6 +156,21 @@ namespace Pulsar4X.Engine
 
         #endregion
 
+        #region Geo survey (tiered survey phase 1)
+
+        /// <summary>L1 recon only reveals a deposit that is at least this accessible (0–1).</summary>
+        public const double DefaultReconSurveyMinAccessibility = 0.7;
+        public double ReconSurveyMinAccessibility { get; set; } = DefaultReconSurveyMinAccessibility;
+
+        /// <summary>
+        /// L1 recon only reveals a deposit whose amount is at least this many times the
+        /// body type's generation floor (MaxMineralAmmount × MineralGenerationChance).
+        /// </summary>
+        public const double DefaultReconSurveyMinAmountMultiplier = 5.0;
+        public double ReconSurveyMinAmountMultiplier { get; set; } = DefaultReconSurveyMinAmountMultiplier;
+
+        #endregion
+
         #region Network Settings
 
         public int portNumber { get; set; }

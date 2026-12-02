@@ -357,6 +357,17 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.MarketAppraisal.Appraise(_game, colony, cargoId, quantity);
         }
 
+        public PriceIntelView GetPriceIntel(PlayerSession session, int colonyId)
+        {
+            if (!_game.Factions.ContainsKey(session.FactionId))
+                return PriceIntelView.Locked(-1, "Unknown faction for session.");
+            if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
+                return PriceIntelView.Locked(-1, "colony not found");
+            if (colony.FactionOwnerID != session.FactionId)
+                return PriceIntelView.Locked(-1, "colony not found");
+            return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
+        }
+
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;

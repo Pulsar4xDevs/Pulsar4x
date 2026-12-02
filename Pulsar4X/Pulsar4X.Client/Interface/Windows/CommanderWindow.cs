@@ -150,13 +150,25 @@ namespace Pulsar4X.Client
                 foreach(var person in people)
                 {
                     ImGui.TableNextColumn();
-                    PortraitRenderer.For(_uiState).DrawPerson(person, PortraitRenderer.SmallSize);
-                    ImGui.SameLine();
-                    if(ImGui.Selectable($"{person.Name}###{person.Id}", _selectedId == person.Id,
-                        ImGuiSelectableFlags.SpanAllColumns))
+                    // Full-row selectable first so the portrait is inside the hit box, then draw
+                    // the picture and name on top. AllowOverlap lets those items sit on the
+                    // selectable without stealing the click.
+                    var cellPos = ImGui.GetCursorScreenPos();
+                    if(ImGui.Selectable($"##cmd{person.Id}", _selectedId == person.Id,
+                        ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowOverlap,
+                        new Vector2(0, PortraitRenderer.SmallSize)))
                     {
                         _selectedId = person.Id;
                     }
+                    bool rowHovered = ImGui.IsItemHovered();
+                    ImGui.SetCursorScreenPos(cellPos);
+                    ImGui.SetNextItemAllowOverlap();
+                    PortraitRenderer.For(_uiState).DrawPerson(person, PortraitRenderer.SmallSize);
+                    ImGui.SameLine();
+                    ImGui.SetNextItemAllowOverlap();
+                    ImGui.Text(person.Name);
+                    if(rowHovered || ImGui.IsItemHovered())
+                        ImGui.SetTooltip(NameTooltipText(person));
 
                     ImGui.TableNextColumn();
                     ImGui.Text(person.Kind.ToString());
@@ -192,6 +204,10 @@ namespace Pulsar4X.Client
 
         private static string RankDisplay(CommanderSnapshot person)
             => person.RankName ?? $"Rank {person.Rank}";
+
+        /// <summary>Hover text for a roster name: rank and assignment.</summary>
+        public static string NameTooltipText(CommanderSnapshot person)
+            => RankDisplay(person) + "\n" + (person.AssignmentName ?? "Unassigned");
 
         public const string ServiceHeader = "Yrs of Service";
         public const string RankHeader = "Yrs in Rank";

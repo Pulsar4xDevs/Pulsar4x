@@ -137,7 +137,7 @@ namespace Pulsar4X.Tests
             Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
             Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(buyer.Id), Is.True);
             Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(session.FactionId), Is.True);
-            Assert.That(deposit.Amount.GetAccess(buyerInfo.FactionMask), Is.EqualTo(AccessLevel.Partial));
+            Assert.That(deposit.Amount.GetAccess(buyerInfo.FactionMask), Is.EqualTo(AccessLevel.Full), "buying an L2 chart grants exact readings");
             Assert.That(deposit.Amount.GetAccess(sellerInfo.FactionMask), Is.EqualTo(AccessLevel.Full));
             Assert.That(buyerInfo.Money.GetCurrentFunds(), Is.EqualTo(buyerBefore - 25m));
             Assert.That(sellerInfo.Money.GetCurrentFunds(), Is.EqualTo(sellerBefore + 25m));

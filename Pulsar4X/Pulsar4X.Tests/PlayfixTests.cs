@@ -10,6 +10,7 @@ using Pulsar4X.Industry;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.People;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Technology;
@@ -106,6 +107,8 @@ public class PlayfixTests
     [Test]
     public void ColonyCreated_IsStampedWithTheDateTheColonyWasFounded()
     {
+        // L1 setup only; the founding gate itself is unchanged.
+        GeoSurveyLevels.GrantRecon(new NameResolver(_game, _faction).Body("Luna"), _faction.Id);
         var report = Run(@"{ ""days"": 20 }, { ""colonise"": { ""body"": ""Luna"" } }, { ""days"": 1 }");
         var created = report.Events.Single(e => e.Type == "ColonyCreated");
         Assert.That(created.Date, Is.GreaterThanOrEqualTo(new DateTime(2050, 1, 21)), "was the faction's start date, 2050-01-01");

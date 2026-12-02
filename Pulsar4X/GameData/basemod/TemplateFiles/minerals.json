@@ -18,6 +18,10 @@
         "DwarfPlanet": 0.4,
         "Moon": 0.2,
         "GasDwarf": 0.4
+      },
+      "LayerAbundance": {
+        "Mantle": 0.2,
+        "Seabed": 1.5
       }
     }
   },
@@ -40,6 +44,10 @@
         "DwarfPlanet": 0.1,
         "Moon": 0.2,
         "GasDwarf": 0.01
+      },
+      "LayerAbundance": {
+        "Mantle": 0.8,
+        "Seabed": 0.25
       }
     }
   },
@@ -63,6 +71,10 @@
         "DwarfPlanet": 0.1,
         "Moon": 0.1,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 0.6,
+        "Seabed": 0.1
       }
     }
   },
@@ -85,6 +97,10 @@
         "DwarfPlanet": 0.0005,
         "Moon": 0.0001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.4,
+        "Seabed": 1.6
       }
     }
   },
@@ -98,6 +114,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 1.5,
       "VolumePerUnit": 0.0002202643,
+      "ByProducts": {
+        "iron": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.005,
         "GasGiant": 0.0,
@@ -107,6 +126,10 @@
         "DwarfPlanet": 0.002,
         "Moon": 0.001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.3,
+        "Seabed": 1.2
       }
     }
   },
@@ -129,6 +152,10 @@
         "DwarfPlanet": 0.00005,
         "Moon": 0.00001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.2,
+        "Seabed": 1.3
       }
     }
   },
@@ -151,6 +178,10 @@
         "DwarfPlanet": 0.0001,
         "Moon": 0.0001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.8,
+        "Seabed": 0.2
       }
     }
   },
@@ -173,6 +204,10 @@
         "DwarfPlanet": 0.0005,
         "Moon": 0.0001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.5,
+        "Seabed": 0.15
       }
     }
   },
@@ -195,6 +230,10 @@
         "DwarfPlanet": 0.5,
         "Moon": 0.2,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 0.9,
+        "Seabed": 0.15
       }
     }
   },
@@ -217,6 +256,10 @@
         "DwarfPlanet": 0.005,
         "Moon": 0.001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 0.7,
+        "Seabed": 0.1
       }
     }
   },
@@ -239,6 +282,10 @@
         "DwarfPlanet": 0.000005,
         "Moon": 0.000001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.6,
+        "Seabed": 0.15
       }
     }
   },
@@ -252,6 +299,10 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.45,
       "VolumePerUnit": 0.000112259,
+      "ByProducts": {
+        "copper": 0.25,
+        "cobalt": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.008,
         "GasGiant": 0.01,
@@ -261,6 +312,10 @@
         "DwarfPlanet": 0.05,
         "Moon": 0.01,
         "GasDwarf": 0.01
+      },
+      "LayerAbundance": {
+        "Mantle": 2.0,
+        "Seabed": 2.0
       }
     }
   },
@@ -283,6 +338,10 @@
         "DwarfPlanet": 0.3,
         "Moon": 0.4,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 0.3,
+        "Seabed": 0
       }
     }
   },
@@ -296,6 +355,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 15.0,
       "VolumePerUnit": 0.00018,
+      "ByProducts": {
+        "fissionables": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.0002,
         "GasGiant": 0.0,
@@ -305,6 +367,10 @@
         "DwarfPlanet": 0.0001,
         "Moon": 0.0001,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 1.7,
+        "Seabed": 1.4
       }
     }
   },
@@ -327,6 +393,36 @@
         "DwarfPlanet": 0.7,
         "Moon": 0.8,
         "GasDwarf": 0.0
+      },
+      "LayerAbundance": {
+        "Mantle": 0,
+        "Seabed": 0
+      }
+    }
+  },
+  {
+    "Type": "Mineral",
+    "Payload": {
+      "UniqueID": "cobalt",
+      "Name": "Cobalt",
+      "Description": "A hard blue-grey metal for batteries and superalloys. Found as a trace beside nickel, in laterites and magmatic sulfides, and in meteoritic nickel-iron.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1.0,
+      "ExtractionEnergy": 0.6,
+      "VolumePerUnit": 0.0001123596,
+      "Abundance": {
+        "Terrestrial": 0.0025,
+        "GasGiant": 0.002,
+        "IceGiant": 0.005,
+        "Asteroid": 0.02,
+        "Comet": 0.0,
+        "DwarfPlanet": 0.01,
+        "Moon": 0.002,
+        "GasDwarf": 0.002
+      },
+      "LayerAbundance": {
+        "Mantle": 1.0,
+        "Seabed": 1.8
       }
     }
   }

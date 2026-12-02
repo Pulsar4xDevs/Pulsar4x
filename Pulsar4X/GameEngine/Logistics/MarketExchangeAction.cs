@@ -1,5 +1,6 @@
 using System;
 using GameEngine.Engine.Orders;
+using GameEngine.People;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -292,6 +293,7 @@ public class MarketExchangeAction : EntityAction
             {
                 shipInfo.Money.AddExpense(atDateTime, TransactionCategory.Trade, forShip, amount);
                 marketInfo.Money.AddIncome(atDateTime, TransactionCategory.Trade, forMarket, amount);
+                MarketSeat.GrantForSale(market, atDateTime, price);
             }
             else
             {

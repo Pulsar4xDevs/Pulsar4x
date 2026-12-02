@@ -17,6 +17,25 @@ public static class MarketSeat
 {
     public const string OnePost = "One person holds one post: the city-hall chair, the industry seat or the market seat.";
 
+    /// <summary>Trade XP granted to the seated market head for one successful sale.</summary>
+    public const int SaleXp = 1;
+
+    /// <summary>Trade XP a market head may earn from sales in one game day.</summary>
+    public const int SaleXpDailyCap = 10;
+
+    /// <summary>
+    /// Grants <see cref="SaleXp"/> Trade to the seated market head when a sale settles at a positive price.
+    /// No-op with no head, a price of 0, a cancel, or once the daily cap is reached. Returns the points granted.
+    /// </summary>
+    public static int GrantForSale(Entity sellingColony, DateTime atDateTime, decimal price)
+    {
+        if (price <= 0)
+            return 0;
+        if (!TryGetHead(sellingColony, out var head) || !head.TryGetDataBlob<CommanderDB>(out var db))
+            return 0;
+        return CommanderSkills.GrantDaily(db, SkillDomain.Trade, atDateTime, SaleXp, SaleXpDailyCap);
+    }
+
     /// <summary>The seated head's entity id, or -1 when the seat is empty or its id no longer names a live person of the colony's faction.</summary>
     public static int HeadId(Entity colony)
         => TryGetHead(colony, out var head) ? head.Id : MarketSeatDB.Empty;

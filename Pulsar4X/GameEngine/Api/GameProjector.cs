@@ -338,7 +338,7 @@ namespace Pulsar4X.Engine.Api
                 ? (e.FactionOwnerID == f ? ToShipView(sh, e, f) : new ShipView(sh.Design?.Name ?? ""))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
-            (e, f) => e.TryGetDataBlob<GeoSurveyableDB>(out var g) ? ToGeoSurveyView(g, f) : null,
+            (e, f) => ToGeoSurveyView(e, f),
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
             (e, f) => e.TryGetDataBlob<MineralsDB>(out var md) ? ToMineralDepositsView(md, e, f) : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
@@ -773,18 +773,65 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static GeoSurveyView ToGeoSurveyView(GeoSurveyableDB g, int factionId)
+        private static GeoSurveyView? ToGeoSurveyView(Entity body, int factionId)
         {
-            bool started = g.HasSurveyStarted(factionId);
-            double percent = 0;
-            long completed = 0;
-            if (started && g.PointsRequired > 0)
+            bool hasGeo = body.TryGetDataBlob<GeoSurveyableDB>(out var g);
+            bool hasMantle = MiningHelper.HasMantle(body);
+            bool hasSeabed = MiningHelper.HasOcean(body);
+            if (!hasGeo && !hasMantle && !hasSeabed)
+                return null;
+
+            var game = body.Manager?.Game;
+            var layers = new List<GeoSurveyLayerView>();
+            if (hasMantle)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Mantle));
+            if (hasSeabed)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Seabed));
+            var layerList = layers.Count > 0 ? layers : null;
+
+            // Start knowledge that never ran a survey still shows: the owner of Earth is crust L2, others on a
+            // recon-exempt body at least L1.
+            int projected = GeoSurveyLevels.ProjectedCrustLevel(body, g, factionId);
+            int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
+
+            if (!hasGeo)
             {
-                percent = (1.0 - (double)g.GeoSurveyStatus[factionId] / g.PointsRequired) * 100;
-                completed = g.PointsRequired - g.GeoSurveyStatus[factionId];
+                if (projected == 0)
+                    return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(done, true, done ? 100 : 0, 0, 0, projected, tier, layerList);
             }
 
-            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, g.PointsRequired, completed);
+            GeoSurveyLevels.EnsureDerived(g, factionId);
+            bool started = g.HasSurveyStarted(factionId);
+            int level = GeoSurveyLevels.GetLevel(g, factionId);
+            double percent = GeoSurveyLevels.StagePercent(g, factionId, tier);
+            uint stageCost;
+            long completed;
+            // Capped before L2: PointsRequired stays the body's P and completed includes
+            // finished lower levels plus banked leftover, so 75 left of P=100 reads 25/100.
+            if (level < GeoSurveyLevels.CrustLevel && level >= tier)
+            {
+                stageCost = g.PointsRequired;
+                completed = GeoSurveyLevels.PointsApplied(g, factionId);
+            }
+            else
+            {
+                stageCost = GeoSurveyLevels.CurrentStageCost(g, factionId, tier);
+                uint remaining = GeoSurveyLevels.CurrentStageRemaining(g, factionId, tier);
+                completed = started ? (long)stageCost - remaining : 0;
+            }
+            if (completed < 0)
+                completed = 0;
+
+            if (projected > level)
+            {
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(g.IsSurveyComplete(factionId) || done, true, done ? 100 : percent,
+                    done ? g.PointsRequired : stageCost, done ? g.PointsRequired : completed, projected, tier, layerList);
+            }
+
+            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList);
         }
 
         private static GravSurveyView ToGravSurveyView(JPSurveyableDB j, int factionId)
@@ -809,29 +856,36 @@ namespace Pulsar4X.Engine.Api
             if (game == null || !game.Factions.TryGetValue(factionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) return null;
 
+            MineralDepositFactory.EnsureLayers(body);
+
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
 
-            var rows = new List<MineralDepositRow>(minerals.Minerals.Count);
-            foreach (var (mineralId, deposit) in minerals.Minerals)
+            var rows = new List<MineralDepositRow>();
+            foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                foreach (var (mineralId, deposit) in minerals.For(layer))
+                {
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
 
-                var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
-                // Un-surveyed deposits must not leak their existence/accessibility to the faction.
-                if (amount.Access == AccessLevel.None) continue;
+                    var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
+                    // Un-surveyed deposits must not leak their existence/accessibility to the faction.
+                    // Mantle and seabed stay hidden until GrantLayerAccess (same None check).
+                    if (amount.Access == AccessLevel.None) continue;
 
-                rows.Add(new MineralDepositRow(
-                    mineralId,
-                    mineral.Name,
-                    amount.Access switch
-                    {
-                        AccessLevel.Full => DepositAccess.Full,
-                        AccessLevel.Partial => DepositAccess.Partial,
-                        _ => DepositAccess.None,
-                    },
-                    amount.Value,
-                    deposit.Accessibility));
+                    rows.Add(new MineralDepositRow(
+                        mineralId,
+                        mineral.Name,
+                        amount.Access switch
+                        {
+                            AccessLevel.Full => DepositAccess.Full,
+                            AccessLevel.Partial => DepositAccess.Partial,
+                            _ => DepositAccess.None,
+                        },
+                        amount.Value,
+                        deposit.Accessibility,
+                        layer));
+                }
             }
 
             return new MineralDepositsView(rows);
@@ -1961,40 +2015,49 @@ namespace Pulsar4X.Engine.Api
             colony.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             var rows = new List<MineralMiningRow>(deposits.Minerals.Count);
-            foreach (var (mineralId, deposit) in deposits.Minerals)
+            foreach (var layer in MiningHelper.Layers)
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
-
-                long? stockpile = null;
-                if (storage != null)
+                var layerDeposits = deposits.For(layer);
+                var actualRates = mining?.ActualRate(layer);
+                foreach (var (mineralId, deposit) in layerDeposits)
                 {
-                    var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
-                    stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                    // Crust rows always list (amount masked); mantle and seabed rows only appear once
+                    // the viewer's faction has surveyed that layer, so an unsurveyed layer is not leaked.
+                    if (layer != DepositLayer.Crust && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
+
+                    long? stockpile = null;
+                    if (storage != null)
+                    {
+                        var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
+                        stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    }
+
+                    bool canMine = actualRates != null && actualRates.ContainsKey(mineralId);
+                    long annualProduction = canMine ? 365 * actualRates![mineralId] : 0;
+
+                    long? available = deposit.Amount.For(factionMask);
+                    long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId, layer);
+                    rows.Add(new MineralMiningRow(
+                        mineralId,
+                        mineral.Name,
+                        mineral.Description,
+                        stockpile,
+                        available,
+                        deposit.Accessibility,
+                        annualProduction,
+                        canMine,
+                        layer)
+                    {
+                        BodyAnnualProduction = bodyAnnual,
+                        YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
+                    });
                 }
-
-                bool canMine = mining != null && mining.ActualMiningRate.ContainsKey(mineralId);
-                long annualProduction = canMine ? 365 * mining!.ActualMiningRate[mineralId] : 0;
-
-                long? available = deposit.Amount.For(factionMask);
-                long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId);
-                rows.Add(new MineralMiningRow(
-                    mineralId,
-                    mineral.Name,
-                    mineral.Description,
-                    stockpile,
-                    available,
-                    deposit.Accessibility,
-                    annualProduction,
-                    canMine)
-                {
-                    BodyAnnualProduction = bodyAnnual,
-                    YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
-                });
             }
 
             return new ColonyMiningView(mining?.NumberOfMines ?? 0)
             {
-                Minerals = rows.OrderBy(r => r.Name).ToList(),
+                Minerals = rows.OrderBy(r => r.Name).ThenBy(r => r.Layer).ToList(),
             };
         }
 
@@ -2080,11 +2143,12 @@ namespace Pulsar4X.Engine.Api
         private static IReadOnlyList<MissingInputView> ProjectMissingInputs(
             Entity colony, IndustryAbilityDB industry, CargoStorageDB? storage, FactionInfoDB factionInfo, IndustryJob job)
         {
-            if (job.ResourcesRequiredRemaining.Count == 0)
+            var required = IndustryTools.RemainingResourceDemand(job);
+            if (required.Count == 0)
                 return Array.Empty<MissingInputView>();
 
             var views = new List<MissingInputView>();
-            foreach (var shortfall in IndustryTools.InputShortfalls(colony, job.ResourcesRequiredRemaining, storage, job))
+            foreach (var shortfall in IndustryTools.InputShortfalls(colony, required, storage, job))
             {
                 var view = new MissingInputView(
                     shortfall.ResourceId,
@@ -2587,7 +2651,8 @@ namespace Pulsar4X.Engine.Api
                             continue;
                         crates.Add(new ConstructionCrateView(
                             instance.ID, instance.Design.UniqueID, instance.Name,
-                            LocalConstructionJob.MountCost(instance.MassPerUnit)));
+                            LocalConstructionJob.MountCost(instance.MassPerUnit),
+                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
                     }
                 }
             }
@@ -2618,6 +2683,7 @@ namespace Pulsar4X.Engine.Api
                 sites.Add(new ConstructionSiteView(design.UniqueID, design.Name, design.IndustryPointCosts)
                 {
                     MissingResources = missing,
+                    Refusal = isShip ? null : GeoSurveyLevels.InstallRefusal(design, entity),
                 });
             }
 

@@ -26,7 +26,7 @@ public sealed record ScriptStep(int Index, string Verb, JToken Arg, JObject Sour
 /// { "start": { "scenario": "Pulsar4x.Scenario.WarpTechStart", "seed": 12345 } | { "save": "path.json" },
 ///   "ignoreEvents": ["MarketTradeSettled", ...],   // optional: replaces the default noisy-event list
 ///   "stuckDays": 30,                               // optional
-///   "steps": [ { "research": "tech" }, { "build": { "colony": "Earth", "design": "Mine", "qty": 2 } }, { "days": 30, "until": "jobs-idle" }, ... ] }
+///   "steps": [ { "research": "tech" }, { "build": { "colony": "Earth", "design": "Iron Mine", "qty": 2 } }, { "days": 30, "until": "jobs-idle" }, ... ] }
 /// </code>
 /// Each step is an object with exactly one verb key. <c>days</c> may add <c>until</c>; <c>raw</c> adds <c>args</c>.
 /// </summary>

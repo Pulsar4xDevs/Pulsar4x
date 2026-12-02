@@ -52,6 +52,20 @@ public class LocalConstructionProcessor : IHotloopProcessor
             var job = constructionDB.BuildQueue.Peek();
             if (!TryResolveTarget(entity, job, out var target))
                 break;
+            if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(job.Design, target) is { } refusal)
+            {
+                // Nothing is spent on a facility that can never work on this body; a crate stays in the warehouse.
+                constructionDB.BuildQueue.Dequeue();
+                EventManager.Instance.Publish(
+                    Event.Create(
+                        EventType.ProductionCompleted,
+                        entity.StarSysDateTime,
+                        $"Cancelled {job.Design.Name}: {refusal}",
+                        entity.FactionOwnerID,
+                        entity.Manager.ManagerID,
+                        entity.Id));
+                continue;
+            }
             long before = job.PointsAccumulated;
             if (!TryAdvance(entity, storage, job, ref pointsLeft))
                 break;

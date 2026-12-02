@@ -43,6 +43,10 @@ public readonly record struct WarehouseRangeState(
     public bool CanRecycle { get; init; }
     /// <summary>Cap for buy/make (MarketMin, IndustryMin). Null means unlimited.</summary>
     public long? MaxAllowedMin { get; init; }
+    /// <summary>Units the colony's queued jobs will still make. Only used to fit the axis on release.</summary>
+    public long Queued { get; init; }
+    /// <summary>Mass of one unit in kg. Exactly 1 means the stock figures are kilograms and labels use kg/t/kt.</summary>
+    public long MassPerUnitKg { get; init; }
 }
 
 /// <summary>The four warehouse bounds as the engine command takes them. Null is unset.</summary>
@@ -137,10 +141,16 @@ public static class WarehouseRangeUi
         bool industrySeatFilled,
         bool marketSeatFilled,
         bool canRecycle = true,
-        long? maxAllowedMin = null)
+        long? maxAllowedMin = null,
+        long massPerUnitKg = 0,
+        int? axisFloor = null)
     {
         int axisMin = 0;
         int axisMax = WarehouseStockUi.LayoutCeiling(stock, queued, industryMin, marketMax, marketMin, industryMax);
+        // A scale extended on release (or by a typed figure) is remembered by the tab and stays
+        // until the next gesture refits it; it never undercuts the natural layout axis.
+        if (axisFloor is int floor && floor > axisMax)
+            axisMax = floor;
         int min = industryMin is long im ? Clamp(im, axisMin, axisMax) : axisMin;
         int max = marketMax is long mm ? Clamp(mm, axisMin, axisMax) : axisMax;
 
@@ -180,6 +190,8 @@ public static class WarehouseRangeUi
             IndustryMaxEnabled = IsEnabled(WarehouseHandle.IndustryMax, industrySeatFilled, marketSeatFilled, canRecycle),
             CanRecycle = canRecycle,
             MaxAllowedMin = maxAllowedMin,
+            Queued = queued,
+            MassPerUnitKg = massPerUnitKg,
         };
     }
 
@@ -223,8 +235,8 @@ public static class WarehouseRangeUi
         if (!HandleEnabled(state, handle))
             return state;
 
+        state = PinAxis(state, gestureAxisMax);
         newValue = CappedRequest(state, handle, newValue);
-        state = GrowAxis(state, handle, newValue, gestureAxisMax);
         int value = Clamp(newValue, state.AxisMin, state.AxisMax);
         int marketMin = state.MarketMin;
         int industryMin = state.IndustryMin;
@@ -297,9 +309,12 @@ public static class WarehouseRangeUi
     }
 
     /// <summary>
-    /// Move a handle to the value under a pointer on the track. The axis may grow or shrink
-    /// first; the pointer is then read again on that updated axis so the stored value is
-    /// whatever sits under the cursor and every handle is mapped through the same AxisMax.
+    /// Move a handle to the value under a pointer on the track. The axis is frozen for the whole
+    /// gesture (<paramref name="gestureAxisMax"/>, or the state's own axis when omitted): dragging
+    /// into the last 10% or past the end just clamps to the current end, so no other handle
+    /// moves. The scale is only refitted on release, see <see cref="FitOnRelease"/>.
+    /// With <paramref name="snap"/> the value is rounded to the 1-2-5 step for that axis
+    /// (<see cref="SnapStep"/>); the end of the axis is always reachable.
     /// </summary>
     public static WarehouseRangeState DragAt(
         WarehouseRangeState state,
@@ -307,16 +322,125 @@ public static class WarehouseRangeUi
         double x,
         double trackLeft,
         double trackWidth,
-        int? gestureAxisMax = null)
+        int? gestureAxisMax = null,
+        bool snap = true)
     {
         if (!HandleEnabled(state, handle))
             return state;
-        int requested = CappedRequest(
-            state, handle, PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth));
-        state = GrowAxis(state, handle, requested, gestureAxisMax);
-        int value = CappedRequest(
-            state, handle, PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth));
+        state = PinAxis(state, gestureAxisMax);
+        int value = PxToValueUnclamped(x, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+        if (snap)
+            value = Snap(value, SnapStep(state.AxisMax), state.AxisMin, state.AxisMax);
         return Drag(state, handle, value, gestureAxisMax);
+    }
+
+    static WarehouseRangeState PinAxis(WarehouseRangeState state, int? gestureAxisMax)
+        => gestureAxisMax is int axis && axis != state.AxisMax ? state with { AxisMax = axis } : state;
+
+    /// <summary>
+    /// Drag step for an axis: the 1-2-5 × 10ⁿ step closest below axis/100 (never under 1), so
+    /// axis 100 steps by 1, 200 by 2, 500 by 5, 1,000 by 10 and 100,000 by 1,000.
+    /// </summary>
+    public static int SnapStep(int axisMax)
+    {
+        long raw = Math.Max(1, (long)axisMax / 100);
+        long pow = 1;
+        while (pow * 10 <= raw)
+            pow *= 10;
+        long step = raw >= 5 * pow ? 5 * pow : raw >= 2 * pow ? 2 * pow : pow;
+        return (int)Math.Min(int.MaxValue, step);
+    }
+
+    /// <summary>
+    /// Round to the nearest multiple of <paramref name="step"/> and keep it on the axis. A value
+    /// within half a step of the axis end lands on the end, so the end is always reachable.
+    /// </summary>
+    public static int Snap(int value, int step, int axisMin, int axisMax)
+    {
+        if (step <= 1)
+            return Clamp(value, axisMin, axisMax);
+        long snapped = (long)Math.Round(value / (double)step, MidpointRounding.AwayFromZero) * step;
+        if (value >= axisMax || snapped >= axisMax)
+            return axisMax;
+        return Clamp(snapped, axisMin, axisMax);
+    }
+
+    /// <summary>
+    /// Axis after a drag ends. A handle that was let go at the end of the frozen axis asks for
+    /// more room: grow one <see cref="WarehouseStockUi.GrowOneStep"/> (the value stays where it
+    /// was, now at a smaller fraction of the track). Any other drag refits the axis to the
+    /// committed values via <see cref="WarehouseStockUi.LayoutCeiling"/>, so a Sell of 195 stays
+    /// on a 200 axis and a handle pulled back lets the scale shrink. This is the only place a
+    /// gesture changes the scale.
+    /// </summary>
+    public static WarehouseRangeState FitOnRelease(WarehouseRangeState state, int axisAtStart, WarehouseHandle? handle)
+    {
+        int axis;
+        if (handle is { } h && HandleEnabled(state, h)
+            && ValueOf(state, h) >= state.AxisMax && state.AxisMax >= axisAtStart && state.AxisMax < int.MaxValue)
+            axis = WarehouseStockUi.GrowOneStep(axisAtStart);
+        else
+            axis = LayoutAxis(state);
+        return axis == state.AxisMax ? state : state with { AxisMax = axis };
+    }
+
+    /// <summary>The axis Layout would give these values (stock headroom, tight for set bounds).</summary>
+    public static int LayoutAxis(WarehouseRangeState state)
+        => WarehouseStockUi.LayoutCeiling(
+            state.Stock, state.Queued,
+            state.IndustryMinSet ? state.IndustryMin : null,
+            state.MarketMaxSet ? state.MarketMax : null,
+            state.MarketMinSet ? state.MarketMin : null,
+            state.IndustryMaxSet ? state.IndustryMax : null);
+
+    /// <summary>
+    /// The scale to remember for a row after a commit: the state's axis when it is wider than
+    /// what Layout would pick from the committed bounds (an extension), otherwise null.
+    /// </summary>
+    public static int? AxisToKeep(WarehouseRangeState state)
+        => state.AxisMax > LayoutAxis(state) ? state.AxisMax : null;
+
+    /// <summary>True while a dragged handle sits at the end of the frozen axis: releasing now extends the scale.</summary>
+    public static bool WouldExtendOnRelease(WarehouseRangeState state, WarehouseHandle handle)
+        => HandleEnabled(state, handle) && ValueOf(state, handle) >= state.AxisMax && state.AxisMax < int.MaxValue;
+
+    /// <summary>
+    /// Set a handle to a typed figure. Not snapped. The figure may be past the axis; the scale
+    /// is then widened to hold it with the usual headroom, otherwise it is refitted like a release.
+    /// Order, caps and partner rules are those of <see cref="Drag"/>.
+    /// </summary>
+    public static WarehouseRangeState SetExact(WarehouseRangeState state, WarehouseHandle handle, long value)
+    {
+        if (!HandleEnabled(state, handle))
+            return state;
+        int requested = (int)Math.Max(0, Math.Min(value, int.MaxValue));
+        int axisBefore = state.AxisMax;
+        var wide = state with { AxisMax = int.MaxValue };
+        var result = Drag(wide, handle, requested);
+        int axis = ValueOf(result, handle) > axisBefore
+            ? WarehouseStockUi.SliderCeiling(
+                result.Stock, result.Queued,
+                result.IndustryMinSet ? result.IndustryMin : null,
+                result.MarketMaxSet ? result.MarketMax : null,
+                result.MarketMinSet ? result.MarketMin : null,
+                result.IndustryMaxSet ? result.IndustryMax : null)
+            : LayoutAxis(result);
+        axis = Math.Max(axis, WarehouseStockUi.TightCeiling(
+            result.Stock, result.Queued,
+            result.IndustryMinSet ? result.IndustryMin : null,
+            result.MarketMaxSet ? result.MarketMax : null,
+            result.MarketMinSet ? result.MarketMin : null,
+            result.IndustryMaxSet ? result.IndustryMax : null));
+        // Unset parked handles belong to the old scale; the next Layout re-parks them.
+        return result with
+        {
+            AxisMax = axis,
+            Stock = Clamp(result.Stock, result.AxisMin, axis),
+            MarketMin = Clamp(result.MarketMin, result.AxisMin, axis),
+            IndustryMin = Clamp(result.IndustryMin, result.AxisMin, axis),
+            IndustryMax = Clamp(result.IndustryMax, result.AxisMin, axis),
+            MarketMax = Clamp(result.MarketMax, result.AxisMin, axis),
+        };
     }
 
     static int CappedRequest(WarehouseRangeState state, WarehouseHandle handle, int requested)
@@ -402,34 +526,6 @@ public static class WarehouseRangeUi
         return trackLeft + t * trackWidth;
     }
 
-    /// <summary>
-    /// Fit the axis to the current values via <see cref="WarehouseStockUi.SliderCeiling"/>.
-    /// Growth is at most one <see cref="WarehouseStockUi.GrowOneStep"/> past
-    /// <paramref name="gestureAxisMax"/> (the axis when the drag started, or the current axis
-    /// when omitted), so holding a handle in the last 10% cannot compound every frame.
-    /// When handles are pulled back, the axis may shrink toward the fitted ceiling (at least 100).
-    /// </summary>
-    public static WarehouseRangeState GrowAxis(WarehouseRangeState state, WarehouseHandle handle, int requestedValue, int? gestureAxisMax = null)
-    {
-        long? buy = state.MarketMinSet ? state.MarketMin : null;
-        long? make = state.IndustryMinSet ? state.IndustryMin : null;
-        long? recycle = state.IndustryMaxSet ? state.IndustryMax : null;
-        long? sell = state.MarketMaxSet ? state.MarketMax : null;
-        switch (handle)
-        {
-            case WarehouseHandle.MarketMin: buy = requestedValue; break;
-            case WarehouseHandle.IndustryMin: make = requestedValue; break;
-            case WarehouseHandle.IndustryMax: recycle = requestedValue; break;
-            case WarehouseHandle.MarketMax: sell = requestedValue; break;
-        }
-        int natural = WarehouseStockUi.SliderCeiling(state.Stock, 0, make, sell, buy, recycle);
-        int start = gestureAxisMax ?? state.AxisMax;
-        int axisMax = natural;
-        if (axisMax > start)
-            axisMax = Math.Min(axisMax, WarehouseStockUi.GrowOneStep(start));
-        return axisMax == state.AxisMax ? state : state with { AxisMax = axisMax };
-    }
-
     /// <summary>Pixel to value, not clamped to the current axis, so a drag past the right end can grow it.</summary>
     public static int PxToValueUnclamped(double x, double axisMin, double axisMax, double trackLeft, double trackWidth)
     {
@@ -477,6 +573,91 @@ public static class WarehouseRangeUi
     /// </summary>
     public static string FormatBoundLabel(IEnumerable<string> names, int value)
         => string.Join("/", names) + " " + value.ToString("N0");
+
+    /// <summary>Compact caption, e.g. "Sell 50k" or "Buy 2.5 T" (see <see cref="FormatValue"/>).</summary>
+    public static string FormatBoundLabel(IEnumerable<string> names, int value, long massPerUnitKg)
+        => string.Join("/", names) + " " + FormatValue(value, massPerUnitKg);
+
+    /// <summary>
+    /// Compact figure for a tag, using the existing helpers: <see cref="Stringify.Mass"/> when one
+    /// unit weighs exactly 1 kg (minerals, refined goods: "850 Kg", "1.5 T", "2 KT"), otherwise
+    /// <see cref="Stringify.Quantity"/> as an item count ("850", "1.5k", "2M"). Always non-empty.
+    /// The exact integer stays in the tooltip.
+    /// </summary>
+    public static string FormatValue(int value, long massPerUnitKg)
+        => massPerUnitKg == 1
+            ? Stringify.Mass(value, CompactFormat)
+            // Quantity switches to "k" only above 1,000 and to "M" only above 1,000,000, so a round
+            // 1000 would print as "1000" and 1,000,000 as "1000k". Half a unit lifts exactly those
+            // boundaries over; it is far below the two printed decimals everywhere else.
+            : Stringify.Quantity(value >= 1000 ? value + 0.5 : value, CompactFormat);
+
+    const string CompactFormat = "0.##";
+
+    /// <summary>The exact figure for the type-in box: plain digits, no separators.</summary>
+    public static string EditText(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Read a typed figure. Accepts digits with optional , _ or space separators and a decimal
+    /// point, then an optional suffix: k, m, b (thousand, million, billion) on any row; on a
+    /// kilogram row (<paramref name="massPerUnitKg"/> == 1) also kg, t, kt, mt, matching what
+    /// <see cref="Stringify.Mass"/> prints. Parsed with the invariant culture. The result must be a
+    /// whole number of units from 0 to <see cref="int.MaxValue"/>; otherwise <paramref name="error"/>
+    /// says why. Never throws.
+    /// </summary>
+    public static bool TryParseTyped(string? text, long massPerUnitKg, out long value, out string error)
+    {
+        value = 0;
+        error = "";
+        string t = (text ?? "").Trim();
+        if (t.Length == 0)
+        {
+            error = "Type a number, e.g. 1500 or 1.5k.";
+            return false;
+        }
+        t = t.Replace(",", "").Replace("_", "").Replace(" ", "");
+        int split = 0;
+        while (split < t.Length && (char.IsDigit(t[split]) || t[split] == '.'))
+            split++;
+        string number = t.Substring(0, split);
+        string suffix = t.Substring(split).ToLowerInvariant();
+        if (number.Length == 0
+            || !double.TryParse(number, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out double parsed))
+        {
+            error = "Not a number: '" + (text ?? "").Trim() + "'.";
+            return false;
+        }
+        double scale;
+        switch (suffix)
+        {
+            case "": scale = 1; break;
+            case "k": scale = 1e3; break;
+            case "m": scale = 1e6; break;
+            case "b": scale = 1e9; break;
+            case "kg" when massPerUnitKg == 1: scale = 1; break;
+            case "t" when massPerUnitKg == 1: scale = 1e3; break;
+            case "kt" when massPerUnitKg == 1: scale = 1e6; break;
+            case "mt" when massPerUnitKg == 1: scale = 1e9; break;
+            default:
+                error = "Unknown unit '" + t.Substring(split) + "'.";
+                return false;
+        }
+        double units = parsed * scale;
+        if (units > int.MaxValue)
+        {
+            error = "Too large: the most is " + int.MaxValue.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + ".";
+            return false;
+        }
+        double whole = Math.Round(units);
+        if (Math.Abs(units - whole) > 1e-6)
+        {
+            error = "Use a whole number of units.";
+            return false;
+        }
+        value = (long)whole;
+        return true;
+    }
 
     /// <summary>
     /// Sign a handle opens in: mins open left (-1), maxes open right (+1).

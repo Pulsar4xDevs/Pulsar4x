@@ -30,35 +30,42 @@ public class GeoSurveyProcessor : IInstanceProcessor
 
         if(Target.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB))
         {
-            if(!geoSurveyableDB.GeoSurveyStatus.ContainsKey(Fleet.FactionOwnerID))
-                geoSurveyableDB.GeoSurveyStatus[Fleet.FactionOwnerID] = geoSurveyableDB.PointsRequired;
+            int factionId = Fleet.FactionOwnerID;
+            FactionInfoDB? info = null;
+            if (Fleet.Manager?.Game != null
+                && Fleet.Manager.Game.Factions.TryGetValue(factionId, out var owner)
+                && owner.TryGetDataBlob<FactionInfoDB>(out info))
+            { }
+            else if (Fleet.TryGetDataBlob<FactionInfoDB>(out var selfInfo))
+                info = selfInfo;
 
-            if(totalSurveyPoints >= geoSurveyableDB.GeoSurveyStatus[Fleet.FactionOwnerID])
+            int tier = GeoSurveyLevels.ShipSurveyTier(info);
+            GeoSurveyLevels.EnsureDerived(geoSurveyableDB, factionId);
+            if (!geoSurveyableDB.NeedsSurvey(factionId, tier))
+                return;
+
+            var game = Target.Manager?.Game ?? Fleet.Manager?.Game;
+            var completed = GeoSurveyLevels.ApplyCrustSurveyPoints(geoSurveyableDB, factionId, totalSurveyPoints, tier);
+            foreach (var level in completed)
             {
-                // Survey is complete
-                geoSurveyableDB.GeoSurveyStatus[Fleet.FactionOwnerID] = 0;
-
-                // Grant partial access to mineral data
-                if (Target.TryGetDataBlob<MineralsDB>(out var mineralsDB))
-                {
-                    var factionMask = Fleet.GetFactionOwner.GetDataBlob<FactionInfoDB>().FactionMask;
-                    mineralsDB.GrantFactionPartialAccess(factionMask);
-                }
-
+                GrantForLevel(info, game, level);
                 EventManager.Instance.Publish(
                     Event.Create(
                         EventType.GeoSurveyCompleted,
                         atDateTime,
-                        $"Geo Survey of {Target.GetName(Fleet.FactionOwnerID)} complete",
-                        Fleet.FactionOwnerID,
+                        $"Geo Survey of {Target.GetName(factionId)} complete ({GeoSurveyLevels.LevelName(level)})",
+                        factionId,
                         Target.Manager.ManagerID,
                         Target.Id));
             }
-            else
-            {
-                geoSurveyableDB.GeoSurveyStatus[Fleet.FactionOwnerID] -= totalSurveyPoints;
-            }
         }
+    }
+
+    void GrantForLevel(FactionInfoDB? info, Game? game, byte level)
+    {
+        if (info == null || !Target.TryGetDataBlob<MineralsDB>(out var mineralsDB))
+            return;
+        GeoSurveyLevels.GrantCrustAccess(mineralsDB, Target, info, game, level);
     }
 
     private uint GetSurveyPoints(Entity entity)

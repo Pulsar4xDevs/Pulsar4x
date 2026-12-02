@@ -70,6 +70,7 @@
       "Name": "Enceladus",
       "Parent": "Saturn",
       "Colonizable": true,
+      "Ocean": true,
       "GeoSurveyPointsRequired": 500,
       "Info": {
         "Type": "moon",
@@ -166,6 +167,7 @@
       "Name": "Titan",
       "Parent": "Saturn",
       "Colonizable": true,
+      "Ocean": true,
       "GeoSurveyPointsRequired": 500,
       "Info": {
         "Type": "moon",

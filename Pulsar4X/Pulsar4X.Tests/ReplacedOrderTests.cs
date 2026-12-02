@@ -52,7 +52,8 @@ public class ReplacedOrderTests
 
         var start = game.TimePulse.GameGlobalDateTime;
         var surveyed = luna.GetDataBlob<GeoSurveyableDB>();
-        while (!surveyed.IsSurveyComplete(faction.Id) && game.TimePulse.GameGlobalDateTime < start + TimeSpan.FromDays(130))
+        // EarlyTech ships cap at L1; this test is about the move being replaced by the survey, not L2.
+        while (!surveyed.HasLevel(faction.Id, 1) && game.TimePulse.GameGlobalDateTime < start + TimeSpan.FromDays(130))
         {
             game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(10));
             game.TimePulse.WaitUntilStopped();
@@ -65,7 +66,7 @@ public class ReplacedOrderTests
         string describe = $"goal {goals.GivenGoal?.Type} {goals.GivenGoal?.Status} '{goals.GivenGoal?.Message}', queue: "
             + string.Join(" | ", queue.Select(a => $"{a.Name}[{a.Status}] {a.Details}"));
         Assert.That(queue.Any(a => a is SoiTransferAction), Is.False, "a finished Transfer is still on the queue; " + describe);
-        Assert.That(surveyed.IsSurveyComplete(faction.Id), Is.True, "Luna survey did not complete; " + describe);
+        Assert.That(surveyed.HasLevel(faction.Id, 1), Is.True, "Luna L1 survey did not complete; " + describe);
         Assert.That(goals.GivenGoal?.Status, Is.EqualTo(GoalStatus.Completed), describe);
 
         // The started Earth-Luna transfer finished; the move goal was closed, not left Active.

@@ -4,6 +4,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
+using Pulsar4X.GeoSurveys;
 
 namespace Pulsar4X.Colonies;
 
@@ -67,6 +68,11 @@ public class CreateColonyOrder : EntityAction
     internal override bool IsValidCommand(Game game)
     {
         // A faction founds at most one colony per body. Other factions' colonies do not block it.
-        return !TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _);
+        if (TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _))
+            return false;
+        // Bodies with a survey record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
+        if (!GeoSurveyLevels.CanFoundColony(TargetSystemBody, RequestingFactionGuid))
+            return false;
+        return true;
     }
 }

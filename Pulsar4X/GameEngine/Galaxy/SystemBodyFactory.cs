@@ -48,7 +48,8 @@ namespace Pulsar4X.Galaxy
                 BaseTemperature = systemBodyBlueprint.Info.BaseTemperature ?? 0,
                 RadiationLevel = systemBodyBlueprint.Info.RadiationLevel ?? 0,
                 AtmosphericDust = systemBodyBlueprint.Info.AtmosphericDust ?? 0,
-                LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero
+                LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero,
+                Ocean = systemBodyBlueprint.Ocean == true,
             };
             blobsToAdd.Add(systemBodyInfoDB);
 
@@ -245,6 +246,7 @@ namespace Pulsar4X.Galaxy
 
             Entity body = Entity.Create();
             system.AddEntity(body, blobsToAdd);
+            MineralDepositFactory.EnsureLayers(body, systemBodyBlueprint.MantleMinerals, systemBodyBlueprint.SeabedMinerals);
             return body;
         }
 
@@ -416,6 +418,9 @@ namespace Pulsar4X.Galaxy
                 blobsToAdd.Add(atmosphereDB);
             }
 
+            systemBodyInfoDB.Ocean =
+                (bool?)rootJson["ocean"] ?? (bool?)rootJson["Ocean"] ?? systemBodyInfoDB.Ocean;
+
             if(rootJson["minerals"] != null)
             {
                 MineralsDB? mineralsDb = null;
@@ -485,8 +490,12 @@ namespace Pulsar4X.Galaxy
                 blobsToAdd.Add(new VisibleByDefaultDB());
             }
 
+            var mantleOverride = ReadStartingMinerals(rootJson, "MantleMinerals", "mantleMinerals");
+            var seabedOverride = ReadStartingMinerals(rootJson, "SeabedMinerals", "seabedMinerals");
+
             Entity body = Entity.Create();
             system.AddEntity(body, blobsToAdd);
+            MineralDepositFactory.EnsureLayers(body, mantleOverride, seabedOverride);
             return body;
         }
 
@@ -517,6 +526,24 @@ namespace Pulsar4X.Galaxy
                 "na" => TectonicActivity.NA,
                 _ => TectonicActivity.Unknown
             };
+        }
+
+        static List<SystemBodyBlueprint.StartingMineralBlueprint>? ReadStartingMinerals(JToken rootJson, string pascal, string camel)
+        {
+            var token = rootJson[pascal] ?? rootJson[camel];
+            if (token == null || token.Type != JTokenType.Array)
+                return null;
+            var list = new List<SystemBodyBlueprint.StartingMineralBlueprint>();
+            foreach (var mineral in (JArray)token)
+            {
+                list.Add(new SystemBodyBlueprint.StartingMineralBlueprint
+                {
+                    Id = (string?)mineral["id"] ?? (string?)mineral["Id"] ?? "",
+                    Abundance = (double?)mineral["abundance"] ?? (double?)mineral["Abundance"] ?? 0.1,
+                    Accessibility = (double?)mineral["accessibility"] ?? (double?)mineral["Accessibility"] ?? 0.1,
+                });
+            }
+            return list;
         }
 
         /// <summary>
@@ -1497,6 +1524,9 @@ namespace Pulsar4X.Galaxy
                     }
                 }
             }
+
+            if (body is Entity entity)
+                MineralDepositFactory.EnsureLayers(entity);
         }
 
         /// <summary>
@@ -1517,7 +1547,11 @@ namespace Pulsar4X.Galaxy
                 mineralInfo = body.GetDataBlob<MineralsDB>();
             }
 
+            mineralInfo.EnsureLayerDicts();
             mineralInfo.Minerals.Clear();  // because this function can be called on existing bodies we need to clear any existing minerals.
+            mineralInfo.MantleMinerals.Clear();
+            mineralInfo.SeabedMinerals.Clear();
+            mineralInfo.LayersGenerated = false;
 
             foreach (var min in minerals)
             {
@@ -1531,6 +1565,8 @@ namespace Pulsar4X.Galaxy
 
                 mineralInfo.Minerals.Add(min.ID, mdi);
             }
+
+            MineralDepositFactory.EnsureLayers(body);
         }
 
         /// <summary>

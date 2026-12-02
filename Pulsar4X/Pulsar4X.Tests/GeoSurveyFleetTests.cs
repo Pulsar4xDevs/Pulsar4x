@@ -9,6 +9,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using GameEngine.People;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
@@ -71,6 +72,7 @@ namespace Pulsar4X.Tests
             {
                 var sol = TestingUtilities.BasicSol(_sys);
                 var faction = FactionFactory.CreateFaction(Game, "survey-save-" + Guid.NewGuid().ToString("N"));
+                GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
                 var body = AddBody(sol, "Survey rock", 1e22, 1_000_000, 1.0, 10000);
                 var abs = body.GetDataBlob<PositionDB>().AbsolutePosition
                     + new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 50_000, 0, 0);
@@ -80,9 +82,10 @@ namespace Pulsar4X.Tests
 
                 _sys.ManagerSubpulses.ProcessSystem(_epoch + TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
                 var geo = body.GetDataBlob<GeoSurveyableDB>();
+                uint stageCost = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
                 Assert.IsTrue(geo.GeoSurveyStatus.TryGetValue(faction.Id, out var remaining), "the first day should earn points");
-                Assert.Less(remaining, geo.PointsRequired);
-                uint earned = geo.PointsRequired - remaining;
+                Assert.Less(remaining, stageCost);
+                uint earned = stageCost - remaining;
                 int shipId = ship.Id;
                 int bodyId = body.Id;
 
@@ -125,7 +128,9 @@ namespace Pulsar4X.Tests
             Assert.That(order.Name, Does.Contain("(0%)"));
 
             var geo = scene.Mars.GetDataBlob<GeoSurveyableDB>();
-            geo.GeoSurveyStatus[scene.Faction.Id] = geo.PointsRequired / 2;
+            uint l1 = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
+            geo.LevelPointsLeft[scene.Faction.Id] = l1 / 2;
+            geo.GeoSurveyStatus[scene.Faction.Id] = l1 / 2;
 
             Assert.That(order.Details, Is.EqualTo("50%"));
             Assert.That(order.Name, Does.Contain("(50%)"));
@@ -372,8 +377,12 @@ namespace Pulsar4X.Tests
             Assert.Less(wall.ElapsedMilliseconds, 14000,
                 "ProcessSystem past the first survey tick hung. " + Describe(scene));
             Assert.That(_sys.StarSysDateTime, Is.GreaterThanOrEqualTo(pastTick), Describe(scene));
-            Assert.IsTrue(scene.Mars.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(scene.Faction.Id),
-                "Mars completes on the first survey tick. " + Describe(scene));
+            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().HasLevel(scene.Faction.Id, 1), Is.True,
+                "Mars finishes L1 on the first survey tick (L1+L2 is 690, the kit does 600). " + Describe(scene));
+            var secondTick = pastTick + TimeSpan.FromDays(1);
+            _sys.ManagerSubpulses.ProcessSystem(secondTick);
+            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(scene.Faction.Id), Is.True,
+                "Mars completes L2 on the second survey tick. " + Describe(scene));
         }
 
         [Test]
@@ -622,6 +631,85 @@ namespace Pulsar4X.Tests
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
         }
 
+        [Test]
+        public void MoveToNearestGeoSurvey_Tier1SkipsAnL1Body_AndTier2GoesBackToIt()
+        {
+            var sol = TestingUtilities.BasicSol(_sys);
+            var closer = AddBody(sol, "Closer", 1e22, 1_000_000, smaAu: 0.2, geoPoints: 50);
+            var farther = AddBody(sol, "Farther", 1e22, 1_000_000, smaAu: 1.2, geoPoints: 50);
+
+            var faction = FactionFactory.CreateFaction(Game, "tier-target-" + Guid.NewGuid().ToString("N"));
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
+
+            var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
+            var ship = MakeSurveyShip(sol, origin + new Vector3(1_000_000, 0, 0), faction, "Surveyor");
+            var fleet = FleetFactory.Create(_sys, faction.Id, "Tier Survey");
+            fleet.GetDataBlob<FleetDB>().AddChild(ship);
+            fleet.GetDataBlob<FleetDB>().FlagShipID = ship.Id;
+
+            closer.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
+            farther.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
+            _sys.ShowNeutralEntityToFaction(faction.Id, closer.Id);
+            _sys.ShowNeutralEntityToFaction(faction.Id, farther.Id);
+
+            var shipPos = ship.GetDataBlob<PositionDB>();
+            double nearDist = closer.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
+            double farDist = farther.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
+            Assert.That(nearDist, Is.LessThan(farDist), "the L1 body must be the closer of the two");
+
+            GeoSurveyLevels.MarkComplete(closer.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.ReconLevel);
+            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.ReconLevel), Is.True);
+            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.False);
+
+            var tier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(tier1.Filter(closer), Is.False, "a recon-only ship is done with an L1 body");
+            Assert.That(tier1.Filter(farther), Is.True, "an unsurveyed body is still needed");
+            tier1.Execute(_epoch);
+            Assert.That(WarpTargetId(ship), Is.EqualTo(farther.Id),
+                "tier-1 skips the closer L1 body and moves on to the unsurveyed one");
+
+            ClearWarpOrders(ship, sol, _epoch);
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+
+            var tier2 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(tier2.Filter(closer), Is.True, "a crust-capable ship still has L2 to do on the L1 body");
+            Assert.That(tier2.Filter(farther), Is.True);
+            tier2.Execute(_epoch);
+            Assert.That(WarpTargetId(ship), Is.EqualTo(closer.Id),
+                "tier-2 goes back to the closer body that still needs a crust survey");
+        }
+
+        static int? WarpTargetId(Entity ship)
+        {
+            if (ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+            {
+                var warp = queue.ActionList.OfType<WarpMoveAction>().LastOrDefault();
+                if (warp != null)
+                    return warp.TargetEntityGuid;
+            }
+            if (ship.TryGetDataBlob<WarpMovingDB>(out var moving) && moving.TargetEntity != null)
+                return moving.TargetEntity.Id;
+            return null;
+        }
+
+        static void ClearWarpOrders(Entity ship, Entity parent, DateTime epoch)
+        {
+            if (ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+                queue.ActionList.RemoveAll(_ => true);
+            if (ship.HasDataBlob<WarpMovingDB>())
+                ship.RemoveDataBlob<WarpMovingDB>();
+            // The first warp order strips OrbitDB. Put the ship back on a parent
+            // orbit so the second MoveToNearest can price a cruise.
+            if (!ship.HasDataBlob<OrbitDB>())
+            {
+                var pos = ship.GetDataBlob<PositionDB>();
+                pos.SetParent(parent);
+                ship.SetDataBlob(OrbitDB.FromPosition(parent, ship, epoch));
+                OrbitProcessor.ProcessEntity(ship, epoch);
+            }
+        }
+
         static void ParkAtBody(Entity ship, Entity body)
         {
             if (ship.HasDataBlob<OrbitDB>())
@@ -651,6 +739,7 @@ namespace Pulsar4X.Tests
                 "Deimos must be a PositionDB child of Mars for PlanSubGoals");
 
             var faction = FactionFactory.CreateFaction(Game, "survey-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
 
@@ -693,6 +782,7 @@ namespace Pulsar4X.Tests
             var luna = AddMoon(earth, "Luna", 7.346e22, 1_737_400, sma_m: 384_400_000, geoPoints: 50, e: 0.055);
 
             var faction = FactionFactory.CreateFaction(Game, "luna-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
             var surveyorA = MakeSurveyShip(earth, earthAbs + new Vector3(leoR, 0, 0), faction, "Surveyor A");
@@ -745,6 +835,7 @@ namespace Pulsar4X.Tests
             var far = AddPlacedBody(sol, "Far", origin + new Vector3(3.8 * AuMetres, 0, 0), BodyType.Asteroid);
 
             var faction = FactionFactory.CreateFaction(Game, "rocks-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
             var fleet = FleetFactory.Create(_sys, faction.Id, "Rock Survey");
             var fleetDB = fleet.GetDataBlob<FleetDB>();
             Entity first = null!;

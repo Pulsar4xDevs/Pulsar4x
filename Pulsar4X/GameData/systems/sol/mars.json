@@ -7,6 +7,22 @@
       "Colonizable": true,
       "GeoSurveyPointsRequired": 575,
       "GenerateMinerals": "random",
+      "MantleMinerals": [
+        { "Id": "iron", "Abundance": 3.3, "Accessibility": 0.28 },
+        { "Id": "silicon", "Abundance": 3.5, "Accessibility": 0.26 },
+        { "Id": "aluminium", "Abundance": 2.8, "Accessibility": 0.22 },
+        { "Id": "nickel", "Abundance": 1.2, "Accessibility": 0.30 },
+        { "Id": "chromium", "Abundance": 1.0, "Accessibility": 0.24 },
+        { "Id": "titanium", "Abundance": 0.6, "Accessibility": 0.20 },
+        { "Id": "copper", "Abundance": 0.5, "Accessibility": 0.18 },
+        { "Id": "cobalt", "Abundance": 0.4, "Accessibility": 0.18 },
+        { "Id": "water", "Abundance": 2.4, "Accessibility": 0.16 },
+        { "Id": "hydrocarbons", "Abundance": 0.8, "Accessibility": 0.12 },
+        { "Id": "rare-earth-elements", "Abundance": 0.5, "Accessibility": 0.15 },
+        { "Id": "lithium", "Abundance": 0.4, "Accessibility": 0.14 },
+        { "Id": "fissionables", "Abundance": 0.4, "Accessibility": 0.12 },
+        { "Id": "tungsten", "Abundance": 0.3, "Accessibility": 0.11 }
+      ],
       "Info": {
         "Gravity": 3.72076,
         "Type": "terrestrial",

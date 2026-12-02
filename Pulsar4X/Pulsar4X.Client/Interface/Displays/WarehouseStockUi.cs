@@ -23,6 +23,8 @@ public readonly record struct WarehouseStockRow(
     public StockListingState ListingState { get; init; }
     public bool AdminSet { get; init; }
     public long? MaxAllowedMin { get; init; }
+    /// <summary>Mass of one unit in kg; exactly 1 means the figures are kilograms (compact kg/t/kt labels).</summary>
+    public long MassPerUnitKg { get; init; }
 }
 
 /// <summary>
@@ -129,6 +131,7 @@ public static class WarehouseStockUi
                     ListingState = rule.ListingState,
                     AdminSet = rule.AdminSet,
                     MaxAllowedMin = rule.MaxAllowedMin,
+                    MassPerUnitKg = rule.MassPerUnitKg,
                 };
             }
             foreach (var store in storage.Stores)
@@ -150,6 +153,7 @@ public static class WarehouseStockUi
                         ItemKind = item.ItemKind ?? "",
                         TypeName = typeName,
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
+                        MassPerUnitKg = (long)Math.Round(item.MassPerUnitKg),
                     };
                 }
             }

@@ -1010,7 +1010,7 @@ namespace Pulsar4X.Client
             var system = galaxy.GetSystem(SubjectSystemId() ?? "");
             if (entity == null || system == null) return null;
             var parent = entity.GetSoiParent(system);
-            return parent?.GetView<GeoSurveyView>() is { IsSurveyComplete: false } ? parent : null;
+            return GeoSurveyUi.NeedsShipSurvey(parent?.GetView<GeoSurveyView>()) ? parent : null;
         }
 
         EntitySnapshot? CurrentGravSurveySite(IClientGalaxy galaxy)
@@ -1224,14 +1224,22 @@ namespace Pulsar4X.Client
                         if (plot)
                             DisplayPlotSurveyHere(galaxy, commanded.Value, geo: true);
                         else
+                        {
+                            if (GeoSurveyUi.TierNote(candidates.Select(e => e.GetView<GeoSurveyView>())) is { } tierNote)
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                                ImGui.TextWrapped(tierNote);
+                                ImGui.PopStyleColor();
+                            }
                             DisplayTargetTree(candidates,
-                                e => e.GetView<GeoSurveyView>() is { IsSurveyComplete: false },
+                                e => GeoSurveyUi.NeedsShipSurvey(e.GetView<GeoSurveyView>()),
                                 "geosurvey-button",
                                 id => SubmitFleetCommand(new GeoSurveyCommand(commanded.Value, id)),
                                 starTargetsSystem: bandWell,
                                 keepParentWhenChildrenRemain: bandWell,
-                                markDone: e => e.GetView<GeoSurveyView>()?.IsSurveyComplete == true,
+                                markDone: e => GeoSurveyUi.DoneAtShipCap(e.GetView<GeoSurveyView>()),
                                 spanLabel: bandSpan);
+                        }
                         break;
                     case IssueOrderType.GravSurvey:
                         if (plot)

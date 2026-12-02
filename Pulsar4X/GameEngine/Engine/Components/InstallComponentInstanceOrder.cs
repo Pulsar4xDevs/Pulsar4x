@@ -54,7 +54,7 @@ namespace Pulsar4X.Engine.Orders
 
         internal override bool IsValidCommand(Game game)
         {
-            return true;
+            return Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(ComponentInstance?.Design, EntityCommanding) == null;
         }
     }
 }

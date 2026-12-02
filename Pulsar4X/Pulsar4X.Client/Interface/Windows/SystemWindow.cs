@@ -141,7 +141,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
             foreach (var body in bodies.Values.OrderBy(b => b.GetView<NameView>()?.Name ?? ""))
             {
                 var geo = body.GetView<GeoSurveyView>();
-                bool unsurveyed = geo != null && !geo.IsSurveyComplete;
+                bool unsurveyed = geo != null && !GeoSurveyUi.HasRecon(geo);
                 string name = body.GetView<NameView>()?.Name ?? ("body " + body.Id);
                 if (unsurveyed)
                 {
@@ -200,8 +200,9 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         var bodyType = entity.HasView<StarView>() ? "Star" : entity.GetView<BodyView>()?.BodyType ?? "";
 
         var geoSurvey = entity.GetView<GeoSurveyView>();
-        bool isSurveyComplete = geoSurvey?.IsSurveyComplete ?? false;
-        bool unsurveyed = geoSurvey != null && !isSurveyComplete;
+        // Recon (level 1) is enough to read a body's basics and found a colony; the survey column shows how far it goes.
+        bool hasRecon = GeoSurveyUi.HasRecon(geoSurvey);
+        bool unsurveyed = geoSurvey != null && !hasRecon;
 
         ImGui.TableNextColumn();
         if(depth > 0) ImGui.Indent(16 * depth);
@@ -236,7 +237,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         }
         else
         {
-            if(isSurveyComplete && entity.HasView<ColonizableView>())
+            if(GeoSurveyUi.CanFoundColony(geoSurvey) && entity.HasView<ColonizableView>())
             {
                 if(ImGui.SmallButton("Colonize") && _uiState.GameClient != null)
                 {
@@ -252,21 +253,9 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         ImGui.TableNextColumn();
         if(geoSurvey != null)
         {
-            if(geoSurvey.HasSurveyStarted)
-            {
-                if(isSurveyComplete)
-                {
-                    ImGui.Text("Complete");
-                }
-                else
-                {
-                    ImGui.Text(geoSurvey.PercentComplete.ToString("#.##") + "%%");
-                }
-            }
-            else
-            {
-                ImGui.Text("Surveyable");
-            }
+            ImGui.TextUnformatted(GeoSurveyUi.Badge(geoSurvey));
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(GeoSurveyUi.Tooltip(geoSurvey));
         }
         else
         {
@@ -285,7 +274,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         if (!string.IsNullOrEmpty(tip) && ImGui.IsItemHovered())
             ImGui.SetTooltip(tip);
 
-        if(isSurveyComplete)
+        if(hasRecon)
         {
             var body = entity.GetView<BodyView>();
             ImGui.TableNextColumn();

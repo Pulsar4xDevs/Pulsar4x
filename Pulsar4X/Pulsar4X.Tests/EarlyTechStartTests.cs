@@ -123,7 +123,7 @@ public class EarlyTechStartTests
 
             Assert.That(store.ModManifests.Select(m => m.Namespace),
                 Is.EqualTo(new[] { "Pulsar4x", "dependent" }));
-            Assert.That(store.ComponentTemplates, Does.ContainKey("mine"));
+            Assert.That(store.ComponentTemplates, Does.ContainKey("dedicated-mine"));
         }
         finally
         {
@@ -285,7 +285,7 @@ public class EarlyTechStartTests
             .Single(c => c.FactionOwnerID == faction.Id);
 
         var installations = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys.ToList();
-        foreach (var id in new[] { "default-design-mine", "default-design-refinery-site", "default-design-factory-site",
+        foreach (var id in new[] { "default-design-start-iron-mine", "default-design-refinery-site", "default-design-factory-site",
                      "default-design-shipyard", "default-design-research-lab", "default-design-city-hall" })
             Assert.That(installations, Does.Contain(id), id);
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
@@ -370,7 +370,7 @@ public class EarlyTechStartTests
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
 
         // Basic industry and rockets are known.
-        foreach (var known in new[] { "mine", "refinery", "factory", "shipyard", "conventional-engine", "solarArray", "ship-command" })
+        foreach (var known in new[] { "dedicated-mine", "refinery", "factory", "shipyard", "conventional-engine", "solarArray", "ship-command" })
             Assert.That(data.ComponentTemplates.ContainsKey(known), Is.True, known);
 
         // Advanced systems are not, but can be researched toward.

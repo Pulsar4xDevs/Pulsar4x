@@ -17,8 +17,19 @@ namespace Pulsar4X.People
         public CommanderTypes Type { get; internal set; }
         public int Experience { get; internal set; } = 0;
         public int ExperienceCap { get; internal set; } = 0;
-        /// <summary>Per-domain XP (Command / Nav / Survey). <see cref="Experience"/> is the sum.</summary>
+        /// <summary>Per-domain XP (Command / Nav / Survey / Industry / Trade). <see cref="Experience"/> is the sum.</summary>
+        [JsonProperty]
+        [JsonConverter(typeof(SkillPointsConverter))]
         public Dictionary<SkillDomain, int> Skills { get; internal set; } = new();
+
+        /// <summary>The game-day (date only) the daily skill-grant counters apply to. Empty until the first capped grant.</summary>
+        [JsonProperty]
+        public DateTime DailySkillGrantDate { get; internal set; }
+
+        /// <summary>XP already granted today, by domain, for the daily cap on market and industry head grants.</summary>
+        [JsonProperty]
+        [JsonConverter(typeof(SkillPointsConverter))]
+        public Dictionary<SkillDomain, int> DailySkillGranted { get; internal set; } = new();
         public DateTime CommissionedOn { get; internal set; }
         public DateTime RankedOn { get; internal set; }
         public int AssignedTo { get; internal set; } = -1;
@@ -57,6 +68,8 @@ namespace Pulsar4X.People
             Experience = commanderDB.Experience;
             ExperienceCap = commanderDB.ExperienceCap;
             Skills = new Dictionary<SkillDomain, int>(commanderDB.Skills);
+            DailySkillGrantDate = commanderDB.DailySkillGrantDate;
+            DailySkillGranted = new Dictionary<SkillDomain, int>(commanderDB.DailySkillGranted);
             CommissionedOn = commanderDB.CommissionedOn;
             RankedOn = commanderDB.RankedOn;
             PortraitSeed = commanderDB.PortraitSeed;

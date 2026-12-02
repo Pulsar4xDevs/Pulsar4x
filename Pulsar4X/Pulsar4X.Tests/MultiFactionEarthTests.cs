@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -64,11 +65,13 @@ public class MultiFactionEarthTests
         Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
         Assert.That(player.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 
-        // §5.4 staffing shrink: ~6,210 CrewReq on the company's Earth installations.
+        // §5.4 staffing shrink, with starter mines: 6,127 CrewReq on the company's Earth
+        // installations. The old generic mine was 800 crew; the three 1/5-area starter mines
+        // (iron, aluminium, copper) are 239 crew each, 717 together (6,210 - 800 + 717 = 6,127).
         long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");
-        Assert.That(crewReq, Is.EqualTo(6210));
+        Assert.That(crewReq, Is.EqualTo(6127));
         // The 2,000-crew stock yard keeps its 400 assembly points; yards build only ships (no component points).
         var yard = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-shipyard"].Single().Design;
         Assert.That(yard.CrewReq, Is.EqualTo(2000));
@@ -147,6 +150,10 @@ public class MultiFactionEarthTests
         var species = player.GetDataBlob<FactionInfoDB>().Species[0];
         Assert.That(lunaBody.TryGetFactionColonyOnBody(player.Id, out _), Is.False);
         Assert.That(lunaBody.ColoniesOnBody(), Has.Count.EqualTo(1));
+
+        // Founding on Luna (which has a survey record) needs at least L1 recon.
+        Assert.That(lunaBody.TryGetDataBlob<GeoSurveyableDB>(out var lunaSurvey), Is.True);
+        GeoSurveyLevels.MarkComplete(lunaSurvey, player.Id, GeoSurveyLevels.ReconLevel);
 
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, lunaBody)), Is.True);
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + System.TimeSpan.FromHours(1));

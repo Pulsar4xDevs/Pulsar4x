@@ -32,7 +32,7 @@ public class FacilityIdleStateTests
     // Independent oracles: the shares and nameplates from the brief and the data formulas.
     const double LabIdle = 0.2, MineIdle = 0.1, SiteIdle = 0.1;
     const double Lab_kW = 3000;
-    const double Mine_kW = 4500 * 15 * 0.05 / 24;     // MiningAmount x 15 minerals x 0.05 kWh/kg / 24 h
+    static readonly double Mine_kW = 4500 * 0.05 / 24 * Math.Pow(0.2, -0.15); // starter iron mine (1/5 area) x Pow(Area/1e6, -0.15)
     const double Site_kW = 8 * 10 / 24.0;             // Level 1 x 8 points x 10 kWh/point / 24 h
 
     ModDataStore _store = null!;
@@ -66,7 +66,7 @@ public class FacilityIdleStateTests
     ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
     ColonyPowerConsumer Line(string id) => Power.Consumers.Single(c => c.DesignId == id);
     ColonyPowerConsumer Labs => Line("default-design-research-lab");
-    ColonyPowerConsumer Mine => Line("default-design-mine");
+    ColonyPowerConsumer Mine => Line("default-design-start-iron-mine");
     ColonyPowerConsumer Sites => Line("default-design-local-construction-site");
 
     // ---- labs ----
@@ -240,7 +240,7 @@ public class FacilityIdleStateTests
     ICargoable FillStores()
     {
         var storage = _earth.GetDataBlob<CargoStorageDB>();
-        var mine = Info.ComponentDesigns["default-design-mine"].GetAttribute<MineResourcesAtbDB>();
+        var mine = Info.ComponentDesigns["default-design-start-iron-mine"].GetAttribute<MineResourcesAtbDB>();
         ICargoable? filler = null;
         foreach (var id in mine.ResourcesPerEconTick.Keys)
         {

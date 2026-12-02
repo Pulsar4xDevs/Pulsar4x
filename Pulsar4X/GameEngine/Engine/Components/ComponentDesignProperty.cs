@@ -161,8 +161,15 @@ namespace Pulsar4X.Components
 
         public void SetValueFromDictionaryExpression(string key)
         {
-            //Formula.ReplaceExpression(GuidDictionary[key].Result.ToString());
-            Formula = GuidDictionary[key];
+            // Keep this property's Formula object so dependants (Power Draw, crew, etc.)
+            // still re-evaluate. Replacing Formula used to leave those stats stale after
+            // a dropdown change, because PropertyValue only re-evaluates a null Result.
+            var selected = GuidDictionary[key];
+            if (!ReferenceEquals(Formula, selected))
+            {
+                Formula.ReplaceExpression(selected.RawExpressionString);
+                Formula.Evaluate();
+            }
             ParentComponent.SetAttributes();
         }
 
@@ -219,6 +226,73 @@ namespace Pulsar4X.Components
 
         public double Value { get { return Formula.DResult; } }
         public string ValueString {get { return Formula.StrResult; } }
+
+        /// <summary>
+        /// The current formula result as text, whether it is a number or a string.
+        /// Use this for designer display of <see cref="GuiHint.GuiTextSelectionFormula"/>:
+        /// <see cref="Value"/> / <c>DResult</c> throw when the result is a string (mineral UniqueIDs).
+        /// Unlike <see cref="ValueString"/> this also stringifies numeric results.
+        /// </summary>
+        public string ResultAsString
+        {
+            get
+            {
+                if (Formula == null)
+                    return "";
+                if (Formula.Result == null)
+                    Formula.Evaluate();
+                return Formula.Result?.ToString() ?? "";
+            }
+        }
+
+        /// <summary>
+        /// The DataDict key whose expression matches the current formula result,
+        /// or null if this property has no dictionary or no key matches.
+        /// For <see cref="GuiHint.GuiTextSelectionFormula"/> this is the dropdown label
+        /// (e.g. "Iron"), while <see cref="ValueString"/> is the formula result (e.g. "iron").
+        /// </summary>
+        public string? SelectedDictionaryKey
+        {
+            get
+            {
+                if (GuidDictionary == null || Formula == null)
+                    return null;
+                if (Formula.Result == null)
+                    Formula.Evaluate();
+                object current = Formula.Result;
+                foreach (var kvp in GuidDictionary)
+                {
+                    if (ReferenceEquals(Formula, kvp.Value))
+                        return kvp.Key;
+                    if (kvp.Value.Result == null)
+                        kvp.Value.Evaluate();
+                    if (Equals(kvp.Value.Result, current))
+                        return kvp.Key;
+                }
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Point <see cref="ListSelection"/> at the DataDict entry that matches the
+        /// current formula, so a reloaded design's combo shows the saved option.
+        /// </summary>
+        public void SyncListSelectionFromFormula()
+        {
+            if (GuidDictionary == null)
+                return;
+            string? key = SelectedDictionaryKey;
+            int i = 0;
+            foreach (var kvp in GuidDictionary)
+            {
+                if (key != null && kvp.Key == key)
+                {
+                    ListSelection = i;
+                    return;
+                }
+                i++;
+            }
+        }
 
         public double MinValue = double.MinValue;
         internal ChainedExpression MinValueFormula { get; set; }

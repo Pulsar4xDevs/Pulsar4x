@@ -623,7 +623,10 @@ namespace Pulsar4X.Client
                 ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Crew", ImGuiTableColumnFlags.None, 0.10f);
-                ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.None, 0.16f);
+                var style = ImGui.GetStyle();
+                float actionBtn = ImGui.CalcTextSize("^").X + style.FramePadding.X * 2f;
+                ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed,
+                    ShipDesignUi.ActionsColumnWidth(actionBtn, style.ItemSpacing.X, style.CellPadding.X));
                 ImGui.TableHeadersRow();
 
                 int selectedItem = -1;

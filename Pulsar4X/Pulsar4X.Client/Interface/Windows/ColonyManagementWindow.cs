@@ -265,6 +265,9 @@ namespace Pulsar4X.Client
                         MarketSeatDisplay.DrawMarket(
                             selectedColony.Id, marketColony, marketGalaxy, _uiState, ref _marketSeatRefusal);
                     }
+                    if (!ForeignEntities.IsReadOnly(selectedColony))
+                        PriceIntelDisplay.Draw(selectedColony.Id, _uiState.GameClient,
+                            DateDisplay.FormatDateTime(selectedSystem.DateTime));
                     MarketTabDisplay.Display(
                         selectedColony,
                         marketView,
@@ -292,7 +295,11 @@ namespace Pulsar4X.Client
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Mining)
                     && selectedColony.GetView<ColonyMiningView>() is { } mining && ImGui.BeginTabItem("Mining"))
                 {
-                    mining.Display();
+                    var miningPlanetId = selectedColony.GetView<ColonyView>()?.PlanetEntityId;
+                    var miningGeo = miningPlanetId is { } miningPlanet
+                        ? selectedSystem.GetEntity(miningPlanet)?.GetView<GeoSurveyView>()
+                        : null;
+                    mining.Display(miningGeo);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Staffing)

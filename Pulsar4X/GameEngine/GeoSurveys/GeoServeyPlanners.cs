@@ -49,7 +49,7 @@ public class ServeyBodyPlanner : IGoalPlanner
         {
             plan = PlanResult.Fail("Not a valid target");
         }
-        else if (surveyable.IsSurveyComplete(ship.FactionOwnerID))
+        else if (!surveyable.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship.Manager?.Game, ship.FactionOwnerID)))
         {
             plan = PlanResult.Done();
         }
@@ -336,7 +336,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             return false;
         if (targetEntity.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
         {
-            if (!surveyable.IsSurveyComplete(factionID))
+            if (surveyable.NeedsSurvey(factionID, GeoSurveyLevels.ShipSurveyTier(targetEntity.Manager?.Game, factionID)))
                 return true;
         }
         return false;

@@ -192,7 +192,7 @@ namespace Pulsar4X.Tests
             received.Clear(); // discard the initial connect push
 
             var result = _server.SubmitCommand(session, new CreateComponentDesignCommand(
-                session.FactionId, "mine", "Paused Mine", Array.Empty<DesignerInput>()));
+                session.FactionId, "dedicated-mine", "Paused Mine", Array.Empty<DesignerInput>()));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
             var push = received.LastOrDefault(e => e.Type == GameEventType.EntityChanged && e.EntityId == colony.Id

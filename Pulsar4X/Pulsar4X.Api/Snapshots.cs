@@ -1157,13 +1157,32 @@ public sealed record WarpMovingView(double SpeedMps) : IComponentView
 }
 
 /// <summary>Geological survey state of a body, scoped to the requesting faction.</summary>
+public sealed record GeoSurveyLayerView(
+    DepositLayer Layer,
+    bool IsComplete = false,
+    bool HasStarted = false,
+    /// <summary>0–100 of this layer, 0 if it has not started and 100 if complete.</summary>
+    double PercentComplete = 0,
+    long PointsRequired = 0,
+    long PointsCompleted = 0);
+
 public sealed record GeoSurveyView(
     bool IsSurveyComplete,
     bool HasSurveyStarted = false,
-    /// <summary>0–100, only meaningful once the survey has started.</summary>
+    /// <summary>0–100 of the current ship stage, only meaningful once the survey has started.</summary>
     double PercentComplete = 0,
     long PointsRequired = 0,
-    long PointsCompleted = 0) : IComponentView;
+    long PointsCompleted = 0,
+    /// <summary>Highest completed crust survey level for this faction (0 unsurveyed, 1 recon, 2 crust).</summary>
+    int Level = 0,
+    /// <summary>Highest ship survey level this faction can currently perform (1 without Crust Survey, 2 with it).</summary>
+    int ShipTierCap = 1,
+    /// <summary>
+    /// Mantle and/or seabed progress for this faction, when the body has that layer.
+    /// Crust stays on <see cref="Level"/> / <see cref="PercentComplete"/>. Null when the body
+    /// has neither a mantle nor a seabed. Added for Uxie; trailing and optional.
+    /// </summary>
+    IReadOnlyList<GeoSurveyLayerView>? Layers = null) : IComponentView;
 
 /// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
 public sealed record ColonizableView : IComponentView;
@@ -1180,12 +1199,20 @@ public enum DepositAccess
 /// (amounts are pre-obscured server-side at partial access).</summary>
 public sealed record MineralDepositsView(IReadOnlyList<MineralDepositRow> Deposits) : IComponentView;
 
+public enum DepositLayer
+{
+    Crust,
+    Mantle,
+    Seabed,
+}
+
 public sealed record MineralDepositRow(
     int MineralId,
     string Name,
     DepositAccess Access,
     long Amount,
-    double Accessibility);
+    double Accessibility,
+    DepositLayer Layer = DepositLayer.Crust);
 
 /// <summary>Gravitational (jump-point) survey state of a location, scoped to the requesting faction.</summary>
 public sealed record GravSurveyView(
@@ -1398,7 +1425,8 @@ public sealed record MineralMiningRow(
     long? AvailableToMine,     // null when the faction's survey data can't resolve the amount
     double Accessibility,
     long AnnualProduction,     // 0 when the colony can't mine this mineral
-    bool CanMine)
+    bool CanMine,
+    DepositLayer Layer = DepositLayer.Crust)
 {
     /// <summary>Annual production of this mineral by every colony on the body, all factions included
     /// (multi-faction phase 1). Equals <see cref="AnnualProduction"/> for a lone colony.</summary>
@@ -1923,12 +1951,22 @@ public sealed record ConstructionJobView(
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>
-public sealed record ConstructionCrateView(int ComponentId, string DesignId, string Name, long MountCost);
+public sealed record ConstructionCrateView(
+    int ComponentId,
+    string DesignId,
+    string Name,
+    long MountCost,
+    /// <summary>Why this crate cannot be mounted on this colony (a mantle or seabed facility on a body without that layer), from
+    /// <c>GeoSurveyLevels.InstallRefusal</c>. Null when it can, and for a ship's view (the target colony is not known yet).</summary>
+    string? Refusal = null);
 
 /// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
 public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
 {
     public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
+
+    /// <summary>Why this design cannot be built on this colony (see <see cref="ConstructionCrateView.Refusal"/>). Null when it can.</summary>
+    public string? Refusal { get; init; }
 }
 
 /// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>

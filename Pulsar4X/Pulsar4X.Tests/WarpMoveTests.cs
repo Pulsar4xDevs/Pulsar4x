@@ -1215,17 +1215,19 @@ namespace Pulsar4X.Tests
             Assert.Less(orbit.Eccentricity, 0.05);
 
             var surveyDeadline = eti + TimeSpan.FromDays(3);
+            // This faction has no crust-survey tech; the ship can only finish L1. The test is
+            // that the surveyor arrives and does the work it can, not that L2 completes.
             while (_starSys.StarSysDateTime < surveyDeadline
-                   && !rock.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id)
+                   && !rock.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, 1)
                    && goal.Status is not GoalStatus.Failed)
             {
                 AdvanceTo(_starSys.StarSysDateTime + TimeSpan.FromHours(1));
                 AssertShipVisibleAtRock(ship, rock, goal);
             }
 
-            Assert.IsTrue(rock.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id)
+            Assert.IsTrue(rock.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, 1)
                           || ship.GetDataBlob<ActionQueueDB>().ActionList.Any(a => a is GeoSurveyOrder && a.IsRunning),
-                "surveyor should be surveying Flora or have finished. " + DescribeMove(ship, goal));
+                "surveyor should be surveying Flora or have finished L1. " + DescribeMove(ship, goal));
         }
 
         [Test]

@@ -152,7 +152,9 @@ public static class StockRules
            && job.ResourcesRequiredRemaining.Values.Sum() >= (job.ResourcesCosts?.Values.Sum() ?? 0)
            && job.EnergyUsed <= 0;
 
-    /// <summary>Cancels this colony's not-started jobs queued for the item's Min rule. Feeder jobs are left: other jobs may count on them.</summary>
+    /// <summary>Cancels this colony's not-started jobs queued for the item's Min rule. Feeder jobs are left: other jobs may count on them.
+    /// A started or edited job is left on the line but untagged, so it is no longer the warehouse's: a later Min
+    /// posts its own job instead of enlarging leftover work.</summary>
     static int CancelMinJobs(Entity colony, string cargoId)
     {
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
@@ -160,11 +162,16 @@ public static class StockRules
         int cancelled = 0;
         foreach (var (lineId, line) in industry.ProductionLines)
         {
-            foreach (var job in line.Jobs.Where(j => j.StockRuleCargoId == cargoId && NotStarted(j)).ToList())
+            foreach (var job in line.Jobs.Where(j => j.StockRuleCargoId == cargoId).ToList())
             {
-                IndustryTools.CancelExsistingJob(colony, lineId, job.JobID);
-                ShipLogBook.NoteIndustryChange(colony, $"Cancelled {job.Name} x{job.NumberOrdered}: its warehouse minimum was cleared");
-                cancelled++;
+                if (NotStarted(job))
+                {
+                    IndustryTools.CancelExsistingJob(colony, lineId, job.JobID);
+                    ShipLogBook.NoteIndustryChange(colony, $"Cancelled {job.Name} x{job.NumberOrdered}: its warehouse minimum was cleared");
+                    cancelled++;
+                }
+                else
+                    job.StockRuleCargoId = null;
             }
         }
         return cancelled;
@@ -172,8 +179,9 @@ public static class StockRules
 
     /// <summary>
     /// The industry head's work for the Min rules: for each item below its Min (stock plus what queued jobs will make),
-    /// one job for the gap goes on the fastest line that builds it, with its feeders. Nothing without a seated
-    /// industry head. Returns the number of jobs queued.
+    /// the gap is added to an existing queued or in-progress job for that item if there is one, otherwise one
+    /// new job goes on the fastest line that builds it, with its feeders. Nothing without a seated
+    /// industry head. Returns the number of new jobs queued (enlarging an existing job is not a new job).
     /// </summary>
     public static int QueueTowardMin(Entity colony)
     {
@@ -208,8 +216,15 @@ public static class StockRules
                 continue;
             }
             long perBatch = IndustryTools.OutputPerItem(design);
+            ushort batches = (ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue);
+            // Only enlarge a job already tagged for this rule. A player job, or any other
+            // untagged order, stays the player's; the warehouse posts its own Min job.
+            var existingMin = IndustryTools.ExistingOpenJob(colony, design.UniqueID);
+            if (existingMin != null && existingMin.StockRuleCargoId == rule.CargoId
+                && IndustryTools.TryAddToExistingJob(colony, design, batches, "the warehouse minimum", out _))
+                continue;
             var job = new IndustryJob(design) { StockRuleCargoId = rule.CargoId };
-            job.InitialiseJob((ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue), false);
+            job.InitialiseJob(batches, false);
             if (!IndustryTools.SetJobToFastest(industry, job))
                 continue;
             queued++;

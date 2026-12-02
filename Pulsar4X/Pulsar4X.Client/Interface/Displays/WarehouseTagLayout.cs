@@ -59,8 +59,9 @@ public static class WarehouseTagLayout
             ? PeakedLabelHang.HangLeft
             : PeakedLabelHang.HangRight;
 
-    public static string Caption(WarehouseHandle handle, int value)
-        => WarehouseRangeUi.FormatBoundLabel(new[] { NameOf(handle) }, value);
+    /// <summary>Compact caption: "Sell 50k", or "Sell 2.5 T" on a kilogram row. The tooltip keeps the exact figure.</summary>
+    public static string Caption(WarehouseHandle handle, int value, long massPerUnitKg = 0)
+        => WarehouseRangeUi.FormatBoundLabel(new[] { NameOf(handle) }, value, massPerUnitKg);
 
     /// <summary>
     /// Place the market pair (Buy, Sell) and the industry pair (Make, Recycle) as two independent
@@ -83,7 +84,7 @@ public static class WarehouseTagLayout
         foreach (var handle in HandlesFor(state))
         {
             int value = WarehouseRangeUi.ValueOf(state, handle);
-            string text = Caption(handle, value);
+            string text = Caption(handle, value, state.MassPerUnitKg);
             var box = measure(text);
             float peakX = (float)WarehouseRangeUi.ValueToPx(
                 value, state.AxisMin, state.AxisMax, trackLeft, trackWidth);

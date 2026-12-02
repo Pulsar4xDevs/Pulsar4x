@@ -44,6 +44,33 @@ public static class CommanderSkills
         db.Experience = total;
     }
 
+    /// <summary>
+    /// Grants <paramref name="amount"/> in <paramref name="domain"/>, but no more than
+    /// <paramref name="dailyCap"/> minus what this commander already received in that domain
+    /// on <paramref name="atDateTime"/>'s game day. Returns the points actually granted.
+    /// </summary>
+    public static int GrantDaily(CommanderDB db, SkillDomain domain, DateTime atDateTime, int amount, int dailyCap)
+    {
+        if (amount <= 0 || dailyCap <= 0)
+            return 0;
+        if (db.DailySkillGrantDate.Date != atDateTime.Date)
+        {
+            db.DailySkillGrantDate = atDateTime.Date;
+            db.DailySkillGranted.Clear();
+        }
+        int already = db.DailySkillGranted.TryGetValue(domain, out var v) ? v : 0;
+        int room = dailyCap - already;
+        if (room <= 0)
+            return 0;
+        int grant = Math.Min(amount, room);
+        int before = Get(db, domain);
+        Grant(db, domain, grant);
+        int given = Get(db, domain) - before;
+        if (given > 0)
+            db.DailySkillGranted[domain] = already + given;
+        return given;
+    }
+
     /// <summary>1.0 at skill 0. Each point of skill adds 0.01. A filled cap of 100 stays 2.0.</summary>
     public static float Quality(CommanderDB db, SkillDomain domain)
         => 1f + Get(db, domain) / 100f;
@@ -139,16 +166,50 @@ public static class CommanderTechniques
 {
     public const float WarpBrakeNavQuality = 1.25f;
 
+    /// <summary>
+    /// Industry quality that unlocks Factory split. Same bar as Warp brake (25 skill points, quality 1.25).
+    /// A busy industry head at the 10 XP/day cap reaches it in three days.
+    /// </summary>
+    public const float FactorySplitIndustryQuality = 1.25f;
+
+    /// <summary>
+    /// Trade quality that unlocks Price intel. Same bar as Warp brake (25 skill points, quality 1.25).
+    /// A busy market head at the 10 XP/day sales cap reaches it in three days.
+    /// </summary>
+    public const float PriceIntelTradeQuality = 1.25f;
+
     public static readonly CommanderTechnique WarpBrake = new(
         "Warp brake",
         "Coasts out in a gravity well and warps back to low orbit to shed speed.",
         db => CommanderSkills.Quality(db, SkillDomain.Nav) >= WarpBrakeNavQuality);
 
-    public static readonly CommanderTechnique[] All = { WarpBrake };
+    public static readonly CommanderTechnique FactorySplit = new(
+        "Factory split",
+        "Splits a large factory job across the colony's eligible production lines, weighted by rate and queue load.",
+        db => CommanderSkills.Quality(db, SkillDomain.Industry) >= FactorySplitIndustryQuality);
+
+    public static readonly CommanderTechnique PriceIntel = new(
+        "Price intel",
+        "Compares this colony's listed prices to trade-partner markets on the same body.",
+        db => CommanderSkills.Quality(db, SkillDomain.Trade) >= PriceIntelTradeQuality);
+
+    public static readonly CommanderTechnique[] All = { WarpBrake, FactorySplit, PriceIntel };
 
     /// <summary>
     /// The commander aboard this ship. A fleet commander who is not aboard does not count.
     /// </summary>
     public static bool KnowsWarpBrake(Entity ship)
         => CommanderSkills.TryGetCommander(ship, out _, out var db) && WarpBrake.Known(db);
+
+    /// <summary>The seated industry head on this colony knows Factory split.</summary>
+    public static bool KnowsFactorySplit(Entity colony)
+        => GameEngine.People.IndustrySeat.TryGetHead(colony, out var head)
+            && head.TryGetDataBlob<CommanderDB>(out var db)
+            && FactorySplit.Known(db);
+
+    /// <summary>The seated market head on this colony knows Price intel.</summary>
+    public static bool KnowsPriceIntel(Entity colony)
+        => GameEngine.People.MarketSeat.TryGetHead(colony, out var head)
+            && head.TryGetDataBlob<CommanderDB>(out var db)
+            && PriceIntel.Known(db);
 }

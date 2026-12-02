@@ -36,13 +36,21 @@ namespace Pulsar4X.Client
 
             if (manager.NamedWindowsByType.TryGetValue(typeof(EntityCard), out var windowList))
             {
-                // Reuse an existing inactive window if available
-                foreach (var window in windowList.Cast<EntityCard>().Where(w => !w.GetActive()))
+                var cards = windowList.Cast<EntityCard>().ToList();
+                var chosen = PreferExistingCard(cards, entity.EntityId, entity.SystemId);
+                if (chosen != null)
                 {
-                    window.SetEntity(entity.EntityId, entity.SystemId);
-                    window.SetActive(true);
-                    DeactivateAllOtherWindows(window);
-                    return window;
+                    bool alreadyShowing = chosen.IsShowing &&
+                        chosen.EntityId == entity.EntityId &&
+                        chosen.SystemId == entity.SystemId;
+                    if (!alreadyShowing)
+                        chosen.SetEntity(entity.EntityId, entity.SystemId);
+                    // Reopen a closing card; a card already showing this entity is left alone
+                    // so the open animation does not replay (the shuffle/flicker).
+                    if (!alreadyShowing)
+                        chosen.SetActive(true);
+                    DeactivateAllOtherWindows(chosen);
+                    return chosen;
                 }
             }
             string name = "EntityCard|" + _idCounter++;
@@ -51,6 +59,27 @@ namespace Pulsar4X.Client
             entityCard.SetActive(true);
             DeactivateAllOtherWindows(entityCard);
             return entityCard;
+        }
+
+        /// <summary>
+        /// Pick a card to show <paramref name="entityId"/>: one already showing it, else any
+        /// currently open card (swap its entity), else an inactive card to reuse.
+        /// </summary>
+        internal static EntityCard? PreferExistingCard(IEnumerable<EntityCard> cards, int entityId, string systemId)
+        {
+            EntityCard? matchingActive = null;
+            EntityCard? otherActive = null;
+            EntityCard? inactive = null;
+            foreach (var card in cards)
+            {
+                if (card.IsShowing && card.EntityId == entityId && card.SystemId == systemId)
+                    matchingActive ??= card;
+                else if (card.IsShowing)
+                    otherActive ??= card;
+                else
+                    inactive ??= card;
+            }
+            return matchingActive ?? otherActive ?? inactive;
         }
     }
 
@@ -96,17 +125,31 @@ namespace Pulsar4X.Client
             SystemId = systemId;
         }
 
+        /// <summary>True when the card is open or opening, not closing or closed.</summary>
+        internal bool IsShowing => IsActive && _animationState != AnimationState.Closing;
+
         public new void SetActive(bool activeVal = true)
         {
-            if (activeVal && !IsActive)
+            if (activeVal)
             {
-                // Starting to open
-                _animationState = AnimationState.Opening;
-                _animationStartTime = DateTime.Now;
-                _animationProgress = 0f;
-                IsActive = true;
+                if (_animationState == AnimationState.Closing)
+                {
+                    // Re-selecting while the close animation is running: snap back open
+                    // instead of spawning a second card.
+                    _animationState = AnimationState.Open;
+                    _animationProgress = 1f;
+                    IsActive = true;
+                }
+                else if (!IsActive)
+                {
+                    // Starting to open
+                    _animationState = AnimationState.Opening;
+                    _animationStartTime = DateTime.Now;
+                    _animationProgress = 0f;
+                    IsActive = true;
+                }
             }
-            else if (!activeVal && IsActive)
+            else if (IsActive)
             {
                 // Starting to close
                 _animationState = AnimationState.Closing;
@@ -634,6 +677,23 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>The faction's survey level and, once a body has a mantle or an ocean, each layer's state.</summary>
+        private void DisplayLayerSurvey(GeoSurveyView? geo)
+        {
+            if (geo == null) return;
+            SectionLabel("SURVEY");
+            ImGui.Indent();
+            // The crust row already says how far the ship survey has got; mantle and seabed follow when the body has them.
+            GeoSurveyDisplay.DrawLayerRows(geo);
+            if (GeoSurveyUi.IsCappedBelowCrust(geo))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.TextUnformatted("Ships are limited to Recon until Crust Survey is researched.");
+                ImGui.PopStyleColor();
+            }
+            ImGui.Unindent();
+        }
+
         private void DisplaySurveyInfo()
         {
             if (_entity?.GetView<GravSurveyView>() is { } gravSurvey && _system != null)
@@ -673,31 +733,16 @@ namespace Pulsar4X.Client
             if (geoSurvey != null)
             {
                 const string rewardSummary =
-                    "Reveals:\n"
-                    + "  • Atmospheric composition\n"
-                    + "  • Mineral deposits and their accessibility\n"
-                    + "  • Surface conditions used to assess colonization";
-                float fill = 0f;
-                string tooltip;
-                if (geoSurvey.HasSurveyStarted && geoSurvey.PointsRequired > 0)
-                {
-                    fill = (float)(geoSurvey.PercentComplete / 100.0);
-                    if (geoSurvey.IsSurveyComplete)
-                    {
-                        tooltip = "Geological Survey\nComplete. Mineral and atmospheric data are available below.";
-                    }
-                    else
-                    {
-                        tooltip = "Geological Survey\nIn progress: " + geoSurvey.PercentComplete.ToString("0") + "%"
-                            + " (" + geoSurvey.PointsCompleted + " / " + geoSurvey.PointsRequired + " survey points)\n\n"
-                            + rewardSummary;
-                    }
-                }
-                else
-                {
-                    tooltip = "Geological Survey\nNot started. Send a ship with geo-survey ability to scan this body.\n\n"
-                        + rewardSummary;
-                }
+                    "Recon reveals:\n"
+                    + "  • Gravity, temperature and atmosphere\n"
+                    + "  • Approximate mineral amounts\n"
+                    + "Crust survey gives exact crust minerals. Mantle and seabed need a survey station.";
+                float fill = GeoSurveyUi.OverallFill(geoSurvey);
+                string tooltip = GeoSurveyUi.Tooltip(geoSurvey);
+                if (!GeoSurveyUi.HasRecon(geoSurvey) && !geoSurvey.HasSurveyStarted)
+                    tooltip += "\nNot started. Send a ship with geo-survey ability to scan this body.";
+                if (!GeoSurveyUi.HasCrust(geoSurvey))
+                    tooltip += "\n\n" + rewardSummary;
                 stages.Add(new SurveyProgressBar.Stage("Geo Survey", fill, tooltip));
             }
 
@@ -1067,10 +1112,13 @@ namespace Pulsar4X.Client
 
         private void DisplaySystemBodyContent()
         {
-            bool isGeoSurveyed = _entity!.GetView<GeoSurveyView>()?.IsSurveyComplete ?? false;
+            var geoView = _entity!.GetView<GeoSurveyView>();
+            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
+            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
 
             DisplayProgressIndicator();
-            if (!isGeoSurveyed)
+            DisplayLayerSurvey(geoView);
+            if (!GeoSurveyUi.HasCrust(geoView))
                 IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
 
             if (_entity.GetView<BodyView>() is { } body)
@@ -1096,7 +1144,7 @@ namespace Pulsar4X.Client
             if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();
@@ -1104,10 +1152,13 @@ namespace Pulsar4X.Client
 
         private void DisplaySmallBodyContent()
         {
-            bool isGeoSurveyed = _entity!.GetView<GeoSurveyView>()?.IsSurveyComplete ?? false;
+            var geoView = _entity!.GetView<GeoSurveyView>();
+            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
+            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
 
             DisplayProgressIndicator();
-            if (!isGeoSurveyed)
+            DisplayLayerSurvey(geoView);
+            if (!GeoSurveyUi.HasCrust(geoView))
                 IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
 
             if (_entity.GetView<BodyView>() is { } body)
@@ -1126,7 +1177,7 @@ namespace Pulsar4X.Client
             if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();
@@ -1184,11 +1235,11 @@ namespace Pulsar4X.Client
             DisplayOrders();
             DisplayColonyManagementLinks();
 
-            if (_entity.GetView<GeoSurveyView>()?.IsSurveyComplete == true
+            if (GeoSurveyUi.ShowMinerals(_entity.GetView<GeoSurveyView>())
                 && _entity.GetView<MineralDepositsView>() is { } deposits
                 && ImGui.CollapsingHeader("Minerals"))
             {
-                deposits.Display(_entity.Id);
+                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
             }
 
             DisplaySurveyInfo();

@@ -86,6 +86,8 @@ public class CargoInstallOrder : EntityAction
     {
         if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out factionEntity, out _entityCommanding))
         {
+            if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(facilityComponent?.Design, InstallOnEntity) != null)
+                return false;
             return true;
         }
         return false;

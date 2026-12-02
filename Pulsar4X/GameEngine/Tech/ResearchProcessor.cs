@@ -115,6 +115,9 @@ namespace Pulsar4X.Technology
             // If the tech level increased the tech research completed
             if (tech.Level > currentLvl)
             {
+                if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
+                    Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(entity.Manager?.Game ?? _game, factionInfoDB, unlocked);
+
                 // Remove the current tech from the queue
                 if(!researcherDB.TechQueue.TryDequeue(out var result))
                     throw new Exception("Unable to dequeue from tech queue");
@@ -125,6 +128,13 @@ namespace Pulsar4X.Technology
                 // Crew plan phase 4: life support efficiency applies at once to the whole fleet.
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)
                     Pulsar4X.Ships.ShipCrew.RefreshFactionLifeSupport(entity.Manager.Game, entity.FactionOwnerID);
+
+                // Layer mining techs are runtime accessibility bonuses on their own layer;
+                // existing colonies pick the new bonus up on level-up without a redesign.
+                if (tech.UniqueID == Pulsar4X.Industry.MiningHelper.CrustMiningTechId
+                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.MantleMiningTechId
+                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.SeabedMiningTechId)
+                    Pulsar4X.Industry.MiningHelper.RefreshFactionMiningRates(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
 
                 // if (cycleProject)
                 //     scientist.ProjectQueue.Add((project.UniqueID, true));

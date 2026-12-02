@@ -114,9 +114,15 @@ namespace Pulsar4X.Client
             DesignerInputs.Apply(_componentDesigner, component.PropertyValues);
             foreach (var property in _componentDesigner.ComponentDesignProperties.Values)
             {
-                if (property.GuiHint != GuiHint.GuiFuelTypeSelection) continue;
-                var cargoTypesToDisplay = GetFuelTypes(property, info);
-                property.ListSelection = cargoTypesToDisplay.FindIndex(item => item.UniqueID == property.ValueString);
+                if (property.GuiHint == GuiHint.GuiFuelTypeSelection)
+                {
+                    var cargoTypesToDisplay = GetFuelTypes(property, info);
+                    property.ListSelection = cargoTypesToDisplay.FindIndex(item => item.UniqueID == property.ValueString);
+                }
+                else if (property.GuiHint == GuiHint.GuiTextSelectionFormula)
+                {
+                    property.SyncListSelectionFromFormula();
+                }
             }
         }
 
@@ -1092,6 +1098,49 @@ namespace Pulsar4X.Client
             return cargoTypesToDisplay;
         }
 
+        /// <summary>
+        /// Reads whatever the designer UI would read for this property's GuiHint,
+        /// without drawing. Headless tests call this to cover the same getters as a frame,
+        /// including the Mineral Type path that used to call <c>Value</c> / <c>DResult</c>
+        /// on a string and crash.
+        /// </summary>
+        internal static void ReadGuiHintValues(ComponentDesignProperty property)
+        {
+            _ = property.IsEnabled;
+            _ = property.Description;
+            switch (property.GuiHint)
+            {
+                case 0:
+                case GuiHint.None:
+                    break;
+                case GuiHint.GuiTextDisplay:
+                    // The stats table reads Value inside a try/catch so non-numeric
+                    // display text is skipped rather than crashing the designer.
+                    try { _ = property.Value; }
+                    catch { }
+                    break;
+                case GuiHint.GuiSelectionMaxMin:
+                case GuiHint.GuiSelectionMaxMinInt:
+                case GuiHint.GuiSelectionMinMaxRange:
+                case GuiHint.GuiEnumSelectionList:
+                case GuiHint.GuiTechSelectionList:
+                case GuiHint.GuiOrdnanceSelectionList:
+                    _ = property.Value;
+                    break;
+                case GuiHint.GuiTextSelectionFormula:
+                    _ = property.ResultAsString;
+                    property.SyncListSelectionFromFormula();
+                    break;
+                case GuiHint.GuiFuelTypeSelection:
+                    _ = property.ValueString;
+                    break;
+                case GuiHint.GuiTechCategorySelection:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException();
+            }
+        }
+
         private void GuiHintTextSelectionFormula(ComponentDesignProperty property)
         {
             _listNames = new string[property.GuidDictionary.Count];
@@ -1103,16 +1152,16 @@ namespace Pulsar4X.Client
                 i++;
             }
 
+            property.SyncListSelectionFromFormula();
+
             Title(property.Name, property.Description);
 
-            ImGui.TextWrapped(property.Value.ToString());
+            ImGui.TextWrapped(property.ResultAsString);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
             if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
             {
-                var key = _listNames[property.ListSelection];
-                var value = property.GuidDictionary[key];
                 property.SetValueFromDictionaryExpression(_listNames[property.ListSelection]);
             }
         }

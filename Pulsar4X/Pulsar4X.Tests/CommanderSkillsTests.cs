@@ -1,6 +1,7 @@
 using System;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
+using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -90,27 +91,72 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void DomainOf_BootstrapColony_IsConstruction()
+        public void DomainOf_BootstrapColony_IsIndustry()
         {
-            Assert.AreEqual(SkillDomain.Construction, SkillDomains.DomainOf(GoalType.BootstrapColony, false));
+            Assert.AreEqual(SkillDomain.Industry, SkillDomains.DomainOf(GoalType.BootstrapColony, false));
             Assert.IsNull(SkillDomains.DomainOf(GoalType.BootstrapColony, true));
-            Assert.IsNotEmpty(SkillDomains.Effect(SkillDomain.Construction));
+            Assert.IsNotEmpty(SkillDomains.Effect(SkillDomain.Industry));
         }
 
         [Test]
-        public void GrantForCompleted_Bootstrap_IsConstruction_OnlyWhenCompleted()
+        public void GrantForCompleted_Bootstrap_IsIndustry_OnlyWhenCompleted()
         {
             var (ship, db) = ShipWithCommander();
 
             CommanderSkills.GrantForCompleted(ship, new Goal(GoalType.BootstrapColony) { Status = GoalStatus.Active });
-            Assert.AreEqual(0, CommanderSkills.Get(db, SkillDomain.Construction));
+            Assert.AreEqual(0, CommanderSkills.Get(db, SkillDomain.Industry));
 
             CommanderSkills.GrantForCompleted(ship, new Goal(GoalType.BootstrapColony) { Status = GoalStatus.Completed });
-            Assert.AreEqual(1, CommanderSkills.Get(db, SkillDomain.Construction));
+            Assert.AreEqual(1, CommanderSkills.Get(db, SkillDomain.Industry));
             Assert.AreEqual(0, CommanderSkills.Get(db, SkillDomain.Nav));
             Assert.AreEqual(0, CommanderSkills.Get(db, SkillDomain.Command));
             Assert.AreEqual(1, db.Experience);
         }
+
+        [Test]
+        public void Effect_IndustryAndTrade_AreListed()
+        {
+            Assert.IsNotEmpty(SkillDomains.Effect(SkillDomain.Industry));
+            Assert.IsNotEmpty(SkillDomains.Effect(SkillDomain.Trade));
+            Assert.That(SkillDomains.TryParse("Construction", out var alias), Is.True);
+            Assert.AreEqual(SkillDomain.Industry, alias);
+            Assert.That(SkillDomains.TryParse("Industry", out var industry), Is.True);
+            Assert.AreEqual(SkillDomain.Industry, industry);
+        }
+
+        [Test]
+        public void Skills_SaveAndLoad_MapsConstructionToIndustry()
+        {
+            var settings = new JsonSerializerSettings
+            {
+                PreserveReferencesHandling = PreserveReferencesHandling.Objects,
+                TypeNameHandling = TypeNameHandling.Objects,
+                ContractResolver = new NonPublicResolver(),
+            };
+            var db = new CommanderDB("Ada", 1, CommanderTypes.Civilian) { ExperienceCap = 100 };
+            CommanderSkills.Grant(db, SkillDomain.Industry, 12);
+            CommanderSkills.Grant(db, SkillDomain.Nav, 3);
+            string json = JsonConvert.SerializeObject(db, settings);
+            Assert.That(json, Does.Contain("Industry"));
+            Assert.That(json, Does.Not.Contain("Construction"));
+
+            var loaded = JsonConvert.DeserializeObject<CommanderDB>(json, settings)!;
+            Assert.AreEqual(12, CommanderSkills.Get(loaded, SkillDomain.Industry));
+            Assert.AreEqual(3, CommanderSkills.Get(loaded, SkillDomain.Nav));
+            Assert.AreEqual(15, loaded.Experience);
+
+            const string oldSave = """
+                {"Name":"Old","Rank":1,"Type":0,"Experience":12,"ExperienceCap":100,
+                 "Skills":{"Construction":12,"Nav":3}}
+                """;
+            var loose = new JsonSerializerSettings { ContractResolver = new NonPublicResolver() };
+            var fromOld = JsonConvert.DeserializeObject<CommanderDB>(oldSave, loose)!;
+            Assert.AreEqual(12, CommanderSkills.Get(fromOld, SkillDomain.Industry));
+            Assert.AreEqual(3, CommanderSkills.Get(fromOld, SkillDomain.Nav));
+            Assert.That(fromOld.Skills.ContainsKey(SkillDomain.Industry), Is.True);
+            Assert.That(fromOld.Skills.Count, Is.EqualTo(2));
+        }
+
 
         [Test]
         public void SurveyRate_NoCommander_IsKitSpeed_CapSurvey_Doubles()

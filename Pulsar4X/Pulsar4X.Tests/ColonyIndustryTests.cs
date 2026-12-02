@@ -61,7 +61,7 @@ public class ColonyIndustryTests
 
         var jobs = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs;
         Assert.That(jobs, Has.Count.EqualTo(1));
-        Assert.That(jobs[0].NumberOrdered, Is.EqualTo(1));
+        Assert.That(jobs[0].NumberOrdered, Is.EqualTo(1), "only one batch of inputs is on hand, so the 7-day lot is capped");
         Assert.That(jobs[0].Auto, Is.False);
         var row = Row(colony, "stainless-steel");
         Assert.That(row.Max, Is.EqualTo(world.Steel.OutputAmount));
@@ -70,6 +70,27 @@ public class ColonyIndustryTests
         // NPC trade fixes: the refining row asks the seed ask, never 0 (an ask of 0 gave the surplus away).
         Assert.That(row.Ask, Is.EqualTo(Pulsar4X.Energy.EnergyPricing.SeedAsk(Game, world.Info.Data, "stainless-steel")).And.GreaterThan(0));
         Assert.That(row.Bid, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void InputsForSeveralBatches_QueueAWeekOfOutputCappedByWhatCanBePaid()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, withRefinery: true);
+        // 10 batches of inputs. The line makes 25 batches a day (500 points / 20), so a 7-day lot is 175.
+        Stock(colony, world.Iron, 88 * 10);
+        Stock(colony, world.Chromium, 11 * 10);
+        Stock(colony, world.Hydrocarbons, 10);
+
+        var plan = new RunIndustryPlan().Plan(colony, new Goal(GoalType.RunIndustry), colony.StarSysDateTime);
+        var order = plan.Actions.OfType<IndustryOrder2>().Single();
+        Assert.That(order.IsValidCommand(Game), Is.True);
+        order.Execute(colony.StarSysDateTime);
+
+        var jobs = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs;
+        Assert.That(jobs, Has.Count.EqualTo(1));
+        Assert.That(jobs[0].NumberOrdered, Is.EqualTo(10), "affordable batches cap the 7-day lot of 175");
+        Assert.That(jobs[0].Auto, Is.False);
     }
 
     [Test]

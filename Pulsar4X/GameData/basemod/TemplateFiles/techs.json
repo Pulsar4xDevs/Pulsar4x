@@ -203,16 +203,70 @@
     "Payload": {
       "UniqueID": "tech-mining-production",
       "Name": "Mining Production Efficiency",
-      "Description": "Multiplies the kilograms per day of each mine and robo-miner. Level 0 is the installation's own rate. Each level adds 1.5 times that rate. Accessibility still scales each deposit: half at 0.5, one tenth at 0.1. The installations apply this same 1 + level * 1.5 expression. Needs Industrial Base.",
+      "Description": "Multiplies the kilograms per day of each mine and robo-miner. Level 0 is the installation's own rate; each level adds a quarter of it, up to three times at level 8. The multiplier is fixed into a mine when the design is made: a design made earlier keeps the rate it had, so redesign to use a new level. Accessibility still scales each deposit: half at 0.5, one tenth at 0.1. The installations read this tech's own multiplier. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
-      "MaxLevel": 11,
-      "DataFormula": "1 + [Level] * 1.5",
-      "CostFormula": "(1 + [Level]) * 100",
+      "MaxLevel": 8,
+      "DataFormula": "1 + [Level] * 0.25",
+      "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
+        "2": [
+          "tech-byproduct-recovery"
+        ],
         "3": [
           "tech-asteroid-mining"
+        ],
+        "4": [
+          "tech-crust-mining"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-byproduct-recovery",
+      "Name": "By-product Recovery",
+      "Description": "Better separation of the minor metals that come out of the ore with the main mineral. Multiplies each by-product fraction of a dedicated mine, 25% at level 0 up to 50% at level 5 (nickel gives copper and cobalt, titanium gives iron, rare earths give fissionables); a fraction never goes above 50%. Fixed into a mine when the design is made: a design made earlier keeps its by-products. Needs Mining Production Efficiency level 2.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-crust-mining",
+      "Name": "Crust Mining",
+      "Description": "Better access to crust deposits, which are today's surface deposits. Adds 0.05 to the accessibility of each crust deposit your mines work for each level, up to 0.25 at level 5, never above 1.0. A poor deposit gains the most in proportion: 0.1 becomes 0.35. Applies to every mine you have on crust deposits, not only new designs. Needs Mining Production Efficiency level 4.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * 0.05",
+      "CostFormula": "(1 + [Level]) * 1000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-mantle-mining",
+      "Name": "Mantle Mining",
+      "Description": "Better access to mantle deposits. Adds 0.05 to the accessibility of each mantle deposit your Mantle Mines work for each level, up to 0.25 at level 5, never above 1.0. Mantle only: crust and seabed deposits are not affected. Applies to every Mantle Mine you have, not only new designs. Needs Mantle Survey.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * 0.05",
+      "CostFormula": "(1 + [Level]) * 1000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-seabed-mining",
+      "Name": "Seabed Mining",
+      "Description": "Better access to seabed deposits. Adds 0.05 to the accessibility of each seabed deposit your Seabed Mines work for each level, up to 0.25 at level 5, never above 1.0. Seabed only: crust and mantle deposits are not affected. Applies to every Seabed Mine you have, not only new designs. Needs Seabed Survey.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 5,
+      "DataFormula": "[Level] * 0.05",
+      "CostFormula": "(1 + [Level]) * 1000"
     }
   },
   {
@@ -803,7 +857,7 @@
     "Payload": {
       "UniqueID": "tech-geo-surveyor",
       "Name": "Geological Surveyor",
-      "Description": "Geological surveys of system bodies. Unlocks the Geological Surveyor; further levels raise its maximum survey speed. Needs Electromagnetic Sensors.",
+      "Description": "Geological surveys of system bodies. Unlocks the Geological Surveyor; further levels raise its maximum survey speed. Level 2 opens Crust Survey. Needs Electromagnetic Sensors.",
       "Category": "tech-category-designs",
       "MaxLevel": 5,
       "DataFormula": "Max(0.3, [Level])",
@@ -811,6 +865,66 @@
       "Unlocks": {
         "1": [
           "geo-surveyor"
+        ],
+        "2": [
+          "tech-crust-survey"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-crust-survey",
+      "Name": "Crust Survey",
+      "Description": "Surface (crust) mineral surveys from a ship, including asteroids. The Geological Surveyor already fitted can do this once the tech is known: no new component, and existing survey ships pick it up. Needs Geological Surveyor level 2. Unlocks the Crust Survey Station, Mantle Survey and Seabed Survey.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 500",
+      "Unlocks": {
+        "1": [
+          "crust-survey-station",
+          "tech-mantle-survey",
+          "tech-seabed-survey"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-mantle-survey",
+      "Name": "Mantle Survey",
+      "Description": "Surveys of the mantle beneath a colony. Unlocks the Mantle Survey Station, the Mantle Mine and Mantle Mining; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "mantle-survey-station",
+          "mantle-mine",
+          "tech-mantle-mining"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-seabed-survey",
+      "Name": "Seabed Survey",
+      "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station, the Seabed Mine and Seabed Mining; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Category": "tech-category-designs",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "seabed-survey-station",
+          "seabed-mine",
+          "tech-seabed-mining"
         ]
       }
     }

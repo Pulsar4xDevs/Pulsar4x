@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.GeoSurveys;
 using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Industry
@@ -11,14 +13,34 @@ namespace Pulsar4X.Industry
     {
         public Dictionary<string, long> ResourcesPerEconTick { get; internal set; }
 
+        /// <summary>
+        /// "crust", "mantle" or "seabed". Tweaker templates bind this with
+        /// <c>AtbConstrArgs(MineRateDict(...), 'mantle')</c> / <c>'seabed'</c>.
+        /// Missing or unrecognised values load as crust (old designs and saves).
+        /// </summary>
+        [JsonProperty]
+        public string Layer { get; internal set; } = GeoSurveyLevels.LayerCrust;
+
         public MineResourcesAtbDB() { }
 
         /// <summary>
-        /// Component factory constructor.
+        /// Component factory constructor. Layer defaults to crust so existing
+        /// <c>AtbConstrArgs(MineRateDict(...))</c> templates stay unchanged.
         /// </summary>
         /// <param name="resources">values will be cast to longs!</param>
         public MineResourcesAtbDB(Dictionary<string, double> resources)
+            : this(resources, GeoSurveyLevels.LayerCrust)
+        { }
+
+        /// <summary>
+        /// Component factory constructor. Tweaker's layer mines call this via
+        /// <c>Activator.CreateInstance</c> with a <c>string</c> layer.
+        /// </summary>
+        public MineResourcesAtbDB(Dictionary<string, double> resources, string layer)
         {
+            Layer = GeoSurveyLevels.TryParseLayer(layer, out var parsed)
+                ? GeoSurveyLevels.LayerKey(parsed)
+                : GeoSurveyLevels.LayerCrust;
             ResourcesPerEconTick = new Dictionary<string, long>();
             foreach (var kvp in resources)
             {
@@ -29,6 +51,7 @@ namespace Pulsar4X.Industry
         public MineResourcesAtbDB(MineResourcesAtbDB db)
         {
             ResourcesPerEconTick = db.ResourcesPerEconTick;
+            Layer = db.Layer ?? GeoSurveyLevels.LayerCrust;
         }
 
         public override object Clone()
