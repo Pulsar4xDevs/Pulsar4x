@@ -23,6 +23,7 @@ _ReSharper.AuroraExtract
 *.obj
 *.pch
 *.pdb
+!Pulsar4X/lib/OrbitalMath/*.pdb
 *.pgc
 *.pgd
 *.rsp
