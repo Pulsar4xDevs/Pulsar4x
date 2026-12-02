@@ -276,6 +276,9 @@ namespace Pulsar4X.Engine
 
             entity.IsValid = true;
 
+            // Invoke the OnEntityAdded event for derived classes to handle
+            OnEntityAdded(entity);
+
             // Update listeners
             PublishObserved(
                 Message.Create(
@@ -306,13 +309,23 @@ namespace Pulsar4X.Engine
             }
 
             AddEntity(entity, dataBlobs);
-
-            if (this is StarSystem starSystem)
-            {
-                starSystem.UpdateActivityState();
-            }
         }
 
+        /// <summary>
+        /// Invoked when an entity is added.
+        /// </summary>
+        /// <remarks>Override in a derived class to handle the entity-added event.</remarks>
+        /// <param name="entity">The entity that was added.</param>
+        protected virtual void OnEntityAdded(Entity entity)
+        {}
+
+        /// <summary>
+        /// Invoked after all entities tagged for removal have been removed.
+        /// </summary>
+        /// <remarks>Override to add custom behavior when the removal pass runs.</remarks>
+        /// <param name="removedEntities">The number of entities that were removed.</param>
+        protected virtual void OnAfterEntityRemovalPass(int removedEntities)
+        {}
 
         /// <summary>
         /// Verifies that the supplied entity is valid in this manager.
@@ -397,12 +410,10 @@ namespace Pulsar4X.Engine
                 }
 
             }
+            int removedEntities = _entitiesTaggedForRemoval.Count;
             _entitiesTaggedForRemoval.Clear();
 
-            if (this is StarSystem starSys)
-            {
-                starSys.UpdateActivityState();
-            }
+            OnAfterEntityRemovalPass(removedEntities);
         }
 
         public bool HasFactionEntities()

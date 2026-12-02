@@ -255,5 +255,24 @@ namespace Pulsar4X.Engine
             //         Game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(Guid);
             // }
         }
+
+        protected override void OnEntityAdded(Entity entity)
+        {
+            base.OnEntityAdded(entity);
+            // If the entity belongs to a faction, ensure the system is in at least Background mode.
+            if (entity.FactionOwnerID != 0)
+            {
+                UpdateActivityState();
+            }
+        }
+
+        protected override void OnAfterEntityRemovalPass(int removedEntities)
+        {
+            base.OnAfterEntityRemovalPass(removedEntities);
+            if (removedEntities > 0)
+            {
+                UpdateActivityState();
+            }
+        }
     }
 }
