@@ -8,6 +8,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Industry;
 using Pulsar4X.Names;
@@ -16,7 +17,7 @@ using Pulsar4X.Technology;
 namespace Pulsar4X.GeoSurveys;
 
 /// <summary>
-/// Survey levels 1 (Reconnaissance) and 2 (Crust). Higher levels are later phases.
+/// Survey levels 1 (Surface) and 2 (Crust). Higher levels are later phases.
 /// Level costs and the L1 rich-and-accessible mineral cutoffs live here so tests and
 /// the processor share one implementation.
 /// </summary>
@@ -65,7 +66,10 @@ public static class GeoSurveyLevels
         }
         return handed;
     }
-    public const byte ReconLevel = 1;
+    /// <summary>L1: Surface survey. Founds a colony and reveals the large, easy-to-reach crust deposits.</summary>
+    public const byte SurfaceLevel = 1;
+    /// <summary>Old name for <see cref="SurfaceLevel"/>.</summary>
+    public const byte ReconLevel = SurfaceLevel;
     public const byte CrustLevel = 2;
 
     /// <summary>L1 is 20% of P, at least 10 points. L2 is P (the old full survey). Bodies with no P default to 1000.</summary>
@@ -105,30 +109,52 @@ public static class GeoSurveyLevels
         => GetLevel(db, factionId) < shipTier;
 
     /// <summary>
-    /// Runtime ship survey cap: 2 if the faction has researched <see cref="CrustSurveyTechId"/>
-    /// to at least level 1, otherwise 1. No new component.
+    /// The deepest survey level a ship (or a fleet, the best of its ships) can reach, from the survey
+    /// scanners it carries: a Surface Surveyor reaches L1, a Crust Surveyor L2. Researching
+    /// <see cref="CrustSurveyTechId"/> does not raise it; the faction has to fit a Crust Surveyor.
+    /// A ship with no survey scanner reads as 1 (it cannot survey at all).
     /// </summary>
-    public static int ShipSurveyTier(FactionInfoDB? faction)
+    public static int ShipSurveyTier(Entity? ship)
+    {
+        if (ship == null || !ship.IsValid)
+            return SurfaceLevel;
+        int tier = SurfaceLevel;
+        if (ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var ability))
+            tier = Math.Max(tier, ability.Tier);
+        if (ship.TryGetDataBlob<FleetDB>(out var fleetDB))
+        {
+            foreach (var child in fleetDB.Children)
+                tier = Math.Max(tier, ShipSurveyTier(child));
+        }
+        return tier;
+    }
+
+    /// <summary>
+    /// The deepest survey level this faction can field a ship for: 2 once <see cref="CrustSurveyTechId"/>
+    /// is researched (it unlocks the Crust Surveyor), otherwise 1. This is a capability for display only;
+    /// an individual ship's tier comes from <see cref="ShipSurveyTier(Entity?)"/>.
+    /// </summary>
+    public static int FactionSurveyTierCap(FactionInfoDB? faction)
     {
         if (faction?.Data?.Techs != null
             && faction.Data.Techs.TryGetValue(CrustSurveyTechId, out var tech)
             && tech.Level >= 1)
-            return 2;
-        return 1;
+            return CrustLevel;
+        return SurfaceLevel;
     }
 
-    public static int ShipSurveyTier(Game? game, int factionId)
+    public static int FactionSurveyTierCap(Game? game, int factionId)
     {
         if (game?.Factions != null
             && game.Factions.TryGetValue(factionId, out var entity)
             && entity.TryGetDataBlob<FactionInfoDB>(out var info))
-            return ShipSurveyTier(info);
-        return 1;
+            return FactionSurveyTierCap(info);
+        return SurfaceLevel;
     }
 
     public static string LevelName(int level) => level switch
     {
-        1 => "Reconnaissance",
+        1 => "Surface",
         2 => "Crust",
         3 => "Mantle",
         4 => "Seabed",
@@ -562,8 +588,8 @@ public static class GeoSurveyLevels
         uint p = pointsRequired > 0 ? pointsRequired : DefaultPointsRequired;
         return layer switch
         {
-            DepositLayer.Mantle => 3 * p,
-            DepositLayer.Seabed => 4 * p,
+            DepositLayer.Seabed => 3 * p,
+            DepositLayer.Mantle => 4 * p,
             _ => LevelCost(p, CrustLevel)
         };
     }
@@ -671,7 +697,7 @@ public static class GeoSurveyLevels
         {
             int tier = 1;
             if (game != null)
-                tier = ShipSurveyTier(game, factionId);
+                tier = FactionSurveyTierCap(game, factionId);
             return NeedsSurvey(db, factionId, tier);
         }
         return !HasLayer(db, factionId, layer);

@@ -70,7 +70,7 @@ public class CreateColonyOrder : EntityAction
         // A faction founds at most one colony per body. Other factions' colonies do not block it.
         if (TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _))
             return false;
-        // Bodies with a survey record need at least L1 recon. Earth (no GeoSurveyableDB) is exempt.
+        // Bodies with a survey record need at least L1 (Surface). Earth (no GeoSurveyableDB) is exempt.
         if (!GeoSurveyLevels.CanFoundColony(TargetSystemBody, RequestingFactionGuid))
             return false;
         return true;

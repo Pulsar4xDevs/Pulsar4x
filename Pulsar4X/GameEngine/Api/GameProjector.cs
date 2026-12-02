@@ -792,7 +792,7 @@ namespace Pulsar4X.Engine.Api
             // Start knowledge that never ran a survey still shows: the owner of Earth is crust L2, others on a
             // recon-exempt body at least L1.
             int projected = GeoSurveyLevels.ProjectedCrustLevel(body, g, factionId);
-            int tier = GeoSurveyLevels.ShipSurveyTier(game, factionId);
+            int tier = GeoSurveyLevels.FactionSurveyTierCap(game, factionId);
 
             if (!hasGeo)
             {

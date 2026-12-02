@@ -118,9 +118,9 @@ public class GeoSurveyUiTests
         Assert.That(GeoSurveyUi.Badge(Geo(0)), Is.EqualTo("Surveyable"));
         Assert.That(GeoSurveyUi.Summary(Geo(0, started: true, percent: 40)), Is.EqualTo("In progress 40%"));
         Assert.That(GeoSurveyUi.Badge(Geo(0, started: true, percent: 40)), Is.EqualTo("- 40%"));
-        Assert.That(GeoSurveyUi.Badge(Geo(1, 1)), Is.EqualTo("R (cap)"));
-        Assert.That(GeoSurveyUi.Badge(Geo(1, 2, started: true, percent: 25)), Is.EqualTo("R 25%"));
-        Assert.That(GeoSurveyUi.Summary(Geo(1, 2, started: true, percent: 25)), Is.EqualTo("Recon, crust 25%"));
+        Assert.That(GeoSurveyUi.Badge(Geo(1, 1)), Is.EqualTo("Su (cap)"));
+        Assert.That(GeoSurveyUi.Badge(Geo(1, 2, started: true, percent: 25)), Is.EqualTo("Su 25%"));
+        Assert.That(GeoSurveyUi.Summary(Geo(1, 2, started: true, percent: 25)), Is.EqualTo("Surface, crust 25%"));
         Assert.That(GeoSurveyUi.Badge(Geo(2, 2)), Is.EqualTo("C"));
         Assert.That(GeoSurveyUi.Summary(Geo(2, 2)), Is.EqualTo("Crust"));
     }

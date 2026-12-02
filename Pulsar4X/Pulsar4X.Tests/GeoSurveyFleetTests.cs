@@ -424,6 +424,57 @@ namespace Pulsar4X.Tests
             Assert.IsTrue(plan.SubGoals.Any(s => s.Sub.Id == scene.SurveyorA.Id));
         }
 
+
+        [Test]
+        public void ServeyBodyPlanner_MixedFleet_AssignsAnL1BodyToTheCrustShip_NotACloserSurfaceShip()
+        {
+            var sol = TestingUtilities.BasicSol(_sys);
+            var earth = AddBody(sol, "Earth", 5.972e24, 6_371_000, smaAu: 1.0, geoPoints: 50);
+            var rock = AddBody(sol, "Rock", 1e18, 100_000, smaAu: 1.2, geoPoints: 50);
+
+            var faction = FactionFactory.CreateFaction(Game, "mixed-tier-" + Guid.NewGuid().ToString("N"));
+            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+
+            var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
+            var rockAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(rock, _epoch);
+            // Surface ship sits next to the L1 body; the Crust Surveyor is left at Earth, much farther.
+            var surface = MakeSurveyShip(rock, rockAbs + new Vector3(20_000, 0, 0), faction, "Surface Surveyor");
+            surface.GetDataBlob<GeoSurveyAbilityDB>().CrustSpeed = 0;
+            var crust = MakeSurveyShip(earth, earthAbs + new Vector3(200_000, 0, 0), faction, "Crust Surveyor");
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(surface), Is.EqualTo(1));
+            Assert.That(GeoSurveyLevels.ShipSurveyTier(crust), Is.EqualTo(2));
+
+            GeoSurveyLevels.MarkComplete(rock.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.SurfaceLevel);
+            Assert.That(rock.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.False);
+
+            var fleet = FleetFactory.Create(_sys, faction.Id, "Mixed Survey");
+            fleet.GetDataBlob<FleetDB>().AddChild(surface);
+            fleet.GetDataBlob<FleetDB>().AddChild(crust);
+            fleet.GetDataBlob<FleetDB>().FlagShipID = surface.Id;
+            AttachBridge(surface, AdminLevel.Planet);
+            SeatCaptain(surface);
+
+            var closer = surface.GetDataBlob<PositionDB>().GetDistanceTo_m(rock.GetDataBlob<PositionDB>());
+            var farther = crust.GetDataBlob<PositionDB>().GetDistanceTo_m(rock.GetDataBlob<PositionDB>());
+            Assert.That(closer, Is.LessThan(farther), "the Surface Surveyor must be the closer ship");
+
+            var goal = new Goal(GoalType.ServeyBodies) { TargetEntityID = rock.Id };
+            var plan = new ServeyBodyPlanner().Plan(fleet, goal, _epoch);
+
+            Assert.That(plan.Status, Is.Not.EqualTo(GoalStatus.Completed),
+                "an L1 body is not done while a Crust Surveyor in the fleet can still raise it: " + plan.Message);
+            var surveyGoals = plan.SubGoals.Where(g => g.Goal.Type == GoalType.ServeyBodies).ToList();
+            Assert.That(surveyGoals, Has.Count.EqualTo(1), plan.Message);
+            Assert.That(surveyGoals[0].Goal.TargetEntityID, Is.EqualTo(rock.Id));
+            Assert.That(surveyGoals[0].Sub.Id, Is.EqualTo(crust.Id),
+                "the closer Surface Surveyor must not be sent to a body that only needs L2");
+            Assert.That(surveyGoals.All(g => g.Sub.Id != surface.Id), Is.True);
+
+            var surfacePlan = new ServeyBodyPlanner().PlanActions(surface, goal);
+            Assert.That(surfacePlan.Status, Is.EqualTo(GoalStatus.Completed),
+                "a Surface-only ship itself is finished with an L1 body, which is why it must not be assigned");
+        }
+
         [Test]
         public void MoveToPlan_LeavesOwnGoalAndPlayerPlot_AndStaysActive()
         {
@@ -639,7 +690,7 @@ namespace Pulsar4X.Tests
             var farther = AddBody(sol, "Farther", 1e22, 1_000_000, smaAu: 1.2, geoPoints: 50);
 
             var faction = FactionFactory.CreateFaction(Game, "tier-target-" + Guid.NewGuid().ToString("N"));
-            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
 
             var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
             var ship = MakeSurveyShip(sol, origin + new Vector3(1_000_000, 0, 0), faction, "Surveyor");
@@ -670,8 +721,13 @@ namespace Pulsar4X.Tests
 
             ClearWarpOrders(ship, sol, _epoch);
             GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-            Assert.That(GeoSurveyLevels.ShipSurveyTier(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+            var stillTier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
+            Assert.That(stillTier1.Filter(closer), Is.False,
+                "researching Crust Survey alone does not upgrade a ship that only carries a Surface Surveyor");
 
+            // Fitting a Crust Surveyor is what raises the ship's tier.
+            ship.GetDataBlob<GeoSurveyAbilityDB>().CrustSpeed = ship.GetDataBlob<GeoSurveyAbilityDB>().Speed;
             var tier2 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
             Assert.That(tier2.Filter(closer), Is.True, "a crust-capable ship still has L2 to do on the L1 body");
             Assert.That(tier2.Filter(farther), Is.True);
@@ -941,7 +997,11 @@ namespace Pulsar4X.Tests
         Entity MakeSurveyShip(Entity parent, Vector3 abs, Entity faction, string name)
         {
             var ship = MakeFueledWarpShip(parent, abs, faction, name);
-            ship.SetDataBlob(new GeoSurveyAbilityDB { Speed = 600 });
+            // A survey ship carries a Crust Surveyor when its faction has the Crust Survey tech (the tech
+            // unlocks the component), otherwise a Surface Surveyor.
+            bool crust = faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                         && GeoSurveyLevels.FactionSurveyTierCap(factionInfo) >= GeoSurveyLevels.CrustLevel;
+            ship.SetDataBlob(new GeoSurveyAbilityDB { Speed = 600, CrustSpeed = crust ? 600u : 0u });
             return ship;
         }
 

@@ -69,6 +69,10 @@ public class RunMarketPlan : IGoalPlanner
 
         var info = FactionOf(managedEntity);
 
+        // NPCs raise a still-short warehouse or construction hold to the listed ask before this pass fills.
+        if (managedEntity.Manager?.Game is { } holdGame)
+            NpcGeoPlan.TickHoldsForColony(holdGame, managedEntity);
+
         // Multi-faction phase 4: a shortfall at a bid first pulls from same-body sell listings (instant, fee 0),
         // so the stock read below already counts it and only the rest is listed as a buy.
         var wants = new List<(string, long, decimal, bool)>();

@@ -1,0 +1,14 @@
+{
+  "comment": "Buy a good the player cannot make. SetStockRule's Min is the industry's Make and posts no bid; MarketMin (SetStockRangeCommand) makes the market bid. The player's bid opens at the best ask it can reach (else the full seed ask), so the same-body bloc seller Americas Compact (50000 water at the seed ask) fills it with no further step. Earth HQ is entity 1444 for seed 12345678; check the first snapshot if the id moves.",
+  "start": { "scenario": "Pulsar4x.Scenario.EarlyTech", "seed": 12345678 },
+  "continueOnLookupError": true,
+  "ignoreEvents": ["GlobalDateChange", "PopulationChanged"],
+  "steps": [
+    { "marketHead": { "colony": "Earth", "commander": "first-available" } },
+    { "raw": "SetStockRangeCommand", "args": { "TargetEntityId": 1444, "CargoId": "water", "MarketMin": 5000 } },
+    { "days": 3 },
+    { "snapshot": "d3" },
+    { "days": 30 },
+    { "snapshot": "d33" }
+  ]
+}

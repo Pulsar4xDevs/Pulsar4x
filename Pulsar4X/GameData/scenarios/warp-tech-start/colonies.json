@@ -220,6 +220,7 @@
         "default-design-fuel-tank-1500",
         "default-design-fuel-tank-3000",
         "default-design-geo-surveyor",
+        "default-design-crust-surveyor",
         "default-design-gravitational-surveyor",
         "default-design-laser-weapon",
         "default-design-merlin",
@@ -376,6 +377,8 @@
         { "CargoId": "water", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 16000 }
       ],
       "Installations": [
+        { "Id": "default-design-local-construction-site", "Amount": 1 },
+        { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-farm-site", "Amount": 2 },
         { "Id": "default-design-infrastructure-luna", "Amount": 60 },
         { "Id": "default-design-auto-mine", "Amount": 2 },
@@ -422,6 +425,8 @@
         "fissile-fuels"
       ],
       "ComponentDesigns": [
+        "default-design-local-construction-site",
+        "default-design-research-lab",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-ice-mine",
@@ -513,6 +518,8 @@
         { "CargoId": "food", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 400 }
       ],
       "Installations": [
+        { "Id": "default-design-local-construction-site", "Amount": 1 },
+        { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-warehouse-prefab", "Amount": 2 },
         { "Id": "default-design-logistics-office-trade", "Amount": 2 },
         { "Id": "default-design-refinery", "Amount": 5 },
@@ -548,6 +555,8 @@
         "fissile-fuels"
       ],
       "ComponentDesigns": [
+        "default-design-local-construction-site",
+        "default-design-research-lab",
         "default-design-grid-battery-50t",
         "default-design-warehouse-prefab",
         "default-design-logistics-office-trade",
@@ -577,6 +586,8 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-local-construction-site", "Amount": 1 },
+        { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-farm-site", "Amount": 2 },
         { "Id": "default-design-farm-small", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
@@ -744,6 +755,8 @@
         "tech-power-conversion"
       ],
       "ComponentDesigns": [
+        "default-design-local-construction-site",
+        "default-design-research-lab",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-ice-mine",
@@ -794,6 +807,8 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-local-construction-site", "Amount": 1 },
+        { "Id": "default-design-research-lab", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
         { "Id": "default-design-warehouse", "Amount": 1 },
         { "Id": "default-design-logistics-office-trade", "Amount": 3 },
@@ -959,6 +974,8 @@
         "tech-power-conversion"
       ],
       "ComponentDesigns": [
+        "default-design-local-construction-site",
+        "default-design-research-lab",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-ice-mine",
@@ -1006,6 +1023,7 @@
       "TechFromStartingItems": true,
       "NpcEconomy": true,
       "Installations": [
+        { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-infrastructure-site", "Amount": 250 },
         { "Id": "default-design-warehouse", "Amount": 1 },
         { "Id": "default-design-logistics-office-trade", "Amount": 3 },
@@ -1181,6 +1199,7 @@
         "tech-guidance"
       ],
       "ComponentDesigns": [
+        "default-design-local-construction-site",
         "default-design-farm-site",
         "default-design-farm-small",
         "default-design-ice-mine",

@@ -66,7 +66,7 @@ public static class WarehouseTabDisplay
         }
 
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-        ImGui.TextUnformatted("One slider per item: Buy and Sell follow the market seat, Make and Recycle follow the industry seat. Make is a production target that isn't held back from sale. Recycle is only for components and installations. The yellow mark is current stock.");
+        ImGui.TextUnformatted("One slider per item: Buy and Sell follow the market seat, Make and Recycle follow the industry seat. Make is a production target, not a purchase: use Buy to buy goods you cannot produce. Sell is a sell-above threshold, not a cap on stock. Recycle is only for components and installations. The yellow mark is current stock.");
         ImGui.PopStyleColor();
 
         if (_badgeColonyId != colonyId)

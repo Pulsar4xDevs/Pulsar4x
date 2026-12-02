@@ -200,7 +200,7 @@
     "Type": "ShipDesign",
     "Payload": {
       "UniqueID": "default-ship-design-geo-surveyor",
-      "Name": "Geo Surveyor",
+      "Name": "Crust Surveyor",
       "Armor": {
         "Id": "plastic-armor",
         "Thickness": 1
@@ -210,7 +210,7 @@
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-10", "Amount": 1 },
         { "Id": "default-design-crew-quarters-1", "Amount": 7 },
-        { "Id": "default-design-geo-surveyor", "Amount": 2 },
+        { "Id": "default-design-crust-surveyor", "Amount": 2 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-battery-2t", "Amount": 3 },

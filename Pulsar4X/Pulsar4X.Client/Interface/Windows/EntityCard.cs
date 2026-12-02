@@ -688,7 +688,7 @@ namespace Pulsar4X.Client
             if (GeoSurveyUi.IsCappedBelowCrust(geo))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Ships are limited to Recon until Crust Survey is researched.");
+                ImGui.TextUnformatted("Ships are limited to the Surface survey until Crust Survey is researched and a Crust Surveyor is fitted.");
                 ImGui.PopStyleColor();
             }
             ImGui.Unindent();
@@ -733,10 +733,10 @@ namespace Pulsar4X.Client
             if (geoSurvey != null)
             {
                 const string rewardSummary =
-                    "Recon reveals:\n"
+                    "Surface survey reveals:\n"
                     + "  • Gravity, temperature and atmosphere\n"
                     + "  • Approximate mineral amounts\n"
-                    + "Crust survey gives exact crust minerals. Mantle and seabed need a survey station.";
+                    + "A Crust Surveyor ship gives exact crust minerals. Mantle and seabed need a survey station.";
                 float fill = GeoSurveyUi.OverallFill(geoSurvey);
                 string tooltip = GeoSurveyUi.Tooltip(geoSurvey);
                 if (!GeoSurveyUi.HasRecon(geoSurvey) && !geoSurvey.HasSurveyStarted)

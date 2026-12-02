@@ -107,7 +107,9 @@ public class GroundSurveyProcessor : IHotloopProcessor
 
     static void ApplyCrust(Entity colony, Entity body, GeoSurveyableDB geo, FactionInfoDB? info, Game? game, int factionId, uint points, DateTime atDateTime)
     {
-        int tier = GeoSurveyLevels.ShipSurveyTier(info);
+        // A colony survey station is not a ship scanner: it reaches Crust once tech-crust-survey is known
+        // (the same tech unlocks the Crust Survey Station itself).
+        int tier = GeoSurveyLevels.FactionSurveyTierCap(info);
         GeoSurveyLevels.EnsureDerived(geo, factionId);
         var completed = GeoSurveyLevels.ApplyCrustSurveyPoints(geo, factionId, points, tier);
         foreach (var level in completed)

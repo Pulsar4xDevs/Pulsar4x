@@ -8,6 +8,8 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Events;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
@@ -181,6 +183,7 @@ namespace Pulsar4X.Factions
         {
             var buys = new Dictionary<string, DemandState>(StringComparer.Ordinal);
             var premium = new HashSet<string>(StringComparer.Ordinal);
+            var playerDemand = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var colony in Colonies(system))
             {
@@ -215,19 +218,58 @@ namespace Pulsar4X.Factions
                             premium.Add(row.CargoId);
                     }
                 }
+                // The player's demand counts like a bloc's: a buy listing that is still unfilled at the full seed ask or
+                // better is the player's "this market cannot cover me" (the same flag as a bloc's full premium). The
+                // UnmetDays wait then applies as it does for a bloc.
+                if (StockRules.IsPlayerColony(colony) && colony.TryGetDataBlob<LogiBaseDB>(out var playerBook)
+                    && game.Factions.TryGetValue(colony.FactionOwnerID, out var playerFaction)
+                    && playerFaction.TryGetDataBlob<FactionInfoDB>(out var playerInfo))
+                {
+                    foreach (var listing in playerBook.Listings.Values)
+                    {
+                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                            continue;
+                        decimal seedAsk = EnergyPricing.SeedAsk(game, playerInfo, listing.CargoId);
+                        if (seedAsk > 0 && listing.Bid >= seedAsk)
+                        {
+                            premium.Add(listing.CargoId);
+                            playerDemand.Add(listing.CargoId);
+                        }
+                    }
+                }
             }
 
             var result = new Dictionary<string, DemandState>(StringComparer.Ordinal);
+            Entity? fallbackSponsor = null;
             foreach (var (id, state) in buys)
             {
+                // A player-only shortage has no bloc buying the good to sponsor the charter: the system's richest bloc
+                // colony (lowest id on a tie) stands in, as the sponsor of a charter it pays for.
+                if (state.Sponsor == null && playerDemand.Contains(id))
+                    state.Sponsor = fallbackSponsor ??= PlayerDemandSponsor(game, system);
                 // A seller no longer blocks the charter: the trigger is a price that has stayed at
                 // the full shortage premium, not the absence of a listing.
                 if (state.TotalBuy <= 0 || !premium.Contains(id) || state.Sponsor == null)
+                    continue;
+                // One live company per good per system (bloc and player demand alike): don't start
+                // a second unmet clock, or charter "Americas Methalox Co. 2", while the first is live.
+                if (HasLiveCompanyFor(game, system, id))
                     continue;
                 result[id] = state;
             }
             return result;
         }
+
+        /// <summary>The bloc colony in this system that sponsors a charter for the player's demand: the one with the most funds that can afford the seed funds.</summary>
+        static Entity? PlayerDemandSponsor(Game game, StarSystem system)
+            => Colonies(system)
+                .Where(c => IsBloc(game, c)
+                    && game.Factions.TryGetValue(c.FactionOwnerID, out var f)
+                    && f.TryGetDataBlob<FactionInfoDB>(out var fi)
+                    && fi.Money.GetCurrentFunds() >= SeedFunds)
+                .OrderByDescending(c => game.Factions[c.FactionOwnerID].GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds())
+                .ThenBy(c => c.Id)
+                .FirstOrDefault();
 
         static bool IsBloc(Game game, Entity colony)
             => game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
@@ -235,9 +277,22 @@ namespace Pulsar4X.Factions
                && info.NpcEconomy
                && info.SponsorFactionId == 0;
 
+        /// <summary>
+        /// A live chartered company in this system already founded to produce and sell this good
+        /// (<see cref="SpawnedCompany.CargoId"/>, faction still in the game).
+        /// </summary>
+        internal static bool HasLiveCompanyFor(Game game, StarSystem system, string cargoId)
+            => game?.NpcCompanies?.Spawned != null && system != null && !string.IsNullOrEmpty(cargoId)
+               && game.NpcCompanies.Spawned.Any(s =>
+                   s.SystemId == system.ID
+                   && string.Equals(s.CargoId, cargoId, StringComparison.Ordinal)
+                   && game.Factions.ContainsKey(s.FactionId));
+
         static Entity? Spawn(Game game, StarSystem system, string cargoId, Entity sponsorColony, DateTime now, bool forced)
         {
             if (!CanSpawnIn(game, system, now, out _))
+                return null;
+            if (HasLiveCompanyFor(game, system, cargoId))
                 return null;
             if (!game.Factions.TryGetValue(sponsorColony.FactionOwnerID, out var sponsor)
                 || !sponsor.TryGetDataBlob<FactionInfoDB>(out var sponsorInfo))
@@ -300,7 +355,9 @@ namespace Pulsar4X.Factions
                 company.FactionOwnerID = company.Id;
                 var info = company.GetDataBlob<FactionInfoDB>();
                 info.AutoHires = true;
-                info.NpcEconomy = false;
+                // Jon, 2 Dec 2026: companies run the player's economy rules: they pay crew and staff wages and their labs'
+                // daily cost, and collect the residents' tax, like the Earth blocs (FactionSpending.PaysWages).
+                info.NpcEconomy = true;
                 info.SponsorFactionId = sponsor.Id;
                 info.SpawnedGood = cargoId;
                 info.Money.AddIncome(now, TransactionCategory.Charter,
@@ -1008,32 +1065,76 @@ namespace Pulsar4X.Factions
             var recipe = MaterialOf(info.Data, cargoId);
             if (recipe?.ResourceCosts == null || recipe.ResourceCosts.Count == 0 || recipe.OutputAmount <= 0)
                 return;
-            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy))
-                colony.SetDataBlob(policy = new ColonyMarketPolicyDB());
             foreach (var (inputId, cost) in recipe.ResourceCosts)
             {
                 if (cost <= 0 || !info.Data.CargoGoods.Contains(inputId))
                     continue;
                 double inputPerDay = targetPerDay * cost / recipe.OutputAmount;
                 long hold = Math.Max(cost, (long)Math.Ceiling(ManageWarehousePlan.RunwayDays * inputPerDay));
-                decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
-                if (!policy.Rows.TryGetValue(inputId, out var row))
-                    policy.Rows[inputId] = row = new MarketPolicyRow { CargoId = inputId };
-                row.CargoId = inputId;
-                row.Min = Math.Max(row.Min, hold);
-                row.Ask = ask > 0 ? ask : row.Ask;
-                if (row.BidFactor <= 0)
-                    row.BidFactor = 0.75;
-                if (row.Bid <= 0 && ask > 0)
-                    row.Bid = Math.Round(ask * (decimal)row.BidFactor, 2, MidpointRounding.AwayFromZero);
-                // UsePerDay stays 0: this is a buy-and-hold, not a consumption sink.
-                var existing = StockRules.Get(colony, inputId);
-                StockRules.WriteAdminRule(colony, inputId,
-                    Math.Max(existing?.MarketMin ?? 0, hold),
-                    existing?.Min,
-                    existing?.IndustryMax,
-                    existing?.Max);
+                RequestHold(game, colony, info, inputId, hold);
             }
+        }
+
+        /// <summary>
+        /// Ask the colony to buy and hold at least <paramref name="hold"/> of <paramref name="inputId"/>, through the
+        /// same <see cref="SetStockRangeCommand"/> a player issues from the warehouse (MarketMin). The market pass then
+        /// opens the bid at <see cref="StockRules.OpeningBid"/>, the same rule the player's market pass uses.
+        /// </summary>
+        internal static void RequestHold(Game game, Entity colony, FactionInfoDB info, string inputId, long hold)
+        {
+            if (hold <= 0 || !info.Data.CargoGoods.Contains(inputId))
+                return;
+            var existing = StockRules.Get(colony, inputId);
+            long marketMin = Math.Max(existing?.MarketMin ?? 0, hold);
+            Issue(game, colony, new SetStockRangeCommand(
+                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, existing?.Max));
+
+            // The warehouse command is the range; the market policy command is the bid, same as the player's market UI.
+            // OpeningBid is the player's rule (the best available ask, the seed ask if no one sells). An existing higher bid is left alone.
+            decimal ask = EnergyPricing.SeedAsk(game, info, inputId);
+            decimal bid = StockRules.OpeningBid(game, colony, info, inputId);
+            long policyMin = hold;
+            long policyMax = hold;
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(inputId, out var row))
+            {
+                policyMin = Math.Max(row.Min, hold);
+                policyMax = Math.Max(row.Max, policyMin);
+                if (row.Ask > 0)
+                    ask = row.Ask;
+                if (row.Bid > bid)
+                    bid = row.Bid;
+            }
+            else
+                policyMax = policyMin;
+            if (bid > 0 || ask > 0)
+                Issue(game, colony, new SetMarketPolicyCommand(
+                    colony.Id, inputId, policyMin, policyMax, AutoProduce: false, Ask: ask, Bid: bid));
+        }
+
+        /// <summary>The lowest posted sell ask for this cargo on the same body, or 0 if no one is selling.</summary>
+        internal static decimal LowestAskOnBody(Game game, Entity buyer, string cargoId)
+        {
+            if (game == null || buyer == null || !buyer.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) || colonyInfo.PlanetEntity == null)
+                return 0;
+            decimal lowest = 0;
+            foreach (var seller in colonyInfo.PlanetEntity.ColoniesOnBody())
+            {
+                if (seller.Id == buyer.Id || !FactionStanceRules.CanTrade(game, buyer.FactionOwnerID, seller.FactionOwnerID))
+                    continue;
+                if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation
+                    && sell.SellQuantity > 0 && sell.Ask > 0
+                    && (lowest <= 0 || sell.Ask < lowest))
+                    lowest = sell.Ask;
+            }
+            return lowest;
+        }
+
+        /// <summary>Issue a player command as this colony's faction, through the same translator the UI uses.</summary>
+        internal static CommandResult Issue(Game game, Entity colony, GameCommand command)
+        {
+            if (game == null || colony == null || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction))
+                return CommandResult.Reject("Faction not found.");
+            return new CommandTranslator(game).Translate(faction, colony, command);
         }
 
         static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)

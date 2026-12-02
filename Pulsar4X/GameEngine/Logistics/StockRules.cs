@@ -17,10 +17,10 @@ namespace Pulsar4X.Logistics;
 /// Per-colony, per-item warehouse rules (<see cref="ColonyStockRulesDB"/>).
 /// The industry range (Make = Min, Recycle = IndustryMax) and the market range (Buy = MarketMin, Sell = Max) are fully
 /// independent: neither side holds stock back for the other.
-/// Min (Make): make up to this much. With the industry seat filled (<see cref="IndustrySeat.HasHead"/>) production is
+/// Min (Make): make up to this much. A production target, not a purchase: it never makes the market bid (that is MarketMin). With the industry seat filled (<see cref="IndustrySeat.HasHead"/>) production is
 /// queued toward it each day, counting jobs already queued as supply (a bloc's output and farms stop there too). It is
 /// not held back from sale: the market sells above its own Max even when Make is higher.
-/// Max (Sell): sell if above. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
+/// Max (Sell above): sell if above. A sale threshold, not a cap: mines and factories do not stop at it. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
 /// stock above it for sale (<see cref="RunMarketPlan"/>).
 /// </summary>
 public static class StockRules
@@ -392,9 +392,44 @@ public static class StockRules
             // An auto-priced row left at ask 0 (a part row from before parts had a price) gets its build-cost ask.
             if (row.AutoPriced && row.Ask <= 0)
                 row.Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
-            if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
-                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+            if (row.AutoPriced && rule.MarketMin != null)
+            {
+                // The player's warehouse bid is a ceiling and a same-body buy pays the seller's ask, so it starts at the
+                // best ask the colony can reach (else the full seed ask) and follows it. An NPC colony keeps the seed bid
+                // (SeedBidShare of the ask): its holds are raised by NpcGeoPlan.EscalateHoldBid, and its tests pin that.
+                if (IsPlayerColony(colony))
+                    row.Bid = OpeningBid(game, colony, info, rule.CargoId);
+                else if (row.Bid <= 0)
+                    row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+            }
         }
+    }
+
+    /// <summary>
+    /// What a warehouse MarketMin bid opens at: the lowest sell ask this colony can trade with on its own body (it fills at
+    /// once), else the lowest in its star system (a hauler would fetch it), else the full seed ask when nobody sells.
+    /// A same-body fill pays the seller's ask, so a bid at the ask costs no more than a lower one that would never fill.
+    /// </summary>
+    internal static decimal OpeningBid(Game? game, Entity colony, FactionInfoDB info, string cargoId)
+    {
+        if (game != null)
+        {
+            decimal ask = Pulsar4X.Factions.FactionSpawner.LowestAskOnBody(game, colony, cargoId);
+            if (ask <= 0 && colony.Manager is { } manager)
+            {
+                foreach (var seller in manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
+                {
+                    if (seller.Id == colony.Id || !FactionStanceRules.CanTrade(game, colony.FactionOwnerID, seller.FactionOwnerID))
+                        continue;
+                    if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation && sell.SellQuantity > 0 && sell.Ask > 0
+                        && (ask <= 0 || sell.Ask < ask))
+                        ask = sell.Ask;
+                }
+            }
+            if (ask > 0)
+                return ask;
+        }
+        return Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, cargoId);
     }
 
     /// <summary>

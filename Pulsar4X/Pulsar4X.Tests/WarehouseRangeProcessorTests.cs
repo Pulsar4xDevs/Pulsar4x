@@ -81,11 +81,12 @@ public class WarehouseRangeProcessorTests : WarehouseRangeFixture
         var head = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
         Assert.That(MarketSeat.Seat(_earth, head, _earth.StarSysDateTime), Is.Null);
         AgentProcessor.AssignGoal(_earth, new Goal(GoalType.OfferStock));
-        Assert.That(MarketBook.TryGet(_earth, "iron", out var listing), Is.True);
+        // Americas Compact sells iron on Earth at the seed ask, and the player's bid now opens at that ask, so the
+        // shortfall to MarketMin is bought at once (it used to sit unfilled at half the ask).
         long nowStock = Store.GetUnitsStored(iron, false);
-        Assert.That(listing.BuyQuantity, Is.EqualTo(stock + 500 - nowStock).And.GreaterThan(0), "bids for the gap to MarketMin");
-        Assert.That(listing.Bid, Is.EqualTo(EnergyPricing.SeedBid(_game, Info.Data, "iron")).And.GreaterThan(0));
-        Assert.That(listing.SellQuantity, Is.Zero, "nothing below MarketMin is sold");
+        Assert.That(nowStock, Is.EqualTo(stock + 500), "the gap to MarketMin was bought from the bloc on the same body");
+        Assert.That(MarketBook.TryGet(_earth, "iron", out var listing) ? listing.SellQuantity : 0, Is.Zero, "nothing below MarketMin is sold");
+        Assert.That(StockRules.OpeningBid(_game, _earth, Info, "iron"), Is.GreaterThan(0));
 
         Assert.That(MarketSeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
         AgentProcessor.AssignGoal(_earth, new Goal(GoalType.OfferStock));

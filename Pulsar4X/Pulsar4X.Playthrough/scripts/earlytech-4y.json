@@ -25,7 +25,7 @@
     { "days": 180 },
     { "refit": { "ship": "Newton", "colony": "Earth", "toDesign": "Starship" } },
     { "move": { "ship": "Newton", "to": "Luna" } },
-    { "research": "Geological Surveyor" },
+    { "research": "Surface Surveyor" },
     { "research": "Nuclear Theory" },
     { "days": 180 },
     { "snapshot": "year-1" },

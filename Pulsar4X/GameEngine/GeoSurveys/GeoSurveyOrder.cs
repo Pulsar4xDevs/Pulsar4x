@@ -65,7 +65,7 @@ public class GeoSurveyOrder : EntityAction
     int ShipTier()
     {
         int factionId = EntityCommanding != null ? EntityCommanding.FactionOwnerID : RequestingFactionGuid;
-        return GeoSurveyLevels.ShipSurveyTier(EntityCommanding?.Manager?.Game, factionId);
+        return GeoSurveyLevels.ShipSurveyTier(EntityCommanding);
     }
 
     uint PointsRemaining()
@@ -188,7 +188,7 @@ public class GeoSurveyOrder : EntityAction
         int factionId = EntityCommanding != null
             ? EntityCommanding.FactionOwnerID
             : RequestingFactionGuid;
-        int tier = GeoSurveyLevels.ShipSurveyTier(EntityCommanding?.Manager?.Game, factionId);
+        int tier = GeoSurveyLevels.ShipSurveyTier(EntityCommanding);
         uint required = GeoSurveyLevels.CurrentStageCost(TargetGeoSurveyDB, factionId, tier);
         if (required == 0)
             return GeoSurveyLevels.HasSurveyStarted(TargetGeoSurveyDB, factionId) ? null : 0.0;

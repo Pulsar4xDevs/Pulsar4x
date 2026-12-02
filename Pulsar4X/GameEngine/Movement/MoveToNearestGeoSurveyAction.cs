@@ -11,7 +11,7 @@ namespace Pulsar4X.Movement
         {
             if (!entity.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
                 return false;
-            int tier = GeoSurveyLevels.ShipSurveyTier(_entityCommanding?.Manager?.Game, RequestingFactionGuid);
+            int tier = GeoSurveyLevels.ShipSurveyTier(_entityCommanding);
             return surveyable.NeedsSurvey(RequestingFactionGuid, tier);
         }
 

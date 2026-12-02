@@ -76,7 +76,7 @@
     "Payload": {
       "UniqueID": "tech-electromagnetic-sensors",
       "Name": "Electromagnetic Sensors",
-      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Geological Surveyor.",
+      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Surface Surveyor.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -856,8 +856,8 @@
     "Type": "Tech",
     "Payload": {
       "UniqueID": "tech-geo-surveyor",
-      "Name": "Geological Surveyor",
-      "Description": "Geological surveys of system bodies. Unlocks the Geological Surveyor; further levels raise its maximum survey speed. Level 2 opens Crust Survey. Needs Electromagnetic Sensors.",
+      "Name": "Surface Surveyor",
+      "Description": "Geological surveys of system bodies from a ship. Unlocks the Surface Surveyor, the scanner that does the Surface survey a colony needs; further levels raise its maximum survey speed (and that of colony survey stations). Level 2 opens Crust Survey. Needs Electromagnetic Sensors.",
       "Category": "tech-category-designs",
       "MaxLevel": 5,
       "DataFormula": "Max(0.3, [Level])",
@@ -877,13 +877,14 @@
     "Payload": {
       "UniqueID": "tech-crust-survey",
       "Name": "Crust Survey",
-      "Description": "Surface (crust) mineral surveys from a ship, including asteroids. The Geological Surveyor already fitted can do this once the tech is known: no new component, and existing survey ships pick it up. Needs Geological Surveyor level 2. Unlocks the Crust Survey Station, Mantle Survey and Seabed Survey.",
+      "Description": "Crust mineral surveys from a ship, including asteroids. Unlocks the Crust Surveyor, a separate scanner component that does the Surface and then the Crust survey, and the Crust Survey Station. A ship has to carry a Crust Surveyor: researching this tech does not upgrade Surface Surveyors already fitted. Needs Surface Surveyor level 2. Also opens Seabed Survey and Mantle Survey.",
       "Category": "tech-category-designs",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
         "1": [
+          "crust-surveyor",
           "crust-survey-station",
           "tech-mantle-survey",
           "tech-seabed-survey"
@@ -896,11 +897,11 @@
     "Payload": {
       "UniqueID": "tech-mantle-survey",
       "Name": "Mantle Survey",
-      "Description": "Surveys of the mantle beneath a colony. Unlocks the Mantle Survey Station, the Mantle Mine and Mantle Mining; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Description": "Deep surveys of the mantle beneath a colony. Unlocks the Mantle Survey Station, the Mantle Mine and Mantle Mining; each level raises its maximum survey speed. Costs five times as much as Seabed Survey to research and its survey station is much heavier and dearer. Needs Crust Survey.",
       "Category": "tech-category-designs",
       "MaxLevel": 3,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 1000",
+      "CostFormula": "(1 + [Level]) * 2500",
       "Unlocks": {
         "1": [
           "mantle-survey-station",
@@ -915,11 +916,11 @@
     "Payload": {
       "UniqueID": "tech-seabed-survey",
       "Name": "Seabed Survey",
-      "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station, the Seabed Mine and Seabed Mining; each level raises its maximum survey speed. Needs Crust Survey.",
+      "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station, the Seabed Mine and Seabed Mining; each level raises its maximum survey speed. An early, cheap survey tech. Needs Crust Survey.",
       "Category": "tech-category-designs",
       "MaxLevel": 3,
       "DataFormula": "[Level]",
-      "CostFormula": "(1 + [Level]) * 1000",
+      "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
         "1": [
           "seabed-survey-station",
