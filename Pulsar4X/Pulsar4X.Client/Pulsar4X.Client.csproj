@@ -22,7 +22,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
-    <ProjectReference Include="$(OrbitalMathPath)/Pulsar4X.Orbital.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -80,4 +79,6 @@
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(AppDataPath)\Mods\%(RecursiveDir)" />
   </Target>
 
+
+  <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>

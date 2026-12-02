@@ -1,8 +1,8 @@
 <Project>
   <!-- Licence and package metadata for every Pulsar4X project. See LICENSE at the repo root.
-       external/OrbitalMath (LGPL-3.0-or-later) is a separate repository that is fetched at build
-       time (see build/ExternalGit.targets). It has its own Directory.Build.props, so MSBuild stops
-       there and does not read this file for it. -->
+       OrbitalMath (LGPL-3.0-or-later) is a separate repository; the built library is committed in lib/OrbitalMath (see
+       tools/update-orbitalmath.sh). Its own source, if you use OrbitalMathPath, has its own Directory.Build.props, so
+       MSBuild stops there and does not read this file for it. -->
   <PropertyGroup>
     <Authors>Pulsar4XDevs</Authors>
     <Copyright>Copyright (c) Pulsar4X contributors</Copyright>
@@ -11,20 +11,10 @@
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
   </PropertyGroup>
 
-  <!-- Libraries that live in their own git repository and are cloned into external/<Lib> by the build, which then keeps
-       them on the latest of their branch (build/ExternalGit.targets). To add one: copy this block, rename the three
-       OrbitalMath names to the new library's, set Url, Branch and a Marker (a file that exists in a good checkout),
-       and reference it as $(<Lib>Path)/<project file>. Options for each library: -p:<Lib>Path=/abs/path (your own
-       checkout, never cloned or pulled) and -p:<Lib>AutoUpdate=false (never pull). Shared:
-       -p:ExternalGitUpdateIntervalSeconds=N (default 300, 0 = every project of every build). -->
-  <Import Project="$(MSBuildThisFileDirectory)build/ExternalGit.props" />
-
-  <PropertyGroup>
-    <OrbitalMathPath Condition="'$(OrbitalMathPath)' == ''">$(ExternalGitRoot)OrbitalMath</OrbitalMathPath>
-    <OrbitalMathAutoUpdate Condition="'$(OrbitalMathAutoUpdate)' == ''">true</OrbitalMathAutoUpdate>
-  </PropertyGroup>
-  <ItemGroup>
-    <ExternalGitDependency Include="OrbitalMath" Url="https://github.com/Pulsar4xDevs/OrbitalMath" Branch="main"
-                           Marker="Pulsar4X.Orbital.csproj" Path="$([MSBuild]::NormalizeDirectory('$(OrbitalMathPath)'))" AutoUpdate="$(OrbitalMathAutoUpdate)" />
-  </ItemGroup>
+  <!-- Your own settings, kept out of git (see the .gitignore). To build against a source checkout of OrbitalMath instead of
+       the built library in lib/OrbitalMath, put this in Pulsar4X/external.local.props (or pass -p:OrbitalMathPath=... on the
+       command line; the path must be absolute):
+         <Project><PropertyGroup><OrbitalMathPath>/home/you/src/OrbitalMath</OrbitalMathPath></PropertyGroup></Project>
+       Unlike -p:, this file is also read when an IDE (Rider, Visual Studio) builds. -->
+  <Import Project="$(MSBuildThisFileDirectory)external.local.props" Condition="Exists('$(MSBuildThisFileDirectory)external.local.props')" />
 </Project>
