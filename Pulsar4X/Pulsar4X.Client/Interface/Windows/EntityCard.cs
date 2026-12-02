@@ -677,14 +677,19 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>The faction's survey level and, once a body has a mantle or an ocean, each layer's state.</summary>
+        /// <summary>Forking survey tree for this body's ship stages, colony-infrastructure gate, and facility layers.</summary>
         private void DisplayLayerSurvey(GeoSurveyView? geo)
         {
             if (geo == null) return;
             SectionLabel("SURVEY");
             ImGui.Indent();
-            // The crust row already says how far the ship survey has got; mantle and seabed follow when the body has them.
-            GeoSurveyDisplay.DrawLayerRows(geo);
+            var colony = GetColony();
+            var infrastructure = colony?.GetView<InfrastructureView>();
+            var treeColony = new SurveyTreeColony(
+                IsColonizable: _entity?.HasView<ColonizableView>() == true,
+                HasColony: colony != null,
+                HasInstalledInfrastructure: infrastructure is { HasInstalledInfrastructure: true });
+            SurveyProgressTree.Draw("##survey-tree", GeoSurveyUi.BuildTree(geo, treeColony), _accentColor);
             if (GeoSurveyUi.IsCappedBelowCrust(geo))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
@@ -706,67 +711,14 @@ namespace Pulsar4X.Client
         {
             if (_entity == null) return;
 
-            var geoSurvey = _entity.GetView<GeoSurveyView>();
-            bool isColonizeable = _entity.HasView<ColonizableView>();
             var colony = GetColony();
 
-            // Once a colony on this body has infrastructure installed it's an established,
-            // working colony — the survey/colonize progress is behind us, so show a live
-            // infrastructure overview in place of the progress bar.
+            // The survey tree lives in DisplayLayerSurvey and stays visible after a colony is
+            // established, because mantle and seabed surveys happen on an installed colony.
+            // This method only shows the live infrastructure overview once the colony is online.
             var infrastructure = colony?.GetView<InfrastructureView>();
             if (colony != null && infrastructure is { HasInstalledInfrastructure: true })
-            {
                 DisplayInfrastructureOverview(colony, infrastructure);
-                return;
-            }
-
-            if (geoSurvey == null && !isColonizeable && colony == null)
-                return;
-
-            var stages = new System.Collections.Generic.List<SurveyProgressBar.Stage>(3);
-
-            stages.Add(new SurveyProgressBar.Stage(
-                "Discovered",
-                1f,
-                "Discovered\nThis body has been detected and is visible on the system map."));
-
-            if (geoSurvey != null)
-            {
-                const string rewardSummary =
-                    "Surface survey reveals:\n"
-                    + "  • Gravity, temperature and atmosphere\n"
-                    + "  • Approximate mineral amounts\n"
-                    + "A Crust Surveyor ship gives exact crust minerals. Mantle and seabed need a survey station.";
-                float fill = GeoSurveyUi.OverallFill(geoSurvey);
-                string tooltip = GeoSurveyUi.Tooltip(geoSurvey);
-                if (!GeoSurveyUi.HasRecon(geoSurvey) && !geoSurvey.HasSurveyStarted)
-                    tooltip += "\nNot started. Send a ship with geo-survey ability to scan this body.";
-                if (!GeoSurveyUi.HasCrust(geoSurvey))
-                    tooltip += "\n\n" + rewardSummary;
-                stages.Add(new SurveyProgressBar.Stage("Geo Survey", fill, tooltip));
-            }
-
-            // A colony only counts as established once infrastructure is delivered, so the
-            // final stage tracks infrastructure rather than mere presence of a colony.
-            if (isColonizeable || colony != null)
-            {
-                string infraTooltip = colony != null
-                    ? "Infrastructure\nThis body has a colony, but no infrastructure is installed yet. "
-                      + "Deliver infrastructure here — build it elsewhere and ship it in, or construct it "
-                      + "locally — to bring the colony online. Infrastructure provides the support capacity "
-                      + "every other installation on the body draws on."
-                    : "Infrastructure\nNo colony yet. Establish one by delivering infrastructure to this body: "
-                      + "load it onto a freighter and unload it here. Infrastructure provides the support "
-                      + "capacity every other installation draws on, so it must come first.";
-                stages.Add(new SurveyProgressBar.Stage("Infrastructure", 0f, infraTooltip));
-            }
-
-            if (stages.Count == 0) return;
-
-            SectionLabel("PROGRESS");
-            ImGui.Indent();
-            SurveyProgressBar.Draw("##entity-progress", stages, _accentColor);
-            ImGui.Unindent();
         }
 
         private void DisplayInfrastructureOverview(EntitySnapshot colony, InfrastructureView infrastructure)
