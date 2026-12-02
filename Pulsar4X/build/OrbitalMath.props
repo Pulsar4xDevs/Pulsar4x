@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    The OrbitalMath reference, for the projects that use its types. A plain <Reference> is not passed on through a
+    ProjectReference the way a project reference is, so every project that names a Pulsar4X.Orbital type imports this.
+    The dll is not copied from here by hand: it is copied to the output (and, with its pdb and xml docs, to the publish
+    folder) by the normal rules for a referenced dll. Updating it is tools/update-orbitalmath.sh.
+
+      default: Pulsar4X/lib/OrbitalMath/Pulsar4X.Orbital.dll, the committed Release build
+      OrbitalMathPath set (-p: or the git-ignored Pulsar4X/external.local.props, see Directory.Build.props): a project
+      reference to Pulsar4X.Orbital.csproj in that source checkout instead (it builds with the project, in your configuration)
+  -->
+  <ItemGroup Condition="'$(OrbitalMathPath)' != ''">
+    <ProjectReference Include="$(OrbitalMathPath)/Pulsar4X.Orbital.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OrbitalMathPath)' == ''">
+    <Reference Include="Pulsar4X.Orbital">
+      <HintPath>$(MSBuildThisFileDirectory)../lib/OrbitalMath/Pulsar4X.Orbital.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

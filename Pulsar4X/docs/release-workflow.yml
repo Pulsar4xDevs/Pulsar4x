@@ -45,8 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # tags, for the version
-          # No submodules: the build clones OrbitalMath itself (Pulsar4X/build/ExternalGit.targets).
-          # If the repository still has the OrbitalMath submodule, use `submodules: recursive` here instead.
+          # No submodules: the built OrbitalMath library is committed in Pulsar4X/lib/OrbitalMath.
 
       - name: Check macOS natives are present
         id: natives

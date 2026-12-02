@@ -15,7 +15,7 @@ native libraries, `Data/` (the mods), `Resources/`, `README.txt` for players, `L
 
 ## Locally
 
-Needs the .NET 8 SDK, python 3 and `git` (the build clones OrbitalMath on first use). Any OS can build every RID.
+Needs the .NET 8 SDK (`Pulsar4X/global.json`), python 3 and `git` (for `git describe`). Nothing is fetched at build time; OrbitalMath is the built library in `Pulsar4X/lib/OrbitalMath`. Any OS can build every RID.
 
 ```
 python3 tools/release.py                           # all four, version from `git describe`
@@ -50,7 +50,7 @@ The version in the zip names, the program's `--version` and the assembly is the 
 - **Linux** is published with invariant globalization, so the game starts without libicu installed
   (`-p:PulsarInvariantGlobalization=false` to turn it off).
 - The settings are in `Pulsar4X/build/Publish.targets`; the zipping (modes, layout) is `tools/release.py`.
-- The OrbitalMath licence texts are added to `LICENSES/OrbitalMath/` from the clone the build fetched.
+- The OrbitalMath licence texts are added to `LICENSES/OrbitalMath/` from `Pulsar4X/lib/OrbitalMath` (with `ORBITALMATH_COMMIT`, which names the source commit).
 
 ## Windows
 

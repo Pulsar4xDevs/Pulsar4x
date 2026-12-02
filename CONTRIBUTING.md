@@ -4,7 +4,7 @@
 
 Pulsar4X is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). By contributing you agree that your contribution is licensed under GPL-3.0-or-later. Only contribute code and assets you wrote yourself or that come under a GPL-3.0-compatible licence, and list third-party material in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Changes to the orbital maths library go to its own repository, https://github.com/Pulsar4xDevs/OrbitalMath (cloned here by the build into `Pulsar4X/external/OrbitalMath`, see the README), under that repository's licence, LGPL-3.0-or-later with the LGPL-3.0 linking exception. The build follows its `main`, so a merged change is picked up by the next build here; nothing is committed in this repository. To try a change before it is merged, build with `-p:OrbitalMathPath=/abs/path/to/your/checkout`.
+Changes to the orbital maths library go to its own repository, https://github.com/Pulsar4xDevs/OrbitalMath (its built library is committed here in `Pulsar4X/lib/OrbitalMath`, see the README), under that repository's licence, LGPL-3.0-or-later with the LGPL-3.0 linking exception. After a change is merged there, update the committed library with `tools/update-orbitalmath.sh` and send that commit here. To try a change before it is merged, build with `-p:OrbitalMathPath=/abs/path/to/your/checkout`.
 
 Maintainers cutting an alpha release: see [Pulsar4X/docs/releasing.md](Pulsar4X/docs/releasing.md).
 

@@ -56,4 +56,5 @@
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
     <Copy SourceFiles="@(TestDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
   </Target>
+  <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>
