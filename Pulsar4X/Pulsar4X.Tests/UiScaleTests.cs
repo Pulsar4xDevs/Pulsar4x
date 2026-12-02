@@ -1,0 +1,157 @@
+using System.Numerics;
+using NUnit.Framework;
+using Pulsar4X.Client;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>Scale clamping, font-pixel snapping, texture cap and window clamping. No ImGui.</summary>
+[TestFixture]
+public class UiScaleTests
+{
+    [TestCase(float.NaN, 1f)]
+    [TestCase(float.PositiveInfinity, 1f)]
+    [TestCase(float.NegativeInfinity, 1f)]
+    [TestCase(0f, 0.5f)]
+    [TestCase(-3f, 0.5f)]
+    [TestCase(10f, 3f)]
+    [TestCase(1.5f, 1.5f)]
+    public void Sanitize_ClampsAndRejectsNonFinite(float input, float expected)
+        => Assert.That(UiScale.Sanitize(input), Is.EqualTo(expected).Within(1e-6f));
+
+    [Test]
+    public void SnapToWholeFontPixels_LandsOnWholeDefaultFontPixels()
+    {
+        for (float s = UiScale.Min; s <= UiScale.Max; s += 0.013f)
+        {
+            float snapped = UiScale.SnapToWholeFontPixels(s);
+            float px = UiScale.BaseFontPx * snapped;
+            Assert.That(px, Is.EqualTo(System.MathF.Round(px)).Within(1e-3f), $"scale {s}");
+            Assert.That(snapped, Is.InRange(UiScale.Min, UiScale.Max));
+            Assert.That(snapped, Is.EqualTo(UiScale.Sanitize(snapped)).Within(1e-6f));
+        }
+    }
+
+    [Test]
+    public void SnapToWholeFontPixels_KeepsOneAndThreeExact()
+    {
+        Assert.That(UiScale.SnapToWholeFontPixels(1f), Is.EqualTo(1f));
+        Assert.That(UiScale.SnapToWholeFontPixels(3f), Is.EqualTo(3f));
+        // 1.5 x 13 = 19.5 px would be soft; it should move to 19 or 20 px.
+        float px = UiScale.BaseFontPx * UiScale.SnapToWholeFontPixels(1.5f);
+        Assert.That(px, Is.EqualTo(19f).Or.EqualTo(20f).Within(1e-3f));
+    }
+
+    [Test]
+    public void MaxScaleForTexture_UnknownLimitMeansNoCap()
+    {
+        Assert.That(UiScale.MaxScaleForTexture(0), Is.EqualTo(UiScale.Max));
+        Assert.That(UiScale.MaxScaleForTexture(-1), Is.EqualTo(UiScale.Max));
+    }
+
+    [Test]
+    public void MaxScaleForTexture_SmallTexturesCapTheScale()
+    {
+        Assert.That(UiScale.MaxScaleForTexture(16384), Is.EqualTo(UiScale.Max));
+        Assert.That(UiScale.MaxScaleForTexture(4096), Is.EqualTo(UiScale.Max));
+        float cap1024 = UiScale.MaxScaleForTexture(1024);
+        Assert.That(cap1024, Is.LessThan(UiScale.Max));
+        Assert.That(cap1024, Is.GreaterThanOrEqualTo(UiScale.Min));
+        // Never below the minimum even for a tiny texture.
+        Assert.That(UiScale.MaxScaleForTexture(64), Is.EqualTo(UiScale.Min));
+    }
+
+    [Test]
+    public void Effective_NeverExceedsTheTextureCapOrTheRange()
+    {
+        foreach (int tex in new[] { 0, 256, 512, 1024, 2048, 4096, 8192 })
+        {
+            foreach (float req in new[] { float.NaN, -1f, 0.5f, 0.77f, 1f, 1.37f, 2f, 2.9f, 3f, 99f })
+            {
+                float e = UiScale.Effective(req, tex);
+                Assert.That(e, Is.InRange(UiScale.Min, UiScale.Max), $"tex {tex} req {req}");
+                if (tex > 0 && UiScale.MaxScaleForTexture(tex) > UiScale.Min)
+                    Assert.That(e, Is.LessThanOrEqualTo(UiScale.MaxScaleForTexture(tex) + 1e-4f), $"tex {tex} req {req}");
+            }
+        }
+    }
+
+    [Test]
+    public void Effective_AtDefaultIsExactlyOne()
+        => Assert.That(UiScale.Effective(1f, 8192), Is.EqualTo(1f));
+
+    [Test]
+    public void ScaledPx_RoundsAndIsAtLeastOne()
+    {
+        Assert.That(UiScale.ScaledPx(13f, 1f), Is.EqualTo(13f));
+        Assert.That(UiScale.ScaledPx(16f, 1.5f), Is.EqualTo(24f));
+        Assert.That(UiScale.ScaledPx(13f, 3f), Is.EqualTo(39f));
+        Assert.That(UiScale.ScaledPx(0.1f, 0.5f), Is.EqualTo(1f));
+        Assert.That(UiScale.ScaledPx(16f, float.NaN), Is.EqualTo(16f));
+    }
+
+    [Test]
+    public void ScaleThickness_NeverDropsAVisibleLineBelowOnePixel()
+    {
+        Assert.That(UiScale.ScaleThickness(1f, 0.5f), Is.EqualTo(1f));
+        Assert.That(UiScale.ScaleThickness(1f, 0.9f), Is.EqualTo(1f));
+        Assert.That(UiScale.ScaleThickness(1f, 2.5f), Is.EqualTo(2f));
+        Assert.That(UiScale.ScaleThickness(0f, 2f), Is.EqualTo(0f), "an invisible line stays invisible");
+    }
+
+    [Test]
+    public void SafeSize_IsFiniteAndAtLeastOne()
+    {
+        Assert.That(UiScale.SafeSize(new Vector2(-5, 0)), Is.EqualTo(new Vector2(1, 1)));
+        Assert.That(UiScale.SafeSize(new Vector2(float.NaN, float.PositiveInfinity)), Is.EqualTo(new Vector2(1, 1)));
+        Assert.That(UiScale.SafeSize(new Vector2(30, 40)), Is.EqualTo(new Vector2(30, 40)));
+    }
+
+    [Test]
+    public void ClampWindowSize_ShrinksOnlyTheAxesThatDoNotFit()
+    {
+        var vp = new Vector2(800, 600);
+        Assert.That(UiScale.ClampWindowSize(new Vector2(1200, 300), vp), Is.EqualTo(new Vector2(800, 300)));
+        Assert.That(UiScale.ClampWindowSize(new Vector2(500, 900), vp), Is.EqualTo(new Vector2(500, 600)));
+        Assert.That(UiScale.ClampWindowSize(new Vector2(500, 300), vp), Is.EqualTo(new Vector2(500, 300)));
+        Assert.That(UiScale.ClampWindowSize(new Vector2(float.NaN, -2), vp), Is.EqualTo(new Vector2(1, 1)));
+    }
+
+    [Test]
+    public void ClampWindowSize_ZeroViewportDoesNotCollapseTheWindow()
+        => Assert.That(UiScale.ClampWindowSize(new Vector2(400, 300), Vector2.Zero), Is.EqualTo(new Vector2(400, 300)));
+
+    [Test]
+    public void ClampWindowPos_PullsTheTitleBarBackOnScreen()
+    {
+        var vp = new Vector2(800, 600);
+        var size = new Vector2(600, 700);
+        // Above the top edge (the settings window used to open at y = -50).
+        Assert.That(UiScale.ClampWindowPos(new Vector2(100, -50), size, vp).Y, Is.EqualTo(0f));
+        // Far below the bottom.
+        Assert.That(UiScale.ClampWindowPos(new Vector2(100, 2000), size, vp).Y, Is.EqualTo(600f - 48f));
+        // Far to the right: some of it stays visible.
+        Assert.That(UiScale.ClampWindowPos(new Vector2(5000, 10), size, vp).X, Is.EqualTo(800f - 48f));
+        // Far to the left: its right edge keeps 48 px on screen.
+        Assert.That(UiScale.ClampWindowPos(new Vector2(-5000, 10), size, vp).X, Is.EqualTo(48f - 600f));
+    }
+
+    [Test]
+    public void ClampWindowPos_LeavesReachableWindowsAlone()
+    {
+        var vp = new Vector2(1280, 720);
+        var pos = new Vector2(-100, 40); // partly off the left edge but its title bar is still reachable
+        Assert.That(UiScale.ClampWindowPos(pos, new Vector2(500, 400), vp), Is.EqualTo(pos));
+    }
+
+    [Test]
+    public void ClampWindowPos_NonFiniteBecomesOrigin()
+        => Assert.That(UiScale.ClampWindowPos(new Vector2(float.NaN, float.PositiveInfinity), new Vector2(300, 200), new Vector2(800, 600)),
+            Is.EqualTo(Vector2.Zero));
+
+    [Test]
+    public void ClampWindowPos_WindowNarrowerThanMinVisibleStaysInside()
+    {
+        var p = UiScale.ClampWindowPos(new Vector2(5000, 0), new Vector2(20, 20), new Vector2(800, 600));
+        Assert.That(p.X, Is.LessThanOrEqualTo(800f - 20f + 0.001f));
+    }
+}

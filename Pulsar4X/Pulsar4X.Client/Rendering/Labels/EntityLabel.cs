@@ -84,16 +84,27 @@ namespace Pulsar4X.Client
                 _ => Styles.BadColor.ToSDLColor(),
             };
 
-            if (Styles.SDLDefaultFont != IntPtr.Zero)
+            MeasureName();
+        }
+
+        // Label font generation the cached name texture and size were made for.
+        private int _labelFontGeneration;
+
+        /// <summary>Measures the name with the current label font. Called on creation and whenever the UI scale changes the font size.</summary>
+        private void MeasureName()
+        {
+            _labelFontGeneration = Styles.LabelFontGeneration;
+            _nameRect.W = 0;
+            _nameRect.H = 0;
+            if (Styles.SDLLabelFont != IntPtr.Zero)
             {
-                _nameRect.H = SDL3.TTF.GetFontHeight(Styles.SDLDefaultFont);
+                _nameRect.H = SDL3.TTF.GetFontHeight(Styles.SDLLabelFont);
                 if (!string.IsNullOrEmpty(_name))
                 {
-                    SDL3.TTF.GetStringSize(Styles.SDLDefaultFont, _name, 0, out int w, out _);
+                    SDL3.TTF.GetStringSize(Styles.SDLLabelFont, _name, 0, out int w, out _);
                     _nameRect.W = w;
                 }
             }
-
             OnPaddingUpdate();
         }
 
@@ -156,6 +167,13 @@ namespace Pulsar4X.Client
 
         public void OnFrameUpdate(Matrix matrix, Camera camera)
         {
+            if (_labelFontGeneration != Styles.LabelFontGeneration)
+            {
+                // The UI scale changed the label font size: drop the old text image and re-measure.
+                DestroyName();
+                MeasureName();
+            }
+
             var point = camera.ViewCoordinate_m(_position.AbsolutePosition);
 
             float anchorX = (float)point.X;
@@ -188,7 +206,7 @@ namespace Pulsar4X.Client
         private bool RenderName(IntPtr rendererPtr)
         {
             IntPtr textSurface = SDL3.TTF.RenderTextSolid(
-                    Styles.SDLDefaultFont,
+                    Styles.SDLLabelFont,
                     _name,
                     0,
                     _color);

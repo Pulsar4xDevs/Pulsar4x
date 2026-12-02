@@ -14,6 +14,12 @@ namespace Pulsar4X.Client
 
         public static IntPtr SDLDefaultFont;
 
+        /// <summary>SDL_ttf font for the map labels. Its size follows the UI scale (see <see cref="UiScaler"/>).</summary>
+        public static IntPtr SDLLabelFont;
+
+        /// <summary>Bumped whenever the label font size changes, so cached label text is redrawn.</summary>
+        public static int LabelFontGeneration;
+
         public static ITheme Theme = new DefaultTheme();
 
         public static Vector4 HighlightColor = new(0.25f, 1f, 0.25f, 0.9f);

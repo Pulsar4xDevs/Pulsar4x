@@ -234,14 +234,17 @@ namespace Pulsar4X.Client
             var settings = _uiState.GameSettings;
 
             // UI Scale
+            // The scale is applied when the slider is released, not on every drag step: each distinct scale makes
+            // ImGui bake a new set of glyphs, and doing that every frame while dragging is what used to crash the client.
             float uiScale = settings.UIScale;
-            if (ImGui.SliderFloat("UI Scale", ref uiScale, 0.5f, 3.0f, "%.2f"))
-            {
-                settings.UIScale = uiScale;
-                // Apply UI scale immediately
-                ImGui.GetStyle().FontScaleMain = uiScale;
-                //ImGui.GetStyle().ScaleAllSizes(uiScale);
-            }
+            if (ImGui.SliderFloat("UI Scale", ref uiScale, UiScale.Min, UiScale.Max, "%.2f"))
+                settings.UIScale = UiScale.Sanitize(uiScale);
+            if (ImGui.IsItemDeactivatedAfterEdit())
+                UiScaler.Apply(settings.UIScale);
+            ImGui.SameLine();
+            ImGui.TextDisabled($"(in use: {UiScaler.EffectiveScale:0.00}x, {UiScale.ScaledPx(UiScale.BaseFontPx, UiScaler.EffectiveScale):0} px text)");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Applied when you let go of the slider. Snapped so text lands on whole pixels, and capped to what the graphics card can hold.");
 
             // Show Tooltips
             bool showTooltips = settings.ShowTooltips;
@@ -461,8 +464,7 @@ namespace Pulsar4X.Client
         {
             _uiState.GameSettings = new GameSettings();
             _uiState.GameSettings.ApplyDateDisplay();
-            ImGui.GetStyle().FontScaleMain = 1.0f;
-            //ImGui.GetStyle().ScaleAllSizes(1.0f);
+            UiScaler.Apply(UiScale.Default);
         }
     }
 }

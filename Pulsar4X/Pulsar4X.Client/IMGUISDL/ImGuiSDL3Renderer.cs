@@ -44,73 +44,95 @@ public class ImGuiSDL3Renderer : IDisposable
 
     public unsafe void NewFrame()
     {
-        // Handle texture updates for the new ImGui 1.92+ texture system
-        ImGuiIOPtr io = ImGui.GetIO();
-        var texList = io.Fonts.TexList;
-
+        // Apply any texture requests left over from the previous frame. New requests also appear during a frame
+        // (ImGui bakes glyphs when text is first drawn, and may grow or replace the atlas), so RenderDrawData
+        // processes the draw data's texture list again before drawing.
+        var texList = ImGui.GetIO().Fonts.TexList;
         for (int i = 0; i < texList.Size; i++)
+            UpdateTexture(texList[i], i == 0);
+    }
+
+    /// <summary>
+    /// Handles one ImGui 1.92 texture request (create, update, destroy), like ImGui_ImplSDLRenderer3_UpdateTexture.
+    /// A texture whose status is not OK must be handled before any draw command that uses it is rendered, or ImGui
+    /// asserts ("ImDrawCmd is referring to ImTextureData that wasn't uploaded") and the process dies.
+    /// </summary>
+    private unsafe void UpdateTexture(ImTextureDataPtr texData, bool isMainFontTexture)
+    {
+        var status = texData.Status;
+
+        if (status == ImTextureStatus.WantCreate || status == ImTextureStatus.WantUpdates)
         {
-            var texData = texList[i];
-            var status = texData.Status;
+            int width = texData.Width;
+            int height = texData.Height;
+            byte* pixels = (byte*)texData.Pixels;
+            nint existing = texData.TexID;
 
-            if (status == ImTextureStatus.WantCreate || status == ImTextureStatus.WantUpdates)
+            if (width > 0 && height > 0 && pixels != null)
             {
-                int width = texData.Width;
-                int height = texData.Height;
-                byte* pixels = (byte*)texData.Pixels;
-                nint existing = texData.TexID;
-
-                if (width > 0 && height > 0 && pixels != null)
+                // WantUpdates: refresh the existing texture in place. Recreating it every time
+                // (the previous path) leaked the old SDL texture.
+                if (status == ImTextureStatus.WantUpdates && existing != IntPtr.Zero)
                 {
-                    // WantUpdates: refresh the existing texture in place. Recreating it every time
-                    // (the previous path) leaked the old SDL texture.
-                    if (status == ImTextureStatus.WantUpdates && existing != IntPtr.Zero)
+                    SDL.UpdateTexture(existing, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                    texData.SetStatus(ImTextureStatus.OK);
+                }
+                else
+                {
+                    var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
+                    if (surface != IntPtr.Zero)
                     {
-                        SDL.UpdateTexture(existing, IntPtr.Zero, (IntPtr)pixels, width * 4);
-                        texData.SetStatus(ImTextureStatus.OK);
-                    }
-                    else
-                    {
-                        var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
-                        if (surface != IntPtr.Zero)
+                        var texture = SDL.CreateTextureFromSurface(Renderer, surface);
+                        if (texture != IntPtr.Zero)
                         {
-                            var texture = SDL.CreateTextureFromSurface(Renderer, surface);
-                            if (texture != IntPtr.Zero)
-                            {
-                                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
-                                SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
-                                SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
+                            SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                            SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
+                            SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
 
-                                DestroyTrackedTexture(existing);
-                                _textures.Add(texture);
-                                texData.SetTexID(texture);
-                                texData.SetStatus(ImTextureStatus.OK);
-                                if (i == 0)
-                                    _fontTexture = texture;
-                            }
-                            SDL.DestroySurface(surface);
+                            DestroyTrackedTexture(existing);
+                            _textures.Add(texture);
+                            texData.SetTexID(texture);
+                            texData.SetStatus(ImTextureStatus.OK);
+                            if (isMainFontTexture)
+                                _fontTexture = texture;
                         }
+                        else
+                        {
+                            Console.WriteLine($"ImGuiSDL3Renderer: could not create a {width}x{height} texture: {SDL.GetError()}");
+                        }
+                        SDL.DestroySurface(surface);
                     }
                 }
             }
-            else if (status == ImTextureStatus.WantDestroy)
-            {
-                var texId = texData.TexID;
-                DestroyTrackedTexture(texId);
-                texData.SetTexID(IntPtr.Zero);
-                texData.SetStatus(ImTextureStatus.Destroyed);
-            }
+        }
+        else if (status == ImTextureStatus.WantDestroy && texData.UnusedFrames > 0)
+        {
+            var texId = texData.TexID;
+            DestroyTrackedTexture(texId);
+            texData.SetTexID(IntPtr.Zero);
+            texData.SetStatus(ImTextureStatus.Destroyed);
         }
     }
 
     public void RenderDrawData(ImDrawDataPtr drawData)
     {
-        // Skip if no data to render
         unsafe
         {
-            if (drawData.NativePtr == null || drawData.CmdListsCount == 0)
+            if (drawData.NativePtr == null)
                 return;
         }
+
+        // Upload textures requested while this frame was being built, before any draw command refers to them.
+        var textures = drawData.Textures;
+        for (int t = 0; t < textures.Size; t++)
+        {
+            if (textures[t].Status != ImTextureStatus.OK)
+                UpdateTexture(textures[t], false);
+        }
+
+        // Skip if no data to render
+        if (drawData.CmdListsCount == 0)
+            return;
 
         // Get display size & framebuffer scale
         Vector2 renderScale = new(

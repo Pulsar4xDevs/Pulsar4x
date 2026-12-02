@@ -98,13 +98,15 @@ namespace Pulsar4X.Client
                 // Apply game settings (resolution, display mode, etc.) - this should override old preferences
                 _state.GameSettings.ApplyDisplaySettings(this);
 
-                // Apply UI scaling
-                ImGui.GetStyle().FontScaleMain = _state.GameSettings.UIScale;
-
                 // Apply any saved user orbit settings
                 LoadUserOrbitSettings();
 
                 PopulateStyles();
+
+                // Apply UI scaling once the theme is in place: the unscaled style is saved, then scaled from that copy.
+                UiScaler.Initialize(this.Renderer);
+                UiScaler.CaptureBaseStyle();
+                UiScaler.Apply(_state.GameSettings.UIScale);
 
             }
             catch(Exception e)
@@ -129,6 +131,9 @@ namespace Pulsar4X.Client
             Styles.SDLDefaultFont = SDL3.TTF.OpenFont(defaultFontPath, 16f); // FIXME: set this and imgui font to same size. 13f looks terrible.
             if (Styles.SDLDefaultFont == IntPtr.Zero)
                 Trace.WriteLine("WARNING: TTF.OpenFont failed: " + SDL.GetError());
+            Styles.SDLLabelFont = SDL3.TTF.OpenFont(defaultFontPath, UiScale.BaseLabelPx);
+            if (Styles.SDLLabelFont == IntPtr.Zero)
+                Trace.WriteLine("WARNING: TTF.OpenFont (label font) failed: " + SDL.GetError());
             Styles.DefaultFont = PlatformBackend.LoadFont(ResourcesPath, defaultFont, defaultFontSize);
 
             PlatformBackend.LoadFont(ResourcesPath, "DejaVuSans.ttf", 13f, "ΩωΝνΔδθΘϖ⚙⚖⚡•️", true);
@@ -328,6 +333,8 @@ namespace Pulsar4X.Client
 
             // Cleanup SDL TTF
             SDL3.TTF.CloseFont(Styles.SDLDefaultFont);
+            if (Styles.SDLLabelFont != IntPtr.Zero)
+                SDL3.TTF.CloseFont(Styles.SDLLabelFont);
         }
 
         /// <summary>
