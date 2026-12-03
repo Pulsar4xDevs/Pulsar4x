@@ -42,7 +42,7 @@ public class MarketAppraisalTests
         _company = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
         _server = new EngineGameServer(_game);
-        _session = new PlayerSession(Guid.NewGuid(), _player.Id);
+        _session = _server.Connect(new ConnectRequest { FactionId = _player.Id }).Session;
     }
 
     [TearDown]

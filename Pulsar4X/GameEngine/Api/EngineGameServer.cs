@@ -45,6 +45,27 @@ namespace Pulsar4X.Engine.Api
         // MessagePublisher signal, so bridge the event here and refresh designs for that faction.
         private readonly Action<Event> _onResearchCompleted;
 
+        // Rule 1 (docs/design/multiplayer.md): never trust the client. A PlayerSession is just data the
+        // client sends back, so the server keeps its own registry of the sessions it issued and checks
+        // every call against it. A forged or stale (Guid, FactionId) pair is refused.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SessionRecord> _sessions = new();
+        private sealed record SessionRecord(int FactionId, bool IsSpaceMaster);
+
+        /// <summary>When non-null, <see cref="Connect"/> refuses a ModManifestHash that differs (or is missing).
+        /// Null keeps the in-process behaviour of not checking.</summary>
+        public string? ExpectedModManifestHash { get; set; }
+
+        /// <summary>When non-null, binding to a requested faction requires this to approve
+        /// (factionId, credential). A refusal fails the connect instead of falling back to another
+        /// faction. Null keeps the in-process behaviour (the host picks its own faction).</summary>
+        public Func<int, string?, bool>? FactionBindingAuthorizer { get; set; }
+
+        /// <summary>Whether the in-process space-master credential is honoured. A network host must set this false.</summary>
+        public bool AllowSpaceMasterCredential { get; set; } = true;
+
+        /// <summary>Largest sim step / tick length a client may request.</summary>
+        public static readonly TimeSpan MaxRequestedTickLength = TimeSpan.FromDays(3650); // ten years: generous, only blocks absurd values
+
         public EngineGameServer(Game game)
         {
             _game = game;
@@ -91,20 +112,33 @@ namespace Pulsar4X.Engine.Api
 
         public ConnectResult Connect(ConnectRequest request)
         {
+            if (request is null)
+                return ConnectResult.Fail("Null connect request.");
             if (_game.Factions.Count == 0)
                 return ConnectResult.Fail("Game has no factions to bind to.");
+            if (ExpectedModManifestHash is { } expectedHash && request.ModManifestHash != expectedHash)
+                return ConnectResult.Fail("Mod set does not match the server's.");
 
             // Bind to the requested faction, falling back to the first player faction. The
             // all-seeing GameMaster is only bound when the SM credential is presented, so a client
             // can't escalate to "see everything" just by requesting that faction id.
-            bool smAuthorised = request.Credential == ConnectRequest.SpaceMasterCredential;
+            bool smAuthorised = AllowSpaceMasterCredential && request.Credential == ConnectRequest.SpaceMasterCredential;
+            bool requestedExists = request.FactionId is { } r && _game.Factions.ContainsKey(r);
+            if (request.FactionId is { } asked && FactionBindingAuthorizer is { } authorizer)
+            {
+                // Strict mode: a faction is only bound on proof, never silently substituted.
+                bool isGm = asked == _game.GameMasterFaction.Id;
+                if (!requestedExists || (isGm ? !smAuthorised : !authorizer(asked, request.Credential)))
+                    return ConnectResult.Fail("Faction binding refused.");
+            }
             bool requestedBindable = request.FactionId is { } requested
-                && _game.Factions.ContainsKey(requested)
+                && requestedExists
                 && (requested != _game.GameMasterFaction.Id || smAuthorised);
             int factionId = requestedBindable
                 ? request.FactionId!.Value
                 : _game.Factions.Keys.FirstOrDefault(id => id != _game.GameMasterFaction.Id, _game.Factions.Keys.First());
             var session = new PlayerSession(Guid.NewGuid(), factionId);
+            _sessions[session.SessionId] = new SessionRecord(factionId, factionId == _game.GameMasterFaction.Id);
             return ConnectResult.Ok(session, new GameInfo(_game.Name ?? "Pulsar4X", _game.LastSaveGitHash ?? "")
             {
                 StrictNewtonian = _game.Settings.StrictNewtonion,
@@ -112,17 +146,44 @@ namespace Pulsar4X.Engine.Api
             });
         }
 
+        /// <summary>True only for a session this server issued, bound to the faction it was issued for.</summary>
+        public bool IsValidSession(PlayerSession session)
+            => _sessions.TryGetValue(session.SessionId, out var rec)
+               && rec.FactionId == session.FactionId
+               && _game.Factions.ContainsKey(rec.FactionId);
+
+        private const string InvalidSession = "Invalid session.";
+
         public void Disconnect(PlayerSession session)
         {
-            SetSystemFocus(session, null);
+            if (!IsValidSession(session)) return;
+            _sessions.TryRemove(session.SessionId, out _);
+            // Single focus per server for now: only the session that set it may clear it.
+            if (_focusOwner == session.SessionId)
+                ApplyFocus(null, Guid.Empty);
         }
 
         // The focused system gets foreground-observer scheduling priority in the engine. One focus
         // per server is enough for the in-process case; per-session focus lands with networking.
         private string? _focusedSystemId;
 
+        private Guid _focusOwner;
+
         public void SetSystemFocus(PlayerSession session, string? systemId)
         {
+            if (!IsValidSession(session)) return;
+            // A faction may only watch systems it knows (the GameMaster sees all), so focus can't be used
+            // to probe or subscribe to systems the player hasn't discovered.
+            if (systemId != null && !_sessions[session.SessionId].IsSpaceMaster
+                && !(_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info)
+                     && info.KnownSystems.Contains(systemId)))
+                return;
+            ApplyFocus(systemId, session.SessionId);
+        }
+
+        private void ApplyFocus(string? systemId, Guid owner)
+        {
+            _focusOwner = systemId != null ? owner : Guid.Empty;
             if (systemId == _focusedSystemId) return;
 
             // Subscribe to the focused system's sub-step clock: ManagerSubpulse advances StarSysDateTime
@@ -210,8 +271,20 @@ namespace Pulsar4X.Engine.Api
 
         // ----- time -----
 
+        // Host = the space-master session, the game's local human faction, or anyone when no human is
+        // recorded (headless / tests). Everyone else may pause but not start, step or change speed.
+        private bool IsHost(PlayerSession session)
+            => _sessions.TryGetValue(session.SessionId, out var rec)
+               && (rec.IsSpaceMaster || _game.LocalHumanFactionId < 0 || rec.FactionId == _game.LocalHumanFactionId);
+
         public void SetTimeControl(PlayerSession session, TimeControlRequest request)
         {
+            if (request is null || !IsValidSession(session)) return;
+            if (request.Action != TimeControlAction.Pause && !IsHost(session)) return;
+            // Reject nonsense values before they reach the clock.
+            static bool BadSpan(TimeSpan? t) => t is { } v && (v <= TimeSpan.Zero || v > MaxRequestedTickLength);
+            if (BadSpan(request.TickLength) || BadSpan(request.StepLength)) return;
+            if (request.TickFrequency is { } f && f < TimeSpan.Zero) return;
             var tp = _game.TimePulse;
             switch (request.Action)
             {
@@ -336,8 +409,8 @@ namespace Pulsar4X.Engine.Api
 
         public TripPreview PreviewMove(PlayerSession session, int shipId, int bodyId, MoveOrderOptions? options = null)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return TripPreview.None("Unknown faction for session.");
+            if (!IsValidSession(session))
+                return TripPreview.None(InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
                 || ship.FactionOwnerID != session.FactionId)
                 return TripPreview.None("ship not found");
@@ -348,8 +421,8 @@ namespace Pulsar4X.Engine.Api
 
         public GoodAppraisal AppraiseGood(PlayerSession session, int colonyId, string cargoId, long quantity = 1)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -359,8 +432,8 @@ namespace Pulsar4X.Engine.Api
 
         public PriceIntelView GetPriceIntel(PlayerSession session, int colonyId)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return PriceIntelView.Locked(-1, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return PriceIntelView.Locked(-1, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return PriceIntelView.Locked(-1, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -371,8 +444,8 @@ namespace Pulsar4X.Engine.Api
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return TransferWindowTable.None(systemId ?? "", asked, "Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return TransferWindowTable.None(systemId ?? "", asked, InvalidSession);
             var info = faction.GetDataBlob<FactionInfoDB>();
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
@@ -430,8 +503,8 @@ namespace Pulsar4X.Engine.Api
             if (command is null)
                 return CommandResult.Reject("Null command.");
 
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return CommandResult.Reject("Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return CommandResult.Reject(InvalidSession);
 
             if (!_game.GlobalManager.TryGetGlobalEntityById(command.TargetEntityId, out var commanded))
                 return CommandResult.Reject($"Entity {command.TargetEntityId} not found.");
@@ -519,7 +592,7 @@ namespace Pulsar4X.Engine.Api
         /// </summary>
         public (FactionInfoDB Info, FactionTechDB Techs)? GetFactionDesignData(PlayerSession session)
         {
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) return null;
             if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) return null;
             return (info, techs);
@@ -625,7 +698,15 @@ namespace Pulsar4X.Engine.Api
         // ----- events -----
 
         public IDisposable Subscribe(PlayerSession session, Action<GameEventEnvelope> handler)
-            => new ServerSubscription(this, session, handler);
+            => IsValidSession(session) && handler is not null
+                ? new ServerSubscription(this, session, handler)
+                : NullSubscription.Instance;
+
+        private sealed class NullSubscription : IDisposable
+        {
+            public static readonly NullSubscription Instance = new();
+            public void Dispose() { }
+        }
 
         // Pushed to a subscriber immediately on Subscribe so the client gets its starting state with no
         // fetch: time + faction, then every system this faction already knows (with its visible
