@@ -411,10 +411,10 @@ public class BuildEnergyTests
         var early = store.Colonies["colony-early-earth"];
         var piles = early.Cargo!.Where(c => c.Id == "hydrocarbons").ToList();
         Assert.That(piles, Has.Count.EqualTo(1));
-        // 75 MW thermal, 730 days: ceil(75,000 kW x 86,400 s / (0.33 x 42 MJ/kg x 1000) x 730) = 341,298,702 kg,
+        // 5 MW thermal, 730 days: ceil(5,000 kW x 86,400 s / (0.33 x 42 MJ/kg x 1000) x 730) = 22,753,247 kg,
         // plus the 50,000 kg working stock the colony always had.
-        double reserve = Math.Ceiling(75_000.0 * 86_400 / (0.33 * 42 * 1000) * ColonyPowerProcessor.FuelReserveDays);
-        Assert.That(reserve, Is.EqualTo(341_298_702));
+        double reserve = Math.Ceiling(5_000.0 * 86_400 / (0.33 * 42 * 1000) * ColonyPowerProcessor.FuelReserveDays);
+        Assert.That(reserve, Is.EqualTo(22_753_247));
         Assert.That(piles[0].Amount, Is.EqualTo(reserve + 50_000));
     }
 

@@ -20,5 +20,27 @@
         { "Key": "Survey Speed", "Value": 3 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-thermal-plant-5",
+      "Name": "Thermal Plant 5 MW",
+      "TemplateId": "thermal-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 5 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-800t",
+      "Name": "Grid Battery 800 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 800000 }
+      ]
+    }
   }
 ]
