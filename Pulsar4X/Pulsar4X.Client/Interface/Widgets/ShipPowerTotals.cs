@@ -67,16 +67,6 @@ public static class ShipPowerTotals
     /// the view and are not added.
     /// </summary>
     public static double PotentialLoad_kW(ShipPowerView p)
-    {
-        double nameplate = 0;
-        foreach (var group in p.LoadGroups)
-        {
-            foreach (var row in group.Loads)
-            {
-                if (double.IsFinite(row.Draw_kW) && row.Draw_kW > 0)
-                    nameplate += row.Draw_kW;
-            }
-        }
-        return Math.Max(Demand_kW(p), nameplate);
-    }
+        => PowerTotals.PotentialLoad_kW(Demand_kW(p),
+            p.LoadGroups.SelectMany(g => g.Loads).Select(r => r.Draw_kW));
 }
