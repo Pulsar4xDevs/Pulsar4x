@@ -35,8 +35,16 @@ namespace Pulsar4X.Engine.Api
         private readonly DateChangedEventHandler _onDateChanged;
 
         // The focused system's sub-step clock drives smooth client rendering (see SetSystemFocus).
-        private readonly DateChangedEventHandler _onFocusedSystemDateChanged;
-        private StarSystem? _focusedSystem;
+        // Per-session focus: each session watches at most one system. A system's sub-step handler is
+        // attached while at least one session watches it, and its pushes go only to those sessions.
+        private sealed class FocusedSystem
+        {
+            public StarSystem System = null!;
+            public DateChangedEventHandler Handler = null!;
+            public int Watchers;
+        }
+        private readonly Dictionary<Guid, string> _focusBySession = new();
+        private readonly Dictionary<string, FocusedSystem> _focusedSystems = new();
 
         // Fired when the sim loop stops (pause/step/end); we push a final clock so clients unlock.
         private readonly Action _onSimulationStopped;
@@ -79,7 +87,6 @@ namespace Pulsar4X.Engine.Api
             // the fine-grained clock for rendering comes from the focused system (see SetSystemFocus).
             _onDateChanged = _ => OnGlobalDateChanged();
             _game.TimePulse.GameGlobalDateChangedEvent += _onDateChanged;
-            _onFocusedSystemDateChanged = OnFocusedSystemDateChanged;
 
             // When the clock stops, the date events stop firing — so without this the client's last
             // TimeState stays IsRunning=true and its time controls never unlock. Push a final clock.
@@ -98,8 +105,16 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
             EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
-            if (_focusedSystem != null)
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
+            lock (_sinkLock)
+            {
+                foreach (var f in _focusedSystems.Values)
+                {
+                    f.System.ManagerSubpulses.SystemDateChangedEvent -= f.Handler;
+                    f.System.DecrementExternalObserver(true);
+                }
+                _focusedSystems.Clear();
+                _focusBySession.Clear();
+            }
             lock (_sinkLock) _subscriptions.Clear();
         }
 
@@ -158,17 +173,11 @@ namespace Pulsar4X.Engine.Api
         {
             if (!IsValidSession(session)) return;
             _sessions.TryRemove(session.SessionId, out _);
-            // Single focus per server for now: only the session that set it may clear it.
-            if (_focusOwner == session.SessionId)
-                ApplyFocus(null, Guid.Empty);
+            ApplyFocus(null, session.SessionId);
         }
 
-        // The focused system gets foreground-observer scheduling priority in the engine. One focus
-        // per server is enough for the in-process case; per-session focus lands with networking.
-        private string? _focusedSystemId;
-
-        private Guid _focusOwner;
-
+        // The focused system gets foreground-observer scheduling priority in the engine, and its
+        // sub-step clock is streamed to the sessions watching it. Focus is per session.
         public void SetSystemFocus(PlayerSession session, string? systemId)
         {
             if (!IsValidSession(session)) return;
@@ -181,41 +190,52 @@ namespace Pulsar4X.Engine.Api
             ApplyFocus(systemId, session.SessionId);
         }
 
-        private void ApplyFocus(string? systemId, Guid owner)
+        private void ApplyFocus(string? systemId, Guid sessionId)
         {
-            _focusOwner = systemId != null ? owner : Guid.Empty;
-            if (systemId == _focusedSystemId) return;
-
-            // Subscribe to the focused system's sub-step clock: ManagerSubpulse advances StarSysDateTime
-            // (and fires SystemDateChangedEvent) at hotloop-processor granularity, many times within a
-            // single long global pulse. Bridging it keeps the client's clock — and thus its client-side
-            // orbit propagation — advancing smoothly, instead of frozen until the whole pulse completes.
-            if (_focusedSystem != null)
+            lock (_sinkLock)
             {
-                _focusedSystem.DecrementExternalObserver(true);
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
+                if (_focusBySession.TryGetValue(sessionId, out var old))
+                {
+                    if (old == systemId) return;
+                    _focusBySession.Remove(sessionId);
+                    if (_focusedSystems.TryGetValue(old, out var prev) && --prev.Watchers <= 0)
+                    {
+                        // Subscribe to the focused system's sub-step clock: ManagerSubpulse advances StarSysDateTime
+                        // (and fires SystemDateChangedEvent) at hotloop-processor granularity, many times within a
+                        // single long global pulse. Bridging it keeps the client's clock advancing smoothly.
+                        prev.System.ManagerSubpulses.SystemDateChangedEvent -= prev.Handler;
+                        prev.System.DecrementExternalObserver(true);
+                        _focusedSystems.Remove(old);
+                    }
+                }
+                if (systemId == null) return;
+                var system = _game.Systems.FirstOrDefault(s => s.ID == systemId);
+                if (system == null) return;
+                _focusBySession[sessionId] = systemId;
+                if (!_focusedSystems.TryGetValue(systemId, out var f))
+                {
+                    f = new FocusedSystem { System = system };
+                    f.Handler = d => OnFocusedSystemDateChanged(system, d);
+                    system.IncrementExternalObserver(true);
+                    system.ManagerSubpulses.SystemDateChangedEvent += f.Handler;
+                    _focusedSystems[systemId] = f;
+                }
+                f.Watchers++;
             }
+        }
 
-            _focusedSystem = systemId != null ? _game.Systems.FirstOrDefault(s => s.ID == systemId) : null;
-            _focusedSystemId = systemId;
-
-            if (_focusedSystem != null)
-            {
-                _focusedSystem.IncrementExternalObserver(true);
-                _focusedSystem.ManagerSubpulses.SystemDateChangedEvent += _onFocusedSystemDateChanged;
-            }
+        private string? FocusOf(Guid sessionId)
+        {
+            lock (_sinkLock) return _focusBySession.TryGetValue(sessionId, out var id) ? id : null;
         }
 
         // Fires on the engine thread per system sub-step. Push only the lightweight, render-critical
         // updates at this fine cadence — the clock (so client-side orbit propagation advances) and the
         // focused system's server-computed movers (warp/newtonian/beams, which the client can't
         // propagate itself). The heavy per-faction refresh stays on the coarse global-date cadence.
-        private void OnFocusedSystemDateChanged(DateTime systemDate)
+        private void OnFocusedSystemDateChanged(StarSystem system, DateTime systemDate)
         {
-            var system = _focusedSystem;
-            if (system == null) return;
-
-            var subs = SnapshotSubscriptions();
+            var subs = SnapshotSubscriptions().Where(sub => FocusOf(sub.SessionId) == system.ID).ToArray();
             if (subs.Length == 0) return;
 
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(systemDate), SystemId: system.ID);
@@ -232,15 +252,18 @@ namespace Pulsar4X.Engine.Api
         // streamed (the global date can lag behind it mid-pulse).
         private void OnSimulationStopped()
         {
-            var date = _focusedSystem?.ManagerSubpulses.StarSysDateTime ?? _game.TimePulse.GameGlobalDateTime;
-            var evt = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(date));
             var fault = _game.TimePulse.LastFault;
             var faultEvt = fault == null
                 ? null
                 : new GameEventEnvelope(GameEventType.SimulationFaulted, FaultReport: fault.Report);
             foreach (var sub in SnapshotSubscriptions())
             {
-                sub.Send(evt);
+                // Each session's final clock comes from the system it watches, so it matches the last
+                // sub-step it was streamed.
+                var focusId = FocusOf(sub.SessionId);
+                var focus = focusId == null ? null : _game.Systems.FirstOrDefault(sy => sy.ID == focusId);
+                var date = focus?.ManagerSubpulses.StarSysDateTime ?? _game.TimePulse.GameGlobalDateTime;
+                sub.Send(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime(date)));
                 if (faultEvt != null)
                     sub.Send(faultEvt);
                 // The pause reason rides the faction snapshot. A pause mid-step may not move the
@@ -833,6 +856,7 @@ namespace Pulsar4X.Engine.Api
             }
 
             internal int FactionId => _session.FactionId;
+            internal Guid SessionId => _session.SessionId;
             internal void Send(GameEventEnvelope evt) => _sink(evt);
 
             // Broadcast messages (no faction) and messages for this faction pass through.

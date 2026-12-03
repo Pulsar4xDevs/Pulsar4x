@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SolBodies", "SolBodies\SolB
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Playthrough", "Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj", "{92A997D3-C9E1-4281-B20D-8C3E4318976F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pulsar4X.Server.Host", "Pulsar4X.Server.Host\Pulsar4X.Server.Host.csproj", "{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,6 +59,10 @@ Global
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{92A997D3-C9E1-4281-B20D-8C3E4318976F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{06C87C07-2D04-4D80-BB10-17A6A6BB11E0}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

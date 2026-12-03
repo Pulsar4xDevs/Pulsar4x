@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
+using Pulsar4X.Extensions;
+
+namespace Pulsar4X.Engine.Api
+{
+    /// <summary>
+    /// Serves one <see cref="EngineGameServer"/> over TCP. Each connection is bound to the single session
+    /// the server issues at connect; frames carry no session, so a client cannot speak for another
+    /// faction (rule 1). Binding needs the faction's token (<see cref="FactionTokenStore"/>); the in-process
+    /// space-master credential is disabled here. Reconnecting with the token replaces the old connection.
+    /// </summary>
+    public sealed class NetworkGameHost : IDisposable
+    {
+        private readonly Game _game;
+        private readonly EngineGameServer _server;
+        private readonly FactionTokenStore _tokens;
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly object _lock = new();
+        private readonly Dictionary<int, Connection> _byFaction = new();
+        private readonly List<Connection> _all = new();
+
+        public const int MaxConnections = 32;
+        /// <summary>A client that falls this far behind is dropped rather than buffered without bound.</summary>
+        public const int MaxQueuedFrames = 20_000;
+        public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        public NetworkGameHost(Game game, EngineGameServer server, FactionTokenStore tokens, IPAddress address, int port)
+        {
+            (_game, _server, _tokens) = (game, server, tokens);
+            _server.AllowSpaceMasterCredential = false;
+            _server.FactionBindingAuthorizer = (id, token) => _tokens.Validate(id, token);
+            _listener = new TcpListener(address, port);
+        }
+
+        public void Start()
+        {
+            _listener.Start();
+            _ = Task.Run(AcceptLoop);
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            Connection[] all;
+            lock (_lock) all = _all.ToArray();
+            foreach (var c in all) c.Close();
+        }
+
+        private async Task AcceptLoop()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient tcp;
+                try { tcp = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false); }
+                catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
+
+                bool full;
+                lock (_lock) full = _all.Count >= MaxConnections;
+                if (full) { tcp.Dispose(); continue; }
+                var conn = new Connection(this, tcp);
+                lock (_lock) _all.Add(conn);
+                _ = Task.Run(conn.Run);
+            }
+        }
+
+        private LobbyInfo Lobby()
+        {
+            HashSet<int> claimed;
+            lock (_lock) claimed = _byFaction.Keys.ToHashSet();
+            var slots = _tokens.Slots
+                .Where(id => _game.Factions.ContainsKey(id) && id != _game.GameMasterFaction.Id)
+                .Select(id => new LobbySlot(id, _game.Factions[id].GetName(id), claimed.Contains(id)))
+                .ToList();
+            return new LobbyInfo(_game.Name ?? "Pulsar4X", slots);
+        }
+
+        private sealed class Connection
+        {
+            private readonly NetworkGameHost _host;
+            private readonly TcpClient _tcp;
+            private readonly NetworkStream _stream;
+            private readonly Channel<WireFrame> _out = Channel.CreateUnbounded<WireFrame>();
+            private int _queued;
+            private PlayerSession _session = PlayerSession.None;
+            private IDisposable? _subscription;
+            private int _closed;
+
+            public Connection(NetworkGameHost host, TcpClient tcp)
+            {
+                _host = host; _tcp = tcp; _stream = tcp.GetStream();
+                tcp.NoDelay = true;
+            }
+
+            public void Close()
+            {
+                if (Interlocked.Exchange(ref _closed, 1) == 1) return;
+                _out.Writer.TryComplete();
+                try { _subscription?.Dispose(); } catch { }
+                if (_session.SessionId != Guid.Empty) _host._server.Disconnect(_session);
+                lock (_host._lock)
+                {
+                    _host._all.Remove(this);
+                    if (_session.SessionId != Guid.Empty
+                        && _host._byFaction.TryGetValue(_session.FactionId, out var c) && c == this)
+                        _host._byFaction.Remove(_session.FactionId);
+                }
+                try { _stream.Dispose(); } catch { }
+                try { _tcp.Dispose(); } catch { }
+            }
+
+            private void Post(WireFrame f)
+            {
+                if (Volatile.Read(ref _closed) == 1) return;
+                if (Interlocked.Increment(ref _queued) > MaxQueuedFrames) { Close(); return; }
+                _out.Writer.TryWrite(f);
+            }
+
+            private void Respond(int id, object? body)
+            {
+                if (id == 0) return;
+                Post(new WireFrame
+                {
+                    Op = WireOp.Response, Id = id,
+                    Body = body == null ? null : JsonSerializer.SerializeToElement(body, body.GetType(), WireJson.Options),
+                });
+            }
+
+            public async Task Run()
+            {
+                var ct = _host._cts.Token;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await foreach (var f in _out.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+                        {
+                            Interlocked.Decrement(ref _queued);
+                            await WireFraming.WriteAsync(_stream, f, ct).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException) { }
+                    Close();
+                });
+
+                try
+                {
+                    while (!ct.IsCancellationRequested)
+                    {
+                        // Until a session is bound, small frames and a deadline: an unauthenticated peer can't hold resources.
+                        bool bound = _session.SessionId != Guid.Empty;
+                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        if (!bound) timeout.CancelAfter(HandshakeTimeout);
+                        var frame = await WireFraming.ReadAsync(_stream, bound ? WireFraming.MaxClientFrameBytes : 64 * 1024, timeout.Token).ConfigureAwait(false);
+                        if (frame == null) break;
+                        Handle(frame);
+                    }
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or InvalidDataException) { }
+                catch (JsonException) { }
+                Close();
+            }
+
+            private T? Body<T>(WireFrame f) where T : class
+            {
+                try { return f.Body is { } b ? WireJson.Deserialize<T>(b) : null; }
+                catch (JsonException) { return null; }
+            }
+
+            private void Handle(WireFrame f)
+            {
+                var server = _host._server;
+                bool bound = _session.SessionId != Guid.Empty;
+
+                // Pre-session operations.
+                if (f.Op == WireOp.ListLobby) { Respond(f.Id, _host.Lobby()); return; }
+                if (f.Op == WireOp.Connect)
+                {
+                    if (bound) { Respond(f.Id, ConnectResult.Fail("Already connected.")); return; }
+                    var req = Body<ConnectRequest>(f);
+                    if (req?.FactionId is not int wanted)
+                    {
+                        Respond(f.Id, ConnectResult.Fail("Faction binding refused."));
+                        return;
+                    }
+                    var result = server.Connect(req);
+                    if (result.Success)
+                    {
+                        Connection? old;
+                        lock (_host._lock)
+                        {
+                            _host._byFaction.TryGetValue(result.Session.FactionId, out old);
+                            _host._byFaction[result.Session.FactionId] = this;
+                        }
+                        _session = result.Session;
+                        old?.Close();   // reconnect: the token holder replaces any earlier connection
+                    }
+                    Respond(f.Id, result);
+                    return;
+                }
+                if (!bound) return;   // everything else needs the session the server issued
+
+                switch (f.Op)
+                {
+                    case WireOp.Subscribe:
+                        _subscription ??= server.Subscribe(_session, e => Post(new WireFrame
+                        {
+                            Op = WireOp.Event,
+                            Body = JsonSerializer.SerializeToElement(e, WireJson.Options),
+                        }));
+                        break;
+                    case WireOp.Command:
+                    {
+                        var cmd = Body<GameCommand>(f);
+                        Respond(f.Id, cmd == null ? CommandResult.Reject("Malformed command.") : server.SubmitCommand(_session, cmd));
+                        break;
+                    }
+                    case WireOp.TimeControl:
+                        if (Body<TimeControlRequest>(f) is { } tc) server.SetTimeControl(_session, tc);
+                        break;
+                    case WireOp.Focus:
+                        if (Body<FocusBody>(f) is { } fb) server.SetSystemFocus(_session, fb.SystemId);
+                        break;
+                    case WireOp.PreviewMove:
+                        if (Body<PreviewMoveBody>(f) is { } pm)
+                            Respond(f.Id, server.PreviewMove(_session, pm.ShipId, pm.BodyId, pm.Options));
+                        break;
+                    case WireOp.AppraiseGood:
+                        if (Body<AppraiseBody>(f) is { } ap)
+                            Respond(f.Id, server.AppraiseGood(_session, ap.ColonyId, ap.CargoId, ap.Quantity));
+                        break;
+                    case WireOp.PriceIntel:
+                        if (Body<ColonyBody>(f) is { } pi)
+                            Respond(f.Id, server.GetPriceIntel(_session, pi.ColonyId));
+                        break;
+                    case WireOp.TransferWindows:
+                        if (Body<TransferBody>(f) is { } tw)
+                            Respond(f.Id, server.PreviewTransferWindows(_session, tw.SystemId, tw.OriginBodyId));
+                        break;
+                    case WireOp.Disconnect:
+                        Close();
+                        break;
+                    // Unknown ops are ignored.
+                }
+            }
+        }
+    }
+}
