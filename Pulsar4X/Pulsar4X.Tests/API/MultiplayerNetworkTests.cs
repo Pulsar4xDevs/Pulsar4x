@@ -65,6 +65,25 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public async Task DesignData_OverTheWire_IsTheCallersOwnProjection()
+        {
+            var a = await Join(_human);
+            var snap = a.Remote.GetDesignDataSnapshot(a.Session);
+            Assert.That(snap, Is.Not.Null);
+            var (info, techs) = DesignDataProjection.Materialize(snap!);
+            var mine = _game.Factions[_human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            Assert.That(info.Data.Techs.Count, Is.EqualTo(mine.Data.Techs.Count));
+            Assert.That(info.Data.LockedTechs.Count, Is.Zero);
+            Assert.That(info.KnownSystems, Is.Empty);
+
+            var other = await Join(_grey);
+            var theirs = other.Remote.GetDesignDataSnapshot(other.Session)!;
+            Assert.That(theirs.Json, Is.Not.EqualTo(snap!.Json));
+            await a.DisconnectAsync();
+            await other.DisconnectAsync();
+        }
+
+        [Test]
         public async Task TwoClients_EachGetOnlyTheirOwnFactionState()
         {
             var a = await Join(_human);

@@ -710,6 +710,17 @@ namespace Pulsar4X.Engine.Api
             return (info, techs);
         }
 
+        /// <summary>
+        /// The designer's data as a projected snapshot for a remote client (see <see cref="DesignDataProjection"/>).
+        /// Null for an invalid session. Unlike <see cref="GetFactionDesignData"/> this never hands out live objects.
+        /// </summary>
+        public DesignDataSnapshot? GetDesignDataSnapshot(PlayerSession session)
+        {
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction)) return null;
+            if (_sessions[session.SessionId].IsSpaceMaster) return null;
+            return faction.TryGetDataBlob<FactionInfoDB>(out var info) ? DesignDataProjection.Project(info) : null;
+        }
+
         private void OnResearchCompleted(Event e)
         {
             if (e.FactionId is not int factionId) return;

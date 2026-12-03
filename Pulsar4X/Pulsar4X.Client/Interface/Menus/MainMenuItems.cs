@@ -120,6 +120,11 @@ namespace Pulsar4X.Client
                         LoadGame.GetInstance().ToggleActive();
                         SetActive(false);
                     }
+                    if (ImGui.Button("Join Server...", _buttonSize))
+                    {
+                        JoinServer.GetInstance().ToggleActive();
+                        SetActive(false);
+                    }
                 
 
                     if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))

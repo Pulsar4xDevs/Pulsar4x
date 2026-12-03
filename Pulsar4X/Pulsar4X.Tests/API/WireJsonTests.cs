@@ -67,6 +67,22 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void ModManifestHash_IgnoresLineEndings()
+        {
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "p4x-mod-" + Guid.NewGuid().ToString("N"));
+            var a = System.IO.Path.Combine(root, "a", "modA"); var b = System.IO.Path.Combine(root, "b", "modA");
+            System.IO.Directory.CreateDirectory(a); System.IO.Directory.CreateDirectory(b);
+            try
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(a, "x.json"), "{\n  \"a\": 1\n}\n");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(b, "x.json"), "{\r\n  \"a\": 1\r\n}\r\n");
+                Assert.That(ModManifestHasher.ComputeForModsDirectory(System.IO.Path.GetDirectoryName(a)!),
+                    Is.EqualTo(ModManifestHasher.ComputeForModsDirectory(System.IO.Path.GetDirectoryName(b)!)));
+            }
+            finally { System.IO.Directory.Delete(root, true); }
+        }
+
+        [Test]
         public void TokenStore_PersistsOutsideTheSave_AndComparesExactly()
         {
             var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "p4x-tok-" + Guid.NewGuid().ToString("N") + ".json");

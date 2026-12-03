@@ -251,6 +251,9 @@ namespace Pulsar4X.Engine.Api
                         if (Body<TransferBody>(f) is { } tw)
                             Respond(f.Id, server.PreviewTransferWindows(_session, tw.SystemId, tw.OriginBodyId));
                         break;
+                    case WireOp.DesignData:
+                        Respond(f.Id, server.GetDesignDataSnapshot(_session));
+                        break;
                     case WireOp.Disconnect:
                         Close();
                         break;

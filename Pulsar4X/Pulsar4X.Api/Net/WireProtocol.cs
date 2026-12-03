@@ -18,6 +18,7 @@ public static class WireOp
     public const string PriceIntel = "priceIntel";
     public const string TransferWindows = "transferWindows";
     public const string Disconnect = "disconnect";
+    public const string DesignData = "designData";
 
     // server -> client
     public const string Event = "event";

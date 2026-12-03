@@ -116,6 +116,10 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
         => Reply<TransferWindowTable>(Request(WireOp.TransferWindows, new TransferBody(systemId, originBodyId)))
            ?? TransferWindowTable.None(systemId ?? "", originBodyId ?? -1, "No reply from server.");
 
+    /// <summary>The faction's designer data (projected on the server; see <see cref="DesignDataSnapshot"/>). Null if refused.</summary>
+    public DesignDataSnapshot? GetDesignDataSnapshot(PlayerSession session)
+        => Reply<DesignDataSnapshot>(Request(WireOp.DesignData, null));
+
     public void SetSystemFocus(PlayerSession session, string? systemId) => Send(WireOp.Focus, new FocusBody(systemId));
 
     public IDisposable Subscribe(PlayerSession session, Action<GameEventEnvelope> handler)

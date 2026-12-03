@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ImGuiNET;
 using System.Numerics;
 using Pulsar4X.Client.Interface.Widgets;
@@ -125,6 +126,9 @@ namespace Pulsar4X.Client
                 if (isPaused)
                     DisplayPauseReason();
 
+                // Shared-clock status, only when it says something a single player wouldn't know.
+                DisplayMultiplayerPause();
+
                 //When the submenu is expanded allow the user to adjust time frequency
                 if (_expanded)
                 {
@@ -241,6 +245,53 @@ namespace Pulsar4X.Client
                 PauseReasonClicked(reason);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Show on the map and in the game log");
+        }
+
+        /// <summary>
+        /// The text for the shared pause row, or null when it adds nothing (single-player, or a clock that is
+        /// running). Names only who stopped the clock and who is ready: never why (that stays with the faction
+        /// it happened to). Shown only with another human involved, so a lone player sees no change.
+        /// </summary>
+        internal static string? MultiplayerPauseText(PauseStatus? status, int myFactionId)
+        {
+            if (status is not { IsPaused: true }) return null;
+            bool others = status.Ready.Count + status.WaitingOn.Count > 1
+                          || status.PausedBy.Any(p => p.FactionId != myFactionId);
+            if (!others) return null;
+
+            string by = status.PausedBy.Count == 0 ? "" : "stopped by " + string.Join(", ", status.PausedBy.Select(p => p.Name));
+            string ready = status.ByEvent && status.WaitingOn.Count > 0
+                ? "waiting on " + string.Join(", ", status.WaitingOn.Select(p => p.Name))
+                : "";
+            return string.Join(" — ", new[] { by, ready }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+        }
+
+        // True when this faction can click Ready: the stop was an event halt and we haven't said so yet.
+        internal static bool CanMarkReady(PauseStatus? status, int myFactionId)
+            => status is { IsPaused: true, ByEvent: true } && status.WaitingOn.Any(p => p.FactionId == myFactionId);
+
+        void DisplayMultiplayerPause()
+        {
+            var status = _uiState.GameClient?.Galaxy.PauseStatus;
+            int me = _uiState.FactionId;
+            var text = MultiplayerPauseText(status, me);
+            if (text == null) return;
+
+            ImGui.SameLine();
+            ImGui.TextDisabled(text);
+            if (CanMarkReady(status, me))
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Ready"))
+                    Submit(new TimeControlRequest(TimeControlAction.ReadyToResume));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The clock resumes when every player is ready");
+            }
+            else if (status!.Ready.Any(p => p.FactionId == me))
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("(you are ready)");
+            }
         }
 
         void PauseReasonClicked(PauseReasonSnapshot reason)

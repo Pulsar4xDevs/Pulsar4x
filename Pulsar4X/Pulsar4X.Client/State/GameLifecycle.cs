@@ -1,6 +1,8 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
 
 namespace Pulsar4X.Client;
 
@@ -51,7 +53,24 @@ public interface IGameLifecycle
     GameRules? GetGameRules();
 
     void ApplyGameRules(GameRules rules);
+
+    /// <summary>Ask a server which faction slots it offers (no credentials needed). Null if it can't be reached.
+    /// Default: not supported, so other implementations and test doubles keep compiling.</summary>
+    Task<LobbyInfo?> GetLobbyAsync(string host, int port) => Task.FromResult<LobbyInfo?>(null);
+
+    /// <summary>Connect to a multiplayer server, bind to the chosen slot with its token, and bring the UI up
+    /// on it. The implementation sends the client's mod-manifest hash with the connect request.</summary>
+    JoinResult JoinServer(JoinServerRequest request) => new(false, "Joining servers is not supported here.", null);
+
+    /// <summary>True while the UI is bound to a remote server rather than a local game.</summary>
+    bool IsRemote => false;
 }
+
+/// <summary>Where to connect and which slot to take. <see cref="FactionId"/> and <see cref="Token"/> come from the host.</summary>
+public sealed record JoinServerRequest(string Host, int Port, int? FactionId, string? Token, string PlayerName);
+
+/// <summary>The outcome of joining: on failure <see cref="Error"/> is player-facing.</summary>
+public sealed record JoinResult(bool Success, string? Error, GameActivation? Activation);
 
 /// <summary>Engine processing rules a running game exposes for live tweaking.</summary>
 public sealed record GameRules(

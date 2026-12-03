@@ -10,6 +10,10 @@ namespace Pulsar4X.Api.Net;
 /// </summary>
 public static class ModManifestHasher
 {
+    /// <summary>Hash of every top-level folder under a mods directory (the same set on server and client).</summary>
+    public static string ComputeForModsDirectory(string modsDirectory)
+        => Compute(Directory.Exists(modsDirectory) ? Directory.GetDirectories(modsDirectory) : Array.Empty<string>());
+
     public static string Compute(IEnumerable<string> modFolders)
     {
         using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -21,9 +25,18 @@ public static class ModManifestHasher
             foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             {
                 string rel = modName + "/" + Path.GetRelativePath(folder, file).Replace('\\', '/');
-                using var sha = SHA256.Create();
+                // CR bytes are skipped so a Windows checkout (CRLF) and a Linux one hash alike.
+                using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using var fs = File.OpenRead(file);
-                entries.Add(rel + ":" + Convert.ToHexString(sha.ComputeHash(fs)));
+                var buf = new byte[1 << 16];
+                int n;
+                while ((n = fs.Read(buf, 0, buf.Length)) > 0)
+                {
+                    int w = 0;
+                    for (int i = 0; i < n; i++) if (buf[i] != 0x0D) buf[w++] = buf[i];
+                    sha.AppendData(buf, 0, w);
+                }
+                entries.Add(rel + ":" + Convert.ToHexString(sha.GetHashAndReset()));
             }
         }
         foreach (var e in entries.OrderBy(e => e, StringComparer.Ordinal))

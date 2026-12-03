@@ -4,7 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.DataStructures;
@@ -34,6 +37,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     private EngineGameServer? _server;
     private IGameClient? _client;
     private Entity? _playerFaction;
+
+    // Multiplayer: the remote client (when joined) and the designer replica projected by the server.
+    private Pulsar4X.Api.Clients.MultiplayerAdapter? _remote;
+    private (FactionInfoDB Info, FactionTechDB Techs)? _remoteDesignData;
 
     /// <summary>The lifecycle instance the composition root built, for the host's dev tools —
     /// their window into the live engine objects the UI library no longer exposes.</summary>
@@ -324,10 +331,84 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
     }
 
+    public bool IsRemote => _remote != null;
+
+    public Task<LobbyInfo?> GetLobbyAsync(string host, int port)
+    {
+        using var probe = new Pulsar4X.Api.Clients.RemoteGameServer(host, port);
+        return probe.GetLobbyAsync(new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+    }
+
+    public JoinResult JoinServer(JoinServerRequest request)
+    {
+        Pulsar4X.Api.Clients.MultiplayerAdapter? remote = null;
+        JoinResult Fail(string why)
+        {
+            remote?.Remote.Dispose();
+            return new JoinResult(false, why, null);
+        }
+
+        try
+        {
+            // The same hash the server computes over its own mods folder; a mismatch is refused there.
+            string hash = ModManifestHasher.ComputeForModsDirectory(PulsarMainWindow.ModsPath);
+            remote = new Pulsar4X.Api.Clients.MultiplayerAdapter(request.Host, request.Port);
+            var connectTask = remote.ConnectAsync(new ConnectRequest
+            {
+                PlayerName = request.PlayerName,
+                FactionId = request.FactionId,
+                Credential = request.Token,
+                ModManifestHash = hash,
+            });
+            if (!connectTask.Wait(TimeSpan.FromSeconds(10))) return Fail("The server did not answer.");
+            var result = connectTask.Result;
+            if (result is not { Success: true }) return Fail(result?.FailureReason ?? "The server refused the connection.");
+
+            // The server pushes the initial state right after connect; wait briefly for it so the UI opens on a system.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (remote.Galaxy.KnownSystems.Count == 0 && DateTime.UtcNow < deadline)
+            {
+                remote.Update();
+                Thread.Sleep(50);
+            }
+            if (remote.Galaxy.KnownSystems.Count == 0) return Fail("The server sent no game state.");
+            string systemId = remote.Galaxy.KnownSystems.First().SystemId;
+
+            // Leave any local game behind, then bind the UI to the remote client.
+            _state.ClearGameState();
+            _server?.Dispose();
+            _server = null; _game = null; _client = null; _playerFaction = null;
+            _remote = remote;
+            _remoteDesignData = null;
+            remote.EventReceived += e =>
+            {
+                if (e.Type is GameEventType.ComponentDesignsChanged or GameEventType.ResearchChanged)
+                    _remoteDesignData = null;
+            };
+            _state.OnGameClientBound(remote, result.Game);
+            return new JoinResult(true, null, new GameActivation(systemId));
+        }
+        catch (Exception ex)
+        {
+            return Fail(ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)
     {
         info = null!;
         techs = null!;
+        if (_remote != null)
+        {
+            // Rule 1: a remote client never sees live DataBlobs; it gets the server's projection, cached
+            // until the server says the faction's research or designs changed.
+            if (_remoteDesignData == null && _state.GameClient is { } rc
+                && _remote.Remote.GetDesignDataSnapshot(rc.Session) is { } snapshot)
+                _remoteDesignData = DesignDataProjection.Materialize(snapshot);
+            if (_remoteDesignData is not { } replica) return false;
+            (info, techs) = replica;
+            return true;
+        }
         if (_server == null || _state.GameClient is not { } client) return false;
         if (_server.GetFactionDesignData(client.Session) is not { } data) return false;
 
@@ -342,6 +423,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _server = new EngineGameServer(game);
         _client = ClientFactory.CreateLocalClient(_server);
         _playerFaction = null;
+        _remote = null;
+        _remoteDesignData = null;
     }
 
     /// <summary>Connects the game's client session to the faction and hands it to the UI.

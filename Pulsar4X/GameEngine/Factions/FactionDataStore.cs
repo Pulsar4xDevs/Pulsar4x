@@ -109,6 +109,22 @@ namespace Pulsar4X.Factions
         }
 
         /// <summary>
+        /// A copy holding only what <paramref name="other"/> has unlocked. The locked lists (what the faction
+        /// has not discovered) are left empty, so a replica built from it reveals nothing the faction doesn't have.
+        /// </summary>
+        public static FactionDataStore UnlockedOnly(FactionDataStore other)
+        {
+            var copy = new FactionDataStore(other);
+            copy.LockedArmor.Clear();
+            copy.LockedCargoTypes.Clear();
+            copy.LockedComponentTemplates.Clear();
+            copy.LockedIndustryTypes.Clear();
+            copy.LockedTechs.Clear();
+            copy.LockedCargoGoods = new CargoDefinitionsLibrary();
+            return copy;
+        }
+
+        /// <summary>
         /// Moves <paramref name="id"/> from its locked list to its unlocked one. Only adds: an id that is already unlocked
         /// (or researched), or unknown, is left alone. Returns true when something was unlocked.
         /// </summary>

@@ -114,8 +114,7 @@ public static class Program
         using var server = new EngineGameServer(game) { HostFactionId = human.Id, GuestsMayPause = guestPause };
         if (requireModHash)
         {
-            var folders = Directory.Exists(mods) ? Directory.GetDirectories(mods) : Array.Empty<string>();
-            server.ExpectedModManifestHash = ModManifestHasher.Compute(folders);
+            server.ExpectedModManifestHash = ModManifestHasher.ComputeForModsDirectory(mods);
             Console.WriteLine("mod manifest hash: " + server.ExpectedModManifestHash);
         }
 
