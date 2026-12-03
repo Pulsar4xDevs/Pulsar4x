@@ -24,6 +24,7 @@ public enum GameEventType
     LogEvent,        // one or more game-log entries for the faction; payload carries Log
     SimulationFaulted, // a processor threw and the clock stopped; payload carries FaultReport
     PauseStatusChanged, // who stopped the shared clock and who is ready to resume; payload carries PauseStatus
+    TimePolicyChanged,  // the host changed (or the server announced) the time policy; payload carries Policy
 }
 
 /// <summary>
@@ -67,4 +68,5 @@ public sealed record GameEventEnvelope(
     IReadOnlyList<LogEvent>? Log = null,
     IReadOnlyList<FactionStanceRow>? Stances = null,
     string? FaultReport = null,
-    PauseStatus? PauseStatus = null);
+    PauseStatus? PauseStatus = null,
+    TimePolicy? Policy = null);

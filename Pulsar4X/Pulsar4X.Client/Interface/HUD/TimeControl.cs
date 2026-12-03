@@ -156,6 +156,9 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
                         ReadFreqency();
+
+                    if (_uiState.Lifecycle?.IsRemote == true)
+                        DisplayTimePolicy();
                 }
             
                 }
@@ -269,6 +272,33 @@ namespace Pulsar4X.Client
         // True when this faction can click Ready: the stop was an event halt and we haven't said so yet.
         internal static bool CanMarkReady(PauseStatus? status, int myFactionId)
             => status is { IsPaused: true, ByEvent: true } && status.WaitingOn.Any(p => p.FactionId == myFactionId);
+
+        // Host-only in effect: the server refuses anyone else's change and says so, which is shown here.
+        string? _policyError;
+
+        void DisplayTimePolicy()
+        {
+            var policy = _uiState.GameClient?.Galaxy.TimePolicy;
+            if (policy == null) return;
+            ImGui.Separator();
+            ImGui.Text("Time policy (host)");
+            bool guests = policy.GuestsMayPause;
+            if (ImGui.Checkbox("Guests may pause", ref guests))
+                SubmitPolicy(policy with { GuestsMayPause = guests });
+            if (_policyError != null) ImGui.TextWrapped(_policyError);
+        }
+
+        void SubmitPolicy(TimePolicy policy)
+        {
+            _policyError = null;
+            var client = _uiState.GameClient;
+            if (client == null) return;
+            var task = client.SubmitCommandAsync(new SetTimePolicyCommand(_uiState.FactionId, policy));
+            task.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully && !t.Result.Accepted) _policyError = t.Result.RejectionReason;
+            });
+        }
 
         void DisplayMultiplayerPause()
         {

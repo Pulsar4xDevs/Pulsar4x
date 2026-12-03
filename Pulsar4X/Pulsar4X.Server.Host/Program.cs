@@ -19,7 +19,7 @@ public static class Program
     const string Usage = "usage: Pulsar4X.Server.Host (--scenario <id> | --save <path>) [--mods <dir>=<exe>/Data] [--port N=4200] [--bind <ip>=127.0.0.1] "
         + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: every human faction)] [--seed N=12345] [--require-mod-hash]\n"
         + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
-        + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause]";
+        + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause]";
 
     public static int Main(string[] args)
     {
@@ -28,7 +28,8 @@ public static class Program
         string bind = "127.0.0.1", tokensPath = "server-tokens.json";
         int port = 4200, seed = 12345;
         int[]? slots = null;
-        bool requireModHash = false, guestPause = true;
+        bool requireModHash = false;
+        bool? guestPause = null;   // null keeps what the game (or its save) says
         var extraPlayers = new System.Collections.Generic.List<(string Name, string Body)>();
         string pSpecies = "species-human", pColony = "colony-early-earth", pSystem = "system-sol";
         int pFunds = 1_000_000;
@@ -49,6 +50,7 @@ public static class Program
                     case "--seed": seed = int.Parse(Next()); break;
                     case "--require-mod-hash": requireModHash = true; break;
                     case "--no-guest-pause": guestPause = false; break;
+                    case "--guest-pause": guestPause = true; break;
                     case "--player":
                     {
                         var v = Next(); int c = v.LastIndexOf(':');
@@ -111,7 +113,9 @@ public static class Program
             }
         }
 
-        using var server = new EngineGameServer(game) { HostFactionId = human.Id, GuestsMayPause = guestPause };
+        using var server = new EngineGameServer(game) { HostFactionId = human.Id };
+        if (guestPause is { } gp) server.GuestsMayPause = gp;   // saved with the game (time policy)
+        Console.WriteLine($"time policy: guests may pause = {server.TimePolicy.GuestsMayPause}");
         if (requireModHash)
         {
             server.ExpectedModManifestHash = ModManifestHasher.ComputeForModsDirectory(mods);

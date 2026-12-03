@@ -35,6 +35,9 @@ public interface IClientGalaxy
     /// <summary>Who stopped the shared clock and who is ready to resume (multiplayer). Null until a pause is reported.</summary>
     PauseStatus? PauseStatus => null;
 
+    /// <summary>How the shared clock is run (multiplayer): the server's time policy. The defaults until told.</summary>
+    TimePolicy TimePolicy => new();
+
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }

@@ -129,6 +129,11 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public HashSet<int> AdditionalHumanFactionIds { get; set; } = new();
 
+        /// <summary>How the shared clock is run when someone stops it. Saved with the game; the defaults are the
+        /// behaviour from before it existed, so old saves and single-player are unchanged.</summary>
+        [JsonProperty]
+        public Pulsar4X.Api.TimePolicy TimePolicy { get; set; } = new();
+
         /// <summary>True when the game has at least one human faction (false for headless runs and tests with none).</summary>
         public bool HasHumanFaction => LocalHumanFactionId >= 0;
 

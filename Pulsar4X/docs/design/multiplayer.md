@@ -180,6 +180,10 @@ Runtime state (stop time, next chunk, remaining chunk time) lives beside it in t
 
 Chunks are therefore **simultaneous turns**: between chunks everyone queues orders and then *locks in*; at the scheduled time the chunk runs regardless, using whatever is queued (a player who has not locked in simply runs with what they have). A lock-in is a per-faction flag that resets when the chunk starts. It may let the chunk start early if every connected human has locked in (a `StartEarlyWhenAllLocked` option, off by default, still to confirm). Lock-in is shown like Ready (names only, rule 1).
 
+### Status (4 Dec 2026)
+- **Step 1 built:** `TimePolicy` (`Pulsar4X.Api/TimePolicy.cs`) with `Version`, `GuestsMayPause`, `MaxPauseRealMinutes` only; the other fields in the shape above are added with their modes (each additive with defaults). Saved as `Game.TimePolicy` (missing in an old save means the defaults). `SetTimePolicyCommand` goes through `SubmitCommand`, host only, validated, applied at once, then `TimePolicyChanged` goes to every client (and is in each client's initial state). `EngineGameServer.GuestsMayPause` now reads and writes the saved policy. `Server.Host`: `--guest-pause` / `--no-guest-pause` (unset keeps the save's value). Client: a minimal "Time policy (host)" block in the expanded time control, shown only when joined to a server.
+- Not in step 1: a setup-wizard choice for single-player (no effect there); the host sets it by Server.Host flag or the in-game block.
+
 ### Build order and rough effort
 1. **`TimePolicy` record + save + `SetTimePolicyCommand` + `TimePolicyChanged`, with `Pause`/`Any`/ready as defaults, and the host UI** (S, ~3 days). Moves `GuestsMayPause` into it.
 2. **Max pause time** (S, ~2 days): server timer plus the countdown in the HUD.

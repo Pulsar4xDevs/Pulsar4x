@@ -314,8 +314,32 @@ namespace Pulsar4X.Engine.Api
         /// a separate idea from "human faction": any number of factions can be human, one is the host.</summary>
         public int? HostFactionId { get; set; }
 
-        /// <summary>Whether non-host players may pause the shared clock.</summary>
-        public bool GuestsMayPause { get; set; } = true;
+        /// <summary>The game's saved <see cref="TimePolicy"/> (host-changeable through <see cref="SetTimePolicyCommand"/>).</summary>
+        public TimePolicy TimePolicy => _game.TimePolicy;
+
+        /// <summary>Whether non-host players may pause the shared clock. Stored in the saved <see cref="TimePolicy"/>.</summary>
+        public bool GuestsMayPause
+        {
+            get => _game.TimePolicy.GuestsMayPause;
+            set => _game.TimePolicy = _game.TimePolicy with { GuestsMayPause = value };
+        }
+
+        /// <summary>Host-only: replace the time policy at once and tell every client.</summary>
+        private CommandResult SetTimePolicy(PlayerSession session, SetTimePolicyCommand command)
+        {
+            if (!IsHost(session)) return CommandResult.Reject("Only the host can change the time policy.");
+            if (command.Policy is null) return CommandResult.Reject("No policy given.");
+            if (command.Policy.Validate() is { } why) return CommandResult.Reject(why);
+            var previous = _game.TimePolicy;
+            _game.TimePolicy = command.Policy;
+            OnTimePolicyChanged(previous, command.Policy);
+            var evt = new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: command.Policy);
+            foreach (var sub in SnapshotSubscriptions()) sub.Send(evt);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // Hook for policy fields that act on a clock already stopped (see max pause).
+        private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current) { }
 
         // Host = the space-master session, the host faction, or anyone when no human is recorded
         // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
@@ -625,6 +649,10 @@ namespace Pulsar4X.Engine.Api
             if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return CommandResult.Reject(InvalidSession);
 
+            // A host setting, not an entity command: no target to look up or own.
+            if (command is SetTimePolicyCommand setPolicy)
+                return SetTimePolicy(session, setPolicy);
+
             if (!_game.GlobalManager.TryGetGlobalEntityById(command.TargetEntityId, out var commanded))
                 return CommandResult.Reject(NotControlled);   // same text as a foreign entity: no existence oracle
 
@@ -844,6 +872,7 @@ namespace Pulsar4X.Engine.Api
         private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink)
         {
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
+            sink(new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: _game.TimePolicy));
             var pause = BuildPauseStatus(session.FactionId);
             if (pause.PausedBy.Count > 0)
                 sink(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: pause));
