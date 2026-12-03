@@ -17,7 +17,9 @@ namespace Pulsar4X.Server.Host;
 public static class Program
 {
     const string Usage = "usage: Pulsar4X.Server.Host (--scenario <id> | --save <path>) [--mods <dir>=<exe>/Data] [--port N=4200] [--bind <ip>=127.0.0.1] "
-        + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: the human faction)] [--seed N=12345] [--require-mod-hash]";
+        + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: every human faction)] [--seed N=12345] [--require-mod-hash]\n"
+        + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
+        + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause]";
 
     public static int Main(string[] args)
     {
@@ -26,7 +28,10 @@ public static class Program
         string bind = "127.0.0.1", tokensPath = "server-tokens.json";
         int port = 4200, seed = 12345;
         int[]? slots = null;
-        bool requireModHash = false;
+        bool requireModHash = false, guestPause = true;
+        var extraPlayers = new System.Collections.Generic.List<(string Name, string Body)>();
+        string pSpecies = "species-human", pColony = "colony-early-earth", pSystem = "system-sol";
+        int pFunds = 1_000_000;
         try
         {
             for (int i = 0; i < args.Length; i++)
@@ -43,6 +48,18 @@ public static class Program
                     case "--slots": slots = Next().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray(); break;
                     case "--seed": seed = int.Parse(Next()); break;
                     case "--require-mod-hash": requireModHash = true; break;
+                    case "--no-guest-pause": guestPause = false; break;
+                    case "--player":
+                    {
+                        var v = Next(); int c = v.LastIndexOf(':');
+                        if (c <= 0 || c == v.Length - 1) throw new ArgumentException("--player needs \"Name:body-id\"");
+                        extraPlayers.Add((v[..c], v[(c + 1)..]));
+                        break;
+                    }
+                    case "--player-species": pSpecies = Next(); break;
+                    case "--player-colony": pColony = Next(); break;
+                    case "--player-system": pSystem = Next(); break;
+                    case "--player-funds": pFunds = int.Parse(Next()); break;
                     case "-h": case "--help": Console.WriteLine(Usage); return 0;
                     default: throw new ArgumentException($"unknown argument {args[i]}");
                 }
@@ -79,8 +96,22 @@ public static class Program
 
         // The host's own faction controls the clock (start/step/speed); every other session may only pause.
         game.LocalHumanFactionId = human.Id;
+        foreach (var (pname, pbody) in extraPlayers)
+        {
+            try
+            {
+                var f = GameSetup.AddHumanFaction(game, pname, new string(pname.Where(char.IsLetter).Take(3).ToArray()).ToUpperInvariant(),
+                    pFunds, pSpecies, pColony, pSystem, pbody);
+                Console.WriteLine($"added human faction {f.Id} '{pname}' on {pbody}");
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"could not add player '{pname}': {e.Message}");
+                return 2;
+            }
+        }
 
-        using var server = new EngineGameServer(game);
+        using var server = new EngineGameServer(game) { HostFactionId = human.Id, GuestsMayPause = guestPause };
         if (requireModHash)
         {
             var folders = Directory.Exists(mods) ? Directory.GetDirectories(mods) : Array.Empty<string>();
@@ -89,7 +120,7 @@ public static class Program
         }
 
         var tokens = new FactionTokenStore(tokensPath);
-        foreach (var id in slots ?? new[] { human.Id })
+        foreach (var id in slots ?? game.Factions.Keys.Where(game.IsHumanFaction).OrderBy(k => k).ToArray())
         {
             if (!game.Factions.ContainsKey(id) || id == game.GameMasterFaction.Id)
             {

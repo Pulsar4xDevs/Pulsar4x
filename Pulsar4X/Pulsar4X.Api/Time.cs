@@ -20,6 +20,34 @@ public enum TimeControlAction
     StepOnce,
     SetTickLength,
     SetTickFrequency,
+    /// <summary>Mark this faction ready to resume after the clock stopped on an event. When every connected
+    /// human faction is ready the server resumes the clock. The host can always just start it.</summary>
+    ReadyToResume,
+}
+
+/// <summary>A human faction named in <see cref="PauseStatus"/>. Just who, never why: what an event was
+/// stays with the faction it happened to.</summary>
+public sealed record PauseParticipant(int FactionId, string Name);
+
+/// <summary>
+/// Shared view of a stopped clock, sent identically to every connected player (rule 1: it carries
+/// faction names the viewer already knows from the stance list and a coarse kind, never the event).
+/// </summary>
+/// <param name="IsPaused">The clock is stopped.</param>
+/// <param name="PausedBy">Human factions that stopped it (an event halt on their side, or a manual pause).</param>
+/// <param name="ByEvent">True when at least one of them was an event halt, so resuming waits for everyone
+/// to be ready (or for the host to start it).</param>
+/// <param name="Ready">Connected human factions that have said they are ready to resume.</param>
+/// <param name="WaitingOn">Connected human factions not yet ready. Empty when not waiting.</param>
+public sealed record PauseStatus(
+    bool IsPaused,
+    IReadOnlyList<PauseParticipant> PausedBy,
+    bool ByEvent,
+    IReadOnlyList<PauseParticipant> Ready,
+    IReadOnlyList<PauseParticipant> WaitingOn)
+{
+    public static readonly PauseStatus Running = new(false, Array.Empty<PauseParticipant>(), false,
+        Array.Empty<PauseParticipant>(), Array.Empty<PauseParticipant>());
 }
 
 /// <summary>A request to change the simulation clock (server/SM authority). Only the field relevant to

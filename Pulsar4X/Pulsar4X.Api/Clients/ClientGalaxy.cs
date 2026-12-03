@@ -31,6 +31,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
     public IReadOnlyList<CommanderSnapshot> Commanders => _commanders;
 
     public IReadOnlyList<FactionStanceRow> Stances => _stances;
+    public PauseStatus? PauseStatus { get; internal set; }
 
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
 

@@ -68,7 +68,7 @@ public static class MarketSeat
         if (HasHead(colony))
             return true;
         var game = colony.Manager?.Game;
-        return game == null || game.LocalHumanFactionId < 0 || colony.FactionOwnerID != game.LocalHumanFactionId;
+        return game == null || !game.IsHumanFaction(colony.FactionOwnerID);
     }
 
     /// <summary>True when the person is the seated market head of the colony they are assigned to.</summary>

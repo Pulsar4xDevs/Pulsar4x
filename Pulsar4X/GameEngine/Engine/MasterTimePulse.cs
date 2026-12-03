@@ -224,6 +224,13 @@ namespace Pulsar4X.Engine
             return true;
         }
 
+        /// <summary>Factions that have a recorded event pause since the clock last resumed.</summary>
+        public IReadOnlyList<int> PausedFactionIds()
+        {
+            lock (_pauseReasons)
+                return _pauseReasons.Keys.OrderBy(k => k).ToList();
+        }
+
         public PauseReason? GetPauseReason(int factionId)
         {
             lock (_pauseReasons)

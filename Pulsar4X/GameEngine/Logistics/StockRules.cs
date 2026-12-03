@@ -538,7 +538,7 @@ public static class StockRules
 
     /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>
     public static bool IsPlayerColony(Entity colony)
-        => colony.Manager?.Game is { } game && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID == game.LocalHumanFactionId;
+        => colony.Manager?.Game is { } game && game.IsHumanFaction(colony.FactionOwnerID);
 
     /// <summary>The faction's cargo good or industry design for this id, or null.</summary>
     internal static ICargoable? Item(Entity colony, string cargoId)

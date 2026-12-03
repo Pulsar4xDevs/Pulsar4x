@@ -32,6 +32,9 @@ public interface IClientGalaxy
     /// <summary>Other factions and the stance this faction has stored toward each of them.</summary>
     IReadOnlyList<FactionStanceRow> Stances { get; }
 
+    /// <summary>Who stopped the shared clock and who is ready to resume (multiplayer). Null until a pause is reported.</summary>
+    PauseStatus? PauseStatus => null;
+
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }

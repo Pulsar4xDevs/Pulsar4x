@@ -367,4 +367,48 @@ public static class GameSetup
 
         return new NewGameResult(game, playerFaction, startingSystem, startingBody);
     }
+
+    /// <summary>
+    /// Founds one more human faction in a running or new game (multiplayer): a faction with its own species
+    /// and one starting colony from <paramref name="colonyId"/> on the blueprint body <paramref name="bodyId"/>, plus
+    /// a scientist and an administrator, registered in <see cref="Game.AdditionalHumanFactionIds"/>.
+    /// It does not place the extra scenario colonies or NPC companies that the first player's start does.
+    /// Ids are the mod blueprint ids (e.g. "species-human", "colony-early-earth", "system-sol", "planet-mars").
+    /// Throws when an id is unknown. Whether the colony blueprint suits that body is up to the scenario author.
+    /// </summary>
+    public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
+        string speciesId, string colonyId, string systemId, string bodyId)
+    {
+        var data = game.StartingGameData;
+        if (!data.Species.TryGetValue(speciesId, out var speciesBlueprint)) throw new InvalidOperationException($"Unknown species '{speciesId}'.");
+        if (!data.Colonies.TryGetValue(colonyId, out var colonyBlueprint)) throw new InvalidOperationException($"Unknown colony '{colonyId}'.");
+        if (!data.SystemBodies.TryGetValue(bodyId, out var bodyBlueprint)) throw new InvalidOperationException($"Unknown body '{bodyId}'.");
+        var system = game.Systems.FirstOrDefault(s => s.ManagerID == systemId) ?? throw new InvalidOperationException($"Unknown system '{systemId}'.");
+        var body = system.GetAllDataBlobsOfType<SystemBodyInfoDB>()
+            .Select(b => b.OwningEntity)
+            .FirstOrDefault(e => e != null && e.GetDefaultName()?.Equals(bodyBlueprint.Name) == true)
+            ?? throw new InvalidOperationException($"Body '{bodyId}' is not in system '{systemId}'.");
+
+        var faction = FactionFactory.CreateBasicFaction(game, name, abbreviation, startingFunds)
+            ?? throw new InvalidOperationException("Could not create the faction.");
+        faction.FactionOwnerID = faction.Id;
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        info.KnownSystems.Add(system.ID);
+
+        var species = SpeciesFactory.CreateFromBlueprint(system, speciesBlueprint);
+        species.FactionOwnerID = faction.Id;
+        info.Species.Add(species);
+        SpeciesCargo.Register(info.Data, info.Species);
+
+        ColonyFactory.CreateFromBlueprint(game, faction, species, system, body, colonyBlueprint);
+        GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+
+        CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateScientist(game));
+        CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateAdmin(game));
+
+        if (game.HasHumanFaction) game.AdditionalHumanFactionIds.Add(faction.Id);
+        else game.LocalHumanFactionId = faction.Id;
+        system.UpdateActivityState();
+        return faction;
+    }
 }

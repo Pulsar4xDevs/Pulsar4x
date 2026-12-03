@@ -182,6 +182,10 @@ public sealed class InProcessAdapter : IGameClient
                 if (evt.Stances != null) _galaxy.SetStances(evt.Stances);
                 return;
 
+            case GameEventType.PauseStatusChanged:
+                _galaxy.PauseStatus = evt.PauseStatus;
+                return;
+
             case GameEventType.LogEvent:
                 if (evt.Log != null) _galaxy.AddLogEvents(evt.Log);
                 return;

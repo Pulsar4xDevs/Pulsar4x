@@ -27,7 +27,7 @@ namespace Pulsar4X.Factions
         {
             if (Depth > 0 || game?.StartingGameData?.ComponentDesigns == null || info == null || !info.AutoHires)
                 return;
-            if (info.OwningEntity != null && info.OwningEntity.IsValid && info.OwningEntity.Id == game.LocalHumanFactionId)
+            if (info.OwningEntity != null && info.OwningEntity.IsValid && game.IsHumanFaction(info.OwningEntity.Id))
                 return;
             if (unlockedIds == null)
                 return;

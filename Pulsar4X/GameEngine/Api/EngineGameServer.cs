@@ -174,6 +174,12 @@ namespace Pulsar4X.Engine.Api
             if (!IsValidSession(session)) return;
             _sessions.TryRemove(session.SessionId, out _);
             ApplyFocus(null, session.SessionId);
+            // The waiting list just changed: the leaver may have been the last one the clock was waiting on.
+            if (!_game.TimePulse.IsRunning)
+            {
+                ResumeIfAllReady();
+                BroadcastPauseStatus();
+            }
         }
 
         // The focused system gets foreground-observer scheduling priority in the engine, and its
@@ -272,6 +278,9 @@ namespace Pulsar4X.Engine.Api
                 if (faction != null)
                     sub.Send(new GameEventEnvelope(GameEventType.FactionChanged, Faction: faction));
             }
+            // A fresh stop: nobody is ready yet. Tell everyone who stopped the clock, and only that.
+            lock (_pauseLock) _ready.Clear();
+            BroadcastPauseStatus();
         }
 
         // The position-relevant, server-computed movers of one system (the focused one), owner-scoped.
@@ -294,16 +303,90 @@ namespace Pulsar4X.Engine.Api
 
         // ----- time -----
 
-        // Host = the space-master session, the game's local human faction, or anyone when no human is
-        // recorded (headless / tests). Everyone else may pause but not start, step or change speed.
+        // ----- time policy (multiplayer phase 3) -----
+
+        /// <summary>The faction whose session is the host (controls start, step and speed). Null uses
+        /// <see cref="Game.LocalHumanFactionId"/>, which is today's single-player behaviour. The host faction is
+        /// a separate idea from "human faction": any number of factions can be human, one is the host.</summary>
+        public int? HostFactionId { get; set; }
+
+        /// <summary>Whether non-host players may pause the shared clock.</summary>
+        public bool GuestsMayPause { get; set; } = true;
+
+        // Host = the space-master session, the host faction, or anyone when no human is recorded
+        // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
         private bool IsHost(PlayerSession session)
             => _sessions.TryGetValue(session.SessionId, out var rec)
-               && (rec.IsSpaceMaster || _game.LocalHumanFactionId < 0 || rec.FactionId == _game.LocalHumanFactionId);
+               && (rec.IsSpaceMaster || !_game.HasHumanFaction || rec.FactionId == (HostFactionId ?? _game.LocalHumanFactionId));
+
+        // Who stopped the clock by hand, and who has said they are ready to resume after an event halt.
+        private readonly object _pauseLock = new();
+        private int _manualPauser = -1;
+        private readonly HashSet<int> _ready = new();
+
+        private HashSet<int> ConnectedHumanFactions()
+            => _sessions.Values.Where(r => !r.IsSpaceMaster && _game.IsHumanFaction(r.FactionId)).Select(r => r.FactionId).ToHashSet();
+
+        private PauseStatus BuildPauseStatus(int viewerFactionId)
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning) return PauseStatus.Running;
+            var byEvent = tp.PausedFactionIds().Where(_game.IsHumanFaction).ToList();
+            var connected = ConnectedHumanFactions();
+            int manual; HashSet<int> ready;
+            lock (_pauseLock) { manual = _manualPauser; ready = _ready.ToHashSet(); }
+            var by = byEvent.ToList();
+            if (manual >= 0 && !by.Contains(manual)) by.Add(manual);
+            PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
+            bool waiting = byEvent.Count > 0;
+            return new PauseStatus(true,
+                by.Select(P).ToList(), waiting,
+                connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
+                waiting ? connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList() : Array.Empty<PauseParticipant>());
+        }
+
+        private void BroadcastPauseStatus()
+        {
+            foreach (var sub in SnapshotSubscriptions())
+                sub.Send(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: BuildPauseStatus(sub.FactionId)));
+        }
+
+        // After an event halt, once every connected human faction is ready the server resumes the clock.
+        // A host Start always works without waiting. Nobody connected means nobody to wait for, so no auto-start.
+        private void ResumeIfAllReady()
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning) return;
+            if (!tp.PausedFactionIds().Any(_game.IsHumanFaction)) return;
+            var connected = ConnectedHumanFactions();
+            bool all;
+            lock (_pauseLock) all = connected.Count > 0 && connected.All(_ready.Contains);
+            if (!all) return;
+            ClearPauseTracking();
+            tp.StartTime();
+        }
+
+        private void ClearPauseTracking()
+        {
+            lock (_pauseLock) { _manualPauser = -1; _ready.Clear(); }
+        }
 
         public void SetTimeControl(PlayerSession session, TimeControlRequest request)
         {
             if (request is null || !IsValidSession(session)) return;
-            if (request.Action != TimeControlAction.Pause && !IsHost(session)) return;
+            bool host = IsHost(session);
+            if (request.Action == TimeControlAction.ReadyToResume)
+            {
+                // Only a connected human player, and only while the clock is stopped on an event halt.
+                if (_sessions[session.SessionId].IsSpaceMaster || !_game.IsHumanFaction(session.FactionId)) return;
+                if (_game.TimePulse.IsRunning || !_game.TimePulse.PausedFactionIds().Any(_game.IsHumanFaction)) return;
+                lock (_pauseLock) _ready.Add(session.FactionId);
+                BroadcastPauseStatus();
+                ResumeIfAllReady();
+                if (_game.TimePulse.IsRunning) { BroadcastTimeChanged(); BroadcastPauseStatus(); }
+                return;
+            }
+            if (request.Action == TimeControlAction.Pause ? !(host || GuestsMayPause) : !host) return;
             // Reject nonsense values before they reach the clock.
             static bool BadSpan(TimeSpan? t) => t is { } v && (v <= TimeSpan.Zero || v > MaxRequestedTickLength);
             if (BadSpan(request.TickLength) || BadSpan(request.StepLength)) return;
@@ -312,9 +395,12 @@ namespace Pulsar4X.Engine.Api
             switch (request.Action)
             {
                 case TimeControlAction.Pause:
+                    if (tp.IsRunning && _game.IsHumanFaction(session.FactionId))
+                        lock (_pauseLock) _manualPauser = session.FactionId;
                     tp.PauseTime();
                     break;
                 case TimeControlAction.Start:
+                    ClearPauseTracking();
                     tp.StartTime();
                     break;
                 case TimeControlAction.SetTickLength:
@@ -324,6 +410,7 @@ namespace Pulsar4X.Engine.Api
                     if (request.TickFrequency is { } tickFrequency) tp.TickFrequency = tickFrequency;
                     break;
                 case TimeControlAction.StepOnce:
+                    ClearPauseTracking();
                     if (request.StepLength is { } step) tp.TimeStep(tp.GameGlobalDateTime + step);
                     else tp.TimeStep();
                     break;
@@ -333,6 +420,8 @@ namespace Pulsar4X.Engine.Api
             // TimeChanged delta here too. A step that does advance the date also fires the date event,
             // which is fine — clients just apply the latest snapshot.
             BroadcastTimeChanged();
+            if (request.Action is TimeControlAction.Start or TimeControlAction.StepOnce)
+                BroadcastPauseStatus();
         }
 
         // Control changes (pause/start/speed/tick) don't move the economy, so push only the clock.
@@ -737,6 +826,9 @@ namespace Pulsar4X.Engine.Api
         private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink)
         {
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
+            var pause = BuildPauseStatus(session.FactionId);
+            if (pause.PausedBy.Count > 0)
+                sink(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: pause));
 
             var faction = _projector.ProjectFaction(session.FactionId);
             if (faction != null)

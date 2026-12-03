@@ -122,6 +122,25 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public int LocalHumanFactionId { get; set; } = -1;
 
+        /// <summary>
+        /// Human factions beyond <see cref="LocalHumanFactionId"/> (multiplayer). Empty in every single-player
+        /// game and in saves from before multiplayer, so those behave exactly as before.
+        /// </summary>
+        [JsonProperty]
+        public HashSet<int> AdditionalHumanFactionIds { get; set; } = new();
+
+        /// <summary>True when the game has at least one human faction (false for headless runs and tests with none).</summary>
+        public bool HasHumanFaction => LocalHumanFactionId >= 0;
+
+        /// <summary>
+        /// Whether <paramref name="factionId"/> is played by a human: the local human faction or any of
+        /// <see cref="AdditionalHumanFactionIds"/>. Rules that treat "the player" differently from NPCs ask this,
+        /// so a game can have several players. In a one-human game it is the same test as
+        /// <c>factionId == LocalHumanFactionId</c>.
+        /// </summary>
+        public bool IsHumanFaction(int factionId)
+            => HasHumanFaction && (factionId == LocalHumanFactionId || AdditionalHumanFactionIds.Contains(factionId));
+
         // This is horribly named, it generates the ID's for the ICargoables NOT Entities.
         // Setters restore the statics. Field initializers call GetEntityID while the graph is built,
         // so OnDeserialized writes the saved values again after that walk.
@@ -555,7 +574,7 @@ namespace Pulsar4X.Engine
         /// human faction recorded (headless, tests) lets any faction pause, as before.
         /// </summary>
         internal bool FactionCanHaltClock(int factionId)
-            => LocalHumanFactionId < 0 || factionId == LocalHumanFactionId;
+            => !HasHumanFaction || IsHumanFaction(factionId);
 
         bool FactionHaltsOn(Entity entity, EventType eventType)
         {

@@ -71,7 +71,7 @@ namespace Pulsar4X.Factions
         internal static bool IsNpc(Game game, int factionId, out FactionInfoDB? info)
         {
             info = null;
-            if (factionId == game.LocalHumanFactionId)
+            if (game.IsHumanFaction(factionId))
                 return false;
             if (!game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out info))
                 return false;

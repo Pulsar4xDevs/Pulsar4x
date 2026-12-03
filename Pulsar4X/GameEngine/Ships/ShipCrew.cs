@@ -327,7 +327,7 @@ namespace Pulsar4X.Ships
         public static bool CrewsFromPopulation(Entity colony)
         {
             var game = colony.Manager?.Game;
-            return game != null && game.LocalHumanFactionId >= 0 && colony.FactionOwnerID != game.LocalHumanFactionId;
+            return game != null && game.HasHumanFaction && !game.IsHumanFaction(colony.FactionOwnerID);
         }
 
         /// <summary>Takes up to <paramref name="count"/> crew from the colony: its pool, or its population for an NPC.</summary>
