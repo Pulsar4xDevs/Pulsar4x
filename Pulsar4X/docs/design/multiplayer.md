@@ -106,6 +106,87 @@ One shared clock on the server. Suggested host policy:
 5. **FoW and snapshot audit** (M, ~1–2 weeks): interest management (no sub-step pushes for unfocused systems); compress `SystemRevealed`; two-faction tests for contacts, grants, and markets.
 6. **Later:** mid-game join, observers, dedicated-server UX, host migration.
 
+## Time modes (design, 4 Dec 2026; no code yet)
+
+Jon's ask: a few time setups, chosen at game setup, saved with the game, changeable by the host.
+
+### Where the policy lives
+- `Game.TimePolicy` (a record, below), serialized in the save. **The save is authoritative.** It defaults to today's behaviour when absent, so old saves and single-player load unchanged.
+- Chosen in the new-game setup (and `Server.Host --time-mode ...`). Only the host faction can change it at runtime, through a new `SetTimePolicyCommand` (validated server-side, like host-only time control today). Changes are logged and apply at the next pulse boundary.
+- Clients receive the policy in the connect result and on change (a `TimePolicyChanged` event). It reveals nothing hidden (rule 1).
+- Votes are per-faction and live in the same save beside the policy (`Game.TimeVotes`), so a restart keeps them.
+
+### Modes
+**(a) Halt-and-ready (default, built in phase 3).** Event halts stop the shared clock; each connected human marks Ready; all ready (or host Start) resumes. Edge cases already handled: absent players aren't waited on; Ready resets on each new stop.
+
+**(b) Event-pause voting.** Each human faction has a per-event-type setting (halt / don't halt), which is the existing `EventHaltSettings` per faction. The policy adds a *combine rule* deciding whether a faction's halt stops the shared clock:
+- `Any`: any one human's halt stops it (today).
+- `Majority`: more than half of connected humans have that event type set to halt for an event that concerns *them*; the rest are told only "a vote to pause" (see rule 1).
+- `Host`: only the host's settings stop the shared clock; others' halts are recorded as a notice.
+- Casting: the existing `SetEventHaltCommand`, per faction, stored in the faction's halt settings (already saved). A vote therefore costs no new storage; only the combine rule is new.
+- Edge cases: an event that concerns one faction only is evaluated against that faction plus the rule. With `Majority` a lone victim can't stop time, so it gets the event in its log but no pause; offer an `Owner` variant: the affected faction can always pause for its own events. A disconnected player's settings count or not (open question).
+
+**(c) Max pause time.** `MaxPauseRealMinutes` (null = unlimited). A server timer starts when the clock stops on an event or manual pause; at expiry the server resumes (as if all were ready). Interacts with ready: Ready can still resume sooner; the timer resets on each new stop; a host's manual pause may be exempt (`HostPauseExempt`). The remaining time is derived from the stop time and the policy, so clients compute the countdown locally (rule 2).
+
+**(d) Slowdown instead of pause.** On a halt the clock does not stop; it drops to `SlowdownFactor` (e.g. 0.05x of the current tick rate, or tick length) for `SlowdownRealSeconds` or until all are Ready, then returns to the previous speed. Orders issued during slowdown work as normal. Edge cases: a second event during slowdown extends it (cap with `MaxPause`-style limit); a hard stop is still available to the host; faulted simulation always stops. Fits phase 3 by reusing `PauseStatus` with a `Slowed` flag and the previous speed stored on the server.
+
+**(e) Scheduled chunks.** The clock is stopped by default and runs in windows: `ChunkGameTime` (e.g. 30 days) starting at a real-time schedule (`ChunkSchedule`, e.g. daily 00:00 in a named time zone, host's by default). The server stores `NextChunkStartUtc`, `ChunkRemainingGameTime` and the last completed chunk.
+- Between chunks players queue orders (they apply at their normal game time when the chunk runs). Study/design/research and other offline actions work as now.
+- Event halts mid-chunk: configurable `ChunkEventBehaviour`: `Ignore` (log only, chunk keeps going; the default for unattended runs), `PauseUntilReadyOrTimeout` (stop, resume when ready or after the max pause time), or `Slow`. Players who are offline can't be waited on, so the default is Ignore plus the per-faction halt settings only mark the log.
+- Catch-up if the host was down: on start, if `now > NextChunkStartUtc`, run missed chunks per `CatchUp`: `RunAll` (fast, capped by `MaxCatchUpChunks`), `RunOne`, or `Skip` (reschedule). Never run faster than the engine can; show progress.
+- Clients get the schedule and compute "next chunk in 5h 12m" locally (rule 2). Chunk start time is public; what happens in it is projected as usual.
+
+### Composition
+- Compose freely: the **trigger** (which events stop the clock: Any/Majority/Host/Owner) with the **response** (Pause or Slowdown) and the **limits** (max pause, ready on/off).
+- (e) is a **schedule** wrapper on top: it decides when the clock may run; inside a chunk the trigger/response/limits apply as above.
+- Combinations to reject at validation: Slowdown with a max time of zero; chunk length of zero; voting with no human factions.
+
+### Proposed settings shape
+```csharp
+public sealed record TimePolicy
+{
+    public int Version { get; init; } = 1;
+    public HaltTrigger Trigger { get; init; } = HaltTrigger.Any;        // Any | Majority | Host | Owner
+    public HaltResponse Response { get; init; } = HaltResponse.Pause;   // Pause | Slowdown
+    public bool RequireReady { get; init; } = true;                     // Ready resumes (phase 3)
+    public int? MaxPauseRealMinutes { get; init; }                      // null = unlimited
+    public bool HostPauseExempt { get; init; } = true;
+    public double SlowdownFactor { get; init; } = 0.05;
+    public int SlowdownRealSeconds { get; init; } = 120;
+    public bool GuestsMayPause { get; init; } = true;                   // moves here from the server option
+    public ChunkSchedule? Chunks { get; init; }                         // null = free running
+}
+public sealed record ChunkSchedule(
+    TimeSpan GameTime,                // e.g. 30 days
+    string Cron,                      // or a simple daily time + days
+    string TimeZoneId,                // IANA, default host
+    ChunkEventBehaviour OnEvent,      // Ignore | PauseUntilReadyOrTimeout | Slow
+    CatchUp CatchUp,                  // RunAll | RunOne | Skip
+    int MaxCatchUpChunks = 5);
+```
+Runtime state (stop time, next chunk, remaining chunk time) lives beside it in the save, not in the policy.
+
+### Rules
+- **Rule 1:** a vote or a pause notice carries only the faction names and the kind (vote / event / manual / slowdown), never the event type, message, entity or system, which stay on the owning faction (as `PauseStatus` does today). Under `Majority`, other players learn "N of M voted to pause", not for what.
+- **Rule 2:** the clients receive the policy and the stop/next-chunk timestamps; countdowns (max pause, slowdown end, next chunk) are computed locally, not pushed per tick.
+
+### Open questions for Jon
+1. Does a disconnected player's halt setting count in a vote or in Majority?
+2. Should the affected faction always be able to pause for its own events (`Owner`) even under Majority?
+3. Max pause: does a host's manual pause count, and is the limit real time or game time?
+4. Slowdown: fixed factor, or scale by how many are not ready?
+5. Chunks: timezone of the host or per-game; what happens if no one is online at the chunk (run anyway)?
+6. Mid-game policy changes: apply immediately or next pulse boundary / next chunk?
+7. Do orders queued between chunks need a "lock-in" step so everyone's orders are in before it runs?
+
+### Build order and rough effort
+1. **`TimePolicy` record + save + `SetTimePolicyCommand` + `TimePolicyChanged`, with `Pause`/`Any`/ready as defaults, and the host UI** (S, ~3 days). Moves `GuestsMayPause` into it.
+2. **Max pause time** (S, ~2 days): server timer plus the countdown in the HUD.
+3. **Voting triggers** (`Host`, `Owner`, `Majority`; M, ~1 week): the combine rule in the halt path, vote status in `PauseStatus`.
+4. **Slowdown response** (M, ~1 week): previous-speed memory, window/ready end, interplay with ticks.
+5. **Scheduled chunks** (L, ~2-3 weeks): scheduler, persistence of next chunk, catch-up, order queueing UX, unattended-event behaviours, tests with a fake clock.
+Total about 5-6 weeks; items 1-2 deliver a useful option fast.
+
 ## Risks
 
 - **Determinism.** Not required for this architecture. If replay or lockstep is ever wanted: fix the child-manager RNG seed bug, sort entity/processor loops by a stable id, freeze processor registration order, and keep `EnableMultiThreading` off until systems are proven isolated.
