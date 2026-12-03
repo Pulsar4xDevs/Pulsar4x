@@ -126,7 +126,7 @@ Jon's ask: a few time setups, chosen at game setup, saved with the game, changea
 - Casting: the existing `SetEventHaltCommand`, per faction, stored in the faction's halt settings (already saved). A vote therefore costs no new storage; only the combine rule is new.
 - Edge cases: an event that concerns one faction only is evaluated against that faction plus the rule. With `Majority` a lone victim can't stop time, so it gets the event in its log but no pause; offer an `Owner` variant: the affected faction can always pause for its own events. A disconnected player's settings count or not (open question).
 
-**(c) Max pause time.** `MaxPauseRealMinutes` (null = unlimited). A server timer starts when the clock stops on an event or manual pause; at expiry the server resumes (as if all were ready). Interacts with ready: Ready can still resume sooner; the timer resets on each new stop; a host's manual pause may be exempt (`HostPauseExempt`). The remaining time is derived from the stop time and the policy, so clients compute the countdown locally (rule 2).
+**(c) Max pause time.** `MaxPauseRealMinutes` (null = unlimited). A server timer starts when the clock stops on an event or a guest pause (a host manual pause is exempt, decided 4 Dec); at expiry the server resumes (as if all were ready). Interacts with ready: Ready can still resume sooner; the timer resets on each new stop; a host's manual pause may be exempt (`host-exempt`). The remaining time is derived from the stop time and the policy, so clients compute the countdown locally (rule 2).
 
 **(d) Slowdown instead of pause.** On a halt the clock does not stop; it drops to `SlowdownFactor` (e.g. 0.05x of the current tick rate, or tick length) for `SlowdownRealSeconds` or until all are Ready, then returns to the previous speed. Orders issued during slowdown work as normal. Edge cases: a second event during slowdown extends it (cap with `MaxPause`-style limit); a hard stop is still available to the host; faulted simulation always stops. Fits phase 3 by reusing `PauseStatus` with a `Slowed` flag and the previous speed stored on the server.
 
@@ -150,7 +150,6 @@ public sealed record TimePolicy
     public HaltResponse Response { get; init; } = HaltResponse.Pause;   // Pause | Slowdown
     public bool RequireReady { get; init; } = true;                     // Ready resumes (phase 3)
     public int? MaxPauseRealMinutes { get; init; }                      // null = unlimited
-    public bool HostPauseExempt { get; init; } = true;
     public double SlowdownFactor { get; init; } = 0.05;
     public int SlowdownRealSeconds { get; init; } = 120;
     public bool GuestsMayPause { get; init; } = true;                   // moves here from the server option
@@ -170,14 +169,16 @@ Runtime state (stop time, next chunk, remaining chunk time) lives beside it in t
 - **Rule 1:** a vote or a pause notice carries only the faction names and the kind (vote / event / manual / slowdown), never the event type, message, entity or system, which stay on the owning faction (as `PauseStatus` does today). Under `Majority`, other players learn "N of M voted to pause", not for what.
 - **Rule 2:** the clients receive the policy and the stop/next-chunk timestamps; countdowns (max pause, slowdown end, next chunk) are computed locally, not pushed per tick.
 
-### Open questions for Jon
-1. Does a disconnected player's halt setting count in a vote or in Majority?
-2. Should the affected faction always be able to pause for its own events (`Owner`) even under Majority?
-3. Max pause: does a host's manual pause count, and is the limit real time or game time?
-4. Slowdown: fixed factor, or scale by how many are not ready?
-5. Chunks: timezone of the host or per-game; what happens if no one is online at the chunk (run anyway)?
-6. Mid-game policy changes: apply immediately or next pulse boundary / next chunk?
-7. Do orders queued between chunks need a "lock-in" step so everyone's orders are in before it runs?
+### Decisions (Jon, 4 Dec 2026)
+1. **Voting:** a disconnected player's halt settings still count in a vote.
+2. **No owner override under `Majority`:** the affected faction cannot force a pause. The `Owner` trigger stays a separate, explicit mode; it is not offered or applied alongside `Majority`.
+3. **Max pause:** a host's manual pause does not count toward it (`host-exempt` is fixed on, not a setting). The limit is real time.
+4. **Slowdown factor is fixed** by the policy (no scaling with who is ready).
+5. **Chunks** use the host's time zone, and **a chunk runs even if nobody is online**.
+6. **Policy changes apply immediately** (not at a pulse or chunk boundary).
+7. **Orders queued between chunks need a lock-in step.**
+
+Chunks are therefore **simultaneous turns**: between chunks everyone queues orders and then *locks in*; at the scheduled time the chunk runs regardless, using whatever is queued (a player who has not locked in simply runs with what they have). A lock-in is a per-faction flag that resets when the chunk starts. It may let the chunk start early if every connected human has locked in (a `StartEarlyWhenAllLocked` option, off by default, still to confirm). Lock-in is shown like Ready (names only, rule 1).
 
 ### Build order and rough effort
 1. **`TimePolicy` record + save + `SetTimePolicyCommand` + `TimePolicyChanged`, with `Pause`/`Any`/ready as defaults, and the host UI** (S, ~3 days). Moves `GuestsMayPause` into it.
