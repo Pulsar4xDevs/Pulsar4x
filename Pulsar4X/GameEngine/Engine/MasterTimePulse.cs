@@ -111,6 +111,27 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public TimeSpan Ticklength { get; set; } = TimeSpan.FromSeconds(3600);
 
+        /// <summary>
+        /// Fraction of the normal game-time-per-tick the running clock uses (1 = normal). A multiplayer slowdown sets it
+        /// below 1 instead of stopping the clock. Not saved, so a loaded game always starts at full speed, and
+        /// <see cref="Ticklength"/> (the player's setting) is never altered.
+        /// </summary>
+        [JsonIgnore]
+        public double SpeedScale { get; set; } = 1.0;
+
+        private TimeSpan EffectiveTicklength
+            => SpeedScale >= 1.0 ? Ticklength : TimeSpan.FromTicks(Math.Max(TimeSpan.TicksPerMillisecond, (long)(Ticklength.Ticks * SpeedScale)));
+
+        /// <summary>
+        /// Set by the multiplayer server. Asked after a halt is recorded; returning true means the server handled it
+        /// (by slowing the clock) and it must not be stopped.
+        /// </summary>
+        [JsonIgnore]
+        internal Func<int, Event, bool>? HaltHandler { get; set; }
+
+        /// <summary>Forgets the recorded halt reasons without touching the clock (the end of a slowdown).</summary>
+        internal void ForgetHaltReasons() => ClearPauseReasons();
+
         [JsonIgnore]
         private Game _game;
 
@@ -223,6 +244,8 @@ namespace Pulsar4X.Engine
                 else
                     first.OthersCount++;
             }
+            if (HaltHandler?.Invoke(factionId, reason) == true)
+                return true;
             PauseTime();
             return true;
         }
@@ -373,7 +396,7 @@ namespace Pulsar4X.Engine
                 // Run the simulation as fast as possible, with no delay between ticks.
                 while (!ct.IsCancellationRequested)
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
+                    SimulateTimeUntil(GameGlobalDateTime + EffectiveTicklength, ct);
                 }
             }
             else
@@ -382,7 +405,7 @@ namespace Pulsar4X.Engine
                 // The call to WaitForNextTickAsync will return `true` if the timer fired, or 'false' if the timer was disposed.
                 while (await _tickSource.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + Ticklength, ct);
+                    SimulateTimeUntil(GameGlobalDateTime + EffectiveTicklength, ct);
                 }
             }
         }

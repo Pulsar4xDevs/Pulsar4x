@@ -43,6 +43,9 @@ public sealed record PauseParticipant(int FactionId, string Name);
 /// server's UTC. Null when there is no limit for this stop. Clients compute the countdown from it (nothing is pushed per second).</param>
 /// <param name="VotesFor">Under the Majority trigger, how many human factions had halt on for the kind of event that stopped
 /// the clock. Only the count: never which event, and not who.</param>
+/// <param name="Slowed">An event halt slowed the clock instead of stopping it (the Slowdown response). <see cref="IsPaused"/> is false.
+/// Like a pause it names who, never what.</param>
+/// <param name="SlowedUntilUtc">When the slowdown ends by itself (server UTC); clients count down locally. Ready can end it sooner.</param>
 /// <param name="VotesOf">Under the Majority trigger, how many human factions voted in all (connected or not).</param>
 /// <param name="ServerNowUtc">The server's UTC when this was built, so a client can correct for its own clock being off.</param>
 public sealed record PauseStatus(
@@ -54,7 +57,9 @@ public sealed record PauseStatus(
     DateTime? AutoResumeAtUtc = null,
     DateTime? ServerNowUtc = null,
     int? VotesFor = null,
-    int? VotesOf = null)
+    int? VotesOf = null,
+    bool Slowed = false,
+    DateTime? SlowedUntilUtc = null)
 {
     public static readonly PauseStatus Running = new(false, Array.Empty<PauseParticipant>(), false,
         Array.Empty<PauseParticipant>(), Array.Empty<PauseParticipant>());

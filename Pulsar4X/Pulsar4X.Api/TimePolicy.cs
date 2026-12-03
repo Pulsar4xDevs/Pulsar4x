@@ -23,6 +23,17 @@ public enum HaltTrigger
     Host = 2,
 }
 
+/// <summary>What an allowed halt does to the clock.</summary>
+public enum HaltResponse
+{
+    /// <summary>Stop the clock (today's behaviour, the default).</summary>
+    Pause = 0,
+    /// <summary>Keep it running at <see cref="TimePolicy.SlowdownFactor"/> of normal speed for
+    /// <see cref="TimePolicy.SlowdownRealSeconds"/>, or until every connected human is ready. A manual pause by
+    /// anyone is still a real pause: this governs event halts only.</summary>
+    Slowdown = 1,
+}
+
 public sealed record TimePolicy
 {
     public const int CurrentVersion = 1;
@@ -32,6 +43,19 @@ public sealed record TimePolicy
 
     /// <summary>Which factions' event halts stop the clock. Takes effect at once, for halts from then on.</summary>
     public HaltTrigger Trigger { get; init; } = HaltTrigger.Any;
+
+    /// <summary>What an allowed event halt does: stop the clock or slow it.</summary>
+    public HaltResponse Response { get; init; } = HaltResponse.Pause;
+
+    /// <summary>Slowed speed as a fraction of normal (0.05 = a twentieth). Fixed by the policy: it does not scale with who is ready.</summary>
+    public double SlowdownFactor { get; init; } = 0.05;
+
+    /// <summary>Real seconds a slowdown lasts, unless everyone is ready sooner. Another halt during one extends it, but never
+    /// past <see cref="MaxPauseRealMinutes"/> from its start (with no max pause set, a second halt does not extend it).</summary>
+    public int SlowdownRealSeconds { get; init; } = 120;
+
+    public const double MinSlowdownFactor = 0.01, MaxSlowdownFactor = 0.9;
+    public const int MinSlowdownSeconds = 5, MaxSlowdownSeconds = 24 * 60 * 60;
 
     /// <summary>Whether non-host players may pause the shared clock.</summary>
     public bool GuestsMayPause { get; init; } = true;
@@ -45,6 +69,11 @@ public sealed record TimePolicy
     /// <summary>Null when valid; otherwise why not (player-facing).</summary>
     public string? Validate()
     {
+        if (!System.Enum.IsDefined(Response)) return "Unknown halt response.";
+        if (double.IsNaN(SlowdownFactor) || SlowdownFactor < MinSlowdownFactor || SlowdownFactor > MaxSlowdownFactor)
+            return $"Slowdown factor must be between {MinSlowdownFactor} and {MaxSlowdownFactor}.";
+        if (SlowdownRealSeconds < MinSlowdownSeconds || SlowdownRealSeconds > MaxSlowdownSeconds)
+            return $"Slowdown must last between {MinSlowdownSeconds} and {MaxSlowdownSeconds} seconds.";
         if (!System.Enum.IsDefined(Trigger)) return "Unknown halt trigger.";
         if (Version != CurrentVersion) return $"Unsupported time policy version {Version}.";
         if (MaxPauseRealMinutes is { } m && (m < 1 || m > MaxPauseLimitMinutes))

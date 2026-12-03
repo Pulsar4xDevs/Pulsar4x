@@ -257,8 +257,8 @@ namespace Pulsar4X.Client
         /// </summary>
         internal static string? MultiplayerPauseText(PauseStatus? status, int myFactionId, TimeSpan? autoResumeIn = null)
         {
-            if (status is not { IsPaused: true }) return null;
-            bool others = status.Ready.Count + status.WaitingOn.Count > 1
+            if (status is not { } || !(status.IsPaused || status.Slowed)) return null;
+            bool others = status.Slowed || status.Ready.Count + status.WaitingOn.Count > 1
                           || status.PausedBy.Any(p => p.FactionId != myFactionId);
             if (!others && autoResumeIn == null) return null;
 
@@ -268,29 +268,31 @@ namespace Pulsar4X.Client
                 : "";
             string vote = status.VotesFor is { } yes && status.VotesOf is { } of ? $"{yes} of {of} voted" : "";
             string resume = autoResumeIn is { } left
-                ? $"resumes in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}"
+                ? (status.Slowed ? "back to full speed in " : "resumes in ") + $"{(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}"
                 : "";
-            return string.Join(" — ", new[] { by, vote, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+            string slowed = status.Slowed ? "slowed" : "";
+            return string.Join(" — ", new[] { slowed, by, vote, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
         }
 
         /// <summary>Time left to the server's auto-resume, from the deadline and the server's own clock reading, so a
         /// player whose clock is off still sees the right countdown. Null when there is no limit.</summary>
         internal static TimeSpan? AutoResumeIn(PauseStatus? status, DateTime localNowUtc, DateTime localAtReceiptUtc)
         {
-            if (status is not { AutoResumeAtUtc: { } at, ServerNowUtc: { } serverNow }) return null;
+            if (status is not { ServerNowUtc: { } serverNow } || (status.AutoResumeAtUtc ?? status.SlowedUntilUtc) is not { } at) return null;
             // Time left when the status arrived, minus what has passed here since.
             return (at - serverNow) - (localNowUtc - localAtReceiptUtc);
         }
 
         // True when this faction can click Ready: the stop was an event halt and we haven't said so yet.
         internal static bool CanMarkReady(PauseStatus? status, int myFactionId)
-            => status is { IsPaused: true, ByEvent: true } && status.WaitingOn.Any(p => p.FactionId == myFactionId);
+            => status is { ByEvent: true } && (status.IsPaused || status.Slowed) && status.WaitingOn.Any(p => p.FactionId == myFactionId);
 
         // Host-only in effect: the server refuses anyone else's change and says so, which is shown here.
         string? _policyError;
         PauseStatus? _seenStatus;
         DateTime _seenAtUtc;
-        int _maxPauseInput = -1;
+        int _maxPauseInput = -1, _slowPercent = -1, _slowSeconds;
+        static readonly string[] _responseNames = { "stop the clock", "slow the clock" };
         static readonly string[] _triggerNames = { "Any player", "Majority", "Host only" };
 
         void DisplayTimePolicy()
@@ -308,6 +310,20 @@ namespace Pulsar4X.Client
                 SubmitPolicy(policy with { Trigger = (HaltTrigger)trigger });
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Any: any player's halt. Majority: when most players have that event type set to halt. Host: only the host's.");
+            int response = (int)policy.Response;
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("An allowed halt will", ref response, _responseNames, _responseNames.Length))
+                SubmitPolicy(policy with { Response = (HaltResponse)response });
+            if (policy.Response == HaltResponse.Slowdown)
+            {
+                if (_slowPercent < 0) { _slowPercent = (int)Math.Round(policy.SlowdownFactor * 100); _slowSeconds = policy.SlowdownRealSeconds; }
+                ImGui.SetNextItemWidth(100);
+                ImGui.InputInt("Slowed speed (% of normal)", ref _slowPercent);
+                ImGui.SetNextItemWidth(100);
+                ImGui.InputInt("Slowdown lasts (real s)", ref _slowSeconds);
+                if (ImGui.Button("Apply##slow"))
+                    SubmitPolicy(policy with { SlowdownFactor = _slowPercent / 100.0, SlowdownRealSeconds = _slowSeconds });
+            }
             if (_maxPauseInput < 0) _maxPauseInput = policy.MaxPauseRealMinutes ?? 0;
             ImGui.SetNextItemWidth(100);
             ImGui.InputInt("Max pause (real min, 0 = none)", ref _maxPauseInput);

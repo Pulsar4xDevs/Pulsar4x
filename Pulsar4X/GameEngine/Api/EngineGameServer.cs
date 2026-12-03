@@ -97,6 +97,7 @@ namespace Pulsar4X.Engine.Api
             // Completing research can unlock component templates (e.g. Geological Surveyor). The
             // design window only updates from ComponentDesignsChanged, which otherwise only fires
             // on connect/load and CreateComponentDesignCommand.
+            _game.TimePulse.HaltHandler = OnHaltRequested;
             _onResearchCompleted = OnResearchCompleted;
             EventManager.Instance.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
         }
@@ -106,6 +107,9 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
             CancelAutoResume();
+            lock (_pauseLock) { _slowTimer?.Dispose(); _slowTimer = null; _slowed = false; _slowGeneration++; }
+            _game.TimePulse.SpeedScale = 1.0;
+            _game.TimePulse.HaltHandler = null;
             EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
             lock (_sinkLock)
             {
@@ -181,7 +185,13 @@ namespace Pulsar4X.Engine.Api
             _sessions.TryRemove(session.SessionId, out _);
             ApplyFocus(null, session.SessionId);
             // The waiting list just changed: the leaver may have been the last one the clock was waiting on.
-            if (!_game.TimePulse.IsRunning)
+            if (_slowed)
+            {
+                var present = ConnectedHumanFactions();
+                bool everyone; lock (_pauseLock) everyone = present.Count > 0 && present.All(_ready.Contains);
+                if (everyone) EndSlowdown(clearReasons: true); else BroadcastPauseStatus();
+            }
+            else if (!_game.TimePulse.IsRunning)
             {
                 ResumeIfAllReady();
                 BroadcastPauseStatus();
@@ -284,6 +294,9 @@ namespace Pulsar4X.Engine.Api
                 if (faction != null)
                     sub.Send(new GameEventEnvelope(GameEventType.FactionChanged, Faction: faction));
             }
+            // A real stop (a manual pause, the SM, a fault) ends any slowdown, and the slowdown's halt with it: the pause
+            // that replaced it is a plain one (a host pause stays exempt from max pause).
+            EndSlowdown(clearReasons: true);
             // A fresh stop: nobody is ready yet. Tell everyone who stopped the clock, and only that.
             lock (_pauseLock) _ready.Clear();
             ArmAutoResume();
@@ -345,12 +358,89 @@ namespace Pulsar4X.Engine.Api
         // A new policy acts on a clock that is already stopped: the max-pause countdown (re)starts from now, or ends.
         private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current)
         {
+            if (_slowed)
+            {
+                if (current.Response != HaltResponse.Slowdown) EndSlowdown(clearReasons: true);
+                else
+                {
+                    _game.TimePulse.SpeedScale = current.SlowdownFactor;
+                    BroadcastPauseStatus();
+                }
+                return;
+            }
             if (_game.TimePulse.IsRunning) return;
             if (previous.MaxPauseRealMinutes != current.MaxPauseRealMinutes)
             {
                 ArmAutoResume();
                 BroadcastPauseStatus();
             }
+        }
+
+        // ----- slowdown response (real time) -----
+
+        // While slowed the clock runs at TimePolicy.SlowdownFactor of normal speed (MasterTimePulse.SpeedScale; the
+        // player's tick length is never touched). It ends when the window runs out, when every connected human is ready,
+        // when the host presses Start, or when anyone really stops the clock.
+        private volatile bool _slowed;
+        private DateTime _slowStartUtc, _slowUntilUtc;
+        private ITimer? _slowTimer;
+        private long _slowGeneration;
+
+        // Called by the pulse after an allowed halt is recorded. True = handled here, do not stop the clock.
+        private bool OnHaltRequested(int factionId, Pulsar4X.Events.Event reason)
+        {
+            var policy = _game.TimePolicy;
+            if (policy.Response != HaltResponse.Slowdown) return false;
+            var now = Clock.GetUtcNow().UtcDateTime;
+            DateTime until;
+            lock (_pauseLock)
+            {
+                if (!_slowed)
+                {
+                    _slowStartUtc = now;
+                    until = now.AddSeconds(policy.SlowdownRealSeconds);
+                }
+                else
+                {
+                    // A further halt extends the window, only within the max-pause cap; with none set it does not extend.
+                    until = _slowUntilUtc;
+                    if (policy.MaxPauseRealMinutes is { } cap)
+                    {
+                        var capped = _slowStartUtc.AddMinutes(cap);
+                        var wanted = now.AddSeconds(policy.SlowdownRealSeconds);
+                        until = wanted < capped ? wanted : capped;
+                        if (until < _slowUntilUtc) until = _slowUntilUtc;
+                    }
+                }
+                _ready.Clear();   // Ready resets with each new halt, as for a stop
+                _slowTimer?.Dispose();
+                long generation = ++_slowGeneration;
+                _slowUntilUtc = until;
+                _game.TimePulse.SpeedScale = policy.SlowdownFactor;
+                _slowed = true;
+                var wait = until - now;
+                _slowTimer = Clock.CreateTimer(_ => { if (generation == _slowGeneration) EndSlowdown(clearReasons: true); },
+                    null, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+            }
+            BroadcastPauseStatus();
+            return true;
+        }
+
+        // Back to full speed, forgetting the halt reasons (the halt is over, however it ended).
+        private void EndSlowdown(bool clearReasons)
+        {
+            lock (_pauseLock)
+            {
+                if (!_slowed) return;
+                _slowed = false;
+                _slowTimer?.Dispose();
+                _slowTimer = null;
+                _slowGeneration++;
+                _ready.Clear();
+                _game.TimePulse.SpeedScale = 1.0;
+            }
+            if (clearReasons) _game.TimePulse.ForgetHaltReasons();
+            BroadcastPauseStatus();
         }
 
         // ----- max pause (real time) -----
@@ -433,7 +523,8 @@ namespace Pulsar4X.Engine.Api
         private PauseStatus BuildPauseStatus(int viewerFactionId)
         {
             var tp = _game.TimePulse;
-            if (tp.IsRunning) return PauseStatus.Running;
+            if (tp.IsRunning && !_slowed) return PauseStatus.Running;
+            if (!tp.IsRunning && _slowed) EndSlowdown(clearReasons: true);   // stale: the stop has not been reported yet
             var byEvent = tp.PausedFactionIds().Where(_game.IsHumanFaction).ToList();
             var connected = ConnectedHumanFactions();
             int manual; HashSet<int> ready;
@@ -448,6 +539,14 @@ namespace Pulsar4X.Engine.Api
                 (votesFor, votesOf) = _game.HaltVotes(firstReason.Event.EventType);
             DateTime? resumeAt;
             lock (_pauseLock) resumeAt = _autoResumeAtUtc;
+            if (_slowed)
+            {
+                DateTime until; lock (_pauseLock) until = _slowUntilUtc;
+                return new PauseStatus(false, by.Select(P).ToList(), true,
+                    connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
+                    connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList(),
+                    null, Clock.GetUtcNow().UtcDateTime, votesFor, votesOf, true, until);
+            }
             return new PauseStatus(true,
                 by.Select(P).ToList(), waiting,
                 connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
@@ -490,6 +589,15 @@ namespace Pulsar4X.Engine.Api
             {
                 // Only a connected human player, and only while the clock is stopped on an event halt.
                 if (_sessions[session.SessionId].IsSpaceMaster || !_game.IsHumanFaction(session.FactionId)) return;
+                if (_slowed)
+                {
+                    // Ready while slowed: when every connected human is, the slowdown ends at once.
+                    lock (_pauseLock) _ready.Add(session.FactionId);
+                    var present = ConnectedHumanFactions();
+                    bool everyone; lock (_pauseLock) everyone = present.Count > 0 && present.All(_ready.Contains);
+                    if (everyone) EndSlowdown(clearReasons: true); else BroadcastPauseStatus();
+                    return;
+                }
                 if (_game.TimePulse.IsRunning || !_game.TimePulse.PausedFactionIds().Any(_game.IsHumanFaction)) return;
                 lock (_pauseLock) _ready.Add(session.FactionId);
                 BroadcastPauseStatus();
@@ -511,6 +619,7 @@ namespace Pulsar4X.Engine.Api
                     tp.PauseTime();
                     break;
                 case TimeControlAction.Start:
+                    EndSlowdown(clearReasons: true);   // the host overrides a slowdown like it overrides waiting
                     ClearPauseTracking();
                     tp.StartTime();
                     break;
