@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Globalization;
 using Pulsar4X.Api;
@@ -104,6 +105,7 @@ namespace Pulsar4X.Engine.Api
         {
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
+            CancelAutoResume();
             EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
             lock (_sinkLock)
             {
@@ -284,6 +286,7 @@ namespace Pulsar4X.Engine.Api
             }
             // A fresh stop: nobody is ready yet. Tell everyone who stopped the clock, and only that.
             lock (_pauseLock) _ready.Clear();
+            ArmAutoResume();
             BroadcastPauseStatus();
         }
 
@@ -339,7 +342,79 @@ namespace Pulsar4X.Engine.Api
         }
 
         // Hook for policy fields that act on a clock already stopped (see max pause).
-        private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current) { }
+        // A new policy acts on a clock that is already stopped: the max-pause countdown (re)starts from now, or ends.
+        private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current)
+        {
+            if (_game.TimePulse.IsRunning) return;
+            if (previous.MaxPauseRealMinutes != current.MaxPauseRealMinutes)
+            {
+                ArmAutoResume();
+                BroadcastPauseStatus();
+            }
+        }
+
+        // ----- max pause (real time) -----
+
+        /// <summary>Real-time source for the max-pause countdown. Tests replace it.</summary>
+        public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        private ITimer? _autoResumeTimer;
+        private DateTime? _autoResumeAtUtc;
+        private long _stopGeneration;
+
+        // A stop counts toward max pause when a human faction's event halt caused it, or a guest paused by hand.
+        // The host's own manual pause never does (decided 4 Dec 2026), and neither does a stop by nobody (the SM, a fault).
+        private bool StopCountsTowardMaxPause()
+        {
+            var tp = _game.TimePulse;
+            if (tp.IsRunning || _game.TimePolicy.MaxPauseRealMinutes == null) return false;
+            if (tp.PausedFactionIds().Any(_game.IsHumanFaction)) return true;
+            int manual;
+            lock (_pauseLock) manual = _manualPauser;
+            return manual >= 0 && manual != (HostFactionId ?? _game.LocalHumanFactionId);
+        }
+
+        // (Re)start the countdown from now for the stop in progress, replacing any earlier one.
+        private void ArmAutoResume()
+        {
+            CancelAutoResume();
+            if (!StopCountsTowardMaxPause()) return;
+            var now = Clock.GetUtcNow().UtcDateTime;
+            var at = now.AddMinutes(_game.TimePolicy.MaxPauseRealMinutes!.Value);
+            lock (_pauseLock)
+            {
+                long generation = ++_stopGeneration;
+                _autoResumeAtUtc = at;
+                _autoResumeTimer = Clock.CreateTimer(_ => AutoResume(generation), null, at - now, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        private void CancelAutoResume()
+        {
+            lock (_pauseLock)
+            {
+                _autoResumeTimer?.Dispose();
+                _autoResumeTimer = null;
+                _autoResumeAtUtc = null;
+                _stopGeneration++;
+            }
+        }
+
+        // The limit ran out: resume as if everyone were ready. Only for the stop that armed it, and only once.
+        private void AutoResume(long generation)
+        {
+            lock (_pauseLock)
+            {
+                if (generation != _stopGeneration || _autoResumeAtUtc == null) return;
+                _autoResumeAtUtc = null;
+            }
+            var tp = _game.TimePulse;
+            if (tp.IsRunning) return;
+            ClearPauseTracking();
+            tp.StartTime();
+            BroadcastTimeChanged();
+            BroadcastPauseStatus();
+        }
 
         // Host = the space-master session, the host faction, or anyone when no human is recorded
         // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
@@ -367,10 +442,13 @@ namespace Pulsar4X.Engine.Api
             if (manual >= 0 && !by.Contains(manual)) by.Add(manual);
             PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
             bool waiting = byEvent.Count > 0;
+            DateTime? resumeAt;
+            lock (_pauseLock) resumeAt = _autoResumeAtUtc;
             return new PauseStatus(true,
                 by.Select(P).ToList(), waiting,
                 connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
-                waiting ? connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList() : Array.Empty<PauseParticipant>());
+                waiting ? connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList() : Array.Empty<PauseParticipant>(),
+                resumeAt, resumeAt == null ? null : Clock.GetUtcNow().UtcDateTime);
         }
 
         private void BroadcastPauseStatus()
@@ -397,6 +475,7 @@ namespace Pulsar4X.Engine.Api
         private void ClearPauseTracking()
         {
             lock (_pauseLock) { _manualPauser = -1; _ready.Clear(); }
+            CancelAutoResume();
         }
 
         public void SetTimeControl(PlayerSession session, TimeControlRequest request)

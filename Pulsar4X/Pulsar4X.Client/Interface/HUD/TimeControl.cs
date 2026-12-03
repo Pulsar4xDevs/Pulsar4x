@@ -255,18 +255,30 @@ namespace Pulsar4X.Client
         /// running). Names only who stopped the clock and who is ready: never why (that stays with the faction
         /// it happened to). Shown only with another human involved, so a lone player sees no change.
         /// </summary>
-        internal static string? MultiplayerPauseText(PauseStatus? status, int myFactionId)
+        internal static string? MultiplayerPauseText(PauseStatus? status, int myFactionId, TimeSpan? autoResumeIn = null)
         {
             if (status is not { IsPaused: true }) return null;
             bool others = status.Ready.Count + status.WaitingOn.Count > 1
                           || status.PausedBy.Any(p => p.FactionId != myFactionId);
-            if (!others) return null;
+            if (!others && autoResumeIn == null) return null;
 
             string by = status.PausedBy.Count == 0 ? "" : "stopped by " + string.Join(", ", status.PausedBy.Select(p => p.Name));
             string ready = status.ByEvent && status.WaitingOn.Count > 0
                 ? "waiting on " + string.Join(", ", status.WaitingOn.Select(p => p.Name))
                 : "";
-            return string.Join(" — ", new[] { by, ready }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+            string resume = autoResumeIn is { } left
+                ? $"resumes in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}"
+                : "";
+            return string.Join(" — ", new[] { by, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+        }
+
+        /// <summary>Time left to the server's auto-resume, from the deadline and the server's own clock reading, so a
+        /// player whose clock is off still sees the right countdown. Null when there is no limit.</summary>
+        internal static TimeSpan? AutoResumeIn(PauseStatus? status, DateTime localNowUtc, DateTime localAtReceiptUtc)
+        {
+            if (status is not { AutoResumeAtUtc: { } at, ServerNowUtc: { } serverNow }) return null;
+            // Time left when the status arrived, minus what has passed here since.
+            return (at - serverNow) - (localNowUtc - localAtReceiptUtc);
         }
 
         // True when this faction can click Ready: the stop was an event halt and we haven't said so yet.
@@ -275,6 +287,9 @@ namespace Pulsar4X.Client
 
         // Host-only in effect: the server refuses anyone else's change and says so, which is shown here.
         string? _policyError;
+        PauseStatus? _seenStatus;
+        DateTime _seenAtUtc;
+        int _maxPauseInput = -1;
 
         void DisplayTimePolicy()
         {
@@ -285,6 +300,12 @@ namespace Pulsar4X.Client
             bool guests = policy.GuestsMayPause;
             if (ImGui.Checkbox("Guests may pause", ref guests))
                 SubmitPolicy(policy with { GuestsMayPause = guests });
+            if (_maxPauseInput < 0) _maxPauseInput = policy.MaxPauseRealMinutes ?? 0;
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Max pause (real min, 0 = none)", ref _maxPauseInput);
+            ImGui.SameLine();
+            if (ImGui.Button("Apply##maxpause"))
+                SubmitPolicy(policy with { MaxPauseRealMinutes = _maxPauseInput <= 0 ? null : _maxPauseInput });
             if (_policyError != null) ImGui.TextWrapped(_policyError);
         }
 
@@ -304,7 +325,9 @@ namespace Pulsar4X.Client
         {
             var status = _uiState.GameClient?.Galaxy.PauseStatus;
             int me = _uiState.FactionId;
-            var text = MultiplayerPauseText(status, me);
+            // The first frame this status is seen stands in for its arrival.
+            if (!ReferenceEquals(status, _seenStatus)) { _seenStatus = status; _seenAtUtc = DateTime.UtcNow; }
+            var text = MultiplayerPauseText(status, me, AutoResumeIn(status, DateTime.UtcNow, _seenAtUtc));
             if (text == null) return;
 
             ImGui.SameLine();

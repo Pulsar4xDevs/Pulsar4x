@@ -36,6 +36,27 @@ namespace Pulsar4X.Tests
             Assert.That(TimeControl.CanMarkReady(manual, 1), Is.False);
         }
 
+        [Test]
+        public void AutoResumeCountdown_UsesTheServersClock_NotOurs()
+        {
+            var serverNow = new System.DateTime(2050, 1, 1, 12, 0, 0, System.DateTimeKind.Utc);
+            var status = new PauseStatus(true, new[] { Them }, true, new PauseParticipant[0], new[] { Them },
+                serverNow.AddMinutes(10), serverNow);
+            // Our clock is an hour off; only the elapsed time since arrival matters.
+            var arrived = new System.DateTime(2050, 1, 1, 13, 0, 0, System.DateTimeKind.Utc);
+            Assert.That(TimeControl.AutoResumeIn(status, arrived.AddSeconds(90), arrived), Is.EqualTo(System.TimeSpan.FromSeconds(510)));
+            Assert.That(TimeControl.AutoResumeIn(PauseStatus.Running, arrived, arrived), Is.Null);
+            Assert.That(TimeControl.MultiplayerPauseText(status, 1, System.TimeSpan.FromSeconds(510)), Does.EndWith("resumes in 8:30"));
+        }
+
+        [Test]
+        public void LonePlayer_WithALimit_SeesTheCountdown_WithoutLimit_NothingChanges()
+        {
+            var solo = new PauseStatus(true, new[] { Me }, true, new PauseParticipant[0], new[] { Me });
+            Assert.That(TimeControl.MultiplayerPauseText(solo, 1), Is.Null);
+            Assert.That(TimeControl.MultiplayerPauseText(solo, 1, System.TimeSpan.FromMinutes(2)), Does.Contain("resumes in 2:00"));
+        }
+
         [TestCase("example.org:4300", "example.org", 4300)]
         [TestCase("10.0.0.2", "10.0.0.2", 4200)]
         [TestCase(" host:1 ", "host", 1)]
