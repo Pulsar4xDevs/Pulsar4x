@@ -51,11 +51,11 @@
       "StartingCrewPool": 100,
       "Installations": [
         {
-          "Id": "default-design-thermal-plant-75",
+          "Id": "default-design-thermal-plant-5",
           "Amount": 1
         },
         {
-          "Id": "default-design-grid-battery-350t",
+          "Id": "default-design-grid-battery-800t",
           "Amount": 1
         },
         {
@@ -137,7 +137,7 @@
         },
         {
           "Id": "hydrocarbons",
-          "Amount": 341348702
+          "Amount": 22803247
         },
         {
           "Id": "stainless-steel",
@@ -311,8 +311,10 @@
         "default-design-rare-earth-elements-mine",
         "default-design-regolith-mine",
         "default-design-grid-battery-350t",
+        "default-design-grid-battery-800t",
         "default-design-grid-battery-900t",
         "default-design-grid-battery-1000t",
+        "default-design-thermal-plant-5",
         "default-design-thermal-plant-75",
         "default-design-battery-2t",
         "default-design-cargo-hold-1t",

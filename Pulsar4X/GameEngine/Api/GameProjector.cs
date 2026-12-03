@@ -1245,7 +1245,9 @@ namespace Pulsar4X.Engine.Api
         private static ThrustView? ToThrustView(Pulsar4X.Movement.NewtonThrustAbilityDB thrust, Entity ship, int factionId)
         {
             // ΔV at full tanks: the dry mass pushed by however much fuel the tanks could hold.
+            // FuelCapacityKg is that same tank figure, exposed so the Δv widget can show fuel %.
             double maxDeltaV = 0;
+            double fuelCapacityKg = 0;
             string fuelName = "";
             if (ship.Manager?.Game is { } game
                 && game.Factions.TryGetValue(factionId, out var faction)
@@ -1254,15 +1256,18 @@ namespace Pulsar4X.Engine.Api
                 && factionInfo.Data.CargoGoods.GetAny(thrust.FuelType) is { } fuel)
             {
                 fuelName = fuel.Name;
-                if (thrust.ExhaustVelocity > 0 && fuel.VolumePerUnit > 0
-                    && ship.TryGetDataBlob<MassVolumeDB>(out var massVolume)
+                if (fuel.VolumePerUnit > 0
                     && ship.TryGetDataBlob<CargoStorageDB>(out var storage)
                     && storage.TypeStores.TryGetValue(fuel.CargoTypeID, out var fuelStore))
                 {
-                    double maxFuelKg = fuelStore.MaxVolume / fuel.VolumePerUnit * fuel.MassPerUnit;
-                    double dryMass = massVolume.MassTotal - thrust.TotalFuel_kg;
-                    if (dryMass > 0 && maxFuelKg > 0)
-                        maxDeltaV = thrust.ExhaustVelocity * Math.Log((dryMass + maxFuelKg) / dryMass);
+                    fuelCapacityKg = Math.Max(0, fuelStore.MaxVolume / fuel.VolumePerUnit * fuel.MassPerUnit);
+                    if (thrust.ExhaustVelocity > 0
+                        && ship.TryGetDataBlob<MassVolumeDB>(out var massVolume))
+                    {
+                        double dryMass = massVolume.MassTotal - thrust.TotalFuel_kg;
+                        if (dryMass > 0 && fuelCapacityKg > 0)
+                            maxDeltaV = thrust.ExhaustVelocity * Math.Log((dryMass + fuelCapacityKg) / dryMass);
+                    }
                 }
             }
 
@@ -1270,6 +1275,7 @@ namespace Pulsar4X.Engine.Api
                 thrust.DeltaV, maxDeltaV)
             {
                 TotalFuelKg = thrust.TotalFuel_kg,
+                FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
             };
         }
