@@ -137,6 +137,9 @@ namespace Pulsar4X.Engine.Api
             // Bind to the requested faction, falling back to the first player faction. The
             // all-seeing GameMaster is only bound when the SM credential is presented, so a client
             // can't escalate to "see everything" just by requesting that faction id.
+            // With a binding authorizer (network host) the client must name its faction; the server never picks one.
+            if (request.FactionId is null && FactionBindingAuthorizer != null)
+                return ConnectResult.Fail("Faction binding refused.");
             bool smAuthorised = AllowSpaceMasterCredential && request.Credential == ConnectRequest.SpaceMasterCredential;
             bool requestedExists = request.FactionId is { } r && _game.Factions.ContainsKey(r);
             if (request.FactionId is { } asked && FactionBindingAuthorizer is { } authorizer)
@@ -168,6 +171,7 @@ namespace Pulsar4X.Engine.Api
                && _game.Factions.ContainsKey(rec.FactionId);
 
         private const string InvalidSession = "Invalid session.";
+        private const string NotControlled = "Entity not found, or faction does not control the commanded entity.";
 
         public void Disconnect(PlayerSession session)
         {
@@ -526,7 +530,10 @@ namespace Pulsar4X.Engine.Api
             if (!_game.GlobalManager.TryGetGlobalEntityById(shipId, out var ship)
                 || ship.FactionOwnerID != session.FactionId)
                 return TripPreview.None("ship not found");
-            if (!_game.GlobalManager.TryGetGlobalEntityById(bodyId, out var body))
+            // A target the faction can't see is "not found", the same answer as one that doesn't exist.
+            if (!_game.GlobalManager.TryGetGlobalEntityById(bodyId, out var body)
+                || body.Manager == null
+                || !body.Manager.IsEntityVisibleToFaction(body, session.FactionId))
                 return TripPreview.None("target not found");
             return MovePlanner.Preview(ship, body, ship.StarSysDateTime, options);
         }
@@ -619,7 +626,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(InvalidSession);
 
             if (!_game.GlobalManager.TryGetGlobalEntityById(command.TargetEntityId, out var commanded))
-                return CommandResult.Reject($"Entity {command.TargetEntityId} not found.");
+                return CommandResult.Reject(NotControlled);   // same text as a foreign entity: no existence oracle
 
             // Uniform authorization: a faction may only command entities it owns — or itself (e.g.
             // CreateFleet targets the faction). (Commands with a secondary target — e.g. a move
@@ -637,7 +644,7 @@ namespace Pulsar4X.Engine.Api
                     && _game.GlobalManager.TryGetGlobalEntityById(fill.SellerId, out var sealSeller)
                     && sealSeller.FactionOwnerID == session.FactionId
                     && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID)))
-                return CommandResult.Reject("Faction does not control the commanded entity.");
+                return CommandResult.Reject(NotControlled);
 
             var result = _commands.Translate(faction, commanded, command);
 
@@ -924,7 +931,9 @@ namespace Pulsar4X.Engine.Api
             {
                 _server = server;
                 _session = session;
-                _sink = sink;
+                // Remember which entities this client was told about, so a removal or hide is only forwarded
+                // for one it knows (the entity is already gone when a removal fires, so visibility can't be asked).
+                _sink = e => { Track(e); sink(e); };
 
                 foreach (var (msg, evt) in Map)
                 {
@@ -938,7 +947,7 @@ namespace Pulsar4X.Engine.Api
 
                 // Prime the new subscriber with its starting state (time + faction + known systems +
                 // fleets + the game-log backlog).
-                server.PushInitialState(session, sink);
+                server.PushInitialState(session, _sink);
 
                 // Bridge the game-log stream (EventManager) after the backlog push, so an event
                 // can't land in both. The sync-state bridges above are upserts, so their
@@ -962,7 +971,28 @@ namespace Pulsar4X.Engine.Api
             internal Guid SessionId => _session.SessionId;
             internal void Send(GameEventEnvelope evt) => _sink(evt);
 
-            // Broadcast messages (no faction) and messages for this faction pass through.
+            private readonly HashSet<int> _knownEntities = new();
+
+            private void Track(GameEventEnvelope e)
+            {
+                lock (_knownEntities)
+                {
+                    if (e.Entity != null) _knownEntities.Add(e.Entity.Id);
+                    if (e.System != null)
+                        foreach (var s in e.System.Entities) _knownEntities.Add(s.Id);
+                    if (e.Type is GameEventType.EntityRemoved or GameEventType.EntityHidden && e.EntityId is { } gone)
+                        _knownEntities.Remove(gone);
+                }
+            }
+
+            private bool Knows(int? entityId)
+            {
+                if (entityId is not { } id) return false;
+                lock (_knownEntities) return _knownEntities.Contains(id);
+            }
+
+            // Messages for this faction and faction-less ones reach Forward. A faction-less entity removal or hide is
+            // not a broadcast: Forward drops it unless this client was told about that entity.
             private bool PassesFactionFilter(Message m) => m.FactionId is null || m.FactionId == _session.FactionId;
 
             private Task Forward(GameEventType type, Message m)
@@ -993,6 +1023,9 @@ namespace Pulsar4X.Engine.Api
                     }
                     return Task.CompletedTask;
                 }
+
+                if (type is GameEventType.EntityRemoved or GameEventType.EntityHidden && !Knows(m.EntityId))
+                    return Task.CompletedTask;
 
                 // Deltas carry their payload so the client never makes a follow-up request.
                 EntitySnapshot? entity = null;

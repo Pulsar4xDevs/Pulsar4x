@@ -157,6 +157,8 @@ namespace Pulsar4X.Engine.Api
                     Close();
                 });
 
+                // One deadline for the whole pre-auth phase: lobby polls and junk frames don't extend it.
+                var preAuthDeadline = DateTime.UtcNow + HandshakeTimeout;
                 try
                 {
                     while (!ct.IsCancellationRequested)
@@ -164,7 +166,12 @@ namespace Pulsar4X.Engine.Api
                         // Until a session is bound, small frames and a deadline: an unauthenticated peer can't hold resources.
                         bool bound = _session.SessionId != Guid.Empty;
                         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                        if (!bound) timeout.CancelAfter(HandshakeTimeout);
+                        if (!bound)
+                        {
+                            var left = preAuthDeadline - DateTime.UtcNow;
+                            if (left <= TimeSpan.Zero) break;
+                            timeout.CancelAfter(left);
+                        }
                         var frame = await WireFraming.ReadAsync(_stream, bound ? WireFraming.MaxClientFrameBytes : 64 * 1024, timeout.Token).ConfigureAwait(false);
                         if (frame == null) break;
                         Handle(frame);

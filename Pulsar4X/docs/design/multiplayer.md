@@ -124,6 +124,13 @@ One shared clock on the server. Suggested host policy:
 - **Faction, fleet and research snapshots re-sent on every global pulse** — rule 2 bend. Move to change-driven deltas in phase 5.
 - **`PreviewMove`, `AppraiseGood`, `GetPriceIntel`, `PreviewTransferWindows` run on the server** — acceptable bends: they use market, hidden-RNG or whole-system data. `PreviewMove` and transfer windows are candidates for client computation from already-known orbits.
 - **Initial `SystemRevealed` per known system** — rule 1 safe (projector-filtered); rule 2 only in size. Compress in phase 5.
+- **Review fixes after phases 1-3 (4 Dec 2026, TessaBot):**
+  - `Connect` with a binding authorizer set refuses a request with no `FactionId`; the server never picks a faction.
+  - `EntityRemoved` / `EntityHidden` carried no faction and were broadcast. Each subscription now records the entities it sent its client (initial state and deltas) and forwards a removal or hide only for one of those (the entity is already gone at removal time, so visibility can't be asked). Test `EntityRemoved_ReachesOnlyTheFactionThatWasToldAboutIt`.
+  - `PreviewMove` answers "target not found" for a destination the faction can't see, identical to a missing one.
+  - Pre-auth: one 15 s deadline from accept; lobby polls no longer reset it.
+  - `SubmitCommand`: unknown and foreign target entities give the same rejection (no existence oracle).
+  - Still open, noted: token expiry/rotation, and tokens printed to the host console at start-up.
 - **Phase 4 rule check:** the replica holds only the caller's unlocked data and designs (tests `Replica_HasNothingLockedOrAboutOtherFactions`, `DesignData_OverTheWire_IsTheCallersOwnProjection`); the two factions' payloads differ; locked ids, known systems and other faction names are absent from the wire text. Rule 2: the client sends no design results; it computes them from the inputs. The snapshot is re-sent whole on research or design change, a size bend, acceptable at design-data scale. The pause status line adds nothing about the event.
 - **Phase 3 rule check:** pause notices to other players name only the faction and the kind (event or manual); the event, its message, entity and system stay on the owning faction's snapshot (test `EventHalt_ForGrey_StopsClock_AndStatusNamesWhoButNotWhy`). `PauseStatus` is a few ids and names, not derived state, so rule 2 holds. `LocalHumanFactionId` no longer gates player rules (that item from the phase 2 check is resolved).
 - **Phase 2 rule check:**
