@@ -35,15 +35,16 @@ public class MapZoomToTests
     }
 
     [Test]
-    public void ZoomLevel_MoonlessPlanetIsTighterThanTheOldTwoHundredThousandCap()
+    public void ZoomLevel_MoonlessPlanetIsFlooredToTheLocalNeighborhood()
     {
-        // Earth 8× radius was previously clipped to 200,000 px/AU. That cap is gone so
-        // planets and moons keep their tighter views.
+        // 8× Earth's radius is a tight disc view, but it is still inside the 1.5 million km
+        // floor that stops small-moon zooms from freezing the map.
         var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
         double fit = MapZoomTo.FitRadiusMetres(earth, new[] { earth });
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
         float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
         Assert.That(zoom, Is.Not.Null);
-        Assert.That(zoom.Value, Is.GreaterThan(200_000f));
+        Assert.That(zoom.Value, Is.LessThan(200_000f));
         Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
     }
 
@@ -59,20 +60,21 @@ public class MapZoomToTests
     {
         var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
         var closeMoon = Body(2, BodyKind.Moon, smaM: 1e8, parentId: 1);
-        var farMoon = Body(3, BodyKind.Moon, smaM: 4e8, eccentricity: 0.25, parentId: 1);
+        var farMoon = Body(3, BodyKind.Moon, smaM: 2e9, eccentricity: 0.25, parentId: 1);
         // A ship further out must not change the body's fit.
-        var ship = Ship(9, smaM: 8e8, parentId: 1);
+        var ship = Ship(9, smaM: 8e9, parentId: 1);
 
         double fit = MapZoomTo.FitRadiusMetres(earth, new[] { earth, closeMoon, farMoon, ship });
-        Assert.That(fit, Is.EqualTo(4e8 * (1 + 0.25)).Within(1));
+        Assert.That(fit, Is.EqualTo(2e9 * (1 + 0.25)).Within(1));
     }
 
     [Test]
-    public void Body_WithoutChildren_UsesAFewTimesItsRadius()
+    public void Body_WithoutChildren_UsesAtLeastTheLocalNeighborhood()
     {
         var mars = Body(1, BodyKind.Planet, radiusM: 3_390_000);
         double fit = MapZoomTo.FitRadiusMetres(mars, new[] { mars });
-        Assert.That(fit, Is.EqualTo(3_390_000d * MapZoomTo.BodyRadiusFactor).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+        Assert.That(fit, Is.GreaterThan(3_390_000d * MapZoomTo.BodyRadiusFactor));
     }
 
     [Test]
@@ -139,7 +141,28 @@ public class MapZoomToTests
             Views = new IComponentView[] { new PositionView(new Vec3(0, 0, 0), new Vec3(0, 0, 0), 1) }
         };
         double fit = MapZoomTo.FitRadiusMetres(colony, new[] { earth, moon, colony });
-        Assert.That(fit, Is.EqualTo(3.84e8).Within(1));
+        // Luna's 384,000 km orbit is inside the 1.5 million km floor.
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+    }
+
+    [Test]
+    public void Sinope_SmallMoonlessMoon_IsFlooredToTheLocalNeighborhood()
+    {
+        // Sol Sinope: ~17.5 km radius, no moons. 8× radius is a ~140 km frame
+        // (~3e8 px/AU) — the zoom Jon hit from the entity list + card icon.
+        var jupiter = Body(1, BodyKind.Planet, radiusM: 69_911_000);
+        var sinope = Body(2, BodyKind.Moon, radiusM: 17_500, smaM: 2.3939e10, eccentricity: 0.25, parentId: 1);
+
+        double fit = MapZoomTo.FitRadiusMetres(sinope, new[] { jupiter, sinope });
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+
+        float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
+        float? eightTimesZoom = MapZoomTo.ZoomLevelForWorldRadiusM(17_500d * MapZoomTo.BodyRadiusFactor, Viewport);
+        Assert.That(zoom, Is.Not.Null);
+        Assert.That(eightTimesZoom, Is.Not.Null);
+        Assert.That(eightTimesZoom.Value, Is.GreaterThan(1_000_000f), "8× Sinope is the deep zoom that froze the map");
+        Assert.That(zoom.Value, Is.LessThan(eightTimesZoom.Value));
+        Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
     }
 
     [Test]

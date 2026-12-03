@@ -23,7 +23,11 @@ namespace Pulsar4X.Client
     /// <list type="bullet">
     /// <item>Star: outermost celestial child's apoapsis (fit the system). If none, a few times the star's radius.</item>
     /// <item>Planet, moon, dwarf: largest celestial child's apoapsis (typically moons),
-    /// or <see cref="BodyRadiusFactor"/> times its own radius if it has none.</item>
+    /// or <see cref="BodyRadiusFactor"/> times its own radius if it has none,
+    /// but never tighter than <see cref="LocalNeighborhoodDiameterM"/>. A moonless
+    /// irregular like Sinope is only ~18 km across; 8× that radius is a ~150 km frame
+    /// (~3e8 px/AU) and freezes the map. The floor is the same local neighbourhood
+    /// already used for ships, small bodies and anomalies.</item>
     /// <item>Asteroid, comet, or ship: a fixed local neighbourhood of
     /// <see cref="LocalNeighborhoodDiameterM"/> around the target, not the body's own solar
     /// or parent orbit. "Zoom to this" means the thing itself, not its path.</item>
@@ -143,13 +147,18 @@ namespace Pulsar4X.Client
 
         static double BodyFit(EntitySnapshot body, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
         {
+            double raw;
             if (TryPositive(LargestCelestialChildExtentM(body.Id, systemEntities), out var childExtent))
-                return childExtent;
-            if (TryPositive(BodyRadiusOrZero(body), out var radius))
-                return radius;
-            if (TryPositive(OwnOrbitExtentM(body), out var ownOrbit))
-                return ownOrbit;
-            return ParentFitOrDefault(body, systemEntities, visited);
+                raw = childExtent;
+            else if (TryPositive(BodyRadiusOrZero(body), out var radius))
+                raw = radius;
+            else if (TryPositive(OwnOrbitExtentM(body), out var ownOrbit))
+                raw = ownOrbit;
+            else
+                raw = ParentFitOrDefault(body, systemEntities, visited);
+            // Small moons (Sinope ~17.5 km) and tight moonlets of Mars would otherwise
+            // request a few-hundred-km frame — deep enough to freeze the map.
+            return IsFinitePositive(raw) ? Math.Max(raw, LocalNeighborhoodRadiusM) : raw;
         }
 
         static double SmallBodyFit(EntitySnapshot body, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
