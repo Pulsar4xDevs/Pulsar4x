@@ -13,6 +13,14 @@ namespace Pulsar4X.Client
     }
 
     //a do nothing helper class that is plugged into generics for static checks
+    public class ZoomToThisBlankMenuHelper : UniquePulsarGuiWindow<ZoomToThisBlankMenuHelper>
+    {
+        internal override void Display()
+        {
+        }
+    }
+
+    //a do nothing helper class that is plugged into generics for static checks
     public class GotoSystemBlankMenuHelper : UniquePulsarGuiWindow<GotoSystemBlankMenuHelper>
     {
         internal override void Display()
@@ -46,7 +54,7 @@ namespace Pulsar4X.Client
         internal static bool CheckIfCanOpenWindow(Type T, EntityState entityState, GlobalUIState state)
         {
             // Always-available actions that don't read the entity.
-            if (T == typeof(PinCameraBlankMenuHelper) || T == typeof(SelectPrimaryBlankMenuHelper)
+            if (T == typeof(PinCameraBlankMenuHelper) || T == typeof(ZoomToThisBlankMenuHelper) || T == typeof(SelectPrimaryBlankMenuHelper)
                 || T == typeof(RenameWindow))
             {
                 return true;
@@ -83,7 +91,16 @@ namespace Pulsar4X.Client
             {
                 //If the user has requested a menu be opened and if
                 //Menu is pin menu
-                if (T == typeof(PinCameraBlankMenuHelper))
+                if (T == typeof(ZoomToThisBlankMenuHelper))
+                {
+                    MapZoomTo.ZoomAndPin(_state, _entityState);
+                    if (managesUIPopUps)
+                    {
+                        ImGui.CloseCurrentPopup();
+                    }
+                }
+                //Menu is pin menu
+                else if (T == typeof(PinCameraBlankMenuHelper))
                 {
                     if (_entityState.StarSystemId != null)
                         _state.Camera.PinToEntity(_entityState.Id, _entityState.StarSystemId, _state);

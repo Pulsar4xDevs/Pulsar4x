@@ -174,7 +174,7 @@ namespace Pulsar4X.Client
                 MeasureName();
             }
 
-            var point = camera.ViewCoordinate_m(_position.AbsolutePosition);
+            var point = camera.ViewCoordinateV2_m(_position.AbsolutePosition);
 
             float anchorX = (float)point.X;
             float anchorY = (float)point.Y;
@@ -271,8 +271,8 @@ namespace Pulsar4X.Client
             byte lr, lg, lb, la;
             SDL.GetRenderDrawColor(rendererPtr, out lr, out lg, out lb, out la);
             SDL.SetRenderDrawColor(rendererPtr, _color.R, _color.G, _color.B, _color.A);
-            SDL.RenderLine(rendererPtr, _lineStartX, _lineStartY, _elbowX, _elbowY);
-            SDL.RenderLine(rendererPtr, _elbowX, _elbowY, _elbowX + _nameRect.W, _elbowY);
+            DrawPrimitive.RenderLineClipped(rendererPtr, camera, _lineStartX, _lineStartY, _elbowX, _elbowY);
+            DrawPrimitive.RenderLineClipped(rendererPtr, camera, _elbowX, _elbowY, _elbowX + _nameRect.W, _elbowY);
             SDL.SetRenderDrawColor(rendererPtr, lr, lg, lb, la);
 
             SDL.RenderTexture(rendererPtr, _nameTexture, IntPtr.Zero, in _nameRect);

@@ -398,7 +398,8 @@ namespace Pulsar4X.Client
             float btnSpacing = 4f;
             float closeBtnWidth = pinBtnSize + framePadX;
             float pinBtnWidth = pinBtnSize + framePadX;
-            float totalBtnsWidth = pinBtnWidth + btnSpacing + closeBtnWidth;
+            float zoomBtnWidth = pinBtnSize + framePadX;
+            float totalBtnsWidth = zoomBtnWidth + btnSpacing + pinBtnWidth + btnSpacing + closeBtnWidth;
             float btnX = winSize.X - ImGui.GetStyle().WindowPadding.X - totalBtnsWidth;
             float btnY = startLocalY + (titleLineHeight - btnTotalHeight) * 0.5f;
 
@@ -406,9 +407,24 @@ namespace Pulsar4X.Client
             ImGui.Text(Title.ToUpper());
             ImGui.PopFont();
 
-            // Pin button (right-aligned on row 1)
+            // Zoom-to-this, then pin, then close (right-aligned on row 1)
             ImGui.SetCursorPos(new Vector2(btnX, btnY));
             ImGui.PushID(EntityId);
+            ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
+                new Vector4(accentColor.X * 0.3f, accentColor.Y * 0.3f, accentColor.Z * 0.3f, 0.5f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive,
+                new Vector4(accentColor.X * 0.4f, accentColor.Y * 0.4f, accentColor.Z * 0.4f, 0.7f));
+            if (ImGui.ImageButton("##headerzoom", _uiState.Img_ZoomToThis().ToTextureRef(), new Vector2(pinBtnSize, pinBtnSize)))
+            {
+                if (_entity != null)
+                    MapZoomTo.ZoomAndPin(_uiState, new EntityState(_entity, SystemId));
+            }
+            ImGui.PopStyleColor(3);
+            if (ImGui.IsItemHovered())
+                DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(ZoomToThisBlankMenuHelper)]);
+
+            ImGui.SameLine(0, btnSpacing);
             ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
                 new Vector4(accentColor.X * 0.3f, accentColor.Y * 0.3f, accentColor.Z * 0.3f, 0.5f));
@@ -420,7 +436,7 @@ namespace Pulsar4X.Client
             }
             ImGui.PopStyleColor(3);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(GlobalUIState.NamesForMenus[typeof(PinCameraBlankMenuHelper)]);
+                DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(PinCameraBlankMenuHelper)]);
 
             // Close button
             ImGui.SameLine(0, btnSpacing);

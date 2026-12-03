@@ -175,6 +175,11 @@ namespace Pulsar4X.Client
             return _uiState.ImgByName("Pin", "PinIco");
         }
 
+        public static IntPtr Img_ZoomToThis(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("ZoomToThis", "ZoomToThisIco");
+        }
+
         public static IntPtr Img_Rename(this GlobalUIState _uiState)
         {
             //LoadImg("Rename", Path.Combine(rf, "RenameIco.bmp"));

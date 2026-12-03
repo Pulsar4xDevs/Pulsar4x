@@ -215,11 +215,9 @@ namespace Pulsar4X.Client
 
             for (int i = 0; i < _shape.Points.Length - 1; i++)
             {
-                var x0 = Convert.ToInt32(_drawShape.Points[i].X);
-                var y0 = Convert.ToInt32(_drawShape.Points[i].Y);
-                var x1 = Convert.ToInt32(_drawShape.Points[i + 1].X);
-                var y1 = Convert.ToInt32(_drawShape.Points[i + 1].Y);
-                SDL.RenderLine(rendererPtr, x0, y0, x1, y1);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera,
+                    _drawShape.Points[i].X, _drawShape.Points[i].Y,
+                    _drawShape.Points[i + 1].X, _drawShape.Points[i + 1].Y);
             }
         }
 
@@ -291,11 +289,9 @@ namespace Pulsar4X.Client
 
             for (int i = 0; i < _shape.Points.Length - 1; i++)
             {
-                var x0 = Convert.ToInt32(_drawShape.Points[i].X);
-                var y0 = Convert.ToInt32(_drawShape.Points[i].Y);
-                var x1 = Convert.ToInt32(_drawShape.Points[i + 1].X);
-                var y1 = Convert.ToInt32(_drawShape.Points[i + 1].Y);
-                SDL.RenderLine(rendererPtr, x0, y0, x1, y1);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera,
+                    _drawShape.Points[i].X, _drawShape.Points[i].Y,
+                    _drawShape.Points[i + 1].X, _drawShape.Points[i + 1].Y);
             }
         }
 
