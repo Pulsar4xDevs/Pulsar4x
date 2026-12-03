@@ -28,11 +28,23 @@ public class MapZoomToTests
         float? tooWide = MapZoomTo.ZoomLevelForWorldRadiusM(Distance.AuToMt(1e15), Viewport);
         Assert.That(tooWide, Is.EqualTo((float)Camera.MinZoomLevel).Within(1e-6f));
 
-        // A tiny radius would zoom in past the Zoom-to-this cap (tighter than the camera max,
-        // which is ~1 px/metre and freezes the system-map orbit renderer).
+        // A 1 m radius would zoom in past the camera max (~1 px/metre). Zoom-to-this uses
+        // that same cap; there is no tighter Zoom-to-this limit.
         float? tooTight = MapZoomTo.ZoomLevelForWorldRadiusM(1, Viewport);
-        Assert.That(tooTight, Is.EqualTo(MapZoomTo.MaxZoomToThisLevel).Within(1e-3f));
-        Assert.That(tooTight, Is.LessThanOrEqualTo((float)Camera.MaxZoomLevel));
+        Assert.That(tooTight, Is.EqualTo((float)Camera.MaxZoomLevel).Within(1e-3f));
+    }
+
+    [Test]
+    public void ZoomLevel_MoonlessPlanetIsTighterThanTheOldTwoHundredThousandCap()
+    {
+        // Earth 8× radius was previously clipped to 200,000 px/AU. That cap is gone so
+        // planets and moons keep their tighter views.
+        var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
+        double fit = MapZoomTo.FitRadiusMetres(earth, new[] { earth });
+        float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
+        Assert.That(zoom, Is.Not.Null);
+        Assert.That(zoom.Value, Is.GreaterThan(200_000f));
+        Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
     }
 
     [TestCase(0d)]
@@ -82,16 +94,16 @@ public class MapZoomToTests
     }
 
     [Test]
-    public void Ship_FitsItsOwnOrbit()
+    public void Ship_UsesLocalNeighborhood_NotItsOrbit()
     {
         var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
         var ship = Ship(2, smaM: 42_000_000, parentId: 1);
         double fit = MapZoomTo.FitRadiusMetres(ship, new[] { earth, ship });
-        Assert.That(fit, Is.EqualTo(42_000_000).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
-    public void Ship_WithoutAClearOrbit_FitsTheParentBody()
+    public void Ship_WithoutAClearOrbit_UsesLocalNeighborhood_NotTheParentBody()
     {
         var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
         var moon = Body(2, BodyKind.Moon, smaM: 3.84e8, parentId: 1);
@@ -103,17 +115,16 @@ public class MapZoomToTests
         };
 
         double fit = MapZoomTo.FitRadiusMetres(ship, new[] { earth, moon, ship });
-        Assert.That(fit, Is.EqualTo(3.84e8).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
-    public void Ship_OrbitInsideTheParentBody_FallsBackToParentFit()
+    public void Ship_OrbitInsideTheParentBody_UsesLocalNeighborhood()
     {
         var earth = Body(1, BodyKind.Planet, radiusM: 6_371_000);
-        // SMA well inside Earth's radius would frame empty interior space.
         var ship = Ship(2, smaM: 1_000_000, parentId: 1);
         double fit = MapZoomTo.FitRadiusMetres(ship, new[] { earth, ship });
-        Assert.That(fit, Is.EqualTo(6_371_000d * MapZoomTo.BodyRadiusFactor).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
@@ -132,6 +143,21 @@ public class MapZoomToTests
     }
 
     [Test]
+    public void Colony_OnAnAsteroid_UsesLocalNeighborhood()
+    {
+        var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
+        var vesta = Body(2, BodyKind.Asteroid, radiusM: 261_385, smaM: 3.532553203265392e11, parentId: 1);
+        var colony = new EntitySnapshot
+        {
+            Id = 3,
+            Kind = BodyKind.Colony,
+            Views = new IComponentView[] { new PositionView(new Vec3(0, 0, 0), new Vec3(0, 0, 0), 2) }
+        };
+        double fit = MapZoomTo.FitRadiusMetres(colony, new[] { sun, vesta, colony });
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+    }
+
+    [Test]
     public void Apoapsis_IgnoresHyperbolicOrbits()
     {
         var hyperbolic = new OrbitView(1, 1.2, 0, 1) { SemiMajorAxisM = -2e8 };
@@ -141,27 +167,40 @@ public class MapZoomToTests
 
 
     [Test]
-    public void Asteroid_FitsItsOwnOrbit_NotAFewTimesItsTinyRadius()
+    public void Asteroid_UsesLocalNeighborhood_NotItsOrbitOrTinyRadius()
     {
-        // Vesta-like: ~261 km radius, main-belt SMA ~2.36 AU. Framing 8x radius used to
-        // request a zoom tight enough that drawing the belt orbits froze the client.
+        // Vesta-like: ~261 km radius, main-belt SMA ~2.36 AU. Framing the orbit zooms too
+        // far out for "Zoom to this"; 8× radius is a tight local view of the rock itself
+        // but is much smaller than the chosen 1.5 million km neighbourhood.
         var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
         var vesta = Body(2, BodyKind.Asteroid, radiusM: 261_385, smaM: 3.532553203265392e11, eccentricity: 0.09, parentId: 1);
 
         double fit = MapZoomTo.FitRadiusMetres(vesta, new[] { sun, vesta });
-        Assert.That(fit, Is.EqualTo(3.532553203265392e11 * (1 + 0.09)).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+        Assert.That(MapZoomTo.LocalNeighborhoodDiameterM, Is.EqualTo(1_500_000_000d).Within(1));
 
         float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
         Assert.That(zoom, Is.Not.Null);
         Assert.That(zoom, Is.GreaterThan((float)Camera.MinZoomLevel));
-        Assert.That(zoom, Is.LessThan(MapZoomTo.MaxZoomToThisLevel));
-        // And far looser than the 8x-radius framing that froze the map.
+        Assert.That(zoom, Is.LessThan((float)Camera.MaxZoomLevel));
+        // Tighter than framing the belt orbit, looser than 8× the rock's radius.
+        float? orbitZoom = MapZoomTo.ZoomLevelForWorldRadiusM(3.532553203265392e11 * (1 + 0.09), Viewport);
         float? tight = MapZoomTo.ZoomLevelForWorldRadiusM(261_385d * MapZoomTo.BodyRadiusFactor, Viewport);
+        Assert.That(zoom, Is.GreaterThan(orbitZoom));
         Assert.That(zoom, Is.LessThan(tight));
     }
 
     [Test]
-    public void Asteroid_WithoutABoundOrbit_FitsTheParentSystem()
+    public void Comet_UsesLocalNeighborhood()
+    {
+        var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
+        var comet = Body(2, BodyKind.Comet, radiusM: 10_000, smaM: 4e11, eccentricity: 0.8, parentId: 1);
+        double fit = MapZoomTo.FitRadiusMetres(comet, new[] { sun, comet });
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+    }
+
+    [Test]
+    public void Asteroid_WithoutABoundOrbit_UsesLocalNeighborhood_NotTheParentSystem()
     {
         var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
         var neptune = Body(3, BodyKind.Planet, smaM: 4.5e12, parentId: 1);
@@ -177,11 +216,11 @@ public class MapZoomToTests
         };
 
         double fit = MapZoomTo.FitRadiusMetres(rock, new[] { sun, neptune, rock });
-        Assert.That(fit, Is.EqualTo(4.5e12).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
-    public void Asteroid_HyperbolicOrbit_FitsTheParentSystem()
+    public void Asteroid_HyperbolicOrbit_UsesLocalNeighborhood()
     {
         var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
         var earth = Body(2, BodyKind.Planet, smaM: 1.496e11, parentId: 1);
@@ -197,14 +236,14 @@ public class MapZoomToTests
         };
 
         double fit = MapZoomTo.FitRadiusMetres(rock, new[] { sun, earth, rock });
-        Assert.That(fit, Is.EqualTo(1.496e11).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
-    public void Asteroid_WithNoOrbitParentOrRadius_UsesADefaultFrame()
+    public void Asteroid_WithNoOrbitParentOrRadius_UsesLocalNeighborhood()
     {
         var rock = new EntitySnapshot { Id = 1, Kind = BodyKind.Asteroid, Views = System.Array.Empty<IComponentView>() };
-        Assert.That(MapZoomTo.FitRadiusMetres(rock, new[] { rock }), Is.EqualTo(MapZoomTo.DefaultFitRadiusM).Within(1));
+        Assert.That(MapZoomTo.FitRadiusMetres(rock, new[] { rock }), Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
@@ -212,9 +251,9 @@ public class MapZoomToTests
     {
         var a = Body(1, BodyKind.Asteroid, radiusM: 500, smaM: 0, parentId: 2);
         var b = Body(2, BodyKind.Asteroid, radiusM: 500, smaM: 0, parentId: 1);
-        // Force no usable SMA: Body() still writes an OrbitView when parentId is set, with smaM 0.
-        Assert.That(MapZoomTo.FitRadiusMetres(a, new[] { a, b }), Is.EqualTo(MapZoomTo.DefaultFitRadiusM).Within(1));
-        Assert.That(MapZoomTo.FitRadiusMetres(b, new[] { a, b }), Is.EqualTo(MapZoomTo.DefaultFitRadiusM).Within(1));
+        // Asteroids no longer walk parents, so a cycle just returns the local neighbourhood.
+        Assert.That(MapZoomTo.FitRadiusMetres(a, new[] { a, b }), Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+        Assert.That(MapZoomTo.FitRadiusMetres(b, new[] { a, b }), Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [TestCase(double.NaN)]
@@ -232,7 +271,7 @@ public class MapZoomToTests
         };
         double fit = MapZoomTo.FitRadiusMetres(rock, new[] { rock });
         Assert.That(MapZoomTo.IsFinitePositive(fit), Is.True);
-        Assert.That(fit, Is.EqualTo(MapZoomTo.DefaultFitRadiusM).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
         Assert.That(MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport), Is.Not.Null);
     }
 
@@ -258,15 +297,15 @@ public class MapZoomToTests
             }
         };
         double fit = MapZoomTo.FitRadiusMetres(rock, new[] { sun, earth, rock });
-        Assert.That(fit, Is.EqualTo(1.496e11).Within(1));
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     [Test]
     public void SelfParent_DoesNotLoop()
     {
         var rock = Body(1, BodyKind.Asteroid, radiusM: 500, smaM: 0, parentId: 1);
-        // Self-parent is ignored; with no bound orbit we fall back to 8x radius, not a loop.
-        Assert.That(MapZoomTo.FitRadiusMetres(rock, new[] { rock }), Is.EqualTo(500d * MapZoomTo.BodyRadiusFactor).Within(1));
+        // Self-parent is ignored; the asteroid still gets the local neighbourhood, not a loop.
+        Assert.That(MapZoomTo.FitRadiusMetres(rock, new[] { rock }), Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
     }
 
     static EntitySnapshot Body(int id, BodyKind kind, double radiusM = 0, double smaM = 0, double eccentricity = 0, int? parentId = null)

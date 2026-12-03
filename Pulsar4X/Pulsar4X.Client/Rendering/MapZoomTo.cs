@@ -15,20 +15,21 @@ namespace Pulsar4X.Client
     /// A world radius is fitted so it occupies <see cref="ViewportRadiusFitFraction"/> of the
     /// shorter viewport side (diameter ≈ 75%), matching the existing warp-order SOI fit in
     /// <c>WarpOrderWindow</c>. The result is clamped to <see cref="Camera.MinZoomLevel"/> and
-    /// <see cref="MaxZoomToThisLevel"/> (itself within <see cref="Camera.MaxZoomLevel"/>).
+    /// <see cref="Camera.MaxZoomLevel"/>. There is no tighter Zoom-to-this cap: the system-map
+    /// orbit drawer already clips segments to the viewport (<c>DrawPrimitive.TryClipLine</c> /
+    /// <c>PolylineBatch</c>), which is what stops SDL locking on far endpoints.
     ///
     /// Fit radius, by entity kind:
     /// <list type="bullet">
     /// <item>Star: outermost celestial child's apoapsis (fit the system). If none, a few times the star's radius.</item>
     /// <item>Planet, moon, dwarf: largest celestial child's apoapsis (typically moons),
     /// or <see cref="BodyRadiusFactor"/> times its own radius if it has none.</item>
-    /// <item>Asteroid or comet: largest child orbit if any; otherwise its own bound orbit
-    /// (the rock in the belt / around its parent). 8× a kilometre-scale radius is not used —
-    /// that zoom is tight enough that drawing the rest of the system's orbits freezes the client.
-    /// If the orbit is missing or hyperbolic, the parent body's fit is used.</item>
-    /// <item>Ship: its own orbit (apoapsis), unless that orbit sits inside the parent body;
-    /// otherwise the nearby parent body's fit, as above.</item>
-    /// <item>Colony: the parent body's fit, so the world the colony sits on is in view.</item>
+    /// <item>Asteroid, comet, or ship: a fixed local neighbourhood of
+    /// <see cref="LocalNeighborhoodDiameterM"/> around the target, not the body's own solar
+    /// or parent orbit. "Zoom to this" means the thing itself, not its path.</item>
+    /// <item>Colony: the parent body's fit, so a colony on a planet keeps that planet's
+    /// moon-or-radius frame, and a colony on an asteroid or comet gets the same local
+    /// neighbourhood as the rock.</item>
     /// </list>
     /// BodyRadiusFactor is 8: tight enough to inspect the disk, with a little surrounding space,
     /// without zooming so close the body fills the screen. Every path returns a finite positive
@@ -46,11 +47,14 @@ namespace Pulsar4X.Client
         public const float DefaultViewportShortSidePx = 720f;
 
         /// <summary>
-        /// Tightest Zoom-to-this zoom (pixels per AU). The camera's absolute max is about 1 px/metre,
-        /// which is far too close for the system-map orbit renderer: it will lock the client.
-        /// ~200,000 px/AU is a little tighter than a lunar-orbit frame and stays usable.
+        /// Width of the local area framed around an asteroid, comet, ship, or a colony on one.
+        /// 1.5 million km: tight enough to look at the object, wide enough that nearby rocks
+        /// and short ship legs stay in view, without pulling out to a solar orbit.
         /// </summary>
-        public const float MaxZoomToThisLevel = 200_000f;
+        public const double LocalNeighborhoodDiameterM = 1_500_000_000;
+
+        /// <summary>Fit radius for <see cref="LocalNeighborhoodDiameterM"/> (half the width).</summary>
+        public const double LocalNeighborhoodRadiusM = LocalNeighborhoodDiameterM / 2.0;
 
         /// <summary>When no orbit, parent or radius is usable, frame 1 AU.</summary>
         public static readonly double DefaultFitRadiusM = Distance.AuToMt(1);
@@ -99,8 +103,7 @@ namespace Pulsar4X.Client
             double zoom = (viewportShortSidePx * ViewportRadiusFitFraction) / radiusAu;
             if (!IsFinitePositive(zoom))
                 return null;
-            double maxZoom = Math.Min(Camera.MaxZoomLevel, MaxZoomToThisLevel);
-            return (float)Math.Clamp(zoom, Camera.MinZoomLevel, maxZoom);
+            return (float)Math.Clamp(zoom, Camera.MinZoomLevel, Camera.MaxZoomLevel);
         }
 
         public static double FitRadiusMetres(EntitySnapshot target, IReadOnlyCollection<EntitySnapshot> systemEntities)
@@ -144,14 +147,7 @@ namespace Pulsar4X.Client
 
         static double SmallBodyFit(EntitySnapshot body, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
         {
-            if (TryPositive(LargestCelestialChildExtentM(body.Id, systemEntities), out var childExtent))
-                return childExtent;
-            // Prefer the bound orbit over 8× a kilometre-scale radius: that zoom is close enough
-            // that the system-map orbit renderer locks the client (every belt orbit is "on screen"
-            // at billions of pixels).
-            if (TryPositive(OwnOrbitExtentM(body), out var ownOrbit))
-                return ownOrbit;
-            return ParentFitOrDefault(body, systemEntities, visited);
+            return LocalNeighborhoodRadiusM;
         }
 
         static double ColonyFit(EntitySnapshot colony, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
@@ -164,18 +160,7 @@ namespace Pulsar4X.Client
 
         static double ShipOrFleetFit(EntitySnapshot ship, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
         {
-            var parent = ParentBody(ship, systemEntities);
-            double parentClearanceM = 0;
-            if (parent != null && TryPositive(parent.GetView<MassVolumeView>()?.RadiusMetres ?? 0, out var parentRadius))
-                parentClearanceM = parentRadius * 2;
-
-            if (TryPositive(OwnOrbitExtentM(ship), out var ownOrbit) && ownOrbit >= parentClearanceM)
-                return ownOrbit;
-
-            if (parent != null)
-                return FitRadiusMetres(parent, systemEntities, visited);
-
-            return IsFinitePositive(ownOrbit) ? ownOrbit : DefaultFitRadiusM;
+            return LocalNeighborhoodRadiusM;
         }
 
         static double ParentFitOrDefault(EntitySnapshot entity, IReadOnlyCollection<EntitySnapshot> systemEntities, HashSet<int> visited)
