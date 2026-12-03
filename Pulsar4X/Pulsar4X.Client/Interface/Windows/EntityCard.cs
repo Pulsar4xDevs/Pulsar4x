@@ -864,6 +864,8 @@ namespace Pulsar4X.Client
             var power = _entity.GetView<ShipPowerView>();
             int rings = power != null ? 6 : 5;
             float span = indicatorWidth * (rings - 1) + radius * 2f;
+            if (power != null && PowerStorage.HasStorage(power))
+                span += PowerStorage.ExtraWidth(true);
             float x0 = cursorPos.X + Math.Max(0f, (availWidth - span) * 0.5f) + radius;
 
             DrawRadialIndicator(drawList, new Vector2(x0, centerY),

@@ -10,7 +10,8 @@ namespace Pulsar4X.Client.Interface.Widgets;
 /// its current demand, in the entity card's radial style. The colours and words match the Power
 /// tab's tier bars. Anything that draws nothing shows full. A second, inner cyan ring shows surplus
 /// generation capacity on a log scale from 1× to 10×; it stays empty while the outer ring is short
-/// of 100%.
+/// of 100%. When the entity has energy storage, a thin gold battery bar to the right of the
+/// rings fills bottom to top with stored over capacity.
 /// </summary>
 public static class PowerRing
 {
@@ -29,85 +30,93 @@ public static class PowerRing
     public static double Share(ColonyPowerView power)
         => power.Demand_kW > 0 ? Math.Clamp(power.Delivered_kW / power.Demand_kW, 0, 1) : 1;
 
+    /// <summary>Space reserved for the ring, the POWER label, and the storage bar when present.</summary>
+    public static Vector2 ReservedSize(float radius, float ringThickness, bool hasStorage)
+    {
+        float extra = PowerStorage.ExtraWidth(hasStorage);
+        return new Vector2((radius + ringThickness) * 2f + extra,
+            (radius + ringThickness) * 2f + ImGui.GetTextLineHeight() + 2f);
+    }
+
     /// <summary>Draws a colony's ring at the cursor and reserves its space.</summary>
     public static void Draw(string id, ColonyPowerView power, Vector4 accentColor, float radius = 22f, float ringThickness = 4f)
     {
-        double share = Share(power);
         var cursor = ImGui.GetCursorScreenPos();
         var center = new Vector2(cursor.X + radius + ringThickness, cursor.Y + radius + ringThickness);
-        string tooltip = power.Demand_kW > 0
-            ? $"Delivered {Stringify.Power(power.Delivered_kW)} of {Stringify.Power(power.Demand_kW)} demand, {WordsFor(share)}"
-            : "Nothing draws power";
-        tooltip = WithHeadroom(tooltip, PowerHeadroom.Words(power));
-        DrawAt(ImGui.GetWindowDrawList(), center, radius, ringThickness, share, accentColor, tooltip, PowerHeadroom.Fill(power));
-        ImGui.InvisibleButton(id, new Vector2((radius + ringThickness) * 2f, (radius + ringThickness) * 2f + ImGui.GetTextLineHeight() + 2f));
+        DrawAt(ImGui.GetWindowDrawList(), center, radius, ringThickness, power, accentColor);
+        ImGui.InvisibleButton(id, ReservedSize(radius, ringThickness, PowerStorage.HasStorage(power)));
     }
 
     /// <summary>
-    /// Draws a ship's Power-tab ring at the cursor and reserves its space: delivered over all demand
-    /// (warp and other loads), amber while the batteries charge and the other loads wait for them.
+    /// Draws a ship's ring at the cursor and reserves its space: delivered over all demand
+    /// (warp, other loads and life support), amber while the batteries charge and the other loads
+    /// wait for them. The entity card uses the same share, colour and tooltip.
     /// </summary>
     public static void Draw(string id, ShipPowerView power, Vector4 accentColor, float radius = 22f, float ringThickness = 4f)
+    {
+        var cursor = ImGui.GetCursorScreenPos();
+        var center = new Vector2(cursor.X + radius + ringThickness, cursor.Y + radius + ringThickness);
+        DrawAt(ImGui.GetWindowDrawList(), center, radius, ringThickness, power, accentColor);
+        ImGui.InvisibleButton(id, ReservedSize(radius, ringThickness, PowerStorage.HasStorage(power)));
+    }
+
+    /// <summary>Hover text for a ship's ring (Summary tab and entity card): served over all demand.</summary>
+    public static string TooltipFor(ShipPowerView power)
     {
         bool charging = power.LoadsWaitOnCharge;
         double share = ShipPowerTotals.Share(power);
         double demand = ShipPowerTotals.Demand_kW(power);
-        var cursor = ImGui.GetCursorScreenPos();
-        var center = new Vector2(cursor.X + radius + ringThickness, cursor.Y + radius + ringThickness);
         string tooltip = charging
             ? $"{Stringify.Power(power.Charging_kW)} is charging the batteries; {Stringify.Power(power.AuxDemand_kW)} of other loads wait until they are full"
             : demand > 0
                 ? $"Delivered {Stringify.Power(ShipPowerTotals.Served_kW(power))} of {Stringify.Power(demand)} demand, {WordsFor(share)}"
                 : power.HasPlant ? "Nothing draws power" : "No power plant. Nothing draws power";
-        tooltip = WithHeadroom(tooltip, PowerHeadroom.Words(power, share));
-        LayoutRings(radius, ringThickness, out float outerThickness, out float innerRadius, out float innerThickness);
-        RadialIndicator.Draw(ImGui.GetWindowDrawList(), center, radius, outerThickness, (float)share,
-            "POWER", $"{share * 100:0}%", false, accentColor, charging ? PartialColour : ColourFor(share), tooltip);
-        DrawHeadroomRing(ImGui.GetWindowDrawList(), center, innerRadius, innerThickness, PowerHeadroom.Fill(power, share), share >= 1);
-        ImGui.InvisibleButton(id, new Vector2((radius + ringThickness) * 2f, (radius + ringThickness) * 2f + ImGui.GetTextLineHeight() + 2f));
+        if (!charging && share < 1 && power.Stored_kJ > 0)
+            tooltip += $"\nBatteries cover the gap while they last ({Stringify.Energy(power.Stored_kJ)} stored)";
+        return WithExtras(tooltip, PowerHeadroom.Words(power, share), PowerStorage.Words(power));
     }
 
-    /// <summary>Hover text for a ship's ring.</summary>
-    public static string TooltipFor(ShipPowerView power)
+    /// <summary>Hover text for a colony's ring (Summary tab and entity card): delivered over demand.</summary>
+    public static string TooltipFor(ColonyPowerView power)
     {
-        if (!power.HasPlant)
-            return "No power plant. Nothing draws power";
-        // Must-run demand: warp plus life support (the Api's Demand_kW leaves life support out).
-        double mustRun = ShipPowerTotals.MustRun_kW(power);
-        double share = ShipPowerTotals.GenerationShare(power);
-        string text;
-        if (mustRun <= 0)
-            text = $"Generation {Stringify.Power(power.Generation_kW)}. Nothing draws power";
-        else
-        {
-            text = $"Generation {Stringify.Power(power.Generation_kW)} of {Stringify.Power(mustRun)} demand, {WordsFor(share)}";
-            if (share < 1 && power.Stored_kJ > 0)
-                text += $"\nBatteries cover the gap while they last ({Stringify.Energy(power.Stored_kJ)} stored)";
-        }
-        return WithHeadroom(text, PowerHeadroom.Words(power, share));
+        double share = Share(power);
+        string tooltip = power.Demand_kW > 0
+            ? $"Delivered {Stringify.Power(power.Delivered_kW)} of {Stringify.Power(power.Demand_kW)} demand, {WordsFor(share)}"
+            : "Nothing draws power";
+        return WithExtras(tooltip, PowerHeadroom.Words(power), PowerStorage.Words(power));
+    }
+
+    /// <summary>Draws a colony's ring centred on a point, without reserving space (for a row of gauges).</summary>
+    public static void DrawAt(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
+        ColonyPowerView power, Vector4 accentColor)
+    {
+        double share = Share(power);
+        DrawCore(drawList, center, radius, ringThickness, share, accentColor, ColourFor(share),
+            TooltipFor(power), PowerHeadroom.Fill(power), PowerStorage.HasStorage(power), PowerStorage.Fill(power));
     }
 
     /// <summary>Draws a ship's ring centred on a point, without reserving space (for a row of gauges).</summary>
     public static void DrawAt(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
         ShipPowerView power, Vector4 accentColor)
     {
-        double share = ShipPowerTotals.GenerationShare(power);
-        DrawAt(drawList, center, radius, ringThickness, share, accentColor, TooltipFor(power), PowerHeadroom.Fill(power, share));
+        bool charging = power.LoadsWaitOnCharge;
+        double share = ShipPowerTotals.Share(power);
+        DrawCore(drawList, center, radius, ringThickness, share, accentColor,
+            charging ? PartialColour : ColourFor(share), TooltipFor(power),
+            PowerHeadroom.Fill(power, share), PowerStorage.HasStorage(power), PowerStorage.Fill(power));
     }
 
     /// <summary>Draws a ring centred on a point, without reserving space (for a row of gauges).</summary>
     public static void DrawAt(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
-        double share, Vector4 accentColor, string tooltip, double headroomFill = 0)
-    {
-        LayoutRings(radius, ringThickness, out float outerThickness, out float innerRadius, out float innerThickness);
-        RadialIndicator.Draw(drawList, center, radius, outerThickness,
-            (float)share, "POWER", $"{share * 100:0}%", false, accentColor, ColourFor(share), tooltip);
-        DrawHeadroomRing(drawList, center, innerRadius, innerThickness, headroomFill, share >= 1);
-    }
+        double share, Vector4 accentColor, string tooltip, double headroomFill = 0,
+        bool hasStorage = false, double storageFill = 0)
+        => DrawCore(drawList, center, radius, ringThickness, share, accentColor, ColourFor(share),
+            tooltip, headroomFill, hasStorage, storageFill);
 
     /// <summary>
     /// Slightly thins the outer ring and sits the cyan ring just inside it, with a small gap so
-    /// both stay readable. The original radius and thickness still size the reserved space.
+    /// both stay readable. The original radius and thickness still size the reserved space, so the
+    /// power gauge stays the same size as the other entity-card rings.
     /// </summary>
     public static void LayoutRings(float radius, float ringThickness,
         out float outerThickness, out float innerRadius, out float innerThickness)
@@ -148,8 +157,57 @@ public static class PowerRing
         }
     }
 
-    static string WithHeadroom(string tooltip, string? headroom)
-        => string.IsNullOrEmpty(headroom) ? tooltip : tooltip + "\n" + headroom;
+    /// <summary>
+    /// Thin gold bar to the right of the rings: empty track plus a bottom-to-top fill of stored
+    /// over capacity. Hidden when the entity has no store, so the circle stays the same size as
+    /// its neighbours until batteries are fitted.
+    /// </summary>
+    public static void DrawStorageBar(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
+        double fill, string? tooltip)
+    {
+        float left = center.X + radius + ringThickness * 0.5f + PowerStorage.BarGap;
+        float top = center.Y - radius - ringThickness * 0.5f;
+        float bottom = center.Y + radius + ringThickness * 0.5f;
+        var min = new Vector2(left, top);
+        var max = new Vector2(left + PowerStorage.BarThickness, bottom);
+        var dim = PowerStorage.Colour;
+        var dimColor = new Vector4(dim.X * 0.3f, dim.Y * 0.3f, dim.Z * 0.3f, 0.45f);
+        drawList.AddRectFilled(min, max, ImGui.ColorConvertFloat4ToU32(dimColor), 1f);
+        float clamped = (float)Math.Clamp(fill, 0, 1);
+        if (clamped > 0f)
+        {
+            float fillTop = bottom - (bottom - top) * clamped;
+            drawList.AddRectFilled(new Vector2(left, fillTop), max, ImGui.ColorConvertFloat4ToU32(PowerStorage.Colour), 1f);
+        }
+
+        if (tooltip != null && ImGui.IsMouseHoveringRect(min, max))
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(tooltip);
+            ImGui.EndTooltip();
+        }
+    }
+
+    static void DrawCore(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
+        double share, Vector4 accentColor, Vector4 ringColor, string tooltip,
+        double headroomFill, bool hasStorage, double storageFill)
+    {
+        LayoutRings(radius, ringThickness, out float outerThickness, out float innerRadius, out float innerThickness);
+        RadialIndicator.Draw(drawList, center, radius, outerThickness,
+            (float)share, "POWER", $"{share * 100:0}%", false, accentColor, ringColor, tooltip);
+        DrawHeadroomRing(drawList, center, innerRadius, innerThickness, headroomFill, share >= 1);
+        if (hasStorage)
+            DrawStorageBar(drawList, center, radius, outerThickness, storageFill, tooltip);
+    }
+
+    static string WithExtras(string tooltip, string? headroom, string? storage)
+    {
+        if (!string.IsNullOrEmpty(headroom))
+            tooltip += "\n" + headroom;
+        if (!string.IsNullOrEmpty(storage))
+            tooltip += "\n" + storage;
+        return tooltip;
+    }
 
     static float TickAngle(double fill) => -MathF.PI / 2f + (float)fill * 2f * MathF.PI;
 
