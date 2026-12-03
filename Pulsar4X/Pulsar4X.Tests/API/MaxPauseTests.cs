@@ -212,5 +212,24 @@ namespace Pulsar4X.Tests
             Assert.That(wire, Does.Not.Contain(Secret));
             Assert.That(wire, Does.Not.Contain("WarpExited"));
         }
+
+        [Test]
+        public void AFurtherEventHaltWhileAlreadyStopped_RestartsTheCountdown()
+        {
+            var host = Join(_human); var guest = Join(_grey);
+            StoppedByGreyEvent(host.Session, host.Events);
+            var first = Last(host.Events)!.AutoResumeAtUtc;
+
+            _time.Advance(TimeSpan.FromMinutes(6));
+            GreyEventHalt();   // another event while still stopped
+            var second = Last(host.Events)!.AutoResumeAtUtc;
+            Assert.That(second, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddMinutes(10)));
+            Assert.That(second, Is.GreaterThan(first));
+
+            _time.Advance(TimeSpan.FromMinutes(5));   // 11 minutes after the first stop: it would have resumed
+            Assert.That(_game.TimePulse.IsRunning, Is.False, "the new stop restarted the limit");
+            _time.Advance(TimeSpan.FromMinutes(6));
+            Until(() => _game.TimePulse.IsRunning, "resumed 10 minutes after the second halt");
+        }
     }
 }

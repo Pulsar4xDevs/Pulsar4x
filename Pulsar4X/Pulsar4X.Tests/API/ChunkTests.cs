@@ -44,6 +44,32 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void NextAfter_AnAmbiguousFallBackTime_UsesTheFirstOccurrence()
+        {
+            // 01:30 happens twice on 2026-11-01 in Los Angeles (PDT then PST): the first is 08:30Z.
+            var s = new ChunkSchedule { DailyAt = "01:30", TimeZoneId = "America/Los_Angeles" };
+            Assert.That(s.NextAfter(Utc(2026, 11, 1, 8)), Is.EqualTo(Utc(2026, 11, 1, 8, 30)));
+            Assert.That(s.NextAfter(Utc(2026, 11, 1, 8, 30)), Is.EqualTo(Utc(2026, 11, 2, 9, 30)), "the second 01:30 is not a slot");
+        }
+
+        [Test]
+        public void ASave_WithANullOrUnrunnablePolicy_LoadsWithTheDefaults()
+        {
+            var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 99).Game;
+            foreach (var mutate in new Action<Newtonsoft.Json.Linq.JObject>[]
+            {
+                o => o["TimePolicy"] = Newtonsoft.Json.Linq.JValue.CreateNull(),
+                o => o["TimePolicy"]!["Chunks"] = Newtonsoft.Json.Linq.JObject.FromObject(new { GameTime = "00:00:00", DailyAt = "x", TimeZoneId = "Nowhere" }),
+            })
+            {
+                var o = Newtonsoft.Json.Linq.JObject.Parse(Game.Save(game));
+                mutate(o);
+                var loaded = Game.Load(o.ToString());
+                Assert.That(loaded.TimePolicy, Is.EqualTo(new TimePolicy()));
+            }
+        }
+
+        [Test]
         public void Validation()
         {
             Assert.That(new ChunkSchedule().Validate(), Is.Null);
@@ -366,6 +392,34 @@ namespace Pulsar4X.Tests
             _server.SetTimeControl(human.Session, new TimeControlRequest(TimeControlAction.Pause));
             Until(() => !Clock.IsRunning, "paused");
             Assert.That(Last(human.Events)?.Chunk, Is.Null);
+        }
+
+        [Test]
+        public void CatchUp_AfterALongDowntime_RunsTheCapOnce_AndJumpsToTheFirstFutureSlot()
+        {
+            // 2050-06-01 12:00Z now; the host was down since 2000.
+            var start = Clock.GameGlobalDateTime;
+            _game.TimePolicy = new TimePolicy { Chunks = Schedule(s => s with { CatchUp = ChunkCatchUp.RunAll, MaxCatchUpChunks = 3 }) };
+            _game.NextChunkUtc = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            Server.StartScheduler();
+            Assert.That(_game.NextChunkUtc, Is.EqualTo(new DateTime(2050, 6, 2, 0, 0, 0, DateTimeKind.Utc)), "computed, not walked");
+            Until(() => Clock.GameGlobalDateTime == start + 3 * Chunk && !Clock.IsRunning, "three chunks");
+            Thread.Sleep(400);
+            Assert.That(Clock.GameGlobalDateTime, Is.EqualTo(start + 3 * Chunk), "no second batch when they finish");
+            Assert.That(_game.NextChunkUtc, Is.EqualTo(new DateTime(2050, 6, 2, 0, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Test]
+        public void AnEventBetweenChunks_NeverArmsAMaxPauseTimer_SoTheHeldClockStaysHeld()
+        {
+            UsePolicy(Schedule(), p => p with { MaxPauseRealMinutes = 1 });
+            var human = Join(_human); var grey = Join(_grey);
+            var held = Clock.GameGlobalDateTime;
+            EventManager.Instance.Publish(Event.Create(EventType.WarpExited, Clock.GameGlobalDateTime, Secret, _grey));
+            _time.Advance(TimeSpan.FromMinutes(5));
+            Thread.Sleep(200);
+            Assert.That(Clock.IsRunning, Is.False);
+            Assert.That(Clock.GameGlobalDateTime, Is.EqualTo(held));
         }
     }
 }

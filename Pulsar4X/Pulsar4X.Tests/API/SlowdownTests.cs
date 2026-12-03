@@ -238,5 +238,23 @@ namespace Pulsar4X.Tests
             Assert.That(TimeControl.CanMarkReady(st, 1), Is.True);
             Assert.That(TimeControl.MultiplayerPauseText(PauseStatus.Running, 1), Is.Null);
         }
+
+        [Test]
+        public void ChangingTheWindowMidSlowdown_RestartsItFromTheChange()
+        {
+            var host = Join(_human); var guest = Join(_grey);
+            Run(host.Session);
+            GreyHalt();
+            _time.Advance(TimeSpan.FromSeconds(30));
+            var change = _server.SubmitCommand(host.Session, new SetTimePolicyCommand(_human, _game.TimePolicy with { SlowdownRealSeconds = 120 }));
+            Assert.That(change.Accepted, Is.True, change.RejectionReason);
+            Assert.That(Last(host.Events)!.SlowedUntilUtc, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddSeconds(120)));
+
+            _time.Advance(TimeSpan.FromSeconds(100));   // past the old end (60 s) and short of the new
+            Assert.That(Clock.SpeedScale, Is.EqualTo(0.1));
+            _time.Advance(TimeSpan.FromSeconds(21));
+            Assert.That(Clock.SpeedScale, Is.EqualTo(1.0));
+            Assert.That(_time.ActiveTimers, Is.Zero);
+        }
     }
 }

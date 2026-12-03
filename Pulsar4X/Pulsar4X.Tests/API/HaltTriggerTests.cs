@@ -189,5 +189,16 @@ namespace Pulsar4X.Tests
                 new[] { new PauseParticipant(2, "Them") }, null, null, 2, 3);
             Assert.That(TimeControl.MultiplayerPauseText(st, 1), Does.Contain("2 of 3 voted"));
         }
+
+        [Test]
+        public void Majority_WithNoHumanFactions_IsTreatedAsAny()
+        {
+            _game.AdditionalHumanFactionIds.Clear();
+            _game.LocalHumanFactionId = -1;
+            Trigger(HaltTrigger.Majority);
+            Assert.That(_game.HaltVotes(EventType.WarpExited).Of, Is.Zero);
+            var e = Event.Create(EventType.WarpExited, _game.TimePulse.GameGlobalDateTime, Secret, _grey);
+            Assert.That(_game.PolicyAllowsHalt(_grey, EventType.WarpExited), Is.True, "nobody to vote: it acts as Any");
+        }
     }
 }

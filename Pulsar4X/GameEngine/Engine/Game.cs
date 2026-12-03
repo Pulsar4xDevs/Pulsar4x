@@ -181,6 +181,7 @@ namespace Pulsar4X.Engine
                     return !HasHumanFaction || factionId == EffectiveHostFactionId;
                 case Pulsar4X.Api.HaltTrigger.Majority:
                     var (yes, of) = HaltVotes(type);
+                    // With no human factions there is nobody to vote: treated as Any (the halt stops the clock).
                     return of == 0 || yes * 2 > of;
                 default:
                     return true;
@@ -234,6 +235,8 @@ namespace Pulsar4X.Engine
         {
             EntityIDCounter = _restoredEntityIdCounter;
             EntityIDGenerator.NextId = _restoredNextEntityId;
+            // A save may say "TimePolicy": null, or carry a policy this build cannot run: both fall back to the defaults.
+            if (TimePolicy == null || TimePolicy.Validate() != null) TimePolicy = new Pulsar4X.Api.TimePolicy();
         }
 
         internal event EventHandler PostLoad;

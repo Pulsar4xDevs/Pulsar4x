@@ -370,6 +370,7 @@ namespace Pulsar4X.Engine.Api
                 else
                 {
                     _game.TimePulse.SpeedScale = current.SlowdownFactor;
+                    if (previous.SlowdownRealSeconds != current.SlowdownRealSeconds) RearmSlowdownWindow(current);
                     BroadcastPauseStatus();
                 }
                 return;
@@ -463,12 +464,15 @@ namespace Pulsar4X.Engine.Api
                 if (_chunkRunning) return;   // due while one runs: picked up when it finishes
                 if (now < next) { ArmChunkTimer(); return; }
 
+                // Count the missed slots only up to the cap (that is all RunAll uses), and jump straight to the first slot
+                // after now, so the cap applies once per downtime however long it was.
                 int slots = 0;
-                var after = next;
-                while (after <= now && slots < 10_000) { slots++; after = chunks.NextAfter(after); }
+                var missed = next;
+                while (missed <= now && slots < chunks.MaxCatchUpChunks) { slots++; missed = chunks.NextAfter(missed); }
+                var after = chunks.NextAfter(now);
                 int run = chunks.CatchUp switch
                 {
-                    ChunkCatchUp.RunAll => Math.Min(slots, chunks.MaxCatchUpChunks),
+                    ChunkCatchUp.RunAll => slots,
                     ChunkCatchUp.RunOne => 1,
                     _ => now - next <= OnTimeGrace ? 1 : 0,
                 };
@@ -574,6 +578,11 @@ namespace Pulsar4X.Engine.Api
         private bool OnHaltRequested(int factionId, Pulsar4X.Events.Event reason)
         {
             var policy = _game.TimePolicy;
+            if (policy.Chunks != null && !_chunkRunning)
+            {
+                _game.TimePulse.ForgetHaltReasons();   // between chunks the clock is held anyway; nothing to stop or time out
+                return true;
+            }
             if (policy.Chunks != null && _chunkRunning)
             {
                 // Inside a chunk the schedule says what an event does; the Response setting is for free running.
@@ -583,10 +592,15 @@ namespace Pulsar4X.Engine.Api
                         _game.TimePulse.ForgetHaltReasons();   // logged by the faction, nothing more
                         return true;
                     case ChunkEventBehaviour.PauseUntilReadyOrTimeout:
+                        RestartMaxPauseIfAlreadyStopped();
                         return false;
                 }
             }
-            else if (policy.Response != HaltResponse.Slowdown) return false;
+            else if (policy.Response != HaltResponse.Slowdown)
+            {
+                RestartMaxPauseIfAlreadyStopped();
+                return false;
+            }
             var now = Clock.GetUtcNow().UtcDateTime;
             DateTime until;
             lock (_pauseLock)
@@ -620,6 +634,35 @@ namespace Pulsar4X.Engine.Api
             }
             BroadcastPauseStatus();
             return true;
+        }
+
+        // The window's length changed mid-slowdown: it now runs that long from the change (never past the max-pause cap).
+        private void RearmSlowdownWindow(TimePolicy policy)
+        {
+            var now = Clock.GetUtcNow().UtcDateTime;
+            lock (_pauseLock)
+            {
+                if (!_slowed) return;
+                var until = now.AddSeconds(policy.SlowdownRealSeconds);
+                if (policy.MaxPauseRealMinutes is { } cap)
+                {
+                    var capped = _slowStartUtc.AddMinutes(cap);
+                    if (until > capped) until = capped < now ? now : capped;
+                }
+                _slowTimer?.Dispose();
+                long generation = ++_slowGeneration;
+                _slowUntilUtc = until;
+                _slowTimer = Clock.CreateTimer(_ => { if (generation == _slowGeneration) EndSlowdown(clearReasons: true); },
+                    null, until - now, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        // A further halt while the clock is already stopped is a new stop: the max-pause countdown starts again from it.
+        private void RestartMaxPauseIfAlreadyStopped()
+        {
+            if (_game.TimePulse.IsRunning || _slowed) return;   // a stop in progress arms it when the clock has stopped
+            ArmAutoResume();
+            BroadcastPauseStatus();
         }
 
         // Back to full speed, forgetting the halt reasons (the halt is over, however it ended).

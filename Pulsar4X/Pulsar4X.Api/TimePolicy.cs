@@ -104,7 +104,11 @@ public sealed record ChunkSchedule
         {
             var candidate = local.Date.AddDays(d) + at.ToTimeSpan();
             if (zone.IsInvalidTime(candidate)) candidate = candidate.AddHours(1);   // a spring-forward gap
-            var utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(candidate, DateTimeKind.Unspecified), zone);
+            candidate = DateTime.SpecifyKind(candidate, DateTimeKind.Unspecified);
+            // A fall-back hour happens twice: take the first (daylight) occurrence, the earlier instant.
+            var utc = zone.IsAmbiguousTime(candidate)
+                ? DateTime.SpecifyKind(candidate - zone.GetAmbiguousTimeOffsets(candidate).Max(), DateTimeKind.Utc)
+                : TimeZoneInfo.ConvertTimeToUtc(candidate, zone);
             if (utc > afterUtc) return DateTime.SpecifyKind(utc, DateTimeKind.Utc);
         }
         return DateTime.SpecifyKind(afterUtc.AddDays(1), DateTimeKind.Utc);
