@@ -206,10 +206,27 @@ namespace Pulsar4X.Client
             return ViewCoordinateV2_m((Vector2)worldCoord_m);
         }
 
+        /// <summary>
+        /// Convert a screen-space coordinate to an <see cref="int"/> without wrapping.
+        /// A raw <c>(int)</c> of a value past ±2.1e9 is implementation-defined; this saturates
+        /// so a body many AU off-screen at deep zoom stays off-screen instead of landing
+        /// inside the window. Non-finite values become 0.
+        /// </summary>
+        public static int SaturateToInt(double value)
+        {
+            if (!double.IsFinite(value))
+                return 0;
+            if (value >= int.MaxValue)
+                return int.MaxValue;
+            if (value <= int.MinValue)
+                return int.MinValue;
+            return (int)value;
+        }
+
         public Point ViewCoordinate_m(Orbital.Vector2 worldCoord_m)
         {
             Orbital.Vector2 coordinate = ViewCoordinateV2_m(worldCoord_m);
-            return new Point { X = (int)coordinate.X, Y = (int)coordinate.Y };
+            return new Point { X = SaturateToInt(coordinate.X), Y = SaturateToInt(coordinate.Y) };
         }
 
         public Point ViewCoordinate_m(Orbital.Vector3 worldCoord_m)
@@ -374,8 +391,8 @@ namespace Pulsar4X.Client
 
         public Matrix GetPanMatrix()
         {
-            int x = (int)((0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X);
-            int y = -(int)((0 - CameraWorldPosition_AU.Y) * ZoomLevel - ViewPortCenter.Y);
+            double x = (0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X;
+            double y = -((0 - CameraWorldPosition_AU.Y) * ZoomLevel - ViewPortCenter.Y);
             return Matrix.IDTranslate(x, y);
         }
 

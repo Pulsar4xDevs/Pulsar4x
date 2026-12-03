@@ -21,6 +21,17 @@ namespace Pulsar4X.Client
         {
             return new ImTextureRef { _TexData = null, _TexID = textureId };
         }
+
+        /// <summary>
+        /// ImGui.SetTooltip treats its argument as a printf format string, so a literal '%'
+        /// (or any user/runtime text that happens to contain one) garbles the tooltip.
+        /// </summary>
+        public static void SetTooltipUnformatted(string text)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
+        }
         public static void Header(string text, string? tooltip = null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);

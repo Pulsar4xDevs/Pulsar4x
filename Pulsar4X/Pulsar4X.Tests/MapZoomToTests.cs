@@ -158,6 +158,48 @@ public class MapZoomToTests
     }
 
     [Test]
+    public void GravitationalAnomaly_UsesLocalNeighborhood_NotEightTimesItsOneMetreRadius()
+    {
+        // Factory-built anomalies are BodyKind.Unknown with MassVolumeDB of 1 m and no orbit.
+        // Framing 8× that radius requests Camera.MaxZoomLevel (~1 px/metre) and freezes the map.
+        var sun = Body(1, BodyKind.Star, radiusM: 696_340_000);
+        var anomaly = new EntitySnapshot
+        {
+            Id = 2,
+            Kind = BodyKind.Unknown,
+            Views = new IComponentView[]
+            {
+                new MassVolumeView(1, 1, 1),
+                new GravSurveyView(false),
+                new PositionView(new Vec3(0, 0, 0), new Vec3(Distance.AuToMt(2), 0, 0), 1)
+            }
+        };
+
+        double fit = MapZoomTo.FitRadiusMetres(anomaly, new[] { sun, anomaly });
+        Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+
+        float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
+        float? eightMetreZoom = MapZoomTo.ZoomLevelForWorldRadiusM(1d * MapZoomTo.BodyRadiusFactor, Viewport);
+        Assert.That(zoom, Is.Not.Null);
+        Assert.That(eightMetreZoom, Is.EqualTo((float)Camera.MaxZoomLevel).Within(1e-3f));
+        Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
+        Assert.That(zoom.Value, Is.GreaterThan((float)Camera.MinZoomLevel));
+    }
+
+    [Test]
+    public void UnknownPointLikeEntity_WithoutRadiusOrOrbit_UsesLocalNeighborhood()
+    {
+        var jump = new EntitySnapshot
+        {
+            Id = 1,
+            Kind = BodyKind.Unknown,
+            Views = new IComponentView[] { new JumpPointView() }
+        };
+        Assert.That(MapZoomTo.FitRadiusMetres(jump, new[] { jump }),
+            Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
+    }
+
+    [Test]
     public void Apoapsis_IgnoresHyperbolicOrbits()
     {
         var hyperbolic = new OrbitView(1, 1.2, 0, 1) { SemiMajorAxisM = -2e8 };

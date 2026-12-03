@@ -263,6 +263,7 @@ namespace Pulsar4X.Client
             this.Img_OneStep();
             this.Img_Pause();
             this.Img_Pin();
+            this.Img_ZoomToThis();
             this.Img_Play();
             this.Img_Power();
             this.Img_Rename();

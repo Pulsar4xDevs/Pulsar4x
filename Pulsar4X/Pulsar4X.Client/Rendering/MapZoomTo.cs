@@ -27,6 +27,10 @@ namespace Pulsar4X.Client
     /// <item>Asteroid, comet, or ship: a fixed local neighbourhood of
     /// <see cref="LocalNeighborhoodDiameterM"/> around the target, not the body's own solar
     /// or parent orbit. "Zoom to this" means the thing itself, not its path.</item>
+    /// <item>Unknown and any other unclassified point-like entity (gravitational anomalies,
+    /// jump points): the same local neighbourhood. Anomalies are stored with a 1 m
+    /// mass-volume and no orbit; 8× that radius requests the camera's maximum zoom
+    /// (~1 px/metre) and freezes the map.</item>
     /// <item>Colony: the parent body's fit, so a colony on a planet keeps that planet's
     /// moon-or-radius frame, and a colony on an asteroid or comet gets the same local
     /// neighbourhood as the rock.</item>
@@ -47,7 +51,8 @@ namespace Pulsar4X.Client
         public const float DefaultViewportShortSidePx = 720f;
 
         /// <summary>
-        /// Width of the local area framed around an asteroid, comet, ship, or a colony on one.
+        /// Width of the local area framed around an asteroid, comet, ship, colony on one,
+        /// or any unclassified point-like entity such as a gravitational anomaly.
         /// 1.5 million km: tight enough to look at the object, wide enough that nearby rocks
         /// and short ship legs stay in view, without pulling out to a solar orbit.
         /// </summary>
@@ -117,10 +122,12 @@ namespace Pulsar4X.Client
             double raw = target.Kind switch
             {
                 BodyKind.Star => StarOrSystemFit(target, systemEntities),
+                BodyKind.Planet or BodyKind.DwarfPlanet or BodyKind.Moon => BodyFit(target, systemEntities, visited),
                 BodyKind.Ship => ShipOrFleetFit(target, systemEntities, visited),
                 BodyKind.Colony => ColonyFit(target, systemEntities, visited),
                 BodyKind.Asteroid or BodyKind.Comet => SmallBodyFit(target, systemEntities, visited),
-                _ => BodyFit(target, systemEntities, visited)
+                // Unknown (gravitational anomalies, jump points) and any future point-like kind.
+                _ => LocalNeighborhoodRadiusM
             };
             return IsFinitePositive(raw) ? raw : DefaultFitRadiusM;
         }
