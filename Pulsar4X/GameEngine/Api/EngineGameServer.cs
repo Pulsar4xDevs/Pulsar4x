@@ -315,7 +315,7 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The faction whose session is the host (controls start, step and speed). Null uses
         /// <see cref="Game.LocalHumanFactionId"/>, which is today's single-player behaviour. The host faction is
         /// a separate idea from "human faction": any number of factions can be human, one is the host.</summary>
-        public int? HostFactionId { get; set; }
+        public int? HostFactionId { get => _game.HostFactionId; set => _game.HostFactionId = value; }
 
         /// <summary>The game's saved <see cref="TimePolicy"/> (host-changeable through <see cref="SetTimePolicyCommand"/>).</summary>
         public TimePolicy TimePolicy => _game.TimePolicy;
@@ -442,13 +442,17 @@ namespace Pulsar4X.Engine.Api
             if (manual >= 0 && !by.Contains(manual)) by.Add(manual);
             PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
             bool waiting = byEvent.Count > 0;
+            int? votesFor = null, votesOf = null;
+            if (waiting && _game.TimePolicy.Trigger == HaltTrigger.Majority
+                && tp.GetPauseReason(byEvent[0]) is { } firstReason)
+                (votesFor, votesOf) = _game.HaltVotes(firstReason.Event.EventType);
             DateTime? resumeAt;
             lock (_pauseLock) resumeAt = _autoResumeAtUtc;
             return new PauseStatus(true,
                 by.Select(P).ToList(), waiting,
                 connected.Where(ready.Contains).OrderBy(i => i).Select(P).ToList(),
                 waiting ? connected.Where(i => !ready.Contains(i)).OrderBy(i => i).Select(P).ToList() : Array.Empty<PauseParticipant>(),
-                resumeAt, resumeAt == null ? null : Clock.GetUtcNow().UtcDateTime);
+                resumeAt, resumeAt == null ? null : Clock.GetUtcNow().UtcDateTime, votesFor, votesOf);
         }
 
         private void BroadcastPauseStatus()

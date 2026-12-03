@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading;
+using Pulsar4X.Api;
 using Pulsar4X.Api.Net;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
@@ -19,7 +20,7 @@ public static class Program
     const string Usage = "usage: Pulsar4X.Server.Host (--scenario <id> | --save <path>) [--mods <dir>=<exe>/Data] [--port N=4200] [--bind <ip>=127.0.0.1] "
         + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: every human faction)] [--seed N=12345] [--require-mod-hash]\n"
         + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
-        + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)]";
+        + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)] [--halt-trigger any|majority|host]";
 
     public static int Main(string[] args)
     {
@@ -30,7 +31,8 @@ public static class Program
         int[]? slots = null;
         bool requireModHash = false;
         bool? guestPause = null;
-        int? maxPauseMinutes = null;   // null keeps what the game (or its save) says
+        int? maxPauseMinutes = null;
+        HaltTrigger? haltTrigger = null;   // null keeps what the game (or its save) says
         var extraPlayers = new System.Collections.Generic.List<(string Name, string Body)>();
         string pSpecies = "species-human", pColony = "colony-early-earth", pSystem = "system-sol";
         int pFunds = 1_000_000;
@@ -52,6 +54,7 @@ public static class Program
                     case "--require-mod-hash": requireModHash = true; break;
                     case "--no-guest-pause": guestPause = false; break;
                     case "--guest-pause": guestPause = true; break;
+                    case "--halt-trigger": haltTrigger = Enum.Parse<HaltTrigger>(Next(), ignoreCase: true); break;
                     case "--max-pause-minutes": maxPauseMinutes = int.Parse(Next()); break;
                     case "--player":
                     {
@@ -117,13 +120,15 @@ public static class Program
 
         using var server = new EngineGameServer(game) { HostFactionId = human.Id };
         if (guestPause is { } gp) server.GuestsMayPause = gp;   // saved with the game (time policy)
+        if (haltTrigger is { } trigger)
+            game.TimePolicy = game.TimePolicy with { Trigger = trigger };
         if (maxPauseMinutes is { } mp)
         {
             var policy = server.TimePolicy with { MaxPauseRealMinutes = mp == 0 ? null : mp };
             if (policy.Validate() is { } why) { Console.Error.WriteLine("--max-pause-minutes: " + why); return 2; }
             game.TimePolicy = policy;
         }
-        Console.WriteLine($"time policy: guests may pause = {server.TimePolicy.GuestsMayPause}, max pause = "
+        Console.WriteLine($"time policy: halt trigger = {server.TimePolicy.Trigger}, guests may pause = {server.TimePolicy.GuestsMayPause}, max pause = "
             + (server.TimePolicy.MaxPauseRealMinutes is { } m ? m + " min" : "none"));
         if (requireModHash)
         {

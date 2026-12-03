@@ -134,6 +134,54 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public Pulsar4X.Api.TimePolicy TimePolicy { get; set; } = new();
 
+        /// <summary>The faction whose player controls the clock, when set by the server host; otherwise the first human
+        /// (<see cref="LocalHumanFactionId"/>). Not saved: a server sets it at start.</summary>
+        [JsonIgnore]
+        public int? HostFactionId { get; set; }
+
+        public int EffectiveHostFactionId => HostFactionId ?? LocalHumanFactionId;
+
+        /// <summary>The existing human factions that vote under the Majority trigger, whether or not anyone is connected.</summary>
+        private IEnumerable<int> VotingFactions()
+        {
+            if (!HasHumanFaction) yield break;
+            if (Factions.ContainsKey(LocalHumanFactionId)) yield return LocalHumanFactionId;
+            foreach (var id in AdditionalHumanFactionIds.OrderBy(i => i))
+                if (id != LocalHumanFactionId && Factions.ContainsKey(id)) yield return id;
+        }
+
+        /// <summary>How many human factions have halt on for <paramref name="type"/>, and how many there are.</summary>
+        public (int For, int Of) HaltVotes(Pulsar4X.Events.EventType type)
+        {
+            int of = 0, yes = 0;
+            foreach (var id in VotingFactions())
+            {
+                of++;
+                if (Factions[id].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)
+                    && info.EventLog != null && info.EventLog.HaltsOn(type))
+                    yes++;
+            }
+            return (yes, of);
+        }
+
+        /// <summary>
+        /// Whether the time policy lets <paramref name="factionId"/>'s halt on <paramref name="type"/> stop the shared
+        /// clock. Read live, so a host's change applies to the very next halt. With one human it is always true.
+        /// </summary>
+        internal bool PolicyAllowsHalt(int factionId, Pulsar4X.Events.EventType type)
+        {
+            switch (TimePolicy.Trigger)
+            {
+                case Pulsar4X.Api.HaltTrigger.Host:
+                    return !HasHumanFaction || factionId == EffectiveHostFactionId;
+                case Pulsar4X.Api.HaltTrigger.Majority:
+                    var (yes, of) = HaltVotes(type);
+                    return of == 0 || yes * 2 > of;
+                default:
+                    return true;
+            }
+        }
+
         /// <summary>True when the game has at least one human faction (false for headless runs and tests with none).</summary>
         public bool HasHumanFaction => LocalHumanFactionId >= 0;
 

@@ -266,10 +266,11 @@ namespace Pulsar4X.Client
             string ready = status.ByEvent && status.WaitingOn.Count > 0
                 ? "waiting on " + string.Join(", ", status.WaitingOn.Select(p => p.Name))
                 : "";
+            string vote = status.VotesFor is { } yes && status.VotesOf is { } of ? $"{yes} of {of} voted" : "";
             string resume = autoResumeIn is { } left
                 ? $"resumes in {(int)Math.Max(0, left.TotalMinutes)}:{Math.Max(0, left.Seconds):00}"
                 : "";
-            return string.Join(" — ", new[] { by, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
+            return string.Join(" — ", new[] { by, vote, ready, resume }.Where(s => s.Length > 0)) is { Length: > 0 } text ? text : "paused";
         }
 
         /// <summary>Time left to the server's auto-resume, from the deadline and the server's own clock reading, so a
@@ -290,6 +291,7 @@ namespace Pulsar4X.Client
         PauseStatus? _seenStatus;
         DateTime _seenAtUtc;
         int _maxPauseInput = -1;
+        static readonly string[] _triggerNames = { "Any player", "Majority", "Host only" };
 
         void DisplayTimePolicy()
         {
@@ -300,6 +302,12 @@ namespace Pulsar4X.Client
             bool guests = policy.GuestsMayPause;
             if (ImGui.Checkbox("Guests may pause", ref guests))
                 SubmitPolicy(policy with { GuestsMayPause = guests });
+            int trigger = (int)policy.Trigger;
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("Event halts stop the clock", ref trigger, _triggerNames, _triggerNames.Length))
+                SubmitPolicy(policy with { Trigger = (HaltTrigger)trigger });
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Any: any player's halt. Majority: when most players have that event type set to halt. Host: only the host's.");
             if (_maxPauseInput < 0) _maxPauseInput = policy.MaxPauseRealMinutes ?? 0;
             ImGui.SetNextItemWidth(100);
             ImGui.InputInt("Max pause (real min, 0 = none)", ref _maxPauseInput);

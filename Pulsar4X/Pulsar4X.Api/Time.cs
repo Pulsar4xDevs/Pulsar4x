@@ -41,6 +41,9 @@ public sealed record PauseParticipant(int FactionId, string Name);
 /// <param name="WaitingOn">Connected human factions not yet ready. Empty when not waiting.</param>
 /// <param name="AutoResumeAtUtc">When the server will resume the clock by itself (the policy's max pause), in the
 /// server's UTC. Null when there is no limit for this stop. Clients compute the countdown from it (nothing is pushed per second).</param>
+/// <param name="VotesFor">Under the Majority trigger, how many human factions had halt on for the kind of event that stopped
+/// the clock. Only the count: never which event, and not who.</param>
+/// <param name="VotesOf">Under the Majority trigger, how many human factions voted in all (connected or not).</param>
 /// <param name="ServerNowUtc">The server's UTC when this was built, so a client can correct for its own clock being off.</param>
 public sealed record PauseStatus(
     bool IsPaused,
@@ -49,7 +52,9 @@ public sealed record PauseStatus(
     IReadOnlyList<PauseParticipant> Ready,
     IReadOnlyList<PauseParticipant> WaitingOn,
     DateTime? AutoResumeAtUtc = null,
-    DateTime? ServerNowUtc = null)
+    DateTime? ServerNowUtc = null,
+    int? VotesFor = null,
+    int? VotesOf = null)
 {
     public static readonly PauseStatus Running = new(false, Array.Empty<PauseParticipant>(), false,
         Array.Empty<PauseParticipant>(), Array.Empty<PauseParticipant>());

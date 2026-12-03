@@ -206,6 +206,9 @@ namespace Pulsar4X.Engine
         {
             if (_game != null && !_game.FactionCanHaltClock(factionId))
                 return false;
+            // The time policy decides whether this faction's halt counts (host-only, majority of human factions).
+            if (_game != null && !_game.PolicyAllowsHalt(factionId, reason.EventType))
+                return false;
 
             lock (_pauseReasons)
             {

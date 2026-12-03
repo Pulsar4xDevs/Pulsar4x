@@ -99,7 +99,7 @@ namespace Pulsar4X.Tests
         public void Policy_IsSavedWithTheGame_AndAnOldSaveGetsTheDefault()
         {
             var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
-            game.TimePolicy = new TimePolicy { GuestsMayPause = false, MaxPauseRealMinutes = 20 };
+            game.TimePolicy = new TimePolicy { GuestsMayPause = false, MaxPauseRealMinutes = 20, Trigger = HaltTrigger.Majority };
             string json = Game.Save(game);
             Assert.That(json, Does.Contain("MaxPauseRealMinutes"));
             Assert.That(Reload(json).TimePolicy, Is.EqualTo(game.TimePolicy));
