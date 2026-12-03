@@ -49,17 +49,29 @@ public static class PowerStorage
     /// Hover text for the store, or null when the entity has no storage. Plain text, not a printf
     /// format. Example: "Storage 42% (1.2 MJ), charging".
     /// </summary>
-    public static string? Words(double stored_kJ, double storeMax_kJ, double battery_kW, bool estimate = false)
+    public static string? Words(double stored_kJ, double storeMax_kJ, double battery_kW, bool estimate = false,
+        double? timeToFullOrEmpty_s = null)
     {
         if (!HasStorage(storeMax_kJ))
             return null;
         double stored = IsUsable(stored_kJ) ? Math.Max(0, stored_kJ) : 0;
         double fraction = Fill(storeMax_kJ > 0 && IsUsable(stored_kJ) ? stored_kJ / storeMax_kJ : 0, storeMax_kJ);
         string text = $"Storage {fraction * 100:0}% ({Stringify.Energy(stored, "0.#")})";
+        bool full = fraction >= 0.999;
         if (IsUsable(battery_kW) && battery_kW > 1e-6)
-            text += ", charging";
+        {
+            text += ", charging at " + Stringify.Power(battery_kW);
+            if (timeToFullOrEmpty_s is { } t && t > 0)
+                text += ", full in " + PowerBars.ShortDuration(t);
+        }
         else if (IsUsable(battery_kW) && battery_kW < -1e-6)
-            text += ", discharging";
+        {
+            text += ", discharging at " + Stringify.Power(-battery_kW);
+            if (timeToFullOrEmpty_s is { } t && t > 0)
+                text += ", empty in " + PowerBars.ShortDuration(t);
+        }
+        else if (full)
+            text += ", full";
         if (estimate)
             text += ", estimate";
         return text;
@@ -72,11 +84,12 @@ public static class PowerStorage
         double stored = IsUsable(power.StoredFraction) && IsUsable(power.StoreMax_kJ)
             ? Math.Clamp(power.StoredFraction, 0, 1) * power.StoreMax_kJ
             : 0;
-        return Words(stored, power.StoreMax_kJ, power.Battery_kW, estimate: !power.HasDispatched);
+        return Words(stored, power.StoreMax_kJ, power.Battery_kW, estimate: !power.HasDispatched,
+            timeToFullOrEmpty_s: power.TimeToFullOrEmpty_s);
     }
 
     public static string? Words(ShipPowerView power)
-        => Words(power.Stored_kJ, power.StoreMax_kJ, power.Battery_kW);
+        => Words(power.Stored_kJ, power.StoreMax_kJ, power.Battery_kW, timeToFullOrEmpty_s: power.TimeToFullOrEmpty_s);
 
     static bool IsUsable(double value) => double.IsFinite(value);
 }

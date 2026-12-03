@@ -674,7 +674,15 @@ namespace Pulsar4X.Client
                 // lives here and on the entity card; the Power tab shows the bars instead.
                 if (powerOpen && shipPower != null)
                 {
-                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor);
+                    const float ringRadius = 22f;
+                    const float ringThickness = 4f;
+                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor, ringRadius, ringThickness);
+                    var thrust = subject?.GetView<ThrustView>();
+                    if (thrust != null)
+                    {
+                        ImGui.SameLine(0, 12f);
+                        DeltaVRing.Draw("##shipSummaryDeltaV", thrust, Styles.DescriptiveColor, ringRadius, ringThickness);
+                    }
                     ImGui.SameLine();
                     ImGui.BeginGroup();
                     ImGui.PushTextWrapPos(0f);
@@ -693,44 +701,14 @@ namespace Pulsar4X.Client
                     }
                     ImGui.TextDisabled("Available");
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("After grid loss: what reaches the loads, over all demand (life support included)");
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.TextUnformatted("After grid loss: what reaches the loads, over all demand (life support included)");
+                        ImGui.EndTooltip();
+                    }
                     ImGui.TextUnformatted($"{Stringify.Power(ShipPowerTotals.Served_kW(shipPower))} / {Stringify.Power(ShipPowerTotals.Demand_kW(shipPower))}");
                     ImGui.PopTextWrapPos();
                     ImGui.EndGroup();
-                }
-                if (powerOpen && energy != null)
-                {
-                    bool full = energy.StoreMax > 0 && energy.Stored >= energy.StoreMax * 0.999;
-                    // The last charge step can leave Output positive after the battery is already full.
-                    // Nothing further is stored until a warp runs the energy step again.
-                    string status = "Holding";
-                    if (energy.Output < -0.001)
-                        status = "Draining";
-                    else if (full)
-                        status = "Full";
-                    else if (energy.Output > 0.001)
-                        status = "Charging";
-
-                    double fraction = energy.StoreMax > 0 ? energy.Stored / energy.StoreMax : 0;
-                    if (fraction < 0) fraction = 0;
-                    if (fraction > 1) fraction = 1;
-                    string batteries = (fraction * 100).ToString("0.#") + "%  "
-                        + Stringify.Energy(energy.Stored < 0 ? 0 : energy.Stored) + " / "
-                        + Stringify.Energy(energy.StoreMax < 0 ? 0 : energy.StoreMax);
-                    double flowKw = full && energy.Output > 0 ? 0 : energy.Output;
-                    string flow = "0 kW";
-                    if (flowKw > 0.001)
-                        flow = "+" + Stringify.Power(flowKw);
-                    else if (flowKw < -0.001)
-                        flow = "-" + Stringify.Power(-flowKw);
-
-                    ImGui.ProgressBar((float)fraction, new Vector2(ImGui.GetContentRegionAvail().X, 16), batteries);
-                    ImGui.Columns(2, "##ship-summary-energy", true);
-                    DisplayHelpers.PrintRow("Status", status, "Charging fills the batteries. Draining means demand is above generation.");
-                    DisplayHelpers.PrintRow("Flow", flow, "Spare or shortfall added to the batteries this step.");
-                    DisplayHelpers.PrintRow("Demand", Stringify.Power(energy.Demand < 0 ? 0 : energy.Demand), "What the ship's components are drawing.");
-                    DisplayHelpers.PrintRow("Generation", Stringify.Power(energy.MaxOutput < 0 ? 0 : energy.MaxOutput), "Reactor and solar capacity.", separator: false);
-                    ImGui.Columns(1);
                 }
             }
             ImGui.EndChild();

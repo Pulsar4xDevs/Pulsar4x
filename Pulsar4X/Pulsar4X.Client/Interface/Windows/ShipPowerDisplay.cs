@@ -96,6 +96,8 @@ namespace Pulsar4X.Client
             double lifeSupport = LifeSupportRows.Demand_kW(power);
             DisplayHelpers.PrintRow("Demand", Stringify.Power(ShipPowerTotals.Demand_kW(power)),
                 tooltipTwo: $"Life support {Stringify.Power(lifeSupport)}, warp {Stringify.Power(power.Demand_kW)}, other loads {Stringify.Power(power.AuxDemand_kW)}");
+            DisplayHelpers.PrintRow("Potential", Stringify.Power(ShipPowerTotals.PotentialLoad_kW(power)),
+                tooltipTwo: "Demand if every load ran at once: warp bubble sustain, other loads and life support at their nameplate (idle drives included).");
             DisplayHelpers.PrintRow("Available", Stringify.Power(ShipPowerTotals.Served_kW(power)),
                 tooltipTwo: $"What reaches the loads: life support {Stringify.Power(ShipPowerTotals.LifeSupportServed_kW(power))}, warp and other loads {Stringify.Power(ShipPowerTotals.OtherServed_kW(power))}. Charging is not counted.");
             if (Math.Abs(power.Battery_kW) > 1e-6)

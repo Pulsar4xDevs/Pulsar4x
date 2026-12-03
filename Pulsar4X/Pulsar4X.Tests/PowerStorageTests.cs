@@ -42,10 +42,13 @@ public class PowerStorageTests
     {
         // 420 kJ of 1000 kJ: Stringify.Energy stays in kJ below its 100,000 kJ MJ step.
         Assert.That(PowerStorage.Words(420, 1000, 0), Is.EqualTo("Storage 42% (420 kJ)"));
-        Assert.That(PowerStorage.Words(420, 1000, 5), Is.EqualTo("Storage 42% (420 kJ), charging"));
-        Assert.That(PowerStorage.Words(420, 1000, -5), Is.EqualTo("Storage 42% (420 kJ), discharging"));
+        Assert.That(PowerStorage.Words(420, 1000, 5), Is.EqualTo("Storage 42% (420 kJ), charging at 5 KW"));
+        Assert.That(PowerStorage.Words(420, 1000, -5), Is.EqualTo("Storage 42% (420 kJ), discharging at 5 KW"));
         Assert.That(PowerStorage.Words(420, 1000, 1e-9), Is.EqualTo("Storage 42% (420 kJ)"), "a numerical whisper is still idle");
-        Assert.That(PowerStorage.Words(420, 1000, 5, estimate: true), Is.EqualTo("Storage 42% (420 kJ), charging, estimate"));
+        Assert.That(PowerStorage.Words(420, 1000, 5, estimate: true), Is.EqualTo("Storage 42% (420 kJ), charging at 5 KW, estimate"));
+        Assert.That(PowerStorage.Words(1000, 1000, 0), Is.EqualTo("Storage 100% (1000 kJ), full"));
+        Assert.That(PowerStorage.Words(420, 1000, 5, timeToFullOrEmpty_s: 7200),
+            Is.EqualTo("Storage 42% (420 kJ), charging at 5 KW, full in 2 h"));
         Assert.That(PowerStorage.Words(0, 0, 5), Is.Null);
         Assert.That(PowerStorage.Words(double.NaN, 1000, 0), Is.EqualTo("Storage 0% (0 J)"));
     }
@@ -54,7 +57,7 @@ public class PowerStorageTests
     public void Words_ColonyUsesFractionTimesCapacity_AndMarksAnEstimateBeforeTheFirstPass()
     {
         var charged = Colony(0.42, 1000, 3, hasDispatched: true);
-        Assert.That(PowerStorage.Words(charged), Is.EqualTo("Storage 42% (420 kJ), charging"));
+        Assert.That(PowerStorage.Words(charged), Is.EqualTo("Storage 42% (420 kJ), charging at 3 KW"));
         var pending = Colony(0.42, 1000, 0, hasDispatched: false);
         Assert.That(PowerStorage.Words(pending), Is.EqualTo("Storage 42% (420 kJ), estimate"));
         Assert.That(PowerStorage.Words(Colony(0, 0, 0)), Is.Null);
@@ -63,7 +66,7 @@ public class PowerStorageTests
     [Test]
     public void Words_ShipUsesStored_kJ()
     {
-        Assert.That(PowerStorage.Words(Ship(420, 1000, -2)), Is.EqualTo("Storage 42% (420 kJ), discharging"));
+        Assert.That(PowerStorage.Words(Ship(420, 1000, -2)), Is.EqualTo("Storage 42% (420 kJ), discharging at 2 KW"));
     }
 
     [Test]
@@ -81,7 +84,7 @@ public class PowerStorageTests
         string colonyTip = PowerRing.TooltipFor(colony);
         Assert.That(colonyTip, Does.Contain("Delivered"));
         Assert.That(colonyTip, Does.Contain("+100% headroom"));
-        Assert.That(colonyTip, Does.Contain("Storage 42% (420 kJ), charging"));
+        Assert.That(colonyTip, Does.Contain("Storage 42% (420 kJ), charging at 3 KW"));
 
         var ship = Ship(420, 1000, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 };
         // Generation 200, warp 80, aux 20: fully served, +100% headroom.

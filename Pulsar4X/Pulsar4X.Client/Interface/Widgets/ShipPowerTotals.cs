@@ -59,4 +59,24 @@ public static class ShipPowerTotals
         double demand = Demand_kW(p);
         return demand > 0 ? Math.Clamp(Served_kW(p) / demand, 0, 1) : 1;
     }
+
+    /// <summary>
+    /// Demand if every load ran at once, kW: the nameplate draw of every load row (warp bubble
+    /// sustain and electric drives even while idle, sensors and other consumers, life support
+    /// for the crew aboard). Never less than current demand. Miner rows have no nameplate in
+    /// the view and are not added.
+    /// </summary>
+    public static double PotentialLoad_kW(ShipPowerView p)
+    {
+        double nameplate = 0;
+        foreach (var group in p.LoadGroups)
+        {
+            foreach (var row in group.Loads)
+            {
+                if (double.IsFinite(row.Draw_kW) && row.Draw_kW > 0)
+                    nameplate += row.Draw_kW;
+            }
+        }
+        return Math.Max(Demand_kW(p), nameplate);
+    }
 }

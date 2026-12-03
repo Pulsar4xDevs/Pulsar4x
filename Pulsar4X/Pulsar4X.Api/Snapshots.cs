@@ -940,6 +940,14 @@ public sealed record ThrustView(
     /// <summary>Mass of fuel currently aboard (kg), for burn-time/fuel-cost previews.</summary>
     public double TotalFuelKg { get; init; }
 
+    /// <summary>
+    /// Mass the fuel tanks can hold (kg): the store's volume filled with this drive's fuel.
+    /// 0 when the ship has no fuel store or the fuel type is unknown. Used with
+    /// <see cref="TotalFuelKg"/> for a fuel-fraction ring; already the figure behind
+    /// <see cref="MaxDeltaVMps"/>.
+    /// </summary>
+    public double FuelCapacityKg { get; init; }
+
     /// <summary>Display name of the fuel the drive burns.</summary>
     public string FuelName { get; init; } = "";
 }

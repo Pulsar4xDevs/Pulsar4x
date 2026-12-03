@@ -838,28 +838,6 @@ namespace Pulsar4X.Client
                 armorText = ship.ArmorThicknessMm.ToString("0.#") + "mm";
             }
 
-            float dvValue = 0f;
-            string dvText = "N/A";
-            string? dvTooltip = null;
-            bool dvPlaceholder = true;
-
-            if (thrust != null && thrust.ExhaustVelocityMps > 0)
-            {
-                dvPlaceholder = false;
-                double dv = thrust.DeltaVMps;
-                dvTooltip = Stringify.Velocity(dv);
-
-                if (dv >= 1e6)
-                    dvText = (dv / 1e6).ToString("0.#") + "M";
-                else if (dv >= 1e3)
-                    dvText = (dv / 1e3).ToString("0.#") + "k";
-                else
-                    dvText = dv.ToString("0");
-
-                if (dv > 0 && thrust.MaxDeltaVMps > 0)
-                    dvValue = Math.Clamp((float)(dv / thrust.MaxDeltaVMps), 0f, 1f);
-            }
-
             // Owner-only: the projector sends ShipPowerView only to the ship's owner.
             var power = _entity.GetView<ShipPowerView>();
             int rings = power != null ? 6 : 5;
@@ -868,8 +846,7 @@ namespace Pulsar4X.Client
                 span += PowerStorage.ExtraWidth(true);
             float x0 = cursorPos.X + Math.Max(0f, (availWidth - span) * 0.5f) + radius;
 
-            DrawRadialIndicator(drawList, new Vector2(x0, centerY),
-                radius, ringThickness, dvValue, "Δv", dvText, dvPlaceholder, dvTooltip);
+            DeltaVRing.DrawAt(drawList, new Vector2(x0, centerY), radius, ringThickness, thrust, _accentColor);
             DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth, centerY),
                 radius, ringThickness, htkValue, "HTK", htkText, false);
             DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth * 2f, centerY),
