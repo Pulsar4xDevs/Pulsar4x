@@ -676,13 +676,13 @@ namespace Pulsar4X.Client
                 {
                     const float ringRadius = 22f;
                     const float ringThickness = 4f;
-                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor, ringRadius, ringThickness);
                     var thrust = subject?.GetView<ThrustView>();
                     if (thrust != null)
                     {
-                        ImGui.SameLine(0, 12f);
                         DeltaVRing.Draw("##shipSummaryDeltaV", thrust, Styles.DescriptiveColor, ringRadius, ringThickness);
+                        ImGui.SameLine(0, 12f);
                     }
+                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor, ringRadius, ringThickness);
                     ImGui.SameLine();
                     ImGui.BeginGroup();
                     ImGui.PushTextWrapPos(0f);
