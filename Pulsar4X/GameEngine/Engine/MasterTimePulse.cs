@@ -129,6 +129,19 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         internal Func<int, Event, bool>? HaltHandler { get; set; }
 
+        /// <summary>When set, the running clock stops by itself on reaching this game date (a scheduled chunk's end).
+        /// Not saved.</summary>
+        [JsonIgnore]
+        public DateTime? RunUntil { get; set; }
+
+        private DateTime NextTarget()
+        {
+            var next = GameGlobalDateTime + EffectiveTicklength;
+            return RunUntil is { } until && next > until ? until : next;
+        }
+
+        private bool ReachedRunUntil => RunUntil is { } until && GameGlobalDateTime >= until;
+
         /// <summary>Forgets the recorded halt reasons without touching the clock (the end of a slowdown).</summary>
         internal void ForgetHaltReasons() => ClearPauseReasons();
 
@@ -396,7 +409,8 @@ namespace Pulsar4X.Engine
                 // Run the simulation as fast as possible, with no delay between ticks.
                 while (!ct.IsCancellationRequested)
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + EffectiveTicklength, ct);
+                    SimulateTimeUntil(NextTarget(), ct);
+                    if (ReachedRunUntil) break;
                 }
             }
             else
@@ -405,7 +419,8 @@ namespace Pulsar4X.Engine
                 // The call to WaitForNextTickAsync will return `true` if the timer fired, or 'false' if the timer was disposed.
                 while (await _tickSource.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 {
-                    SimulateTimeUntil(GameGlobalDateTime + EffectiveTicklength, ct);
+                    SimulateTimeUntil(NextTarget(), ct);
+                    if (ReachedRunUntil) break;
                 }
             }
         }

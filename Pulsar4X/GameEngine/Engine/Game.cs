@@ -134,6 +134,11 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public Pulsar4X.Api.TimePolicy TimePolicy { get; set; } = new();
 
+        /// <summary>When the next scheduled chunk starts (UTC), if the policy runs chunks. Saved, so a restart can catch up
+        /// on chunks missed while the host was down.</summary>
+        [JsonProperty]
+        public DateTime? NextChunkUtc { get; set; }
+
         /// <summary>The faction whose player controls the clock, when set by the server host; otherwise the first human
         /// (<see cref="LocalHumanFactionId"/>). Not saved: a server sets it at start.</summary>
         [JsonIgnore]

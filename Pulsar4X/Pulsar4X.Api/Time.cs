@@ -23,6 +23,12 @@ public enum TimeControlAction
     /// <summary>Mark this faction ready to resume after the clock stopped on an event. When every connected
     /// human faction is ready the server resumes the clock. The host can always just start it.</summary>
     ReadyToResume,
+    /// <summary>Scheduled chunks: this faction is done queueing orders for the next chunk.</summary>
+    LockIn,
+    /// <summary>Scheduled chunks: take the lock-in back before the chunk runs.</summary>
+    Unlock,
+    /// <summary>Scheduled chunks, host only: run the next chunk now (it uses up the next scheduled slot).</summary>
+    RunChunkNow,
 }
 
 /// <summary>A human faction named in <see cref="PauseStatus"/>. Just who, never why: what an event was
@@ -46,6 +52,7 @@ public sealed record PauseParticipant(int FactionId, string Name);
 /// <param name="Slowed">An event halt slowed the clock instead of stopping it (the Slowdown response). <see cref="IsPaused"/> is false.
 /// Like a pause it names who, never what.</param>
 /// <param name="SlowedUntilUtc">When the slowdown ends by itself (server UTC); clients count down locally. Ready can end it sooner.</param>
+/// <param name="Chunk">Set when the policy runs scheduled chunks (simultaneous turns): the next start, who has locked in.</param>
 /// <param name="VotesOf">Under the Majority trigger, how many human factions voted in all (connected or not).</param>
 /// <param name="ServerNowUtc">The server's UTC when this was built, so a client can correct for its own clock being off.</param>
 public sealed record PauseStatus(
@@ -59,7 +66,8 @@ public sealed record PauseStatus(
     int? VotesFor = null,
     int? VotesOf = null,
     bool Slowed = false,
-    DateTime? SlowedUntilUtc = null)
+    DateTime? SlowedUntilUtc = null,
+    ChunkStatus? Chunk = null)
 {
     public static readonly PauseStatus Running = new(false, Array.Empty<PauseParticipant>(), false,
         Array.Empty<PauseParticipant>(), Array.Empty<PauseParticipant>());

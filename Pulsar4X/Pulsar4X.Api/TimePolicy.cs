@@ -34,6 +34,93 @@ public enum HaltResponse
     Slowdown = 1,
 }
 
+/// <summary>What an event halt does during a chunk. Between chunks the clock is held anyway.</summary>
+public enum ChunkEventBehaviour
+{
+    /// <summary>The chunk keeps running; the event is only logged. Right for unattended runs.</summary>
+    Ignore = 0,
+    /// <summary>The clock stops until every connected human is Ready or the max pause runs out (the policy must set one).</summary>
+    PauseUntilReadyOrTimeout = 1,
+    /// <summary>The clock slows (the policy's slowdown factor and window) instead of stopping.</summary>
+    Slow = 2,
+}
+
+/// <summary>What to do with chunks whose time passed while the host was down.</summary>
+public enum ChunkCatchUp
+{
+    /// <summary>Run each missed chunk back to back, at most <see cref="ChunkSchedule.MaxCatchUpChunks"/>.</summary>
+    RunAll = 0,
+    /// <summary>Run one chunk, drop the rest.</summary>
+    RunOne = 1,
+    /// <summary>Run none that were missed; wait for the next scheduled time. (A chunk that is merely a minute or two late still runs.)</summary>
+    Skip = 2,
+}
+
+/// <summary>
+/// Simultaneous turns: the clock is held, players queue orders and lock in, and a chunk of game time runs at the
+/// scheduled real time whether or not anyone is online or locked in, using whatever is queued.
+/// </summary>
+public sealed record ChunkSchedule
+{
+    /// <summary>Game time one chunk runs.</summary>
+    public TimeSpan GameTime { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>Daily start time, "HH:mm", in <see cref="TimeZoneId"/>. (Cron-style schedules are not supported yet.)</summary>
+    public string DailyAt { get; init; } = "00:00";
+
+    /// <summary>The host's time zone (a system id). A host sets it from its own machine.</summary>
+    public string TimeZoneId { get; init; } = "UTC";
+
+    public ChunkEventBehaviour OnEvent { get; init; } = ChunkEventBehaviour.Ignore;
+    public ChunkCatchUp CatchUp { get; init; } = ChunkCatchUp.RunAll;
+    public int MaxCatchUpChunks { get; init; } = 5;
+
+    /// <summary>When every connected human has locked in, run the chunk at once instead of waiting (off by default).
+    /// It uses up the next scheduled slot.</summary>
+    public bool StartEarlyWhenAllLocked { get; init; }
+
+    public static readonly TimeSpan MinGameTime = TimeSpan.FromHours(1), MaxGameTime = TimeSpan.FromDays(3650);
+
+    public string? Validate()
+    {
+        if (GameTime < MinGameTime || GameTime > MaxGameTime) return "Chunk game time must be between 1 hour and 3650 days.";
+        if (!TimeOnly.TryParseExact(DailyAt ?? "", "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out _)) return "Chunk start time must be HH:mm.";
+        try { TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId ?? ""); }
+        catch (Exception) { return "Unknown time zone."; }
+        if (!Enum.IsDefined(OnEvent)) return "Unknown chunk event behaviour.";
+        if (!Enum.IsDefined(CatchUp)) return "Unknown chunk catch-up.";
+        if (MaxCatchUpChunks < 1 || MaxCatchUpChunks > 100) return "Max catch-up chunks must be 1 to 100.";
+        return null;
+    }
+
+    /// <summary>The first scheduled start strictly after <paramref name="afterUtc"/> (UTC). Clients use it to count down.</summary>
+    public DateTime NextAfter(DateTime afterUtc)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
+        var at = TimeOnly.ParseExact(DailyAt, "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(afterUtc, DateTimeKind.Utc), zone);
+        for (int d = 0; d < 4; d++)
+        {
+            var candidate = local.Date.AddDays(d) + at.ToTimeSpan();
+            if (zone.IsInvalidTime(candidate)) candidate = candidate.AddHours(1);   // a spring-forward gap
+            var utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(candidate, DateTimeKind.Unspecified), zone);
+            if (utc > afterUtc) return DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        }
+        return DateTime.SpecifyKind(afterUtc.AddDays(1), DateTimeKind.Utc);
+    }
+}
+
+/// <summary>Where scheduled chunks stand. Lock-in names only who has locked in, never what they queued.</summary>
+public sealed record ChunkStatus(
+    bool Running,
+    DateTime? NextChunkUtc,
+    TimeSpan GameTime,
+    IReadOnlyList<PauseParticipant> Locked,
+    IReadOnlyList<PauseParticipant> NotLocked,
+    bool StartsEarlyWhenAllLocked,
+    int CatchUpPending);
+
 public sealed record TimePolicy
 {
     public const int CurrentVersion = 1;
@@ -57,6 +144,9 @@ public sealed record TimePolicy
     public const double MinSlowdownFactor = 0.01, MaxSlowdownFactor = 0.9;
     public const int MinSlowdownSeconds = 5, MaxSlowdownSeconds = 24 * 60 * 60;
 
+    /// <summary>Null = the clock runs freely (the default). Set = simultaneous turns: the clock is held between chunks.</summary>
+    public ChunkSchedule? Chunks { get; init; }
+
     /// <summary>Whether non-host players may pause the shared clock.</summary>
     public bool GuestsMayPause { get; init; } = true;
 
@@ -74,6 +164,12 @@ public sealed record TimePolicy
             return $"Slowdown factor must be between {MinSlowdownFactor} and {MaxSlowdownFactor}.";
         if (SlowdownRealSeconds < MinSlowdownSeconds || SlowdownRealSeconds > MaxSlowdownSeconds)
             return $"Slowdown must last between {MinSlowdownSeconds} and {MaxSlowdownSeconds} seconds.";
+        if (Chunks != null)
+        {
+            if (Chunks.Validate() is { } chunkWhy) return chunkWhy;
+            if (Chunks.OnEvent == ChunkEventBehaviour.PauseUntilReadyOrTimeout && MaxPauseRealMinutes == null)
+                return "Pausing on events during a chunk needs a max pause time, so an absent player cannot hold it forever.";
+        }
         if (!System.Enum.IsDefined(Trigger)) return "Unknown halt trigger.";
         if (Version != CurrentVersion) return $"Unsupported time policy version {Version}.";
         if (MaxPauseRealMinutes is { } m && (m < 1 || m > MaxPauseLimitMinutes))

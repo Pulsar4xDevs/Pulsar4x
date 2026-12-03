@@ -110,6 +110,8 @@ namespace Pulsar4X.Engine.Api
             lock (_pauseLock) { _slowTimer?.Dispose(); _slowTimer = null; _slowed = false; _slowGeneration++; }
             _game.TimePulse.SpeedScale = 1.0;
             _game.TimePulse.HaltHandler = null;
+            lock (_chunkLock) { _chunkTimer?.Dispose(); _chunkTimer = null; }
+            _game.TimePulse.RunUntil = null;
             EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
             lock (_sinkLock)
             {
@@ -196,6 +198,7 @@ namespace Pulsar4X.Engine.Api
                 ResumeIfAllReady();
                 BroadcastPauseStatus();
             }
+            CheckEarlyStart();   // the leaver may have been the last one not locked in
         }
 
         // The focused system gets foreground-observer scheduling priority in the engine, and its
@@ -301,6 +304,7 @@ namespace Pulsar4X.Engine.Api
             lock (_pauseLock) _ready.Clear();
             ArmAutoResume();
             BroadcastPauseStatus();
+            OnChunkClockStopped();
         }
 
         // The position-relevant, server-computed movers of one system (the focused one), owner-scoped.
@@ -358,6 +362,8 @@ namespace Pulsar4X.Engine.Api
         // A new policy acts on a clock that is already stopped: the max-pause countdown (re)starts from now, or ends.
         private void OnTimePolicyChanged(TimePolicy previous, TimePolicy current)
         {
+            if (!Equals(previous.Chunks, current.Chunks))
+                ApplyChunkPolicy(current.Chunks);
             if (_slowed)
             {
                 if (current.Response != HaltResponse.Slowdown) EndSlowdown(clearReasons: true);
@@ -376,6 +382,184 @@ namespace Pulsar4X.Engine.Api
             }
         }
 
+        // ----- scheduled chunks: simultaneous turns -----
+
+        // Between chunks the clock is held; players queue orders and lock in. At the scheduled real time a chunk of game
+        // time runs whether or not anyone is online or locked in. NextChunkUtc is saved with the game; locks are not.
+        private readonly object _chunkLock = new();
+        private readonly HashSet<int> _locked = new();
+        private volatile bool _chunkRunning;
+        private int _chunksToRun;
+        private ITimer? _chunkTimer;
+
+        /// <summary>A chunk this late or less still runs under <see cref="ChunkCatchUp.Skip"/>.</summary>
+        public static readonly TimeSpan OnTimeGrace = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// Starts the chunk scheduler for a game whose policy has chunks: holds the clock, sets the next start if there is none,
+        /// and catches up on chunks missed while the host was down (per the policy). Call once after the policy is set.
+        /// Safe to call when the policy has no chunks.
+        /// </summary>
+        public void StartScheduler()
+        {
+            if (_game.TimePolicy.Chunks == null) return;
+            HoldClockForChunks();
+            ProcessDueChunks();
+        }
+
+        private void HoldClockForChunks()
+        {
+            if (!_chunkRunning && _game.TimePulse.IsRunning) _game.TimePulse.PauseTime();
+        }
+
+        // The schedule changed (or was switched on or off): the next start is recomputed from now, applying at once.
+        private void ApplyChunkPolicy(ChunkSchedule? chunks)
+        {
+            lock (_chunkLock)
+            {
+                lock (_pauseLock) _locked.Clear();
+                if (chunks == null)
+                {
+                    _game.NextChunkUtc = null;
+                    _chunksToRun = 0;
+                    _chunkTimer?.Dispose(); _chunkTimer = null;
+                }
+                else
+                {
+                    HoldClockForChunks();
+                    _game.NextChunkUtc = chunks.NextAfter(Clock.GetUtcNow().UtcDateTime);
+                    _chunksToRun = 0;
+                    ArmChunkTimer();
+                }
+            }
+            BroadcastPauseStatus();
+        }
+
+        private void ArmChunkTimer()
+        {
+            lock (_chunkLock)
+            {
+                _chunkTimer?.Dispose(); _chunkTimer = null;
+                if (_game.TimePolicy.Chunks == null || _game.NextChunkUtc is not { } next) return;
+                var wait = next - Clock.GetUtcNow().UtcDateTime;
+                _chunkTimer = Clock.CreateTimer(_ => ProcessDueChunks(), null,
+                    wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        // Runs whatever is due: the chunk whose time has come and, per the catch-up setting, those missed while down.
+        private void ProcessDueChunks()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks) return;
+                var now = Clock.GetUtcNow().UtcDateTime;
+                if (_game.NextChunkUtc is not { } next)
+                {
+                    _game.NextChunkUtc = chunks.NextAfter(now);
+                    ArmChunkTimer();
+                    return;
+                }
+                if (_chunkRunning) return;   // due while one runs: picked up when it finishes
+                if (now < next) { ArmChunkTimer(); return; }
+
+                int slots = 0;
+                var after = next;
+                while (after <= now && slots < 10_000) { slots++; after = chunks.NextAfter(after); }
+                int run = chunks.CatchUp switch
+                {
+                    ChunkCatchUp.RunAll => Math.Min(slots, chunks.MaxCatchUpChunks),
+                    ChunkCatchUp.RunOne => 1,
+                    _ => now - next <= OnTimeGrace ? 1 : 0,
+                };
+                _game.NextChunkUtc = after;
+                _chunksToRun = Math.Max(0, run - 1);
+                ArmChunkTimer();
+                if (run > 0) BeginChunk(); else BroadcastPauseStatus();
+            }
+        }
+
+        private void BeginChunk()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks) return;
+                var tp = _game.TimePulse;
+                lock (_pauseLock) _locked.Clear();
+                ClearPauseTracking();
+                _chunkRunning = true;
+                tp.RunUntil = tp.GameGlobalDateTime + chunks.GameTime;
+                tp.StartTime();
+            }
+            BroadcastTimeChanged();
+            BroadcastPauseStatus();
+        }
+
+        // After a stop: if the chunk reached its end, close it and go on to a queued catch-up chunk or whatever is next due.
+        private void OnChunkClockStopped()
+        {
+            if (!_chunkRunning) return;
+            var tp = _game.TimePulse;
+            if (tp.LastFault != null || tp.RunUntil is not { } until || tp.GameGlobalDateTime < until) return;   // halted mid-chunk
+            lock (_chunkLock)
+            {
+                _chunkRunning = false;
+                tp.RunUntil = null;
+                tp.ForgetHaltReasons();
+                ClearPauseTracking();
+                lock (_pauseLock) _locked.Clear();
+                if (_chunksToRun > 0)
+                {
+                    _chunksToRun--;
+                    BeginChunk();
+                    return;
+                }
+            }
+            BroadcastPauseStatus();
+            ProcessDueChunks();
+        }
+
+        private void HandleChunkAction(PlayerSession session, bool host, TimeControlAction action)
+        {
+            if (_game.TimePolicy.Chunks == null) return;
+            if (action == TimeControlAction.RunChunkNow)
+            {
+                if (host && !_chunkRunning) ConsumeNextSlotAndBegin();
+                return;
+            }
+            if (_sessions[session.SessionId].IsSpaceMaster || !_game.IsHumanFaction(session.FactionId) || _chunkRunning) return;
+            lock (_pauseLock)
+            {
+                if (action == TimeControlAction.LockIn) _locked.Add(session.FactionId);
+                else _locked.Remove(session.FactionId);
+            }
+            BroadcastPauseStatus();
+            if (action == TimeControlAction.LockIn) CheckEarlyStart();
+        }
+
+        // An early run (all locked in, or the host's Run now) uses up the next scheduled slot.
+        private void ConsumeNextSlotAndBegin()
+        {
+            lock (_chunkLock)
+            {
+                if (_game.TimePolicy.Chunks is not { } chunks || _chunkRunning) return;
+                var now = Clock.GetUtcNow().UtcDateTime;
+                var slot = _game.NextChunkUtc ?? chunks.NextAfter(now);
+                _game.NextChunkUtc = chunks.NextAfter(slot > now ? slot : now);
+                _chunksToRun = 0;
+                ArmChunkTimer();
+                BeginChunk();
+            }
+        }
+
+        private void CheckEarlyStart()
+        {
+            if (_game.TimePolicy.Chunks is not { StartEarlyWhenAllLocked: true } || _chunkRunning) return;
+            var connected = ConnectedHumanFactions();
+            bool all; lock (_pauseLock) all = connected.Count > 0 && connected.All(_locked.Contains);
+            if (all) ConsumeNextSlotAndBegin();
+        }
+
         // ----- slowdown response (real time) -----
 
         // While slowed the clock runs at TimePolicy.SlowdownFactor of normal speed (MasterTimePulse.SpeedScale; the
@@ -390,7 +574,19 @@ namespace Pulsar4X.Engine.Api
         private bool OnHaltRequested(int factionId, Pulsar4X.Events.Event reason)
         {
             var policy = _game.TimePolicy;
-            if (policy.Response != HaltResponse.Slowdown) return false;
+            if (policy.Chunks != null && _chunkRunning)
+            {
+                // Inside a chunk the schedule says what an event does; the Response setting is for free running.
+                switch (policy.Chunks.OnEvent)
+                {
+                    case ChunkEventBehaviour.Ignore:
+                        _game.TimePulse.ForgetHaltReasons();   // logged by the faction, nothing more
+                        return true;
+                    case ChunkEventBehaviour.PauseUntilReadyOrTimeout:
+                        return false;
+                }
+            }
+            else if (policy.Response != HaltResponse.Slowdown) return false;
             var now = Clock.GetUtcNow().UtcDateTime;
             DateTime until;
             lock (_pauseLock)
@@ -522,6 +718,20 @@ namespace Pulsar4X.Engine.Api
 
         private PauseStatus BuildPauseStatus(int viewerFactionId)
         {
+            var core = BuildCorePauseStatus(viewerFactionId);
+            if (_game.TimePolicy.Chunks is not { } chunks) return core;
+            var connected = ConnectedHumanFactions();
+            HashSet<int> locked; lock (_pauseLock) locked = _locked.ToHashSet();
+            PauseParticipant P(int id) => new(id, _game.Factions.TryGetValue(id, out var f) ? f.GetName(viewerFactionId) : id.ToString());
+            var status = new ChunkStatus(_chunkRunning, _game.NextChunkUtc, chunks.GameTime,
+                connected.Where(locked.Contains).OrderBy(i => i).Select(P).ToList(),
+                connected.Where(i => !locked.Contains(i)).OrderBy(i => i).Select(P).ToList(),
+                chunks.StartEarlyWhenAllLocked, _chunksToRun);
+            return core with { Chunk = status, ServerNowUtc = core.ServerNowUtc ?? Clock.GetUtcNow().UtcDateTime };
+        }
+
+        private PauseStatus BuildCorePauseStatus(int viewerFactionId)
+        {
             var tp = _game.TimePulse;
             if (tp.IsRunning && !_slowed) return PauseStatus.Running;
             if (!tp.IsRunning && _slowed) EndSlowdown(clearReasons: true);   // stale: the stop has not been reported yet
@@ -604,6 +814,17 @@ namespace Pulsar4X.Engine.Api
                 ResumeIfAllReady();
                 if (_game.TimePulse.IsRunning) { BroadcastTimeChanged(); BroadcastPauseStatus(); }
                 return;
+            }
+            if (request.Action is TimeControlAction.LockIn or TimeControlAction.Unlock or TimeControlAction.RunChunkNow)
+            {
+                HandleChunkAction(session, host, request.Action);
+                return;
+            }
+            if (_game.TimePolicy.Chunks != null)
+            {
+                // Simultaneous turns: no free pausing or stepping; only a chunk the host (or an event stop) left halted resumes.
+                if (request.Action is TimeControlAction.Pause or TimeControlAction.StepOnce) return;
+                if (request.Action == TimeControlAction.Start && !_chunkRunning) return;
             }
             if (request.Action == TimeControlAction.Pause ? !(host || GuestsMayPause) : !host) return;
             // Reject nonsense values before they reach the clock.
@@ -1066,7 +1287,7 @@ namespace Pulsar4X.Engine.Api
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
             sink(new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: _game.TimePolicy));
             var pause = BuildPauseStatus(session.FactionId);
-            if (pause.PausedBy.Count > 0)
+            if (pause.PausedBy.Count > 0 || pause.Chunk != null)
                 sink(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: pause));
 
             var faction = _projector.ProjectFaction(session.FactionId);
