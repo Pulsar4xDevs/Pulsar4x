@@ -6,23 +6,40 @@ using Pulsar4X.Engine;
 
 namespace Pulsar4X.Galaxy;
 
+/// <summary>Cosmetic layout of the galaxy map. Display only: no rule reads a position.</summary>
+public enum GalaxyShape
+{
+    Disc,
+    Ring,
+    Spiral,
+    Elliptical,
+}
+
 /// <summary>
-/// Settings for <see cref="GalaxyGraph"/>. Plain options for now; the new-game screen wires them up in a later phase.
+/// Settings for <see cref="GalaxyGraph"/>, saved with the game. The new-game screen edits them.
 /// </summary>
 public sealed class GalaxyGraphSettings
 {
-    /// <summary>The largest galaxy-size setting the generator supports (and is performance-tested at).</summary>
-    public const int MaxStarCount = 10_000;
+    /// <summary>The largest galaxy-size setting (the new-game screen and <see cref="GameSettings.MaxSystems"/> cap).</summary>
+    public const int MaxStarCount = 1000;
 
-    /// <summary>Galaxy size: the number of procedural stars, with ids 0..StarCount-1.</summary>
-    public int StarCount { get; set; } = 1000;
+    /// <summary>The generator itself accepts up to this many stars (a sanity check runs at this size).</summary>
+    public const int GeneratorStarLimit = 10_000;
 
-    /// <summary>
-    /// Link density: the average number of extra links per star on top of the spanning tree (which alone gives an
-    /// average of just under two). 0 is a pure tree (every route is a chokepoint); 2-3 is a well-connected web.
-    /// Because there is one jump point at each end of each link, this is also the jump-point density.
-    /// </summary>
-    public double ExtraLinksPerStar { get; set; } = 1.0;
+    /// <summary>Galaxy size: the number of procedural stars, with ids 0..StarCount-1. Anchored systems come on top.</summary>
+    public int StarCount { get; set; } = 100;
+
+    /// <summary>Cosmetic layout of the galaxy map.</summary>
+    public GalaxyShape Shape { get; set; } = GalaxyShape.Disc;
+
+    /// <summary>Fewest links (jump points) a star gets. 1 allows dead ends.</summary>
+    public int MinLinks { get; set; } = 1;
+
+    /// <summary>Most links a star gets, as far as the rules can keep to it (see determinism.md for when it is exceeded).</summary>
+    public int MaxLinks { get; set; } = 6;
+
+    /// <summary>The average a star's target link count is weighted towards (between MinLinks and MaxLinks).</summary>
+    public double AverageLinks { get; set; } = 2.5;
 
     /// <summary>Starting systems must be at least this many jumps from each other.</summary>
     public int MinStartSeparationJumps { get; set; } = 3;
@@ -30,11 +47,20 @@ public sealed class GalaxyGraphSettings
     /// <summary>Starting systems must be at most this many jumps from each other.</summary>
     public int MaxStartSeparationJumps { get; set; } = 8;
 
+    /// <summary>Links a starting system gets into the galaxy (its attach star, then that star's neighbours).</summary>
+    public int StartingSystemLinks { get; set; } = 2;
+
     /// <summary>How many rehashes a starting system gets before placement gives up and throws.</summary>
     public int MaxAnchorAttempts { get; set; } = 10_000;
 
-    /// <summary>Radius of the disc cosmetic positions are drawn in. Display only.</summary>
+    /// <summary>Radius of the cosmetic map. Display only.</summary>
     public double CosmeticRadius { get; set; } = 1.0;
+
+    public GalaxyGraphSettings Clone() => (GalaxyGraphSettings)MemberwiseClone();
+
+    /// <summary>A one-line description for save checks and logs.</summary>
+    public override string ToString() => FormattableString.Invariant(
+        $"stars {StarCount}, shape {Shape}, links {MinLinks}-{MaxLinks} avg {AverageLinks}, start band {MinStartSeparationJumps}-{MaxStartSeparationJumps}, start links {StartingSystemLinks}");
 }
 
 /// <summary>An anchored system (Sol, a blueprint system, a starting system) to tack onto the procedural galaxy.</summary>
@@ -50,25 +76,22 @@ public sealed record AnchorRequest(string Name, bool IsStartingSystem = false, i
 public sealed record AnchoredSystem(string Name, int Id, bool IsStartingSystem, int Attempt, IReadOnlyList<int> AttachStars);
 
 /// <summary>
-/// The lazy, positionless galaxy graph. Stars are ids 0..N-1; whether two stars are linked is a pure function of the
-/// game seed and the pair, so a star's links are the same whichever star is asked about first. Nothing here reads
-/// a runtime stream, the clock or the order of queries. See docs/design/determinism.md.
+/// The galaxy graph. Stars are ids 0..N-1 with no position in the rules. The whole graph (ints only) is a pure function
+/// of the game seed and the settings, worked out once when the graph is made, so it is the same whichever star is asked
+/// about first. Star systems themselves stay lazy: they are built from <see cref="SystemSeed"/> when needed. Nothing here
+/// reads a runtime stream, the clock or the order of queries. See docs/design/determinism.md.
 /// </summary>
 public sealed class GalaxyGraph
 {
     /// <summary>Bump when a rule here changes, so a save can refuse to grow an unexplored galaxy by different rules.</summary>
-    public const int GeneratorVersion = 1;
+    public const int GeneratorVersion = 2;
 
     static readonly ulong StarDomain = SeedTree.Hash("star");
-    static readonly ulong ParentDomain = SeedTree.Hash("parent");
-    static readonly ulong LinkDomain = SeedTree.Hash("link");
 
     readonly ulong _root;
-    readonly ulong _linkThreshold; // a pair is an extra link when its hash is below this
-    readonly bool _anyExtraLinks;
-    readonly int[] _parent;        // _parent[i] = p(i), -1 for star 0; O(N) ints, computed up front
-    readonly object _lock = new();
-    readonly Dictionary<int, ReadOnlyCollection<int>> _proceduralLinks = new();
+    readonly int[] _parent;        // spanning-tree parent, -1 for the tree's root
+    readonly int[] _target;        // each star's target link count k_i
+    readonly ReadOnlyCollection<int>[] _links; // procedural links, ascending
     readonly Dictionary<int, List<int>> _anchorsAt = new();
     readonly List<AnchoredSystem> _anchors = new();
 
@@ -77,31 +100,143 @@ public sealed class GalaxyGraph
     public int StarCount { get; }
     public IReadOnlyList<AnchoredSystem> Anchors => _anchors;
 
+    /// <summary>The star the spanning tree grows from (the first in the shuffled tree order).</summary>
+    public int TreeRoot { get; }
+
     public GalaxyGraph(int masterSeed, GalaxyGraphSettings settings, IEnumerable<AnchorRequest>? anchors = null)
     {
-        if (settings.StarCount < 1 || settings.StarCount > GalaxyGraphSettings.MaxStarCount)
-            throw new ArgumentOutOfRangeException(nameof(settings), $"StarCount must be 1..{GalaxyGraphSettings.MaxStarCount}.");
-        if (settings.ExtraLinksPerStar < 0)
-            throw new ArgumentOutOfRangeException(nameof(settings), "ExtraLinksPerStar cannot be negative.");
+        if (settings.StarCount < 1 || settings.StarCount > GalaxyGraphSettings.GeneratorStarLimit)
+            throw new ArgumentOutOfRangeException(nameof(settings), $"StarCount must be 1..{GalaxyGraphSettings.GeneratorStarLimit}.");
+        if (settings.MinLinks < 1 || settings.MaxLinks < settings.MinLinks)
+            throw new ArgumentOutOfRangeException(nameof(settings), "Links must satisfy 1 <= MinLinks <= MaxLinks.");
+        if (settings.AverageLinks < settings.MinLinks || settings.AverageLinks > settings.MaxLinks)
+            throw new ArgumentOutOfRangeException(nameof(settings), "AverageLinks must be between MinLinks and MaxLinks.");
         if (settings.MinStartSeparationJumps < 0 || settings.MaxStartSeparationJumps < settings.MinStartSeparationJumps)
             throw new ArgumentOutOfRangeException(nameof(settings), "Start separation band must satisfy 0 <= min <= max.");
 
-        Settings = settings;
+        Settings = settings.Clone();
         MasterSeed = masterSeed;
         StarCount = settings.StarCount;
         _root = SeedTree.Root(masterSeed);
 
-        // Probability that a given pair is an extra link, so each star expects ExtraLinksPerStar of them.
-        double p = StarCount > 1 ? Math.Min(1.0, settings.ExtraLinksPerStar / (StarCount - 1)) : 0.0;
-        _anyExtraLinks = p > 0;
-        _linkThreshold = p >= 1.0 ? ulong.MaxValue : (ulong)(p * 18446744073709551616.0);
+        int n = StarCount;
+        _target = new int[n];
+        for (int i = 0; i < n; i++)
+            _target[i] = DrawTarget(i);
 
-        _parent = new int[StarCount];
-        _parent[0] = -1;
-        for (int i = 1; i < StarCount; i++)
-            _parent[i] = (int)(SeedTree.Derive(_root, ParentDomain, i) % (ulong)i);
+        var adjacency = new List<int>[n];
+        for (int i = 0; i < n; i++) adjacency[i] = new List<int>();
+        _parent = BuildTree(adjacency, out int treeRoot);
+        TreeRoot = treeRoot;
+        AddExtraLinks(adjacency);
+
+        _links = new ReadOnlyCollection<int>[n];
+        for (int i = 0; i < n; i++)
+        {
+            adjacency[i].Sort();
+            _links[i] = adjacency[i].AsReadOnly();
+        }
 
         PlaceAnchors(anchors ?? Array.Empty<AnchorRequest>());
+    }
+
+    /// <summary>
+    /// Star i's target link count: MinLinks plus a binomial draw over (MaxLinks - MinLinks) trials, each with chance
+    /// (AverageLinks - MinLinks) / (MaxLinks - MinLinks). Its mean is exactly AverageLinks and it peaks near it.
+    /// </summary>
+    int DrawTarget(int star)
+    {
+        int span = Settings.MaxLinks - Settings.MinLinks;
+        if (span == 0) return Settings.MinLinks;
+        double chance = (Settings.AverageLinks - Settings.MinLinks) / span;
+        var rng = new Pcg32Random(SeedTree.Derive(_root, "link-target", star));
+        int k = Settings.MinLinks;
+        for (int t = 0; t < span; t++)
+            if (rng.NextDouble() < chance) k++;
+        return k;
+    }
+
+    /// <summary>
+    /// The spanning tree. Stars join in a shuffled order (a permutation from the seed, so no id is favoured); each joins
+    /// one star that joined earlier, picked by hash among those with room under their own target, then under MaxLinks,
+    /// and as a last resort the earlier star with the fewest tree links. Every star then reaches the tree's root.
+    /// </summary>
+    int[] BuildTree(List<int>[] adjacency, out int treeRoot)
+    {
+        int n = StarCount;
+        var order = new int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        var shuffle = new Pcg32Random(SeedTree.Derive(_root, "tree-order", 0));
+        for (int i = n - 1; i > 0; i--)
+        {
+            int j = shuffle.Next(i + 1);
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+
+        var parent = new int[n];
+        parent[order[0]] = -1;
+        treeRoot = order[0];
+        for (int t = 1; t < n; t++)
+        {
+            int star = order[t];
+            var picks = new Pcg32Random(SeedTree.Derive(_root, "parent", star));
+            int chosen = -1;
+            for (int attempt = 0; attempt < 32 && chosen < 0; attempt++)
+            {
+                int candidate = order[picks.Next(t)];
+                int cap = attempt < 16 ? _target[candidate] : Settings.MaxLinks;
+                if (adjacency[candidate].Count < cap) chosen = candidate;
+            }
+            if (chosen < 0)
+            {
+                chosen = order[0];
+                for (int u = 1; u < t; u++)
+                    if (adjacency[order[u]].Count < adjacency[chosen].Count) chosen = order[u];
+            }
+            parent[star] = chosen;
+            adjacency[star].Add(chosen);
+            adjacency[chosen].Add(star);
+        }
+        return parent;
+    }
+
+    /// <summary>
+    /// Tops every star up to its target. Stars go in id order; each picks partners by hash among stars still under their
+    /// own target, then under MaxLinks, and as a last resort any star, so a star never ends below its target (and so
+    /// never below MinLinks) when the galaxy has enough stars. A link is two-way, so a partner counts it too.
+    /// </summary>
+    void AddExtraLinks(List<int>[] adjacency)
+    {
+        int n = StarCount;
+        for (int star = 0; star < n; star++)
+        {
+            int need = Math.Min(_target[star], n - 1) - adjacency[star].Count;
+            if (need <= 0) continue;
+            var picks = new Pcg32Random(SeedTree.Derive(_root, "link", star));
+            for (int pass = 0; pass < 3 && need > 0; pass++)
+            {
+                int attempts = 8 * need + 16;
+                for (int a = 0; a < attempts && need > 0; a++)
+                {
+                    int candidate = picks.Next(n);
+                    if (candidate == star || adjacency[star].Contains(candidate)) continue;
+                    int count = adjacency[candidate].Count;
+                    bool room = pass switch { 0 => count < _target[candidate], 1 => count < Settings.MaxLinks, _ => true };
+                    if (!room) continue;
+                    adjacency[star].Add(candidate);
+                    adjacency[candidate].Add(star);
+                    need--;
+                }
+            }
+            // Very small galaxies: walk the ids so the target is still met.
+            for (int candidate = 0; candidate < n && need > 0; candidate++)
+            {
+                if (candidate == star || adjacency[star].Contains(candidate)) continue;
+                adjacency[star].Add(candidate);
+                adjacency[candidate].Add(star);
+                need--;
+            }
+        }
     }
 
     /// <summary>A procedural star's system seed: the root of everything built inside that system.</summary>
@@ -111,65 +246,44 @@ public sealed class GalaxyGraph
         return SeedTree.Derive(_root, StarDomain, star);
     }
 
-    /// <summary>The star's spanning-tree parent p(i) = Derive(root, "parent", i) mod i, or -1 for star 0.</summary>
+    /// <summary>The star's spanning-tree parent, or -1 for <see cref="TreeRoot"/>.</summary>
     public int Parent(int star)
     {
         CheckStar(star);
         return _parent[star];
     }
 
-    /// <summary>Whether two procedural stars are linked (tree link or extra link; a pair counts once).</summary>
-    public bool AreProcedurallyLinked(int a, int b)
+    /// <summary>The star's target link count k_i, drawn from its seed. Its real count is at least this.</summary>
+    public int TargetLinks(int star)
     {
-        CheckStar(a);
-        CheckStar(b);
-        if (a == b) return false;
-        int lo = Math.Min(a, b), hi = Math.Max(a, b);
-        return _parent[hi] == lo || IsExtraLink(lo, hi);
+        CheckStar(star);
+        return _target[star];
     }
 
-    bool IsExtraLink(int lo, int hi)
-        => _anyExtraLinks && SeedTree.Derive(_root, LinkDomain, ((long)lo << 32) | (uint)hi) < _linkThreshold;
-
     /// <summary>
-    /// Every link of a star, sorted by id: procedural links first (ids >= 0 ascending), then anchored systems
-    /// attached to it (negative ids). Works for an anchored id too. One jump point per entry.
+    /// Every link of a graph id, one jump point each: procedural links (ids >= 0, ascending), then anchored systems
+    /// attached to it (negative ids, -1 first). For an anchored id, its attach stars.
     /// </summary>
     public IReadOnlyList<int> LinksOf(int id)
     {
         if (id < 0) return AnchorById(id).AttachStars;
         var procedural = ProceduralLinksOf(id);
-        List<int>? anchored;
-        lock (_lock)
-            _anchorsAt.TryGetValue(id, out anchored);
-        if (anchored == null) return procedural;
+        if (!_anchorsAt.TryGetValue(id, out var anchored)) return procedural;
         return procedural.Concat(anchored.OrderByDescending(x => x)).ToList().AsReadOnly();
     }
 
-    /// <summary>The procedural links of a star (no anchored systems). O(N) hashes the first time, then cached.</summary>
+    /// <summary>The procedural links of a star (no anchored systems).</summary>
     public IReadOnlyList<int> ProceduralLinksOf(int star)
     {
         CheckStar(star);
-        lock (_lock)
-        {
-            if (_proceduralLinks.TryGetValue(star, out var cached)) return cached;
-        }
-        var list = new List<int>();
-        for (int j = 0; j < StarCount; j++)
-        {
-            if (j == star) continue;
-            int lo = Math.Min(star, j), hi = Math.Max(star, j);
-            if (_parent[hi] == lo || IsExtraLink(lo, hi))
-                list.Add(j);
-        }
-        var result = list.AsReadOnly();
-        lock (_lock)
-            _proceduralLinks[star] = result;
-        return result;
+        return _links[star];
     }
 
     /// <summary>Whether two graph ids (procedural or anchored) are linked.</summary>
     public bool AreLinked(int a, int b) => a != b && LinksOf(a).Contains(b);
+
+    /// <summary>Whether a graph id is a procedural star or a placed anchored system.</summary>
+    public bool Contains(int id) => id >= 0 ? id < StarCount : -id - 1 < _anchors.Count;
 
     /// <summary>
     /// The seed of the jump point in <paramref name="id"/>'s system that leads to <paramref name="other"/>:
@@ -183,18 +297,42 @@ public sealed class GalaxyGraph
         return SeedTree.Derive(systemNode, "jump-point", other);
     }
 
-    /// <summary>A cosmetic map position in a disc, derived from the star's seed. Nothing in the logic may use it.</summary>
+    /// <summary>
+    /// A cosmetic map position for a star, in the galaxy's <see cref="GalaxyGraphSettings.Shape"/>, derived from the
+    /// star's seed. Display only: nothing in the rules may use it.
+    /// </summary>
     public (double X, double Y) CosmeticPosition(int star)
     {
         var rng = new Pcg32Random(SeedTree.Derive(SystemSeed(star), "position", 0));
-        double r = Settings.CosmeticRadius * Math.Sqrt(rng.NextDouble());
-        double theta = 2 * Math.PI * rng.NextDouble();
+        double u = rng.NextDouble(), v = rng.NextDouble(), w = rng.NextDouble();
+        double radius = Settings.CosmeticRadius;
+        double r, theta;
+        switch (Settings.Shape)
+        {
+            case GalaxyShape.Ring:
+                r = radius * (0.7 + 0.3 * u);
+                theta = 2 * Math.PI * v;
+                break;
+            case GalaxyShape.Spiral:
+                // Two arms; stars scatter a little off the arm.
+                r = radius * Math.Sqrt(u);
+                theta = 3 * Math.PI * r / radius + (v < 0.5 ? 0 : Math.PI) + (w - 0.5) * 0.6;
+                break;
+            case GalaxyShape.Elliptical:
+                r = radius * Math.Sqrt(u);
+                theta = 2 * Math.PI * v;
+                return (r * Math.Cos(theta), 0.5 * r * Math.Sin(theta));
+            default:
+                r = radius * Math.Sqrt(u);
+                theta = 2 * Math.PI * v;
+                break;
+        }
         return (r * Math.Cos(theta), r * Math.Sin(theta));
     }
 
     public AnchoredSystem Anchor(string name) => _anchors.First(a => a.Name == name);
 
-    AnchoredSystem AnchorById(int id)
+    public AnchoredSystem AnchorById(int id)
     {
         int index = -id - 1;
         if (index < 0 || index >= _anchors.Count) throw new ArgumentOutOfRangeException(nameof(id));

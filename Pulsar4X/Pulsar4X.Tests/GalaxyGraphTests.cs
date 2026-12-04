@@ -17,12 +17,16 @@ public class GalaxyGraphTests
 {
     static readonly int[] Seeds = { 1, 2, 12345, 987654321 };
 
-    static GalaxyGraphSettings Settings(int stars = 500, double extra = 1.0, int min = 3, int max = 8)
-        => new() { StarCount = stars, ExtraLinksPerStar = extra, MinStartSeparationJumps = min, MaxStartSeparationJumps = max };
+    static GalaxyGraphSettings Settings(int stars = 500, int minLinks = 1, int maxLinks = 6, double avgLinks = 2.5, int min = 3, int max = 8)
+        => new()
+        {
+            StarCount = stars, MinLinks = minLinks, MaxLinks = maxLinks, AverageLinks = avgLinks,
+            MinStartSeparationJumps = min, MaxStartSeparationJumps = max,
+        };
 
     static readonly AnchorRequest[] Anchors =
     {
-        new("Sol", IsStartingSystem: true, Links: 2),
+        new("system-sol", IsStartingSystem: true, Links: 2),
         new("Alpha Centauri"),
         new("start:Vega", IsStartingSystem: true, Links: 3),
         new("start:Tau Ceti", IsStartingSystem: true, Links: 2),
@@ -33,7 +37,7 @@ public class GalaxyGraphTests
     {
         var lines = new List<string>();
         for (int i = 0; i < g.StarCount; i++)
-            lines.Add($"{i} seed={g.SystemSeed(i)} parent={g.Parent(i)} links={string.Join(",", g.LinksOf(i))}");
+            lines.Add($"{i} seed={g.SystemSeed(i)} parent={g.Parent(i)} target={g.TargetLinks(i)} links={string.Join(",", g.LinksOf(i))}");
         foreach (var a in g.Anchors)
             lines.Add($"{a.Name} id={a.Id} start={a.IsStartingSystem} attempt={a.Attempt} attach={string.Join(",", a.AttachStars)}");
         return lines;
@@ -93,7 +97,7 @@ public class GalaxyGraphTests
     {
         foreach (int seed in Seeds)
         {
-            var g = new GalaxyGraph(seed, Settings(extra: 2.5), Anchors);
+            var g = new GalaxyGraph(seed, Settings(maxLinks: 8, avgLinks: 4), Anchors);
             var ids = Enumerable.Range(0, g.StarCount).Concat(g.Anchors.Select(a => a.Id));
             foreach (int a in ids)
             {
@@ -107,32 +111,89 @@ public class GalaxyGraphTests
     }
 
     [Test]
-    public void TreeLinks_AreAlwaysPresent_AndAZeroDensityGalaxyIsExactlyTheTree()
+    public void TreeLinks_AreAlwaysPresent_AndOneLinkEachIsExactlyTheTree()
     {
-        var tree = new GalaxyGraph(7, Settings(extra: 0));
+        var tree = new GalaxyGraph(7, Settings(minLinks: 1, maxLinks: 1, avgLinks: 1));
         int degreeSum = 0;
         for (int i = 0; i < tree.StarCount; i++)
         {
             degreeSum += tree.LinksOf(i).Count;
-            if (i > 0)
-            {
-                Assert.That(tree.Parent(i), Is.InRange(0, i - 1));
+            if (i != tree.TreeRoot)
                 Assert.That(tree.LinksOf(i), Does.Contain(tree.Parent(i)));
-            }
+            // Every parent chain ends at the tree root.
+            int s = i, steps = 0;
+            while (s != tree.TreeRoot && steps++ <= tree.StarCount) s = tree.Parent(s);
+            Assert.That(s, Is.EqualTo(tree.TreeRoot), $"star {i}");
         }
+        Assert.That(tree.Parent(tree.TreeRoot), Is.EqualTo(-1));
         Assert.That(degreeSum / 2, Is.EqualTo(tree.StarCount - 1), "a pure tree has N-1 links");
     }
 
-    [Test]
-    public void LinkDensity_GivesRoughlyTheRequestedExtraLinksPerStar()
+    [TestCase(1, 6, 2.5)]
+    [TestCase(2, 5, 3.0)]
+    [TestCase(3, 3, 3.0)]
+    public void EveryStar_HasAtLeastMinLinks_AndAtLeastItsOwnTarget(int minLinks, int maxLinks, double avg)
     {
-        foreach (double extra in new[] { 0.5, 1.0, 3.0 })
+        foreach (int seed in Seeds)
         {
-            var g = new GalaxyGraph(99, Settings(stars: 2000, extra: extra));
-            double degreeSum = Enumerable.Range(0, g.StarCount).Sum(i => g.LinksOf(i).Count);
-            double treeDegree = 2.0 * (g.StarCount - 1) / g.StarCount;
-            double measuredExtra = degreeSum / g.StarCount - treeDegree;
-            Assert.That(measuredExtra, Is.EqualTo(extra).Within(0.15 + extra * 0.1), $"extra {extra}");
+            var g = new GalaxyGraph(seed, Settings(stars: 1000, minLinks: minLinks, maxLinks: maxLinks, avgLinks: avg));
+            for (int i = 0; i < g.StarCount; i++)
+            {
+                Assert.That(g.TargetLinks(i), Is.InRange(minLinks, maxLinks));
+                Assert.That(g.LinksOf(i).Count, Is.GreaterThanOrEqualTo(g.TargetLinks(i)), $"seed {seed} star {i}");
+            }
+        }
+    }
+
+    [Test]
+    public void Defaults_KeepToMaxLinks_HitTheAverage_AndLeaveSomeDeadEnds()
+    {
+        var defaults = new GalaxyGraphSettings { StarCount = 1000 };
+        foreach (int seed in Seeds)
+        {
+            var g = new GalaxyGraph(seed, defaults);
+            var degrees = Enumerable.Range(0, g.StarCount).Select(i => g.LinksOf(i).Count).ToList();
+            double meanTarget = Enumerable.Range(0, g.StarCount).Average(g.TargetLinks);
+            Assert.That(meanTarget, Is.EqualTo(defaults.AverageLinks).Within(0.15), $"seed {seed} mean target");
+            Assert.That(degrees.Average(), Is.EqualTo(defaults.AverageLinks).Within(0.5), $"seed {seed} mean degree");
+            Assert.That(degrees.Max(), Is.LessThanOrEqualTo(defaults.MaxLinks), $"seed {seed} max degree");
+            double deadEnds = degrees.Count(d => d == 1) / (double)g.StarCount;
+            Assert.That(deadEnds, Is.InRange(0.01, 0.25), $"seed {seed} dead-end share");
+        }
+    }
+
+    [Test]
+    public void TreeOrder_IsShuffled_SoLowIdsAreNotHubs()
+    {
+        var roots = new HashSet<int>();
+        double star0 = 0, everyone = 0;
+        foreach (int seed in Enumerable.Range(1, 20))
+        {
+            var g = new GalaxyGraph(seed, Settings());
+            roots.Add(g.TreeRoot);
+            star0 += g.LinksOf(0).Count;
+            everyone += Enumerable.Range(0, g.StarCount).Average(i => g.LinksOf(i).Count);
+            // Parents point anywhere, not only at lower ids.
+            int higherParents = Enumerable.Range(0, g.StarCount).Count(i => g.Parent(i) > i);
+            Assert.That(higherParents, Is.GreaterThan(g.StarCount / 4), $"seed {seed}");
+        }
+        Assert.That(roots.Count, Is.GreaterThan(15), "the tree root should move with the seed");
+        Assert.That(star0 / 20, Is.LessThan(everyone / 20 + 1.0), "star 0 should not be a hub");
+    }
+
+    [Test]
+    public void DegreeStats_AtTheLargestSize()
+    {
+        var defaults = new GalaxyGraphSettings { StarCount = GalaxyGraphSettings.MaxStarCount };
+        foreach (int seed in new[] { 1, 12345678 })
+        {
+            var g = new GalaxyGraph(seed, defaults);
+            var degrees = Enumerable.Range(0, g.StarCount).Select(i => g.LinksOf(i).Count).ToList();
+            var histogram = degrees.GroupBy(d => d).OrderBy(x => x.Key).Select(x => $"{x.Key}:{x.Count()}");
+            int overTarget = Enumerable.Range(0, g.StarCount).Count(i => degrees[i] > g.TargetLinks(i));
+            TestContext.Progress.WriteLine(FormattableString.Invariant(
+                $"GalaxyGraph seed {seed} N={g.StarCount} ({defaults}): degree histogram {string.Join(" ", histogram)}; mean {degrees.Average():F2}, max {degrees.Max()}, dead ends {degrees.Count(d => d == 1)} ({100.0 * degrees.Count(d => d == 1) / g.StarCount:F1}%), above own target {overTarget}, above MaxLinks {degrees.Count(d => d > defaults.MaxLinks)}"));
+            Assert.That(degrees.Min(), Is.GreaterThanOrEqualTo(defaults.MinLinks));
         }
     }
 
@@ -140,16 +201,16 @@ public class GalaxyGraphTests
     public void EveryStarAndAnchor_IsReachable()
     {
         foreach (int seed in Seeds)
-            foreach (double extra in new[] { 0.0, 1.0 })
+            foreach (double avg in new[] { 1.0, 2.5 })
             {
-                var g = new GalaxyGraph(seed, Settings(extra: extra), Anchors);
+                var g = new GalaxyGraph(seed, Settings(maxLinks: avg == 1.0 ? 1 : 6, avgLinks: avg), Anchors);
                 var seen = new HashSet<int> { 0 };
                 var queue = new Queue<int>();
                 queue.Enqueue(0);
                 while (queue.Count > 0)
                     foreach (int n in g.LinksOf(queue.Dequeue()))
                         if (seen.Add(n)) queue.Enqueue(n);
-                Assert.That(seen.Count, Is.EqualTo(g.StarCount + g.Anchors.Count), $"seed {seed} extra {extra}");
+                Assert.That(seen.Count, Is.EqualTo(g.StarCount + g.Anchors.Count), $"seed {seed} avg {avg}");
             }
     }
 
@@ -180,11 +241,11 @@ public class GalaxyGraphTests
             Assert.That(anchored.ProceduralLinksOf(i), Is.EqualTo(plain.LinksOf(i)), $"star {i}");
     }
 
-    [TestCase(3, 8)]
-    [TestCase(5, 6)] // tight band: forces rehashing
-    public void StartingSystems_RespectTheJumpBand(int min, int max)
+    [TestCase(3, 8, 6)]
+    [TestCase(5, 7, 4)] // tight band: forces rehashing
+    public void StartingSystems_RespectTheJumpBand(int min, int max, int count)
     {
-        var starts = Enumerable.Range(0, 6).Select(i => new AnchorRequest($"start:{i}", true, 2)).ToList();
+        var starts = Enumerable.Range(0, count).Select(i => new AnchorRequest($"start:{i}", true, 2)).ToList();
         int rehashed = 0;
         foreach (int seed in Seeds)
         {
@@ -237,19 +298,19 @@ public class GalaxyGraphTests
         }
     }
 
-    [Test]
-    public void LargestGalaxy_IsFastEnough()
+    [TestCase(GalaxyGraphSettings.MaxStarCount, 200)]
+    [TestCase(GalaxyGraphSettings.GeneratorStarLimit, 3000)] // sanity check well past the setting's cap
+    public void LargestGalaxy_IsFastEnough(int stars, double budgetMs)
     {
-        var settings = Settings(stars: GalaxyGraphSettings.MaxStarCount, extra: 2.0);
-        var starts = Enumerable.Range(0, 8).Select(i => new AnchorRequest($"start:{i}", true, 3)).Append(new AnchorRequest("Sol")).ToList();
+        // Starting systems must all sit within the band of each other, which gets harder as the galaxy grows.
+        var settings = new GalaxyGraphSettings { StarCount = stars, MaxStartSeparationJumps = stars > 1000 ? 16 : 8 };
+        var starts = Enumerable.Range(0, 8).Select(i => new AnchorRequest($"start:{i}", true, 3)).Append(new AnchorRequest("system-sol", true, 2)).ToList();
 
         var sw = Stopwatch.StartNew();
-        var g = new GalaxyGraph(2026, settings, starts);
-        double buildMs = sw.Elapsed.TotalMilliseconds;
-
+        new GalaxyGraph(2026, settings, starts); // JIT warm-up
         sw.Restart();
-        for (int i = 0; i < 200; i++) g.LinksOf((int)(SeedTree.Mix((ulong)i) % (ulong)g.StarCount));
-        double perStarMs = sw.Elapsed.TotalMilliseconds / 200;
+        var g = new GalaxyGraph(2027, settings, starts);
+        double buildMs = sw.Elapsed.TotalMilliseconds;
 
         sw.Restart();
         int visited = 0;
@@ -261,14 +322,12 @@ public class GalaxyGraphTests
             foreach (int n in g.LinksOf(queue.Dequeue()))
                 if (seen.Add(n)) queue.Enqueue(n);
         }
-        double wholeGalaxyMs = sw.Elapsed.TotalMilliseconds;
+        double walkMs = sw.Elapsed.TotalMilliseconds;
 
-        TestContext.Progress.WriteLine(
-            $"GalaxyGraph N={g.StarCount}: construct+place {starts.Count} anchors {buildMs:F0} ms (attempts {string.Join(",", g.Anchors.Select(a => a.Attempt))}), " +
-            $"LinksOf uncached {perStarMs:F3} ms/star, every star's links {wholeGalaxyMs:F0} ms, visited {visited}");
+        TestContext.Progress.WriteLine(FormattableString.Invariant(
+            $"GalaxyGraph N={g.StarCount}: whole graph + {starts.Count} starting systems {buildMs:F1} ms (attempts {string.Join(",", g.Anchors.Select(a => a.Attempt))}), walk every link {walkMs:F1} ms, visited {visited}"));
 
         Assert.That(visited, Is.EqualTo(g.StarCount + g.Anchors.Count));
-        Assert.That(perStarMs, Is.LessThan(20), "one star's links should be well under a frame");
-        Assert.That(buildMs, Is.LessThan(10_000));
+        Assert.That(buildMs, Is.LessThan(budgetMs));
     }
 }
