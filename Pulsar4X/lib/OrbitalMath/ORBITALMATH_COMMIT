@@ -1,4 +1,4 @@
 repo: https://github.com/Pulsar4xDevs/OrbitalMath
-commit: 5c4428ce91afeb32863c9fa1b68312349a3410cd
-subject: Add null reference type (NRT) information to EntityBase Parent.
+commit: bcc3827102fb985b3d1c7ed62e60e827a5d8988b
+subject: Cleanup unused `internal` struct.
 built: Release, Deterministic, source embedded in the pdb, by tools/update-orbitalmath.sh
