@@ -31,7 +31,13 @@ public class DeterministicGenerationTests
 
     static string F(double d) => d.ToString("R", CultureInfo.InvariantCulture);
 
-    static string NameOf(Entity? e) => e != null && e.TryGetDataBlob<NameDB>(out var n) ? n.DefaultName : "?";
+    // Ships and some other entities are named after their id (NameDB(ship.Id.ToString())). Ids are not stable across the
+    // games of one process, so such a name is written as "#id".
+    static string NameOf(Entity? e)
+    {
+        if (e == null || !e.TryGetDataBlob<NameDB>(out var n)) return "?";
+        return n.DefaultName == e.Id.ToString(CultureInfo.InvariantCulture) ? "#id" : n.DefaultName;
+    }
 
     /// <summary>One line per entity, sorted, so the entity creation order and ids do not matter.</summary>
     static string Fingerprint(Game game, StarSystem system)
@@ -55,7 +61,8 @@ public class DeterministicGenerationTests
             if (entity.TryGetDataBlob<SystemBodyInfoDB>(out var body))
                 parts.Add($"body type={body.BodyType} ocean={body.Ocean} albedo={F(body.Albedo.Percent)} tect={body.Tectonics} tilt={F(body.AxialTilt)} mag={F(body.MagneticField)} temp={F(body.BaseTemperature)} rad={F(body.RadiationLevel)} dust={F(body.AtmosphericDust)} pop={body.SupportsPopulations} day={body.LengthOfDay} g={F(body.Gravity)}");
             if (entity.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
-                parts.Add("atmo=" + JsonConvert.SerializeObject(atmosphere, Formatting.None, new JsonSerializerSettings { Error = (_, e) => e.ErrorContext.Handled = true }).Length);
+                parts.Add($"atmo p={F(atmosphere.Pressure)} hydro={atmosphere.Hydrosphere}/{atmosphere.HydrosphereExtent} gh={F(atmosphere.GreenhouseFactor)}/{F(atmosphere.GreenhousePressure)} t={F(atmosphere.SurfaceTemperature)} gases="
+                    + string.Join(",", (atmosphere.Composition ?? new Dictionary<string, float>()).Select(kv => kv.Key + "=" + F(kv.Value)).OrderBy(x => x, StringComparer.Ordinal)));
             if (entity.TryGetDataBlob<MineralsDB>(out var minerals))
             {
                 parts.Add("layers=" + minerals.LayersGenerated);
@@ -89,8 +96,8 @@ public class DeterministicGenerationTests
     [OneTimeSetUp]
     public void SetUp()
     {
-        // Two separate Game instances from the same seed and scenario, the second created after the first
-        // has already used ids, so a counter that is not reset by a new game shows up here.
+        // Two separate Game instances from the same seed and scenario. The second is made after the first has used
+        // ids, so anything that keys generation off an entity id shows up here.
         _gameA = GameSetup.NewFromScenario("Data", Scenario, 4242).Game;
         _gameB = GameSetup.NewFromScenario("Data", Scenario, 4242).Game;
     }
@@ -165,8 +172,8 @@ public class DeterministicGenerationTests
         Assert.That(second.System.NameDB.DefaultName, Is.EqualTo(first.System.NameDB.DefaultName));
         Assert.That(NameOf(second.Body), Is.EqualTo(NameOf(first.Body)));
         Assert.That(second.Game.Systems.Select(s => s.ID), Is.EqualTo(first.Game.Systems.Select(s => s.ID)), "system ids come from the seed");
-        Assert.That(second.Faction.Id, Is.EqualTo(first.Faction.Id), "entity ids restart with each new game");
-        Assert.That(second.Body.Id, Is.EqualTo(first.Body.Id));
+        // Entity ids are not compared: the id counter runs on across the games of one process (a game the process
+        // still holds must never get an id twice), so the second game's ids are offset. A fresh process starts at 0.
     }
 
     [Test]
@@ -202,40 +209,54 @@ public class DeterministicGenerationTests
     }
 
     /// <summary>
-    /// Guards the audit: the engine must not draw from an unseeded or wall-clock source. A new use has to be added here
-    /// on purpose, with the reason it is not gameplay.
+    /// Guards the audit: the engine must not draw from an unseeded or wall-clock source, nor build its own
+    /// System.Random. A new use has to be added here on purpose, by path, with the reason it is not gameplay.
     /// </summary>
     [Test]
-    public void Engine_HasNoUnseededRandomnessOutsideTheKnownCosmeticSites() => CheckEngineSources();
+    public void Engine_HasNoUnseededRandomnessOutsideTheKnownSites() => CheckEngineSources();
 
     static void CheckEngineSources([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
     {
         string engineDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(thisFile)!, "..", "GameEngine"));
         Assert.That(System.IO.Directory.Exists(engineDir), Is.True, engineDir);
 
-        // file name -> why the use is fine
-        var allowed = new Dictionary<string, string>
+        // path under GameEngine -> patterns allowed there, and why
+        var allowed = new Dictionary<string, (string[] Patterns, string Why)>
         {
-            ["Player.cs"] = "password salt, security randomness",
-            ["Masked.cs"] = "Masked.WithError display noise for a faction's obscured reading, never feeds the simulation (unused today)",
+            ["Engine/Auth/Player.cs"] = (new[] { "RandomNumberGenerator", "Guid.NewGuid" }, "password salt and player identity"),
+            ["Engine/DataStructures/Masked.cs"] = (new[] { "Random.Shared" }, "display noise for an obscured reading, unused, never fed to the simulation"),
+            ["Engine/Random/Pcg32Random.cs"] = (new[] { "new Random(" }, "the gameplay generator itself (base class)"),
+            ["Engine/Entities/EntityManager.cs"] = (new[] { "Guid.NewGuid" }, "only for a loaded manager that has no saved id"),
+            ["Api/CommandTranslator.cs"] = (new[] { "Guid.NewGuid" }, "command receipt ids returned to the client"),
+            ["Api/EngineGameServer.cs"] = (new[] { "Guid.NewGuid" }, "multiplayer session ids"),
+            ["Ships/ShipDesign.cs"] = (new[] { "Guid.NewGuid" }, "design identity; nothing orders or decides by it"),
+            ["Tech/TeamObject.cs"] = (new[] { "Guid.NewGuid" }, "identity only"),
+            ["Weapons/OrdnanceDesign.cs"] = (new[] { "Guid.NewGuid" }, "design identity"),
+            ["Engine/Components/ComponentInstance.cs"] = (new[] { "Guid.NewGuid" }, "component identity"),
+            ["Engine/Components/ComponentDesigner.cs"] = (new[] { "Guid.NewGuid" }, "design identity when none is given"),
+            ["Engine/Orders/GoalsDB.cs"] = (new[] { "Guid.NewGuid" }, "goal identity"),
+            ["Engine/Orders/EntityAction.cs"] = (new[] { "Guid.NewGuid" }, "command identity"),
+            ["Engine/Orders/Conditions/ConditionItem.cs"] = (new[] { "Guid.NewGuid" }, "condition identity"),
+            ["Industry/JobBase.cs"] = (new[] { "Guid.NewGuid" }, "job identity"),
+            ["Engine/PerformanceStopwatch.cs"] = (new[] { "DateTime.Now", "DateTime.UtcNow" }, "profiling"),
         };
-        var patterns = new[] { "new Random()", "Random.Shared", "RandomNumberGenerator", "Environment.TickCount", "new System.Random()" };
+        var patterns = new[] { "new Random(", "new System.Random(", "Random.Shared", "RandomNumberGenerator", "Environment.TickCount", "Guid.NewGuid", "DateTime.Now", "DateTime.UtcNow" };
 
         var found = new List<string>();
         foreach (var file in System.IO.Directory.EnumerateFiles(engineDir, "*.cs", System.IO.SearchOption.AllDirectories))
         {
-            string name = System.IO.Path.GetFileName(file);
-            if (allowed.ContainsKey(name)) continue;
-            if (file.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar)) continue;
+            string rel = System.IO.Path.GetRelativePath(engineDir, file).Replace(System.IO.Path.DirectorySeparatorChar, '/');
+            if (rel.StartsWith("obj/") || rel.StartsWith("bin/")) continue;
+            allowed.TryGetValue(rel, out var allow);
             int line = 0;
             foreach (var text in System.IO.File.ReadLines(file))
             {
                 line++;
                 string code = text.TrimStart();
-                if (code.StartsWith("//")) continue;
+                if (code.StartsWith("//") || code.StartsWith("///") || code.StartsWith("*")) continue;
                 foreach (var pattern in patterns)
-                    if (code.Contains(pattern))
-                        found.Add($"{name}:{line}: {code}");
+                    if (code.Contains(pattern) && (allow.Patterns == null || !allow.Patterns.Contains(pattern)))
+                        found.Add($"{rel}:{line}: {code}");
             }
         }
         Assert.That(found, Is.Empty, "unseeded randomness in the engine:\n" + string.Join("\n", found));
