@@ -122,7 +122,7 @@ public static class MarketHistory
 
             decimal anchor = (bid > 0 && ask > 0) ? (bid + ask) / 2 : (bid > 0 ? bid : ask);
             int seed = SeedFor(game.Settings.MasterSeed, office.Id, cargoId);
-            var rng = new System.Random(seed);
+            var rng = new Pcg32Random(SeedTree.Mix(unchecked((ulong)(uint)seed)));
             long stock = StockOf(office, cargoId);
 
             double A = (double)anchor;

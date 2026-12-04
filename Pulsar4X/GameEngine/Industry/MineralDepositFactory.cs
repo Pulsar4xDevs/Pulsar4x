@@ -108,23 +108,33 @@ public class MineralDepositFactory
     }
 
     /// <summary>
-    /// Layer RNG is independent of <c>system.RNG</c>, so existing crust seeds stay the same.
-    /// Seed is <c>((((MasterSeed * 397) ^ systemSeed) * 397) ^ hash(body name)) * 397 ^ (int)layer</c> (unchecked 32-bit),
-    /// where systemSeed is the system's own saved RNG seed and hash is <see cref="StableHash"/>. It used to use
-    /// <c>body.Id</c>, but entity ids depend on how many entities were made before, so the same game seed gave a
-    /// different mantle and seabed in a second game of the same session. Nothing here depends on an id.
+    /// Layer RNG is independent of the system's stream, so the crust rolls stay the same.
+    /// It is a child of the body's system node in the seed tree (<see cref="SeedTree"/>), keyed by the body's dry mass
+    /// and orbit (semi-major axis and eccentricity), which generation fixes before the layers are built, and by the layer.
+    /// The name cannot be used: the layers are built while every generated body is still called "ProtoBody". Entity
+    /// ids cannot be used either: they depend on what was made before. A body with neither mass nor orbit falls back to its name.
     /// </summary>
     public static Random LayerRng(Game game, Entity body, DepositLayer layer)
     {
-        unchecked
+        ulong node = body.Manager?.SeedNode ?? SeedTree.Root(game.Settings.MasterSeed);
+        bool keyed = false;
+        if (body.TryGetDataBlob<MassVolumeDB>(out var massVolume))
         {
-            int seed = game.Settings.MasterSeed;
-            seed = (seed * 397) ^ (body.Manager?.RngSeed ?? 0);
-            string name = body.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB.DefaultName : "";
-            seed = (seed * 397) ^ StableHash(name);
-            seed = (seed * 397) ^ (int)layer;
-            return new Random(seed);
+            node = SeedTree.Derive(node, "mineral-layer-mass", BitConverter.DoubleToInt64Bits(massVolume.MassDry));
+            keyed = true;
         }
+        if (body.TryGetDataBlob<Pulsar4X.Orbits.OrbitDB>(out var orbit))
+        {
+            node = SeedTree.Derive(node, "mineral-layer-sma", BitConverter.DoubleToInt64Bits(orbit.SemiMajorAxis));
+            node = SeedTree.Derive(node, "mineral-layer-ecc", BitConverter.DoubleToInt64Bits(orbit.Eccentricity));
+            keyed = true;
+        }
+        if (!keyed)
+        {
+            string name = body.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB.DefaultName : "";
+            node = SeedTree.Derive(node, "mineral-layer-name", name);
+        }
+        return new Pcg32Random(SeedTree.Derive(node, "mineral-layer", (int)layer));
     }
 
     /// <summary>FNV-1a over the UTF-8 bytes of <paramref name="text"/>. Unlike <c>string.GetHashCode</c>, it is the same in every process.</summary>

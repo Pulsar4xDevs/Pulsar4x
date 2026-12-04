@@ -243,11 +243,6 @@ public static class GameSetup
         if (!string.IsNullOrEmpty(request.ThemeId))
             gameSettings.CurrentTheme = request.ThemeId;
 
-        // A new game numbers its entities from 0, whatever games this process made before. Entity ids feed generation
-        // (the market history seeds) and tie-breaks, so the same game seed must start from the same ids. This is the
-        // new-game entry point only: a loaded game restores its own counter, and code that builds a Game by hand
-        // (tests) keeps the counter running so entities from a game it still holds cannot collide.
-        EntityIDGenerator.NextId = 0;
         Game game = GameFactory.CreateGame(modDataStore, gameSettings);
         game.CreatedOnGitHash = request.GitHash;
         game.LastSaveGitHash = request.GitHash;
@@ -257,10 +252,13 @@ public static class GameSetup
         int numberToGenerate = request.MaxSystems - request.EnabledSystems.Count;
         if (numberToGenerate > 0)
         {
+            // Each generated system is keyed by its index under the game root (the seed tree), not by the next roll of a
+            // shared stream, so system i is the same whatever else drew before it.
+            ulong root = SeedTree.Root(game.Settings.MasterSeed);
             for (int i = 0; i < numberToGenerate; i++)
             {
-                string systemName = NameFactory.GetSystemName(game);
-                var seed = game.GlobalManager.RNG.Next();
+                string systemName = NameFactory.GetSystemName(game, new Pcg32Random(SeedTree.Derive(root, "generated-system-name", i)));
+                int seed = SeedTree.ToInt(SeedTree.Derive(root, "generated-system", i));
                 game.GalaxyGen.GenerateSystem(game, systemName, seed);
             }
         }

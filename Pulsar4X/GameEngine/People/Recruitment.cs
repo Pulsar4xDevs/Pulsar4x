@@ -141,7 +141,7 @@ namespace Pulsar4X.People
                 LabCategory = CommanderFactory.RandomTechCategory(game, rng),
                 MaxLabs = (byte)rng.Next(CommanderFactory.ScientistMinLabs, CommanderFactory.ScientistMaxLabs + 1),
                 JoinedOn = now,
-                PortraitSeed = game.GlobalManager.NextPortraitSeed(), // its own stream: no extra draw from the RNG
+                PortraitSeed = colony.Manager.NextPortraitSeed(), // its own counter: no extra draw from the RNG
             };
         }
 

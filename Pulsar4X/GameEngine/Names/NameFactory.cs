@@ -5,16 +5,21 @@ namespace Pulsar4X.Names
 {
     public class NameFactory
     {
-        public static string GetSystemName(Game game)
+        public static string GetSystemName(Game game) => GetSystemName(game, game.RNG);
+
+        public static string GetSystemName(Game game, System.Random rng)
         {
             var theme = GetTheme(game);
-            return theme.SystemNames[game.RNG.Next(0, theme.SystemNames.Count)];
+            return theme.SystemNames[rng.Next(0, theme.SystemNames.Count)];
         }
 
-        public static string GetShipName(Game game)
+        public static string GetShipName(Game game) => GetShipName(game, game.RNG);
+
+        /// <summary>A ship name drawn from <paramref name="rng"/>; a ship built inside a system passes that system's stream.</summary>
+        public static string GetShipName(Game game, System.Random rng)
         {
             var theme = GetTheme(game);
-            return theme.ShipNames[game.RNG.Next(0, theme.ShipNames.Count)];
+            return theme.ShipNames[rng.Next(0, theme.ShipNames.Count)];
         }
 
         public static string GetFleetName(Game game)

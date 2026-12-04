@@ -117,7 +117,7 @@ namespace Pulsar4X.Ships
             var namedb = new NameDB(ship.Id.ToString());
             if (string.IsNullOrEmpty(shipName))
             {
-                shipName = NameFactory.GetShipName(ownerFaction.Manager.Game);
+                shipName = NameFactory.GetShipName(ownerFaction.Manager.Game, starsys.RNG); // the system's stream: this can run on a system thread
             }
 
             namedb.SetName(ownerFaction.Id, shipName);

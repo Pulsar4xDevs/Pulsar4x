@@ -322,6 +322,8 @@ namespace Pulsar4X.Engine
             //keep processing the system till we've reached the wanted datetime
             Performance.BeginInterval();
             IsProcessing = true;
+            // While this system runs, game.RNG, portrait seeds and new ids come from this system (see EntityManager.Current).
+            using var scope = _entityManager.EnterProcessing();
 
             // TODO: fix this. it doesn't let time progress in SM mode
             // if (!SpinWait.SpinUntil(_entityManager.HaveAllListnersProcessed, TimeSpan.FromMilliseconds(500)))

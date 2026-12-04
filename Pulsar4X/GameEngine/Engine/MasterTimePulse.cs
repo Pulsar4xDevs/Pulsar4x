@@ -410,7 +410,11 @@ namespace Pulsar4X.Engine
             {
                 _game.RefreshHaltingInterupts();
                 DateTime nextInterupt = ProcessNextInterupt(targetDateTime);
-                var activeSystems = _game.Systems.Where(s => s.ActivityState != SystemActivityState.Stasis);
+                var activeSystems = _game.Systems.Where(s => s.ActivityState != SystemActivityState.Stasis).ToList();
+                // Id blocks are topped up here, on this thread and in system order, in both modes, so a threaded run
+                // hands out the same ids as a single-threaded one.
+                foreach (var starSys in activeSystems)
+                    starSys.TopUpIdBlocks();
 
                 if (_game.Settings.EnableMultiThreading)
                 {

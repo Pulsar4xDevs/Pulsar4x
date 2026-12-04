@@ -166,7 +166,7 @@ namespace Pulsar4X.JumpPoints
                 return;
 
             var systemIds = unlinkedBySystem.Keys.ToList();
-            var random = new Random(game.Settings.MasterSeed);
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "jump-links", 0));
 
             // Keep linking JumpPoints until we can't make any more pairs
             bool madeLink;

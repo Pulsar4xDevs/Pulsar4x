@@ -65,6 +65,12 @@ public class Ledger
     [JsonProperty]
     private decimal _currentFunds;
 
+    // Systems that run in parallel can pay into the same faction. Without the lock two payments raced on
+    // _currentFunds (one was lost) and on the list. Additions are exact decimals, so the total no longer depends on
+    // which thread paid first; the order of rows in the list still can.
+    [JsonIgnore]
+    private readonly object _lock = new();
+
     public Ledger()
     {
         _transactions = new List<Transaction>();
@@ -72,6 +78,12 @@ public class Ledger
     }
 
     public void AddTransaction(DateTime date, TransactionCategory category, string description, decimal amount)
+    {
+        lock (_lock)
+            AddTransactionLocked(date, category, description, amount);
+    }
+
+    void AddTransactionLocked(DateTime date, TransactionCategory category, string description, decimal amount)
     {
         // Trade rows are combined per day, description (item and counterparty) and direction, so routine market fills
         // add one row a day each instead of one per fill. The row keeps the first fill's time and counts the fills.
@@ -123,6 +135,12 @@ public class Ledger
     }
 
     public void RemoveTransaction(int index)
+    {
+        lock (_lock)
+            RemoveTransactionLocked(index);
+    }
+
+    void RemoveTransactionLocked(int index)
     {
         if (index >= 0 && index < _transactions.Count)
         {

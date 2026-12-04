@@ -77,6 +77,7 @@ namespace Pulsar4X.Galaxy
                 }
             }
 
+            newSystem.BeginRuntimeStream();
             return newSystem;
         }
 
@@ -320,7 +321,8 @@ namespace Pulsar4X.Galaxy
         {
             var galaxyGen = new GalaxyFactory(game.SystemGenSettings);
 
-            int seed = systemBlueprint?.Seed ?? -1;
+            // A pack system without a seed is keyed by its blueprint id, so it gets the same node in every game.
+            int seed = systemBlueprint?.Seed ?? SeedTree.ToInt(SeedTree.Hash("system-blueprint:" + systemBlueprint?.UniqueID));
             StarSystem system = new StarSystem();
             system.Initialize(game, systemBlueprint.Name, seed, false, systemBlueprint.UniqueID);
             Entity? rootStar = null;
@@ -387,6 +389,7 @@ namespace Pulsar4X.Galaxy
             }
 
             game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(system.ID);
+            system.BeginRuntimeStream();
             return system;
         }
 

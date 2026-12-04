@@ -161,7 +161,15 @@ namespace Pulsar4X.Engine
 
         internal event EventHandler PostLoad;
 
-        internal Random RNG => GlobalManager.RNG;
+        /// <summary>
+        /// The game-wide stream, except on a system's processing thread, where it is that system's own stream. A
+        /// processor that rolls through game.RNG (ship names, commander names, ages) then never shares a stream with
+        /// a system on another thread, and a threaded run rolls the same as a single-threaded one.
+        /// </summary>
+        internal Random RNG => EntityManager.Current?.RNG ?? GlobalManager.RNG;
+
+        /// <summary>The next portrait seed, from the running system's counter on a processing thread, else the global manager's.</summary>
+        internal int NextPortraitSeed() => (EntityManager.Current ?? GlobalManager).NextPortraitSeed();
 
         public Game() { }
 
@@ -233,7 +241,30 @@ namespace Pulsar4X.Engine
             return AtmosphericGases.Values.Where(g => g.ChemicalSymbol.Equals(symbol)).First();
         }
 
-        public static int GetEntityID() => EntityIDCounter++;
+        static readonly object s_cargoIdLock = new();
+
+        /// <summary>
+        /// The next cargoable id. On a system's processing thread it comes from that system's block (see
+        /// <see cref="EntityManager.TopUpIdBlocks"/>), elsewhere from the game-wide counter under a lock.
+        /// </summary>
+        public static int GetEntityID()
+        {
+            if (EntityManager.Current is { } system && system.TryTakeCargoId(out int id))
+                return id;
+            lock (s_cargoIdLock)
+                return EntityIDCounter++;
+        }
+
+        /// <summary>Reserves <paramref name="count"/> consecutive cargoable ids and returns the first.</summary>
+        internal static int ReserveCargoIdBlock(int count)
+        {
+            lock (s_cargoIdLock)
+            {
+                int first = EntityIDCounter;
+                EntityIDCounter += count;
+                return first;
+            }
+        }
 
         /// <summary>
         /// Allocates and returns the next available faction mask index.
