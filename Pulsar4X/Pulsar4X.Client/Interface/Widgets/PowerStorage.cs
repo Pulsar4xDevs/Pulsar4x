@@ -90,7 +90,7 @@ public static class PowerStorage
         return text;
     }
 
-    public static string? Words(ColonyPowerView power)
+    public static string? Words(ColonyPowerView power, bool includeTime = true)
     {
         if (!HasStorage(power))
             return null;
@@ -98,11 +98,12 @@ public static class PowerStorage
             ? Math.Clamp(power.StoredFraction, 0, 1) * power.StoreMax_kJ
             : 0;
         return Words(stored, power.StoreMax_kJ, power.Battery_kW, estimate: !power.HasDispatched,
-            timeToFullOrEmpty_s: power.TimeToFullOrEmpty_s);
+            timeToFullOrEmpty_s: includeTime ? power.TimeToFullOrEmpty_s : null);
     }
 
-    public static string? Words(ShipPowerView power)
-        => Words(power.Stored_kJ, power.StoreMax_kJ, power.Battery_kW, timeToFullOrEmpty_s: power.TimeToFullOrEmpty_s);
+    public static string? Words(ShipPowerView power, bool includeTime = true)
+        => Words(power.Stored_kJ, power.StoreMax_kJ, power.Battery_kW,
+            timeToFullOrEmpty_s: includeTime ? power.TimeToFullOrEmpty_s : null);
 
     static bool IsUsable(double value) => double.IsFinite(value);
 }

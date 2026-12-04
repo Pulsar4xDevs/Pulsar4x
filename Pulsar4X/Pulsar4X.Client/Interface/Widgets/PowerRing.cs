@@ -95,40 +95,93 @@ public static class PowerRing
         ImGui.InvisibleButton(id, ReservedSize(radius, ringThickness, PowerStorage.HasStorage(power)));
     }
 
-    /// <summary>Hover text for a ship's ring (Summary tab and entity card): served over all demand.</summary>
+    /// <summary>Shown at the end of both styles' tooltips.</summary>
+    public const string ClickHint = "Click to switch ring style";
+
+    /// <summary>Explains the v5 cyan inner ring. Used only in Headroom mode.</summary>
+    public const string HeadroomScaleWords =
+        "Inner cyan ring: generation headroom, log scale (1x empty, 10x full)";
+
+    /// <summary>Explains the split charge-time ring. Used only in Eta mode.</summary>
+    public const string EtaScaleWords =
+        "Right half charges, left half drains. The fill is how soon the store is full or empty.";
+
+    /// <summary>The log anchors for the Eta half-rings, as a second tooltip line.</summary>
+    public const string EtaScaleAnchors =
+        "Log scale: about a day is nearly a full half, a week a quarter, a month a slice.";
+
+    /// <summary>
+    /// Hover text for a ship's ring. Follows the current <see cref="PowerRingStyle"/> when
+    /// <paramref name="style"/> is omitted, so the drawn widget and this string stay in step.
+    /// </summary>
     public static string TooltipFor(ShipPowerView power)
+        => TooltipFor(power, PowerRingStyleState.Current);
+
+    public static string TooltipFor(ShipPowerView power, PowerRingStyle style)
     {
         bool charging = power.LoadsWaitOnCharge;
         double share = ShipPowerTotals.Share(power);
         double demand = ShipPowerTotals.Demand_kW(power);
-        string tooltip = charging
+        string supply = charging
             ? $"{Stringify.Power(power.Charging_kW)} is charging the batteries; {Stringify.Power(power.AuxDemand_kW)} of other loads wait until they are full"
             : demand > 0
                 ? $"Delivered {Stringify.Power(ShipPowerTotals.Served_kW(power))} of {Stringify.Power(demand)} demand, {WordsFor(share)}"
                 : power.HasPlant ? "Nothing draws power" : "No power plant. Nothing draws power";
         if (!charging && share < 1 && power.Stored_kJ > 0)
-            tooltip += $"\nBatteries cover the gap while they last ({Stringify.Energy(power.Stored_kJ)} stored)";
+            supply += $"\nBatteries cover the gap while they last ({Stringify.Energy(power.Stored_kJ)} stored)";
         else if (!charging && share < 1)
-            tooltip += "\nNo battery cover (brownouts)";
-        return WithExtras(tooltip, PowerHeadroom.Words(power, share), PowerStorage.Words(power));
+            supply += "\nNo battery cover (brownouts)";
+        return FinishTooltip(style, supply, PowerHeadroom.Words(power, share),
+            PowerStorage.Words(power, includeTime: style != PowerRingStyle.Eta),
+            PowerStorage.HasStorage(power), power.Battery_kW, power.TimeToFullOrEmpty_s);
     }
 
-    /// <summary>Hover text for a colony's ring (Summary tab and entity card): delivered over demand.</summary>
+    /// <summary>
+    /// Hover text for a colony's ring. Follows the current <see cref="PowerRingStyle"/> when
+    /// <paramref name="style"/> is omitted.
+    /// </summary>
     public static string TooltipFor(ColonyPowerView power)
+        => TooltipFor(power, PowerRingStyleState.Current);
+
+    public static string TooltipFor(ColonyPowerView power, PowerRingStyle style)
     {
         double share = Share(power);
-        string tooltip = power.Demand_kW > 0
+        string supply = power.Demand_kW > 0
             ? $"Delivered {Stringify.Power(power.Delivered_kW)} of {Stringify.Power(power.Demand_kW)} demand, {WordsFor(share)}"
             : "Nothing draws power";
         if (share < 1 && BatteryCovers(power))
         {
             double stored = PowerStorage.Fill(power) * power.StoreMax_kJ;
-            tooltip += $"\nBatteries cover the gap while they last ({Stringify.Energy(stored)} stored)";
+            supply += $"\nBatteries cover the gap while they last ({Stringify.Energy(stored)} stored)";
         }
         else if (share < 1)
-            tooltip += "\nNo battery cover (brownouts)";
-        return WithExtras(tooltip, PowerHeadroom.Words(power), PowerStorage.Words(power));
+            supply += "\nNo battery cover (brownouts)";
+        return FinishTooltip(style, supply, PowerHeadroom.Words(power),
+            PowerStorage.Words(power, includeTime: style != PowerRingStyle.Eta),
+            PowerStorage.HasStorage(power), power.Battery_kW, power.TimeToFullOrEmpty_s);
     }
+
+    /// <summary>
+    /// Status of the Eta half-rings: "No battery", "Balanced", "Full in 2 h", "Empty in 7 d",
+    /// or "Full" / "Empty" when the rate is non-zero but no time remains.
+    /// </summary>
+    public static string EtaStatus(bool hasStorage, double battery_kW, double? timeToFullOrEmpty_s)
+    {
+        if (!hasStorage)
+            return "No battery";
+        var flow = PowerEta.FlowOf(battery_kW);
+        if (flow == PowerEta.Flow.Idle)
+            return "Balanced";
+        if (timeToFullOrEmpty_s is { } t && double.IsFinite(t) && t > 0)
+            return (flow == PowerEta.Flow.Charging ? "Full in " : "Empty in ") + PowerBars.ShortDuration(t);
+        return flow == PowerEta.Flow.Charging ? "Full" : "Empty";
+    }
+
+    public static string EtaStatus(ColonyPowerView power)
+        => EtaStatus(PowerStorage.HasStorage(power), power.Battery_kW, power.TimeToFullOrEmpty_s);
+
+    public static string EtaStatus(ShipPowerView power)
+        => EtaStatus(PowerStorage.HasStorage(power), power.Battery_kW, power.TimeToFullOrEmpty_s);
 
     /// <summary>Draws a colony's ring centred on a point, without reserving space (for a row of gauges).</summary>
     public static void DrawAt(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
@@ -309,7 +362,7 @@ public static class PowerRing
         PowerEta.Flow etaFlow, double etaFill)
     {
         LayoutRings(radius, ringThickness, out float outerThickness, out float innerRadius, out float innerThickness);
-        string tip = tooltip + "\nClick to switch ring style";
+        string tip = tooltip.EndsWith(ClickHint, StringComparison.Ordinal) ? tooltip : tooltip + "\n" + ClickHint;
         RadialIndicator.Draw(drawList, center, radius, outerThickness,
             (float)share, "POWER", $"{share * 100:0}%", false, accentColor, ringColor, tip);
         if (PowerRingStyleState.Current == PowerRingStyle.Eta && hasStorage)
@@ -330,13 +383,26 @@ public static class PowerRing
             PowerRingStyleState.Toggle();
     }
 
-    static string WithExtras(string tooltip, string? headroom, string? storage)
+    static string FinishTooltip(PowerRingStyle style, string supply, string? headroom, string? storage,
+        bool hasStorage, double battery_kW, double? timeToFullOrEmpty_s)
     {
-        if (!string.IsNullOrEmpty(headroom))
-            tooltip += "\n" + headroom;
-        if (!string.IsNullOrEmpty(storage))
-            tooltip += "\n" + storage;
-        return tooltip;
+        if (style == PowerRingStyle.Eta)
+        {
+            supply += "\n" + EtaScaleWords;
+            supply += "\n" + EtaScaleAnchors;
+            supply += "\n" + EtaStatus(hasStorage, battery_kW, timeToFullOrEmpty_s);
+            if (!string.IsNullOrEmpty(storage))
+                supply += "\n" + storage;
+        }
+        else
+        {
+            supply += "\n" + HeadroomScaleWords;
+            if (!string.IsNullOrEmpty(headroom))
+                supply += "\n" + headroom;
+            if (!string.IsNullOrEmpty(storage))
+                supply += "\n" + storage;
+        }
+        return supply + "\n" + ClickHint;
     }
 
     static float TickAngle(double fill) => -MathF.PI / 2f + (float)fill * 2f * MathF.PI;

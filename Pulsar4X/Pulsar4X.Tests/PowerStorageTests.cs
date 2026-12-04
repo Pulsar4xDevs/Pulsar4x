@@ -81,18 +81,18 @@ public class PowerStorageTests
     public void TooltipFor_AppendsTheStorageLine_OnColonyAndShip()
     {
         var colony = Colony(0.42, 1000, 3, hasDispatched: true) with { Demand_kW = 100, Generation_kW = 200, Delivered_kW = 100 };
-        string colonyTip = PowerRing.TooltipFor(colony);
+        string colonyTip = PowerRing.TooltipFor(colony, PowerRingStyle.Headroom);
         Assert.That(colonyTip, Does.Contain("Delivered"));
         Assert.That(colonyTip, Does.Contain("+100% headroom"));
         Assert.That(colonyTip, Does.Contain("Storage 42% (420 kJ), charging at 3 KW"));
 
         var ship = Ship(420, 1000, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 };
         // Generation 200, warp 80, aux 20: fully served, +100% headroom.
-        string shipTip = PowerRing.TooltipFor(ship);
+        string shipTip = PowerRing.TooltipFor(ship, PowerRingStyle.Headroom);
         Assert.That(shipTip, Does.Contain("Delivered"));
         Assert.That(shipTip, Does.Contain("+100% headroom"));
         Assert.That(shipTip, Does.Contain("Storage 42% (420 kJ)"));
-        Assert.That(PowerRing.TooltipFor(Ship(0, 0, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 }),
+        Assert.That(PowerRing.TooltipFor(Ship(0, 0, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 }, PowerRingStyle.Headroom),
             Does.Not.Contain("Storage"));
     }
 
