@@ -135,6 +135,9 @@ public static class DevToolWindows
             () => SMWindow.GetInstance().GetActive(),
             DevToolPlacement.MainMenu));
 
+        // The SM galaxy browser reads the live lazy galaxy through this (read-only; previews run detached).
+        state.SmGalaxySource = new EngineSmGalaxySource(() => GameLifecycle.Instance?.Game);
+
         // The debug window tracks engine game events; rehook whenever a game is created or loaded.
         state.OnGameLoaded += () => DebugWindow.GetInstance().SetGameEvents();
     }
