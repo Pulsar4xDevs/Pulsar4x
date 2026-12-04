@@ -161,7 +161,7 @@ namespace Pulsar4X.Extensions
         }
 
         // Extension method to check if all dependencies are present for a given entity.
-        internal static bool AreAllDependenciesPresent(this IHasDataBlobs entity)
+        internal static bool AreAllDependenciesPresent(this IDataBlobContainer entity)
         {
             List<BaseDataBlob> dataBlobs = entity.GetAllDataBlobs();
             HashSet<Type> entityDataBlobTypes = new();

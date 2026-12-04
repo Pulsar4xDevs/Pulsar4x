@@ -1134,7 +1134,7 @@ namespace Pulsar4X.Galaxy
             }
         }
 
-        private static void FinalizeNameDB(IHasDataBlobs body, Entity? parent, int bodyCount, string suffix = "")
+        private static void FinalizeNameDB(IDataBlobContainer body, Entity? parent, int bodyCount, string suffix = "")
         {
             // Set this body's name.
             string parentName = parent.GetDataBlob<NameDB>().DefaultName;
@@ -1281,7 +1281,7 @@ namespace Pulsar4X.Galaxy
         /// <summary>
         /// This function puts all the finishing touiches on a system body data blob.
         /// </summary>
-        private void FinalizeSystemBodyDB(ModDataStore dataStore, StarSystem system, IHasDataBlobs body)
+        private void FinalizeSystemBodyDB(ModDataStore dataStore, StarSystem system, IDataBlobContainer body)
         {
             SystemBodyInfoDB bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
             OrbitDB bodyOrbit = body.GetDataBlob<OrbitDB>();
@@ -1437,7 +1437,7 @@ namespace Pulsar4X.Galaxy
         /// This function generate ruins for the specified system Body.
         /// @todo Make Ruins Generation take star age/type into consideration??
         /// </summary>
-        private void GenerateRuins(StarSystem system, IHasDataBlobs body)
+        private void GenerateRuins(StarSystem system, IDataBlobContainer body)
         {
             // cache some DBs:
             var atmo = body.GetDataBlob<AtmosphereDB>();
@@ -1477,7 +1477,7 @@ namespace Pulsar4X.Galaxy
         /// Generation take into consideration the abundance of the mineral
         /// and the bodies ratio of mass vs planet.
         /// </summary>
-        public void MineralGeneration(List<Mineral> minerals, StarSystem system, IHasDataBlobs body)
+        public void MineralGeneration(List<Mineral> minerals, StarSystem system, IDataBlobContainer body)
         {
             var bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
             var bodyMass = body.GetDataBlob<MassVolumeDB>();
@@ -1578,7 +1578,7 @@ namespace Pulsar4X.Galaxy
         /// Followed by up to 5 trace gases (e.g. Argon).
         /// The bigger the body the more likly it is to have an atmo gas it should have and the more trace gases.
         /// </remarks>
-        public void GenerateAtmosphere(StarSystem system, IHasDataBlobs body, ModDataStore dataStore)
+        public void GenerateAtmosphere(StarSystem system, IDataBlobContainer body, ModDataStore dataStore)
         {
             var atmoDB = body.GetDataBlob<AtmosphereDB>();
             if (atmoDB == null)
