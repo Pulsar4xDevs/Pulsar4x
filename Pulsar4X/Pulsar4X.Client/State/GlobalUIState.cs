@@ -168,6 +168,7 @@ namespace Pulsar4X.Client
 
             // Load game settings
             GameSettings = GameSettings.Load();
+            Interface.Widgets.PowerRingStyleState.SyncFrom(GameSettings);
 
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Star, 2f);
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Planet, 32f);

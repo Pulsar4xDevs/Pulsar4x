@@ -81,18 +81,18 @@ public class PowerStorageTests
     public void TooltipFor_AppendsTheStorageLine_OnColonyAndShip()
     {
         var colony = Colony(0.42, 1000, 3, hasDispatched: true) with { Demand_kW = 100, Generation_kW = 200, Delivered_kW = 100 };
-        string colonyTip = PowerRing.TooltipFor(colony);
+        string colonyTip = PowerRing.TooltipFor(colony, PowerRingStyle.Headroom);
         Assert.That(colonyTip, Does.Contain("Delivered"));
         Assert.That(colonyTip, Does.Contain("+100% headroom"));
         Assert.That(colonyTip, Does.Contain("Storage 42% (420 kJ), charging at 3 KW"));
 
         var ship = Ship(420, 1000, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 };
         // Generation 200, warp 80, aux 20: fully served, +100% headroom.
-        string shipTip = PowerRing.TooltipFor(ship);
+        string shipTip = PowerRing.TooltipFor(ship, PowerRingStyle.Headroom);
         Assert.That(shipTip, Does.Contain("Delivered"));
         Assert.That(shipTip, Does.Contain("+100% headroom"));
         Assert.That(shipTip, Does.Contain("Storage 42% (420 kJ)"));
-        Assert.That(PowerRing.TooltipFor(Ship(0, 0, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 }),
+        Assert.That(PowerRing.TooltipFor(Ship(0, 0, 0) with { AuxDemand_kW = 20, AuxServed_kW = 20 }, PowerRingStyle.Headroom),
             Does.Not.Contain("Storage"));
     }
 
@@ -101,6 +101,19 @@ public class PowerStorageTests
     {
         Assert.That(PowerStorage.ExtraWidth(false), Is.EqualTo(0));
         Assert.That(PowerStorage.ExtraWidth(true), Is.GreaterThan(PowerStorage.BarThickness));
+    }
+
+    [Test]
+    public void BarAndNub_AreWideEnoughToReadAtCardSize()
+    {
+        // The original 3.5 px sliver made a 2 px nub that disappeared at radius 22.
+        Assert.That(PowerStorage.BarThickness, Is.GreaterThanOrEqualTo(6.5f));
+        Assert.That(PowerStorage.NubWidth, Is.LessThan(PowerStorage.BarThickness), "a narrower nub leaves a visible shoulder");
+        Assert.That(PowerStorage.NubWidth, Is.GreaterThanOrEqualTo(PowerStorage.MinNubWidth));
+        Assert.That(PowerStorage.NubHeight, Is.GreaterThanOrEqualTo(1.5f).And.LessThanOrEqualTo(2.5f),
+            "the nub only needs to be tall enough to see; the shoulder does the rest");
+        Assert.That(PowerStorage.ExtraWidth(true),
+            Is.EqualTo(PowerStorage.BarGap + PowerStorage.BarThickness + PowerStorage.OutlineThickness * 2f + 2f));
     }
 
     static ColonyPowerView Colony(double fraction, double storeMax, double battery_kW, bool hasDispatched = true)

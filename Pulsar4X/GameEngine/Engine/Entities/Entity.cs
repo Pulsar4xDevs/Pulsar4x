@@ -10,7 +10,7 @@ using Pulsar4X.Names;
 namespace Pulsar4X.Engine;
 
 [DebuggerDisplay("{DebuggerDisplay}")]
-public class Entity : IHasDataBlobs, IEquatable<Entity>
+public class Entity : IDataBlobContainer, IEquatable<Entity>
 {
     public int Id { get; private set; }
 

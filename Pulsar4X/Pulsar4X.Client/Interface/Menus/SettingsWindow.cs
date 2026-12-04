@@ -529,6 +529,7 @@ namespace Pulsar4X.Client
         {
             _uiState.GameSettings = new GameSettings();
             _uiState.GameSettings.ApplyDateDisplay();
+            PowerRingStyleState.SyncFrom(_uiState.GameSettings);
             // Scale and UI font are applied at the start of the next frame (see PulsarMainWindow.Update).
         }
     }

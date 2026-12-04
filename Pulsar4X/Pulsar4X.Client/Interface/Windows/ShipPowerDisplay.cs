@@ -55,7 +55,7 @@ namespace Pulsar4X.Client
             if (power.LoadsWaitOnCharge)
                 return ("charging batteries", PowerRing.PartialColour);
             double share = ShipPowerTotals.Share(power);
-            return (PowerRing.WordsFor(share), PowerRing.ColourFor(share));
+            return (PowerRing.WordsFor(share), PowerRing.ColourFor(share, PowerRing.BatteryCovers(power)));
         }
 
         /// <summary>

@@ -76,12 +76,12 @@ git -C "$src" remote set-url origin "$url"
 echo "Building $short ($subject) in Release ..."
 (
     cd "$src"
-    "$DOTNET" build Pulsar4X.Orbital.csproj -c Release -nologo -v:q -clp:ErrorsOnly \
+    "$DOTNET" build Pulsar4X.Orbital/Pulsar4X.Orbital.csproj -c Release -nologo -v:q -clp:ErrorsOnly \
         -p:Deterministic=true -p:ContinuousIntegrationBuild=true \
         -p:DebugType=portable -p:DebugSymbols=true -p:EmbedAllSources=true \
         -p:GenerateDocumentationFile=true -p:NoWarn=CS1591%3BCS1573%3BCS1572%3BCS1587
 )
-out="$src/bin/Release/net8.0"
+out="$src/Pulsar4X.Orbital/bin/Release/net8.0"
 for f in Pulsar4X.Orbital.dll Pulsar4X.Orbital.pdb Pulsar4X.Orbital.xml; do
     [ -f "$out/$f" ] || { echo "The build did not produce $f." >&2; exit 1; }
 done
