@@ -83,7 +83,9 @@ namespace Pulsar4X.People
         /// </summary>
         public static void Refresh(Entity colony, DateTime now)
         {
-            var game = colony.Manager!.Game;
+            // The colony's system stream, not game.RNG: this runs from a system's processors, which can run on several
+            // threads at once, and a shared stream would be drawn in a different order every run.
+            var rng = colony.Manager!.RNG;
             if (!colony.TryGetDataBlob<CandidatePoolDB>(out var pool))
             {
                 pool = new CandidatePoolDB();
@@ -106,40 +108,40 @@ namespace Pulsar4X.People
             if (!first)
             {
                 // Leave at least one standing so a refresh never replaces the whole pool.
-                int remove = Math.Min(game.RNG.Next(0, MaxRemoved + 1), Math.Max(0, pool.Candidates.Count - 1));
+                int remove = Math.Min(rng.Next(0, MaxRemoved + 1), Math.Max(0, pool.Candidates.Count - 1));
                 for (int i = 0; i < remove; i++)
-                    pool.Candidates.RemoveAt(game.RNG.Next(0, pool.Candidates.Count));
+                    pool.Candidates.RemoveAt(rng.Next(0, pool.Candidates.Count));
                 pool.LastRemoved = remove;
             }
 
             while (pool.Candidates.Count > size)
             {
-                pool.Candidates.RemoveAt(game.RNG.Next(0, pool.Candidates.Count));
+                pool.Candidates.RemoveAt(rng.Next(0, pool.Candidates.Count));
                 pool.LastRemoved++;
             }
 
-            int add = first ? size : game.RNG.Next(1, MaxAdded + 1);
+            int add = first ? size : rng.Next(1, MaxAdded + 1);
             add = Math.Min(add, size - pool.Candidates.Count);
             for (int i = 0; i < add; i++)
-                pool.Candidates.Add(Roll(colony, now));
+                pool.Candidates.Add(Roll(colony, now, rng));
             pool.LastAdded = Math.Max(0, add);
 
             AutoHire(colony);
         }
 
-        static Candidate Roll(Entity colony, DateTime now)
+        static Candidate Roll(Entity colony, DateTime now, Random rng)
         {
             var game = colony.Manager!.Game;
             return new Candidate
             {
                 Id = Game.GetEntityID(),
-                Name = NameFactory.GetCommanderName(game),
-                Age = game.RNG.Next(CommanderFactory.ScientistMinAge, CommanderFactory.ScientistMaxAge + 1),
+                Name = NameFactory.GetCommanderName(game, rng),
+                Age = rng.Next(CommanderFactory.ScientistMinAge, CommanderFactory.ScientistMaxAge + 1),
                 SpeciesId = LargestSpecies(colony),
-                LabCategory = CommanderFactory.RandomTechCategory(game),
-                MaxLabs = (byte)game.RNG.Next(CommanderFactory.ScientistMinLabs, CommanderFactory.ScientistMaxLabs + 1),
+                LabCategory = CommanderFactory.RandomTechCategory(game, rng),
+                MaxLabs = (byte)rng.Next(CommanderFactory.ScientistMinLabs, CommanderFactory.ScientistMaxLabs + 1),
                 JoinedOn = now,
-                PortraitSeed = game.GlobalManager.NextPortraitSeed(), // its own stream: no extra draw from game.RNG
+                PortraitSeed = game.GlobalManager.NextPortraitSeed(), // its own stream: no extra draw from the RNG
             };
         }
 

@@ -55,6 +55,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Colony bootstrap and sealed shipments](design/colony-bootstrap-and-shipments.md) | The built rules for the `BootstrapColony` goal, the fleet `Bootstrap` order, packages and sealed shipments. |
 | [Market and stance](design/market-and-stance.md) | Stance, market book, settlement. Partly superseded by `FactionGrants` (2026-10-15). |
 | [Industry overview](design/industry-overview.md) | What the industry code does today, and the processor work still open. |
+| [Determinism](design/determinism.md) | Seeded randomness rules, the RNG audit, and the known limits (save/load stream position, threaded runs). |
 | [Balance](design/balance.md) | Costs, time and propulsion philosophy. Do not retune until asked. |
 | [API layer](design/api-layer.md) | `Pulsar4X.Api` design. Phases 1–6 built; phase 7 is open (section 4). |
 

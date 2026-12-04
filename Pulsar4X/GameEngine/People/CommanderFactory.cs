@@ -46,11 +46,11 @@ namespace Pulsar4X.People
             return entity;
         }
 
-        public static CommanderDB CreateAcademyGraduate(Game game)
+        public static CommanderDB CreateAcademyGraduate(Game game, Random? rng = null)
         {
             var commander = new CommanderDB()
             {
-                Name = NameFactory.GetCommanderName(game),
+                Name = NameFactory.GetCommanderName(game, rng ?? game.RNG),
                 Rank = 1,
                 Type = CommanderTypes.Navy
             };
@@ -133,13 +133,13 @@ namespace Pulsar4X.People
         }
 
         /// <summary>One tech category id, picked from the sorted ids so the same seed gives the same pick.</summary>
-        public static string RandomTechCategory(Game game)
+        public static string RandomTechCategory(Game game, Random? rng = null)
         {
             var ids = new List<string>(game.TechCategories.Keys);
             if (ids.Count == 0)
                 return "";
             ids.Sort(StringComparer.Ordinal);
-            return ids[game.RNG.Next(0, ids.Count)];
+            return ids[(rng ?? game.RNG).Next(0, ids.Count)];
         }
 
         public static void DestroyCommander(Entity commanderToDestroy)

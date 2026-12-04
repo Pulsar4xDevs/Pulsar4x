@@ -43,7 +43,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     byte[] _corporationNameBuffer = Utils.BytesFromString("", NAME_BUFFER_SIZE);
     byte[] _corporationAbbreviationBuffer = Utils.BytesFromString("", SHORTNAME_BUFFER_SIZE);
 
-    int _masterSeed = 12345678;
+    // The same default quickstart uses; Reroll picks a random one.
+    int _masterSeed = NewGameRequests.DefaultMasterSeed;
 
     Vector2 _contentRegion = new Vector2();
     Vector2 _windowPos = new Vector2();
@@ -53,7 +54,6 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     float _buttonWidth = 100f;
     private NewGameMenu()
     {
-        _masterSeed = RandomNumberGenerator.GetInt32(999999999);
     }
 
     internal static NewGameMenu GetInstance()

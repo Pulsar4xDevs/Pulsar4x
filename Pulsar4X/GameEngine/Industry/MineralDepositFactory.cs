@@ -109,16 +109,33 @@ public class MineralDepositFactory
 
     /// <summary>
     /// Layer RNG is independent of <c>system.RNG</c>, so existing crust seeds stay the same.
-    /// Seed is <c>((MasterSeed * 397) ^ body.Id) * 397 ^ (int)layer</c> (unchecked 32-bit).
+    /// Seed is <c>((((MasterSeed * 397) ^ systemSeed) * 397) ^ hash(body name)) * 397 ^ (int)layer</c> (unchecked 32-bit),
+    /// where systemSeed is the system's own saved RNG seed and hash is <see cref="StableHash"/>. It used to use
+    /// <c>body.Id</c>, but entity ids depend on how many entities were made before, so the same game seed gave a
+    /// different mantle and seabed in a second game of the same session. Nothing here depends on an id.
     /// </summary>
     public static Random LayerRng(Game game, Entity body, DepositLayer layer)
     {
         unchecked
         {
             int seed = game.Settings.MasterSeed;
-            seed = (seed * 397) ^ body.Id;
+            seed = (seed * 397) ^ (body.Manager?.RngSeed ?? 0);
+            string name = body.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB.DefaultName : "";
+            seed = (seed * 397) ^ StableHash(name);
             seed = (seed * 397) ^ (int)layer;
             return new Random(seed);
+        }
+    }
+
+    /// <summary>FNV-1a over the UTF-8 bytes of <paramref name="text"/>. Unlike <c>string.GetHashCode</c>, it is the same in every process.</summary>
+    internal static int StableHash(string text)
+    {
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(text))
+                hash = (hash ^ b) * 16777619;
+            return (int)hash;
         }
     }
 

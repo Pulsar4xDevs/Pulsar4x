@@ -116,13 +116,16 @@ namespace Pulsar4X.Engine
 
         [JsonProperty] private int _rngSeed = -1;
 
+        /// <summary>This manager's saved RNG seed: the game seed for the global manager, a draw from the global RNG for a system.</summary>
+        internal int RngSeed => _rngSeed;
+
         public Random RNG;
 
         // Portrait seeds come from their own counter-based stream (see Portraits), so drawing one never moves RNG.
         [JsonProperty] private int _portraitDraws;
 
         /// <summary>The next person's portrait seed: a hash of this manager's master seed and a saved counter. Never 0.</summary>
-        internal int NextPortraitSeed() => Pulsar4X.People.Portraits.Derive(_rngSeed, ++_portraitDraws);
+        internal int NextPortraitSeed() => Pulsar4X.People.Portraits.Derive(_rngSeed, System.Threading.Interlocked.Increment(ref _portraitDraws));
 
         internal int RNGNext()
         {
@@ -159,25 +162,38 @@ namespace Pulsar4X.Engine
 
         internal void Initialize(Game game, int seed = -1, bool postLoad = false)
         {
-            SelfInitialize(game);
             //init PRNG
             if (!postLoad)
             {
-                if (seed == -1)
+                // A system made without a seed takes one from the game-wide stream. The global manager itself has no stream
+                // to draw from yet, so a master seed of -1 is used as it is.
+                if (seed == -1 && !ReferenceEquals(this, game.GlobalManager))
                     _rngSeed = game.GlobalManager.RNGNext();
                 else
                     _rngSeed = seed;
 
-                RNG = new Random(seed);
+                // Seeded from _rngSeed, the same value a load uses. This used to be seeded from the argument, so a system made
+                // with seed -1 ran on Random(-1) here (the same stream for all of them) and on its drawn seed after a load.
+                RNG = new Random(_rngSeed);
             }
             else
                 RNG = new Random(_rngSeed);
+
+            SelfInitialize(game, postLoad);
 
             SetEntities();
             InitializeManagerSubPulse(game, postLoad);
 
 
             SetEntities();
+        }
+
+        /// <summary>A GUID-format id that is a pure function of the two seeds and a salt (first 16 bytes of a SHA-256).</summary>
+        internal static string DerivedManagerId(int masterSeed, int managerSeed, int salt = 0)
+        {
+            var hash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes($"pulsar4x-manager:{masterSeed}:{managerSeed}:{salt}"));
+            return new Guid(hash.AsSpan(0, 16)).ToString();
         }
 
         private void InitializeManagerSubPulse(Game game, bool postLoad = false)
@@ -209,13 +225,27 @@ namespace Pulsar4X.Engine
             }
         }
 
-        private void SelfInitialize(Game game)
+        private void SelfInitialize(Game game, bool postLoad)
         {
             Game = game;
 
             if (ManagerID.IsNullOrEmpty())
             {
-                ManagerID = Guid.NewGuid().ToString();
+                // A new manager's id comes from the game seed and its own seed, so the same game seed gives the same
+                // system ids (code that orders systems by id then gives the same order). A load keeps its saved ids.
+                if (postLoad)
+                {
+                    ManagerID = Guid.NewGuid().ToString();
+                }
+                else
+                {
+                    int masterSeed = game.Settings?.MasterSeed ?? 0;
+                    int salt = 0;
+                    ManagerID = DerivedManagerId(masterSeed, _rngSeed, salt);
+                    // Two systems made with the same explicit seed must still get different ids.
+                    while (game.GlobalManagerDictionary.ContainsKey(ManagerID))
+                        ManagerID = DerivedManagerId(masterSeed, _rngSeed, ++salt);
+                }
             }
 
             if (!game.GlobalManagerDictionary.ContainsKey(ManagerID))

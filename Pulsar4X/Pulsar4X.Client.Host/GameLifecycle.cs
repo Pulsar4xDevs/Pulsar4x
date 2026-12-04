@@ -204,8 +204,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         }
 
         var catalog = LoadMods(modManifestPaths, scenario?.Id);
+        // The seed the new-game screen starts on, so a quickstart and an untouched new game are the same galaxy.
         var request = BuildQuickstartRequest(
-            modManifestPaths, catalog, RandomNumberGenerator.GetInt32(999999999));
+            modManifestPaths, catalog, NewGameRequests.DefaultMasterSeed);
 
         var result = CreateGameCore(_modDataStore, request);
         if (result == null)
