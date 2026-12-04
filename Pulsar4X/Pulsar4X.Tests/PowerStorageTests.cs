@@ -110,7 +110,8 @@ public class PowerStorageTests
         Assert.That(PowerStorage.BarThickness, Is.GreaterThanOrEqualTo(6.5f));
         Assert.That(PowerStorage.NubWidth, Is.LessThan(PowerStorage.BarThickness), "a narrower nub leaves a visible shoulder");
         Assert.That(PowerStorage.NubWidth, Is.GreaterThanOrEqualTo(PowerStorage.MinNubWidth));
-        Assert.That(PowerStorage.NubHeight, Is.GreaterThanOrEqualTo(3.5f));
+        Assert.That(PowerStorage.NubHeight, Is.GreaterThanOrEqualTo(1.5f).And.LessThanOrEqualTo(2.5f),
+            "the nub only needs to be tall enough to see; the shoulder does the rest");
         Assert.That(PowerStorage.ExtraWidth(true),
             Is.EqualTo(PowerStorage.BarGap + PowerStorage.BarThickness + PowerStorage.OutlineThickness * 2f + 2f));
     }

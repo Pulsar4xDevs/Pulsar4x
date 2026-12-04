@@ -331,10 +331,12 @@ public static class PowerRing
         float nubLeft = left + (PowerStorage.BarThickness - nubW) * 0.5f;
         var nubMin = new Vector2(nubLeft, top);
         var nubMax = new Vector2(nubLeft + nubW, bodyTop + PowerStorage.OutlineThickness);
-        drawList.AddRectFilled(nubMin, nubMax, nubFill, 0.8f);
-        drawList.AddRect(nubMin, nubMax, outline, 0.8f, ImDrawFlags.None, PowerStorage.OutlineThickness);
+        // A short rectangular cap: rounding would eat most of a 2 px nub.
+        drawList.AddRectFilled(nubMin, nubMax, nubFill, 0f);
+        drawList.AddRect(nubMin, nubMax, outline, 0f, ImDrawFlags.None, PowerStorage.OutlineThickness);
 
-        drawList.AddRectFilled(bodyMin, bodyMax, dim, 1f);
+        // Square body, so the bottom is flat rather than a rounded lozenge.
+        drawList.AddRectFilled(bodyMin, bodyMax, dim, 0f);
         float clamped = (float)Math.Clamp(fill, 0, 1);
         if (clamped > 0f)
         {
@@ -343,9 +345,9 @@ public static class PowerRing
             float innerTop = bodyTop + inset;
             float fillTop = innerBottom - (innerBottom - innerTop) * clamped;
             drawList.AddRectFilled(new Vector2(left + inset, fillTop), new Vector2(right - inset, innerBottom),
-                fillColor, 1f);
+                fillColor, 0f);
         }
-        drawList.AddRect(bodyMin, bodyMax, outline, 1f, ImDrawFlags.None, PowerStorage.OutlineThickness);
+        drawList.AddRect(bodyMin, bodyMax, outline, 0f, ImDrawFlags.None, PowerStorage.OutlineThickness);
 
         var hoverMin = new Vector2(left, top);
         var hoverMax = new Vector2(right, bottom);

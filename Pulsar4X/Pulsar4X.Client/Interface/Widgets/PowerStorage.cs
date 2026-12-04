@@ -32,8 +32,11 @@ public static class PowerStorage
     /// <summary>Stroke of the battery outline (and the nub), in pixels.</summary>
     public const float OutlineThickness = 1f;
 
-    /// <summary>Height of the terminal nub on top of the battery body, in pixels.</summary>
-    public const float NubHeight = 4f;
+    /// <summary>
+    /// Height of the terminal nub on top of the battery body, in pixels. Just tall enough
+    /// to read at card size (radius 22); the shoulder does the rest of the "this is a battery" work.
+    /// </summary>
+    public const float NubHeight = 2f;
 
     /// <summary>Width of the nub as a fraction of <see cref="BarThickness"/> (clamped to at least 4 px).</summary>
     public const float NubWidthFactor = 0.62f;
