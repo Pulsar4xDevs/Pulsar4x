@@ -257,10 +257,19 @@ public static class GameSetup
         // inside the start band. See docs/design/determinism.md.
         var galaxySettings = (request.Galaxy ?? new GalaxyGraphSettings()).Clone();
         galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - request.EnabledSystems.Count);
+        // A blueprint can break the rules with JumpsFrom/Jumps (Alpha Centauri is 1 jump from Sol); the override is
+        // only used when the system it counts from is in the game too.
         var anchors = request.EnabledSystems
-            .Select(id => id == request.SystemId
-                ? new AnchorRequest(id, IsStartingSystem: true, Links: galaxySettings.StartingSystemLinks)
-                : new AnchorRequest(id))
+            .Select(id =>
+            {
+                var blueprint = modDataStore.Systems[id];
+                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && request.EnabledSystems.Contains(blueprint.JumpsFrom);
+                return new AnchorRequest(id,
+                    IsStartingSystem: id == request.SystemId,
+                    Links: id == request.SystemId ? galaxySettings.StartingSystemLinks : 1,
+                    JumpsFrom: hasOverride ? blueprint.JumpsFrom : null,
+                    Jumps: hasOverride ? blueprint.Jumps : null);
+            })
             .ToList();
         game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
 

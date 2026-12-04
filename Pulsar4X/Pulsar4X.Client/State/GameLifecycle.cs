@@ -155,8 +155,8 @@ public sealed class NewGameGalaxyOptions
     public int MinLinks { get; set; } = 1;
     public int MaxLinks { get; set; } = 6;
     public double AverageLinks { get; set; } = 2.5;
-    public int MinStartSeparationJumps { get; set; } = 3;
-    public int MaxStartSeparationJumps { get; set; } = 8;
+    public int MinStartSeparationJumps { get; set; } = 2;
+    public int MaxStartSeparationJumps { get; set; } = 6;
     public int StartingSystemLinks { get; set; } = 2;
 
     public NewGameGalaxyOptions Clone() => (NewGameGalaxyOptions)MemberwiseClone();

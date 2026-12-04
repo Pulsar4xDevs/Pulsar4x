@@ -126,7 +126,7 @@ public class LazyGalaxyTests
             var system = galaxy.SystemFor(id)!;
             var jps = JumpPoints(system);
             Assert.That(jps.Select(j => j.TargetStarId!.Value), Is.EquivalentTo(galaxy.Graph.LinksOf(id)), system.ManagerID);
-            Assert.That(jps, Has.All.Matches<JumpPointDB>(j => j.IsStub), "procedural targets are not built yet");
+            Assert.That(jps, Has.All.Matches<JumpPointDB>(j => j.IsStub == (j.TargetStarId >= 0)), "procedural targets are not built yet; anchored ones (Alpha next to Sol) are linked");
             Assert.That(jps, Has.All.Matches<JumpPointDB>(j => j.SurveyAnomalyId != 0));
             Assert.That(jps, Has.All.Matches<JumpPointDB>(j => j.IsDiscovered.Count == 0), "links are hidden until surveyed");
         }
@@ -184,7 +184,7 @@ public class LazyGalaxyTests
         var sol = Sol(game);
         sol.IncrementExternalObserver();
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
-        var gate = JumpPoints(sol).First();
+        var gate = JumpPoints(sol).First(j => j.TargetStarId >= 0);
         int target = gate.TargetStarId!.Value;
         Assert.That(game.Galaxy!.IsBuilt(target), Is.False);
 
@@ -205,7 +205,7 @@ public class LazyGalaxyTests
     {
         var (game, faction) = NewGame(504);
         var sol = Sol(game);
-        var jp = JumpPoints(sol).First();
+        var jp = JumpPoints(sol).First(j => j.TargetStarId >= 0);
         Survey(game, faction, Anomaly(sol, jp)); // the target build is now pending
         Assert.That(game.Galaxy!.PendingBuildIds, Does.Contain(jp.TargetStarId!.Value));
         string json = Game.Save(game);
@@ -295,5 +295,41 @@ public class LazyGalaxyTests
         Assert.That(graph.Settings.Shape, Is.EqualTo(GalaxyShape.Spiral));
         Assert.That(Enumerable.Range(0, graph.StarCount).All(i => graph.ProceduralLinksOf(i).Count >= 2), Is.True);
         Assert.That(graph.Anchor("system-sol").AttachStars.Count, Is.EqualTo(3));
+    }
+
+    [TestCase(1)]
+    [TestCase(77)]
+    [TestCase(503)]
+    public void AlphaCentauri_IsOneJumpFromSol_InARealGame_AndSurvivesASave(int seed)
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", seed);
+        var game = created.Game;
+        var graph = game.Galaxy!.Graph;
+        int solId = graph.Anchor("system-sol").Id, alphaId = graph.Anchor("system-alpha-centauri").Id;
+        Assert.That(graph.JumpsBetween(solId, alphaId, 20), Is.EqualTo(1));
+        var gate = JumpPoints(Sol(game)).Single(j => j.TargetStarId == alphaId);
+        var alpha = game.Systems.Single(s => s.ManagerID == "system-alpha-centauri");
+        Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var far), Is.True, "both ends built, so linked");
+        Assert.That(far.Manager, Is.SameAs(alpha));
+        Assert.That(far.GetDataBlob<JumpPointDB>().DestinationId, Is.EqualTo(gate.OwningEntity.Id));
+
+        var (reloaded, _) = Reload(Game.Save(game));
+        var g2 = reloaded.Galaxy!.Graph;
+        Assert.That(g2.JumpsBetween(g2.Anchor("system-sol").Id, g2.Anchor("system-alpha-centauri").Id, 20), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ASaveWithoutTheOverrideFields_StillLoads_AndMeansNoOverride()
+    {
+        // A p2 save has no JumpsFrom/Jumps in its AnchorRecords: it must load and recompute the p2 graph.
+        var (game, _) = NewGame(506);
+        string json = Game.Save(game);
+        string old = System.Text.RegularExpressions.Regex.Replace(json, @",?""(JumpsFrom|Jumps)"":(null|""[^""]*""|\d+)", "");
+        Assert.That(old, Does.Not.Contain("JumpsFrom"));
+        var (loaded, _) = Reload(old);
+        var plain = new GalaxyGraph(game.Settings.MasterSeed, game.Galaxy!.Settings,
+            game.Galaxy.AnchorRecords.Select(r => new AnchorRequest(r.Name, r.IsStartingSystem, r.Links)));
+        Assert.That(loaded.Galaxy!.Graph.Anchors.Select(a => (a.Name, a.Id, string.Join(",", a.AttachStars))),
+            Is.EqualTo(plain.Anchors.Select(a => (a.Name, a.Id, string.Join(",", a.AttachStars)))));
     }
 }

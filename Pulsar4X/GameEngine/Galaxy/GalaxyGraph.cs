@@ -42,10 +42,10 @@ public sealed class GalaxyGraphSettings
     public double AverageLinks { get; set; } = 2.5;
 
     /// <summary>Starting systems must be at least this many jumps from each other.</summary>
-    public int MinStartSeparationJumps { get; set; } = 3;
+    public int MinStartSeparationJumps { get; set; } = 2;
 
     /// <summary>Starting systems must be at most this many jumps from each other.</summary>
-    public int MaxStartSeparationJumps { get; set; } = 8;
+    public int MaxStartSeparationJumps { get; set; } = 6;
 
     /// <summary>Links a starting system gets into the galaxy (its attach star, then that star's neighbours).</summary>
     public int StartingSystemLinks { get; set; } = 2;
@@ -67,13 +67,25 @@ public sealed class GalaxyGraphSettings
 /// <param name="Name">Stable name, for example "Sol" or a blueprint UniqueID. Names must be unique.</param>
 /// <param name="IsStartingSystem">Starting systems are placed inside the min/max jump band from each other.</param>
 /// <param name="Links">How many links it gets: one to its attach star, the rest to that star's neighbours.</param>
-public sealed record AnchorRequest(string Name, bool IsStartingSystem = false, int Links = 1);
+/// <param name="JumpsFrom">
+/// Blueprint override: the anchored system this one is placed relative to (for example "system-sol"). With
+/// <paramref name="Jumps"/> it skips the normal placement and the start band.
+/// </param>
+/// <param name="Jumps">
+/// Exact jumps from <paramref name="JumpsFrom"/>. 1 links the two anchored systems directly; more attaches to a
+/// procedural star exactly Jumps - 1 from it, picked by hash. An override gets that one link only.
+/// </param>
+public sealed record AnchorRequest(string Name, bool IsStartingSystem = false, int Links = 1, string? JumpsFrom = null, int? Jumps = null)
+{
+    public bool HasOverride => JumpsFrom != null && Jumps != null;
+}
 
 /// <summary>Where an anchored system was attached.</summary>
 /// <param name="Id">Graph id, always negative (-1, -2, ... in sorted name order), so never a procedural star id.</param>
 /// <param name="Attempt">The rehash attempt that was accepted (0 unless a starting system had to move).</param>
-/// <param name="AttachStars">The procedural stars it links to; the first is the attach star.</param>
-public sealed record AnchoredSystem(string Name, int Id, bool IsStartingSystem, int Attempt, IReadOnlyList<int> AttachStars);
+/// <param name="AttachStars">The procedural stars it links to; the first is the attach star. Empty for a 1-jump override.</param>
+/// <param name="AnchorLinks">Other anchored systems it links to directly (a 1-jump blueprint override, either end).</param>
+public sealed record AnchoredSystem(string Name, int Id, bool IsStartingSystem, int Attempt, IReadOnlyList<int> AttachStars, IReadOnlyList<int> AnchorLinks);
 
 /// <summary>
 /// The galaxy graph. Stars are ids 0..N-1 with no position in the rules. The whole graph (ints only) is a pure function
@@ -266,7 +278,11 @@ public sealed class GalaxyGraph
     /// </summary>
     public IReadOnlyList<int> LinksOf(int id)
     {
-        if (id < 0) return AnchorById(id).AttachStars;
+        if (id < 0)
+        {
+            var anchor = AnchorById(id);
+            return anchor.AnchorLinks.Count == 0 ? anchor.AttachStars : anchor.AttachStars.Concat(anchor.AnchorLinks).ToList().AsReadOnly();
+        }
         var procedural = ProceduralLinksOf(id);
         if (!_anchorsAt.TryGetValue(id, out var anchored)) return procedural;
         return procedural.Concat(anchored.OrderByDescending(x => x)).ToList().AsReadOnly();
@@ -371,17 +387,23 @@ public sealed class GalaxyGraph
 
     void PlaceAnchors(IEnumerable<AnchorRequest> requests)
     {
-        // Sorted name order, so the same names give the same placement whatever order they were requested in.
+        // Sorted name order, so the same names give the same placement whatever order they were requested in. Ids are
+        // the sorted index, overrides included.
         var sorted = requests.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
         for (int k = 1; k < sorted.Count; k++)
             if (sorted[k].Name == sorted[k - 1].Name)
                 throw new ArgumentException($"Anchored system name used twice: {sorted[k].Name}.");
+        var placed = new AnchoredSystem?[sorted.Count];
+        var anchorLinks = new List<int>[sorted.Count];
+        for (int k = 0; k < sorted.Count; k++) anchorLinks[k] = new List<int>();
 
+        // First the normal rules, then the blueprint overrides (which may sit next to a system placed by them).
         var placedStarts = new List<IReadOnlyList<int>>();
         for (int index = 0; index < sorted.Count; index++)
         {
             var request = sorted[index];
             if (request.Links < 1) throw new ArgumentException($"{request.Name} needs at least one link.");
+            if (request.HasOverride) continue;
             int maxAttempts = request.IsStartingSystem ? Settings.MaxAnchorAttempts : 1;
             IReadOnlyList<int>? attach = null;
             int attempt = 0;
@@ -399,14 +421,80 @@ public sealed class GalaxyGraph
                     $"Could not place starting system {request.Name} {Settings.MinStartSeparationJumps}-{Settings.MaxStartSeparationJumps} jumps from the others in {maxAttempts} attempts.");
 
             int id = -(index + 1);
-            _anchors.Add(new AnchoredSystem(request.Name, id, request.IsStartingSystem, attempt, attach));
+            Record(placed, index, new AnchoredSystem(request.Name, id, request.IsStartingSystem, attempt, attach, anchorLinks[index]));
             if (request.IsStartingSystem) placedStarts.Add(attach);
-            foreach (int star in attach)
+        }
+
+        // Overrides in sorted order, each once the system it counts from is placed (so a chain of overrides works).
+        bool progress = true;
+        while (progress)
+        {
+            progress = false;
+            for (int index = 0; index < sorted.Count; index++)
             {
-                if (!_anchorsAt.TryGetValue(star, out var list)) _anchorsAt[star] = list = new List<int>();
-                list.Add(id);
+                var request = sorted[index];
+                if (placed[index] != null || !request.HasOverride) continue;
+                int from = sorted.FindIndex(r => r.Name == request.JumpsFrom);
+                if (from < 0)
+                    throw new ArgumentException($"{request.Name} is placed {request.Jumps} jumps from {request.JumpsFrom}, which is not in the galaxy.");
+                if (placed[from] == null) continue;
+                if (request.Jumps < 1) throw new ArgumentException($"{request.Name}: Jumps must be at least 1.");
+
+                int id = -(index + 1), fromId = -(from + 1);
+                IReadOnlyList<int> attach;
+                if (request.Jumps == 1)
+                {
+                    attach = Array.Empty<int>();
+                    anchorLinks[index].Add(fromId);
+                    anchorLinks[from].Add(id);
+                }
+                else
+                {
+                    attach = new[] { StarAtExactJumps(request, fromId, request.Jumps!.Value - 1) };
+                }
+                Record(placed, index, new AnchoredSystem(request.Name, id, request.IsStartingSystem, 0, attach, anchorLinks[index]));
+                progress = true;
             }
         }
+        for (int index = 0; index < sorted.Count; index++)
+            if (placed[index] == null)
+                throw new ArgumentException($"{sorted[index].Name}: its JumpsFrom chain never reaches a placed system (a loop?).");
+    }
+
+    void Record(AnchoredSystem?[] placed, int index, AnchoredSystem anchor)
+    {
+        placed[index] = anchor;
+        // Visible to LinksOf (and so to later override searches) straight away.
+        while (_anchors.Count <= index) _anchors.Add(null!);
+        _anchors[index] = anchor;
+        foreach (int star in anchor.AttachStars)
+        {
+            if (!_anchorsAt.TryGetValue(star, out var list)) _anchorsAt[star] = list = new List<int>();
+            list.Add(anchor.Id);
+        }
+    }
+
+    /// <summary>
+    /// A procedural star exactly <paramref name="jumps"/> from graph id <paramref name="fromId"/> over the whole graph,
+    /// picked by Derive(root, "anchor", name:0) among those stars in id order.
+    /// </summary>
+    int StarAtExactJumps(AnchorRequest request, int fromId, int jumps)
+    {
+        var seen = new HashSet<int> { fromId };
+        var frontier = new List<int> { fromId };
+        for (int depth = 1; depth <= jumps && frontier.Count > 0; depth++)
+        {
+            var next = new List<int>();
+            foreach (int node in frontier)
+                foreach (int n in LinksOf(node))
+                    if (seen.Add(n)) next.Add(n);
+            frontier = next;
+        }
+        var stars = frontier.Where(n => n >= 0).OrderBy(n => n).ToList();
+        if (stars.Count == 0)
+            throw new InvalidOperationException($"No star is exactly {jumps} jumps from {request.JumpsFrom} for {request.Name}; the galaxy is too small.");
+        ulong node0 = SeedTree.Derive(_root, "anchor", request.Name + ":0");
+        return stars[(int)(node0 % (ulong)stars.Count)];
     }
 
     /// <summary>

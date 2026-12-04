@@ -330,4 +330,65 @@ public class GalaxyGraphTests
         Assert.That(visited, Is.EqualTo(g.StarCount + g.Anchors.Count));
         Assert.That(buildMs, Is.LessThan(budgetMs));
     }
+
+    // ---- blueprint jump override (phase 3) ----
+
+    [Test]
+    public void DefaultStartBand_IsTwoToSix()
+    {
+        var d = new GalaxyGraphSettings();
+        Assert.That((d.MinStartSeparationJumps, d.MaxStartSeparationJumps), Is.EqualTo((2, 6)));
+    }
+
+    static AnchorRequest[] WithAlpha(int jumps) =>
+    [
+        new("system-sol", IsStartingSystem: true, Links: 2),
+        new("system-alpha-centauri", JumpsFrom: "system-sol", Jumps: jumps),
+        new("start:Vega", IsStartingSystem: true, Links: 3),
+        new("blueprint:Barnard"),
+    ];
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(4)]
+    public void BlueprintOverride_PlacesExactlyThatManyJumpsFromItsReference(int jumps)
+    {
+        foreach (int seed in new[] { 1, 2, 3, 7, 12345, 987654321 })
+        {
+            var g = new GalaxyGraph(seed, Settings(stars: 300, min: 2, max: 6), WithAlpha(jumps));
+            var sol = g.Anchor("system-sol");
+            var alpha = g.Anchor("system-alpha-centauri");
+            Assert.That(g.JumpsBetween(sol.Id, alpha.Id, 20), Is.EqualTo(jumps), $"seed {seed}");
+            Assert.That(g.LinksOf(alpha.Id), Has.Count.EqualTo(1), "an override gets one link");
+            if (jumps == 1)
+            {
+                Assert.That(g.LinksOf(alpha.Id), Is.EqualTo(new[] { sol.Id }));
+                Assert.That(g.LinksOf(sol.Id), Does.Contain(alpha.Id), "linked both ways");
+            }
+            foreach (int n in g.LinksOf(sol.Id)) Assert.That(g.LinksOf(n), Does.Contain(sol.Id), "symmetric");
+        }
+    }
+
+    [Test]
+    public void BlueprintOverride_IsOrderIndependent_AndLeavesTheRestAlone()
+    {
+        var a = new GalaxyGraph(42, Settings(), WithAlpha(1));
+        var b = new GalaxyGraph(42, Settings(), WithAlpha(1).Reverse());
+        Assert.That(Describe(b), Is.EqualTo(Describe(a)));
+        // Procedural stars and the other anchors are where they would be without the override.
+        var plain = new GalaxyGraph(42, Settings(), WithAlpha(1).Select(r => r with { JumpsFrom = null, Jumps = null }));
+        Assert.That(a.Anchor("start:Vega").AttachStars, Is.EqualTo(plain.Anchor("start:Vega").AttachStars));
+        Assert.That(a.Anchor("system-sol").AttachStars, Is.EqualTo(plain.Anchor("system-sol").AttachStars));
+        for (int i = 0; i < a.StarCount; i++) Assert.That(a.TargetLinks(i), Is.EqualTo(plain.TargetLinks(i)));
+    }
+
+    [Test]
+    public void BlueprintOverride_MissingReferenceOrLoop_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new GalaxyGraph(1, Settings(), new[] { new AnchorRequest("x", JumpsFrom: "nope", Jumps: 1) }));
+        Assert.Throws<ArgumentException>(() => new GalaxyGraph(1, Settings(), new[]
+        {
+            new AnchorRequest("x", JumpsFrom: "y", Jumps: 1), new AnchorRequest("y", JumpsFrom: "x", Jumps: 1),
+        }));
+    }
 }

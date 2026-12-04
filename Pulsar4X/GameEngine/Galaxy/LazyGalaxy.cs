@@ -16,6 +16,9 @@ public sealed class AnchorRecord
     public bool IsStartingSystem { get; set; }
     public int Links { get; set; } = 1;
     public int Attempt { get; set; }
+    /// <summary>Blueprint override (null in saves made before it existed, which is the same as none).</summary>
+    public string? JumpsFrom { get; set; }
+    public int? Jumps { get; set; }
 }
 
 /// <summary>A survey hit on a stub jump point: the far side is revealed once the target system is built.</summary>
@@ -76,6 +79,7 @@ public sealed class LazyGalaxy
             galaxy.AnchorRecords.Add(new AnchorRecord
             {
                 Name = anchor.Name, IsStartingSystem = anchor.IsStartingSystem, Links = request.Links, Attempt = anchor.Attempt,
+                JumpsFrom = request.JumpsFrom, Jumps = request.Jumps,
             });
         }
         return galaxy;
@@ -92,7 +96,7 @@ public sealed class LazyGalaxy
                 $"This save's galaxy was made by galaxy generator version {GeneratorVersion}, and this build has version {GalaxyGraph.GeneratorVersion}. The unexplored part of the galaxy would come out different, so the save cannot be loaded.");
         _game = game;
         Graph = new GalaxyGraph(game.Settings.MasterSeed, Settings,
-            AnchorRecords.Select(r => new AnchorRequest(r.Name, r.IsStartingSystem, r.Links)));
+            AnchorRecords.Select(r => new AnchorRequest(r.Name, r.IsStartingSystem, r.Links, r.JumpsFrom, r.Jumps)));
         foreach (var record in AnchorRecords)
             if (Graph.Anchor(record.Name).Attempt != record.Attempt)
                 throw new UnsupportedSaveException(
