@@ -429,6 +429,8 @@ namespace Pulsar4X.Engine
                     }
                 }
 
+                EntityManager.ThrowIfDuplicateIds(_game);
+
                 GameGlobalDateTime = nextInterupt;
                 return true;
             }

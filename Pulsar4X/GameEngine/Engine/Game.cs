@@ -252,14 +252,22 @@ namespace Pulsar4X.Engine
             if (EntityManager.Current is { } system && system.TryTakeCargoId(out int id))
                 return id;
             lock (s_cargoIdLock)
+            {
+                if (EntityIDCounter == int.MaxValue)
+                    throw new OverflowException("The cargoable id counter overflowed.");
                 return EntityIDCounter++;
+            }
         }
 
         /// <summary>Reserves <paramref name="count"/> consecutive cargoable ids and returns the first.</summary>
         internal static int ReserveCargoIdBlock(int count)
         {
+            if (count < 0)
+                throw new ArgumentOutOfRangeException(nameof(count));
             lock (s_cargoIdLock)
             {
+                if (count > 0 && EntityIDCounter > int.MaxValue - count)
+                    throw new OverflowException($"The cargoable id counter would overflow (next={EntityIDCounter}, count={count}).");
                 int first = EntityIDCounter;
                 EntityIDCounter += count;
                 return first;

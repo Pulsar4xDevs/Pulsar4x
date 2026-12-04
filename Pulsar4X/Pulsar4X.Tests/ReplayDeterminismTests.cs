@@ -2,6 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Pulsar4X.Ships;
+using Pulsar4X.Client.Interface.Menus;
+using System.Text.RegularExpressions;
+using System.Reflection;
+using System.IO;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
@@ -100,6 +105,22 @@ public class ReplayDeterminismTests
         foreach (var system in game.Systems)
             system.IncrementExternalObserver();
         return game;
+    }
+
+    /// <summary>
+    /// Creates one entity in each of two active systems from that system's id block, so the threaded run
+    /// exercises concurrent allocation even when the scenario itself only founds things in one system.
+    /// </summary>
+    static void CreateIdBlockProbes(Game game)
+    {
+        var systems = game.Systems.Where(sys => sys.ActivityState != SystemActivityState.Stasis).Take(2).ToList();
+        Assert.That(systems.Count, Is.GreaterThanOrEqualTo(2), "need two active systems for the id-block probes");
+        foreach (var sys in systems)
+        {
+            sys.TopUpIdBlocks();
+            using (sys.EnterProcessing())
+                sys.AddEntity(Entity.Create(), new BaseDataBlob[] { new NameDB("id-block-probe") });
+        }
     }
 
     [Test]
@@ -232,13 +253,30 @@ public class ReplayDeterminismTests
         int active = game.Systems.Count(sys => sys.ActivityState != SystemActivityState.Stasis);
         var atStart = StateFingerprint(game);
         RunDays(game, 45, threaded: false);
+        CreateIdBlockProbes(game);
         var single = StateFingerprint(game);
         TestContext.WriteLine($"active systems: {active}; changed lines: {single.Except(atStart).Count()} of {single.Count}; rng lines changed: {single.Where(l => l.StartsWith("manager")).Except(atStart).Count()}");
         Assert.That(active, Is.GreaterThan(1), "more than one system runs, so the threaded run is really parallel");
 
         var again = WakeAll(Reload(start));
+        var idsAtStart = again.Systems.ToDictionary(sys => sys.ID, sys => sys.GetAllEntites().Select(e => e.Id).ToHashSet());
         RunDays(again, 45, threaded: true);
+        CreateIdBlockProbes(again);
         var threaded = StateFingerprint(again);
+
+        int systemsThatCreated = 0;
+        foreach (var sys in again.Systems)
+        {
+            var newIds = sys.GetAllEntites().Select(e => e.Id).Where(id => !idsAtStart[sys.ID].Contains(id)).ToList();
+            if (newIds.Count == 0)
+                continue;
+            systemsThatCreated++;
+            foreach (var id in newIds)
+                Assert.That(sys.EntityIdIsInAReservedBlock(id), Is.True,
+                    $"id {id} was created in {sys.ManagerID} but is not in that system's id block");
+        }
+        Assert.That(systemsThatCreated, Is.GreaterThanOrEqualTo(2),
+            "at least two systems must create entities so the threaded run exercises per-system id blocks");
 
         // Known gap (docs/design/determinism.md): faction funds. Systems that run in parallel trade with and pay into the
         // same factions and markets, and what one system can afford depends on what another system already spent this
@@ -248,5 +286,149 @@ public class ReplayDeterminismTests
         foreach (var (a, b) in single.Zip(threaded).Where(p => p.First != p.Second))
             TestContext.WriteLine($"differs (funds only expected): {Cut(a)}  ->  {Cut(b)}");
         AssertSameState(single.Select(WithoutFunds).ToList(), threaded.Select(WithoutFunds).ToList(), "threaded against single-threaded");
+    }
+
+    [Test]
+    public void NamingAShip_OnASystemThread_DrawsFromThatSystem_NotTheGlobalStream()
+    {
+        var created = GameSetup.NewFromScenario("Data", Scenario, 781);
+        var game = created.Game;
+        var designs = created.Faction.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        Assert.That(designs, Is.Not.Empty, "the scenario has a ship design to launch");
+        var parent = created.Body;
+        var system = parent.Manager!;
+        string globalBefore = RngState(game.GlobalManager);
+        string systemBefore = RngState(system);
+        Entity ship;
+        using (system.EnterProcessing())
+            ship = ShipFactory.CreateShip(designs.Values.First(), created.Faction, parent, "");
+        Assert.That(RngState(game.GlobalManager), Is.EqualTo(globalBefore), "ship naming must not draw from the global stream");
+        Assert.That(RngState(system), Is.Not.EqualTo(systemBefore), "it draws from the system's stream");
+        Assert.That(ship.GetDataBlob<NameDB>().DefaultName, Is.Not.EqualTo(ship.Id.ToString()),
+            "the default name is the rolled name, not the process-wide id");
+    }
+
+    [Test]
+    public void TheSameSystemSeed_UnderTwoMasterSeeds_GivesDifferentBodies_AndMinusOneIsNotShared()
+    {
+        var a = GameSetup.NewFromScenario("Data", Scenario, 100).Game;
+        var b = GameSetup.NewFromScenario("Data", Scenario, 200).Game;
+        var sysA = a.GalaxyGen.StarSystemFactory.CreateSystem(a, "Twin", 42);
+        var sysB = b.GalaxyGen.StarSystemFactory.CreateSystem(b, "Twin", 42);
+        Assert.That(sysA.SeedNode, Is.Not.EqualTo(sysB.SeedNode));
+        static List<double> Masses(EntityManager system) =>
+            system.GetAllEntitiesWithDataBlob<MassVolumeDB>().Select(e => e.GetDataBlob<MassVolumeDB>().MassDry).OrderBy(x => x).ToList();
+        Assert.That(Masses(sysA), Is.Not.EqualTo(Masses(sysB)), "the same system seed must still mix in the master seed");
+
+        var s1 = a.GalaxyGen.StarSystemFactory.CreateSystem(a, "One", -1);
+        var s2 = a.GalaxyGen.StarSystemFactory.CreateSystem(a, "Two", -1);
+        Assert.That(s1.SeedNode, Is.Not.EqualTo(s2.SeedNode));
+        Assert.That(Masses(s1), Is.Not.EqualTo(Masses(s2)), "two seed -1 systems must not share a generation stream");
+        Assert.That(RngState(s1), Is.Not.EqualTo(RngState(s2)));
+    }
+
+    [Test]
+    public void GenerationDraws_DoNotMoveTheRuntimeStreamStart()
+    {
+        var game = GameSetup.NewFromScenario("Data", Scenario, 782).Game;
+        var system = game.GalaxyGen.StarSystemFactory.CreateSystem(game, "RuntimeCheck", 42);
+        var expected = new Pcg32Random(SeedTree.Derive(system.SeedNode, "runtime", 0));
+        Assert.That(RngState(system), Is.EqualTo($"{expected.State:x16}/{expected.Increment:x16}"),
+            "after generation the stream is a fresh runtime stream, unmoved by generation draws");
+    }
+
+    [Test]
+    public void ANewFormatSave_MissingRngState_IsRejected_AndTheLoadDialogShowsTheMessageNotTheStack()
+    {
+        string json = Game.Save(GameSetup.NewFromScenario("Data", Scenario, 783).Game);
+        string stripped = Regex.Replace(json, @"""RngStateForSave""\s*:\s*\[[^\]]*\]\s*,?", "");
+        var ex = Assert.Throws<UnsupportedSaveException>(() => GameSetup.LoadSaveJson(stripped));
+        Assert.That(ex!.Message, Does.Contain("random-number state"));
+        Assert.That(LoadGame.MessageFor(ex), Is.EqualTo(ex.Message));
+        Assert.That(LoadGame.MessageFor(ex), Is.Not.EqualTo(ex.ToString()));
+        Assert.That(LoadGame.MessageFor(ex), Does.Not.Contain("at Pulsar4X"));
+    }
+
+    [Test]
+    public void AnOldSave_WithoutASeedTree_LoadsAndStartsAFreshRuntimeStream()
+    {
+        string? path = FindLunaAttempt();
+        if (path == null)
+            Assert.Ignore("lunaAttempt-20261128.sav was not in the team saves folder or Pulsar4X.Tests/TestSaves.");
+
+        string copy = Path.Combine(Path.GetTempPath(), "lunaAttempt-load-test-" + Guid.NewGuid().ToString("N") + ".sav");
+        File.Copy(path, copy, overwrite: true);
+        try
+        {
+            var (game, faction) = GameSetup.LoadSave(copy);
+            Assert.That(game.Systems.Count, Is.EqualTo(10), "lunaAttempt has 10 systems");
+            Assert.That(game.Factions.Count, Is.EqualTo(11), "lunaAttempt has 11 factions");
+            Assert.That(faction.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("United Earth Corp"));
+            Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(new DateTime(2055, 6, 13, 14, 0, 0)));
+
+            var managers = new List<EntityManager> { game.GlobalManager };
+            managers.AddRange(game.Systems);
+            Assert.That(managers.Select(m => m.SeedNode).Distinct().Count(), Is.EqualTo(managers.Count));
+            Assert.That(managers.Select(m => m.RNG), Is.All.InstanceOf<Pcg32Random>());
+            foreach (var manager in managers)
+            {
+                var fresh = new Pcg32Random(SeedTree.Derive(manager.SeedNode, "runtime", 0));
+                Assert.That(RngState(manager), Is.EqualTo($"{fresh.State:x16}/{fresh.Increment:x16}"),
+                    "an old save starts a fresh runtime stream from the migrated node");
+            }
+
+            string json = Game.Save(game);
+            Assert.That(json, Does.Contain("RngStateForSave"));
+            var reloaded = Reload(json);
+            Assert.That(reloaded.Systems.Count, Is.EqualTo(game.Systems.Count));
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
+    static string? FindLunaAttempt()
+    {
+        var names = new[]
+        {
+            "/workspace/pulsar4x-team/saves/lunaAttempt-20261128.sav",
+            Path.Combine(TestContext.CurrentContext.TestDirectory, "TestSaves", "lunaAttempt-20261128.sav"),
+            Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "TestSaves", "lunaAttempt-20261128.sav")),
+        };
+        return names.FirstOrDefault(File.Exists);
+    }
+
+    [Test]
+    public void IdCounters_ThrowInsteadOfWrappingToNegative()
+    {
+        int savedEntity = EntityIDGenerator.NextId;
+        int savedCargo = Game.EntityIDCounter;
+        try
+        {
+            EntityIDGenerator.NextId = int.MaxValue - 10;
+            Assert.Throws<OverflowException>(() => EntityIDGenerator.ReserveBlock(EntityManager.IdBlockSize));
+            EntityIDGenerator.NextId = int.MaxValue;
+            Assert.Throws<OverflowException>(() => EntityIDGenerator.GenerateUniqueID());
+            Game.EntityIDCounter = int.MaxValue - 10;
+            Assert.Throws<OverflowException>(() => Game.ReserveCargoIdBlock(EntityManager.IdBlockSize));
+        }
+        finally
+        {
+            EntityIDGenerator.NextId = savedEntity;
+            Game.EntityIDCounter = savedCargo;
+        }
+    }
+
+    [Test]
+    public void ADuplicateId_CreatedOnASystemThread_IsCaughtByThePostStepCheck()
+    {
+        var game = GameSetup.NewFromScenario("Data", Scenario, 784).Game;
+        var system = game.Systems.First();
+        var someone = game.Systems.Last().GetAllEntites().First();
+        var duplicate = (Entity)Activator.CreateInstance(typeof(Entity), BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { someone.Id }, null)!;
+        using (system.EnterProcessing())
+            system.AddEntity(duplicate, new BaseDataBlob[] { new NameDB("dup-on-thread") });
+        Assert.Throws<InvalidOperationException>(() => EntityManager.ThrowIfDuplicateIds(game));
     }
 }
