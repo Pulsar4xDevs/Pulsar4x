@@ -10,6 +10,8 @@ using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Ships;
 
 namespace Pulsar4X.Tests;
@@ -59,9 +61,25 @@ public class LazyGalaxyTests
     static Entity Anomaly(StarSystem system, JumpPointDB jp) =>
         system.GetAllEntitiesWithDataBlob<JPSurveyableDB>().Single(a => a.Id == jp.SurveyAnomalyId);
 
-    /// <summary>Survey one grav anomaly to completion (the deterministic reveal the survey processor runs).</summary>
-    static void Survey(Game game, int faction, Entity anomaly) =>
-        JPSurveyProcessor.RevealAssignedJumpPoints(game, faction, anomaly, game.TimePulse.GameGlobalDateTime);
+    /// <summary>
+    /// Survey one grav anomaly to completion through the survey processor: a probe of the faction parked on the anomaly
+    /// with one point left to go.
+    /// </summary>
+    static void Survey(Game game, int faction, Entity anomaly)
+    {
+        var system = (StarSystem)anomaly.Manager;
+        var probe = Entity.Create();
+        probe.FactionOwnerID = faction;
+        var position = new PositionDB();
+        system.AddEntity(probe, new BaseDataBlob[] { position, new NameDB("survey probe"), MassVolumeDB.NewFromMassAndRadius_m(1, 1) });
+        position.SetParent(anomaly);
+        position.RelativePosition = Pulsar4X.Orbital.Vector3.Zero;
+        anomaly.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[faction] = 1;
+        probe.SetDataBlob(new JPSurveyAbilityDB { Speed = 1000 });
+        probe.SetDataBlob(new JPSurveyDB { TargetId = anomaly.Id });
+        new JPSurveyProcessor().ProcessEntity(probe, 3600);
+        Assert.That(anomaly.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(faction), Is.True, "the survey should have finished");
+    }
 
     /// <summary>Everything the galaxy decided, keyed by graph id: systems, bodies, jump points and what the faction knows.</summary>
     static List<string> Fingerprint(Game game, int faction)
@@ -135,6 +153,7 @@ public class LazyGalaxyTests
         string anomalyA = Anomaly(sol, a).GetDefaultName(), anomalyB = Anomaly(sol, b).GetDefaultName();
 
         Survey(game, faction, Anomaly(sol, a));
+        Assert.That(a.IsDiscovered.Contains(faction) && !b.IsDiscovered.Contains(faction), Is.True, "anomaly A reveals A's jump point only");
         RunDays(game, 1);
         Survey(game, faction, Anomaly(sol, b));
         RunDays(game, 1);
@@ -144,6 +163,10 @@ public class LazyGalaxyTests
         var sol2 = Sol(again);
         var anomalies = sol2.GetAllEntitiesWithDataBlob<JPSurveyableDB>();
         Survey(again, faction2, anomalies.Single(x => x.GetDefaultName() == anomalyB));
+        var jps2 = JumpPoints(sol2);
+        Assert.That(jps2.Single(j => j.TargetStarId == b.TargetStarId).IsDiscovered.Contains(faction2)
+                    && !jps2.Single(j => j.TargetStarId == a.TargetStarId).IsDiscovered.Contains(faction2), Is.True,
+            "anomaly B reveals B's jump point only");
         RunDays(again, 1);
         Survey(again, faction2, anomalies.Single(x => x.GetDefaultName() == anomalyA));
         RunDays(again, 1);
