@@ -100,6 +100,13 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public GalaxyFactory GalaxyGen { get; private set; }
 
+        /// <summary>
+        /// The lazy galaxy graph and which of its stars are built. Null for a save from before the lazy galaxy (every
+        /// system built, jump points already paired) and for games made without one (tests that build systems by hand).
+        /// </summary>
+        [JsonProperty]
+        public LazyGalaxy? Galaxy { get; internal set; }
+
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
 
@@ -391,6 +398,9 @@ namespace Pulsar4X.Engine
                 foreach (var mgr in loadedGame.GlobalManagerDictionary)
                     mgr.Value.SetEntities();
 
+                // Refuses a galaxy made by another generator version, and recomputes the unexplored galaxy from the seed.
+                loadedGame.Galaxy?.AfterLoad(loadedGame);
+
                 accept?.Invoke(loadedGame);
             }
             catch (Exception) when (RestoreIds(previousCargoId, previousEntityId))
@@ -485,9 +495,6 @@ namespace Pulsar4X.Engine
 
         public void PostNewGameInitialization()
         {
-            // Link all JumpPoints between systems
-            JPFactory.LinkAllJumpPoints(this);
-
             // There are few DB's that need to run the processor when the game begins
             foreach(var system in Systems)
             {

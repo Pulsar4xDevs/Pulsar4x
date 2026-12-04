@@ -35,7 +35,12 @@ public sealed record NewGameOptions(
     string PlayerPassword = "",
     string? ThemeId = null,
     /// <summary>Stamped on the game as CreatedOnGitHash and LastSaveGitHash.</summary>
-    string GitHash = "");
+    string GitHash = "",
+    /// <summary>
+    /// Galaxy shape, link counts and the starting-system band. Null takes the defaults. Its StarCount is ignored: the
+    /// procedural star count is <see cref="MaxSystems"/> minus the enabled pre-made systems (at least one).
+    /// </summary>
+    GalaxyGraphSettings? Galaxy = null);
 
 /// <summary>A started game: the player faction, its starting system and body.</summary>
 public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System, Entity Body);
@@ -230,7 +235,7 @@ public static class GameSetup
     {
         var gameSettings = new NewGameSettings
         {
-            MaxSystems = Math.Min(request.MaxSystems, NewGameSettings.DEFAULT_MAX_SYSTEMS),
+            MaxSystems = Math.Min(request.MaxSystems, GalaxyGraphSettings.MaxStarCount),
             SMPassword = request.SMPassword,
             CreatePlayerFaction = true,
             DefaultFactionName = request.FactionName,
@@ -247,26 +252,23 @@ public static class GameSetup
         game.CreatedOnGitHash = request.GitHash;
         game.LastSaveGitHash = request.GitHash;
 
-        // Generate random systems up to the number of "Galaxy Size" minus the
-        // number of included pre-made systems
-        int numberToGenerate = request.MaxSystems - request.EnabledSystems.Count;
-        if (numberToGenerate > 0)
-        {
-            // Each generated system is keyed by its index under the game root (the seed tree), not by the next roll of a
-            // shared stream, so system i is the same whatever else drew before it.
-            ulong root = SeedTree.Root(game.Settings.MasterSeed);
-            for (int i = 0; i < numberToGenerate; i++)
-            {
-                string systemName = NameFactory.GetSystemName(game, new Pcg32Random(SeedTree.Derive(root, "generated-system-name", i)));
-                int seed = SeedTree.ToInt(SeedTree.Derive(root, "generated-system", i));
-                game.GalaxyGen.GenerateSystem(game, systemName, seed);
-            }
-        }
+        // The lazy galaxy: "Galaxy Size" minus the pre-made systems procedural stars, none of them built yet. The
+        // pre-made systems are anchored onto it; the player's starting system (Sol, say) is a starting system and sits
+        // inside the start band. See docs/design/determinism.md.
+        var galaxySettings = (request.Galaxy ?? new GalaxyGraphSettings()).Clone();
+        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - request.EnabledSystems.Count);
+        var anchors = request.EnabledSystems
+            .Select(id => id == request.SystemId
+                ? new AnchorRequest(id, IsStartingSystem: true, Links: galaxySettings.StartingSystemLinks)
+                : new AnchorRequest(id))
+            .ToList();
+        game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
 
-        // Load in the pre-made systems
+        // Load in the pre-made systems and attach each to the galaxy.
         foreach (var id in request.EnabledSystems)
         {
-            StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
+            var system = StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
+            game.Galaxy.Attach(system, game.Galaxy.Graph.Anchor(id).Id);
         }
 
         StarSystem? startingSystem = null;
@@ -274,24 +276,26 @@ public static class GameSetup
 
         if (request.SystemId.Equals("random"))
         {
-            // Pick a random system that has a terrestrial planet
-            var candidates = new List<(StarSystem system, Entity body)>();
-            foreach (var system in game.Systems)
+            // Build procedural stars in a seed-derived order until one has a terrestrial planet; start on the first
+            // such planet. Stars built on the way stay built.
+            var order = new Pcg32Random(SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "random-start", 0));
+            int stars = game.Galaxy.Graph.StarCount;
+            var tried = new HashSet<int>();
+            for (int attempt = 0; attempt < Math.Min(stars, 50) && startingSystem == null; attempt++)
             {
-                foreach (var bodyInfo in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
+                int star = order.Next(stars);
+                if (!tried.Add(star)) continue;
+                var system = game.Galaxy.Build(star);
+                var terrestrial = system.GetAllDataBlobsOfType<SystemBodyInfoDB>()
+                    .FirstOrDefault(b => b.BodyType == BodyType.Terrestrial && b.OwningEntity != null);
+                if (terrestrial != null)
                 {
-                    if (bodyInfo.BodyType == BodyType.Terrestrial && bodyInfo.OwningEntity != null)
-                    {
-                        candidates.Add((system, bodyInfo.OwningEntity));
-                    }
+                    startingSystem = system;
+                    startingBody = terrestrial.OwningEntity;
                 }
             }
 
-            if (candidates.Count == 0) return null;
-
-            var pick = candidates[game.GlobalManager.RNG.Next(candidates.Count)];
-            startingSystem = pick.system;
-            startingBody = pick.body;
+            if (startingSystem == null) return null;
         }
         else
         {

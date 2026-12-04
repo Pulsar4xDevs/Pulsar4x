@@ -161,6 +161,14 @@ public class ShipJumpAction : EntityAction
     {
         if (_jumpGate.OwningEntity == null) { _isFinished = true; return; }
 
+        // Lazy galaxy: the far side is not built yet. Ask for it (it is built on the main thread before the next step)
+        // and try again then.
+        if (_jumpGate.IsStub && _entityCommanding.Manager.Game.Galaxy is { } galaxy)
+        {
+            galaxy.RequestBuild(_jumpGate.TargetStarId!.Value);
+            return;
+        }
+
         if (_entityCommanding.Manager.TryGetGlobalEntityById(_jumpGate.DestinationId, out var destinationEntity))
         {
             var destinationPositionDB = destinationEntity.GetDataBlob<PositionDB>();

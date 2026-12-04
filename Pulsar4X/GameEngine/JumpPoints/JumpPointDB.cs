@@ -26,6 +26,20 @@ namespace Pulsar4X.JumpPoints
 
         public HashSet<int> IsDiscovered { get; internal set; } = new HashSet<int>();
 
+        /// <summary>
+        /// The galaxy-graph id of the star this point leads to (negative for an anchored system), or null for a jump
+        /// point from before the lazy galaxy. While <see cref="DestinationId"/> is 0 the point is a stub: the target's
+        /// system is not built yet.
+        /// </summary>
+        public int? TargetStarId { get; internal set; }
+
+        /// <summary>The grav anomaly (entity id, same system) whose survey reveals this point; 0 when not assigned.</summary>
+        public int SurveyAnomalyId { get; internal set; }
+
+        /// <summary>True for a lazy-galaxy point whose target system is not built yet.</summary>
+        [JsonIgnore]
+        public bool IsStub => DestinationId <= 0 && TargetStarId != null;
+
         public JumpPointDB() { }
 
         public JumpPointDB(int destinationId, bool isStabilized = false)
@@ -41,7 +55,7 @@ namespace Pulsar4X.JumpPoints
 
         public override object Clone()
         {
-            return new JumpPointDB(DestinationId, IsStabilized);
+            return new JumpPointDB(DestinationId, IsStabilized) { TargetStarId = TargetStarId, SurveyAnomalyId = SurveyAnomalyId };
         }
     }
 }

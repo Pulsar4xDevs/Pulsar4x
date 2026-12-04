@@ -279,8 +279,9 @@ public class DefaultStartTests
     }
 
     [Test]
-    public void CreateGameCore_GeneratesOnlyTheSystemsPastTheIncludedPacks()
+    public void CreateGameCore_GalaxyHoldsTheSystemsPastTheIncludedPacks_AndBuildsOnlyThePacks()
     {
+        // Lazy galaxy: the systems past the packs are procedural stars in the galaxy graph, built only when explored.
         var (store, catalog, paths) = Load(WarpTechStart, BaseMod);
         int included = catalog.IncludedSystemIds.Count;
         Assert.That(included, Is.GreaterThan(0));
@@ -292,12 +293,14 @@ public class DefaultStartTests
         };
         var grown = GameLifecycle.CreateGameCore(store, request);
         Assert.That(grown, Is.Not.Null);
-        Assert.That(grown!.Value.game.Systems, Has.Count.EqualTo(included + 2));
+        Assert.That(grown!.Value.game.Systems, Has.Count.EqualTo(included));
+        Assert.That(grown.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(2));
 
         var shrunkRequest = request with { MaxSystems = included - 1 };
         var shrunk = GameLifecycle.CreateGameCore(store, shrunkRequest);
         Assert.That(shrunk, Is.Not.Null);
         Assert.That(shrunk!.Value.game.Systems, Has.Count.EqualTo(included));
+        Assert.That(shrunk.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(1), "the galaxy always has at least one procedural star");
     }
 
     [Test]

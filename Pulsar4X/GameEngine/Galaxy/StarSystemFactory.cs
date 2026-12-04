@@ -51,9 +51,8 @@ namespace Pulsar4X.Galaxy
                 _systemBodyFactory.GenerateSystemBodiesForStar(game.StartingGameData, newSystem, star, game.TimePulse.GameGlobalDateTime);
             }
 
-            // Generate Jump Points
+            // Jump points come from the galaxy graph when the system is attached (LazyGalaxy.Attach).
             JPSurveyFactory.GenerateJPSurveyPoints(newSystem);
-            JPFactory.GenerateJumpPoints(this, newSystem, stars[0].GetDataBlob<PositionDB>().Root);
 
             // Go through all the created entities and set them to be neutral
             foreach(var entity in newSystem.GetAllEntites())
@@ -191,7 +190,6 @@ namespace Pulsar4X.Galaxy
             SensorTools.PlanetEmmisionSig(sensorProfile, halleysBodyDB, halleysMVDB);
 
             JPSurveyFactory.GenerateJPSurveyPoints(sol);
-            JPFactory.GenerateJumpPoints(this, sol, sun.GetDataBlob<PositionDB>().Root);
 
             game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(sol.ID);
             return sol;
@@ -305,7 +303,6 @@ namespace Pulsar4X.Galaxy
             _systemBodyFactory.MineralGeneration(game.StartingGameData.Minerals.Values.ToList(), sol, halleysComet);
 
             JPSurveyFactory.GenerateJPSurveyPoints(sol);
-            JPFactory.GenerateJumpPoints(this, sol, sun.GetDataBlob<PositionDB>().Root);
 
             // Go through all the created entities and set them to be neutral
             foreach(var entity in sol.GetAllEntites())
@@ -319,8 +316,6 @@ namespace Pulsar4X.Galaxy
 
         public static StarSystem LoadFromBlueprint(Game game, SystemBlueprint systemBlueprint)
         {
-            var galaxyGen = new GalaxyFactory(game.SystemGenSettings);
-
             // A pack system without a seed is keyed by its blueprint id, so it gets the same node in every game.
             int seed = systemBlueprint?.Seed ?? SeedTree.ToInt(SeedTree.Hash("system-blueprint:" + systemBlueprint?.UniqueID));
             StarSystem system = new StarSystem();
@@ -377,10 +372,6 @@ namespace Pulsar4X.Galaxy
                 JPSurveyFactory.GenerateJPSurveyPoints(system);
             }
 
-            if(rootStar != null)
-            {
-                JPFactory.GenerateJumpPoints(galaxyGen.StarSystemFactory, system, rootStar.GetDataBlob<PositionDB>().Root);
-            }
 
             // Go through all the created entities and set them to be neutral
             foreach(var entity in system.GetAllEntites())
