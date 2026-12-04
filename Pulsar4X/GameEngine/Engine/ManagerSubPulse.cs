@@ -288,8 +288,10 @@ namespace Pulsar4X.Engine
                     idx += 1;
                 }
 
-                foreach (var i in removekeys)
-                    _instanceProcessorsQueue.RemoveAt(i);
+                // Highest index first: removing a lower one first would shift the rest (and hit the wrong items, or
+                // run past the end when the entity had two or more queued processors).
+                for (int k = removekeys.Count - 1; k >= 0; k--)
+                    _instanceProcessorsQueue.RemoveAt(removekeys[k]);
             }
         }
 
