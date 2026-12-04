@@ -43,7 +43,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     byte[] _corporationNameBuffer = Utils.BytesFromString("", NAME_BUFFER_SIZE);
     byte[] _corporationAbbreviationBuffer = Utils.BytesFromString("", SHORTNAME_BUFFER_SIZE);
 
-    // The same default quickstart uses; Reroll picks a random one.
+    // The galaxy seed, shared by this screen and its quickstart button: it starts on the default and keeps what the
+    // player typed or rerolled, so quickstart uses whatever this screen shows.
     int _masterSeed = NewGameRequests.DefaultMasterSeed;
 
     Vector2 _contentRegion = new Vector2();
@@ -470,7 +471,9 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     {
         try
         {
-            var activation = _uiState.Lifecycle?.Quickstart();
+            // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
+            int seed = _uiState.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
+            var activation = _uiState.Lifecycle?.Quickstart(seed);
             if (activation == null)
                 return "Quickstart: could not create the game.";
 

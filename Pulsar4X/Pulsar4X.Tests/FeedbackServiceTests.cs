@@ -576,7 +576,7 @@ public class FeedbackServiceTests
         public IReadOnlyList<ScenarioOption> GetAvailableScenarios() => throw new NotSupportedException();
         public NewGameCatalog LoadMods(IReadOnlyList<string> m, string? s = null, string? p = null) => throw new NotSupportedException();
         public GameActivation? CreateNewGame(NewGameRequest request) => throw new NotSupportedException();
-        public GameActivation? Quickstart() => throw new NotSupportedException();
+        public GameActivation? Quickstart(int masterSeed) => throw new NotSupportedException();
         public GameActivation? LoadGame(string filePath) => throw new NotSupportedException();
         public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
         public GameRules? GetGameRules() => null;

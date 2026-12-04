@@ -181,7 +181,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
-    public GameActivation? Quickstart()
+    public GameActivation? Quickstart(int masterSeed)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
@@ -204,9 +204,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         }
 
         var catalog = LoadMods(modManifestPaths, scenario?.Id);
-        // The seed the new-game screen starts on, so a quickstart and an untouched new game are the same galaxy.
-        var request = BuildQuickstartRequest(
-            modManifestPaths, catalog, NewGameRequests.DefaultMasterSeed);
+        // The seed the new-game screen shows (its default, or what the player typed or rerolled there).
+        var request = BuildQuickstartRequest(modManifestPaths, catalog, masterSeed);
 
         var result = CreateGameCore(_modDataStore, request);
         if (result == null)

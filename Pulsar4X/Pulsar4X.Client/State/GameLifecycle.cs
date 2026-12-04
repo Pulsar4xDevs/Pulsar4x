@@ -31,9 +31,9 @@ public interface IGameLifecycle
     /// Null when creation fails (e.g. no valid starting body).</summary>
     GameActivation? CreateNewGame(NewGameRequest request);
 
-    /// <summary>Create a game instantly with default settings, bypassing the wizard.
+    /// <summary>Create a game instantly with default settings and the given galaxy seed, bypassing the wizard.
     /// Throws with a player-facing message when quickstart cannot start a game.</summary>
-    GameActivation? Quickstart();
+    GameActivation? Quickstart(int masterSeed);
 
     /// <summary>Load a saved game from disk and bring it up.</summary>
     GameActivation? LoadGame(string filePath);
