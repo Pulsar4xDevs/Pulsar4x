@@ -1,6 +1,6 @@
 # Determinism and random numbers
 
-Status: reference note, updated 5 Dec 2026 (phase 2 follow-up). The same game seed must give the same galaxy and the same starting game. A save must replay exactly: loading it and running on must give what the uninterrupted game would have given.
+Status: reference note, updated 5 Dec 2026 (lazy galaxy phase 1: positionless graph). The same game seed must give the same galaxy and the same starting game. A save must replay exactly: loading it and running on must give what the uninterrupted game would have given.
 
 ## Seed tree
 
@@ -17,7 +17,8 @@ SeedTree.Root(MasterSeed)
 ├── "system-ordinal", <n>              → system with seed -1 (Sol / hand-built), keyed by creation order
 ├── "generated-system", <i>            → seed of generated system i
 ├── "generated-system-name", <i>       → name stream of generated system i
-└── "jump-links", 0                    → JPFactory.LinkAllJumpPoints
+├── "jump-links", 0                    → JPFactory.LinkAllJumpPoints (until lazy galaxy phase 2)
+└── "star" / "parent" / "link" / "anchor" → GalaxyGraph (lazy galaxy, see the design below)
 ```
 
 - `SeedTree.Derive(parent, domain, key)` depends only on its inputs, never on call order. Keys must be stable identifiers (a seed, an index in a fixed list, a string name, physical values known before naming), never an entity id, a process counter or `string.GetHashCode`. String keys use FNV-1a (`SeedTree.Hash`).
@@ -59,44 +60,68 @@ SeedTree.Root(MasterSeed)
 - Password salt (`Player.GenerateSalt`), identity GUIDs for designs, components, jobs, commands and sessions (`Guid.NewGuid`): they name things and nothing orders or decides by them.
 - UI and cosmetics: portrait builder "Random", `SysBodyIcon` (seeded by entity id), command-refusal toast timing, feedback file names, profiling stopwatches.
 
-## Design: lazy, save-scum-proof galaxy (not implemented)
+## Design: lazy, save-scum-proof galaxy (phase 1 built: graph only)
 
 Goal (Jon): the galaxy is generated lazily as it is explored, the same seed always gives the same galaxy, and reloading and scanning in a different order cannot change anything. Scanning A then B gives the same links as B then A.
 
 Today `GameSetup` builds every system up front, `JPFactory.GenerateJumpPoints` places each system's jump points from that system's generation stream, and `JPFactory.LinkAllJumpPoints` pairs all unlinked points at once from one "jump-links" stream. The pairing is deterministic for a given set of systems, but it depends on the whole set, so it cannot be lazy.
 
-### Proposal
+Revised 5 Dec 2026 (Jon): links do not have to go to near neighbours, and systems may not need positions at all. The earlier sector / neighbour-radius proposal is dropped. The galaxy is now a positionless graph. Phase 1 (`GameEngine/Galaxy/GalaxyGraph.cs`, tests in `GalaxyGraphTests`) builds that graph on its own; nothing in game setup uses it yet.
 
-1. **Sectors.** Divide the galaxy plane into fixed square sectors with integer coordinates `(sx, sy)`. The stars of a sector come from `Derive(Root(seed), "sector", pack(sx, sy))`: a star count, positions within the sector and each star's system seed `Derive(sectorNode, "star", i)`. A star's stable id is `(sx, sy, i)`. Generating a sector reads nothing but its coordinates, so any order gives the same stars. A star's system is still built by `StarSystemFactory` from its system seed only when someone enters or scans it.
-2. **Neighbour graph.** A star's candidate neighbours are the stars within a fixed radius R, found by generating the sectors that radius touches (at most a 3x3 block if R ≤ sector size). Candidates are a pure function of positions, so they are the same no matter which side asks. Pick the graph with a symmetric rule, for example a relative neighbourhood graph or the k nearest by distance, with a link kept when *either* or *both* ends list the other (pick one and keep it fixed). Ties break on the stable id, never on the order of discovery.
-3. **Links.** Whether A–X is a jump link, and its other properties (transit cost, and later any hidden-until-surveyed details), come from `Derive(Root(seed), "link", pack(min(A,X), max(A,X)))`, ordered by stable id. Both ends compute the same value, so scanning A first or X first agrees. There is one jump point at each end of each link. Links are two-way, and hidden until surveyed. One-way links may come later.
-4. **Jump-point count.** A system's jump-point count is its degree in the graph (one jump point per end of each link), not `GetNumJPForSystem`'s random draw, so a system can be fully linked before its neighbours are built. Jump-point positions inside the system can stay on the system's own generation stream, keyed per link (`Derive(systemNode, "jump-point", otherStarId)`), so building a system never needs its neighbours built. Because jump points equal links, the link-density setting is also the jump-point density.
-5. **JPFactory.** `GenerateJumpPoints` becomes "create one jump point per graph edge"; `LinkAllJumpPoints` becomes `LinkIfBothBuilt(A, X)`, called when a system is built: for every edge whose other end is already built, link the two points; otherwise the point stays a stub that knows its target star id and is linked when the target is built. Surveying a stub reveals the target's star id and position without building it.
-6. **Save size.** Unbuilt sectors and stars are never saved; they are recomputed from the seed. A save holds built systems (as today) plus, per stub jump point, the target star id (a few bytes), and a generator version (so an engine or mod change cannot silently alter the unexplored galaxy under an existing save and orphan stub targets). Survey and discovery state is per faction as today. The save grows with what has been explored, not with the galaxy.
-7. **Save-scumming.** Nothing in the scheme reads a runtime stream, the clock, or exploration order, so reloading and doing things differently cannot change the map. Runtime streams (combat, events) stay saved per manager and replay exactly; they are not reseeded on load.
-8. **Settings.** Galaxy shape and size, and link density (sparse with chokepoints vs nearest-few), are game settings options. Every star must be reachable: that is the one non-local piece, and needs a connectivity pass (or an equivalent) decided before building.
-9. **Neighbour-graph locality.** A relative neighbourhood graph stays within the sectors a radius-R query touches (at most 3×3 if R ≤ sector size). A k-nearest rule that keeps a link when *either* end lists the other needs each candidate's own neighbourhood, which can reach a 5×5 block of sectors, not 3×3.
+### The graph (built in phase 1)
+
+```
+SeedTree.Root(MasterSeed)
+├── "star", i                → system seed of procedural star i (0..N-1)
+│   ├── "jump-point", other  → seed of the jump point in star i leading to `other`
+│   └── "position", 0        → cosmetic position (display only)
+├── "parent", i              → spanning-tree parent of star i (mod i)
+├── "link", (lo << 32) | hi  → extra-link roll for the pair lo < hi
+├── "anchor", name:attempt   → attach-star roll for an anchored system
+│   └── "anchor-link", star  → rank of the attach star's neighbours for extra anchor links
+└── "anchored-system", name  → jump-point node for an anchored system (provisional, see phase 2)
+```
+
+1. **Stars.** The galaxy is N procedural stars with ids 0..N-1. N is the galaxy-size setting (`GalaxyGraphSettings.StarCount`, largest supported 10,000). Star i's system seed is `Derive(root, "star", i)`. A star has no position in the rules. Nothing is built until asked for.
+2. **Reachability: a spanning tree.** Each star i > 0 links to its parent `p(i) = Derive(root, "parent", i) mod i`. Every chain of parents strictly decreases and ends at star 0, so every star reaches star 0 and the whole galaxy is connected, whatever the density. The rule only reads star i's own key, so it stays local. (This is a random recursive tree: low ids collect more children, star 0 has about ln N, and tree depth is about ln N, so the galaxy is never a long chain. About half the stars are leaves of the tree, so a sparse setting has plenty of dead ends.) **This resolves the old "non-local connectivity pass" question: there is no pass.**
+3. **Extra links: the link-density setting.** The pair (a, b) with a < b is also linked when `Derive(root, "link", (a << 32) | b)` is below a threshold. The setting is `ExtraLinksPerStar`, the average number of extra links per star on top of the tree (the tree alone gives just under 2), so the pair probability is `ExtraLinksPerStar / (N - 1)`. 0 gives a pure tree (every route a chokepoint); 2-3 gives a well-connected web. A tree link and an extra link on the same pair count once.
+4. **A star's links** are found by checking every other star: O(N) hashes the first time, then cached. The parents are computed once, up front (N ints), so finding a star's tree children costs nothing extra. Both ends compute the same answer from the ordered pair, so querying in any order gives the same links.
+5. **Jump points equal links.** One jump point at each end of each link, so the link-density setting is also the jump-point density. The jump point in star i leading to star j is seeded by `Derive(systemNode(i), "jump-point", j)`, so building one system never needs the other built. Links are two-way and hidden until surveyed (survey state is per faction and outside the graph).
+6. **Cosmetic position.** An optional position per star in a disc, from `Derive(systemNode, "position", 0)`. Nothing in the rules uses it. It is there in case another kind of travel between systems is added later, and for a galaxy map.
+7. **Anchored systems** (Sol, blueprint systems, starting systems) get negative ids (-1, -2, ... in sorted-name order), never a procedural id. Each anchored system's attach star is `Derive(root, "anchor", name + ":" + attempt) mod N`. If it asks for more than one link (`AnchorRequest.Links`), the others go to that star's procedural neighbours, ranked by `Derive(anchorNode, "anchor-link", neighbour)`. Anchored systems add links only; they never change a procedural link, seed or parent.
+8. **Starting-system band.** Starting systems (`IsStartingSystem`) must be `MinStartSeparationJumps`..`MaxStartSeparationJumps` jumps from every starting system already placed (defaults 3 and 8). This counts the jump out to an attach star, the procedural jumps between the nearest attach stars (a bounded BFS out to max - 2), and the jump in. A path through another anchored system is never shorter, because all of an anchored system's attach stars are within one jump of each other. A candidate outside the band rehashes with attempt = 1, 2, .... Names are placed in sorted (ordinal) order, so the same seed and the same set of names always give the same placement, whatever order they were requested in. Other anchored systems use attempt 0 and no band. If a starting system cannot be placed within `MaxAnchorAttempts` (default 10,000), the constructor throws `InvalidOperationException` naming the system and the band, for example when the galaxy is too small for the band.
+9. **Save-scumming.** Nothing in the graph reads a runtime stream, the clock or the order of queries, so reloading and exploring differently cannot change the map.
+10. **`GalaxyGraph.GeneratorVersion`** (now 1) must be bumped when a rule here changes. See the save format in phase 2.
+
+### Measured (box, 5 Dec 2026, N = 10,000, ExtraLinksPerStar 2, 8 starting systems with 3 links each plus Sol, band 3-8)
+
+- Construction plus anchor placement: about 1.1 s. This includes JIT and the BFS, which computes the link lists of most stars within reach. All anchors landed on attempt 0.
+- One star's links, uncached: about 0.05 ms.
+- Every star's links (a BFS over the whole galaxy): about 0.5 s. All 10,009 nodes are reachable.
+
+That is fast enough, so the pair hash stays. If a much larger galaxy is ever wanted, the cheaper rule is "each star picks k partners among lower ids" (like the parent rule), plus a reverse index built once in O(N·k). That would change the link distribution, so it would need a generator-version bump.
 
 ### Decided
 
-- Galaxy shape and size: a game settings option.
-- Link density (sparse, with chokepoints, vs nearest-few): a game settings option, and also the jump-point density.
-- Every star must be reachable.
+- Galaxy size: a game settings option (`StarCount`). Galaxy *shape* has no meaning without positions; only the cosmetic layout could use it.
+- Link density (sparse, with chokepoints, vs well connected): a game settings option (`ExtraLinksPerStar`), and also the jump-point density.
+- Every star must be reachable: guaranteed by the spanning tree (resolved).
+- Links do not have to go to near neighbours; systems have no position in the rules (Jon, 5 Dec 2026).
 - Links are hidden until surveyed, and two-way for now; one-way links may come later.
 - There is one jump point at each end of each link.
+- Anchored systems are tacked on with extra links, and starting systems sit inside a min/max jump band, which is a game setting.
 
-### Anchored systems (Jon's proposal, still to be confirmed in detail)
+### Phase 2 plan (not built)
 
-Sol, blueprint systems and starting systems are tacked on as extra "anchored" systems. They do not change how the lazy procedural galaxy is generated.
-
-- Each anchored system has a stable id *outside* the procedural `(sx, sy, i)` space (for example `"anchor:Sol"` or `"anchor:" + blueprint UniqueID`), so it can never collide with a procedural star id.
-- Its attach point is chosen from the seed: `Derive(root, "anchor", name)` picks a sector and a procedural star in that sector. The anchored system gets one link to that star (starting systems maybe 2–3 links, as a game setting) — to the attach star and, if more than one, to that star's neighbours. Those procedural stars each gain one extra jump point for the new link; nothing else in procedural space changes (their other links, positions and system seeds stay as the procedural rules produced them).
-- Reachability of an anchored system is inherited from the connected procedural graph: once every procedural star is reachable, every anchored system that attached to one is reachable too.
-- Starting systems (and Sol / known blueprints used at setup) are built up front, because they are anchored and known at game start. Everything else stays lazy.
-- Starting-system placement uses a configurable min–max separation band: not too close, and not too far, as a game setting. Measure the band in *jumps* on the procedural graph (graph distance between attach stars), not map distance. Jump count is what the player actually travels; a short map distance can still be many transits in a sparse graph, and a long map distance can be only a few jumps in a dense one. "At least 3 jumps and at most 8" is a setting people can reason about. Implementation is a bounded BFS out to the max; if the other attach star is reached before the min, or is not reached by the max, the candidate fails. Map distance can be a cheap first reject (obviously nearer than any possible min-jump span) but should not be the setting itself. If a candidate falls outside the band, or would otherwise be unusable, rehash deterministically with a counter until it is valid: `Derive(root, "anchor", name + ":" + attempt)` for attempt = 0, 1, 2, …, trying attach points in that order. The first candidate that lands on a real procedural star and sits inside the band relative to every already-placed starting attach point wins. Place starting systems in a fixed name order (sorted names) so the same seed and the same set of names always pick the same attach points, regardless of the order they were requested. (If useful, the same band can apply between any two anchored attach points, not only starting systems.)
+1. **Lazy building.** `GameSetup` creates a `GalaxyGraph` from the game seed and the galaxy settings (stored on the game), builds the anchored systems (Sol, blueprints and starting systems) up front as today, and builds no procedural system. A procedural system is built by `StarSystemFactory` from `SystemSeed(i)` when something needs it: a ship jumps in, or a survey or sensor reveals the inside of it. Keep a map from star id to built `StarSystem`.
+2. **Stub jump points.** When a system is built, it gets one jump point per entry in `LinksOf`, positioned from `JumpPointSeed`. `JPFactory.GenerateJumpPoints` becomes "one jump point per link", and `GetNumJPForSystem` goes away. `LinkAllJumpPoints` becomes "link to the other end if it is built". Otherwise the point is a stub that stores only its target id, and is linked when the target is built. Surveying a stub reveals the target id (and its cosmetic position, for a map) without building it. A jump order to a stub builds the target first.
+3. **Save format.** Save the galaxy settings, `GeneratorVersion`, the anchored systems' names and accepted attempts, the built systems as today, and each stub's target id. Unbuilt stars are never saved; they are recomputed. On load, refuse (`UnsupportedSaveException`) a save whose generator version differs and that still has stubs, unless a migration exists. An old save (all systems built, links already paired) loads as "every system built, no stubs".
+4. **Building on the main thread.** Building a system takes ids and seeds, so it must not happen inside a parallel step. A build request during a step is queued. `MasterTimePulse` runs queued builds on the main thread between steps, in ascending star id order, before topping up the id blocks. So threaded and single-threaded runs build the same systems with the same ids. Something that needs the system immediately (the jump itself) waits for the next step boundary.
+5. **System seed hookup.** Decide how `SystemSeed(i)` feeds the existing `"system", <seed>` manager node: either pass `SeedTree.ToInt(SystemSeed(i))` as the system's generation seed, or key the manager on the star id directly. Anchored systems keep their blueprint or `"system-ordinal"` seeds; their jump points move from the provisional `"anchored-system", name` node to their real system node.
+6. **Settings UI.** Galaxy size, link density, the start band and starting-system link count on the new-game screen, saved with the game.
 
 ### Still open
 
-- Confirm the details of the anchored-systems plan above (id format, default starting-system link count, default min/max jump band, and the rehash domain string).
-- How to implement the non-local connectivity pass so every star is reachable without breaking locality of the rest of the generator.
-- Threading: building a system during a parallel step must not take shared ids or streams. Proposal: queue builds and run them on the main thread between steps, in stable-id order.
+- Defaults: the largest galaxy size (10,000 for now; `GameSettings.MaxSystems` is 1000 today), the default link density (1.0), the default start band (3-8), and the starting-system link count (2 in the tests).
+- Should the band also apply between Sol or blueprint systems and starting systems? (Currently only starting systems are banded.)
+- Threading details of on-demand builds (phase 2 item 4).
