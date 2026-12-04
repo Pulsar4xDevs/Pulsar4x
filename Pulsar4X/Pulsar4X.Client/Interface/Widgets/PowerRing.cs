@@ -8,10 +8,11 @@ namespace Pulsar4X.Client.Interface.Widgets;
 /// <summary>
 /// One supply ring: a colony grid's delivered power against demand, or a ship's generation against
 /// its current demand, in the entity card's radial style. The colours and words match the Power
-/// tab's tier bars. Anything that draws nothing shows full. A second, inner cyan ring shows surplus
-/// generation capacity on a log scale from 1× to 10×; it stays empty while the outer ring is short
-/// of 100%. When the entity has energy storage, a thin gold battery bar to the right of the
-/// rings fills bottom to top with stored over capacity.
+/// tab's tier bars. Anything that draws nothing shows full. A second, inner ring is either the
+/// v5 cyan log-scale headroom ring or SJ's two half-rings of time to full or empty; clicking the
+/// widget switches between them. When the entity has energy storage, a thin gold battery bar
+/// (outline and a nub at the top) to the right of the rings fills bottom to top with stored
+/// over capacity.
 /// </summary>
 public static class PowerRing
 {
@@ -19,8 +20,42 @@ public static class PowerRing
     public static readonly Vector4 PartialColour = new(1f, 0.75f, 0.1f, 1f);
     public static readonly Vector4 NoneColour = new(0.9f, 0.2f, 0.2f, 1f);
 
+    /// <summary>
+    /// Green when demand is fully served, yellow when generation is short but batteries still
+    /// have charge to cover the gap, red when there is a shortfall with no battery cover
+    /// (a brownout) or no power at all. When <paramref name="batteryCovers"/> is omitted the
+    /// mid-range stays yellow, which is what the per-tier bars still use.
+    /// </summary>
     public static Vector4 ColourFor(double share)
-        => share >= 1 ? FullColour : share <= 0 ? NoneColour : PartialColour;
+        => ColourFor(share, batteryCovers: false, distinguishBrownout: false);
+
+    public static Vector4 ColourFor(double share, bool batteryCovers)
+        => ColourFor(share, batteryCovers, distinguishBrownout: true);
+
+    public static Vector4 ColourFor(double share, bool batteryCovers, bool distinguishBrownout)
+    {
+        if (share >= 1)
+            return FullColour;
+        if (share <= 0)
+            return NoneColour;
+        if (distinguishBrownout && !batteryCovers)
+            return NoneColour;
+        return PartialColour;
+    }
+
+    /// <summary>
+    /// True when the outer ring is short of 100% but the store still has charge to take up
+    /// the slack. Yellow on the ring; red (a brownout) when this is false and demand is not
+    /// fully served.
+    /// </summary>
+    public static bool BatteryCovers(double share, double storeMax_kJ, double storedFraction)
+        => share < 1 && PowerStorage.Fill(storedFraction, storeMax_kJ) > 0;
+
+    public static bool BatteryCovers(ColonyPowerView power)
+        => BatteryCovers(Share(power), power.StoreMax_kJ, power.StoredFraction);
+
+    public static bool BatteryCovers(ShipPowerView power)
+        => BatteryCovers(ShipPowerTotals.Share(power), power.StoreMax_kJ, power.StoredFraction);
 
     /// <summary>"fully powered", "running at 60%" or "no power". Plain text, not a printf format.</summary>
     public static string WordsFor(double share)
@@ -73,6 +108,8 @@ public static class PowerRing
                 : power.HasPlant ? "Nothing draws power" : "No power plant. Nothing draws power";
         if (!charging && share < 1 && power.Stored_kJ > 0)
             tooltip += $"\nBatteries cover the gap while they last ({Stringify.Energy(power.Stored_kJ)} stored)";
+        else if (!charging && share < 1)
+            tooltip += "\nNo battery cover (brownouts)";
         return WithExtras(tooltip, PowerHeadroom.Words(power, share), PowerStorage.Words(power));
     }
 
@@ -83,6 +120,13 @@ public static class PowerRing
         string tooltip = power.Demand_kW > 0
             ? $"Delivered {Stringify.Power(power.Delivered_kW)} of {Stringify.Power(power.Demand_kW)} demand, {WordsFor(share)}"
             : "Nothing draws power";
+        if (share < 1 && BatteryCovers(power))
+        {
+            double stored = PowerStorage.Fill(power) * power.StoreMax_kJ;
+            tooltip += $"\nBatteries cover the gap while they last ({Stringify.Energy(stored)} stored)";
+        }
+        else if (share < 1)
+            tooltip += "\nNo battery cover (brownouts)";
         return WithExtras(tooltip, PowerHeadroom.Words(power), PowerStorage.Words(power));
     }
 
@@ -91,8 +135,11 @@ public static class PowerRing
         ColonyPowerView power, Vector4 accentColor)
     {
         double share = Share(power);
-        DrawCore(drawList, center, radius, ringThickness, share, accentColor, ColourFor(share),
-            TooltipFor(power), PowerHeadroom.Fill(power), PowerStorage.HasStorage(power), PowerStorage.Fill(power));
+        var (etaFlow, etaFill) = PowerEta.For(power);
+        DrawCore(drawList, center, radius, ringThickness, share, accentColor,
+            ColourFor(share, BatteryCovers(power)), TooltipFor(power),
+            PowerHeadroom.Fill(power), PowerStorage.HasStorage(power), PowerStorage.Fill(power),
+            etaFlow, etaFill);
     }
 
     /// <summary>Draws a ship's ring centred on a point, without reserving space (for a row of gauges).</summary>
@@ -101,9 +148,11 @@ public static class PowerRing
     {
         bool charging = power.LoadsWaitOnCharge;
         double share = ShipPowerTotals.Share(power);
+        var (etaFlow, etaFill) = PowerEta.For(power);
         DrawCore(drawList, center, radius, ringThickness, share, accentColor,
-            charging ? PartialColour : ColourFor(share), TooltipFor(power),
-            PowerHeadroom.Fill(power, share), PowerStorage.HasStorage(power), PowerStorage.Fill(power));
+            charging ? PartialColour : ColourFor(share, BatteryCovers(power)), TooltipFor(power),
+            PowerHeadroom.Fill(power, share), PowerStorage.HasStorage(power), PowerStorage.Fill(power),
+            etaFlow, etaFill);
     }
 
     /// <summary>Draws a ring centred on a point, without reserving space (for a row of gauges).</summary>
@@ -111,7 +160,7 @@ public static class PowerRing
         double share, Vector4 accentColor, string tooltip, double headroomFill = 0,
         bool hasStorage = false, double storageFill = 0)
         => DrawCore(drawList, center, radius, ringThickness, share, accentColor, ColourFor(share),
-            tooltip, headroomFill, hasStorage, storageFill);
+            tooltip, headroomFill, hasStorage, storageFill, PowerEta.Flow.Idle, 0);
 
     /// <summary>
     /// Slightly thins the outer ring and sits the cyan ring just inside it, with a small gap so
@@ -158,9 +207,55 @@ public static class PowerRing
     }
 
     /// <summary>
-    /// Thin gold bar to the right of the rings: empty track plus a bottom-to-top fill of stored
-    /// over capacity. Hidden when the entity has no store, so the circle stays the same size as
-    /// its neighbours until batteries are fitted.
+    /// Two dim half-tracks split at 12 o'clock, plus the active half-ring: charge fills
+    /// clockwise (to the right, green/cyan), discharge fills counter-clockwise (to the left,
+    /// red/orange). A faint tick at each 3 / 9 o'clock marks a week. Hidden when there is
+    /// no store; idle or balanced leaves the tracks empty.
+    /// </summary>
+    public static void DrawEtaHalves(ImDrawListPtr drawList, Vector2 center, float radius, float thickness,
+        PowerEta.Flow flow, double fill)
+    {
+        var chargeDim = new Vector4(PowerEta.ChargeColour.X * 0.3f, PowerEta.ChargeColour.Y * 0.3f,
+            PowerEta.ChargeColour.Z * 0.3f, 0.4f);
+        var dischargeDim = new Vector4(PowerEta.DischargeColour.X * 0.3f, PowerEta.DischargeColour.Y * 0.3f,
+            PowerEta.DischargeColour.Z * 0.3f, 0.4f);
+        const float noon = -MathF.PI / 2f;
+        const float six = MathF.PI / 2f;
+        const float sixLeft = noon - MathF.PI; // -3π/2, the long way through 9 o'clock
+        drawList.PathArcTo(center, radius, noon, six, 16);
+        drawList.PathStroke(ImGui.ColorConvertFloat4ToU32(chargeDim), ImDrawFlags.None, thickness);
+        drawList.PathArcTo(center, radius, sixLeft, noon, 16);
+        drawList.PathStroke(ImGui.ColorConvertFloat4ToU32(dischargeDim), ImDrawFlags.None, thickness);
+
+        float clamped = (float)Math.Clamp(fill, 0, 1);
+        if (clamped > 0f && flow != PowerEta.Flow.Idle)
+        {
+            if (flow == PowerEta.Flow.Charging)
+            {
+                drawList.PathArcTo(center, radius, noon, noon + clamped * MathF.PI, 16);
+                drawList.PathStroke(ImGui.ColorConvertFloat4ToU32(PowerEta.ChargeColour), ImDrawFlags.None, thickness);
+            }
+            else
+            {
+                drawList.PathArcTo(center, radius, noon - clamped * MathF.PI, noon, 16);
+                drawList.PathStroke(ImGui.ColorConvertFloat4ToU32(PowerEta.DischargeColour), ImDrawFlags.None, thickness);
+            }
+        }
+
+        // Week marks: a quarter-circle from 12, i.e. 3 o'clock (charge) and 9 o'clock (discharge).
+        float length = thickness + 2.5f;
+        var weekCharge = new Vector4(PowerEta.ChargeColour.X, PowerEta.ChargeColour.Y, PowerEta.ChargeColour.Z, 0.4f);
+        var weekDischarge = new Vector4(PowerEta.DischargeColour.X, PowerEta.DischargeColour.Y, PowerEta.DischargeColour.Z, 0.4f);
+        DrawTick(drawList, center, radius, noon + MathF.PI / 2f, ImGui.ColorConvertFloat4ToU32(weekCharge), length, 1.1f);
+        DrawTick(drawList, center, radius, noon - MathF.PI / 2f, ImGui.ColorConvertFloat4ToU32(weekDischarge), length, 1.1f);
+    }
+
+    /// <summary>
+    /// Thin gold battery to the right of the rings: a body with a thin outline and a nub at
+    /// the top, plus a bottom-to-top fill of stored over capacity. The body is shortened by
+    /// the nub height so the terminal stays inside the ring's top. Hidden when the entity
+    /// has no store, so the circle stays the same size as its neighbours until batteries
+    /// are fitted.
     /// </summary>
     public static void DrawStorageBar(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
         double fill, string? tooltip)
@@ -168,19 +263,39 @@ public static class PowerRing
         float left = center.X + radius + ringThickness * 0.5f + PowerStorage.BarGap;
         float top = center.Y - radius - ringThickness * 0.5f;
         float bottom = center.Y + radius + ringThickness * 0.5f;
-        var min = new Vector2(left, top);
-        var max = new Vector2(left + PowerStorage.BarThickness, bottom);
-        var dim = PowerStorage.Colour;
-        var dimColor = new Vector4(dim.X * 0.3f, dim.Y * 0.3f, dim.Z * 0.3f, 0.45f);
-        drawList.AddRectFilled(min, max, ImGui.ColorConvertFloat4ToU32(dimColor), 1f);
+        float bodyTop = top + PowerStorage.NubHeight;
+        float right = left + PowerStorage.BarThickness;
+        var bodyMin = new Vector2(left, bodyTop);
+        var bodyMax = new Vector2(right, bottom);
+        var gold = PowerStorage.Colour;
+        var dimColor = new Vector4(gold.X * 0.3f, gold.Y * 0.3f, gold.Z * 0.3f, 0.45f);
+        var outlineColor = new Vector4(gold.X * 0.85f, gold.Y * 0.85f, gold.Z * 0.85f, 0.95f);
+        uint dim = ImGui.ColorConvertFloat4ToU32(dimColor);
+        uint outline = ImGui.ColorConvertFloat4ToU32(outlineColor);
+        uint fillColor = ImGui.ColorConvertFloat4ToU32(gold);
+
+        float nubW = PowerStorage.NubWidth;
+        float nubLeft = left + (PowerStorage.BarThickness - nubW) * 0.5f;
+        var nubMin = new Vector2(nubLeft, top);
+        var nubMax = new Vector2(nubLeft + nubW, bodyTop + PowerStorage.OutlineThickness);
+        drawList.AddRectFilled(nubMin, nubMax, outline, 0.6f);
+
+        drawList.AddRectFilled(bodyMin, bodyMax, dim, 1f);
         float clamped = (float)Math.Clamp(fill, 0, 1);
         if (clamped > 0f)
         {
-            float fillTop = bottom - (bottom - top) * clamped;
-            drawList.AddRectFilled(new Vector2(left, fillTop), max, ImGui.ColorConvertFloat4ToU32(PowerStorage.Colour), 1f);
+            float inset = PowerStorage.OutlineThickness;
+            float innerBottom = bottom - inset;
+            float innerTop = bodyTop + inset;
+            float fillTop = innerBottom - (innerBottom - innerTop) * clamped;
+            drawList.AddRectFilled(new Vector2(left + inset, fillTop), new Vector2(right - inset, innerBottom),
+                fillColor, 1f);
         }
+        drawList.AddRect(bodyMin, bodyMax, outline, 1f, ImDrawFlags.None, PowerStorage.OutlineThickness);
 
-        if (tooltip != null && ImGui.IsMouseHoveringRect(min, max))
+        var hoverMin = new Vector2(left, top);
+        var hoverMax = new Vector2(right, bottom);
+        if (tooltip != null && ImGui.IsMouseHoveringRect(hoverMin, hoverMax))
         {
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(tooltip);
@@ -190,14 +305,29 @@ public static class PowerRing
 
     static void DrawCore(ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
         double share, Vector4 accentColor, Vector4 ringColor, string tooltip,
-        double headroomFill, bool hasStorage, double storageFill)
+        double headroomFill, bool hasStorage, double storageFill,
+        PowerEta.Flow etaFlow, double etaFill)
     {
         LayoutRings(radius, ringThickness, out float outerThickness, out float innerRadius, out float innerThickness);
+        string tip = tooltip + "\nClick to switch ring style";
         RadialIndicator.Draw(drawList, center, radius, outerThickness,
-            (float)share, "POWER", $"{share * 100:0}%", false, accentColor, ringColor, tooltip);
-        DrawHeadroomRing(drawList, center, innerRadius, innerThickness, headroomFill, share >= 1);
+            (float)share, "POWER", $"{share * 100:0}%", false, accentColor, ringColor, tip);
+        if (PowerRingStyleState.Current == PowerRingStyle.Eta && hasStorage)
+            DrawEtaHalves(drawList, center, innerRadius, innerThickness, etaFlow, etaFill);
+        else
+            DrawHeadroomRing(drawList, center, innerRadius, innerThickness, headroomFill, share >= 1);
         if (hasStorage)
-            DrawStorageBar(drawList, center, radius, outerThickness, storageFill, tooltip);
+            DrawStorageBar(drawList, center, radius, outerThickness, storageFill, tip);
+        HandleClick(center, radius, outerThickness, hasStorage);
+    }
+
+    static void HandleClick(Vector2 center, float radius, float ringThickness, bool hasStorage)
+    {
+        float extra = PowerStorage.ExtraWidth(hasStorage);
+        var min = new Vector2(center.X - radius - ringThickness, center.Y - radius - ringThickness);
+        var max = new Vector2(center.X + radius + ringThickness + extra, center.Y + radius + ringThickness);
+        if (ImGui.IsMouseHoveringRect(min, max) && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            PowerRingStyleState.Toggle();
     }
 
     static string WithExtras(string tooltip, string? headroom, string? storage)

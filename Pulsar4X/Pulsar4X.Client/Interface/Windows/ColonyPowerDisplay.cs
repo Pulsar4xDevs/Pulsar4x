@@ -57,7 +57,7 @@ namespace Pulsar4X.Client
         private static void PowerSummary(ColonyPowerView power)
         {
             double share = PowerRing.Share(power);
-            ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.ColourFor(share));
+            ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.ColourFor(share, PowerRing.BatteryCovers(power)));
             string words = PowerRing.WordsFor(share);
             ImGui.TextUnformatted(char.ToUpperInvariant(words[0]) + words.Substring(1));
             ImGui.PopStyleColor();

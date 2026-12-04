@@ -387,7 +387,7 @@ namespace Pulsar4X.Client
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip("After grid loss");
                     ImGui.TextUnformatted($"Demand {Stringify.Power(power.Demand_kW)}");
-                    ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.ColourFor(PowerRing.Share(power)));
+                    ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.ColourFor(PowerRing.Share(power), PowerRing.BatteryCovers(power)));
                     ImGui.TextUnformatted(PowerRing.WordsFor(PowerRing.Share(power)));
                     ImGui.PopStyleColor();
                     ImGui.EndGroup();

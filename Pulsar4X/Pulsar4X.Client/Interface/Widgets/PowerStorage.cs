@@ -6,7 +6,8 @@ namespace Pulsar4X.Client.Interface.Widgets;
 
 /// <summary>
 /// Charge level of a colony or ship's energy store, for the thin vertical battery bar beside
-/// the power rings (fills bottom to top). A colony uses <see cref="ColonyPowerView.StoredFraction"/> and
+/// the power rings (fills bottom to top). The bar has a thin gold outline and a nub at the
+/// top so it reads as a battery. A colony uses <see cref="ColonyPowerView.StoredFraction"/> and
 /// <see cref="ColonyPowerView.StoreMax_kJ"/> (stored energy is fraction × capacity; the view
 /// has no separate Stored_kJ). A ship uses <see cref="ShipPowerView.Stored_kJ"/>,
 /// <see cref="ShipPowerView.StoreMax_kJ"/> and <see cref="ShipPowerView.StoredFraction"/>.
@@ -21,8 +22,20 @@ public static class PowerStorage
     public const float BarThickness = 3.5f;
     public const float BarGap = 4f;
 
-    /// <summary>Extra width the bar needs to the right of the rings, or 0 when there is no store.</summary>
-    public static float ExtraWidth(bool hasStorage) => hasStorage ? BarGap + BarThickness + 2f : 0f;
+    /// <summary>Stroke of the battery outline (and the nub), in pixels.</summary>
+    public const float OutlineThickness = 1f;
+
+    /// <summary>Height of the terminal nub on top of the battery body, in pixels.</summary>
+    public const float NubHeight = 2.25f;
+
+    /// <summary>Width of the nub as a fraction of <see cref="BarThickness"/> (clamped to at least 2 px).</summary>
+    public const float NubWidthFactor = 0.55f;
+
+    public static float NubWidth => MathF.Max(2f, BarThickness * NubWidthFactor);
+
+    /// <summary>Extra width the outlined bar needs to the right of the rings, or 0 when there is no store.</summary>
+    public static float ExtraWidth(bool hasStorage)
+        => hasStorage ? BarGap + BarThickness + OutlineThickness * 2f + 2f : 0f;
 
     public static bool HasStorage(double storeMax_kJ)
         => IsUsable(storeMax_kJ) && storeMax_kJ > 0;
