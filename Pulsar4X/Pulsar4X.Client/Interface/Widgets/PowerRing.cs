@@ -322,16 +322,17 @@ public static class PowerRing
         var bodyMax = new Vector2(right, bottom);
         var gold = PowerStorage.Colour;
         var dimColor = new Vector4(gold.X * 0.3f, gold.Y * 0.3f, gold.Z * 0.3f, 0.45f);
-        var outlineColor = new Vector4(gold.X * 0.85f, gold.Y * 0.85f, gold.Z * 0.85f, 0.95f);
         uint dim = ImGui.ColorConvertFloat4ToU32(dimColor);
-        uint outline = ImGui.ColorConvertFloat4ToU32(outlineColor);
+        uint outline = ImGui.ColorConvertFloat4ToU32(PowerStorage.OutlineColour);
         uint fillColor = ImGui.ColorConvertFloat4ToU32(gold);
+        uint nubFill = ImGui.ColorConvertFloat4ToU32(PowerStorage.OutlineColour);
 
         float nubW = PowerStorage.NubWidth;
         float nubLeft = left + (PowerStorage.BarThickness - nubW) * 0.5f;
         var nubMin = new Vector2(nubLeft, top);
         var nubMax = new Vector2(nubLeft + nubW, bodyTop + PowerStorage.OutlineThickness);
-        drawList.AddRectFilled(nubMin, nubMax, outline, 0.6f);
+        drawList.AddRectFilled(nubMin, nubMax, nubFill, 0.8f);
+        drawList.AddRect(nubMin, nubMax, outline, 0.8f, ImDrawFlags.None, PowerStorage.OutlineThickness);
 
         drawList.AddRectFilled(bodyMin, bodyMax, dim, 1f);
         float clamped = (float)Math.Clamp(fill, 0, 1);

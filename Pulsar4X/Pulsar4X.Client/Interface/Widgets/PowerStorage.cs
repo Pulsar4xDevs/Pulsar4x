@@ -19,19 +19,28 @@ public static class PowerStorage
     /// <summary>A pale gold, distinct from the green supply ring and the cyan headroom ring.</summary>
     public static readonly Vector4 Colour = new(0.92f, 0.86f, 0.55f, 1f);
 
-    public const float BarThickness = 3.5f;
+    /// <summary>
+    /// A brighter gold for the body outline and the terminal nub, so the cap stays readable
+    /// at the entity-card size (radius 22).
+    /// </summary>
+    public static readonly Vector4 OutlineColour = new(1f, 0.96f, 0.72f, 1f);
+
+    /// <summary>Width of the battery body. About double the original 3.5 px sliver so the nub can have a visible shoulder.</summary>
+    public const float BarThickness = 7f;
     public const float BarGap = 4f;
 
     /// <summary>Stroke of the battery outline (and the nub), in pixels.</summary>
     public const float OutlineThickness = 1f;
 
     /// <summary>Height of the terminal nub on top of the battery body, in pixels.</summary>
-    public const float NubHeight = 2.25f;
+    public const float NubHeight = 4f;
 
-    /// <summary>Width of the nub as a fraction of <see cref="BarThickness"/> (clamped to at least 2 px).</summary>
-    public const float NubWidthFactor = 0.55f;
+    /// <summary>Width of the nub as a fraction of <see cref="BarThickness"/> (clamped to at least 4 px).</summary>
+    public const float NubWidthFactor = 0.62f;
 
-    public static float NubWidth => MathF.Max(2f, BarThickness * NubWidthFactor);
+    public const float MinNubWidth = 4f;
+
+    public static float NubWidth => MathF.Max(MinNubWidth, BarThickness * NubWidthFactor);
 
     /// <summary>Extra width the outlined bar needs to the right of the rings, or 0 when there is no store.</summary>
     public static float ExtraWidth(bool hasStorage)

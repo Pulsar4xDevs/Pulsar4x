@@ -103,6 +103,18 @@ public class PowerStorageTests
         Assert.That(PowerStorage.ExtraWidth(true), Is.GreaterThan(PowerStorage.BarThickness));
     }
 
+    [Test]
+    public void BarAndNub_AreWideEnoughToReadAtCardSize()
+    {
+        // The original 3.5 px sliver made a 2 px nub that disappeared at radius 22.
+        Assert.That(PowerStorage.BarThickness, Is.GreaterThanOrEqualTo(6.5f));
+        Assert.That(PowerStorage.NubWidth, Is.LessThan(PowerStorage.BarThickness), "a narrower nub leaves a visible shoulder");
+        Assert.That(PowerStorage.NubWidth, Is.GreaterThanOrEqualTo(PowerStorage.MinNubWidth));
+        Assert.That(PowerStorage.NubHeight, Is.GreaterThanOrEqualTo(3.5f));
+        Assert.That(PowerStorage.ExtraWidth(true),
+            Is.EqualTo(PowerStorage.BarGap + PowerStorage.BarThickness + PowerStorage.OutlineThickness * 2f + 2f));
+    }
+
     static ColonyPowerView Colony(double fraction, double storeMax, double battery_kW, bool hasDispatched = true)
         => new ColonyPowerView("electricity", 100, 100, 100, 0.92, storeMax, 0, 0,
             Array.Empty<ColonyPowerConsumerRow>(), Array.Empty<ColonyPowerPlantRow>(),
