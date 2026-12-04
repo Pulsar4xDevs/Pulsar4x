@@ -120,6 +120,12 @@ namespace Pulsar4X.Engine
         /// </summary>
         [JsonProperty] private ulong _seed;
 
+        /// <summary>
+        /// The pre-seed-tree integer seed. Kept only so old saves still deserialize; a load maps it to <see cref="_seed"/>
+        /// and starts a fresh runtime stream. New saves still write it, but it is not used at run time.
+        /// </summary>
+        [JsonProperty] private int _rngSeed = -1;
+
         /// <summary>A 32-bit view of <see cref="_seed"/> for code that keys an int seed off the manager (portraits, mineral layers).</summary>
         internal int RngSeed => SeedTree.ToInt(_seed);
 
@@ -224,6 +230,31 @@ namespace Pulsar4X.Engine
         // Blocks are reserved from the game-wide counters on the main thread, in system order, before each step.
         [JsonProperty] private int _entityIdNext, _entityIdEnd, _cargoIdNext, _cargoIdEnd;
 
+        // Ranges reserved this session (not saved). A load still has the current block in the four fields above.
+        readonly List<(int Start, int End)> _reservedEntityIdBlocks = new();
+
+        /// <summary>Entity-id blocks reserved for this system this session, plus the current block if it came from a save.</summary>
+        internal IEnumerable<(int Start, int End)> ReservedEntityIdBlocks
+        {
+            get
+            {
+                if (_entityIdEnd > 0)
+                    yield return (_entityIdEnd - IdBlockSize, _entityIdEnd);
+                foreach (var block in _reservedEntityIdBlocks)
+                    yield return block;
+            }
+        }
+
+        internal bool EntityIdIsInAReservedBlock(int id)
+        {
+            foreach (var (start, end) in ReservedEntityIdBlocks)
+            {
+                if (id >= start && id < end)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Tops up both id blocks from the game-wide counters. Called on the main thread for every active system, in
         /// system order, before a step runs, in threaded and single-threaded mode alike, so both modes hand out the same ids.
@@ -232,8 +263,10 @@ namespace Pulsar4X.Engine
         {
             if (_entityIdEnd - _entityIdNext < IdBlockLowWater)
             {
-                _entityIdNext = EntityIDGenerator.ReserveBlock(IdBlockSize);
-                _entityIdEnd = _entityIdNext + IdBlockSize;
+                int start = EntityIDGenerator.ReserveBlock(IdBlockSize);
+                _entityIdNext = start;
+                _entityIdEnd = start + IdBlockSize;
+                _reservedEntityIdBlocks.Add((start, _entityIdEnd));
             }
             if (_cargoIdEnd - _cargoIdNext < IdBlockLowWater)
             {
@@ -266,6 +299,30 @@ namespace Pulsar4X.Engine
             return false;
         }
 
+        /// <summary>
+        /// Walks every manager on the main thread and throws if two entities share an id. The per-add guard is skipped
+        /// on a system thread (other systems' stores are changing), so this is the catch for a duplicate created during
+        /// a step. Cheap enough to run after every step.
+        /// </summary>
+        internal static void ThrowIfDuplicateIds(Game game)
+        {
+            var seen = new Dictionary<int, Entity>();
+            void Check(EntityManager manager)
+            {
+                foreach (var entity in manager.GetAllEntites())
+                {
+                    if (seen.TryGetValue(entity.Id, out var other) && !ReferenceEquals(other, entity))
+                        throw new InvalidOperationException(
+                            $"Duplicate entity id {entity.Id} in {manager.ManagerID} and {other.Manager?.ManagerID}.");
+                    seen[entity.Id] = entity;
+                }
+            }
+            if (game.GlobalManager != null)
+                Check(game.GlobalManager);
+            foreach (var system in game.Systems)
+                Check(system);
+        }
+
         #endregion
 
         #region Constructors
@@ -291,11 +348,37 @@ namespace Pulsar4X.Engine
             }
             else
             {
-                if (_seed == 0)
-                    throw new InvalidOperationException("This save has no seed for one of its systems (it was made before the seed tree). Old saves are not supported.");
-                RNG = _restoredRngState is { Length: 2 }
-                    ? Pcg32Random.FromState(_restoredRngState[0], _restoredRngState[1])
-                    : new Pcg32Random(SeedTree.Derive(_seed, "runtime", 0));
+                if (_restoredRngState is { Length: 2 })
+                    RNG = Pcg32Random.FromState(_restoredRngState[0], _restoredRngState[1]);
+                else if (_seed == 0)
+                {
+                    // Old save: no seed-tree node and no PCG state. Replay is not guaranteed until the game is saved again.
+                    // A manager can appear twice in GlobalManagerDictionary (two keys, same instance); the second
+                    // Initialize must not treat the already-migrated node as a broken new-format save.
+                    ulong root = SeedTree.Root(game.Settings?.MasterSeed ?? 0);
+                    if (ReferenceEquals(this, game.GlobalManager))
+                        _seed = SeedTree.Derive(root, "global", 0);
+                    else if (_rngSeed != -1)
+                        _seed = SeedTree.Derive(root, "system", _rngSeed);
+                    else
+                    {
+                        int ordinal = 0;
+                        foreach (var other in game.GlobalManagerDictionary.Values)
+                        {
+                            if (!ReferenceEquals(other, game.GlobalManager) && other._seed != 0)
+                                ordinal++;
+                        }
+                        _seed = SeedTree.Derive(root, "system-ordinal", ordinal);
+                    }
+                    RNG = new Pcg32Random(SeedTree.Derive(_seed, "runtime", 0));
+                }
+                else if (RNG is Pcg32Random)
+                {
+                    // Already migrated earlier in this load (same manager, second dictionary key).
+                }
+                else
+                    throw new UnsupportedSaveException(
+                        "This save is missing the random-number state for a system and cannot be loaded.");
             }
 
             SelfInitialize(game, postLoad);
