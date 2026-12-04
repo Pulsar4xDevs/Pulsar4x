@@ -27,11 +27,15 @@ public static class SeedTree
     public static ulong Root(int masterSeed) => Mix(unchecked((ulong)(uint)masterSeed) ^ 0x50554C5341523458UL); // "PULSAR4X"
 
     /// <summary>The child of <paramref name="parent"/> named <paramref name="domain"/> with key <paramref name="key"/>.</summary>
-    public static ulong Derive(ulong parent, string domain, long key)
+    public static ulong Derive(ulong parent, string domain, long key) => Derive(parent, Hash(domain), key);
+
+    /// <summary><see cref="Derive(ulong,string,long)"/> with the domain already hashed by <see cref="Hash"/>, for hot loops
+    /// that derive many keys under one domain. Gives exactly the same value as the string form.</summary>
+    public static ulong Derive(ulong parent, ulong domainHash, long key)
     {
         unchecked
         {
-            ulong d = Mix(Hash(domain) ^ Mix((ulong)key));
+            ulong d = Mix(domainHash ^ Mix((ulong)key));
             return Mix(parent ^ d);
         }
     }
