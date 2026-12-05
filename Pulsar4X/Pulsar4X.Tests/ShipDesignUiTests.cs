@@ -108,6 +108,80 @@ public class ShipDesignUiTests
     }
 
     [Test]
+    public void WithoutFuelStore_DropsOnlyTheFuelStoreSoFuelIsNotListedTwice()
+    {
+        var stores = new Dictionary<string, double> { ["liquid"] = 40, ["general"] = 100 };
+        var rows = ShipDesignUi.CapacitiesByType(ShipDesignUi.WithoutFuelStore(stores, "liquid"), id => id);
+        Assert.That(rows, Is.EqualTo(new[] { new CargoTypeCapacity("general", 100) }));
+
+        Assert.That(ShipDesignUi.WithoutFuelStore(stores, null), Is.EquivalentTo(stores));
+        Assert.That(ShipDesignUi.WithoutFuelStore(stores, ""), Is.EquivalentTo(stores));
+    }
+
+    [Test]
+    public void StatSections_BareHull_ShowsOnlyMassAndCrew()
+    {
+        var sections = ShipDesignUi.StatSections(false, false, false, false, 0);
+        Assert.That(sections, Is.EqualTo(new[]
+        {
+            new StatSectionRows(StatSection.Mass, 1),
+            new StatSectionRows(StatSection.Crew, 2),
+        }));
+    }
+
+    [Test]
+    public void StatSections_FullDesign_KeepsEachSectionShort()
+    {
+        var sections = ShipDesignUi.StatSections(hasEngine: true, hasFuel: true, hasWarp: true, hasPower: true, cargoTypeRows: 2);
+        Assert.That(sections, Is.EqualTo(new[]
+        {
+            new StatSectionRows(StatSection.Mass, 1),
+            new StatSectionRows(StatSection.Crew, 2),
+            new StatSectionRows(StatSection.Propulsion, 3),
+            new StatSectionRows(StatSection.Warp, 2),
+            new StatSectionRows(StatSection.Power, 3),
+            new StatSectionRows(StatSection.Cargo, 3),
+        }));
+        Assert.That(ShipDesignUi.StatSections(true, false, false, false, 0)[2], Is.EqualTo(new StatSectionRows(StatSection.Propulsion, 2)),
+            "no fuel row without a tank");
+    }
+
+    [Test]
+    public void SplitSections_BalancesTheTwoHalves()
+    {
+        // Section heights with their headers: 2, 3, 4, 3, 4, 4 = 20; 2+3+4 = 9 left against 11 right
+        // beats 12 against 8.
+        var sections = ShipDesignUi.StatSections(true, true, true, true, 2);
+        Assert.That(ShipDesignUi.SplitSections(sections), Is.EqualTo(3));
+        Assert.That(ShipDesignUi.TallerHalfRows(sections), Is.EqualTo(11));
+
+        // 2 and 3: an even split is impossible; the left takes the first section.
+        var bare = ShipDesignUi.StatSections(false, false, false, false, 0);
+        Assert.That(ShipDesignUi.SplitSections(bare), Is.EqualTo(1));
+        Assert.That(ShipDesignUi.TallerHalfRows(bare), Is.EqualTo(3));
+
+        Assert.That(ShipDesignUi.SplitSections(new StatSectionRows[0]), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void SummarisePower_AddsMeasuredSolarAndFlagsADeficit()
+    {
+        var noSolar = ShipDesignUi.SummarisePower(10, 0, double.NaN, 8, 4);
+        Assert.That(noSolar, Is.EqualTo(new PowerSummary(10, 12, Deficit: true, SolarUnknown: false)));
+
+        var measured = ShipDesignUi.SummarisePower(10, 50, 5, 8, 4);
+        Assert.That(measured, Is.EqualTo(new PowerSummary(15, 12, Deficit: false, SolarUnknown: false)));
+
+        // Collectors with no star to measure against: no deficit is claimed.
+        var unknown = ShipDesignUi.SummarisePower(0, 50, double.NaN, 8, 4);
+        Assert.That(unknown, Is.EqualTo(new PowerSummary(0, 12, Deficit: false, SolarUnknown: true)));
+
+        var malformed = ShipDesignUi.SummarisePower(0, double.NaN, 5, 8, 0);
+        Assert.That(malformed.SolarUnknown, Is.True);
+        Assert.That(malformed.Deficit, Is.False);
+    }
+
+    [Test]
     public void DirtyName_MarksAnUnsavedDesign()
     {
         Assert.That(ShipDesignUi.DirtyName("Tanker", false), Is.EqualTo("Tanker"));
@@ -168,5 +242,40 @@ public class ShipDesignUiTests
         Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: true), Is.True);
         Assert.That(list, Is.EqualTo(new[] { ("engine-a", 1), ("engine-a", 2), ("tank-b", 1) }),
             "the clicked second group moves; the first match is left in place");
+    }
+
+    [Test]
+    public void MoveItem_DropDown_TakesTheTargetIndexAndShiftsTheRowsBetweenUp()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+        Assert.That(ShipDesignUi.MoveItem(list, 0, 2), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "b", "c", "a", "d" }));
+    }
+
+    [Test]
+    public void MoveItem_DropUp_TakesTheTargetIndexAndShiftsTheRowsBetweenDown()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+        Assert.That(ShipDesignUi.MoveItem(list, 3, 1), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { "a", "d", "b", "c" }));
+    }
+
+    [Test]
+    public void MoveItem_DropOnItselfOrOutOfRange_DoesNotChangeTheList()
+    {
+        var list = new List<string> { "a", "b", "c" };
+        Assert.That(ShipDesignUi.MoveItem(list, 1, 1), Is.False);
+        Assert.That(ShipDesignUi.MoveItem(list, -1, 0), Is.False, "no row is being dragged");
+        Assert.That(ShipDesignUi.MoveItem(list, 0, 3), Is.False);
+        Assert.That(ShipDesignUi.MoveItem(list, 3, 0), Is.False);
+        Assert.That(list, Is.EqualTo(new[] { "a", "b", "c" }));
+    }
+
+    [Test]
+    public void MoveItem_MovesTheDraggedRow_WhenTwoRowsShareTheSameComponent()
+    {
+        var list = new List<(string design, int count)> { ("engine-a", 2), ("tank-b", 1), ("engine-a", 1) };
+        Assert.That(ShipDesignUi.MoveItem(list, 2, 1), Is.True);
+        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 2), ("engine-a", 1), ("tank-b", 1) }));
     }
 }

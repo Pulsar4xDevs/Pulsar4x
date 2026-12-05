@@ -371,6 +371,40 @@ namespace Pulsar4X.Tests
             Assert.That(copied.Components.Count, Is.EqualTo(2));
         }
 
+        /// <summary>Designer drag-and-drop reorder: the order is the design's front-to-back layout, so a
+        /// reordered save must keep it on the server and when the design is opened again (Clone).</summary>
+        [Test]
+        public void SaveShipDesign_keeps_a_drag_and_drop_reordered_component_list()
+        {
+            var session = Connect();
+            var (_, armorId) = SetUpDesignData(session);
+            var info = Info(session);
+            string engineId = CreatePart(session, "conventional-engine", "Order Engine");
+            string reactorId = CreatePart(session, "reactor", "Order Reactor");
+
+            var create = _server.SubmitCommand(session, new SaveShipDesignCommand(
+                session.FactionId, null, "Ordered Hull",
+                new[] { new ShipComponentCount(engineId, 1), new ShipComponentCount(reactorId, 2), new ShipComponentCount(engineId, 3) },
+                armorId, 1, IsObsolete: false));
+            Assert.That(create.Accepted, Is.True, create.RejectionReason);
+            var saved = info.ShipDesigns.Values.Single(d => d.Name == "Ordered Hull");
+
+            // What the designer does: open the design (a clone), drag the last row onto the first, save by id.
+            var editing = saved.Clone(info).Components;
+            Assert.That(Pulsar4X.Client.ShipDesignUi.MoveItem(editing, 2, 0), Is.True);
+            var update = _server.SubmitCommand(session, new SaveShipDesignCommand(
+                session.FactionId, saved.UniqueID, "Ordered Hull",
+                editing.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList(),
+                armorId, 1, IsObsolete: false));
+            Assert.That(update.Accepted, Is.True, update.RejectionReason);
+
+            var expected = new[] { (engineId, 3), (engineId, 1), (reactorId, 2) };
+            Assert.That(info.ShipDesigns[saved.UniqueID].Components.Select(c => (c.design.UniqueID, c.count)),
+                Is.EqualTo(expected), "server keeps the dropped order");
+            Assert.That(info.ShipDesigns[saved.UniqueID].Clone(info).Components.Select(c => (c.design.UniqueID, c.count)),
+                Is.EqualTo(expected), "reopening the design in the designer shows the same order");
+        }
+
         private string CreatePart(PlayerSession session, string templateId, string name)
         {
             var result = _server.SubmitCommand(session, new CreateComponentDesignCommand(
