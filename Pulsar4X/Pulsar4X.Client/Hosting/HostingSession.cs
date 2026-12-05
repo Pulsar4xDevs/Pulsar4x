@@ -23,6 +23,8 @@ public sealed class HostingSession
     private bool _alive;
     private IReadOnlyList<System.Net.IPAddress>? _lan;
     private IHostAdminChannel _admin = new UnsupportedHostAdminChannel();
+    private HostAdminSnapshot _snapshot = HostAdminSnapshot.Empty;
+    private readonly ISmViewOpener _smView = new UnavailableSmViewOpener();
 
     public HostingSession(string hostingDirectory, Func<string, int, Task<LobbyInfo?>> probeLobby)
     {
@@ -43,6 +45,18 @@ public sealed class HostingSession
     public string? JoinError { get; set; }
 
     public IHostAdminChannel Admin => _admin;
+
+    /// <summary>Opens the SM view of the hosted game on this computer (unavailable until the server can bind one).</summary>
+    public ISmViewOpener SmView => _smView;
+
+    /// <summary>Reveal's consent, confirm and open gate for the attached server.</summary>
+    public SmRevealFlow? Reveal { get; private set; }
+
+    /// <summary>What the last admin poll learned (clock, SM threshold, SM log).</summary>
+    public HostAdminSnapshot AdminSnapshot { get { lock (_gate) return _snapshot; } }
+
+    /// <summary>The state of a Stop server in progress, or its failure.</summary>
+    public HostStopStatus StopStatus { get; private set; } = HostStopStatus.Idle;
 
     /// <summary>Where a save's tokens live: one file per save name, so hosting the same save again keeps the players'
     /// tokens.</summary>
@@ -76,7 +90,9 @@ public sealed class HostingSession
         if (exe == null)
             return $"Could not find {ServerHostCommand.ProgramName} next to the game. Set {ServerHostCommand.OverrideVariable} to its path.";
 
-        var launch = new HostLaunch(Path.GetFullPath(savePath), Path.GetFullPath(modsPath), TokensPathFor(savePath), LogPath, settings);
+        var tokensPath = TokensPathFor(savePath);
+        var launch = new HostLaunch(Path.GetFullPath(savePath), Path.GetFullPath(modsPath), tokensPath, LogPath, settings,
+            HostedServerRecord.DefaultAdminFile(tokensPath));
         HostedServerRecord record;
         try { record = ServerProcessManager.Start(exe, launch, factions?.StartingFactionId); }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -98,28 +114,71 @@ public sealed class HostingSession
         Record = record;
         JoinError = null;
         _view = null;
-        lock (_gate) { _lobby = null; _lastLobbyUtc = null; _alive = true; }
+        StopStatus = HostStopStatus.Idle;
+        Reveal = new SmRevealFlow(_admin, _smView);
+        lock (_gate) { _lobby = null; _lastLobbyUtc = null; _alive = true; _snapshot = HostAdminSnapshot.Empty; }
         var cts = new CancellationTokenSource();
         _poll = cts;
         _ = Task.Run(() => PollLoop(record, cts.Token));
     }
 
-    /// <summary>Stops the server: a clean shutdown through the admin channel when the server has one, else kills
-    /// exactly the recorded pid. Returns a player-facing error, or null.</summary>
-    public string? Stop()
+    /// <summary>Starts Stop server without blocking the UI; progress is in <see cref="StopStatus"/>.</summary>
+    public void BeginStop(bool force = false)
     {
-        if (Record is not { } record) return null;
-        bool clean = false;
-        try { clean = _admin.IsSupported && _admin.ShutdownAsync().Wait(TimeSpan.FromSeconds(15)); }
-        catch (AggregateException) { }
-        if (!ServerProcessManager.Stop(record, out var error) && !clean) return error ?? "Could not stop the server.";
+        if (StopStatus.InProgress || Record == null) return;
+        StopStatus = HostStopStatus.Stopping;
+        _ = Task.Run(async () => { StopStatus = await StopAsync(force).ConfigureAwait(false); });
+    }
+
+    /// <summary>
+    /// Stops the server. Normally through the admin channel: Shutdown saves the game and the server then exits; the kill is
+    /// only the fallback when the admin channel is unreachable or does not answer in time, or when the server saved but
+    /// its process does not exit. If the server answers that it could not save it is left running (killing it would lose
+    /// the game) unless <paramref name="force"/> ("Stop without saving"). Kills only the recorded pid.
+    /// </summary>
+    public async Task<HostStopStatus> StopAsync(bool force = false)
+    {
+        if (Record is not { } record) return HostStopStatus.Idle;
+        string saveName = Path.GetFileName(record.SavePath);
+        var shutdown = new HostSaveResult(false, null, null) { Unreachable = true };
+        var step = HostStopStep.KillFallback;
+        if (!force)
+        {
+            shutdown = await _admin.ShutdownAsync().ConfigureAwait(false);
+            step = HostStopPlan.Decide(shutdown);
+            if (step == HostStopStep.SaveFailedKeepRunning)
+                return HostStopStatus.Failed(HostStopPlan.Message(step, shutdown, saveName, exited: false, killed: false), canForce: true);
+        }
+
+        bool killed = false;
+        if (step == HostStopStep.WaitForExit)
+        {
+            var deadline = DateTime.UtcNow + HostStopPlan.ExitGrace;
+            while (ServerProcessManager.IsRunning(record) && DateTime.UtcNow < deadline)
+                await Task.Delay(200).ConfigureAwait(false);
+        }
+        if (ServerProcessManager.IsRunning(record))
+        {
+            killed = true;
+            if (!ServerProcessManager.Stop(record, out var error))
+                return HostStopStatus.Failed(error ?? "Could not stop the server.", canForce: false);
+        }
+        bool exited = !ServerProcessManager.IsRunning(record);
+        string message = force
+            ? "Server stopped without saving."
+            : HostStopPlan.Message(step, shutdown, saveName, exited, killed);
+        if (!exited) return HostStopStatus.Failed(message, canForce: false);
+
         StopPolling();
         _store.Clear();
+        _admin.Dispose();
+        _admin = new UnsupportedHostAdminChannel();
         Record = null;
+        Reveal = null;
         _view = null;
         AutoJoinPending = false;
-        lock (_gate) { _lobby = null; _alive = false; }
-        return null;
+        lock (_gate) { _lobby = null; _alive = false; _snapshot = HostAdminSnapshot.Empty; }
+        return HostStopStatus.Stopped(message, saved: step == HostStopStep.WaitForExit && shutdown.Success);
     }
 
     /// <summary>Forget a server that has exited.</summary>
@@ -127,7 +186,10 @@ public sealed class HostingSession
     {
         StopPolling();
         _store.Clear();
+        _admin.Dispose();
+        _admin = new UnsupportedHostAdminChannel();
         Record = null;
+        Reveal = null;
         AutoJoinPending = false;
     }
 
@@ -143,7 +205,7 @@ public sealed class HostingSession
         var tokens = HostTokens.Read(record.TokensPath, out _) ?? new Dictionary<int, string>();
         _lan ??= HostAddresses.SelectLan(HostAddresses.Detect());
         var log = lobby == null ? ServerHostLog.Summarize(ServerHostLog.ReadTail(record.LogPath)) : null;
-        var view = HostConsoleModel.Build(record, alive, lobby, last, tokens, _lan, log, _admin, DateTime.UtcNow);
+        var view = HostConsoleModel.Build(record, alive, lobby, last, tokens, _lan, log, _admin, DateTime.UtcNow, AdminSnapshot, _smView);
         _view = (record, DateTime.UtcNow, view);
         return view;
     }
@@ -153,25 +215,45 @@ public sealed class HostingSession
     private async Task PollLoop(HostedServerRecord record, CancellationToken ct)
     {
         string address = HostAddresses.JoinAddress(record.Bind);
+        var admin = _admin;
+        int round = 0;
         while (!ct.IsCancellationRequested)
         {
             bool alive = ServerProcessManager.IsRunning(record);
             LobbyInfo? lobby = null;
-            if (alive)
+            // The lobby and SM log every other round; the clock every round (the admin channel has no clock push).
+            if (alive && round % 2 == 0)
             {
                 try { lobby = await _probeLobby(address, record.Port).ConfigureAwait(false); }
                 catch (Exception) { lobby = null; }   // not up yet, or not answering: the view says which
+                lock (_gate) { _lobby = lobby; if (lobby != null) _lastLobbyUtc = DateTime.UtcNow; }
             }
-            lock (_gate)
-            {
-                _alive = alive;
-                _lobby = lobby;
-                if (lobby != null) _lastLobbyUtc = DateTime.UtcNow;
-            }
+            lock (_gate) _alive = alive;
+            if (alive && admin.IsSupported) await PollAdminAsync(admin, refreshSlow: round % 2 == 0).ConfigureAwait(false);
+            round++;
             if (!alive) return;
-            try { await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false); }
+            try { await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false); }
             catch (TaskCanceledException) { return; }
         }
+    }
+
+    private async Task PollAdminAsync(IHostAdminChannel admin, bool refreshSlow)
+    {
+        try
+        {
+            var clock = await admin.GetClockAsync().ConfigureAwait(false);
+            var threshold = _snapshot.SmThreshold;
+            var log = _snapshot.SmLog;
+            if (refreshSlow)
+            {
+                threshold = await admin.GetSmConsentThresholdAsync().ConfigureAwait(false) ?? threshold;
+                var entries = await admin.GetSmLogAsync().ConfigureAwait(false);
+                if (entries.Count > 0 || log.Count == 0) log = entries;
+            }
+            lock (_gate)
+                _snapshot = new HostAdminSnapshot(clock ?? _snapshot.Clock, threshold, log, clock != null ? DateTime.UtcNow : _snapshot.ClockAtUtc);
+        }
+        catch (Exception e) when (e is System.IO.IOException or ObjectDisposedException) { }
     }
 
     private void StopPolling()

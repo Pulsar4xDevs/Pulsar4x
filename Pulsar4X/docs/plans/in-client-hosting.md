@@ -102,3 +102,19 @@ Done on the client (Pulsar4X.Client/Hosting, Interface/Menus/Host*.cs):
 Client seams waiting for the server (Hosting/HostAdminSeams.cs): `IHostAdminChannel` (clock status/control, save,
 shutdown, SM consent threshold, SM access request, SM log) and `ISmConsentClient` (prompts, respond, log events), wired
 through `HostingSeams.AdminChannelFactory` / `SmConsentFactory`.
+
+## Client wiring to the server's admin channel and SM consent (UXI-29)
+
+Contract: `/workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md` (server commit `fb7ff3b9c`).
+
+- `Server.Host` is started with `--admin-file <tokens file>.admin.json`, `--sm-consent none|all|N%` (omitted when Host a Save keeps
+  the save's own), and `--sm-timeout 60`. The record stores `AdminFilePath` (old records derive it from the tokens path).
+- `AdminChannelHostChannel` (over `AdminChannelClient`) reads the handoff, checks its pid, connects to loopback and reconnects;
+  the console polls `getClock` once a second and the SM threshold and log every other second.
+- Stop server = admin Shutdown (save, then the server exits). The kill is only the fallback when the admin channel does not
+  answer, or the server saved but did not exit. If the server says the save failed it is left running; "Stop without saving" kills it.
+- Console clock controls (Pause, Resume, Step once, Set step) and the SM threshold (None / N% / All) are live. The SM log shows
+  who (a role) plus action kind. Players get the Approve/Decline prompt with a countdown (`SmConsentWindow`, from
+  `IClientGalaxy.SmVote`) and an "SM log..." button in the time controls.
+- Reveal runs consent → local confirm → open, but stays disabled: the server has no network SM bind (contract section 7), so
+  there is nothing to open. Needs a GameMaster session on the admin channel, or SM snapshots, from the engine side.

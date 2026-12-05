@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Api.Net;
+using Pulsar4X.Client.Hosting;
+using ApiSmLogEntry = Pulsar4X.Api.SmLogEntry;
+using SmLogEntry = Pulsar4X.Client.Hosting.SmLogEntry;
+
+namespace Pulsar4X.Tests.Hosting
+{
+    /// <summary>The wiring of the host console and the players' SM prompt to the server's admin channel and SM consent
+    /// (contract: /workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md). Pure pieces only; the real channel is in
+    /// <see cref="InClientHostingSmokeTests"/>.</summary>
+    [TestFixture]
+    public class InClientHostingWiringTests
+    {
+        private static readonly DateTime T0 = new(2026, 12, 5, 3, 0, 0, DateTimeKind.Utc);
+
+        // ----- admin file path -----
+
+        [Test]
+        public void Admin_file_is_recorded_or_derived_from_the_tokens_file()
+        {
+            var record = new HostedServerRecord { Pid = 1, Port = 4200, TokensPath = "/h/save.tokens.json" };
+            Assert.That(record.AdminFile, Is.EqualTo("/h/save.tokens.admin.json"));
+            Assert.That((record with { AdminFilePath = "/x/a.json" }).AdminFile, Is.EqualTo("/x/a.json"));
+            Assert.That(HostedServerRecord.DefaultAdminFile("/h/t.json"), Is.EqualTo("/h/t.admin.json"));
+        }
+
+        [Test]
+        public void Old_records_without_an_admin_file_still_load_and_new_ones_round_trip()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "p4x-wire-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var store = new HostedServerRecordStore(Path.Combine(dir, "running-server.json"));
+                File.WriteAllText(store.Path, "{\"Pid\":42,\"Port\":4200,\"Bind\":\"0.0.0.0\",\"SavePath\":\"/s.sav\",\"TokensPath\":\"/h/s.tokens.json\","
+                    + "\"PlayerName\":\"Jon\",\"AutoJoin\":true,\"StartedUtc\":\"2026-12-05T03:00:00Z\"}");
+                var old = store.Load();
+                Assert.That(old, Is.Not.Null);
+                Assert.That(old!.AdminFilePath, Is.Null);
+                Assert.That(old.AdminFile, Is.EqualTo("/h/s.tokens.admin.json"));
+
+                var fresh = old with { AdminFilePath = "/h/custom.admin.json" };
+                store.Save(fresh);
+                Assert.That(store.Load()!.AdminFile, Is.EqualTo("/h/custom.admin.json"));
+                Assert.That(File.ReadAllText(store.Path), Does.Not.Contain("\"AdminFile\""), "the derived property is not stored");
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        }
+
+        // ----- command line -----
+
+        private static HostLaunch Launch(HostSettings s, string? admin = null)
+            => new("/saves/a.sav", "/mods", "/h/a.tokens.json", "/h/server.log", s, admin);
+
+        [TestCase(SmConsentThresholdKind.None, 0, "none")]
+        [TestCase(SmConsentThresholdKind.All, 0, "all")]
+        [TestCase(SmConsentThresholdKind.Percent, 60, "60%")]
+        public void Sm_consent_flag_formats_the_way_the_server_parses_it(SmConsentThresholdKind kind, int percent, string expected)
+        {
+            var threshold = new SmConsentThreshold(kind, percent);
+            Assert.That(HostSettings.FormatSmConsent(threshold), Is.EqualTo(expected));
+            var args = ServerHostCommand.BuildArguments(Launch(new HostSettings { SmConsent = threshold, SmTimeoutSeconds = 90 }));
+            int i = args.ToList().IndexOf("--sm-consent");
+            Assert.That(args[i + 1], Is.EqualTo(expected));
+            Assert.That(args[args.ToList().IndexOf("--sm-timeout") + 1], Is.EqualTo("90"));
+            // The server's own parser accepts what we send.
+            Assert.That(new SmConsentPolicy().TryWithThreshold(expected, out var policy), Is.True);
+            Assert.That((int)policy.Mode, Is.EqualTo((int)kind));
+        }
+
+        [Test]
+        public void Keeping_the_saves_threshold_leaves_out_sm_consent_but_always_passes_the_admin_file()
+        {
+            var args = ServerHostCommand.BuildArguments(Launch(new HostSettings { SmConsent = null }, admin: "/h/custom.admin.json")).ToList();
+            Assert.That(args, Does.Not.Contain("--sm-consent"));
+            Assert.That(args[args.IndexOf("--admin-file") + 1], Is.EqualTo("/h/custom.admin.json"));
+            Assert.That(args, Does.Contain("--sm-timeout"));
+        }
+
+        [Test]
+        public void Sm_settings_are_validated()
+        {
+            Assert.That(new HostSettings { SmConsent = new(SmConsentThresholdKind.Percent, 0) }.Validate(), Has.Some.Contains("1 and 100"));
+            Assert.That(new HostSettings { SmConsent = new(SmConsentThresholdKind.Percent, 101) }.Validate(), Has.Some.Contains("1 and 100"));
+            Assert.That(new HostSettings { SmConsent = new(SmConsentThresholdKind.Percent, 100) }.Validate(), Is.Empty);
+            Assert.That(new HostSettings { SmConsent = new(SmConsentThresholdKind.Percent, 1) }.Validate(), Is.Empty);
+            Assert.That(new HostSettings { SmTimeoutSeconds = 9 }.Validate(), Has.Some.Contains("timeout"));
+            Assert.That(new HostSettings { SmTimeoutSeconds = 601 }.Validate(), Has.Some.Contains("timeout"));
+            Assert.That(new HostSettings { SmTimeoutSeconds = 600 }.Validate(), Is.Empty);
+            Assert.That(new HostSettings().SmTimeoutSeconds, Is.EqualTo(60));
+        }
+
+        [Test]
+        public void Draft_maps_each_choice_and_reports_a_bad_percent()
+        {
+            var draft = new HostSettingsDraft { SmChoice = SmConsentChoice.Percent, SmPercent = 75, SmTimeoutSeconds = 30 };
+            var built = draft.TryBuild(null, out var errors);
+            Assert.That(errors, Is.Empty);
+            Assert.That(built!.SmConsent, Is.EqualTo(new SmConsentThreshold(SmConsentThresholdKind.Percent, 75)));
+            Assert.That(built.SmTimeoutSeconds, Is.EqualTo(30));
+
+            draft.SmPercent = 0;
+            Assert.That(draft.TryBuild(null, out errors), Is.Null);
+            Assert.That(errors, Has.Some.Contains("1 and 100"));
+
+            draft.SmChoice = SmConsentChoice.All;
+            Assert.That(draft.TryBuild(null, out _)!.SmConsent!.Kind, Is.EqualTo(SmConsentThresholdKind.All));
+            draft.SmChoice = SmConsentChoice.FromSave;
+            Assert.That(draft.TryBuild(null, out _)!.SmConsent, Is.Null);
+        }
+
+        // ----- mapping onto the server's types -----
+
+        [Test]
+        public void Clock_and_request_map_one_to_one()
+        {
+            var clock = HostAdminMapping.ToClock(new AdminClock(true, T0, TimeSpan.FromHours(6), true));
+            Assert.That(clock, Is.EqualTo(new HostClockStatus(true, T0, TimeSpan.FromHours(6), true)));
+            foreach (HostClockAction a in Enum.GetValues<HostClockAction>())
+                Assert.That(HostAdminMapping.ToRequest(new HostClockRequest(a, TimeSpan.FromDays(1))).Action.ToString(), Is.EqualTo(a.ToString()));
+            Assert.That(HostAdminMapping.ToRequest(new HostClockRequest(HostClockAction.SetStep, TimeSpan.FromHours(1))).Step, Is.EqualTo(TimeSpan.FromHours(1)));
+        }
+
+        [Test]
+        public void Threshold_and_policy_round_trip_in_both_directions()
+        {
+            foreach (var policy in new[] { SmConsentPolicy.NoVote(), SmConsentPolicy.Everyone(), SmConsentPolicy.PercentOf(60) with { TimeoutSeconds = 45 } })
+            {
+                var t = HostAdminMapping.ToThreshold(policy);
+                Assert.That(t.Kind.ToString(), Is.EqualTo(policy.Mode.ToString()));
+                Assert.That(t.TimeoutSeconds, Is.EqualTo(policy.TimeoutSeconds));
+                var back = HostAdminMapping.ToPolicy(t, policy);
+                Assert.That(back.Mode, Is.EqualTo(policy.Mode));
+                Assert.That(back.TimeoutSeconds, Is.EqualTo(policy.TimeoutSeconds));
+                Assert.That(back.Validate(), Is.Null);
+                if (policy.Mode == SmConsentMode.Percent) Assert.That(back.Percent, Is.EqualTo(60));
+            }
+            Assert.That(HostAdminMapping.ToPolicy(new SmConsentThreshold(SmConsentThresholdKind.Percent, 101)).Validate(), Is.Not.Null);
+            Assert.That(new SmConsentThreshold(SmConsentThresholdKind.Percent, 60).Describe(), Does.Contain("60%"));
+        }
+
+        [Test]
+        public void Outcomes_map_and_unanswered_requests_fail_softly()
+        {
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Approved), Is.EqualTo(SmConsentOutcome.Approved));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Declined), Is.EqualTo(SmConsentOutcome.Declined));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.TimedOut), Is.EqualTo(SmConsentOutcome.TimedOut));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Cancelled), Is.EqualTo(SmConsentOutcome.Cancelled));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Failed), Is.EqualTo(SmConsentOutcome.Failed));
+            Assert.That(HostAdminMapping.ToAccessResult(null).Outcome, Is.EqualTo(SmConsentOutcome.Failed));
+            Assert.That(HostAdminMapping.ToAccessResult(new AdminSmRequestResult(false, "A vote is already open.", null)).Reason, Does.Contain("already open"));
+            Assert.That(HostAdminMapping.ToResult(null).Success, Is.False);
+            Assert.That(HostAdminMapping.ToResult(new AdminResult(true)).Success, Is.True);
+            Assert.That(HostAdminMapping.ToSave(null).Unreachable, Is.True, "no reply = unreachable");
+            var failed = HostAdminMapping.ToSave(new AdminSaveResult(false, null, "disk full"));
+            Assert.That((failed.Success, failed.Unreachable, failed.Reason), Is.EqualTo((false, false, "disk full")));
+        }
+
+        [Test]
+        public void Log_entries_show_who_and_action_kind_only()
+        {
+            var entry = new ApiSmLogEntry { Sequence = 3, RealUtc = T0, Kind = SmLogKind.Voted, Action = SmActionKind.Reveal, Vote = SmVoteChoice.Decline };
+            var mapped = HostAdminMapping.ToLogEntry(entry);
+            Assert.That(mapped, Is.EqualTo(new SmLogEntry(T0, "A player", "Voted Decline")));
+            var requested = HostAdminMapping.ToLogEntry(new ApiSmLogEntry { Kind = SmLogKind.Requested, Action = SmActionKind.Reveal, RealUtc = T0 });
+            Assert.That((requested.Who, requested.ActionKind), Is.EqualTo(("Host", "Requested Reveal")));
+            // The seam type has nowhere to put a name or a place.
+            Assert.That(typeof(SmLogEntry).GetProperties().Select(p => p.Name), Is.EquivalentTo(new[] { "Utc", "Who", "ActionKind" }));
+            Assert.That(HostAdminMapping.ToLog(null), Is.Empty);
+            Assert.That(HostAdminMapping.ToLog(new AdminSmLog(new[] { entry })), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void Handoff_must_be_this_servers_and_this_version()
+        {
+            var record = new HostedServerRecord { Pid = 4242, Port = 4200 };
+            var good = new AdminHandoff(1, "127.0.0.1", 40211, "tok", 4242, 4200);
+            Assert.That(HostAdminMapping.HandoffMatches(good, record), Is.True);
+            Assert.That(HostAdminMapping.HandoffMatches(good with { ProcessId = 1 }, record), Is.False, "stale file from another run");
+            Assert.That(HostAdminMapping.HandoffMatches(good with { Version = 2 }, record), Is.False);
+            Assert.That(HostAdminMapping.HandoffMatches(good with { Token = "" }, record), Is.False);
+            Assert.That(HostAdminMapping.HandoffMatches(good with { Port = 0 }, record), Is.False);
+            Assert.That(HostAdminMapping.HandoffMatches(good with { Address = "10.0.0.5" }, record), Is.False, "loopback only");
+            Assert.That(HostAdminMapping.HandoffMatches(null, record), Is.False);
+        }
+
+        [Test]
+        public void Channel_without_a_handoff_file_is_not_supported_and_says_why()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "p4x-wire-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var record = new HostedServerRecord { Pid = Environment.ProcessId, Port = 4200, TokensPath = Path.Combine(dir, "t.json") };
+                using var channel = new AdminChannelHostChannel(record);
+                Assert.That(SpinWait.SpinUntil(() => channel.UnsupportedReason.Contains("handoff"), 5000), Is.True, channel.UnsupportedReason);
+                Assert.That(channel.IsSupported, Is.False);
+                Assert.That(channel.ShutdownAsync().Result.Unreachable, Is.True);
+                Assert.That(channel.ControlClockAsync(new HostClockRequest(HostClockAction.Pause)).Result.Success, Is.False);
+
+                // A handoff from another process is refused, not trusted.
+                File.WriteAllText(record.AdminFile, JsonSerializer.Serialize(new AdminHandoff(1, "127.0.0.1", 1, "tok", Environment.ProcessId + 1, 4200)));
+                Assert.That(SpinWait.SpinUntil(() => channel.UnsupportedReason.Contains("another server run"), 5000), Is.True, channel.UnsupportedReason);
+                Assert.That(channel.IsSupported, Is.False);
+            }
+            finally { Directory.Delete(dir, recursive: true); }
+        }
+
+        // ----- stop server -----
+
+        [Test]
+        public void Stop_uses_shutdown_and_kills_only_when_the_admin_channel_is_unreachable()
+        {
+            Assert.That(HostStopPlan.Decide(new HostSaveResult(true, "/s.sav", null)), Is.EqualTo(HostStopStep.WaitForExit));
+            Assert.That(HostStopPlan.Decide(HostSaveResult.NotReachable("no reply")), Is.EqualTo(HostStopStep.KillFallback));
+            Assert.That(HostStopPlan.Decide(new HostSaveResult(false, null, "disk full")), Is.EqualTo(HostStopStep.SaveFailedKeepRunning),
+                "a failed save must not be followed by a kill");
+        }
+
+        [Test]
+        public void Stop_text_matches_what_will_happen()
+        {
+            Assert.That(HostStopPlan.Warning(true, "a.sav"), Does.Contain("saves the game to a.sav first"));
+            var killWarning = HostStopPlan.Warning(false, "a.sav");
+            Assert.That(killWarning, Does.Contain("cannot save").And.Contain("killed").And.Contain("lost"));
+
+            var saved = new HostSaveResult(true, "/saves/a.sav", null);
+            Assert.That(HostStopPlan.Message(HostStopStep.WaitForExit, saved, "a.sav", exited: true, killed: false), Does.Contain("saved to a.sav"));
+            Assert.That(HostStopPlan.Message(HostStopStep.WaitForExit, saved, "a.sav", exited: true, killed: true), Does.Contain("did not exit by itself"));
+            Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, HostSaveResult.NotReachable("x"), "a.sav", true, true), Does.Contain("without saving"));
+            var failed = HostStopPlan.Message(HostStopStep.SaveFailedKeepRunning, new HostSaveResult(false, null, "disk full"), "a.sav", false, false);
+            Assert.That(failed, Does.Contain("disk full").And.Contain("still running").And.Contain("Stop without saving"));
+            Assert.That(HostStopStatus.Stopping.InProgress, Is.True);
+            Assert.That(HostStopStatus.Failed("x", true).CanForce, Is.True);
+        }
+
+        // ----- clock -----
+
+        [Test]
+        public void Clock_snapshot_goes_stale_and_steps_pick_the_nearest_option()
+        {
+            var snap = new HostAdminSnapshot(new HostClockStatus(true, T0, TimeSpan.FromHours(1), false), null, Array.Empty<SmLogEntry>(), T0);
+            Assert.That(snap.ClockIsStale(T0.AddSeconds(3)), Is.False);
+            Assert.That(snap.ClockIsStale(T0.AddSeconds(30)), Is.True);
+            Assert.That(HostAdminSnapshot.Empty.ClockIsStale(T0), Is.True);
+            Assert.That(HostClockSteps.Nearest(TimeSpan.FromHours(1)), Is.EqualTo(2));
+            Assert.That(HostClockSteps.Nearest(TimeSpan.FromDays(4)), Is.EqualTo(5));
+            Assert.That(HostClockSteps.Describe(TimeSpan.FromDays(2)), Is.EqualTo("2 day(s)"));
+            Assert.That(HostClockSteps.Describe(TimeSpan.FromMinutes(5)), Is.EqualTo("5 minute(s)"));
+        }
+
+        [Test]
+        public void Console_view_carries_fresh_clock_threshold_log_and_player_names()
+        {
+            var record = new HostedServerRecord { Pid = 1, Port = 4200, Bind = "0.0.0.0", HostFactionId = 3, StartedUtc = T0.AddMinutes(-1) };
+            var lobby = new LobbyInfo("G", new[] { new LobbySlot(3, "Blue", true, "Jon"), new LobbySlot(5, "Red", false) });
+            var log = new[] { new SmLogEntry(T0, "Host", "Requested Reveal") };
+            var snap = new HostAdminSnapshot(new HostClockStatus(false, T0, TimeSpan.FromHours(1), false),
+                new SmConsentThreshold(SmConsentThresholdKind.All), log, T0);
+            var view = HostConsoleModel.Build(record, true, lobby, T0, new Dictionary<int, string> { [3] = "t" }, Array.Empty<IPAddress>(), null,
+                new FakeHostAdmin(), T0.AddSeconds(2), snap);
+            Assert.That(view.Clock!.Running, Is.False);
+            Assert.That(view.SmThreshold!.Kind, Is.EqualTo(SmConsentThresholdKind.All));
+            Assert.That(view.SmLog, Is.EqualTo(log));
+            Assert.That(view.Slots[0].PlayerName, Is.EqualTo("Jon"));
+            Assert.That(view.Slots[1].PlayerName, Is.Null);
+
+            var stale = HostConsoleModel.Build(record, true, lobby, T0, new Dictionary<int, string>(), Array.Empty<IPAddress>(), null, new FakeHostAdmin(), T0.AddMinutes(5), snap);
+            Assert.That(stale.Clock, Is.Null, "an old reading is not shown as live");
+        }
+
+        // ----- Reveal: consent, then confirm, then open -----
+
+        [Test]
+        public void Reveal_is_disabled_with_the_exact_missing_piece_today()
+        {
+            var admin = new FakeHostAdmin();
+            var flow = new SmRevealFlow(admin, new UnavailableSmViewOpener());
+            var why = flow.DisabledReason(serverRunning: true)!;
+            Assert.That(why, Does.StartWith("Needs engine support"));
+            Assert.That(why, Does.Contain("network SM bind").And.Contain("GameMaster session on the admin channel").And.Contain("SM snapshots"));
+            var stage = flow.RequestAsync(true, 60, T0).Result;
+            Assert.That(stage, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(admin.Calls, Is.Empty, "players are not asked for consent to something that cannot be shown");
+        }
+
+        [Test]
+        public void Reveal_asks_then_confirms_then_opens_only_when_approved()
+        {
+            var admin = new FakeHostAdmin();
+            var view = new FakeSmView(true);
+            var flow = new SmRevealFlow(admin, view);
+            Assert.That(flow.DisabledReason(true), Is.Null);
+            Assert.That(flow.DisabledReason(false), Does.Contain("not running"));
+
+            Assert.That(flow.RequestAsync(true, 60, T0).Result, Is.EqualTo(SmRevealStage.AwaitingConfirm));
+            Assert.That(view.Opened, Is.False, "approved is not yet confirmed: nothing is opened");
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal" }));
+
+            Assert.That(flow.ConfirmAsync().Result, Is.True);
+            Assert.That(view.Opened, Is.True);
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Entered));
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter" }));
+
+            flow.LeaveAsync().Wait();
+            Assert.That(view.Opened, Is.False);
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(admin.Calls.Last(), Is.EqualTo("leave"));
+        }
+
+        [TestCase(SmConsentOutcome.Declined, "declined")]
+        [TestCase(SmConsentOutcome.TimedOut, "timed out")]
+        [TestCase(SmConsentOutcome.Cancelled, "cancelled")]
+        public void Reveal_stays_closed_unless_approved(SmConsentOutcome outcome, string text)
+        {
+            var admin = new FakeHostAdmin { SmResult = new SmAccessResult(outcome) };
+            var view = new FakeSmView(true);
+            var flow = new SmRevealFlow(admin, view);
+            Assert.That(flow.RequestAsync(true, 60, T0).Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow.Message, Does.Contain(text));
+            Assert.That(flow.ConfirmAsync().Result, Is.False, "no confirm without approval");
+            Assert.That(view.Opened, Is.False);
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal" }));
+        }
+
+        [Test]
+        public void Reveal_does_not_tell_the_server_entered_when_the_view_cannot_open()
+        {
+            var admin = new FakeHostAdmin();
+            var view = new FakeSmView(true) { OpenResult = false };
+            var flow = new SmRevealFlow(admin, view);
+            flow.RequestAsync(true, 60, T0).Wait();
+            Assert.That(flow.ConfirmAsync().Result, Is.False);
+            Assert.That(admin.Calls, Does.Not.Contain("enter"));
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Idle));
+
+            // And when the server refuses the entry, the view is closed again.
+            var admin2 = new FakeHostAdmin { EnterResult = HostAdminResult.Fail("No SM access granted.") };
+            var view2 = new FakeSmView(true);
+            var flow2 = new SmRevealFlow(admin2, view2);
+            flow2.RequestAsync(true, 60, T0).Wait();
+            Assert.That(flow2.ConfirmAsync().Result, Is.False);
+            Assert.That(view2.Opened, Is.False);
+            Assert.That(flow2.Message, Does.Contain("No SM access"));
+        }
+
+        [Test]
+        public void Reveal_request_can_be_cancelled_while_the_vote_is_open()
+        {
+            var admin = new FakeHostAdmin { PendingVote = new TaskCompletionSource<SmAccessResult>() };
+            var flow = new SmRevealFlow(admin, new FakeSmView(true));
+            var request = flow.RequestAsync(true, 60, T0);
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Requesting));
+            Assert.That(flow.VoteEndsUtc, Is.EqualTo(T0.AddSeconds(60)));
+            Assert.That(flow.DisabledReason(true), Does.Contain("in progress"));
+            flow.CancelAsync().Wait();
+            Assert.That(request.Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "cancel" }));
+        }
+
+        [Test]
+        public void Reveal_needs_a_connected_admin_channel()
+        {
+            var flow = new SmRevealFlow(new FakeHostAdmin { IsSupported = false }, new FakeSmView(true));
+            Assert.That(flow.DisabledReason(true), Does.Contain("admin channel is not connected"));
+        }
+
+        // ----- the players' prompt -----
+
+        private static SmVoteStatus Vote(SmVoteState state = SmVoteState.Open, bool canVote = true, SmVoteChoice? yours = null, int expiresIn = 60)
+            => new(Guid.Parse("11111111-2222-3333-4444-555555555555"), state, SmActionKind.Reveal, SmRequesterRole.Host,
+                SmConsentMode.Percent, 60, Eligible: 3, Needed: 2, Approvals: 1, Declines: 0, Pending: 2,
+                ExpiresUtc: T0.AddSeconds(expiresIn), ServerNowUtc: T0, CanVote: canVote, YourVote: yours);
+
+        [Test]
+        public void Prompt_counts_down_on_the_servers_clock_not_the_local_one()
+        {
+            var timer = new SmVoteTimer();
+            var vote = Vote();
+            var localNow = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);   // a wrong local clock
+            timer.Observe(vote, localNow);
+            Assert.That(SmPromptModel.Prompt(vote, timer, localNow)!.SecondsLeft, Is.EqualTo(60).Within(0.01));
+            Assert.That(SmPromptModel.Prompt(vote, timer, localNow.AddSeconds(45))!.SecondsLeft, Is.EqualTo(15).Within(0.01));
+            Assert.That(SmPromptModel.Prompt(vote, timer, localNow.AddSeconds(500))!.SecondsLeft, Is.EqualTo(0));
+
+            // A fresh vote re-anchors the countdown.
+            var next = vote with { RequestId = Guid.NewGuid(), ServerNowUtc = T0.AddMinutes(5), ExpiresUtc = T0.AddMinutes(5).AddSeconds(30) };
+            timer.Observe(next, localNow.AddSeconds(500));
+            Assert.That(SmPromptModel.Prompt(next, timer, localNow.AddSeconds(510))!.SecondsLeft, Is.EqualTo(20).Within(0.01));
+        }
+
+        [Test]
+        public void Prompt_shows_only_to_players_who_can_still_answer()
+        {
+            var timer = new SmVoteTimer();
+            timer.Observe(Vote(), T0);
+            var prompt = SmPromptModel.Prompt(Vote(), timer, T0)!;
+            Assert.That(prompt.CanAnswer, Is.True);
+            Assert.That((prompt.Approvals, prompt.Needed, prompt.Eligible), Is.EqualTo((1, 2, 3)));
+            Assert.That(prompt.Title, Does.Contain("host").And.Contain("Reveal"));
+            Assert.That(prompt.Detail, Does.Contain("without your name"));
+            Assert.That(SmPromptModel.Prompt(Vote(canVote: false), timer, T0), Is.Null, "an SM or empty session is never asked");
+            Assert.That(SmPromptModel.Prompt(Vote(yours: SmVoteChoice.Approve), timer, T0)!.CanAnswer, Is.False);
+            Assert.That(SmPromptModel.Prompt(Vote(), timer, T0, locallyAnswered: true)!.Answered, Is.True);
+            Assert.That(SmPromptModel.Prompt(Vote(SmVoteState.Approved), timer, T0), Is.Null);
+            Assert.That(SmPromptModel.Prompt(null, timer, T0), Is.Null);
+        }
+
+        [Test]
+        public void Results_and_policy_lines_carry_counts_only()
+        {
+            Assert.That(SmPromptModel.Result(Vote()), Is.Null);
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.Approved)), Does.Contain("approved").And.Contain("1 of 2"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.Refused) with { Declines = 2 }), Does.Contain("refused").And.Contain("2 declined"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.TimedOut)), Does.Contain("no answer counts as no"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.Cancelled)), Does.Contain("cancelled"));
+            Assert.That(SmPromptModel.PolicyLine(SmConsentPolicy.PercentOf(60)), Does.Contain("60%").And.Contain("60 s"));
+            Assert.That(SmPromptModel.PolicyLine(SmConsentPolicy.NoVote()), Does.Contain("no vote"));
+        }
+
+        [Test]
+        public void Prompt_mapping_matches_the_contract()
+        {
+            var p = HostAdminMapping.ToPrompt(Vote())!;
+            Assert.That(p.RequestId, Is.EqualTo("11111111222233334444555555555555"));
+            Assert.That((p.Requester, p.AccessKind), Is.EqualTo(("Host", "Reveal")));
+            Assert.That(p.ExpiresUtc, Is.EqualTo(T0.AddSeconds(60)));
+            Assert.That(Guid.TryParse(p.RequestId, out _), Is.True, "the id round-trips through RespondAsync");
+            Assert.That(HostAdminMapping.ToPrompt(Vote(canVote: false)), Is.Null);
+            Assert.That(HostAdminMapping.ToPrompt(Vote(SmVoteState.TimedOut)), Is.Null);
+            Assert.That(HostAdminMapping.ToPrompt(null), Is.Null);
+        }
+
+        [Test]
+        public void Game_client_consent_turns_events_into_prompts_and_log_lines_and_answers_with_a_vote_command()
+        {
+            var client = new FakeGameClient();
+            using var consent = new GameClientSmConsent(client);
+            var prompts = new List<SmConsentPrompt>();
+            var logs = new List<SmLogEntry>();
+            consent.PromptReceived += prompts.Add;
+            consent.LogEntryReceived += logs.Add;
+
+            client.Raise(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: Vote()));
+            client.Raise(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: Vote(SmVoteState.Approved)));   // a result is not a prompt
+            client.Raise(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: Vote(canVote: false)));
+            client.Raise(new GameEventEnvelope(GameEventType.SmLog, SmLog: new[]
+            {
+                new ApiSmLogEntry { Sequence = 1, RealUtc = T0, Kind = SmLogKind.Requested, Action = SmActionKind.Reveal },
+                new ApiSmLogEntry { Sequence = 2, RealUtc = T0, Kind = SmLogKind.Voted, Vote = SmVoteChoice.Approve },
+            }));
+            client.Raise(new GameEventEnvelope(GameEventType.TimeChanged));
+            Assert.That(prompts, Has.Count.EqualTo(1));
+            Assert.That(logs.Select(l => (l.Who, l.ActionKind)), Is.EqualTo(new[] { ("Host", "Requested Reveal"), ("A player", "Voted Approve") }));
+
+            Assert.That(consent.RespondAsync(prompts[0].RequestId, approve: false).Result, Is.True);
+            var sent = (SmConsentVoteCommand)client.Submitted.Single();
+            Assert.That((sent.RequestId, sent.Approve, sent.TargetEntityId), Is.EqualTo((Vote().RequestId, false, 0)));
+            Assert.That(consent.RespondAsync("not a guid", true).Result, Is.False);
+
+            consent.Dispose();
+            client.Raise(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: Vote()));
+            Assert.That(prompts, Has.Count.EqualTo(1), "disposed: no more events");
+        }
+
+        private sealed class FakeGameClient : IGameClient
+        {
+            public List<GameCommand> Submitted { get; } = new();
+            public PlayerSession Session => default;
+            public bool IsConnected => true;
+            public IClientGalaxy Galaxy => throw new NotSupportedException();
+            public event Action<GameEventEnvelope>? EventReceived;
+            public void Raise(GameEventEnvelope e) => EventReceived?.Invoke(e);
+            public Task<ConnectResult> ConnectAsync(ConnectRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task<CommandResult> SubmitCommandAsync(GameCommand command, CancellationToken cancellationToken = default)
+            { Submitted.Add(command); return Task.FromResult(CommandResult.Ok("c1")); }
+            public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null) => throw new NotSupportedException();
+            public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
+            public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
+            public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+            public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public void Update() { }
+        }
+    }
+}

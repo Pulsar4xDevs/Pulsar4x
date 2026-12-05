@@ -18,7 +18,8 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
     private string? _savePath;
     private SaveHumanFactions? _factions;
     private string? _error;
-    private readonly HostSettingsDraft _draft = new();
+    // A saved game keeps its own SM consent setting unless the host picks another.
+    private readonly HostSettingsDraft _draft = new() { SmChoice = SmConsentChoice.FromSave };
 
     private HostSaveWindow() { }
 
@@ -58,7 +59,7 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
         ImGui.TextDisabled("The save is not opened here: the server loads it.");
         ImGui.Separator();
 
-        var problems = HostSettingsPanel.Draw(_draft, _factions.AllHumanFactionIds);
+        var problems = HostSettingsPanel.Draw(_draft, _factions.AllHumanFactionIds, allowKeepSaveSm: true);
 
         if (_error != null)
         {

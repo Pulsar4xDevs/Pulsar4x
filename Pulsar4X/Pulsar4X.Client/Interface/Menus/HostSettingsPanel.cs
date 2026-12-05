@@ -9,7 +9,7 @@ namespace Pulsar4X.Client.Interface.Menus;
 internal static class HostSettingsPanel
 {
     /// <summary>Draws the fields; returns the problems with them now (empty when they can be used).</summary>
-    public static IReadOnlyList<string> Draw(HostSettingsDraft draft, IReadOnlyCollection<int>? humanFactionIds)
+    public static IReadOnlyList<string> Draw(HostSettingsDraft draft, IReadOnlyCollection<int>? humanFactionIds, bool allowKeepSaveSm = false)
     {
         ImGui.PushID("hostSettings");
         ImGui.InputInt("Port", ref draft.Port);
@@ -25,9 +25,26 @@ internal static class HostSettingsPanel
         ImGui.Checkbox("Join as the starting faction when the server is up", ref draft.AutoJoin);
         ImGui.Checkbox("Require players to have the same mods", ref draft.RequireModHash);
 
-        ImGui.BeginDisabled();
-        ImGui.TextUnformatted("SM consent threshold: needs server support");
-        ImGui.EndDisabled();
+        // Space Master consent: how many connected players must approve before the host can Reveal (SM view).
+        string[] choices = allowKeepSaveSm
+            ? new[] { "No vote", "Percent of players", "Every player", "Keep the save's setting" }
+            : new[] { "No vote", "Percent of players", "Every player" };
+        int choice = (int)draft.SmChoice;
+        ImGui.SetNextItemWidth(190);
+        if (ImGui.Combo("SM consent needed", ref choice, choices, choices.Length)) draft.SmChoice = (SmConsentChoice)choice;
+        if (!allowKeepSaveSm && draft.SmChoice == SmConsentChoice.FromSave) draft.SmChoice = SmConsentChoice.None;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Before the host's SM view opens, this many connected players must approve (no answer in the timeout counts as no).\nSaved with the game; the host can change it later from the console.");
+        if (draft.SmChoice == SmConsentChoice.Percent)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Percent of players (1-100)", ref draft.SmPercent);
+        }
+        if (draft.SmChoice != SmConsentChoice.FromSave)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Vote timeout (seconds, 10-600)", ref draft.SmTimeoutSeconds);
+        }
 
         draft.TryBuild(humanFactionIds, out var errors);
         if (errors.Count > 0)

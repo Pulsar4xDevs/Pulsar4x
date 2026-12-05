@@ -18,7 +18,7 @@ public enum HostServerStatus
 }
 
 /// <summary>One player slot as the console lists it: lobby name, claimed or free, and its token (if the tokens file has it).</summary>
-public sealed record HostConsoleSlot(int FactionId, string Name, bool Claimed, string? Token, bool IsHostFaction);
+public sealed record HostConsoleSlot(int FactionId, string Name, bool Claimed, string? Token, bool IsHostFaction, string? PlayerName = null);
 
 /// <summary>Everything the host console draws. Built only from process state, the lobby (slot names and claimed
 /// flags) and the tokens file, so it can never show anything about the game itself.</summary>
@@ -35,7 +35,10 @@ public sealed record HostConsoleView(
     bool TimeControlsEnabled,
     string? TimeControlsReason,
     bool RevealEnabled,
-    string RevealReason);
+    string? RevealReason,
+    HostClockStatus? Clock = null,
+    SmConsentThreshold? SmThreshold = null,
+    IReadOnlyList<SmLogEntry>? SmLog = null);
 
 /// <summary>Turns the console's inputs into a <see cref="HostConsoleView"/>. Pure.</summary>
 public static class HostConsoleModel
@@ -52,8 +55,12 @@ public static class HostConsoleModel
         IReadOnlyList<System.Net.IPAddress> lan,
         ServerHostLogSummary? log,
         IHostAdminChannel admin,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        HostAdminSnapshot? snapshot = null,
+        ISmViewOpener? smView = null)
     {
+        smView ??= new UnavailableSmViewOpener();
+        snapshot ??= HostAdminSnapshot.Empty;
         HostServerStatus status;
         if (!processAlive) status = HostServerStatus.Stopped;
         else if (lobby != null) status = HostServerStatus.Running;
@@ -73,7 +80,7 @@ public static class HostConsoleModel
         {
             foreach (var s in lobby.Slots.OrderBy(s => s.FactionId))
                 slots.Add(new HostConsoleSlot(s.FactionId, s.Name, s.Claimed, tokens.TryGetValue(s.FactionId, out var t) ? t : null,
-                    s.FactionId == record.HostFactionId));
+                    s.FactionId == record.HostFactionId, s.PlayerName));
         }
         else
         {
@@ -98,9 +105,12 @@ public static class HostConsoleModel
             CanStop: processAlive,
             TimeControlsEnabled: status == HostServerStatus.Running && admin.IsSupported,
             TimeControlsReason: admin.IsSupported ? null : admin.UnsupportedReason,
-            // Reveal stays off until the SM consent vote exists on the server, whatever the admin channel says.
-            RevealEnabled: false,
-            RevealReason: HostingSeams.RevealNeedsSupport);
+            // Reveal needs the admin channel for the vote AND a way to open the SM view; the latter is missing today.
+            RevealEnabled: status == HostServerStatus.Running && admin.IsSupported && smView.CanOpen,
+            RevealReason: !smView.CanOpen ? smView.MissingReason : admin.IsSupported ? null : admin.UnsupportedReason,
+            Clock: admin.IsSupported && !snapshot.ClockIsStale(nowUtc) ? snapshot.Clock : null,
+            SmThreshold: snapshot.SmThreshold,
+            SmLog: snapshot.SmLog);
     }
 
     /// <summary>The slot auto-join takes: the host's starting faction when it is a slot with a token, else the lowest
