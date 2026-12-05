@@ -214,7 +214,12 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         if (!raceValid)
             ImGui.BeginDisabled();
         if (ImGui.Button("Save"))
-            Save(draft);
+            Save(draft, RefreshNewGame);
+        ImGui.SameLine();
+        if (ImGui.Button("Save and play"))
+            Save(draft, OpenNewGameOn);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Save, close the creator and open New game with this scenario selected.");
         if (!raceValid)
         {
             ImGui.EndDisabled();
@@ -608,27 +613,46 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         draft.Race.Name = _raceName;
     }
 
-    private void Save(ScenarioDraft draft)
+    /// <summary>Saves the draft; on success <paramref name="afterSave"/> gets its namespace.
+    /// A failed save shows its error here and does nothing else.</summary>
+    private void Save(ScenarioDraft draft, Action<string> afterSave)
     {
         if (_uiState.Scenarios == null)
             return;
 
         CopyBuffersTo(draft);
-        try
+        var result = ScenarioSaveAndPlay.Save(_uiState.Scenarios, draft, afterSave);
+        if (!result.Saved)
         {
-            string path = _uiState.Scenarios.Save(draft);
-            _errorMessage = "";
-            _status = "Saved to " + path;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Scenario creator: failed to save: {ex}");
-            _errorMessage = $"Could not save the scenario: {ex.Message}";
+            _errorMessage = result.Error!;
             return;
         }
 
+        _errorMessage = "";
+        _status = "Saved to " + result.ManifestPath;
         RefreshLists();
+    }
+
+    /// <summary>After Save: New game, if it was ever opened, reloads its list and selects the
+    /// saved scenario (when hidden, it does so the next time it shows, so its list is not stale).</summary>
+    private void RefreshNewGame(string scenarioId)
+    {
         if (_uiState.TryGetUniqueWindow<NewGameMenu>(out var newGame))
-            newGame.RefreshScenarios(draft.Namespace);
+            newGame.RefreshScenarios(scenarioId);
+    }
+
+    /// <summary>After Save and play: New game opens (or stays open) with the saved scenario
+    /// selected, and the creator closes. When New game was closed meanwhile, the main menu
+    /// hides, as it does when New game opens from it.</summary>
+    private void OpenNewGameOn(string scenarioId)
+    {
+        var newGame = NewGameMenu.GetInstance();
+        newGame.RefreshScenarios(scenarioId);
+        if (!newGame.GetActive())
+        {
+            newGame.SetActive(true);
+            MainMenuItems.GetInstance().SetActive(false);
+        }
+        IsActive = false;
     }
 }
