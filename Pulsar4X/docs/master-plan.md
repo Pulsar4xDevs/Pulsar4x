@@ -43,6 +43,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Faction grants, later](plans/faction-grants.md) | Stub. Do not build until asked. Colony locations as a separate grant from ships. |
 | [Damage system](plans/damage-system.md) | WIP, open. Three sims side by side; combat still uses the random-HP `SimpleDamage`. A 12-item problem list and a 14-item feature list. |
 | [Crate-able vs site-only designs](plans/crate-vs-site-only-designs.md) | Open items carried from the out-of-repo bootstrap plan. |
+| [Scenario creator](plans/scenario-creator.md) | Planned, plan written 2026-12-05 (backlog item 20). A separate window opened from New game: a race builder limited to the existing `SpeciesBlueprint` fields, a portrait-pack picker, seeded randomise, and save/load to `<app data>/Scenarios` so the scenario shows in the New game list. Six slices; slice 1 is the shell plus headless save/load tests. No engine changes needed. |
 
 "Do not build until asked" also covers: "logistics plan 13" (any new logistics plan after the deleted 1–12), colony-administrator personality and bids, price finding, and the economy items in section 4.
 
