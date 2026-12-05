@@ -96,6 +96,63 @@ public sealed class AdminChannelClient : IDisposable
     public Task<AdminResult?> LeaveSmAsync() => ResultAsync(AdminOp.SmLeave, null);
     public Task<AdminSmLog?> GetSmLogAsync() => RequestAsync<AdminSmLog>(AdminOp.SmLog, null);
 
+    /// <summary>Build a fresh full-visibility snapshot on the server (in SM only) and describe it. Usually use <see cref="GetSmSnapshotAsync"/>.</summary>
+    public async Task<AdminSmSnapshotInfo?> RequestSmSnapshotAsync(TimeSpan? timeout = null)
+    {
+        var r = await CallAsync<AdminSmSnapshotInfo>(AdminOp.SmSnapshot, null, timeout ?? SnapshotTimeout).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminSmSnapshotInfo(false, "No reply from the server in time.", TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminSmSnapshotInfo(false, "The admin connection was lost.", ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
+    public async Task<AdminSmSnapshotChunk?> GetSmSnapshotChunkAsync(Guid snapshotId, int index)
+    {
+        var r = await CallAsync<AdminSmSnapshotChunk>(AdminOp.SmSnapshotChunk, new AdminSmSnapshotChunkRequest(snapshotId, index), SnapshotTimeout).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminSmSnapshotChunk(false, "No reply from the server in time.", snapshotId, index, null, TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminSmSnapshotChunk(false, "The admin connection was lost.", snapshotId, index, null, ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
+    /// <summary>Request a snapshot, fetch every chunk, check the hash, and decode it. On failure <see cref="AdminSmSnapshot.Events"/>
+    /// is empty and <see cref="AdminSmSnapshot.Reason"/> says why (Info.RetryAfterMs set = throttled, try again later).</summary>
+    public async Task<AdminSmSnapshot> GetSmSnapshotAsync(Action<int, int>? onChunk = null)
+    {
+        var info = await RequestSmSnapshotAsync().ConfigureAwait(false);
+        if (info is not { Success: true }) return AdminSmSnapshot.Failed(info, info?.Reason ?? "No snapshot.");
+        using var buffer = new MemoryStream((int)Math.Min(info.CompressedBytes, int.MaxValue));
+        for (int i = 0; i < info.ChunkCount; i++)
+        {
+            var chunk = await GetSmSnapshotChunkAsync(info.SnapshotId, i).ConfigureAwait(false);
+            if (chunk is not { Success: true, Data: { } data }) return AdminSmSnapshot.Failed(info, chunk?.Reason ?? "A snapshot chunk is missing.");
+            buffer.Write(data, 0, data.Length);
+            onChunk?.Invoke(i + 1, info.ChunkCount);
+        }
+        var bytes = buffer.ToArray();
+        if (info.Sha256 != null && !string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), info.Sha256, StringComparison.OrdinalIgnoreCase))
+            return AdminSmSnapshot.Failed(info, "The snapshot did not arrive intact.");
+        return new AdminSmSnapshot(info, AdminSmSnapshot.Decode(bytes), null);
+    }
+
+    /// <summary>Snapshot requests can wait for the engine thread while time runs (Observe), and a big galaxy takes a moment.</summary>
+    public static readonly TimeSpan SnapshotTimeout = TimeSpan.FromSeconds(60);
+
+    public async Task<AdminSmEditResult?> SmEditAsync(AdminSmEdit edit)
+    {
+        var r = await CallAsync<AdminSmEditResult>(AdminOp.SmEdit, edit).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminSmEditResult(false, "No reply from the server in time.", TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminSmEditResult(false, "The admin connection was lost.", ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
     private async Task<AdminResult?> ResultAsync(string op, object? body)
     {
         var r = await CallAsync<AdminResult>(op, body).ConfigureAwait(false);
@@ -205,3 +262,27 @@ public enum AdminCallStatus { Ok = 0, TimedOut = 1, ConnectionLost = 2 }
 
 /// <summary>A reply, or why there is none. <see cref="Value"/> is null unless <see cref="Status"/> is Ok (and null if the body was empty).</summary>
 public sealed record AdminReply<T>(AdminCallStatus Status, T? Value) where T : class;
+
+/// <summary>A decoded SM snapshot: the GameMaster's initial-state events. <see cref="ToGalaxy"/> replays them through the same
+/// mapping a live session uses, so a console can render it with the normal client views.</summary>
+public sealed record AdminSmSnapshot(AdminSmSnapshotInfo? Info, IReadOnlyList<GameEventEnvelope> Events, string? Reason)
+{
+    public bool Success => Reason == null && Info is { Success: true };
+
+    internal static AdminSmSnapshot Failed(AdminSmSnapshotInfo? info, string reason) => new(info, Array.Empty<GameEventEnvelope>(), reason);
+
+    /// <summary>gunzip + parse the payload (<see cref="AdminSmSnapshotInfo.GzipJsonEnvelopes"/>).</summary>
+    public static IReadOnlyList<GameEventEnvelope> Decode(byte[] compressed)
+    {
+        using var gz = new System.IO.Compression.GZipStream(new MemoryStream(compressed), System.IO.Compression.CompressionMode.Decompress);
+        return JsonSerializer.Deserialize<List<GameEventEnvelope>>(gz, WireJson.Options) ?? new List<GameEventEnvelope>();
+    }
+
+    /// <summary>A fresh client galaxy built from the snapshot (a new one per snapshot; it does not update itself).</summary>
+    public IClientGalaxy ToGalaxy()
+    {
+        var galaxy = new Clients.ClientGalaxy();
+        foreach (var e in Events) Clients.InProcessAdapter.Apply(galaxy, e);
+        return galaxy;
+    }
+}

@@ -48,7 +48,8 @@ public static class HostAdminMapping
         // Success=true is not approval: read Outcome. Never map Failed to Declined.
         return new SmAccessResult(ToOutcome(r.Outcome), r.Reason,
             EmptyServer: r.Outcome == SmAccessOutcome.ApprovedEmptyServer,
-            Vote: r.Vote);
+            Vote: r.Vote,
+            RetryAfterSeconds: r.RetryAfterSeconds);
     }
 
     /// <summary>A final vote state as an access result; null while it is still WaitingForPlayers or Open.</summary>
@@ -66,8 +67,17 @@ public static class HostAdminMapping
     public static bool IsFinal(SmVoteState state)
         => state is not (SmVoteState.Open or SmVoteState.WaitingForPlayers);
 
-    /// <summary>The log line as shown: the server's role label and action kind only (names, ids and places never travel).</summary>
-    public static SmLogEntry ToLogEntry(Pulsar4X.Api.SmLogEntry e) => new(e.RealUtc, e.Who, e.ActionKind);
+    /// <summary>
+    /// The log line as shown in the console and to players: the server's role label and action kind only.
+    /// A <see cref="SmLogKind.Voted"/> line is always the plain "Voted" form, even when a legacy <c>ActionKind</c> still
+    /// carries the choice (the server no longer sets <c>Vote</c>; older saves might).
+    /// </summary>
+    public static SmLogEntry ToLogEntry(Pulsar4X.Api.SmLogEntry e)
+        => new(e.RealUtc, e.Who, VisibleActionKind(e));
+
+    /// <summary>"Voted" with no choice for a vote line; otherwise the server's ActionKind.</summary>
+    public static string VisibleActionKind(Pulsar4X.Api.SmLogEntry e)
+        => e.Kind == SmLogKind.Voted ? "Voted" : e.ActionKind;
 
     public static IReadOnlyList<SmLogEntry> ToLog(AdminSmLog? log)
         => log == null ? Array.Empty<SmLogEntry>() : log.Entries.Select(ToLogEntry).ToList();
@@ -91,6 +101,28 @@ public static class HostAdminMapping
     public static bool HandoffMatches(AdminHandoff? h, HostedServerRecord record)
         => h is { Version: 1, Port: > 0 } && !string.IsNullOrEmpty(h.Token) && h.ProcessId == record.Pid
            && h.Address is "127.0.0.1" or "localhost";
+
+    public static HostSmSession? ToSession(AdminStatus? s) => s == null ? null : new HostSmSession(s.SmState, s.SmAction);
+
+    public static HostSmEditResult ToEditResult(AdminSmEditResult? r)
+        => r == null ? HostSmEditResult.Fail("The server did not answer.")
+         : r.TimedOut ? HostSmEditResult.Fail(r.Reason ?? "No reply from the server in time.") with { TimedOut = true }
+         : r.ConnectionLost ? HostSmEditResult.Fail(r.Reason ?? "The admin connection was lost.") with { ConnectionLost = true }
+         : new HostSmEditResult(r.Success, r.Reason, r.Applied);
+
+    /// <summary>A pulled snapshot as a result: Success only with a decoded galaxy. A failure keeps the server's Reason and
+    /// RetryAfterMs (the throttle). The galaxy is made here, so call this off the UI thread for a big game.</summary>
+    public static HostSmSnapshotResult ToSnapshotResult(AdminSmSnapshot? s, DateTime receivedUtc)
+    {
+        if (s == null) return HostSmSnapshotResult.Fail("The server did not answer.");
+        var info = s.Info;
+        if (!s.Success)
+            return new HostSmSnapshotResult(false, s.Reason ?? info?.Reason ?? "No snapshot.", info?.RetryAfterMs,
+                TimedOut: info?.TimedOut ?? false, ConnectionLost: info?.ConnectionLost ?? false);
+        var galaxy = s.ToGalaxy();
+        return new HostSmSnapshotResult(true, Snapshot: new HostSmSnapshot(galaxy, info!.SnapshotId, info.GameTimeUtc, info.ClockRunning,
+            info.Systems, info.Entities, info.Session, info.CompressedBytes, info.ChunkCount, receivedUtc, info.Factions));
+    }
 
     /// <summary>The prompt a player sees for an open vote they can still answer; null otherwise.</summary>
     public static SmConsentPrompt? ToPrompt(SmVoteStatus? v)

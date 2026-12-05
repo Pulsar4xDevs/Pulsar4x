@@ -24,6 +24,8 @@ public enum TransactionCategory
     Charter,
     /// <summary>Geo survey phase 6: credits an NPC spends to put a survey station or mantle/seabed mine on its colony.</summary>
     Construction,
+    /// <summary>A Space Master adjustment made from the host console (admin.smEdit AdjustFunds).</summary>
+    SpaceMaster,
 }
 
 public class Transaction

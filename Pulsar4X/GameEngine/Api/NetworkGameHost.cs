@@ -40,6 +40,35 @@ namespace Pulsar4X.Engine.Api
         public const int MaxQueuedFrames = 20_000;
         public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
 
+        /// <summary>Longest player name kept, in UTF-16 units.</summary>
+        public const int MaxPlayerNameLength = 32;
+
+        /// <summary>
+        /// A player's chosen name as the server keeps and shows it (the lobby shows it before anyone authenticates): control and
+        /// invisible formatting characters (bells, escapes, bidi overrides, zero-width marks) removed, whitespace (newlines and tabs
+        /// included) collapsed to one space, trimmed, and cut to <see cref="MaxPlayerNameLength"/> without splitting a surrogate pair.
+        /// Null when nothing is left.
+        /// </summary>
+        public static string? CleanPlayerName(string? raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            var b = new System.Text.StringBuilder(Math.Min(raw.Length, 64));
+            bool space = false;
+            foreach (char c in raw)
+            {
+                if (char.IsWhiteSpace(c)) { space = b.Length > 0; continue; }   // tabs and newlines become one space
+                var cat = char.GetUnicodeCategory(c);
+                if (cat is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format) continue;
+                if (space) { b.Append(' '); space = false; }
+                b.Append(c);
+            }
+            if (b.Length == 0) return null;
+            int len = Math.Min(b.Length, MaxPlayerNameLength);
+            if (len < b.Length && char.IsHighSurrogate(b[len - 1])) len--;
+            return b.ToString(0, len);
+        }
+
+
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         public NetworkGameHost(Game game, EngineGameServer server, FactionTokenStore tokens, IPAddress address, int port)
@@ -187,6 +216,10 @@ namespace Pulsar4X.Engine.Api
                 }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or InvalidDataException) { }
                 catch (JsonException) { }
+                // Anything else is a fault in handling this one connection's frame. It must end that connection (below), not
+                // leave a read loop dead behind a socket that is still open, with the faction slot claimed and the client
+                // waiting on replies that never come. The server and every other connection carry on.
+                catch (Exception e) when (e is not OutOfMemoryException) { }
                 Close();
             }
 
@@ -222,8 +255,7 @@ namespace Pulsar4X.Engine.Api
                             _host._byFaction[result.Session.FactionId] = this;
                         }
                         _session = result.Session;
-                        var name = (req.PlayerName ?? "").Trim();
-                        PlayerName = name.Length == 0 ? null : name.Length > 32 ? name[..32] : name;
+                        PlayerName = CleanPlayerName(req.PlayerName);
                         old?.Close();   // reconnect: the token holder replaces any earlier connection
                     }
                     Respond(f.Id, result);
@@ -234,12 +266,17 @@ namespace Pulsar4X.Engine.Api
                 switch (f.Op)
                 {
                     case WireOp.Subscribe:
+                    {
                         _subscription ??= server.Subscribe(_session, e => Post(new WireFrame
                         {
                             Op = WireOp.Event,
                             Body = JsonSerializer.SerializeToElement(e, WireJson.Options),
                         }));
+                        // The connection may have closed while the subscription was being built (the client dropped straight
+                        // after connecting), when Close() had nothing to dispose yet: do not leave it registered.
+                        if (Volatile.Read(ref _closed) == 1) { try { _subscription.Dispose(); } catch { } }
                         break;
+                    }
                     case WireOp.Command:
                     {
                         var cmd = Body<GameCommand>(f);

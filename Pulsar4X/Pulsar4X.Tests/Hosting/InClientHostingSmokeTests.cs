@@ -25,6 +25,7 @@ namespace Pulsar4X.Tests.Hosting
         private string _dir = null!;
         private HostingSession? _session;
         private HostedServerRecord? _started;
+        private int _npcFactionsInSave;
 
         [SetUp]
         public void SetUp()
@@ -51,6 +52,9 @@ namespace Pulsar4X.Tests.Hosting
             var known = game.Factions[human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
             if (!known.Contains(game.Systems[0].ID)) known.Add(game.Systems[0].ID);
             game.LocalHumanFactionId = human;
+            // Real factions other than the human one run as NPCs on the server (the GameMaster and the neutral pseudo-faction are not factions to see).
+            _npcFactionsInSave = game.Factions.Keys.Count(id => id != game.GameMasterFaction.Id && id != Pulsar4X.Engine.Game.NeutralFactionId && id != human
+                && game.Factions[id].HasDataBlob<Pulsar4X.Factions.FactionInfoDB>());
             string save = Path.Combine(_dir, "smoke.sav");
             Pulsar4X.Engine.Game.SaveToFile(game, save);
             // An old timestamp, so a later write is unmistakable.
@@ -227,6 +231,144 @@ namespace Pulsar4X.Tests.Hosting
             _started = null;
         }
 
+        private static SmAccessResult Grant(IHostAdminChannel admin, string kind)
+        {
+            var decided = new TaskCompletionSource<SmAccessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnVote(Pulsar4X.Api.SmVoteStatus vote)
+            {
+                if (HostAdminMapping.ToAccessResult(vote) is { } done) decided.TrySetResult(done);
+            }
+            admin.SmVoteReceived += OnVote;
+            try
+            {
+                var pending = admin.RequestSmPendingAsync(kind).Result;
+                Assert.That(pending.Outcome, Is.EqualTo(SmConsentOutcome.Pending).Or.EqualTo(SmConsentOutcome.Approved), pending.Reason);
+                if (pending.Outcome == SmConsentOutcome.Approved) return pending;
+                Assert.That(decided.Task.Wait(TimeSpan.FromSeconds(30)), Is.True, "the empty-server wait did not finish in 30 s");
+                return decided.Task.Result;
+            }
+            finally { admin.SmVoteReceived -= OnVote; }
+        }
+
+        /// <summary>
+        /// SM snapshots on a real server (contract section 8): Reveal on an empty server gives a galaxy with systems and faction
+        /// overviews and holds the clock (Resume is refused with the "held" Reason), an Edit session applies one AdjustFunds that the next
+        /// snapshot shows, leaving puts the clock back, and Observe keeps the clock running while the timer pulls two snapshots at
+        /// least 2 s apart. The log carries the new kinds and no names.
+        /// </summary>
+        [Test]
+        public void Sm_sessions_pull_snapshots_hold_the_clock_edit_funds_and_observe()
+        {
+            string save = MakeSave(out var factions);
+            int port = FreePort();
+            var settings = new HostSettings
+            {
+                Port = port, Bind = "127.0.0.1", AutoJoin = false,
+                SmConsent = new SmConsentThreshold(SmConsentThresholdKind.Percent, 60), SmTimeoutSeconds = 45,
+                EmptyServerWaitSeconds = 3,
+            };
+            StartAndWaitRunning(save, factions, settings);
+            var human = factions.StartingFactionId;
+            var admin = _session!.Admin;
+            Assert.That(SpinWait.SpinUntil(() => admin.IsSupported, 60000), Is.True, admin.UnsupportedReason);
+
+            // The clock runs before SM, so "held" and "restored" mean something.
+            Assert.That(admin.ControlClockAsync(new HostClockRequest(HostClockAction.Resume)).Result.Success, Is.True);
+            Wait(() => admin.GetClockAsync().Result, c => c.Running, "the clock to run");
+
+            // ----- Reveal -----
+            var access = Grant(admin, "Reveal");
+            Assert.That(access.Outcome, Is.EqualTo(SmConsentOutcome.Approved), access.Reason);
+            Assert.That(admin.EnterSmAsync().Result.Success, Is.True);
+            var reveal = new SmViewSession(admin);
+            Assert.That(reveal.OpenAsync("Reveal").Result, Is.True, reveal.OpenError ?? reveal.Error);
+            var first = reveal.Snapshot!;
+            TestContext.Progress.WriteLine($"smoke: Reveal snapshot: {first.Systems} systems, {first.Entities} entities, {first.Factions} factions, {first.CompressedBytes} bytes in {first.ChunkCount} chunk(s)");
+            Assert.That(first.Galaxy.KnownSystems.Count, Is.GreaterThan(0), "full visibility: the galaxy has systems");
+            Assert.That(first.Systems, Is.GreaterThan(0));
+            Assert.That(first.ClockRunning, Is.False, "the snapshot says the clock is held");
+            Assert.That(first.Session, Is.EqualTo(Pulsar4X.Api.SmActionKind.Reveal));
+            Assert.That(reveal.Model!.Systems, Is.Not.Empty);
+            Assert.That(reveal.Model.ToPreview(reveal.Model.Systems[0].SystemId), Is.Not.Null, "the map preview builds from the snapshot");
+
+            var overviews = first.Galaxy.FactionOverviews;
+            Assert.That(overviews, Is.Not.Empty, "one overview per real faction");
+            Assert.That(first.Factions, Is.EqualTo(overviews.Count));
+            Assert.That(overviews.Single(o => o.FactionId == human).IsNpc, Is.False, "the human faction is not an NPC");
+            Assert.That(overviews.Count(o => o.IsNpc), Is.EqualTo(_npcFactionsInSave), "NPC factions in the save show as NPCs");
+            Assert.That(reveal.Model.FactionPicks.Count(p => p.IsNpc), Is.EqualTo(_npcFactionsInSave));
+            TestContext.Progress.WriteLine($"smoke: overviews: {string.Join(", ", reveal.Model.FactionPicks.Select(p => p.Label))}");
+            var humanOverview = first.Galaxy.GetFactionOverview(human)!;
+            Assert.That(humanOverview.LedgerRows, Is.GreaterThanOrEqualTo(humanOverview.Faction.Transactions.Count));
+            Assert.That(humanOverview.Research, Is.Not.Null);
+            Assert.That(humanOverview.ComponentDesigns, Is.Not.Null);
+
+            // The clock is held: Resume is refused, with the server's own Reason; the clock stays stopped.
+            var refused = admin.ControlClockAsync(new HostClockRequest(HostClockAction.Resume)).Result;
+            Assert.That(refused.Success, Is.False);
+            Assert.That(refused.Reason, Does.Contain("held"));
+            Assert.That(admin.GetClockAsync().Result!.Running, Is.False);
+            Assert.That(admin.GetSmSessionAsync().Result, Is.EqualTo(new HostSmSession(SmAccessState.Entered, Pulsar4X.Api.SmActionKind.Reveal)));
+            reveal.Close();
+            Assert.That(admin.LeaveSmAsync().Result.Success, Is.True);
+            Wait(() => admin.GetClockAsync().Result, c => c.Running, "the clock to be restored after leaving Reveal");
+
+            // ----- Edit: one AdjustFunds, seen in the next snapshot -----
+            access = Grant(admin, "Edit");
+            Assert.That(access.Outcome, Is.EqualTo(SmConsentOutcome.Approved), access.Reason);
+            Assert.That(admin.EnterSmAsync().Result.Success, Is.True);
+            var edit = new SmViewSession(admin);
+            Assert.That(edit.OpenAsync("Edit").Result, Is.True, edit.OpenError ?? edit.Error);
+            decimal before = edit.Snapshot!.Galaxy.GetFactionOverview(human)!.Faction.Funds;
+            var applied = edit.EditAsync(new SmEditDraft { Kind = Pulsar4X.Api.SmEditKind.AdjustFunds, FactionText = human.ToString(), AmountText = "12345" }).Result;
+            TestContext.Progress.WriteLine($"smoke: edit result: {edit.EditMessage}");
+            Assert.That(applied.Success, Is.True, applied.Reason);
+            Assert.That(edit.EditMessage, Does.StartWith("Applied"));
+            decimal after = edit.Snapshot!.Galaxy.GetFactionOverview(human)!.Faction.Funds;
+            Assert.That(after - before, Is.EqualTo(12345m), "the clock is held, so only the edit changed the funds");
+            Assert.That(edit.SnapshotCount, Is.GreaterThanOrEqualTo(2), "a fresh snapshot after the edit");
+            var bad = edit.EditAsync(new SmEditDraft { Kind = Pulsar4X.Api.SmEditKind.AdjustFunds, FactionText = "999999", AmountText = "5" }).Result;
+            Assert.That(bad.Success, Is.False, "a faction that does not exist is refused");
+            TestContext.Progress.WriteLine($"smoke: refused edit reason: {bad.Reason}");
+            edit.Close();
+            Assert.That(admin.LeaveSmAsync().Result.Success, Is.True);
+            Wait(() => admin.GetClockAsync().Result, c => c.Running, "the clock to be restored after leaving Edit");
+
+            // ----- Observe: the clock keeps running, the timer pulls snapshots at least 2 s apart -----
+            access = Grant(admin, "Observe");
+            Assert.That(access.Outcome, Is.EqualTo(SmConsentOutcome.Approved), access.Reason);
+            Assert.That(admin.EnterSmAsync().Result.Success, Is.True);
+            var observe = new SmViewSession(admin);
+            Assert.That(observe.OpenAsync("Observe").Result, Is.True, observe.OpenError ?? observe.Error);
+            var one = observe.Snapshot!;
+            Assert.That(one.ClockRunning, Is.True, "Observe leaves the clock running");
+            Assert.That(admin.GetClockAsync().Result!.Running, Is.True);
+            Assert.That(observe.Tick(), Is.False, "not due right after a pull");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (observe.SnapshotCount < 2 && sw.Elapsed < TimeSpan.FromSeconds(30)) { observe.Tick(); Thread.Sleep(100); }
+            var two = observe.Snapshot!;
+            Assert.That(observe.SnapshotCount, Is.GreaterThanOrEqualTo(2), observe.Error);
+            Assert.That(two.SnapshotId, Is.Not.EqualTo(one.SnapshotId));
+            Assert.That(two.ReceivedUtc - one.ReceivedUtc, Is.GreaterThanOrEqualTo(TimeSpan.FromSeconds(2)), "never faster than the server's 2 s");
+            Assert.That(two.GameTimeUtc, Is.GreaterThanOrEqualTo(one.GameTimeUtc));
+            Assert.That(two.ClockRunning, Is.True);
+            Assert.That(ReferenceEquals(one.Galaxy, two.Galaxy), Is.False, "a fresh galaxy for each snapshot");
+            Assert.That(two.Galaxy.FactionOverviews, Is.Not.Empty);
+            TestContext.Progress.WriteLine($"smoke: Observe: {observe.SnapshotCount} snapshots, game time {one.GameTimeUtc:u} -> {two.GameTimeUtc:u}, {(two.ReceivedUtc - one.ReceivedUtc).TotalSeconds:0.0} s apart, {observe.RequestCount} request(s)");
+            var observeEdit = observe.EditAsync(new SmEditDraft { FactionText = human.ToString(), AmountText = "1" }).Result;
+            Assert.That(observeEdit.Success, Is.False, "Observe is read-only");
+            observe.Close();
+            Assert.That(admin.LeaveSmAsync().Result.Success, Is.True);
+            Assert.That(admin.GetClockAsync().Result!.Running, Is.True, "Observe never touched the clock");
+
+            // ----- The log: the new kinds, roles only -----
+            var log = admin.GetSmLogAsync().Result;
+            TestContext.Progress.WriteLine("smoke: SM log: " + string.Join("; ", log.Select(l => $"{l.Who}: {l.ActionKind}")));
+            Assert.That(log.Select(l => l.ActionKind), Has.Some.EqualTo("Edited AdjustFunds").And.Some.StartsWith("ObserveEntered").And.Some.StartsWith("ObserveLeft"));
+            Assert.That(log.Select(l => l.Who), Is.All.AnyOf("Host", "A player", "Vote", "Server"));
+            Assert.That(log.Select(l => l.ActionKind), Has.None.Contain("12345"), "no amounts");
+        }
+
         [Test]
         public void Stop_kills_only_the_recorded_pid_when_the_admin_channel_is_unreachable()
         {
@@ -239,14 +381,30 @@ namespace Pulsar4X.Tests.Hosting
                 var record = _started!;
                 DateTime mtimeBefore = File.GetLastWriteTimeUtc(save);
                 Assert.That(_session!.Admin.IsSupported, Is.False);
-                Assert.That(HostStopPlan.Warning(_session.Admin.IsSupported, "smoke.sav"), Does.Contain("killed"));
+                bool windows = OperatingSystem.IsWindows();
+                var warning = HostStopPlan.Warning(_session.Admin.IsSupported, "smoke.sav", force: false, windows: windows);
+                if (windows)
+                    Assert.That(warning, Does.Contain("killed").And.Contain("lost"));
+                else
+                    Assert.That(warning, Does.Contain("asked to stop").And.Contain("should save").And.Not.Contain("is lost"));
 
                 var stop = _session.StopAsync().Result;
                 Assert.That(stop.Phase, Is.EqualTo(HostStopPhase.Stopped), stop.Message);
-                Assert.That(stop.Saved, Is.False);
-                Assert.That(stop.Message, Does.Contain("without saving"));
+                Assert.That(stop.Saved, Is.False, "Saved is only set when the admin channel confirmed a Shutdown save");
                 Assert.That(ServerProcessManager.IsRunning(record), Is.False);
-                Assert.That(File.GetLastWriteTimeUtc(save), Is.EqualTo(mtimeBefore), "killed, so nothing was written");
+                if (windows)
+                {
+                    Assert.That(stop.Message, Does.Contain("without saving"));
+                    Assert.That(File.GetLastWriteTimeUtc(save), Is.EqualTo(mtimeBefore), "Windows kills immediately, so nothing was written");
+                }
+                else
+                {
+                    // Server.Host on this branch (2faa488f3 and after) saves on SIGTERM (Program.cs PosixSignal.SIGTERM).
+                    Assert.That(stop.Message, Does.Contain("asked to stop").And.Not.Contain("is lost"));
+                    Assert.That(File.GetLastWriteTimeUtc(save), Is.GreaterThan(mtimeBefore.AddMinutes(30)),
+                        "SIGTERM made Server.Host save the game");
+                    TestContext.Progress.WriteLine($"smoke: no-admin SIGTERM save mtime {mtimeBefore:u} -> {File.GetLastWriteTimeUtc(save):u}");
+                }
                 _started = null;
             }
             finally { HostingSeams.AdminChannelFactory = previous; }

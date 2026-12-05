@@ -44,6 +44,11 @@ namespace Pulsar4X.Engine.Api
 
         public GameProjector(Game game) => _game = game;
 
+        /// <summary>SM snapshots only: when the viewer is the GameMaster, project each owned entity's views as its owner sees
+        /// them (cargo, orders, installations, ship internals...), so the snapshot really is full visibility. Relation stays
+        /// the GameMaster's. Off for every live session, including a local SM session.</summary>
+        public bool OwnerViewsForGameMaster { get; init; }
+
         // ----- top-level projections -----
 
         public TimeState ProjectTime() => ProjectTime(_game.TimePulse.GameGlobalDateTime);
@@ -57,13 +62,19 @@ namespace Pulsar4X.Engine.Api
             return new TimeState(gameDateTime, tp.IsRunning, tp.IsStopping, tp.Ticklength, tp.TickFrequency);
         }
 
-        public FactionSnapshot? ProjectFaction(int factionId)
+        public FactionSnapshot? ProjectFaction(int factionId, int? maxLedgerRows = null) => ProjectFaction(factionId, maxLedgerRows, out _);
+
+        private FactionSnapshot? ProjectFaction(int factionId, int? maxLedgerRows, out int ledgerRows)
         {
+            ledgerRows = 0;
             if (!_game.Factions.TryGetValue(factionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) return null;
             string name = faction.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB.OwnersName : factionId.ToString();
             var transactions = new List<LedgerEntrySnapshot>();
-            foreach (var tx in info.Money.GetAllTransactions())
+            var allTransactions = info.Money.GetAllTransactions();   // newest first
+            ledgerRows = allTransactions.Count;
+            // SM overviews keep only the newest rows (the ledger of a long game is large); a player's own faction gets all.
+            foreach (var tx in maxLedgerRows is { } keep ? allTransactions.Take(keep) : allTransactions)
             {
                 transactions.Add(new LedgerEntrySnapshot(
                     tx.Date,
@@ -241,9 +252,12 @@ namespace Pulsar4X.Engine.Api
 
         public EntitySnapshot ProjectEntity(Entity entity, int factionId)
         {
+            int viewer = OwnerViewsForGameMaster && factionId == _game.GameMasterFaction.Id
+                         && entity.FactionOwnerID != Game.NeutralFactionId && _game.Factions.ContainsKey(entity.FactionOwnerID)
+                ? entity.FactionOwnerID : factionId;
             var views = new List<IComponentView>(ViewProjectors.Length);
             foreach (var project in ViewProjectors)
-                if (project(entity, factionId) is { } view)
+                if (project(entity, viewer) is { } view)
                     views.Add(view);
 
             return new EntitySnapshot
@@ -2846,6 +2860,53 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>The faction's research state: tech categories, every unlocked tech with progress
         /// and researchability, and the faction's scientists (for assignment UIs).</summary>
+        /// <summary>
+        /// SM snapshots only: one overview per real faction (not the GameMaster or the neutral pseudo-faction), by faction id.
+        /// Built from the same projections a faction's own session gets, so nothing here is a new view of the data. Read-only.
+        /// </summary>
+        public IReadOnlyList<FactionOverview> ProjectFactionOverviews(int maxLedgerRows)
+        {
+            var list = new List<FactionOverview>();
+            foreach (var id in _game.Factions.Keys.OrderBy(k => k))
+            {
+                if (id == _game.GameMasterFaction.Id || id == Game.NeutralFactionId) continue;
+                var faction = ProjectFaction(id, maxLedgerRows, out int ledgerRows);
+                if (faction == null) continue;
+                var info = _game.Factions[id].GetDataBlob<FactionInfoDB>();
+                list.Add(new FactionOverview(id, faction)
+                {
+                    IsNpc = !_game.IsHumanFaction(id),
+                    LedgerRows = ledgerRows,
+                    Research = ProjectResearch(id),
+                    Labs = ProjectLabs(id),
+                    ComponentDesigns = ProjectComponentDesigns(id),
+                    ShipDesigns = ProjectShipDesigns(info),
+                });
+            }
+            return list;
+        }
+
+        private IReadOnlyList<ResearcherView> ProjectLabs(int factionId)
+        {
+            var labs = new List<ResearcherView>();
+            foreach (var system in _game.Systems)
+                foreach (var lab in system.GetAllEntitiesWithDataBlob<ResearcherDB>())
+                    if (lab.FactionOwnerID == factionId)
+                        labs.Add(ToResearcherView(lab.GetDataBlob<ResearcherDB>(), lab, factionId));
+            return labs.OrderBy(l => l.LocationName, StringComparer.Ordinal).ThenBy(l => l.DesignName, StringComparer.Ordinal).ToList();
+        }
+
+        private static IReadOnlyList<ShipDesignSummary> ProjectShipDesigns(FactionInfoDB info)
+        {
+            var list = new List<ShipDesignSummary>(info.ShipDesigns.Count);
+            foreach (var d in info.ShipDesigns.Values.OrderBy(d => d.Name, StringComparer.Ordinal).ThenBy(d => d.UniqueID, StringComparer.Ordinal))
+                list.Add(new ShipDesignSummary(d.UniqueID, d.Name, d.DesignVersion, d.IsObsolete, d.IsValid, d.MassPerUnit, d.CreditCost, d.CrewReq)
+                {
+                    Parts = ToRefitTarget(d).Parts,
+                });
+            return list;
+        }
+
         public ResearchSnapshot? ProjectResearch(int factionId)
         {
             if (!_game.Factions.TryGetValue(factionId, out var faction)) return null;

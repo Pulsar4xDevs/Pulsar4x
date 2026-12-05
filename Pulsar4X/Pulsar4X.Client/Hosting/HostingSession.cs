@@ -24,13 +24,14 @@ public sealed class HostingSession
     private IReadOnlyList<System.Net.IPAddress>? _lan;
     private IHostAdminChannel _admin = new UnsupportedHostAdminChannel();
     private HostAdminSnapshot _snapshot = HostAdminSnapshot.Empty;
-    private readonly ISmViewOpener _smView = new UnavailableSmViewOpener();
+    private SmViewSession _smView;
 
     public HostingSession(string hostingDirectory, Func<string, int, Task<LobbyInfo?>> probeLobby)
     {
         HostingDirectory = hostingDirectory;
         _store = new HostedServerRecordStore(Path.Combine(hostingDirectory, "running-server.json"));
         _probeLobby = probeLobby;
+        _smView = new SmViewSession(_admin);
     }
 
     public string HostingDirectory { get; }
@@ -46,10 +47,11 @@ public sealed class HostingSession
 
     public IHostAdminChannel Admin => _admin;
 
-    /// <summary>Opens the SM view of the hosted game on this computer (unavailable until the server can bind one).</summary>
-    public ISmViewOpener SmView => _smView;
+    /// <summary>The SM view of the hosted game on this computer: the latest snapshot, its refresh timer and the edit panel's work.
+    /// Open only while the console is in an SM session.</summary>
+    public SmViewSession SmView => _smView;
 
-    /// <summary>Reveal's consent, confirm and open gate for the attached server.</summary>
+    /// <summary>The consent, confirm and open gate for an SM session (Reveal, Edit or Observe) on the attached server.</summary>
     public SmRevealFlow? Reveal { get; private set; }
 
     /// <summary>What the last admin poll learned (clock, SM threshold, SM log).</summary>
@@ -115,6 +117,8 @@ public sealed class HostingSession
         JoinError = null;
         _view = null;
         StopStatus = HostStopStatus.Idle;
+        _smView.Close();
+        _smView = new SmViewSession(_admin);
         Reveal = new SmRevealFlow(_admin, _smView);
         lock (_gate) { _lobby = null; _lastLobbyUtc = null; _alive = true; _snapshot = HostAdminSnapshot.Empty; }
         var cts = new CancellationTokenSource();
@@ -134,14 +138,16 @@ public sealed class HostingSession
     /// Stops the server. Normally through the admin channel: Shutdown saves the game (progress frames become "Saving...")
     /// and the server then exits; after a successful save we wait up to 15 s for the process to go, then kill it if it
     /// hangs. A client-side timeout is not treated as dead: the process is left running (it may still be saving). The
-    /// kill is only the fallback when there was never an admin channel, or after a successful save when the process does
-    /// not exit. If the server answers that it could not save it is left running unless <paramref name="force"/>
-    /// ("Stop without saving"). Kills only the recorded pid.
+    /// process fallback is only when there was never an admin channel, or after a successful save when the process does
+    /// not exit. On Unix a no-admin Stop sends SIGTERM first (Server.Host saves on SIGTERM) and waits, and kills only
+    /// after that grace; on Windows it kills immediately (no SIGTERM-save path). If the server answers that it could not
+    /// save it is left running unless <paramref name="force"/> ("Stop without saving"). Signals only the recorded pid.
     /// </summary>
     public async Task<HostStopStatus> StopAsync(bool force = false)
     {
         if (Record is not { } record) return HostStopStatus.Idle;
         string saveName = Path.GetFileName(record.SavePath);
+        await LeaveSmBeforeStopAsync().ConfigureAwait(false);
         var shutdown = HostSaveResult.NotReachable("The admin channel is not connected.");
         var step = HostStopStep.KillFallback;
         if (!force)
@@ -168,22 +174,35 @@ public sealed class HostingSession
         }
         if (ServerProcessManager.IsRunning(record) && (force || step is HostStopStep.WaitForExit or HostStopStep.KillFallback))
         {
-            killed = true;
-            if (!ServerProcessManager.Stop(record, out var error))
-                return HostStopStatus.Failed(error ?? "Could not stop the server.", canForce: false);
+            // Force, and a hung process after a successful Shutdown, kill now. KillFallback (no admin channel): SIGTERM
+            // then wait then Kill on Unix; Kill now on Windows.
+            bool killNow = force || step == HostStopStep.WaitForExit;
+            var signalled = ServerProcessManager.StopDetailed(record, force: killNow);
+            if (!signalled.Exited)
+                return HostStopStatus.Failed(signalled.Error ?? "Could not stop the server.", canForce: false);
+            killed = signalled.Killed;
         }
         bool exited = !ServerProcessManager.IsRunning(record);
         string message = force
             ? "Server stopped without saving."
-            : HostStopPlan.Message(step, shutdown, saveName, exited, killed);
+            : HostStopPlan.Message(step, shutdown, saveName, exited, killed, windows: OperatingSystem.IsWindows());
         if (!exited) return HostStopStatus.Failed(message, canForce: false);
 
         ForgetStopped();
         return HostStopStatus.Stopped(message, saved: step == HostStopStep.WaitForExit && shutdown.Success);
     }
 
+    /// <summary>Leave an SM session (the server resumes a held clock) before the server is stopped. Best effort, a few seconds at most.</summary>
+    private async Task LeaveSmBeforeStopAsync()
+    {
+        if (Reveal is not { Stage: SmRevealStage.Entered } flow) return;
+        try { await Task.WhenAny(flow.LeaveAsync(), Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+    }
+
     private void ForgetStopped()
     {
+        _smView.Close();
         StopPolling();
         _store.Clear();
         _admin.Dispose();
@@ -198,6 +217,7 @@ public sealed class HostingSession
     /// <summary>Forget a server that has exited.</summary>
     public void Dismiss()
     {
+        _smView.Close();
         StopPolling();
         _store.Clear();
         _admin.Dispose();
@@ -219,7 +239,7 @@ public sealed class HostingSession
         var tokens = HostTokens.Read(record.TokensPath, out _) ?? new Dictionary<int, string>();
         _lan ??= HostAddresses.SelectLan(HostAddresses.Detect());
         var log = lobby == null ? ServerHostLog.Summarize(ServerHostLog.ReadTail(record.LogPath)) : null;
-        var view = HostConsoleModel.Build(record, alive, lobby, last, tokens, _lan, log, _admin, DateTime.UtcNow, AdminSnapshot, _smView);
+        var view = HostConsoleModel.Build(record, alive, lobby, last, tokens, _lan, log, _admin, DateTime.UtcNow, AdminSnapshot, _smView, Reveal?.EnteredKind);
         _view = (record, DateTime.UtcNow, view);
         return view;
     }
@@ -244,6 +264,7 @@ public sealed class HostingSession
             }
             lock (_gate) _alive = alive;
             if (alive && admin.IsSupported) await PollAdminAsync(admin, refreshSlow: round % 2 == 0).ConfigureAwait(false);
+            if (alive) CheckSmSessionEnded();
             round++;
             if (!alive) return;
             try { await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false); }
@@ -256,6 +277,7 @@ public sealed class HostingSession
         try
         {
             var clock = await admin.GetClockAsync().ConfigureAwait(false);
+            var smSession = await admin.GetSmSessionAsync().ConfigureAwait(false);
             var threshold = _snapshot.SmThreshold;
             var log = _snapshot.SmLog;
             if (refreshSlow)
@@ -265,9 +287,22 @@ public sealed class HostingSession
                 if (entries.Count > 0 || log.Count == 0) log = entries;
             }
             lock (_gate)
-                _snapshot = new HostAdminSnapshot(clock ?? _snapshot.Clock, threshold, log, clock != null ? DateTime.UtcNow : _snapshot.ClockAtUtc);
+                _snapshot = new HostAdminSnapshot(clock ?? _snapshot.Clock, threshold, log, clock != null ? DateTime.UtcNow : _snapshot.ClockAtUtc)
+                { SmSession = smSession ?? _snapshot.SmSession, SmSessionAtUtc = smSession != null ? DateTime.UtcNow : _snapshot.SmSessionAtUtc };
         }
         catch (Exception e) when (e is System.IO.IOException or ObjectDisposedException) { }
+    }
+
+    /// <summary>If the server no longer has the session the console thinks it is in (it ended on the server, or the connection
+    /// dropped), close the SM view. A status read taken before (or just after) the entry does not count.</summary>
+    internal void CheckSmSessionEnded()
+    {
+        if (Reveal is not { Stage: SmRevealStage.Entered, EnteredAtUtc: { } entered } flow) return;
+        if (_smView.EndedReason is { } why) { flow.MarkEnded(why); return; }
+        var snap = AdminSnapshot;
+        if (snap.SmSession is { } session && snap.SmSessionAtUtc is { } at && at > entered.AddSeconds(2)
+            && SmSessionRules.ServerSessionEnded(session, locallyEntered: true))
+            flow.MarkEnded("The server no longer has an SM session open.");
     }
 
     private void StopPolling()

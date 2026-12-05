@@ -11,8 +11,9 @@ public sealed record ServerHostLogSummary(string? ListeningOn, int? ListeningPor
 
 /// <summary>
 /// Reads Pulsar4X.Server.Host's console lines: "listening on {bind}:{port}. Ctrl+C to stop.",
-/// "slot faction {id}: token {token}  (stored in ...)", and its error lines ("could not start: ...", "usage: ...").
-/// Tokens are never kept from the log (the tokens file is the source).
+/// "slot faction {id}: token {first 4}***  (full token in ...)", and its error lines ("could not start: ...", "usage: ...").
+/// The server masks tokens in its output now, and nothing here reads one: only the slot id is taken from a slot line. Tokens come
+/// ONLY from the tokens file (<see cref="HostTokens"/>).
 /// </summary>
 public static class ServerHostLog
 {
@@ -57,7 +58,7 @@ public static class ServerHostLog
         return true;
     }
 
-    /// <summary>"slot faction 7: token abc...  (stored in ...)" → 7.</summary>
+    /// <summary>"slot faction 7: token abcd***  (full token in ...)" → 7. The token part is ignored (the log never holds a usable one).</summary>
     public static bool TryParseSlot(string line, out int factionId)
     {
         factionId = 0;

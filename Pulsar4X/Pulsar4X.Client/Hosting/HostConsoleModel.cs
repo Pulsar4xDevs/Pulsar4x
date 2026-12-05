@@ -38,7 +38,9 @@ public sealed record HostConsoleView(
     string? RevealReason,
     HostClockStatus? Clock = null,
     SmConsentThreshold? SmThreshold = null,
-    IReadOnlyList<SmLogEntry>? SmLog = null);
+    IReadOnlyList<SmLogEntry>? SmLog = null,
+    SmClockUi? SmClock = null,
+    HostSmSession? SmSession = null);
 
 /// <summary>Turns the console's inputs into a <see cref="HostConsoleView"/>. Pure.</summary>
 public static class HostConsoleModel
@@ -57,7 +59,8 @@ public static class HostConsoleModel
         IHostAdminChannel admin,
         DateTime nowUtc,
         HostAdminSnapshot? snapshot = null,
-        ISmViewOpener? smView = null)
+        ISmViewOpener? smView = null,
+        Pulsar4X.Api.SmActionKind? enteredLocally = null)
     {
         smView ??= new UnavailableSmViewOpener();
         snapshot ??= HostAdminSnapshot.Empty;
@@ -79,8 +82,8 @@ public static class HostConsoleModel
         if (lobby != null)
         {
             foreach (var s in lobby.Slots.OrderBy(s => s.FactionId))
-                slots.Add(new HostConsoleSlot(s.FactionId, s.Name, s.Claimed, tokens.TryGetValue(s.FactionId, out var t) ? t : null,
-                    s.FactionId == record.HostFactionId, s.PlayerName));
+                slots.Add(new HostConsoleSlot(s.FactionId, HostDisplayText.Safe(s.Name), s.Claimed, tokens.TryGetValue(s.FactionId, out var t) ? t : null,
+                    s.FactionId == record.HostFactionId, string.IsNullOrEmpty(s.PlayerName) ? s.PlayerName : HostDisplayText.Safe(s.PlayerName)));
         }
         else
         {
@@ -105,12 +108,14 @@ public static class HostConsoleModel
             CanStop: processAlive,
             TimeControlsEnabled: status == HostServerStatus.Running && admin.IsSupported,
             TimeControlsReason: admin.IsSupported ? null : admin.UnsupportedReason,
-            // Reveal needs the admin channel for the vote AND a way to open the SM view; the latter is missing today.
+            // SM needs the admin channel for the vote AND a way to show the snapshots.
             RevealEnabled: status == HostServerStatus.Running && admin.IsSupported && smView.CanOpen,
             RevealReason: !smView.CanOpen ? smView.MissingReason : admin.IsSupported ? null : admin.UnsupportedReason,
             Clock: admin.IsSupported && !snapshot.ClockIsStale(nowUtc) ? snapshot.Clock : null,
             SmThreshold: snapshot.SmThreshold,
-            SmLog: snapshot.SmLog);
+            SmLog: snapshot.SmLog,
+            SmClock: SmSessionRules.ClockUi(admin.IsSupported ? snapshot.SmSession : null, enteredLocally),
+            SmSession: admin.IsSupported ? snapshot.SmSession : null);
     }
 
     /// <summary>The slot auto-join takes: the host's starting faction when it is a slot with a token, else the lowest

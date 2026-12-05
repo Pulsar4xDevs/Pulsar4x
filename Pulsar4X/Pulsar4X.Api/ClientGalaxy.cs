@@ -48,6 +48,13 @@ public interface IClientGalaxy
     /// <summary>The SM action log, oldest first: the backlog pushed on connect plus every line since.</summary>
     IReadOnlyList<SmLogEntry> SmLog => Array.Empty<SmLogEntry>();
 
+    /// <summary>SM snapshots only (see <c>AdminSmSnapshot.ToGalaxy</c>): every faction's funds, research and designs, by faction id.
+    /// Empty for a live session's galaxy: a player is never told another faction's numbers.</summary>
+    IReadOnlyList<FactionOverview> FactionOverviews => Array.Empty<FactionOverview>();
+
+    /// <summary>One faction's overview from an SM snapshot, or null.</summary>
+    FactionOverview? GetFactionOverview(int factionId) => FactionOverviews.FirstOrDefault(o => o.FactionId == factionId);
+
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }

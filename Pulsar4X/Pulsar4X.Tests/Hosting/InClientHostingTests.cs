@@ -322,7 +322,23 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(record.IsSameProcess(true, started.AddSeconds(1)), Is.True);
             Assert.That(record.IsSameProcess(true, started.AddMinutes(5)), Is.False, "same pid, different process");
             Assert.That(record.IsSameProcess(false, started), Is.False);
-            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, started.AddDays(1)), Is.True);
+            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, started.AddDays(1)), Is.False,
+                "an unknown start time is not ours without a matching command line");
+            Assert.That(record.IsSameProcess(true, null), Is.False, "an unread start time is not ours without a command line");
+            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, null), Is.False);
+            const string ours = "/opt/p4x/Pulsar4X.Server.Host --save game.sav";
+            const string dll = "dotnet /tmp/Pulsar4X.Server.Host.dll --port 1";
+            string nulSeparated = "/opt/p4x/Pulsar4X.Server.Host" + '\0' + "--save" + '\0' + "game.sav";
+            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, started, ours), Is.True);
+            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, null, dll), Is.True);
+            Assert.That(HostedServerRecord.CommandLineIsServerHost(nulSeparated), Is.True);
+            Assert.That((record with { ProcessStartUtc = null }).IsSameProcess(true, null, "/usr/bin/bash"), Is.False);
+            Assert.That(HostedServerRecord.CommandLineIsServerHost("something-Pulsar4X.Server.Host-else"), Is.False,
+                "the name has to be a path segment, not a substring of another name");
+            Assert.That(HostedServerRecord.CommandLineIsServerHost(""), Is.False);
+            Assert.That(HostedServerRecord.CommandLineIsServerHost(null), Is.False);
+            Assert.That(record.IsSameProcess(true, started.AddMinutes(5), ours), Is.False,
+                "a known, different start time is not ours even if the command line looks like Server.Host");
 
             store.Clear();
             Assert.That(store.Load(), Is.Null);
@@ -378,7 +394,7 @@ namespace Pulsar4X.Tests.Hosting
         {
             var view = View(true, Lobby);
             Assert.That(view.RevealEnabled, Is.False);
-            Assert.That(view.RevealReason, Does.StartWith("Needs engine support"));
+            Assert.That(view.RevealReason, Is.EqualTo(UnavailableSmViewOpener.Missing), "a client with no SM view says so");
             Assert.That(view.TimeControlsEnabled, Is.False);
             Assert.That(view.TimeControlsReason, Does.Contain("admin channel is not connected"));
 
@@ -389,18 +405,26 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Clock_controls_come_on_with_an_admin_channel_but_reveal_stays_off_without_an_sm_view()
+        public void Clock_controls_come_on_with_an_admin_channel_but_sm_stays_off_without_an_sm_view()
         {
             var view = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now);
             Assert.That(view.TimeControlsEnabled, Is.True);
             Assert.That(view.TimeControlsReason, Is.Null);
             Assert.That(view.RevealEnabled, Is.False);
-            Assert.That(view.RevealReason, Does.Contain("network SM bind"));
+            Assert.That(view.RevealReason, Does.Contain("no SM view"));
 
             var withView = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now,
                 smView: new FakeSmView(true));
             Assert.That(withView.RevealEnabled, Is.True);
             Assert.That(withView.RevealReason, Is.Null);
+
+            // The real opener (snapshots over the admin channel) is available exactly when the admin channel is.
+            var snapshotView = new SmViewSession(new FakeHostAdmin());
+            Assert.That(snapshotView.CanOpen, Is.True);
+            Assert.That(HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now, smView: snapshotView).RevealEnabled, Is.True);
+            var noAdmin = new SmViewSession(new FakeHostAdmin { IsSupported = false });
+            Assert.That(noAdmin.CanOpen, Is.False);
+            Assert.That(noAdmin.MissingReason, Does.Contain("admin channel is not connected"));
         }
 
         [Test]

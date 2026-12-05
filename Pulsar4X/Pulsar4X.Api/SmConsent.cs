@@ -131,8 +131,20 @@ public enum SmActionKind
 {
     /// <summary>See every faction's information (read-only).</summary>
     Reveal = 0,
-    /// <summary>Change the game (SM edit tools).</summary>
+    /// <summary>Change the game (SM edit tools): the clock is held paused for the whole session; <c>admin.smEdit</c> is allowed.</summary>
     Edit = 1,
+    /// <summary>Watch (read-only) while time runs: no pause, snapshots on request (throttled), no edits; clock control stays
+    /// available. A testing tool, e.g. to watch what NPC factions do.</summary>
+    Observe = 2,
+}
+
+/// <summary>The SM edit kinds <c>admin.smEdit</c> supports. The SM log records only this kind, never the target or amount.</summary>
+public enum SmEditKind
+{
+    /// <summary>Add (or with a negative amount remove) credits on a faction's ledger, as one "Space Master adjustment" row.</summary>
+    AdjustFunds = 0,
+    /// <summary>Add (or with negative units remove) a cargo item (mineral, material, component) at a colony.</summary>
+    AddColonyCargo = 1,
 }
 
 /// <summary>Who asked. Only a role, never a player or faction name.</summary>
@@ -187,6 +199,12 @@ public enum SmLogKind
     VoteStarted = 10,
     /// <summary>Passed because the empty-server wait ran out with nobody connected. No vote took place.</summary>
     ApprovedEmptyServer = 11,
+    /// <summary>The console entered an Observe session (read-only, the clock untouched).</summary>
+    ObserveEntered = 12,
+    /// <summary>The console left an Observe session (or it ended when the console dropped).</summary>
+    ObserveLeft = 13,
+    /// <summary>An SM edit was applied; <see cref="SmLogEntry.Edit"/> says which kind. No target, amount or name.</summary>
+    Edited = 14,
 }
 
 /// <summary>
@@ -202,15 +220,18 @@ public sealed record SmLogEntry
     public SmLogKind Kind { get; init; }
     public SmActionKind Action { get; init; }
     public SmRequesterRole Requester { get; init; }
-    /// <summary>Set for <see cref="SmLogKind.Voted"/> only.</summary>
+    /// <summary>No longer set: a <see cref="SmLogKind.Voted"/> line says only that a player voted (older saves are scrubbed
+    /// when served). Kept so old saves still load.</summary>
     public SmVoteChoice? Vote { get; init; }
-    /// <summary>Counts at the time of the entry (vote entries and outcomes).</summary>
+    /// <summary>Counts on outcome lines (and the threshold on VoteStarted). Never on a <see cref="SmLogKind.Voted"/> line.</summary>
     public int? Approvals { get; init; }
     public int? Needed { get; init; }
     public int? Eligible { get; init; }
     /// <summary>Set for <see cref="SmLogKind.Requested"/> and <see cref="SmLogKind.PolicyChanged"/>: the threshold in force.</summary>
     public SmConsentMode? Mode { get; init; }
     public int? Percent { get; init; }
+    /// <summary>Set for <see cref="SmLogKind.Edited"/> only: the kind of edit.</summary>
+    public SmEditKind? Edit { get; init; }
 
     /// <summary>Who, as a role label only: "Host", "A player" (an anonymous vote) or "Vote" (an outcome). Never a name.</summary>
     public string Who => Kind switch
@@ -221,11 +242,13 @@ public sealed record SmLogEntry
         _ => Requester.ToString(),
     };
 
-    /// <summary>What kind of action, e.g. "Requested Reveal", "Voted Decline", "TimedOut Reveal", "PolicyChanged Percent 60".</summary>
+    /// <summary>What kind of action, e.g. "Requested Reveal", "Voted", "TimedOut Reveal", "PolicyChanged Percent 60".</summary>
     public string ActionKind => Kind switch
     {
-        SmLogKind.Voted => "Voted " + Vote,
+        SmLogKind.Voted => Vote is { } legacy ? "Voted " + legacy : "Voted",   // the server no longer sets Vote
         SmLogKind.PolicyChanged => "PolicyChanged " + Mode + (Percent is { } p ? " " + p : ""),
+        SmLogKind.Edited => "Edited " + Edit,
+        SmLogKind.ObserveEntered or SmLogKind.ObserveLeft => Kind.ToString(),
         _ => Kind + " " + Action,
     };
 }
@@ -233,6 +256,8 @@ public sealed record SmLogEntry
 /// <summary>
 /// The live state of an SM consent vote, pushed to every session as <see cref="GameEventType.SmConsentVote"/>: the prompt
 /// while <see cref="State"/> is <see cref="SmVoteState.Open"/>, then the result. Counts only, never who voted which way.
+/// While the vote is pending, <see cref="Approvals"/> and <see cref="Declines"/> are 0 for everyone (console included) and
+/// <see cref="TalliesHidden"/> is true: show "Eligible − Pending of Eligible have answered". The decided status carries the tallies.
 /// <see cref="CanVote"/> and <see cref="YourVote"/> are per receiver.
 /// </summary>
 public sealed record SmVoteStatus(
@@ -251,7 +276,8 @@ public sealed record SmVoteStatus(
     DateTime ServerNowUtc,
     bool CanVote = false,
     SmVoteChoice? YourVote = null,
-    int EmptyServerWaitSeconds = 0);
+    int EmptyServerWaitSeconds = 0,
+    bool TalliesHidden = false);
 
 /// <summary>Replace the game's <see cref="SmConsentPolicy"/>. Host only; applies to the next vote. <c>TargetEntityId</c> is ignored.</summary>
 public sealed record SetSmConsentPolicyCommand(int TargetEntityId, SmConsentPolicy Policy) : GameCommand(TargetEntityId);

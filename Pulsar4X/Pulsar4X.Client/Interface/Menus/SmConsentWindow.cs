@@ -83,11 +83,13 @@ public class SmConsentWindow : UniquePulsarGuiWindow<SmConsentWindow>
         int secs = (int)Math.Ceiling(prompt.SecondsLeft);
         ImGui.TextUnformatted($"Time left: {secs} s (no answer counts as no)");
         ImGui.ProgressBar((float)Math.Clamp(prompt.SecondsLeft / Math.Max(1, timeoutSeconds), 0, 1), new Vector2(300, 6), "");
-        ImGui.TextUnformatted($"Approvals so far: {prompt.Approvals} of {prompt.Needed} needed ({prompt.Eligible} player(s) voting)");
+        ImGui.TextUnformatted(prompt.TalliesHidden
+            ? prompt.TallyLine
+            : $"Approvals so far: {prompt.Approvals} of {prompt.Needed} needed ({prompt.Eligible} player(s) voting)");
 
         if (prompt.Answered)
         {
-            ImGui.TextDisabled("You answered. Waiting for the others...");
+            ImGui.TextDisabled(prompt.YourVoteLine ?? "You answered. Waiting for the others...");
         }
         else
         {

@@ -42,11 +42,49 @@ public sealed record SmConsentThreshold(
 
 public enum SmConsentOutcome { Approved, Declined, TimedOut, Cancelled, Failed, Pending, NeedsServerSupport }
 
-/// <summary>The decided answer to a Reveal/Edit request. <see cref="Reason"/> is player-facing (Failed, NeedsServerSupport).
+/// <summary>The decided answer to a Reveal/Edit/Observe request. <see cref="Reason"/> is player-facing (Failed, NeedsServerSupport).
 /// <see cref="EmptyServer"/> is set when access was granted because the empty-server wait ran out with nobody connected.</summary>
-public sealed record SmAccessResult(SmConsentOutcome Outcome, string? Reason = null, bool EmptyServer = false, Pulsar4X.Api.SmVoteStatus? Vote = null);
+public sealed record SmAccessResult(SmConsentOutcome Outcome, string? Reason = null, bool EmptyServer = false, Pulsar4X.Api.SmVoteStatus? Vote = null,
+    int? RetryAfterSeconds = null);
 
-/// <summary>An SM action log line: who (a role label: Host, A player, Vote) and what kind of action. No names, ids or places.</summary>
+/// <summary>The server's SM session as <c>admin.status</c> reports it: <see cref="SmAccessState.Entered"/> with the kind means the
+/// console is in SM now (Reveal/Edit: the clock is held; Observe: the game runs).</summary>
+public sealed record HostSmSession(Pulsar4X.Api.Net.SmAccessState State, Pulsar4X.Api.SmActionKind? Action);
+
+/// <summary>One pulled SM snapshot, decoded into a fresh galaxy (a new one per snapshot; it never updates itself).
+/// Everything else here is the snapshot's header: counts, game time and whether the clock was running when it was built.</summary>
+public sealed record HostSmSnapshot(
+    IClientGalaxy Galaxy,
+    Guid SnapshotId,
+    DateTime GameTimeUtc,
+    bool ClockRunning,
+    int Systems,
+    int Entities,
+    Pulsar4X.Api.SmActionKind? Session,
+    long CompressedBytes,
+    int ChunkCount,
+    DateTime ReceivedUtc,
+    int Factions = 0);
+
+/// <summary>A snapshot attempt. <see cref="RetryAfterMs"/> is the server's throttle (honour it); TimedOut/ConnectionLost are the
+/// client-side flags (the server may still be fine on TimedOut).</summary>
+public sealed record HostSmSnapshotResult(bool Success, string? Reason = null, int? RetryAfterMs = null, HostSmSnapshot? Snapshot = null,
+    bool TimedOut = false, bool ConnectionLost = false)
+{
+    public static HostSmSnapshotResult Fail(string reason) => new(false, reason);
+    public static readonly HostSmSnapshotResult Unsupported = new(false, UnsupportedHostAdminChannel.Reason);
+    /// <summary>The server said we are not in an SM session (it ended, e.g. the console dropped).</summary>
+    public bool SessionEnded => !Success && Reason != null && Reason.StartsWith("Not in an SM session", StringComparison.Ordinal);
+}
+
+/// <summary>The outcome of an SM edit. <see cref="Reason"/> says why a failed edit failed; <see cref="Applied"/> is what changed.</summary>
+public sealed record HostSmEditResult(bool Success, string? Reason = null, decimal Applied = 0, bool TimedOut = false, bool ConnectionLost = false)
+{
+    public static HostSmEditResult Fail(string reason) => new(false, reason);
+    public static readonly HostSmEditResult Unsupported = new(false, UnsupportedHostAdminChannel.Reason);
+}
+
+/// <summary>An SM action log line: who (a role label: Host, A player, Vote, Server) and what kind of action. No names, ids or places.</summary>
 public sealed record SmLogEntry(DateTime Utc, string Who, string ActionKind);
 
 /// <summary>A pending request shown to a player.</summary>
@@ -115,6 +153,16 @@ public interface IHostAdminChannel : IDisposable
     Task<HostAdminResult> LeaveSmAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(CancellationToken ct = default);
+
+    /// <summary>The SM session state and kind (<c>admin.status</c>); null when the server did not answer.</summary>
+    Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default);
+
+    /// <summary>Only in an SM session: pull a full-visibility snapshot (request, every chunk, hash check, decode, a fresh galaxy).
+    /// Failure carries a Reason, and <see cref="HostSmSnapshotResult.RetryAfterMs"/> when the server throttled it.</summary>
+    Task<HostSmSnapshotResult> GetSmSnapshotAsync(CancellationToken ct = default);
+
+    /// <summary>Only in an Edit session (the clock held): apply one edit. Fetch a fresh snapshot afterwards.</summary>
+    Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default);
 }
 
 /// <summary>A player's side of SM consent: the prompt to answer, the shared SM log, and the answer.</summary>
@@ -145,6 +193,9 @@ public sealed class UnsupportedHostAdminChannel : IHostAdminChannel
     public Task<HostAdminResult> EnterSmAsync(CancellationToken ct = default) => Task.FromResult(HostAdminResult.Unsupported);
     public Task<HostAdminResult> LeaveSmAsync(CancellationToken ct = default) => Task.FromResult(HostAdminResult.Unsupported);
     public Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SmLogEntry>>(Array.Empty<SmLogEntry>());
+    public Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default) => Task.FromResult<HostSmSession?>(null);
+    public Task<HostSmSnapshotResult> GetSmSnapshotAsync(CancellationToken ct = default) => Task.FromResult(HostSmSnapshotResult.Unsupported);
+    public Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default) => Task.FromResult(HostSmEditResult.Unsupported);
     public void Dispose() { }
 }
 
