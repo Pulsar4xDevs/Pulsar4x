@@ -91,27 +91,29 @@ namespace Pulsar4X.Technology
                 return;
             }
 
-            // Get the calculated total number of points to add
-            var pointsToAdd = researcherDB.PointsPerDay.GetValue();
-
-            // Power: research is the last tier, so labs slow first in a shortage.
-            pointsToAdd = (int)(pointsToAdd * ResearchPowerEfficiency(entity, researcherDB));
-
-            // Make sure the calculated total is > 0
-            if(pointsToAdd <= 0)
+            // The day's points, including a brownout or short staffing (research is the last power tier, so labs
+            // slow first in a shortage). The whole number is applied today; the fraction is kept on the lab and
+            // added tomorrow, so a lab at 54% does not lose a point every few days to truncation.
+            double rawPoints = researcherDB.PointsPerDay.GetValue() * ResearchPowerEfficiency(entity, researcherDB);
+            if (rawPoints <= 0)
                 return;
 
             var cost = researcherDB.CostPerDay.GetValue();
 
             // Monthly billing: the lab's day is added to this month's research bill, billed on the 1st. It only runs
             // when funds less what the faction already owes this month cover today's cost (and, crew plan phase 5,
-            // the player is not in debt); a lab that can't pay gets no points today.
+            // the player is not in debt); a lab that can't pay gets no points today (and keeps yesterday's carry).
             if(!Pulsar4X.Factions.FactionSpending.TryAccrueResearch(entity.Manager.Game, entity.FactionOwnerID, factionInfoDB, at, cost))
                 return;
 
+            double total = rawPoints + researcherDB.ResearchPointCarry;
+            int pointsToAdd = (int)total;   // the whole points; always >= 0 here
+            researcherDB.ResearchPointCarry = total - pointsToAdd;
+
             // Apply the research points
             int currentLvl = tech.Level;
-            factionDataStore.AddTechPoints(tech, pointsToAdd);
+            if (pointsToAdd > 0)
+                factionDataStore.AddTechPoints(tech, pointsToAdd);
 
             // If the tech level increased the tech research completed
             if (tech.Level > currentLvl)
