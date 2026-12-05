@@ -137,7 +137,10 @@ public sealed class InProcessAdapter : IGameClient
 
     // Applies a self-contained delta to the galaxy. Deltas carry their payload, so this never calls
     // back to the server (which would be a round-trip over a network).
-    private void ApplyToGalaxy(GameEventEnvelope evt)
+    private void ApplyToGalaxy(GameEventEnvelope evt) => Apply(_galaxy, evt);
+
+    /// <summary>The one event-to-galaxy mapping, shared with the SM snapshot (<see cref="Net.AdminSmSnapshot.ToGalaxy"/>).</summary>
+    internal static void Apply(ClientGalaxy galaxy, GameEventEnvelope evt)
     {
         switch (evt.Type)
         {
@@ -147,77 +150,77 @@ public sealed class InProcessAdapter : IGameClient
                 // The server pushes TimeChanged deltas with a SystemId if the change was to a system's clock
                 if (evt.SystemId is not null)
                 {
-                    var systemToUpdate = _galaxy.GetMutableSystem(evt.SystemId);
+                    var systemToUpdate = galaxy.GetMutableSystem(evt.SystemId);
                     if (systemToUpdate is not null) systemToUpdate.DateTime = evt.Time.GameDateTime;
                 }
                 // Otherwise it's a global clock change
                 else
                 {
-                    _galaxy.Time = evt.Time;
+                    galaxy.Time = evt.Time;
                 }
                 return;
 
             case GameEventType.FleetsChanged:
-                _galaxy.SetFleets(evt.Fleets ?? System.Array.Empty<FleetSnapshot>(),
+                galaxy.SetFleets(evt.Fleets ?? System.Array.Empty<FleetSnapshot>(),
                                   evt.UnattachedShips ?? System.Array.Empty<ShipSnapshot>());
                 return;
 
             case GameEventType.FactionChanged:
-                if (evt.Faction != null) _galaxy.Faction = evt.Faction;
+                if (evt.Faction != null) galaxy.Faction = evt.Faction;
                 return;
 
             case GameEventType.ResearchChanged:
-                if (evt.Research != null) _galaxy.Research = evt.Research;
+                if (evt.Research != null) galaxy.Research = evt.Research;
                 return;
 
             case GameEventType.ComponentDesignsChanged:
-                if (evt.ComponentDesigns != null) _galaxy.ComponentDesigns = evt.ComponentDesigns;
+                if (evt.ComponentDesigns != null) galaxy.ComponentDesigns = evt.ComponentDesigns;
                 return;
 
             case GameEventType.CommandersChanged:
-                if (evt.Commanders != null) _galaxy.SetCommanders(evt.Commanders);
+                if (evt.Commanders != null) galaxy.SetCommanders(evt.Commanders);
                 return;
 
             case GameEventType.StancesChanged:
-                if (evt.Stances != null) _galaxy.SetStances(evt.Stances);
+                if (evt.Stances != null) galaxy.SetStances(evt.Stances);
                 return;
 
             case GameEventType.PauseStatusChanged:
-                _galaxy.PauseStatus = evt.PauseStatus;
+                galaxy.PauseStatus = evt.PauseStatus;
                 return;
 
             case GameEventType.TimePolicyChanged:
-                if (evt.Policy != null) _galaxy.TimePolicy = evt.Policy;
+                if (evt.Policy != null) galaxy.TimePolicy = evt.Policy;
                 return;
 
             case GameEventType.SmConsentPolicyChanged:
-                if (evt.SmPolicy != null) _galaxy.SmConsentPolicy = evt.SmPolicy;
+                if (evt.SmPolicy != null) galaxy.SmConsentPolicy = evt.SmPolicy;
                 return;
 
             case GameEventType.SmConsentVote:
-                _galaxy.SmVote = evt.SmVote;
+                galaxy.SmVote = evt.SmVote;
                 return;
 
             case GameEventType.SmLog:
-                if (evt.SmLog != null) _galaxy.AddSmLog(evt.SmLog);
+                if (evt.SmLog != null) galaxy.AddSmLog(evt.SmLog);
                 return;
 
             case GameEventType.LogEvent:
-                if (evt.Log != null) _galaxy.AddLogEvents(evt.Log);
+                if (evt.Log != null) galaxy.AddLogEvents(evt.Log);
                 return;
 
             case GameEventType.SystemRevealed:
                 // The reveal carries the whole system + its visible entities — apply it directly.
                 if (evt.System != null)
                 {
-                    _galaxy.AddKnownSystem(new SystemSummary(evt.System.SystemId, evt.System.Name));
-                    _galaxy.UpsertSystem(evt.System);
+                    galaxy.AddKnownSystem(new SystemSummary(evt.System.SystemId, evt.System.Name));
+                    galaxy.UpsertSystem(evt.System);
                 }
                 return;
         }
 
         if (evt.SystemId is null || evt.EntityId is not { } entityId) return;
-        var system = _galaxy.GetMutableSystem(evt.SystemId);
+        var system = galaxy.GetMutableSystem(evt.SystemId);
         if (system is null) return;
 
         switch (evt.Type)

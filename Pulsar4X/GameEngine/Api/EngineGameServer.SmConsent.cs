@@ -63,6 +63,7 @@ namespace Pulsar4X.Engine.Api
         public void AdminSetTimeControl(TimeControlRequest request)
         {
             if (request is null) return;
+            if (SmHoldsClock && request.Action is TimeControlAction.Start or TimeControlAction.StepOnce or TimeControlAction.RunChunkNow) return;   // held by a paused SM session
             SetTimeControl(AdminSession(), request);
         }
 
@@ -322,7 +323,13 @@ namespace Pulsar4X.Engine.Api
                 _smState = SmAccessState.Entered;
                 action = a;
             }
-            AppendSmLog(new SmLogEntry { Kind = SmLogKind.Entered, Action = action });
+            // Reveal and Edit hold the clock paused for the whole session; Observe leaves it alone.
+            if (action == SmActionKind.Observe) AppendSmLog(new SmLogEntry { Kind = SmLogKind.ObserveEntered, Action = action });
+            else
+            {
+                SmHoldClock();
+                AppendSmLog(new SmLogEntry { Kind = SmLogKind.Entered, Action = action });
+            }
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -338,7 +345,9 @@ namespace Pulsar4X.Engine.Api
                 _smState = SmAccessState.Off;
                 _smAction = null;
             }
-            if (wasIn) AppendSmLog(new SmLogEntry { Kind = SmLogKind.Left, Action = action ?? SmActionKind.Reveal });
+            SmDropSnapshot();
+            SmReleaseClock();   // a paused session puts the clock back as it was; Observe never held it
+            if (wasIn) AppendSmLog(new SmLogEntry { Kind = action == SmActionKind.Observe ? SmLogKind.ObserveLeft : SmLogKind.Left, Action = action ?? SmActionKind.Reveal });
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -516,6 +525,7 @@ namespace Pulsar4X.Engine.Api
             {
                 _smVote?.Timer?.Dispose();
                 _adminSinks.Clear();
+                if (_smHolding) { _smHolding = false; _game.TimePulse.HoldReason = null; }
             }
         }
     }

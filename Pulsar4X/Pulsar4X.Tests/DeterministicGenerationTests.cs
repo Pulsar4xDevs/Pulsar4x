@@ -232,6 +232,7 @@ public class DeterministicGenerationTests
             ["Api/NetworkGameHost.cs"] = (new[] { "DateTime.UtcNow" }, "pre-auth handshake deadline; wall-clock, not gameplay"),
             ["Api/FactionTokenStore.cs"] = (new[] { "RandomNumberGenerator" }, "lobby faction tokens, kept outside the save"),
             ["Api/EngineGameServer.SmConsent.cs"] = (new[] { "Guid.NewGuid" }, "admin session and SM consent request ids, command receipts"),
+            ["Api/EngineGameServer.SmSession.cs"] = (new[] { "Guid.NewGuid" }, "SM snapshot ids (admin channel only, never saved)"),
             ["Api/AdminControlHost.cs"] = (new[] { "RandomNumberGenerator", "DateTime.UtcNow" }, "per-run admin channel token (never saved) and its pre-auth deadline"),
             ["Ships/ShipDesign.cs"] = (new[] { "Guid.NewGuid" }, "design identity; nothing orders or decides by it"),
             ["Tech/TeamObject.cs"] = (new[] { "Guid.NewGuid" }, "identity only"),

@@ -250,7 +250,8 @@ namespace Pulsar4X.Tests
             foreach (var s in secrets.Where(s => !string.IsNullOrEmpty(s)))
                 Assert.That(json, Does.Not.Contain(s), s);
             var props = typeof(SmLogEntry).GetProperties().Select(p => p.Name).OrderBy(n => n);
-            Assert.That(props, Is.EqualTo(new[] { "Action", "ActionKind", "Approvals", "Eligible", "GameDate", "Kind", "Mode", "Needed",
+            // Edit (an SmEditKind, set on Edited entries) carries only the kind of edit: see SmSessionTests.AdjustFunds_Applies_AndTheLogCarriesTheKindOnly.
+            Assert.That(props, Is.EqualTo(new[] { "Action", "ActionKind", "Approvals", "Edit", "Eligible", "GameDate", "Kind", "Mode", "Needed",
                 "Percent", "RealUtc", "Requester", "Sequence", "Vote", "Who" }), "a new field on the log must be checked for spoilers");
         }
 

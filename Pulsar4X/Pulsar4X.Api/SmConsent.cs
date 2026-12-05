@@ -131,8 +131,20 @@ public enum SmActionKind
 {
     /// <summary>See every faction's information (read-only).</summary>
     Reveal = 0,
-    /// <summary>Change the game (SM edit tools).</summary>
+    /// <summary>Change the game (SM edit tools): the clock is held paused for the whole session; <c>admin.smEdit</c> is allowed.</summary>
     Edit = 1,
+    /// <summary>Watch (read-only) while time runs: no pause, snapshots on request (throttled), no edits; clock control stays
+    /// available. A testing tool, e.g. to watch what NPC factions do.</summary>
+    Observe = 2,
+}
+
+/// <summary>The SM edit kinds <c>admin.smEdit</c> supports. The SM log records only this kind, never the target or amount.</summary>
+public enum SmEditKind
+{
+    /// <summary>Add (or with a negative amount remove) credits on a faction's ledger, as one "Space Master adjustment" row.</summary>
+    AdjustFunds = 0,
+    /// <summary>Add (or with negative units remove) a cargo item (mineral, material, component) at a colony.</summary>
+    AddColonyCargo = 1,
 }
 
 /// <summary>Who asked. Only a role, never a player or faction name.</summary>
@@ -187,6 +199,12 @@ public enum SmLogKind
     VoteStarted = 10,
     /// <summary>Passed because the empty-server wait ran out with nobody connected. No vote took place.</summary>
     ApprovedEmptyServer = 11,
+    /// <summary>The console entered an Observe session (read-only, the clock untouched).</summary>
+    ObserveEntered = 12,
+    /// <summary>The console left an Observe session (or it ended when the console dropped).</summary>
+    ObserveLeft = 13,
+    /// <summary>An SM edit was applied; <see cref="SmLogEntry.Edit"/> says which kind. No target, amount or name.</summary>
+    Edited = 14,
 }
 
 /// <summary>
@@ -211,6 +229,8 @@ public sealed record SmLogEntry
     /// <summary>Set for <see cref="SmLogKind.Requested"/> and <see cref="SmLogKind.PolicyChanged"/>: the threshold in force.</summary>
     public SmConsentMode? Mode { get; init; }
     public int? Percent { get; init; }
+    /// <summary>Set for <see cref="SmLogKind.Edited"/> only: the kind of edit.</summary>
+    public SmEditKind? Edit { get; init; }
 
     /// <summary>Who, as a role label only: "Host", "A player" (an anonymous vote) or "Vote" (an outcome). Never a name.</summary>
     public string Who => Kind switch
@@ -226,6 +246,8 @@ public sealed record SmLogEntry
     {
         SmLogKind.Voted => "Voted " + Vote,
         SmLogKind.PolicyChanged => "PolicyChanged " + Mode + (Percent is { } p ? " " + p : ""),
+        SmLogKind.Edited => "Edited " + Edit,
+        SmLogKind.ObserveEntered or SmLogKind.ObserveLeft => Kind.ToString(),
         _ => Kind + " " + Action,
     };
 }

@@ -28,6 +28,9 @@ public static class AdminOp
     public const string SmEnter = "admin.smEnter";             // (no body) -> AdminResult (after approval and the console's local confirm)
     public const string SmLeave = "admin.smLeave";             // (no body) -> AdminResult
     public const string SmLog = "admin.smLog";                 // (no body) -> AdminSmLog
+    public const string SmSnapshot = "admin.smSnapshot";       // (no body) -> AdminSmSnapshotInfo (in SM only; builds a fresh full-visibility snapshot)
+    public const string SmSnapshotChunk = "admin.smSnapshotChunk"; // AdminSmSnapshotChunkRequest -> AdminSmSnapshotChunk
+    public const string SmEdit = "admin.smEdit";               // AdminSmEdit -> AdminSmEditResult (Edit session only, clock held)
 }
 
 public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion);
@@ -135,3 +138,53 @@ public sealed record AdminSmLog(IReadOnlyList<SmLogEntry> Entries);
 /// token, and connects to 127.0.0.1:Port. The token changes every server run and is never printed or logged.
 /// </summary>
 public sealed record AdminHandoff(int Version, string Address, int Port, string Token, int ProcessId, int GamePort);
+
+/// <summary>
+/// A full-visibility SM snapshot, built on request. The payload is the GameMaster's initial-state push (exactly what a
+/// local SM session receives on subscribe: time, policies, every system with every entity, fleets, research, designs,
+/// commanders, stances, log backlog) as a JSON array of <see cref="GameEventEnvelope"/> in <see cref="WireJson"/> form,
+/// gzip-compressed and served in <see cref="ChunkCount"/> chunks of at most <see cref="ChunkBytes"/> through
+/// <see cref="AdminOp.SmSnapshotChunk"/>. <see cref="AdminChannelClient.GetSmSnapshotAsync"/> does all of it.
+/// Only the newest snapshot is kept; a newer one (or leaving SM) makes the old <see cref="SnapshotId"/> fail.
+/// </summary>
+/// <param name="RetryAfterMs">Set when refused by the throttle (one build at a time; while the clock runs, at most one per
+/// <c>SmSnapshotMinInterval</c>, default 2 s): ask again after this long.</param>
+public sealed record AdminSmSnapshotInfo(
+    bool Success,
+    string? Reason = null,
+    Guid SnapshotId = default,
+    SmActionKind? Session = null,
+    DateTime GameTimeUtc = default,
+    bool ClockRunning = false,
+    string Encoding = AdminSmSnapshotInfo.GzipJsonEnvelopes,
+    long RawBytes = 0,
+    long CompressedBytes = 0,
+    int ChunkBytes = 0,
+    int ChunkCount = 0,
+    string? Sha256 = null,
+    int Systems = 0,
+    int Entities = 0,
+    int? RetryAfterMs = null,
+    bool TimedOut = false,
+    bool ConnectionLost = false)
+{
+    /// <summary>gzip of a UTF-8 JSON array of GameEventEnvelope (WireJson options).</summary>
+    public const string GzipJsonEnvelopes = "gzip+json/GameEventEnvelope[]";
+}
+
+public sealed record AdminSmSnapshotChunkRequest(Guid SnapshotId, int Index);
+
+/// <summary>One slice of the compressed payload (<see cref="Data"/> is base64 on the wire).</summary>
+public sealed record AdminSmSnapshotChunk(bool Success, string? Reason, Guid SnapshotId, int Index, byte[]? Data,
+    bool TimedOut = false, bool ConnectionLost = false);
+
+/// <summary>An SM edit. Fill the fields <see cref="Kind"/> uses:
+/// <list type="bullet">
+/// <item><see cref="SmEditKind.AdjustFunds"/>: <see cref="FactionId"/>, <see cref="Amount"/> (credits, may be negative).</item>
+/// <item><see cref="SmEditKind.AddColonyCargo"/>: <see cref="EntityId"/> (a colony), <see cref="CargoId"/> (the item's UniqueID,
+/// as the snapshot's cargo views show it), <see cref="Amount"/> (whole units, may be negative).</item>
+/// </list></summary>
+public sealed record AdminSmEdit(SmEditKind Kind, int? FactionId = null, int? EntityId = null, string? CargoId = null, decimal Amount = 0);
+
+/// <summary><see cref="Applied"/>: what actually changed (credits, or units moved; less than asked when storage was short).</summary>
+public sealed record AdminSmEditResult(bool Success, string? Reason, decimal Applied = 0, bool TimedOut = false, bool ConnectionLost = false);

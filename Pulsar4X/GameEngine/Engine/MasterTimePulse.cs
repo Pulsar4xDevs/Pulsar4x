@@ -212,6 +212,13 @@ namespace Pulsar4X.Engine
         #region Public Time Methods. UI interacts with time here
 
         /// <summary>
+        /// While set, nothing starts or steps the clock (<see cref="StartTime"/> and <see cref="TimeStep(DateTime)"/> do nothing):
+        /// the hosted server holds it while the console is in a paused SM session. Not saved.
+        /// </summary>
+        [JsonIgnore]
+        public string? HoldReason { get; internal set; }
+
+        /// <summary>
         /// Pauses the timeloop
         /// </summary>
         public void PauseTime()
@@ -302,7 +309,7 @@ namespace Pulsar4X.Engine
         public void StartTime()
         {
             // Check if we already have an active time simulation task
-            if (IsRunning)
+            if (IsRunning || HoldReason != null)
                 return;
 
             // Start the continious time simulation task.
@@ -328,7 +335,7 @@ namespace Pulsar4X.Engine
         /// </summary>
         public void TimeStep(DateTime toDate)
         {
-            if (IsRunning)
+            if (IsRunning || HoldReason != null)
                 return;
 
             _timeSimulationCts?.Dispose();

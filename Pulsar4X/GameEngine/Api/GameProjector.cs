@@ -44,6 +44,11 @@ namespace Pulsar4X.Engine.Api
 
         public GameProjector(Game game) => _game = game;
 
+        /// <summary>SM snapshots only: when the viewer is the GameMaster, project each owned entity's views as its owner sees
+        /// them (cargo, orders, installations, ship internals...), so the snapshot really is full visibility. Relation stays
+        /// the GameMaster's. Off for every live session, including a local SM session.</summary>
+        public bool OwnerViewsForGameMaster { get; init; }
+
         // ----- top-level projections -----
 
         public TimeState ProjectTime() => ProjectTime(_game.TimePulse.GameGlobalDateTime);
@@ -241,9 +246,12 @@ namespace Pulsar4X.Engine.Api
 
         public EntitySnapshot ProjectEntity(Entity entity, int factionId)
         {
+            int viewer = OwnerViewsForGameMaster && factionId == _game.GameMasterFaction.Id
+                         && entity.FactionOwnerID != Game.NeutralFactionId && _game.Factions.ContainsKey(entity.FactionOwnerID)
+                ? entity.FactionOwnerID : factionId;
             var views = new List<IComponentView>(ViewProjectors.Length);
             foreach (var project in ViewProjectors)
-                if (project(entity, factionId) is { } view)
+                if (project(entity, viewer) is { } view)
                     views.Add(view);
 
             return new EntitySnapshot

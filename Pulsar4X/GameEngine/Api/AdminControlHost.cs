@@ -248,7 +248,10 @@ namespace Pulsar4X.Engine.Api
                         Respond(f.Id, server.GetAdminClock());
                         break;
                     case AdminOp.Clock:
-                        Respond(f.Id, Body<AdminClockRequest>(f) is { } cr && server.AdminControlClock(cr) ? AdminResult.Ok() : AdminResult.Fail("Bad clock request."));
+                        if (Body<AdminClockRequest>(f) is { } held && server.SmHoldsClock && held.Action is AdminClockAction.Resume or AdminClockAction.StepOnce)
+                            Respond(f.Id, AdminResult.Fail("The clock is held while the console is in a Reveal or Edit SM session; leave SM to resume."));
+                        else
+                            Respond(f.Id, Body<AdminClockRequest>(f) is { } cr && server.AdminControlClock(cr) ? AdminResult.Ok() : AdminResult.Fail("Bad clock request."));
                         break;
                     case AdminOp.Save:
                     case AdminOp.Shutdown:
@@ -284,7 +287,9 @@ namespace Pulsar4X.Engine.Api
                         Respond(f.Id, AdminResult.Ok());
                         break;
                     case AdminOp.Time:
-                        if (Body<TimeControlRequest>(f) is { } tc) { server.AdminSetTimeControl(tc); Respond(f.Id, AdminResult.Ok()); }
+                        if (Body<TimeControlRequest>(f) is { } tc && server.SmHoldsClock && tc.Action is TimeControlAction.Start or TimeControlAction.StepOnce or TimeControlAction.RunChunkNow)
+                            Respond(f.Id, AdminResult.Fail("The clock is held while the console is in a Reveal or Edit SM session; leave SM to resume."));
+                        else if (Body<TimeControlRequest>(f) is { } tc2) { server.AdminSetTimeControl(tc2); Respond(f.Id, AdminResult.Ok()); }
                         else Respond(f.Id, AdminResult.Fail("Malformed time request."));
                         break;
                     case AdminOp.SetTimePolicy:
@@ -317,6 +322,21 @@ namespace Pulsar4X.Engine.Api
                         break;
                     case AdminOp.SmLog:
                         Respond(f.Id, new AdminSmLog(server.SmLogEntries()));
+                        break;
+                    case AdminOp.SmSnapshot:
+                    {
+                        int sid = f.Id;
+                        _ = Task.Run(server.AdminSmSnapshotAsync).ContinueWith(t =>
+                            Respond(sid, t.IsCompletedSuccessfully ? t.Result : new AdminSmSnapshotInfo(false, "The snapshot could not be built.")), TaskScheduler.Default);
+                        break;
+                    }
+                    case AdminOp.SmSnapshotChunk:
+                        Respond(f.Id, Body<AdminSmSnapshotChunkRequest>(f) is { } cq
+                            ? server.AdminSmSnapshotChunk(cq)
+                            : new AdminSmSnapshotChunk(false, "Malformed chunk request.", Guid.Empty, -1, null));
+                        break;
+                    case AdminOp.SmEdit:
+                        Respond(f.Id, server.AdminSmEdit(Body<AdminSmEdit>(f)));
                         break;
                     // Unknown ops are ignored, as on the faction port.
                 }

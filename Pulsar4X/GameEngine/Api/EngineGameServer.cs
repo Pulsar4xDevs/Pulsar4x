@@ -282,6 +282,7 @@ namespace Pulsar4X.Engine.Api
         // streamed (the global date can lag behind it mid-pulse).
         private void OnSimulationStopped()
         {
+            ServiceSmSnapshotWaiters();
             var fault = _game.TimePulse.LastFault;
             var faultEvt = fault == null
                 ? null
@@ -926,6 +927,7 @@ namespace Pulsar4X.Engine.Api
         // membership all evolve as the simulation runs), and research (progress accrues per tick).
         private void OnGlobalDateChanged()
         {
+            ServiceSmSnapshotWaiters();   // an Observe snapshot waits for this step boundary
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
             foreach (var sub in SnapshotSubscriptions())
             {
@@ -1334,8 +1336,9 @@ namespace Pulsar4X.Engine.Api
         // Pushed to a subscriber immediately on Subscribe so the client gets its starting state with no
         // fetch: time + faction, then every system this faction already knows (with its visible
         // entities), then the fleet hierarchy. Thereafter deltas keep it current.
-        private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink)
+        private void PushInitialState(PlayerSession session, Action<GameEventEnvelope> sink, GameProjector? projector = null)
         {
+            var _projector = projector ?? this._projector;   // SM snapshots pass a full-visibility projector
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
             sink(new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: _game.TimePolicy));
             PushInitialSmState(session, sink);
