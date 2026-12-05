@@ -123,7 +123,7 @@ public class CrewLifeSupportTests
         // the captain has an officer slot on the bridge, not a crew bunk.
         Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(6), "3 crew plus the reactor's 3");
         Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(6));
-        Assert.That(design.CrewBerths, Is.EqualTo(6), "a crew bunk for every crew member");
+        Assert.That(design.CrewBerths, Is.EqualTo(7), "a crew bunk for every crew member");
         Assert.That(design.OfficerSlots, Is.EqualTo(4), "the captain's slot");
         Assert.That(ReactorOutput(design.Components), Is.EqualTo(15).Within(1e-9));
         Assert.That(ReactorOutput(design.Components), Is.GreaterThan(1.1 * 7), "carries its crew and captain's 7 kW with headroom");

@@ -163,7 +163,7 @@
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
-        { "Id": "default-design-crew-quarters-1", "Amount": 6 },
+        { "Id": "default-design-crew-quarters-7", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1500", "Amount": 1 },
         { "Id": "default-design-cargo-hold-1t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 3 },
@@ -209,7 +209,7 @@
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-10", "Amount": 1 },
-        { "Id": "default-design-crew-quarters-1", "Amount": 7 },
+        { "Id": "default-design-crew-quarters-7", "Amount": 1 },
         { "Id": "default-design-crust-surveyor", "Amount": 2 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
