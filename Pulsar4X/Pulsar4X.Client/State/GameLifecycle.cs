@@ -16,7 +16,8 @@ public interface IGameLifecycle
     /// <summary>The installed mod manifests, for the new-game menu's mod-selection page.</summary>
     IReadOnlyList<ModOption> GetAvailableMods();
 
-    /// <summary>Installed scenarios, scanned from the scenarios folders next to the installed mods.</summary>
+    /// <summary>Installed scenarios, scanned from the scenarios folders next to the installed mods,
+    /// then the user scenarios saved by the scenario creator.</summary>
     IReadOnlyList<ScenarioOption> GetAvailableScenarios();
 
     /// <summary>Load the chosen mods, then the chosen scenario (or the default when
@@ -72,14 +73,16 @@ public sealed record ModOption(
     string ManifestPath,
     bool EnabledByDefault);
 
-/// <summary>An installed scenario, as listed for a new game. <see cref="Id"/> is the namespace.</summary>
+/// <summary>An installed scenario, as listed for a new game. <see cref="Id"/> is the namespace.
+/// <see cref="IsUser"/> marks one saved by the scenario creator.</summary>
 public sealed record ScenarioOption(
     string Id,
     string Name,
     string Description,
     bool DefaultEnabled,
     IReadOnlyList<string> RequiredMods,
-    string ManifestPath);
+    string ManifestPath,
+    bool IsUser = false);
 
 public sealed record CatalogOption(string Id, string Name);
 
@@ -113,6 +116,10 @@ public sealed record NewGameCatalog(
 {
     /// <summary>System ids from the scenario's included packs, in store order.</summary>
     public IReadOnlyList<string> IncludedSystemIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>The atmospheric gases, by chemical symbol (the id a species' breathable gas uses)
+    /// and name, ordered by name.</summary>
+    public IReadOnlyList<CatalogOption> Gases { get; init; } = Array.Empty<CatalogOption>();
 }
 
 /// <summary>Everything the composition root needs to create a game. <see cref="SystemId"/> may be

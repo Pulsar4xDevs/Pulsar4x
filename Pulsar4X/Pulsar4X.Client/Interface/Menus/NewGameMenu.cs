@@ -29,6 +29,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     string _selectedScenarioId = "";
     bool _scenariosLoaded;
     bool _scenarioListFailed;
+    // Selected once after the next scenario list reload (see RefreshScenarios).
+    string? _pendingSelectId;
     NewGameCatalog? _catalog;
 
     // Scenario id and enabled mod paths the current _catalog was loaded for. Reloaded when either
@@ -145,6 +147,13 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         }
 
         _scenariosLoaded = true;
+        if (_pendingSelectId != null)
+        {
+            var saved = _availableScenarios.FirstOrDefault(s => s.Id == _pendingSelectId);
+            _pendingSelectId = null;
+            if (saved != null)
+                SelectScenario(saved);
+        }
         if (_scenarioListFailed || !string.IsNullOrEmpty(_selectedScenarioId))
             return;
 
@@ -166,6 +175,15 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         var pick = firstDefault ?? firstSelectable;
         if (pick != null)
             SelectScenario(pick);
+    }
+
+    /// <summary>Reloads the scenario list on the next frame and selects <paramref name="selectId"/>
+    /// when it is listed. The catalog reloads too, so a re-saved scenario shows its new start.</summary>
+    internal void RefreshScenarios(string selectId)
+    {
+        _scenariosLoaded = false;
+        _pendingSelectId = selectId;
+        _catalogScenarioId = null;
     }
 
     private ScenarioOption? SelectedScenario()
@@ -247,7 +265,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         {
             try
             {
-                catalog = _uiState.Lifecycle.LoadMods(enabledPaths, _selectedScenarioId);
+                // The manifest path too: a user scenario is not in the discovered set, so its id alone does not load.
+                catalog = _uiState.Lifecycle.LoadMods(enabledPaths, _selectedScenarioId, selected.ManifestPath);
             }
             catch (Exception ex)
             {
@@ -287,11 +306,21 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             if (!selectable)
                 ImGui.BeginDisabled();
 
-            if (ImGui.Selectable(scenario.Name + "###" + scenario.Id, scenario.Id == _selectedScenarioId))
+            string label = scenario.IsUser ? scenario.Name + " (yours)" : scenario.Name;
+            if (ImGui.Selectable(label + "###" + scenario.Id, scenario.Id == _selectedScenarioId))
                 SelectScenario(scenario);
 
             ImGui.Indent();
             ImGui.Text(scenario.Id);
+            if (scenario.IsUser)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Edit###edit-" + scenario.Id))
+                {
+                    string folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(scenario.ManifestPath) ?? "");
+                    ScenarioCreatorWindow.GetInstance().OpenForEdit(folder);
+                }
+            }
             if (!string.IsNullOrEmpty(scenario.Description))
                 ImGui.TextWrapped(scenario.Description);
             if (scenario.RequiredMods.Count == 0)
@@ -384,6 +413,13 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 
         CancelButton();
+        ImGui.SameLine();
+        if (_uiState.Scenarios == null)
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Scenario creator..."))
+            ScenarioCreatorWindow.GetInstance().OpenNew();
+        if (_uiState.Scenarios == null)
+            ImGui.EndDisabled();
         ImGui.SameLine();
 
         float buttonX = _windowSize.X - _buttonWidth - ImGui.GetStyle().WindowPadding.X;
