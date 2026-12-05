@@ -16,22 +16,22 @@ using Pulsar4X.Industry;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Early-tech Earth HQ's starter thermal plant is a 6 MW design (not the shared 75 MW plant the Earth blocs and
-/// NPC kits still use), 5.52 MW delivered after 8 % grid loss. The power balance pass (5 Dec 2026, second
-/// version) sizes the loads and the plant together:
-/// a working lab (1.5 MW at funding 1) plus a working factory (1.5 MW) with the refinery (3 MW working, 600 kW idle)
-/// and the shipyard (1.5 MW working, 300 kW idle) idle and the other base loads on (about 1.1 MW) is covered with a
-/// little margin; a lab working beside the refinery browns out, and the shortfall lands on research first. The
-/// 800 t bank (111 MWh) covers a lab-plus-refinery deficit for about a week. That squeeze is intended: the player
-/// decides what to run, or builds more power.
+/// Early-tech Earth HQ's starter thermal plant is a 7 MW design (not the shared 75 MW plant the Earth blocs and
+/// NPC kits still use), 6.44 MW delivered after 8 % grid loss. The power balance pass (5 Dec 2026) sizes the
+/// loads and the plant together: a working lab (1.5 MW at funding 1) plus a working factory (1.5 MW), with the
+/// refinery and shipyard idle and the other base loads on (about 1.9 MW, including the three starter mines at
+/// ~239 kW each and five construction offices idle at 120 kW), is covered with a little margin; a lab working
+/// beside the refinery browns out, and the shortfall lands on research first. The 800 t bank (111 MWh) covers
+/// a lab-plus-refinery deficit for about eight days. That squeeze is intended: the player decides what to run,
+/// or builds more power.
 /// </summary>
 [TestFixture]
 public class EarlyTechPowerSizingTests
 {
     const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
-    const string PlantId = "default-design-thermal-plant-6";
+    const string PlantId = "default-design-thermal-plant-7";
     const string BatteryId = "default-design-grid-battery-800t";
-    const double PlantNameplate_kW = 6_000;
+    const double PlantNameplate_kW = 7_000;
     const double BatteryStore_kJ = 400_000_000; // 800 t × 500 kJ/kg at battery-capacity tech 0
     const double WorkingStock_kg = 50_000;
 
@@ -60,7 +60,7 @@ public class EarlyTechPowerSizingTests
     }
 
     [Test]
-    public void EarthHq_StartsWithTheSixMegawattPlant_AndAn800tBank()
+    public void EarthHq_StartsWithTheSevenMegawattPlant_AndAn800tBank()
     {
         var colony = EarthHq(Start());
         var power = colony.GetDataBlob<ColonyPowerDB>();
@@ -74,10 +74,10 @@ public class EarlyTechPowerSizingTests
         Assert.That(power.StoreMax_kJ, Is.EqualTo(BatteryStore_kJ).Within(1));
         Assert.That(power.Stored_kJ, Is.EqualTo(power.StoreMax_kJ));
 
-        // 730 days at the 6 MW nameplate, plus the 50,000 kg working stock.
+        // 730 days at the 7 MW nameplate, plus the 50,000 kg working stock.
         Assert.That(plant.FuelId, Is.EqualTo("hydrocarbons"));
         double reserveKg = plant.Nameplate_kW * plant.FuelKgPerKJ * 86_400 * ColonyPowerProcessor.FuelReserveDays;
-        Assert.That(Math.Ceiling(reserveKg), Is.EqualTo(27_303_897));
+        Assert.That(Math.Ceiling(reserveKg), Is.EqualTo(31_854_546));
         Assert.That(ColonyPowerProcessor.FuelAvailable_kg(colony, power, "hydrocarbons"),
             Is.EqualTo(Math.Ceiling(reserveKg) + WorkingStock_kg).Within(1e-3));
         Assert.That(ColonyPowerProcessor.FuelAvailable_kg(colony, power, "hydrocarbons"),
@@ -92,7 +92,7 @@ public class EarlyTechPowerSizingTests
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(power.Demand_kW, Is.LessThan(delivered),
             $"day-1 demand {power.Demand_kW:N1} kW must sit inside delivered {delivered:N1} kW");
-        Assert.That(power.Demand_kW, Is.InRange(2_300, 3_000), "typical start demand is about 2.6 MW: the base loads plus every line and the lab idle");
+        Assert.That(power.Demand_kW, Is.InRange(3_200, 3_700), "typical start demand is about 3.4 MW: the base loads, working mines, idle lines and an idle lab");
 
         for (int day = 0; day < 14; day++)
             ColonyPowerProcessor.RunDay(colony);
@@ -114,7 +114,7 @@ public class EarlyTechPowerSizingTests
         TestContext.Out.WriteLine(
             $"demand {power.Demand_kW:N1} kW, potential {potential:N1} kW, delivered {delivered:N1} kW, deficit {deficit:N1} kW");
 
-        Assert.That(potential, Is.GreaterThan(delivered), "running every load at nameplate outstrips the 6 MW plant");
+        Assert.That(potential, Is.GreaterThan(delivered), "running every load at nameplate outstrips the 7 MW plant");
         Assert.That(power.MaxDischarge_kW, Is.GreaterThan(deficit), "the bank can cover the deficit until it empties");
 
         // RunDay always recalculates live demand, so this is the drain if every consumer
@@ -190,8 +190,8 @@ public class EarlyTechPowerSizingTests
     public void LabOnly_IsCovered_WithAWideMargin()
     {
         var (demand, delivered, _, research, industry) = Case();
-        Assert.That(demand, Is.InRange(3_600, 4_200), "base 1.1 MW + idle lines 1.2 MW + a working lab 1.5 MW");
-        Assert.That(delivered, Is.EqualTo(5_520).Within(1e-6));
+        Assert.That(demand, Is.InRange(4_400, 4_800), "base ~1.9 MW + idle lines 1.2 MW + a working lab 1.5 MW");
+        Assert.That(delivered, Is.EqualTo(6_440).Within(1e-6));
         Assert.That(delivered - demand, Is.GreaterThan(1_000));
         Assert.That(research, Is.EqualTo(1).Within(1e-9));
         Assert.That(industry, Is.EqualTo(1).Within(1e-9));
@@ -201,7 +201,7 @@ public class EarlyTechPowerSizingTests
     public void LabAndFactory_AreCovered_WithALittleMargin()
     {
         var (demand, delivered, _, research, industry) = Case(Factory);
-        Assert.That(demand, Is.InRange(4_900, 5_100), "lab 1.5 + factory 1.5 + refinery idle 0.6 + yard idle 0.3 + base 1.1 MW");
+        Assert.That(demand, Is.InRange(5_600, 6_000), "lab 1.5 + factory 1.5 + refinery idle 0.6 + yard idle 0.3 + base ~1.9 MW");
         Assert.That(delivered - demand, Is.InRange(0.04 * delivered, 0.15 * delivered), "a little margin: 4-15 % of the delivered power");
         Assert.That(research, Is.EqualTo(1).Within(1e-9));
         Assert.That(industry, Is.EqualTo(1).Within(1e-9));
@@ -211,33 +211,33 @@ public class EarlyTechPowerSizingTests
     public void LabAndRefinery_BrownOut_ResearchTakesTheShortfall_AndTheBankLastsAboutAWeek()
     {
         var (demand, delivered, bankDays, research, industry) = Case(Refinery);
-        Assert.That(demand, Is.InRange(6_100, 6_300), "lab 1.5 + refinery 3 + factory idle 0.3 + yard idle 0.3 + base 1.1 MW");
+        Assert.That(demand, Is.InRange(6_800, 7_200), "lab 1.5 + refinery 3 + factory idle 0.3 + yard idle 0.3 + base ~1.9 MW");
         Assert.That(demand, Is.GreaterThan(delivered), "intended brownout");
-        Assert.That(bankDays, Is.InRange(5.5, 8.0), "the 800 t bank carries the 0.7 MW deficit for about a week");
+        Assert.That(bankDays, Is.InRange(7.0, 10.0), "the 800 t bank carries the 0.57 MW deficit for about eight days");
         Assert.That(research, Is.EqualTo((1_500 - (demand - delivered)) / 1_500).Within(0.01), "the deficit comes off research alone");
-        Assert.That(research, Is.InRange(0.45, 0.65), "about 54 % research");
+        Assert.That(research, Is.InRange(0.55, 0.70), "about 62 % research");
         Assert.That(industry, Is.EqualTo(1).Within(1e-9), "industry is served in full while research is short");
     }
 
     [Test]
-    public void LabFactoryAndRefinery_StarveResearch_AndNickIndustry()
+    public void LabFactoryAndRefinery_StarveResearch_IndustryStaysFed()
     {
         var (demand, delivered, bankDays, research, industry) = Case(Factory, Refinery);
-        Assert.That(demand, Is.InRange(7_300, 7_500));
-        Assert.That(bankDays, Is.InRange(2.0, 3.0));
-        Assert.That(research, Is.EqualTo(0).Within(1e-9), "the 1.9 MW deficit is more than the whole lab");
-        Assert.That(industry, Is.InRange(0.85, 0.99), "and industry loses a few percent too");
+        Assert.That(demand, Is.InRange(8_000, 8_400));
+        Assert.That(bankDays, Is.InRange(2.0, 3.5));
+        Assert.That(research, Is.EqualTo(0).Within(1e-9), "the 1.8 MW deficit is more than the whole lab");
+        Assert.That(industry, Is.EqualTo(1).Within(1e-9), "industry is still covered; mining takes the rest of the shortfall");
     }
 
     [Test]
     public void EverythingWorking_IsDeepBrownout_AndTheBankLastsAboutADayAndAHalf()
     {
         var (demand, delivered, bankDays, research, industry) = Case(Factory, Refinery, Yard);
-        Assert.That(demand, Is.InRange(8_500, 8_700));
+        Assert.That(demand, Is.InRange(9_200, 9_600));
         Assert.That(demand - delivered, Is.GreaterThan(2_500));
         Assert.That(bankDays, Is.InRange(1.0, 2.0));
         Assert.That(research, Is.EqualTo(0).Within(1e-9));
-        Assert.That(industry, Is.InRange(0.5, 0.8));
+        Assert.That(industry, Is.InRange(0.80, 0.95), "industry is short once the yard is on too");
     }
 
     [Test]
@@ -294,7 +294,12 @@ public class EarlyTechPowerSizingTests
         Assert.That(Working(Refinery), Is.EqualTo(3_000).Within(1e-6), "twice the factory");
         Assert.That(Working(Yard), Is.EqualTo(1_500).Within(1e-6), "in line with the factory");
         Assert.That(Working("default-design-spaceport"), Is.EqualTo(250).Within(1e-6));
-        foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard })
+        foreach (var id in new[] { "default-design-start-iron-mine", "default-design-start-aluminium-mine", "default-design-start-copper-mine" })
+            Assert.That(Working(id), Is.EqualTo(4500 * 1.0 / 24 * Math.Pow(0.2, -0.15)).Within(1e-6), id + " is 4,500 kg/day at 1 kWh/kg");
+        Assert.That(Working("default-design-local-construction-site"), Is.EqualTo(5 * 120).Within(1e-6), "five level-1 site offices, 120 kW each");
+        foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard, "default-design-local-construction-site" })
             Assert.That(Idle(id), Is.EqualTo(0.2 * Working(id)).Within(1e-6), id + " idles at 20 %");
+        foreach (var id in new[] { "default-design-start-iron-mine", "default-design-start-aluminium-mine", "default-design-start-copper-mine" })
+            Assert.That(Idle(id), Is.EqualTo(Working(id)).Within(1e-6), id + " is working at the start (deposits and room)");
     }
 }

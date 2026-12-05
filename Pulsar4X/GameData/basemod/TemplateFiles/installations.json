@@ -31,9 +31,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Extraction only: 0.05 kWh per kg of the main mineral plus any by-products.'",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg of the main mineral plus any by-products (20 times the 0.05 kWh/kg extraction energy used for mineral prices). Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.05 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 1.0 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -122,9 +122,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Extraction only: 0.05 kWh per kg across the 15 minerals, at full accessibility.'",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg across the 15 minerals, at full accessibility (same intensity as a dedicated mine). Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('MiningAmount') * 15 * 0.05 / 24) * Pow(PropertyValue('Size') / 5, -0.15)"
+          "PropertyFormula": "(PropertyValue('MiningAmount') * 15 * 1.0 / 24) * Pow(PropertyValue('Size') / 5, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -1089,9 +1089,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Cargo handling, 20 kW per kg/s of transfer rate.'",
+          "DescriptionFormula": "'Cargo handling, 25 kW per kg/s of transfer rate: 250 kW at the default 10 kg/s, in line with the site-built spaceport.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Cargo Transfer Rate') * 20 * Pow(PropertyValue('Cargo Transfer Rate') / 10, -0.15)"
+          "PropertyFormula": "PropertyValue('Cargo Transfer Rate') * 25 * Pow(PropertyValue('Cargo Transfer Rate') / 10, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -1471,9 +1471,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'10 kWh per installation point.'",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 prefab office (5 points) is 75 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Level') * 5 * 10 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
+          "PropertyFormula": "(PropertyValue('Level') * 5 * 360 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -1532,9 +1532,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'10 kWh per installation point.'",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 site office (8 points) is 120 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Level') * 8 * 10 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
+          "PropertyFormula": "(PropertyValue('Level') * 8 * 360 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -1594,9 +1594,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'10 kWh per installation point.'",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory and a construction office. A size-1 bay (5 points) is 75 kW. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Size') * 5 * 10 / 24) * Pow(PropertyValue('Size') / 1, -0.15)"
+          "PropertyFormula": "(PropertyValue('Size') * 5 * 360 / 24) * Pow(PropertyValue('Size') / 1, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -1723,7 +1723,14 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'1 kWh per kg of food.'",
+          "DescriptionFormula": "'1 kWh per kg of food. The installed load equals the process capacity; a farm has no extra hotel load yet.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the farm can turn into work: 1 kWh per kg of food. It caps the energy a day can spend.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Farm Points') / 24"
         },
@@ -1731,7 +1738,7 @@
           "Name": "DBargsPower",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
@@ -1983,9 +1990,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Extraction only, in the mantle: 0.1 kWh per kg of the main mineral plus any by-products, twice a surface mine.'",
+          "DescriptionFormula": "'Installed load, in the mantle: 2 kWh per kg of the main mineral plus any by-products, twice a surface mine. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.1 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 2.0 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -2074,9 +2081,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Extraction only, on the seabed: 0.075 kWh per kg of the main mineral plus any by-products, one and a half times a surface mine.'",
+          "DescriptionFormula": "'Installed load, on the seabed: 1.5 kWh per kg of the main mineral plus any by-products, one and a half times a surface mine. Idle is 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 0.075 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 1.5 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
         },
         {
           "Name": "DBargsPower",

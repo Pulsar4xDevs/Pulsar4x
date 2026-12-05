@@ -52,7 +52,7 @@ public class MultiFactionEarthTests
 
     static long Pop(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
 
-    [TestCase(WarpTechStart, "default-design-fission-plant-75", 6127)]
+    [TestCase(WarpTechStart, "default-design-fission-plant-75", 6110)]
     [TestCase(EarlyTech, "default-design-thermal-plant-75", 6100)]
     public void BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(string scenario, string plant, long expectedCrewReq)
     {
@@ -65,11 +65,10 @@ public class MultiFactionEarthTests
         Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
         Assert.That(player.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 
-        // §5.4 staffing shrink, with starter mines: 6,127 CrewReq on warp-tech Earth's
-        // installations. The old generic mine was 800 crew; the three 1/5-area starter mines
-        // (iron, aluminium, copper) are 239 crew each, 717 together (6,210 - 800 + 717 = 6,127).
-        // Early-tech swaps the 75 MW thermal plant (37.5 crew, 37 as a long) for a 5 MW
-        // plant (10 crew, the template floor), so the company is 6,100.
+        // §5.4 staffing shrink, with starter mines, then the 15 MW warp Earth plant (power balance, 5 Dec 2026):
+        // 6,110 CrewReq on warp-tech Earth's installations (it was 6,127 with the 75 MW plant).
+        // Early-tech swaps the 75 MW thermal plant (37.5 crew, 37 as a long) for a 7 MW
+        // plant (still the template floor of 10 crew), so the company is 6,100.
         long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");

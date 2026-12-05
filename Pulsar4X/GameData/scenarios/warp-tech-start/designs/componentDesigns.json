@@ -795,6 +795,28 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-fission-plant-15",
+      "Name": "Fission Plant 15 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 15 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-4",
+      "Name": "Fission Plant 4 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 4 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-fission-plant-5",
       "Name": "Fission Plant 5 MW",
       "TemplateId": "fission-plant",

@@ -86,20 +86,22 @@ namespace Pulsar4X.Energy
 
         /// <summary>
         /// Share of its nameplate a research lab draws with no project (empty tech queue or no
-        /// funding). Labs keep much more running than an idle factory: fume-hood and once-through
-        /// ventilation, cold storage, instruments and servers stay on, so the top of the 10-20 % band.
+        /// funding). 20 %, the same idle share as a factory or other production line
+        /// (<see cref="IndustryIdleShare"/>).
         /// </summary>
         public const double ResearchIdleShare = 0.2;
 
         /// <summary>
         /// Share of its nameplate a mine draws with nothing it can mine and store: no deposit of any
         /// mineral it extracts left on the body, or no room in the colony's stores for any of them.
-        /// Dewatering, ventilation and site lighting stay on.
+        /// Dewatering, ventilation and site lighting stay on. 20 %, the same idle share as a lab or a
+        /// production line (power balance, 5 Dec 2026).
         /// </summary>
-        public const double MiningIdleShare = 0.1;
+        public const double MiningIdleShare = 0.2;
 
-        /// <summary>Share of its nameplate a construction office draws with an empty queue.</summary>
-        public const double ConstructionIdleShare = 0.1;
+        /// <summary>Share of its nameplate a construction office draws with an empty queue: 20 %, the same
+        /// idle share as a lab or a production line (power balance, 5 Dec 2026).</summary>
+        public const double ConstructionIdleShare = 0.2;
 
         /// <summary>
         /// Share of its nameplate a survey station draws with nothing left to survey on

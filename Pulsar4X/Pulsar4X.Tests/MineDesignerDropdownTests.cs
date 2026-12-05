@@ -74,7 +74,7 @@ public class MineDesignerDropdownTests
 
             double total = rates.Values.Sum();
             Assert.That(designer.GetAttribute<PowerConsumerAtb>().Draw_kW,
-                Is.EqualTo(total * 0.05 / 24).Within(1e-6), label + " power");
+                Is.EqualTo(total * 1.0 / 24).Within(1e-6), label + " power");
 
             var extracted = DesignerInputs.Extract(designer);
             var mineralInput = extracted.Single(i => i.PropertyName == "Mineral Type");

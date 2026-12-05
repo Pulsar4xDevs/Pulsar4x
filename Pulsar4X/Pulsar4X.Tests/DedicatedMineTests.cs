@@ -126,7 +126,7 @@ public class DedicatedMineTests
     }
 
     [Test]
-    public void DedicatedMine_PowerDraw_IsExtractionOnTheSummedRate()
+    public void DedicatedMine_PowerDraw_IsOneKwhPerKgOnTheSummedRate()
     {
         var store = LoadWarp();
         var (faction, data) = Faction(store);
@@ -135,7 +135,7 @@ public class DedicatedMineTests
             var design = Design(faction, data, store, DesignId(id));
             double total = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick.Values.Sum();
             double draw = design.GetAttribute<PowerConsumerAtb>().Draw_kW;
-            Assert.That(draw, Is.EqualTo(total * 0.05 / 24).Within(1e-6), DesignId(id));
+            Assert.That(draw, Is.EqualTo(total * 1.0 / 24).Within(1e-6), DesignId(id));
         }
     }
 
@@ -158,7 +158,7 @@ public class DedicatedMineTests
             Assert.That(rates["nickel"], Is.EqualTo(22500));
             Assert.That(rates["copper"], Is.EqualTo(5625));
             Assert.That(rates["cobalt"], Is.EqualTo(5625));
-            Assert.That(design.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * 1.5 * 0.05 / 24).Within(1e-6));
+            Assert.That(design.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * 1.5 * 1.0 / 24).Within(1e-6));
         }
         finally
         {

@@ -51,7 +51,7 @@
       "StartingCrewPool": 100,
       "Installations": [
         {
-          "Id": "default-design-thermal-plant-6",
+          "Id": "default-design-thermal-plant-7",
           "Amount": 1
         },
         {
@@ -137,7 +137,7 @@
         },
         {
           "Id": "hydrocarbons",
-          "Amount": 27353897
+          "Amount": 31904546
         },
         {
           "Id": "stainless-steel",
@@ -314,7 +314,7 @@
         "default-design-grid-battery-800t",
         "default-design-grid-battery-900t",
         "default-design-grid-battery-1000t",
-        "default-design-thermal-plant-6",
+        "default-design-thermal-plant-7",
         "default-design-thermal-plant-75",
         "default-design-battery-2t",
         "default-design-cargo-hold-1t",
