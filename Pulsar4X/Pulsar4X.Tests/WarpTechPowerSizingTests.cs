@@ -108,11 +108,12 @@ public class WarpTechPowerSizingTests
     }
 
     [Test]
-    public void PrefabSpaceportCrate_MatchesTheSiteSpaceport_AndCeresKeepsItsFiveMegawattPlant()
+    public void PrefabSpaceportCrate_MatchesTheSiteSpaceport_AndCeresAndMarsKeepTheirPlants()
     {
         var game = Start();
         var earth = Named(game, "Earth HQ");
         var ceres = Named(game, "Ceres Depot");
+        var mars = Named(game, "Mars HQ");
         var faction = game.Factions[earth.FactionOwnerID].GetDataBlob<FactionInfoDB>();
 
         Assert.That(faction.ComponentDesigns["default-design-planetary-spaceport-crate"].GetAttribute<PowerConsumerAtb>().Draw_kW,
@@ -127,6 +128,12 @@ public class WarpTechPowerSizingTests
         Assert.That(ceresPower.Consumers.Single(c => c.DesignId == "default-design-planetary-spaceport-crate").Nameplate_kW,
             Is.EqualTo(250).Within(1e-6));
         Assert.That(ceresPower.Demand_kW, Is.LessThan(ceresPower.Generation_kW * ceresPower.GridEfficiency));
+
+        var marsPower = mars.GetDataBlob<ColonyPowerDB>();
+        var marsPlant = marsPower.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
+        Assert.That(marsPlant.DesignId, Is.EqualTo("default-design-fission-plant-4"));
+        Assert.That(marsPlant.Nameplate_kW, Is.EqualTo(4_000).Within(1e-6), "the new mine draws no longer fit on 2 MW");
+        Assert.That(marsPower.Demand_kW, Is.LessThan(marsPower.Generation_kW * marsPower.GridEfficiency));
     }
 
     [Test]

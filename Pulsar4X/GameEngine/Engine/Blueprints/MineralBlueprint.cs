@@ -13,8 +13,9 @@ namespace Pulsar4X.Blueprints
         public Dictionary<BodyType, double> Abundance { get; set; }
 
         /// <summary>
-        /// Extraction energy, kWh per kg, for its embodied energy. Optional: null is
-        /// EmbodiedEnergy.DefaultExtraction_kWhPerKg (0.05, the mine's draw per kg).
+        /// Extraction energy, kWh per kg, for its embodied energy and mineral prices. Optional: null is
+        /// EmbodiedEnergy.DefaultExtraction_kWhPerKg (0.05). This is not the mine's installed draw;
+        /// a surface mine draws 1 kWh per kg (see the dedicated-mine Power Draw).
         /// </summary>
         public double? ExtractionEnergy { get; set; }
 

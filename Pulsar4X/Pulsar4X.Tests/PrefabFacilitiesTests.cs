@@ -116,7 +116,7 @@ public class PrefabFacilitiesTests
         // Multi-faction phase 7a: farms and ice mines are site-built (no crate template yet).
         static bool Food(ComponentDesign d) => d.UniqueID.Contains("farm") || d.UniqueID == "default-design-ice-mine";
         Assert.That(SiteOnly(mars).Where(d => !Grid(d) && !Food(d)), Is.Empty);
-        Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-2", "default-design-grid-battery-50t",
+        Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-4", "default-design-grid-battery-50t",
             "default-design-farm-small", "default-design-ice-mine" }));
 
         // NPC labs: Luna Concord and Ceres Depot also start with a research lab and an L1
