@@ -43,6 +43,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Faction grants, later](plans/faction-grants.md) | Stub. Do not build until asked. Colony locations as a separate grant from ships. |
 | [Damage system](plans/damage-system.md) | WIP, open. Three sims side by side; combat still uses the random-HP `SimpleDamage`. A 12-item problem list and a 14-item feature list. |
 | [Crate-able vs site-only designs](plans/crate-vs-site-only-designs.md) | Open items carried from the out-of-repo bootstrap plan. |
+| [Unexplored star label](plans/unexplored-star-label.md) | Plan only, waiting on design questions. "Leads to an unexplored star" for a surveyed stub jump point; a stub lasts one step today. |
 
 "Do not build until asked" also covers: "logistics plan 13" (any new logistics plan after the deleted 1–12), colony-administrator personality and bids, price finding, and the economy items in section 4.
 
