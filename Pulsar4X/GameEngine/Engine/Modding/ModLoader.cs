@@ -640,6 +640,15 @@ namespace Pulsar4X.Modding
                     scenario.Namespace, "scenarioInfo.json", "ScenarioManifest",
                     scenario.Namespace, "DefaultStart.Theme", start.Theme));
             }
+            foreach (var player in start.AdditionalPlayers ?? new List<ScenarioManifest.ScenarioPlayer>())
+            {
+                if (string.IsNullOrEmpty(player?.FactionName))
+                {
+                    errors.Add(new ModLoadError(
+                        scenario.Namespace, "scenarioInfo.json", "ScenarioManifest",
+                        scenario.Namespace, "DefaultStart.AdditionalPlayers.FactionName", ""));
+                }
+            }
 
             if (errors.Count > 0)
                 throw new ModLoadException(errors);

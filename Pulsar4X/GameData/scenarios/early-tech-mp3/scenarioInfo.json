@@ -1,0 +1,27 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Early Start (Multiplayer, 3 players)",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.EarlyTechMultiplayer3",
+  "Description": "The Early Tech Start for three players: three human companies, each with the same early-technology Earth start, all joinable when hosted.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.EarlyTech"
+  ],
+  "DataFiles": [],
+  "DefaultStart": {
+    "AdditionalPlayers": [
+      {
+        "FactionName": "Orbital Frontier Corp",
+        "FactionAbbreviation": "OFC"
+      },
+      {
+        "FactionName": "Meridian Space Works",
+        "FactionAbbreviation": "MSW"
+      }
+    ]
+  }
+}
