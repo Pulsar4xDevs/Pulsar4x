@@ -11,6 +11,12 @@ public sealed record HostAdminSnapshot(
     IReadOnlyList<SmLogEntry> SmLog,
     DateTime? ClockAtUtc)
 {
+    /// <summary>The server's SM session state at the last poll (null until it answered).</summary>
+    public HostSmSession? SmSession { get; init; }
+
+    /// <summary>When <see cref="SmSession"/> was read.</summary>
+    public DateTime? SmSessionAtUtc { get; init; }
+
     public static readonly HostAdminSnapshot Empty = new(null, null, Array.Empty<SmLogEntry>(), null);
 
     /// <summary>Whether the clock reading is too old to show as live (the poll runs about once a second).</summary>

@@ -92,6 +92,28 @@ public static class HostAdminMapping
         => h is { Version: 1, Port: > 0 } && !string.IsNullOrEmpty(h.Token) && h.ProcessId == record.Pid
            && h.Address is "127.0.0.1" or "localhost";
 
+    public static HostSmSession? ToSession(AdminStatus? s) => s == null ? null : new HostSmSession(s.SmState, s.SmAction);
+
+    public static HostSmEditResult ToEditResult(AdminSmEditResult? r)
+        => r == null ? HostSmEditResult.Fail("The server did not answer.")
+         : r.TimedOut ? HostSmEditResult.Fail(r.Reason ?? "No reply from the server in time.") with { TimedOut = true }
+         : r.ConnectionLost ? HostSmEditResult.Fail(r.Reason ?? "The admin connection was lost.") with { ConnectionLost = true }
+         : new HostSmEditResult(r.Success, r.Reason, r.Applied);
+
+    /// <summary>A pulled snapshot as a result: Success only with a decoded galaxy. A failure keeps the server's Reason and
+    /// RetryAfterMs (the throttle). The galaxy is made here, so call this off the UI thread for a big game.</summary>
+    public static HostSmSnapshotResult ToSnapshotResult(AdminSmSnapshot? s, DateTime receivedUtc)
+    {
+        if (s == null) return HostSmSnapshotResult.Fail("The server did not answer.");
+        var info = s.Info;
+        if (!s.Success)
+            return new HostSmSnapshotResult(false, s.Reason ?? info?.Reason ?? "No snapshot.", info?.RetryAfterMs,
+                TimedOut: info?.TimedOut ?? false, ConnectionLost: info?.ConnectionLost ?? false);
+        var galaxy = s.ToGalaxy();
+        return new HostSmSnapshotResult(true, Snapshot: new HostSmSnapshot(galaxy, info!.SnapshotId, info.GameTimeUtc, info.ClockRunning,
+            info.Systems, info.Entities, info.Session, info.CompressedBytes, info.ChunkCount, receivedUtc, info.Factions));
+    }
+
     /// <summary>The prompt a player sees for an open vote they can still answer; null otherwise.</summary>
     public static SmConsentPrompt? ToPrompt(SmVoteStatus? v)
         => v is { State: SmVoteState.Open, CanVote: true, YourVote: null }

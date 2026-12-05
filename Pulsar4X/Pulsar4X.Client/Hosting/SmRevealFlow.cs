@@ -1,33 +1,36 @@
 using System;
 using System.Threading;
+using Pulsar4X.Api;
 using System.Threading.Tasks;
 
 namespace Pulsar4X.Client.Hosting;
 
-/// <summary>Opens the SM (Reveal) view of the hosted game on this computer. See <see cref="UnavailableSmViewOpener"/>.</summary>
+/// <summary>Opens the SM view of the hosted game on this computer, once the server has the console in an SM session: the first
+/// snapshot is pulled and shown. See <see cref="SmViewSession"/> (the real one) and <see cref="UnavailableSmViewOpener"/>.</summary>
 public interface ISmViewOpener
 {
     /// <summary>False when this client cannot show an SM view of a hosted game; <see cref="MissingReason"/> says exactly what is missing.</summary>
     bool CanOpen { get; }
     string? MissingReason { get; }
-    Task<bool> OpenAsync(CancellationToken ct = default);
+
+    /// <summary>Why the last <see cref="OpenAsync"/> returned false (a player-facing line), or null.</summary>
+    string? OpenError { get; }
+
+    /// <summary>Called after the server accepted <c>admin.smEnter</c> (snapshots only work in a session): pull the first snapshot and
+    /// show it. <paramref name="accessKind"/> is Reveal, Edit or Observe. False when it could not be done; the flow then leaves SM.</summary>
+    Task<bool> OpenAsync(string accessKind, CancellationToken ct = default);
     void Close();
 }
 
-/// <summary>
-/// The only opener today: the server's admin channel has no way to give the console a GameMaster view of the hosted game
-/// (<c>admin.smEnter</c> only records the state and writes the log line), so Reveal stays disabled rather than ask the players
-/// for consent to something that cannot be shown. See contract section 7.
-/// </summary>
+/// <summary>Used when a client has no way to show an SM view (a build without the SM window, or tests that need one). The
+/// real client uses <see cref="SmViewSession"/>: the server now serves full-visibility snapshots (contract section 8).</summary>
 public sealed class UnavailableSmViewOpener : ISmViewOpener
 {
-    public const string Missing =
-        "Needs engine support: the server has no network SM bind. The admin channel's smEnter only records state and logs "
-        + "\"Entered\"; it cannot open a GameMaster view of the hosted game (it needs a GameMaster session on the admin channel, "
-        + "or SM snapshots). The consent vote and log already work.";
+    public const string Missing = "This client has no SM view to show the hosted game's snapshots in, so SM stays disabled.";
     public bool CanOpen => false;
     public string? MissingReason => Missing;
-    public Task<bool> OpenAsync(CancellationToken ct = default) => Task.FromResult(false);
+    public string? OpenError => Missing;
+    public Task<bool> OpenAsync(string accessKind, CancellationToken ct = default) => Task.FromResult(false);
     public void Close() { }
 }
 
@@ -45,15 +48,16 @@ public enum SmRevealStage
 }
 
 /// <summary>
-/// Reveal's gate: consent request → local confirm → open the SM view, only if approved. The SM view's content is only ever
-/// reached through <see cref="ISmViewOpener.OpenAsync"/>, after approval and the host's confirm, and the server is told
-/// Entered only once the view actually opened. Pure logic over the admin channel and an opener; the console draws it.
+/// The SM gate for Reveal, Edit and Observe: consent request → local confirm → tell the server the console entered → pull the
+/// first snapshot and open the view. The SM view's content is only ever reached through <see cref="ISmViewOpener.OpenAsync"/>,
+/// after approval and the host's confirm. Snapshots only work once the server has the session (Entered), so the order is enter,
+/// then open; if the view cannot open, the console leaves again at once. Pure logic over the admin channel and an opener; the console draws it.
 /// </summary>
 public sealed class SmRevealFlow
 {
     private readonly IHostAdminChannel _admin;
     private readonly ISmViewOpener _opener;
-    private readonly string _kind;
+    private string _kind;
     private CancellationTokenSource? _cts;
 
     public SmRevealFlow(IHostAdminChannel admin, ISmViewOpener opener, string accessKind = "Reveal")
@@ -62,24 +66,38 @@ public sealed class SmRevealFlow
     }
 
     public SmRevealStage Stage { get; private set; }
+
+    /// <summary>The kind being requested or in use (Reveal, Edit or Observe).</summary>
+    public SmActionKind Kind => SmSessionRules.TryParse(_kind, out var k) ? k : SmActionKind.Reveal;
+
+    /// <summary>The kind of the session the console is in, or null when it is not in one.</summary>
+    public SmActionKind? EnteredKind => Stage == SmRevealStage.Entered ? Kind : null;
+
+    /// <summary>When the server accepted the entry (set while Entered).</summary>
+    public DateTime? EnteredAtUtc { get; private set; }
     /// <summary>The last outcome or problem, for the console.</summary>
     public string? Message { get; private set; }
     /// <summary>Set when Requesting: when the vote ends at the latest (request time + the timeout).</summary>
     public DateTime? VoteEndsUtc { get; private set; }
 
     /// <summary>Why Reveal is disabled right now, or null when it can be started.</summary>
-    public string? DisabledReason(bool serverRunning)
+    public string? DisabledReason(bool serverRunning, HostSmSession? serverSession = null)
         => !_opener.CanOpen ? _opener.MissingReason
          : !serverRunning ? "The server is not running."
          : !_admin.IsSupported ? "The admin channel is not connected: " + _admin.UnsupportedReason
-         : Stage is not SmRevealStage.Idle ? "Reveal is already in progress."
-         : null;
+         : Stage is not SmRevealStage.Idle ? "An SM request is already in progress."
+         : SmSessionRules.BlockedByServerState(serverSession);
 
     /// <summary>Ask for consent. Starts with a pending request so a long empty-server wait can be shown, then follows
     /// pushed vote events (WaitingForPlayers → Open → a final state). Waits until decided.</summary>
-    public async Task<SmRevealStage> RequestAsync(bool serverRunning, int voteTimeoutSeconds, DateTime nowUtc)
+    public async Task<SmRevealStage> RequestAsync(bool serverRunning, int voteTimeoutSeconds, DateTime nowUtc, string? accessKind = null, HostSmSession? serverSession = null)
     {
-        if (DisabledReason(serverRunning) is { } why) { Message = why; return Stage; }
+        if (accessKind != null)
+        {
+            if (!SmSessionRules.TryParse(accessKind, out var wanted)) { Message = $"Unknown SM kind \"{accessKind}\"."; return Stage; }
+            if (Stage == SmRevealStage.Idle) _kind = wanted.ToString();
+        }
+        if (DisabledReason(serverRunning, serverSession) is { } why) { Message = why; return Stage; }
         _cts = new CancellationTokenSource();
         Stage = SmRevealStage.Requesting;
         VoteEndsUtc = nowUtc.AddSeconds(voteTimeoutSeconds);
@@ -164,7 +182,8 @@ public sealed class SmRevealFlow
         else if (Stage == SmRevealStage.AwaitingConfirm) { Stage = SmRevealStage.Idle; Message = "Cancelled."; }
     }
 
-    /// <summary>The host's local confirm after approval: open the view, then tell the server (logged as Entered).</summary>
+    /// <summary>The host's local confirm after approval: tell the server the console entered (logged), then pull the first snapshot
+    /// and open the view. If the view cannot open the console leaves SM again, so the server is never left holding the clock for nothing.</summary>
     public async Task<bool> ConfirmAsync()
     {
         if (Stage != SmRevealStage.AwaitingConfirm) return false;
@@ -173,28 +192,40 @@ public sealed class SmRevealFlow
             Stage = SmRevealStage.Idle; Message = _opener.MissingReason;
             return false;
         }
-        if (!await _opener.OpenAsync().ConfigureAwait(false))
-        {
-            Stage = SmRevealStage.Idle; Message = "The SM view could not be opened.";
-            return false;
-        }
         var entered = await _admin.EnterSmAsync().ConfigureAwait(false);
         if (!entered.Success)
         {
-            _opener.Close();
             Stage = SmRevealStage.Idle; Message = entered.Reason ?? "The server did not accept SM entry.";
             return false;
         }
-        Stage = SmRevealStage.Entered; Message = "In the SM view.";
+        if (!await _opener.OpenAsync(_kind).ConfigureAwait(false))
+        {
+            var reason = _opener.OpenError ?? "The SM view could not be opened.";
+            _opener.Close();
+            await _admin.LeaveSmAsync().ConfigureAwait(false);
+            Stage = SmRevealStage.Idle; Message = reason;
+            return false;
+        }
+        Stage = SmRevealStage.Entered;
+        EnteredAtUtc = DateTime.UtcNow;
+        Message = SmSessionRules.HoldsClock(Kind) ? "In the SM view. The game is paused until you leave." : "In the SM view. The game keeps running.";
         return true;
     }
 
-    /// <summary>Leave the SM view and tell the server (logged as Left).</summary>
+    /// <summary>Leave the SM view and tell the server (logged as Left, or ObserveLeft). The clock goes back as it was for Reveal and Edit.</summary>
     public async Task LeaveAsync()
     {
         if (Stage != SmRevealStage.Entered) return;
         _opener.Close();
+        Stage = SmRevealStage.Idle; EnteredAtUtc = null; Message = "Left the SM view.";
         await _admin.LeaveSmAsync().ConfigureAwait(false);
-        Stage = SmRevealStage.Idle; Message = "Left the SM view.";
+    }
+
+    /// <summary>The server no longer has the session (it ended on its side, or the connection dropped): close the view without calling it.</summary>
+    public void MarkEnded(string reason)
+    {
+        if (Stage != SmRevealStage.Entered) return;
+        _opener.Close();
+        Stage = SmRevealStage.Idle; EnteredAtUtc = null; Message = reason;
     }
 }

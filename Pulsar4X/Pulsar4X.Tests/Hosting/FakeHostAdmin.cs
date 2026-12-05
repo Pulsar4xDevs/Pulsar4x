@@ -40,6 +40,40 @@ namespace Pulsar4X.Tests.Hosting
         public Task<HostAdminResult> EnterSmAsync(CancellationToken ct = default) { Calls.Add("enter"); return Task.FromResult(EnterResult); }
         public Task<HostAdminResult> LeaveSmAsync(CancellationToken ct = default) { Calls.Add("leave"); return Task.FromResult(HostAdminResult.Ok()); }
         public Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SmLogEntry>>(Array.Empty<SmLogEntry>());
+
+        public HostSmSession? Session { get; set; }
+        public Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default) => Task.FromResult(Session);
+
+        /// <summary>What <see cref="GetSmSnapshotAsync"/> hands out, in order; the last one repeats. Empty: a failure.</summary>
+        public Queue<HostSmSnapshotResult> Snapshots { get; } = new();
+        public HostSmSnapshotResult? LastSnapshot { get; set; }
+        public TaskCompletionSource<HostSmSnapshotResult>? SnapshotGate { get; set; }
+        public int SnapshotCalls;
+        public int SnapshotsInFlight;
+        public int MaxSnapshotsInFlight;
+        public async Task<HostSmSnapshotResult> GetSmSnapshotAsync(CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref SnapshotCalls);
+            int now = Interlocked.Increment(ref SnapshotsInFlight);
+            int seen; while ((seen = MaxSnapshotsInFlight) < now && Interlocked.CompareExchange(ref MaxSnapshotsInFlight, now, seen) != seen) { }
+            try
+            {
+                lock (Calls) Calls.Add("snapshot");
+                if (SnapshotGate is { } gate) return await gate.Task.ConfigureAwait(false);
+                lock (Snapshots)
+                {
+                    if (Snapshots.Count > 0) LastSnapshot = Snapshots.Dequeue();
+                    return LastSnapshot ?? HostSmSnapshotResult.Fail("No snapshot.");
+                }
+            }
+            finally { Interlocked.Decrement(ref SnapshotsInFlight); }
+        }
+
+        public List<Pulsar4X.Api.Net.AdminSmEdit> Edits { get; } = new();
+        public HostSmEditResult EditResult { get; set; } = new(true, null, 1);
+        public Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default)
+        { Calls.Add("edit " + edit.Kind); Edits.Add(edit); return Task.FromResult(EditResult); }
+
         public void Dispose() { }
     }
 
@@ -50,7 +84,9 @@ namespace Pulsar4X.Tests.Hosting
         public string? MissingReason => CanOpen ? null : "fake: cannot open";
         public bool Opened { get; private set; }
         public bool OpenResult { get; set; } = true;
-        public Task<bool> OpenAsync(CancellationToken ct = default) { Opened = OpenResult; return Task.FromResult(OpenResult); }
+        public string? OpenError => OpenResult ? null : "fake: the view could not open";
+        public string? OpenedKind { get; private set; }
+        public Task<bool> OpenAsync(string accessKind, CancellationToken ct = default) { Opened = OpenResult; OpenedKind = accessKind; return Task.FromResult(OpenResult); }
         public void Close() => Opened = false;
     }
 }

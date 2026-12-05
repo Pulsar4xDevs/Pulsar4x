@@ -10,13 +10,15 @@ namespace Pulsar4X.Client.Interface.Menus;
 /// <summary>
 /// The host's console for the server this client started: status, where to connect, slots and who is connected,
 /// tokens (masked, show/copy), Join, Stop server. Deliberately blank of game content: it only knows the process, the
-/// lobby (slot names, claimed flags) and the tokens file. Reveal waits for engine support for an SM view (see SmRevealFlow).
+/// lobby (slot names, claimed flags) and the tokens file. Space Master (Reveal, Edit, Observe) opens in its own window (HostSmWindow) only
+/// after the players approved, so this console shows nothing about the game while SM is closed.
 /// </summary>
 public class HostConsole : UniquePulsarGuiWindow<HostConsole>
 {
     private bool _showTokens;
     private bool _confirmStop;
     private bool _confirmReveal;
+    private DateTime? _smWindowOpenedFor;
     private int _stepIndex = 2;
     private int _smChoice;          // SmConsentChoice (None, Percent, All)
     private int _smPercent = 75;
@@ -53,6 +55,13 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             }
             else if (pendingView.Status == HostServerStatus.Stopped)
                 session.AutoJoinPending = false;
+        }
+
+        // The SM window opens when the console enters an SM session (and only then).
+        if (session.Reveal is { Stage: SmRevealStage.Entered, EnteredAtUtc: { } enteredAt } && _smWindowOpenedFor != enteredAt)
+        {
+            _smWindowOpenedFor = enteredAt;
+            HostSmWindow.GetInstance().Show();
         }
 
         if (!IsActive) return;
@@ -208,13 +217,27 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         else if (view.TimeControlsEnabled)
             ImGui.TextDisabled("Reading the clock...");
 
+        var smClock = view.SmClock ?? SmClockUi.Normal;
+        if (smClock.Banner != null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, smClock.Held ? new Vector4(1f, 0.85f, 0.3f, 1f) : new Vector4(0.5f, 0.85f, 1f, 1f));
+            ImGui.TextWrapped(smClock.Banner);
+            ImGui.PopStyleColor();
+        }
         if (!view.TimeControlsEnabled) ImGui.BeginDisabled();
         if (ImGui.Button("Pause")) RunClock(session, new HostClockRequest(HostClockAction.Pause));
         ImGui.SameLine();
+        // Reveal and Edit hold the clock: the server refuses Resume and Step (and says so); Pause and Set step still work.
+        ImGui.BeginDisabled(!smClock.ResumeEnabled);
         if (ImGui.Button("Resume")) RunClock(session, new HostClockRequest(HostClockAction.Resume));
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Starts the clock, and overrides waiting for players to be ready.");
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(smClock.ResumeReason ?? "Starts the clock, and overrides waiting for players to be ready.");
         ImGui.SameLine();
+        ImGui.BeginDisabled(!smClock.StepEnabled);
         if (ImGui.Button("Step once")) RunClock(session, new HostClockRequest(HostClockAction.StepOnce));
+        ImGui.EndDisabled();
+        if (!smClock.StepEnabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(smClock.ResumeReason);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(110);
         var labels = new string[HostClockSteps.Options.Length];
@@ -329,48 +352,61 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (flow == null) return;
         ImGui.Spacing();
         bool serverRunning = view.Status == HostServerStatus.Running;
-        string? why = flow.DisabledReason(serverRunning);
-        ImGui.BeginDisabled(why != null);
-        if (ImGui.Button("Reveal (SM view)..."))
+        string? why = flow.DisabledReason(serverRunning, view.SmSession);
+        bool idle = flow.Stage == SmRevealStage.Idle;
+        ImGui.TextUnformatted("Open a Space Master session (the players are asked first):");
+        foreach (var (kind, label, summary) in SmSessionRules.Kinds)
         {
-            int timeout = view.SmThreshold?.TimeoutSeconds ?? 60;
-            _ = flow.RequestAsync(serverRunning, timeout, DateTime.UtcNow);
+            ImGui.BeginDisabled(why != null);
+            if (ImGui.Button(label + "...##smkind" + (int)kind))
+            {
+                int timeout = view.SmThreshold?.TimeoutSeconds ?? 60;
+                _ = flow.RequestAsync(serverRunning, timeout, DateTime.UtcNow, kind.ToString(), view.SmSession);
+            }
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(summary);
+            ImGui.SameLine();
         }
-        ImGui.EndDisabled();
-        if (why != null && flow.Stage == SmRevealStage.Idle)
+        ImGui.NewLine();
+        if (why != null && idle)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
-            ImGui.TextWrapped("Reveal is disabled. " + why);
+            ImGui.TextWrapped("Space Master is not available right now. " + why);
             ImGui.PopStyleColor();
         }
 
+        var activeKind = SmSessionRules.Label(flow.Kind);
         switch (flow.Stage)
         {
             case SmRevealStage.WaitingForPlayers:
                 var waitLeft = flow.VoteEndsUtc is { } waitEnd ? Math.Max(0, (int)Math.Ceiling((waitEnd.ToUniversalTime() - DateTime.UtcNow).TotalSeconds)) : 0;
                 var until = flow.VoteEndsUtc?.ToLocalTime();
                 ImGui.TextUnformatted(until != null
-                    ? $"Waiting for players until {until:HH:mm} ({waitLeft} s left). The request passes if nobody connects."
-                    : "Waiting for players. The request passes if nobody connects.");
+                    ? $"{activeKind}: waiting for players until {until:HH:mm} ({waitLeft} s left). The request passes if nobody connects."
+                    : $"{activeKind}: waiting for players. The request passes if nobody connects.");
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
                 break;
             case SmRevealStage.Requesting:
                 var left = flow.VoteEndsUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end.ToUniversalTime() - DateTime.UtcNow).TotalSeconds)) : 0;
-                ImGui.TextUnformatted($"Waiting for the players' votes... {left} s");
+                ImGui.TextUnformatted($"{activeKind}: waiting for the players' votes... {left} s");
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
                 break;
             case SmRevealStage.AwaitingConfirm:
-                ImGui.TextWrapped("The players approved. Opening the SM view lets you see every faction's information, and is logged for everyone.");
-                if (ImGui.Button("Open SM view")) _ = flow.ConfirmAsync();
+                ImGui.TextWrapped(SmSessionRules.HoldsClock(flow.Kind)
+                    ? $"{activeKind} approved. Opening it pauses the game for everyone until you leave, shows every faction's information in a separate window, and is logged for everyone."
+                    : $"{activeKind} approved. The game keeps running. It shows every faction's information (read-only) in a separate window, and is logged for everyone.");
+                if (ImGui.Button("Open SM window")) _ = flow.ConfirmAsync();
                 ImGui.SameLine();
                 if (ImGui.Button("Not now")) _ = flow.CancelAsync();
                 break;
             case SmRevealStage.Entered:
-                ImGui.TextUnformatted("In the SM view.");
+                ImGui.TextUnformatted($"In an SM session ({activeKind}).");
                 ImGui.SameLine();
-                if (ImGui.Button("Leave SM view")) _ = flow.LeaveAsync();
+                if (ImGui.Button("Show SM window")) HostSmWindow.GetInstance().Show();
+                ImGui.SameLine();
+                if (ImGui.Button("Leave SM")) _ = flow.LeaveAsync();
                 break;
         }
         if (flow.Message != null && flow.Stage == SmRevealStage.Idle && why == null) ImGui.TextWrapped(flow.Message);

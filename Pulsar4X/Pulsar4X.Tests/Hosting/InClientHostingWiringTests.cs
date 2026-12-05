@@ -361,13 +361,13 @@ namespace Pulsar4X.Tests.Hosting
         // ----- Reveal: consent, then confirm, then open -----
 
         [Test]
-        public void Reveal_is_disabled_with_the_exact_missing_piece_today()
+        public void Reveal_is_disabled_with_the_exact_reason_when_the_client_has_no_sm_view()
         {
             var admin = new FakeHostAdmin();
             var flow = new SmRevealFlow(admin, new UnavailableSmViewOpener());
             var why = flow.DisabledReason(serverRunning: true)!;
-            Assert.That(why, Does.StartWith("Needs engine support"));
-            Assert.That(why, Does.Contain("network SM bind").And.Contain("GameMaster session on the admin channel").And.Contain("SM snapshots"));
+            Assert.That(why, Is.EqualTo(UnavailableSmViewOpener.Missing));
+            Assert.That(why, Does.Contain("no SM view"));
             var stage = flow.RequestAsync(true, 60, T0).Result;
             Assert.That(stage, Is.EqualTo(SmRevealStage.Idle));
             Assert.That(admin.Calls, Is.Empty, "players are not asked for consent to something that cannot be shown");
@@ -388,8 +388,10 @@ namespace Pulsar4X.Tests.Hosting
 
             Assert.That(flow.ConfirmAsync().Result, Is.True);
             Assert.That(view.Opened, Is.True);
+            Assert.That(view.OpenedKind, Is.EqualTo("Reveal"));
             Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Entered));
-            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter" }));
+            Assert.That(flow.EnteredKind, Is.EqualTo(SmActionKind.Reveal));
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter" }), "enter first, then the view pulls its snapshot");
 
             flow.LeaveAsync().Wait();
             Assert.That(view.Opened, Is.False);
@@ -413,23 +415,29 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Reveal_does_not_tell_the_server_entered_when_the_view_cannot_open()
+        public void Reveal_leaves_again_at_once_when_the_view_cannot_open()
         {
+            // Snapshots only work once the server has the session, so the console enters first and opens second. If the view
+            // cannot open, it must leave again: the server must not be left holding the clock for a view that never showed.
             var admin = new FakeHostAdmin();
             var view = new FakeSmView(true) { OpenResult = false };
             var flow = new SmRevealFlow(admin, view);
             flow.RequestAsync(true, 60, T0).Wait();
             Assert.That(flow.ConfirmAsync().Result, Is.False);
-            Assert.That(admin.Calls, Does.Not.Contain("enter"));
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter", "leave" }));
             Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow.Message, Does.Contain("could not open"));
+            Assert.That(view.Opened, Is.False);
 
-            // And when the server refuses the entry, the view is closed again.
+            // And when the server refuses the entry, nothing is opened and there is nothing to leave.
             var admin2 = new FakeHostAdmin { EnterResult = HostAdminResult.Fail("No SM access granted.") };
             var view2 = new FakeSmView(true);
             var flow2 = new SmRevealFlow(admin2, view2);
             flow2.RequestAsync(true, 60, T0).Wait();
             Assert.That(flow2.ConfirmAsync().Result, Is.False);
             Assert.That(view2.Opened, Is.False);
+            Assert.That(view2.OpenedKind, Is.Null, "the view is never asked to open without an entered session");
+            Assert.That(admin2.Calls, Does.Not.Contain("leave"));
             Assert.That(flow2.Message, Does.Contain("No SM access"));
         }
 

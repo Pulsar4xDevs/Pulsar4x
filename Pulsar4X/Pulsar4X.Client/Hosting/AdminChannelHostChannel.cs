@@ -183,6 +183,25 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
     public async Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(CancellationToken ct = default)
         => HostAdminMapping.ToLog(await Run(c => c.GetSmLogAsync()).ConfigureAwait(false));
 
+    public async Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default)
+        => HostAdminMapping.ToSession(await Run(c => c.GetStatusAsync()).ConfigureAwait(false));
+
+    public async Task<HostSmSnapshotResult> GetSmSnapshotAsync(CancellationToken ct = default)
+    {
+        if (Client == null) return HostSmSnapshotResult.Unsupported;
+        var snapshot = await Run<AdminSmSnapshot>(async c => await c.GetSmSnapshotAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (snapshot == null) return HostSmSnapshotResult.Fail("The server did not answer.");
+        try { return HostAdminMapping.ToSnapshotResult(snapshot, DateTime.UtcNow); }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
+        {
+            return HostSmSnapshotResult.Fail("The snapshot could not be read: " + e.Message);
+        }
+    }
+
+    public async Task<HostSmEditResult> SmEditAsync(AdminSmEdit edit, CancellationToken ct = default)
+        => Client == null ? HostSmEditResult.Unsupported
+            : HostAdminMapping.ToEditResult(await Run(c => c.SmEditAsync(edit)).ConfigureAwait(false));
+
     public void Dispose()
     {
         _cts.Cancel();

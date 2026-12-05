@@ -378,7 +378,7 @@ namespace Pulsar4X.Tests.Hosting
         {
             var view = View(true, Lobby);
             Assert.That(view.RevealEnabled, Is.False);
-            Assert.That(view.RevealReason, Does.StartWith("Needs engine support"));
+            Assert.That(view.RevealReason, Is.EqualTo(UnavailableSmViewOpener.Missing), "a client with no SM view says so");
             Assert.That(view.TimeControlsEnabled, Is.False);
             Assert.That(view.TimeControlsReason, Does.Contain("admin channel is not connected"));
 
@@ -389,18 +389,26 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Clock_controls_come_on_with_an_admin_channel_but_reveal_stays_off_without_an_sm_view()
+        public void Clock_controls_come_on_with_an_admin_channel_but_sm_stays_off_without_an_sm_view()
         {
             var view = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now);
             Assert.That(view.TimeControlsEnabled, Is.True);
             Assert.That(view.TimeControlsReason, Is.Null);
             Assert.That(view.RevealEnabled, Is.False);
-            Assert.That(view.RevealReason, Does.Contain("network SM bind"));
+            Assert.That(view.RevealReason, Does.Contain("no SM view"));
 
             var withView = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now,
                 smView: new FakeSmView(true));
             Assert.That(withView.RevealEnabled, Is.True);
             Assert.That(withView.RevealReason, Is.Null);
+
+            // The real opener (snapshots over the admin channel) is available exactly when the admin channel is.
+            var snapshotView = new SmViewSession(new FakeHostAdmin());
+            Assert.That(snapshotView.CanOpen, Is.True);
+            Assert.That(HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now, smView: snapshotView).RevealEnabled, Is.True);
+            var noAdmin = new SmViewSession(new FakeHostAdmin { IsSupported = false });
+            Assert.That(noAdmin.CanOpen, Is.False);
+            Assert.That(noAdmin.MissingReason, Does.Contain("admin channel is not connected"));
         }
 
         [Test]

@@ -136,3 +136,41 @@ Contract update: empty-server SM wait, long SM wait via pending + subscribe, res
   not dead. Kill only if there was never an admin channel and the process is still alive, or if a successful save was
   followed by a 15 s exit wait and the process is still hung. ConnectionLost or TimedOut while the process is alive
   leaves it running (canForce). A failed save still offers "Stop without saving" (that decision is still open with Jon).
+
+## Wiring 3: the SM view on snapshots (engine `6e8358462`)
+
+This replaces the "Reveal stays disabled" notes above. Contract sections 8 and 9.
+
+- Three kinds, picked in the console: Reveal and Edit pause the game and hold the clock; Observe is read-only and the game keeps
+  running. The player prompt names the kind (`SmVoteStatus.AccessKind`). Order is: request, vote, then `EnterSmAsync`, then the
+  first `GetSmSnapshotAsync`, and only then does the SM window open. If the window cannot open the console leaves SM at once, so the
+  server is never left holding the clock. A refused entry opens nothing.
+- The SM view is its own window (`HostSmWindow`), so the console shows nothing hidden while SM is closed. Each snapshot becomes a
+  fresh `IClientGalaxy` (`AdminSmSnapshot.ToGalaxy()`), and every table is rebuilt from it. The Systems tab opens the existing SM preview
+  map for a system (a still picture of that snapshot, not live). Closing the window, Stop server, Dismiss, and a session the server ended
+  all leave SM (`LeaveSmAsync`, 3 s at most before a stop). The server also leaves if the console drops.
+- Clock: while Reveal or Edit is on, the console shows "Game paused for SM" and disables Resume and Step (Pause and Set step still
+  work, as the server allows). If the server refuses a Resume anyway, its "held" Reason is shown unchanged. Observe leaves every clock
+  control on.
+- Refresh: Reveal and Edit pull on demand (Refresh button) and after each edit; there is no timer, because nothing moves. Observe
+  pulls on a timer (default 2 s, never less, one request at a time) and honours `RetryAfterMs` exactly, also on the first pull.
+  `SmSnapshotPacing` holds the rules.
+- Edit (Edit sessions only): adjust a faction's funds or add colony cargo (whole units, negative to remove). The draft is checked first
+  (`SmEditDraft`: non-zero, numeric, sensible size, ids present). The result shows the server's Reason or "Applied: ...", and a fresh
+  snapshot follows on success.
+- Per-faction data comes from `IClientGalaxy.FactionOverviews`, because `Faction`, `Research` and `ComponentDesigns` on the galaxy are
+  still the GameMaster's own. A faction picker (humans first, NPCs marked, Observe starts on an NPC) drives the "Faction overview" tab:
+  Funds (the own-faction `Finances` widget fed the overview's `FactionSnapshot`, plus the ledger with "Newest 50 of <LedgerRows>"),
+  Research (labs with their queue by tech name, points and cost per day from `ModifiedValue.Value`, and the techs with level and
+  progress) and Designs (component designs and ship designs with parts). The choice survives a new snapshot; a faction that disappears
+  falls back to the first one. Helpers are pure (`SmFactionOverviewModel`) and tested.
+- Log kinds `ObserveEntered`, `ObserveLeft` and `Edited` show as the role plus "ObserveEntered" / "Edited AdjustFunds". No names,
+  amounts or places.
+- Tokens: the server masks them in `server.log`. The console reads them only from the tokens file; nothing parses a token from the log
+  (`TryParseSlot` still gives the slot id).
+- Not done: the map preview is not live-refreshed within Observe (it shows the snapshot it was opened from); no NPC AI detail beyond
+  funds, research and designs; Observe never edits.
+- Tests: `InClientHostingSmSessionTests` (rules, pacing, edit drafts, `SmViewSession` over the fake admin, flow, overview helpers,
+  prompt and log text). Smoke (`PULSAR4X_HOST_SMOKE=1`, `PULSAR4X_SERVER_HOST` at a fresh Server.Host built from this branch, and
+  `DOTNET_ROOT` for the apphost): Reveal on an empty server, a held clock, one AdjustFunds seen in the next snapshot, Observe with
+  two snapshots at least 2 s apart. No GUI run.

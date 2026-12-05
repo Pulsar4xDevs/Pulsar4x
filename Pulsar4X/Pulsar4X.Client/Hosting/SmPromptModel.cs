@@ -53,7 +53,7 @@ public static class SmPromptModel
         if (!vote.CanVote) return null;
         return new SmPromptView(
             vote.RequestId.ToString("N"),
-            $"The {Requester(vote.Requester)} asks for Space Master {vote.AccessKind} access",
+            $"The {Requester(vote.Requester)} asks for Space Master {KindLabel(vote.AccessKind)} access",
             Detail(vote.AccessKind),
             timer.SecondsLeft(vote, nowLocalUtc),
             vote.Approvals, vote.Needed, vote.Eligible,
@@ -63,14 +63,22 @@ public static class SmPromptModel
 
     public static string Requester(SmRequesterRole role) => "host";
 
+    private const string VoteRules = "Approving or declining is logged without your name. A yes stays yes if you then disconnect. No answer, or leaving before voting, counts as no.";
+
     /// <summary>What approving would allow, in plain words (no game content).</summary>
     public static string Detail(SmActionKind kind) => kind switch
     {
         SmActionKind.Reveal => "If enough players approve, the host can open a Space Master view that shows every faction's information (read-only). "
-            + "Approving or declining is logged without your name. A yes stays yes if you then disconnect. No answer, or leaving before voting, counts as no.",
-        _ => "If enough players approve, the host can open Space Master tools that change the game. "
-            + "Approving or declining is logged without your name. A yes stays yes if you then disconnect. No answer, or leaving before voting, counts as no.",
+            + "The game is paused while the host looks. " + VoteRules,
+        SmActionKind.Observe => "If enough players approve, the host can watch the game through a Space Master view that shows every faction's information (read-only). "
+            + "The game keeps running and nothing can be changed. " + VoteRules,
+        SmActionKind.Edit => "If enough players approve, the host can open Space Master tools that change the game. "
+            + "The game is paused for the whole session. " + VoteRules,
+        _ => "If enough players approve, the host can open a Space Master session. " + VoteRules,
     };
+
+    /// <summary>The kind as the prompt names it ("Reveal", "Edit", "Observe").</summary>
+    public static string KindLabel(SmActionKind kind) => SmSessionRules.Label(kind);
 
     /// <summary>The empty-server wait line (not a prompt: nobody answers yet). Uses the server's clock, same as the vote countdown.</summary>
     public static string WaitingLine(SmVoteStatus vote, DateTime nowLocalUtc, SmVoteTimer? timer = null)
