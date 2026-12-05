@@ -177,7 +177,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             defaultStart,
             data.ScenarioNamespace)
         {
-            IncludedSystemIds = includedSystemIds
+            IncludedSystemIds = includedSystemIds,
+            Gases = data.AtmosphericGas.Values
+                .Where(g => !string.IsNullOrEmpty(g.ChemicalSymbol))
+                .Select(g => new CatalogOption(g.ChemicalSymbol, g.Name ?? g.ChemicalSymbol))
+                .OrderBy(g => g.Name, StringComparer.Ordinal)
+                .ToList(),
         };
     }
 

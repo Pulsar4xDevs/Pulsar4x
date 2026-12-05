@@ -98,6 +98,12 @@ public sealed class UserScenarioStore : IScenarioStore
         if (string.IsNullOrEmpty(draft.BaseScenarioId) || !shipped.TryGetValue(draft.BaseScenarioId, out var baseScenario))
             throw new InvalidOperationException($"The base scenario '{draft.BaseScenarioId}' is not installed.");
 
+        // The portrait pack is not checked yet: the picker comes in slice 3, and an unknown pack
+        // falls back to human in game.
+        var problems = RaceDraftRules.Validate(draft.Race, BaseGasSymbols(baseScenario), null);
+        if (problems.Count > 0)
+            throw new InvalidOperationException("The race cannot be saved. " + string.Join(" ", problems));
+
         string folderName;
         string ns;
         if (string.IsNullOrEmpty(draft.FolderName))
@@ -284,6 +290,19 @@ public sealed class UserScenarioStore : IScenarioStore
         }
 
         return result;
+    }
+
+    /// <summary>The chemical symbols of the gases loaded by the mods the base scenario requires
+    /// and the base scenario itself.</summary>
+    private HashSet<string> BaseGasSymbols(ScenarioManifest baseScenario)
+    {
+        var required = baseScenario.RequiredMods ?? new List<string>();
+        var available = _availableModPaths().ToList();
+        var requiredPaths = available
+            .Where(p => required.Contains(JsonConvert.DeserializeObject<ModManifest>(File.ReadAllText(p))?.Namespace ?? ""))
+            .ToList();
+        var store = GameSetup.LoadModStore(requiredPaths, available, baseScenario.Namespace);
+        return store.AtmosphericGas.Values.Select(g => g.ChemicalSymbol).ToHashSet();
     }
 
     private Dictionary<string, ScenarioManifest> DiscoverShipped()

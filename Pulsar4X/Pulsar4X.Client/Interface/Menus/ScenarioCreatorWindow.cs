@@ -30,6 +30,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     string _author = "";
     string _factionName = "";
     string _factionAbbreviation = "";
+    string _raceName = "";
 
     string _status = "";
     string _errorMessage = "";
@@ -162,6 +163,10 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         }
 
         ImGui.NewLine();
+        DisplayHelpers.Header("RACE");
+        bool raceValid = DisplayRace(draft.Race);
+
+        ImGui.NewLine();
         DisplayHelpers.Header("CORPORATION");
         ImGui.InputText("Corporation Name", ref _factionName, FACTION_NAME_LENGTH);
         ImGui.InputText("Corporation Abbreviation", ref _factionAbbreviation, FACTION_ABBREVIATION_LENGTH);
@@ -171,8 +176,116 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             draft.RandomSeed = seed;
 
         ImGui.NewLine();
+        if (!raceValid)
+            ImGui.BeginDisabled();
         if (ImGui.Button("Save"))
             Save(draft);
+        if (!raceValid)
+        {
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            ImGui.TextDisabled("Fix the race to save.");
+        }
+    }
+
+    /// <summary>The race fields and their problems; true when the race can be saved.</summary>
+    private bool DisplayRace(RaceDraft race)
+    {
+        if (ImGui.InputText("Race name", ref _raceName, RaceDraftRules.NameBytes))
+            race.Name = _raceName;
+
+        var gases = _catalog?.Gases ?? Array.Empty<CatalogOption>();
+        string gasPreview = gases.FirstOrDefault(g => g.Id == race.BreathableGasSymbol) is { } gas
+            ? gas.Name + " (" + gas.Id + ")"
+            : race.BreathableGasSymbol;
+        if (ImGui.BeginCombo("Breathes", gasPreview))
+        {
+            foreach (var option in gases)
+            {
+                if (ImGui.Selectable(option.Name + " (" + option.Id + ")###gas-" + option.Id, option.Id == race.BreathableGasSymbol))
+                    race.BreathableGasSymbol = option.Id;
+            }
+            ImGui.EndCombo();
+        }
+
+        double min = race.GravityMinimum, ideal = race.GravityIdeal, max = race.GravityMaximum;
+        if (RangeDrags("Gravity", "m/s²", 0.05f, ref min, ref ideal, ref max, RaceDraftRules.GravityLower, RaceDraftRules.GravityUpper))
+        {
+            race.GravityMinimum = min;
+            race.GravityIdeal = ideal;
+            race.GravityMaximum = max;
+        }
+
+        min = race.PressureMinimum; ideal = race.PressureIdeal; max = race.PressureMaximum;
+        if (RangeDrags("Pressure", "atm", 0.01f, ref min, ref ideal, ref max, RaceDraftRules.PressureLower, RaceDraftRules.PressureUpper))
+        {
+            race.PressureMinimum = min;
+            race.PressureIdeal = ideal;
+            race.PressureMaximum = max;
+        }
+
+        min = race.TemperatureMinimum; ideal = race.TemperatureIdeal; max = race.TemperatureMaximum;
+        if (RangeDrags("Temperature", "°C", 0.5f, ref min, ref ideal, ref max, RaceDraftRules.TemperatureLower, RaceDraftRules.TemperatureUpper))
+        {
+            race.TemperatureMinimum = min;
+            race.TemperatureIdeal = ideal;
+            race.TemperatureMaximum = max;
+        }
+
+        // Without a catalog there is no gas list to check against; the store still checks it on save.
+        var problems = RaceDraftRules.Validate(race, _catalog?.Gases.Select(g => g.Id), null);
+        if (problems.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+            foreach (var problem in problems)
+                ImGui.TextWrapped(problem);
+            ImGui.PopStyleColor();
+        }
+        return problems.Count == 0;
+    }
+
+    /// <summary>Ideal, Min and Max drags on one row. A changed value is kept and the other two
+    /// move to keep Min ≤ Ideal ≤ Max inside lower…upper. True when any value changed.</summary>
+    private static bool RangeDrags(string label, string unit, float speed,
+        ref double min, ref double ideal, ref double max, double lower, double upper)
+    {
+        string format = "%.2f " + unit;
+        float width = Math.Max(60f, (ImGui.CalcItemWidth() - 2 * ImGui.GetStyle().ItemInnerSpacing.X) / 3f);
+        bool changed = false;
+        RangeEdge edge = RangeEdge.Ideal;
+
+        float idealBuffer = (float)ideal;
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.DragFloat("##" + label + "-ideal", ref idealBuffer, speed, (float)lower, (float)upper, "Ideal " + format))
+        {
+            ideal = idealBuffer;
+            edge = RangeEdge.Ideal;
+            changed = true;
+        }
+        ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+        float minBuffer = (float)min;
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.DragFloat("##" + label + "-min", ref minBuffer, speed, (float)lower, (float)upper, "Min " + format))
+        {
+            min = minBuffer;
+            edge = RangeEdge.Minimum;
+            changed = true;
+        }
+        ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+        float maxBuffer = (float)max;
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.DragFloat("##" + label + "-max", ref maxBuffer, speed, (float)lower, (float)upper, "Max " + format))
+        {
+            max = maxBuffer;
+            edge = RangeEdge.Maximum;
+            changed = true;
+        }
+        ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+        ImGui.Text(label);
+
+        if (changed)
+            RaceDraftRules.Normalize(ref min, ref ideal, ref max, edge, lower, upper);
+        return changed;
     }
 
     private void DisplayStart(ScenarioDraft draft, NewGameCatalog catalog)
@@ -347,6 +460,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         _author = draft.Author;
         _factionName = draft.FactionName;
         _factionAbbreviation = draft.FactionAbbreviation;
+        _raceName = draft.Race.Name;
     }
 
     private void CopyBuffersTo(ScenarioDraft draft)
@@ -356,6 +470,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         draft.Author = _author;
         draft.FactionName = _factionName;
         draft.FactionAbbreviation = _factionAbbreviation;
+        draft.Race.Name = _raceName;
     }
 
     private void Save(ScenarioDraft draft)

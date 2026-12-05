@@ -116,6 +116,10 @@ public sealed record NewGameCatalog(
 {
     /// <summary>System ids from the scenario's included packs, in store order.</summary>
     public IReadOnlyList<string> IncludedSystemIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>The atmospheric gases, by chemical symbol (the id a species' breathable gas uses)
+    /// and name, ordered by name.</summary>
+    public IReadOnlyList<CatalogOption> Gases { get; init; } = Array.Empty<CatalogOption>();
 }
 
 /// <summary>Everything the composition root needs to create a game. <see cref="SystemId"/> may be
