@@ -32,7 +32,12 @@ namespace Pulsar4X.Engine.Api
         /// <summary>How many of the newest ledger rows of each faction an SM snapshot carries (the whole ledger of a long game is large).</summary>
         public int SmOverviewLedgerRows { get; set; } = 50;
 
+        /// <summary>How long entering Reveal/Edit waits for the step in progress to stop before it refuses (the console's
+        /// request times out at 10 s, so this stays below that). Settable for tests.</summary>
+        public TimeSpan SmHoldStopTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
         private bool _smClockWasRunning;
+        private bool _smChunkWasRunning;
         private TimeSpan _smClockTick;
         private bool _smHolding;
 
@@ -52,37 +57,61 @@ namespace Pulsar4X.Engine.Api
         /// <summary>True while a paused SM session (Reveal or Edit) holds the clock.</summary>
         public bool SmHoldsClock { get { lock (_smLock) return _smHolding; } }
 
-        // On entering Reveal/Edit: remember the clock, hold it, stop it, and wait for the step in progress to finish, so the
-        // snapshot and edits see a still game.
-        private void SmHoldClock()
+        // On entering Reveal/Edit: remember the clock, hold it, stop it, and wait (bounded) for the step in progress to finish, so
+        // the snapshot and edits see a still game. The stop goes straight to the clock: under a chunk policy a player's Pause is
+        // ignored, but SM halts a running chunk mid-way like an event stop does (the chunk keeps its end and resumes on leave).
+        // False when the clock did not stop within SmHoldStopTimeout: the hold is undone and the caller refuses.
+        private bool SmHoldClock()
         {
             var tp = _game.TimePulse;
             lock (_smLock)
             {
                 _smClockWasRunning = tp.IsRunning;
+                _smChunkWasRunning = _chunkRunning;
                 _smClockTick = tp.Ticklength;
                 _smHolding = true;
             }
             tp.HoldReason = SmClockHold;
-            if (tp.IsRunning) AdminSetTimeControl(new TimeControlRequest(TimeControlAction.Pause));
-            tp.WaitUntilStopped();
+            if (tp.IsRunning) tp.PauseTime();
+            if (!tp.WaitUntilStopped(SmHoldStopTimeout) || tp.IsRunning)
+            {
+                // Refused. The stop was already asked for and the step is still winding down, so a Start now would be a no-op
+                // and the clock would end up stopped: lift the hold now, and restart a clock that was running once it has stopped.
+                bool wasRunning, chunkWasRunning;
+                lock (_smLock) { wasRunning = _smClockWasRunning; chunkWasRunning = _smChunkWasRunning; _smClockWasRunning = false; _smChunkWasRunning = _chunkRunning; }
+                SmReleaseClock();
+                if (wasRunning)
+                    _ = Task.Run(() =>
+                    {
+                        tp.WaitUntilStopped();
+                        if (!SmHoldsClock && !tp.IsRunning && (_game.TimePolicy.Chunks == null || chunkWasRunning))
+                            AdminSetTimeControl(new TimeControlRequest(TimeControlAction.Start));
+                    });
+                return false;
+            }
+            BroadcastTimeChanged();
+            return true;
         }
 
         // On leaving (or the console dropping): put the clock back as it was, running or paused, at the same tick length.
         private void SmReleaseClock()
         {
-            bool wasRunning; TimeSpan tick;
+            bool wasRunning, chunkWasRunning; TimeSpan tick;
             lock (_smLock)
             {
                 if (!_smHolding) return;
                 _smHolding = false;
                 wasRunning = _smClockWasRunning;
+                chunkWasRunning = _smChunkWasRunning;
                 tick = _smClockTick;
             }
             var tp = _game.TimePulse;
             tp.HoldReason = null;
             if (tick > TimeSpan.Zero) tp.Ticklength = tick;
-            if (wasRunning) AdminSetTimeControl(new TimeControlRequest(TimeControlAction.Start));
+            // A chunk that came due during the hold could not start its clock; it runs now.
+            bool chunkBeganDuringHold = _game.TimePolicy.Chunks != null && _chunkRunning && !chunkWasRunning;
+            if (wasRunning || chunkBeganDuringHold) AdminSetTimeControl(new TimeControlRequest(TimeControlAction.Start));
+            else BroadcastTimeChanged();
         }
 
         private void SmDropSnapshot()

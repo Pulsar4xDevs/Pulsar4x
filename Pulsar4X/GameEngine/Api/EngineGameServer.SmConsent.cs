@@ -32,12 +32,22 @@ namespace Pulsar4X.Engine.Api
             public SmVoteState State;
             public ITimer? Timer;
             public bool OutcomeLogged;
+            /// <summary>Players other than the host were asked (a prompt was on their screens).</summary>
+            public bool Prompted;
             public readonly System.Threading.Tasks.TaskCompletionSource<bool> Decided = new(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
 
             public int Approvals => Votes.Values.Count(v => v is SmVoteChoice.Approve or SmVoteChoice.HostApproves);
             public int Declines => Votes.Values.Count(v => v is SmVoteChoice.Decline or SmVoteChoice.Disconnected);
             public int Pending => Eligible.Count(f => !Votes.ContainsKey(f));
         }
+
+        /// <summary>
+        /// After a vote that prompted players ends <see cref="SmVoteState.Refused"/>, <see cref="SmVoteState.TimedOut"/> or
+        /// <see cref="SmVoteState.Cancelled"/>, the host may not request SM again for this long (default 2 minutes; zero turns it off).
+        /// A cancel while nobody had been prompted (the empty-server wait) and an approval do not start it. Not saved.
+        /// </summary>
+        public TimeSpan SmRequestCooldown { get; set; } = TimeSpan.FromMinutes(2);
+        private DateTime _smCooldownUntil = DateTime.MinValue;
 
         // ----- admin authority (the host console over the admin channel) -----
 
@@ -148,6 +158,12 @@ namespace Pulsar4X.Engine.Api
             {
                 if (_smState == SmAccessState.Voting) return new AdminSmRequestResult(false, "An SM vote is already open.", BuildSmVoteStatus(_smVote!, null));
                 if (_smState is SmAccessState.Approved or SmAccessState.Entered) return new AdminSmRequestResult(false, "SM is already granted.", null);
+                var left = _smCooldownUntil - Clock.GetUtcNow().UtcDateTime;
+                if (left > TimeSpan.Zero)
+                {
+                    int secs = (int)Math.Ceiling(left.TotalSeconds);
+                    return new AdminSmRequestResult(false, $"The players were just asked. You can ask again in {secs} s.", null, RetryAfterSeconds: secs);
+                }
                 vote = new SmVoteRecord { Id = Guid.NewGuid(), Action = action, Policy = policy, State = SmVoteState.Open };
                 waiting = policy.Mode != SmConsentMode.None && policy.EmptyServerWaitSeconds > 0 && NonHostPlayersConnected().Count == 0;
                 _smVote = vote;
@@ -191,6 +207,7 @@ namespace Pulsar4X.Engine.Api
             vote.Needed = policy.ApprovalsNeeded(vote.Eligible.Count);
             vote.State = SmVoteState.Open;
             vote.DeadlineUtc = Clock.GetUtcNow().UtcDateTime.AddSeconds(policy.TimeoutSeconds);
+            vote.Prompted = vote.Eligible.Any(f => !_game.HasHumanFaction || f != _game.EffectiveHostFactionId);
         }
 
         // Host's own yes, an immediate decision if the counts already settle it, else the timeout timer, then the log line.
@@ -327,7 +344,11 @@ namespace Pulsar4X.Engine.Api
             if (action == SmActionKind.Observe) AppendSmLog(new SmLogEntry { Kind = SmLogKind.ObserveEntered, Action = action });
             else
             {
-                SmHoldClock();
+                if (!SmHoldClock())
+                {
+                    lock (_smLock) if (_smState == SmAccessState.Entered) _smState = SmAccessState.Approved;   // still approved: try again or leave
+                    return CommandResult.Reject("The game did not stop in time to enter SM; try again.");
+                }
                 AppendSmLog(new SmLogEntry { Kind = SmLogKind.Entered, Action = action });
             }
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
@@ -360,7 +381,7 @@ namespace Pulsar4X.Engine.Api
 
         public IReadOnlyList<SmLogEntry> SmLogEntries()
         {
-            lock (_smLock) return _game.SmLog.ToList();
+            lock (_smLock) { ScrubSmLogVotes(); return _game.SmLog.ToList(); }
         }
 
         private CommandResult SmVote(PlayerSession session, SmConsentVoteCommand cmd)
@@ -384,15 +405,14 @@ namespace Pulsar4X.Engine.Api
 
         private void RecordSmVote(SmVoteRecord vote, int factionId, SmVoteChoice choice)
         {
-            int approvals;
             lock (_smLock)
             {
                 if (vote.State != SmVoteState.Open || vote.Votes.ContainsKey(factionId)) return;
                 vote.Votes[factionId] = choice;
-                approvals = vote.Approvals;
             }
-            AppendSmLog(new SmLogEntry { Kind = SmLogKind.Voted, Action = vote.Action, Vote = choice,
-                Approvals = approvals, Needed = vote.Needed, Eligible = vote.Eligible.Count });
+            // "A player voted", nothing more: no choice and no running counts, which with a few players and the timestamps
+            // would say who voted no. The tallies appear once, on the outcome line.
+            AppendSmLog(new SmLogEntry { Kind = SmLogKind.Voted, Action = vote.Action });
         }
 
         private static bool IsPending(SmVoteState s) => s is SmVoteState.Open or SmVoteState.WaitingForPlayers;
@@ -422,6 +442,10 @@ namespace Pulsar4X.Engine.Api
             {
                 if (IsPending(v.State) || v.OutcomeLogged) return;
                 v.OutcomeLogged = true;
+                // Players who were prompted and did not grant it are not asked again straight away (a host could otherwise re-prompt
+                // endlessly). A cancel counts too once a prompt was shown: request-then-cancel would re-prompt just the same.
+                if (v.Prompted && v.State is SmVoteState.Refused or SmVoteState.TimedOut or SmVoteState.Cancelled && SmRequestCooldown > TimeSpan.Zero)
+                    _smCooldownUntil = Clock.GetUtcNow().UtcDateTime + SmRequestCooldown;
             }
             v.Decided.TrySetResult(true);
             var kind = v.State switch
@@ -462,14 +486,27 @@ namespace Pulsar4X.Engine.Api
             BroadcastSmVote(vote);
         }
 
-        // Under _smLock (or with the record no longer changing).
+        // Under _smLock (or with the record no longer changing). While the vote is pending nobody, the console included, gets the
+        // yes/no tallies (Approvals = Declines = 0, TalliesHidden): only how many have still to answer (Pending). A tally that
+        // moves as each player answers says who voted which way. The tallies are filled in once the vote is decided.
         private SmVoteStatus BuildSmVoteStatus(SmVoteRecord v, int? viewerFactionId)
         {
             bool eligible = viewerFactionId is { } f && v.Eligible.Contains(f);
             SmVoteChoice? mine = viewerFactionId is { } g && v.Votes.TryGetValue(g, out var c) ? c : null;
+            bool hidden = IsPending(v.State);
             return new SmVoteStatus(v.Id, v.State, v.Action, SmRequesterRole.Host, v.Policy.Mode, v.Policy.Percent,
-                v.Eligible.Count, v.Needed, v.Approvals, v.Declines, v.Pending, v.DeadlineUtc, Clock.GetUtcNow().UtcDateTime,
-                CanVote: eligible && mine == null && v.State == SmVoteState.Open, YourVote: mine, EmptyServerWaitSeconds: v.Policy.EmptyServerWaitSeconds);
+                v.Eligible.Count, v.Needed, hidden ? 0 : v.Approvals, hidden ? 0 : v.Declines, v.Pending, v.DeadlineUtc, Clock.GetUtcNow().UtcDateTime,
+                CanVote: eligible && mine == null && v.State == SmVoteState.Open, YourVote: mine, EmptyServerWaitSeconds: v.Policy.EmptyServerWaitSeconds,
+                TalliesHidden: hidden);
+        }
+
+        // Saves written before votes were anonymised hold each vote's choice and running counts: drop them. Under _smLock.
+        private void ScrubSmLogVotes()
+        {
+            var log = _game.SmLog;
+            for (int i = 0; i < log.Count; i++)
+                if (log[i].Kind == SmLogKind.Voted && (log[i].Vote != null || log[i].Approvals != null || log[i].Needed != null || log[i].Eligible != null))
+                    log[i] = log[i] with { Vote = null, Approvals = null, Needed = null, Eligible = null };
         }
 
         private void BroadcastSmVote(SmVoteRecord v)
@@ -491,6 +528,7 @@ namespace Pulsar4X.Engine.Api
             SmLogEntry stamped;
             lock (_smLock)
             {
+                ScrubSmLogVotes();
                 var log = _game.SmLog;
                 int seq = log.Count == 0 ? 1 : log[^1].Sequence + 1;
                 stamped = entry with { Sequence = seq, RealUtc = Clock.GetUtcNow().UtcDateTime, GameDate = _game.TimePulse.GameGlobalDateTime,
@@ -512,6 +550,7 @@ namespace Pulsar4X.Engine.Api
             SmLogEntry[] backlog; SmVoteStatus? open = null;
             lock (_smLock)
             {
+                ScrubSmLogVotes();
                 backlog = _game.SmLog.Skip(Math.Max(0, _game.SmLog.Count - SmLogBacklog)).ToArray();
                 if (_smVote is { } v && IsPending(v.State)) open = BuildSmVoteStatus(v, session.FactionId);
             }

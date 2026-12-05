@@ -40,6 +40,35 @@ namespace Pulsar4X.Engine.Api
         public const int MaxQueuedFrames = 20_000;
         public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
 
+        /// <summary>Longest player name kept, in UTF-16 units.</summary>
+        public const int MaxPlayerNameLength = 32;
+
+        /// <summary>
+        /// A player's chosen name as the server keeps and shows it (the lobby shows it before anyone authenticates): control and
+        /// invisible formatting characters (bells, escapes, bidi overrides, zero-width marks) removed, whitespace (newlines and tabs
+        /// included) collapsed to one space, trimmed, and cut to <see cref="MaxPlayerNameLength"/> without splitting a surrogate pair.
+        /// Null when nothing is left.
+        /// </summary>
+        public static string? CleanPlayerName(string? raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            var b = new System.Text.StringBuilder(Math.Min(raw.Length, 64));
+            bool space = false;
+            foreach (char c in raw)
+            {
+                if (char.IsWhiteSpace(c)) { space = b.Length > 0; continue; }   // tabs and newlines become one space
+                var cat = char.GetUnicodeCategory(c);
+                if (cat is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format) continue;
+                if (space) { b.Append(' '); space = false; }
+                b.Append(c);
+            }
+            if (b.Length == 0) return null;
+            int len = Math.Min(b.Length, MaxPlayerNameLength);
+            if (len < b.Length && char.IsHighSurrogate(b[len - 1])) len--;
+            return b.ToString(0, len);
+        }
+
+
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         public NetworkGameHost(Game game, EngineGameServer server, FactionTokenStore tokens, IPAddress address, int port)
@@ -226,8 +255,7 @@ namespace Pulsar4X.Engine.Api
                             _host._byFaction[result.Session.FactionId] = this;
                         }
                         _session = result.Session;
-                        var name = (req.PlayerName ?? "").Trim();
-                        PlayerName = name.Length == 0 ? null : name.Length > 32 ? name[..32] : name;
+                        PlayerName = CleanPlayerName(req.PlayerName);
                         old?.Close();   // reconnect: the token holder replaces any earlier connection
                     }
                     Respond(f.Id, result);

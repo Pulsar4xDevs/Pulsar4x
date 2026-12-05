@@ -124,6 +124,78 @@ namespace Pulsar4X.Tests
             Assert.That(Log(Server).Last().Kind, Is.EqualTo(SmLogKind.Left));
         }
 
+        [Test]
+        public void EnterReveal_UnderAChunkPolicy_StopsTheRunningChunk_AnsweringPromptly_AndLeaveResumesIt()
+        {
+            Tp.TickFrequency = TimeSpan.FromMilliseconds(20);
+            Tp.Ticklength = TimeSpan.FromHours(1);
+            _game.TimePolicy = new TimePolicy { Chunks = new ChunkSchedule { GameTime = TimeSpan.FromDays(3650), DailyAt = "00:00", TimeZoneId = "UTC" } };
+            Server.StartScheduler();
+            var host = Join(_human);
+            Server.SetTimeControl(host.Session, new TimeControlRequest(TimeControlAction.RunChunkNow));
+            Assert.That(SpinWait.SpinUntil(() => Tp.IsRunning, 5000), Is.True, "the chunk runs");
+            var chunkEnd = Tp.RunUntil;
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).Outcome, Is.EqualTo(SmAccessOutcome.Approved));
+            var enter = Task.Run(() => Server.AdminEnterSm());
+            Assert.That(enter.Wait(3000), Is.True, "Enter answers promptly instead of waiting out the chunk");
+            Assert.That(enter.Result.Accepted, Is.True, enter.Result.RejectionReason);
+            Assert.That(Tp.IsRunning, Is.False, "a player's Pause is ignored under chunks, but SM stops the chunk");
+            var frozen = Tp.GameGlobalDateTime;
+            Thread.Sleep(150);
+            Assert.That(Tp.GameGlobalDateTime, Is.EqualTo(frozen), "nothing advances while held");
+            Assert.That(Tp.RunUntil, Is.EqualTo(chunkEnd), "the chunk keeps its end");
+            Server.SetTimeControl(host.Session, new TimeControlRequest(TimeControlAction.Start));
+            Assert.That(Tp.IsRunning, Is.False, "and nobody can restart it during SM");
+
+            Assert.That(Server.AdminLeaveSm().Accepted, Is.True);
+            Assert.That(SpinWait.SpinUntil(() => Tp.IsRunning, 5000), Is.True, "leaving resumes the chunk where it stopped");
+            Assert.That(Tp.RunUntil, Is.EqualTo(chunkEnd));
+            Tp.RunUntil = null;
+        }
+
+        [Test]
+        public void EnterEdit_RefusesAndStaysApproved_WhenTheClockDoesNotStopInTime()
+        {
+            // A step that will not finish: a zero wait cannot see it stop. Enter refuses, keeps the approval and leaves the clock alone.
+            StartClock();
+            Server.SmHoldStopTimeout = TimeSpan.Zero;
+            Enter_Approve(SmActionKind.Edit);
+            bool sawRefusal = false;
+            for (int i = 0; i < 20 && !sawRefusal; i++)
+            {
+                var r = Server.AdminEnterSm();
+                if (r.Accepted) { Server.AdminLeaveSm(); Enter_Approve(SmActionKind.Edit); StartClock(); continue; }   // it happened to be between steps
+                sawRefusal = true;
+                Assert.That(r.RejectionReason, Does.Contain("did not stop in time"));
+                Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Approved), "still approved: try again or leave");
+                Assert.That(Server.SmHoldsClock, Is.False);
+                Assert.That(Tp.HoldReason, Is.Null);
+                Assert.That(SpinWait.SpinUntil(() => Tp.IsRunning, 2000), Is.True, "the clock goes back to running");
+            }
+            Assert.That(sawRefusal, Is.True);
+            Server.SmHoldStopTimeout = TimeSpan.FromSeconds(5);
+            Assert.That(Server.AdminEnterSm().Accepted, Is.True, "with time to stop, the same approval enters");
+            Assert.That(Tp.IsRunning, Is.False);
+        }
+
+        private void Enter_Approve(SmActionKind kind)
+        {
+            var r = Server.AdminRequestSm(kind);
+            Assert.That(r.Outcome, Is.EqualTo(SmAccessOutcome.Approved), r.Reason);
+        }
+
+        [Test]
+        public void LiveProjections_NeverUseOwnerViews_EvenForTheGameMaster()
+        {
+            int gm = _game.GameMasterFaction.Id;
+            var live = new GameProjector(_game).ProjectEntity(_colony, gm);
+            var sm = new GameProjector(_game) { OwnerViewsForGameMaster = true }.ProjectEntity(_colony, gm);
+            Assert.That(live.Views.OfType<CargoStorageView>().Any(), Is.False, "a live GameMaster session sees what it always did");
+            Assert.That(sm.Views.OfType<CargoStorageView>().Any(), Is.True, "only the SM snapshot projector shows the owner's views");
+            var player = new GameProjector(_game) { OwnerViewsForGameMaster = true }.ProjectEntity(_colony, _grey);
+            Assert.That(player.Views.OfType<CargoStorageView>().Any(), Is.False, "and never for another player");
+        }
+
         // ----- snapshots -----
 
         [Test]

@@ -85,7 +85,8 @@ namespace Pulsar4X.Tests
             Assert.That(prompt.AccessKind, Is.EqualTo(SmActionKind.Reveal));
             Assert.That(prompt.Requester, Is.EqualTo(SmRequesterRole.Host));
             Assert.That(prompt.ExpiresUtc, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddSeconds(60)));
-            Assert.That((prompt.Eligible, prompt.Needed, prompt.Approvals), Is.EqualTo((2, 2, 1)));
+            Assert.That((prompt.Eligible, prompt.Needed, prompt.Pending), Is.EqualTo((2, 2, 1)), "the host counts yes; one still to answer");
+            Assert.That((prompt.Approvals, prompt.Declines, prompt.TalliesHidden), Is.EqualTo((0, 0, true)), "no tallies while it is open");
             Assert.That(LastVote(host.Events).YourVote, Is.EqualTo(SmVoteChoice.HostApproves));
 
             var ok = _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, prompt.RequestId, true));
@@ -158,7 +159,9 @@ namespace Pulsar4X.Tests
             guest.Sub.Dispose();
             _server.Disconnect(guest.Session);
             Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Refused));
-            Assert.That(Log(host.Events).Any(l => l.Kind == SmLogKind.Voted && l.Vote == SmVoteChoice.Disconnected), Is.True);
+            Assert.That((LastVote(host.Events).Declines, LastVote(host.Events).TalliesHidden), Is.EqualTo((1, false)), "the drop is the decline in the decided tally");
+            Assert.That(Log(host.Events).Count(l => l.Kind == SmLogKind.Voted), Is.EqualTo(2), "the host's yes and the drop, each just 'a player voted'");
+            Assert.That(Log(host.Events).Where(l => l.Kind == SmLogKind.Voted).All(l => l.Vote == null && l.Approvals == null), Is.True);
         }
 
         [Test]
@@ -174,14 +177,131 @@ namespace Pulsar4X.Tests
             var id = LastVote(host.Events).RequestId;
             Assert.That(LastVote(host.Events).Needed, Is.EqualTo(3), "everyone: the host and both guests");
             Assert.That(_server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            int votedLines = Log(host.Events).Count(l => l.Kind == SmLogKind.Voted);
             guest.Sub.Dispose();
             _server.Disconnect(guest.Session);
             var afterDrop = LastVote(host.Events);
             Assert.That(afterDrop.State, Is.EqualTo(SmVoteState.Open), "the yes stands: the drop is not a no");
-            Assert.That(afterDrop.Approvals, Is.EqualTo(2));
-            Assert.That(Log(host.Events).Any(l => l.Kind == SmLogKind.Voted && l.Vote == SmVoteChoice.Disconnected), Is.False, "a voted player's drop is not logged as a no");
+            Assert.That(afterDrop.Pending, Is.EqualTo(1), "only the third player still to answer");
+            Assert.That(Log(host.Events).Count(l => l.Kind == SmLogKind.Voted), Is.EqualTo(votedLines), "a voted player's drop is not logged again");
             Assert.That(_server.SubmitCommand(other.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
             Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved));
+        }
+
+        [Test]
+        public void DropBeforeVoting_IsAnEarlyDecline_RefusedAtOnce_NotAtTheTimeout()
+        {
+            var third = Pulsar4X.Factions.FactionFactory.CreateFaction(_game, "Third Empire").Id;
+            _game.AdditionalHumanFactionIds.Add(third);
+            var host = Join(_human);
+            var guest = Join(_grey);
+            Join(third);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { TimeoutSeconds = 60 };
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(LastVote(host.Events).Pending, Is.EqualTo(2));
+            guest.Sub.Dispose();
+            _server.Disconnect(guest.Session);   // no time passes
+            var decided = LastVote(host.Events);
+            Assert.That(decided.State, Is.EqualTo(SmVoteState.Refused), "everyone can no longer say yes: refused now, the third player not waited for");
+            Assert.That((decided.Approvals, decided.Declines, decided.Pending), Is.EqualTo((1, 1, 1)), "the drop is counted as the decline");
+            Assert.That(Log(host.Events).Last().Kind, Is.EqualTo(SmLogKind.Refused));
+        }
+
+        [Test]
+        public void Votes_AreLoggedAsAPlayerVotedOnly_AndTalliesStayHiddenFromEveryoneUntilDecided()
+        {
+            var third = Pulsar4X.Factions.FactionFactory.CreateFaction(_game, "Third Empire").Id;
+            _game.AdditionalHumanFactionIds.Add(third);
+            var host = Join(_human);
+            var guest = Join(_grey);
+            var other = Join(third);
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(60) with { EmptyServerWaitSeconds = 0 };   // 2 of 3
+            Server.AdminRequestSm(SmActionKind.Edit);
+            var id = LastVote(guest.Events).RequestId;
+            Assert.That(_server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, false)).Accepted, Is.True);
+            foreach (var status in new[] { LastVote(host.Events), LastVote(guest.Events), LastVote(other.Events), Server.GetAdminStatus(null).SmVote! })
+            {
+                Assert.That(status.State, Is.EqualTo(SmVoteState.Open));
+                Assert.That((status.Approvals, status.Declines, status.TalliesHidden, status.Pending), Is.EqualTo((0, 0, true, 1)), "nobody, the console included, sees which way it is going");
+            }
+            Assert.That(LastVote(guest.Events).YourVote, Is.EqualTo(SmVoteChoice.Decline), "a voter still sees their own answer");
+            Assert.That(LastVote(other.Events).YourVote, Is.Null);
+            var voted = Log(other.Events).Where(l => l.Kind == SmLogKind.Voted).ToList();
+            Assert.That(voted, Has.Count.EqualTo(2));
+            Assert.That(voted.All(l => l.Vote == null && l.Approvals == null && l.Needed == null && l.Eligible == null), Is.True, "no choice, no running counts");
+            Assert.That(voted.Select(l => (l.Who, l.ActionKind)).Distinct(), Is.EqualTo(new[] { ("A player", "Voted") }));
+            Assert.That(Server.SmLogEntries().Where(l => l.Kind == SmLogKind.Voted).All(l => l.Vote == null), Is.True, "the console's log too");
+
+            Assert.That(_server.SubmitCommand(other.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            var decided = LastVote(other.Events);
+            Assert.That(decided.State, Is.EqualTo(SmVoteState.Approved));
+            Assert.That((decided.Approvals, decided.Declines, decided.TalliesHidden), Is.EqualTo((2, 1, false)), "the tallies come with the outcome");
+            var outcome = Log(other.Events).Last();
+            Assert.That((outcome.Kind, outcome.Approvals, outcome.Needed, outcome.Eligible), Is.EqualTo((SmLogKind.Approved, (int?)2, (int?)2, (int?)3)));
+        }
+
+        [Test]
+        public void ALegacyLogWithVoteChoices_IsServedWithout_Them()
+        {
+            _game.SmLog.Add(new SmLogEntry { Sequence = 1, Kind = SmLogKind.Voted, Action = SmActionKind.Reveal, Vote = SmVoteChoice.Decline, Approvals = 1, Needed = 2, Eligible = 3 });
+            _game.SmLog.Add(new SmLogEntry { Sequence = 2, Kind = SmLogKind.Refused, Action = SmActionKind.Reveal, Approvals = 1, Needed = 2, Eligible = 3 });
+            var served = Server.SmLogEntries();
+            Assert.That((served[0].Vote, served[0].Approvals, served[0].Needed, served[0].Eligible), Is.EqualTo(((SmVoteChoice?)null, (int?)null, (int?)null, (int?)null)));
+            Assert.That(served[1].Approvals, Is.EqualTo(1), "outcome lines keep their tallies");
+            var joined = Join(_human);
+            Assert.That(Log(joined.Events).Single(l => l.Kind == SmLogKind.Voted).Vote, Is.Null, "nor in a new player's backlog");
+            Assert.That(_game.SmLog[0].Vote, Is.Null, "and the next save no longer holds it");
+        }
+
+        [Test]
+        public void AfterARefusalOrTimeout_TheHostWaitsOutTheCooldown_BeforeAskingAgain()
+        {
+            Join(_human);
+            var guest = Join(_grey);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { TimeoutSeconds = 60 };
+            Assert.That(Server.SmRequestCooldown, Is.EqualTo(TimeSpan.FromMinutes(2)), "the default");
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, LastVote(guest.Events).RequestId, false));
+            Assert.That(LastVote(guest.Events).State, Is.EqualTo(SmVoteState.Refused));
+
+            var again = Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That((again.Success, again.Outcome, again.RetryAfterSeconds), Is.EqualTo((false, SmAccessOutcome.Failed, (int?)120)));
+            Assert.That(again.Reason, Does.Contain("120"));
+            _time.Advance(TimeSpan.FromSeconds(119));
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).RetryAfterSeconds, Is.EqualTo(1));
+            _time.Advance(TimeSpan.FromSeconds(1));
+            var asked = Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That((asked.Success, asked.Vote!.State), Is.EqualTo((true, SmVoteState.Open)), "allowed again after 2 minutes");
+
+            _time.Advance(TimeSpan.FromSeconds(61));                       // this one times out: the cooldown starts again
+            Assert.That(LastVote(guest.Events).State, Is.EqualTo(SmVoteState.TimedOut));
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).RetryAfterSeconds, Is.EqualTo(120));
+
+            Server.SmRequestCooldown = TimeSpan.Zero;                      // configurable in code; zero turns it off for the next outcome
+            _time.Advance(TimeSpan.FromMinutes(2));
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, LastVote(guest.Events).RequestId, false));
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).Success, Is.True, "no cooldown when it is zero");
+        }
+
+        [Test]
+        public void ACancelCounts_OnceAPromptWasShown_ButNotDuringTheEmptyServerWait()
+        {
+            var host = Join(_human);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { EmptyServerWaitSeconds = 3600 };
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+            Assert.That(Server.AdminCancelSm().Accepted, Is.True);
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).Success, Is.True, "nobody had been asked: no cooldown");
+            Server.AdminCancelSm();
+
+            var guest = Join(_grey);
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(LastVote(guest.Events).State, Is.EqualTo(SmVoteState.Open));
+            Server.AdminCancelSm();                                        // request-then-cancel would re-prompt just the same
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).RetryAfterSeconds, Is.EqualTo(120));
+            Server.AdminConnectionLost();
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).Success, Is.False, "the console reconnecting does not reset it");
         }
 
         [Test]
@@ -363,7 +483,7 @@ namespace Pulsar4X.Tests
             Assert.That(prompt.State, Is.EqualTo(SmVoteState.Open));
             Assert.That(prompt.CanVote, Is.True, "the newcomer gets the normal prompt");
             Assert.That(prompt.ExpiresUtc, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddSeconds(60)), "the timeout starts when the vote begins");
-            Assert.That((prompt.Eligible, prompt.Needed, prompt.Approvals), Is.EqualTo((2, 2, 1)), "75% of 2 connected, the host counts yes");
+            Assert.That((prompt.Eligible, prompt.Needed, prompt.Pending, prompt.Approvals), Is.EqualTo((2, 2, 1, 0)), "75% of 2 connected, the host counts yes (tallies hidden while open)");
             Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Open));
 
             _time.Advance(TimeSpan.FromMinutes(40));       // past the old empty-wait deadline: that timer is gone
@@ -679,6 +799,7 @@ namespace Pulsar4X.Tests
             var guest = Join(_grey);
             using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
             _game.SmConsentPolicy = SmConsentPolicy.Everyone();
+            _server.SmRequestCooldown = TimeSpan.Zero;   // this test re-asks straight after declines; the cooldown has its own tests
 
             var started = (await c.RequestSmPendingAsync(SmActionKind.Reveal))!;
             Assert.That((started.Success, started.Outcome), Is.EqualTo((true, SmAccessOutcome.Pending)));
@@ -792,6 +913,36 @@ namespace Pulsar4X.Tests
             var reply = WireFraming.ReadAsync(s, 1 << 20).Result;
             Assert.That(WireJson.Deserialize<AdminResult>(reply!.Body!.Value)!.Success, Is.False);
             Assert.That(ReadUntilClosed(s), Is.True, "closed after the refusal");
+        }
+
+        [TestCase("")]
+        [TestCase("0")]
+        [TestCase("0123456789abcdef")]                       // the first half
+        [TestCase("0123456789abcdef0123456789abcde")]        // all but the last character
+        [TestCase("0123456789abcdef0123456789abcdef0")]      // one too many
+        [TestCase("0123456789ABCDEF0123456789ABCDEF")]       // case matters
+        public void EmptyPartialOrNearlyRightTokens_AreRefused(string presented)
+        {
+            Assert.ThrowsAsync<UnauthorizedAccessException>(() => AdminChannelClient.ConnectAsync(_admin.Port, presented));
+            using var tcp = new TcpClient();
+            tcp.Connect(IPAddress.Loopback, _admin.Port);
+            var s = tcp.GetStream();
+            WireFraming.WriteAsync(s, new WireFrame { Op = AdminOp.Hello, Id = 1, Body = JsonSerializer.SerializeToElement(new AdminHello(presented), WireJson.Options) }).Wait();
+            var reply = WireFraming.ReadAsync(s, 1 << 20).Result;
+            Assert.That(WireJson.Deserialize<AdminResult>(reply!.Body!.Value)!.Success, Is.False);
+            Assert.That(ReadUntilClosed(s), Is.True);
+        }
+
+        [Test]
+        public void AHelloWithNoToken_IsRefused()
+        {
+            using var tcp = new TcpClient();
+            tcp.Connect(IPAddress.Loopback, _admin.Port);
+            var s = tcp.GetStream();
+            WireFraming.WriteAsync(s, new WireFrame { Op = AdminOp.Hello, Id = 1, Body = JsonSerializer.SerializeToElement(new { }, WireJson.Options) }).Wait();
+            var reply = WireFraming.ReadAsync(s, 1 << 20).Result;
+            if (reply != null) Assert.That(WireJson.Deserialize<AdminResult>(reply.Body!.Value)!.Success, Is.False);
+            Assert.That(ReadUntilClosed(s), Is.True);
         }
 
         [Test]
@@ -962,13 +1113,40 @@ namespace Pulsar4X.Tests
             Assert.That(NetworkGameHost.DefaultBindAddress, Is.EqualTo("0.0.0.0"));
             Assert.That(IPAddress.Parse(NetworkGameHost.DefaultBindAddress), Is.EqualTo(IPAddress.Any));
             Assert.That(NetworkGameHost.DefaultPort, Is.EqualTo(4200));
+            // Checked as a constant only: a test must not open a port on every interface of the machine it runs on.
+        }
+
+        [Test]
+        public async Task PlayerNames_AreCleanedOfControlCharacters_BeforeAnyoneSeesThem()
+        {
             var tokens = new FactionTokenStore();
-            tokens.GetOrCreate(_human);
-            using var host = new NetworkGameHost(_game, _server, tokens, IPAddress.Parse(NetworkGameHost.DefaultBindAddress), 0);
+            var tok = tokens.GetOrCreate(_grey);
+            using var host = new NetworkGameHost(_game, _server, tokens, IPAddress.Loopback, 0);
             host.Start();
-            using var probe = new TcpClient();
-            probe.Connect(IPAddress.Loopback, host.Port);   // reachable on loopback as well as LAN
-            Assert.That(probe.Connected, Is.True);
+            using var player = new RemoteGameServer("127.0.0.1", host.Port);
+            Assert.That(player.Connect(new ConnectRequest { FactionId = _grey, Credential = tok, PlayerName = "Alice\u0007\nInjected\u202E" }).Success, Is.True);
+            using var stranger = new RemoteGameServer("127.0.0.1", host.Port);
+            var lobby = await stranger.GetLobbyAsync();
+            Assert.That(lobby!.Slots.Single(s => s.FactionId == _grey).PlayerName, Is.EqualTo("Alice Injected"), "the unauthenticated lobby shows the cleaned name");
+        }
+
+        [TestCase(null, null)]
+        [TestCase("", null)]
+        [TestCase("   ", null)]
+        [TestCase("\u0007\u001b[31m", "[31m")]
+        [TestCase("  Bob \t\r\n  Smith ", "Bob Smith")]
+        [TestCase("Zoë 星", "Zoë 星")]
+        [TestCase("evil\u202Egnp.exe", "evilgnp.exe")]
+        [TestCase("zero\u200Bwidth\uFEFF", "zerowidth")]
+        public void CleanPlayerName_StripsControlAndFormatCharacters(string? raw, string? expected)
+            => Assert.That(NetworkGameHost.CleanPlayerName(raw), Is.EqualTo(expected));
+
+        [Test]
+        public void CleanPlayerName_CapsTheLength_WithoutSplittingASurrogatePair()
+        {
+            Assert.That(NetworkGameHost.CleanPlayerName(new string('a', 40)), Has.Length.EqualTo(NetworkGameHost.MaxPlayerNameLength));
+            var name = new string('a', 31) + "\U0001F600tail";   // the emoji straddles the cap
+            Assert.That(NetworkGameHost.CleanPlayerName(name), Is.EqualTo(new string('a', 31)));
         }
 
         [Test]
@@ -1022,25 +1200,55 @@ namespace Pulsar4X.Tests
         [Test]
         public void ConcurrentFirstSubscribers_BothRegister_AndNeitherThrows()
         {
-            for (int round = 0; round < 50; round++)
+            const int threads = 8;
+            for (int round = 0; round < 200; round++)
             {
                 Pulsar4X.Messaging.MessagePublisher.Instance.Clear();   // as a new game does
-                int a = 0, b = 0;
-                using var gate = new Barrier(2);
+                var hits = new int[threads];
+                using var gate = new Barrier(threads);
                 Exception? failure = null;
-                Pulsar4X.Messaging.MessagePublisher.MessageHandler ha = _ => { Interlocked.Increment(ref a); return Task.CompletedTask; };
-                Pulsar4X.Messaging.MessagePublisher.MessageHandler hb = _ => { Interlocked.Increment(ref b); return Task.CompletedTask; };
-                Thread Sub(Pulsar4X.Messaging.MessagePublisher.MessageHandler h) => new(() =>
+                var workers = Enumerable.Range(0, threads).Select(i => new Thread(() =>
                 {
+                    Pulsar4X.Messaging.MessagePublisher.MessageHandler h = _ => { Interlocked.Increment(ref hits[i]); return Task.CompletedTask; };
                     try { gate.SignalAndWait(); Pulsar4X.Messaging.MessagePublisher.Instance.Subscribe(Pulsar4X.Messaging.MessageTypes.EntityAdded, h); }
                     catch (Exception e) { failure = e; }
-                });
-                var t1 = Sub(ha); var t2 = Sub(hb);
-                t1.Start(); t2.Start(); t1.Join(); t2.Join();
+                })).ToList();
+                workers.ForEach(t => t.Start());
+                workers.ForEach(t => t.Join());
                 Assert.That(failure, Is.Null, $"round {round}: {failure}");
                 Pulsar4X.Messaging.MessagePublisher.Instance.Publish(Pulsar4X.Messaging.Message.Create(Pulsar4X.Messaging.MessageTypes.EntityAdded)).Wait();
-                Assert.That((a, b), Is.EqualTo((1, 1)), $"round {round}: both handlers are registered");
+                Assert.That(hits, Is.All.EqualTo(1), $"round {round}: every handler is registered");
             }
+        }
+
+        [Test]
+        public void AThrowingHandler_DoesNotStopTheLaterOnes_AndTheFaultIsStillReported()
+        {
+            var publisher = Pulsar4X.Messaging.MessagePublisher.Instance;
+            publisher.Clear();
+            int later = 0, filtered = 0;
+            var type = Pulsar4X.Messaging.MessageTypes.FleetReorganized;
+            publisher.Subscribe(type, _ => throw new InvalidOperationException("boom"));                        // throws before returning a task
+            publisher.Subscribe(type, _ => Task.FromException(new InvalidOperationException("async boom")));
+            publisher.Subscribe(type, _ => Task.CompletedTask, _ => throw new InvalidOperationException("filter boom"));
+            publisher.Subscribe(type, _ => { Interlocked.Increment(ref later); return Task.CompletedTask; });
+            publisher.Subscribe(type, _ => { Interlocked.Increment(ref filtered); return Task.CompletedTask; }, _ => false);
+            var task = publisher.Publish(Pulsar4X.Messaging.Message.Create(type));
+            Assert.That(later, Is.EqualTo(1), "the handler after the throwing ones still ran");
+            Assert.That(filtered, Is.Zero);
+            Assert.That(task.IsFaulted, Is.True, "the engine still hears about the faults");
+            Assert.That(task.Exception!.InnerExceptions.Select(e => e.Message), Is.EquivalentTo(new[] { "boom", "async boom", "filter boom" }));
+
+            // A handler that unsubscribes itself mid-delivery changes the next delivery, not this one.
+            publisher.Clear();
+            int first = 0, second = 0;
+            Pulsar4X.Messaging.MessagePublisher.MessageHandler h2 = _ => { second++; return Task.CompletedTask; };
+            publisher.Subscribe(type, _ => { first++; publisher.Unsubscribe(type, h2); return Task.CompletedTask; });
+            publisher.Subscribe(type, h2);
+            publisher.Publish(Pulsar4X.Messaging.Message.Create(type)).Wait();
+            publisher.Publish(Pulsar4X.Messaging.Message.Create(type)).Wait();
+            Assert.That((first, second), Is.EqualTo((2, 1)));
+            publisher.Clear();
         }
 
         [Test]
@@ -1104,6 +1312,25 @@ namespace Pulsar4X.Tests
             Assert.That(FactionTokenStore.Mask("0123456789abcdef0123456789abcdef"), Is.EqualTo("0123***"));
             Assert.That(FactionTokenStore.Mask("short"), Is.EqualTo("***"));
             Assert.That(FactionTokenStore.Mask(null), Is.EqualTo("***"));
+        }
+
+        [Test]
+        public void TheTokensFile_IsOwnerOnly_AndLeavesNoTempFileBehind()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "p4x-tokens-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var path = Path.Combine(dir, "tokens.json");
+                var store = new FactionTokenStore(path);
+                var a = store.GetOrCreate(1);
+                var b = store.GetOrCreate(2);
+                if (!OperatingSystem.IsWindows())
+                    Assert.That(File.GetUnixFileMode(path), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+                Assert.That(Directory.GetFiles(dir).Select(Path.GetFileName), Is.EqualTo(new[] { "tokens.json" }), "the temp file was moved, not left");
+                var reloaded = new FactionTokenStore(path);
+                Assert.That((reloaded.Validate(1, a), reloaded.Validate(2, b)), Is.EqualTo((true, true)));
+            }
+            finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
         }
 
         [Test]

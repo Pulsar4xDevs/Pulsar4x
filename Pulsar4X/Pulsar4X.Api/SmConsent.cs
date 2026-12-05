@@ -220,9 +220,10 @@ public sealed record SmLogEntry
     public SmLogKind Kind { get; init; }
     public SmActionKind Action { get; init; }
     public SmRequesterRole Requester { get; init; }
-    /// <summary>Set for <see cref="SmLogKind.Voted"/> only.</summary>
+    /// <summary>No longer set: a <see cref="SmLogKind.Voted"/> line says only that a player voted (older saves are scrubbed
+    /// when served). Kept so old saves still load.</summary>
     public SmVoteChoice? Vote { get; init; }
-    /// <summary>Counts at the time of the entry (vote entries and outcomes).</summary>
+    /// <summary>Counts on outcome lines (and the threshold on VoteStarted). Never on a <see cref="SmLogKind.Voted"/> line.</summary>
     public int? Approvals { get; init; }
     public int? Needed { get; init; }
     public int? Eligible { get; init; }
@@ -241,10 +242,10 @@ public sealed record SmLogEntry
         _ => Requester.ToString(),
     };
 
-    /// <summary>What kind of action, e.g. "Requested Reveal", "Voted Decline", "TimedOut Reveal", "PolicyChanged Percent 60".</summary>
+    /// <summary>What kind of action, e.g. "Requested Reveal", "Voted", "TimedOut Reveal", "PolicyChanged Percent 60".</summary>
     public string ActionKind => Kind switch
     {
-        SmLogKind.Voted => "Voted " + Vote,
+        SmLogKind.Voted => Vote is { } legacy ? "Voted " + legacy : "Voted",   // the server no longer sets Vote
         SmLogKind.PolicyChanged => "PolicyChanged " + Mode + (Percent is { } p ? " " + p : ""),
         SmLogKind.Edited => "Edited " + Edit,
         SmLogKind.ObserveEntered or SmLogKind.ObserveLeft => Kind.ToString(),
@@ -255,6 +256,8 @@ public sealed record SmLogEntry
 /// <summary>
 /// The live state of an SM consent vote, pushed to every session as <see cref="GameEventType.SmConsentVote"/>: the prompt
 /// while <see cref="State"/> is <see cref="SmVoteState.Open"/>, then the result. Counts only, never who voted which way.
+/// While the vote is pending, <see cref="Approvals"/> and <see cref="Declines"/> are 0 for everyone (console included) and
+/// <see cref="TalliesHidden"/> is true: show "Eligible − Pending of Eligible have answered". The decided status carries the tallies.
 /// <see cref="CanVote"/> and <see cref="YourVote"/> are per receiver.
 /// </summary>
 public sealed record SmVoteStatus(
@@ -273,7 +276,8 @@ public sealed record SmVoteStatus(
     DateTime ServerNowUtc,
     bool CanVote = false,
     SmVoteChoice? YourVote = null,
-    int EmptyServerWaitSeconds = 0);
+    int EmptyServerWaitSeconds = 0,
+    bool TalliesHidden = false);
 
 /// <summary>Replace the game's <see cref="SmConsentPolicy"/>. Host only; applies to the next vote. <c>TargetEntityId</c> is ignored.</summary>
 public sealed record SetSmConsentPolicyCommand(int TargetEntityId, SmConsentPolicy Policy) : GameCommand(TargetEntityId);

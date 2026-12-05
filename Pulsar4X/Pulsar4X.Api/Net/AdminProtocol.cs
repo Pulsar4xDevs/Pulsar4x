@@ -115,8 +115,10 @@ public enum SmAccessOutcome
 /// connection lost). <c>Success=true</c> only says the request ran: Outcome is then Approved, ApprovedEmptyServer, Declined,
 /// TimedOut or Cancelled when decided, or Pending (WaitForOutcome=false only), and is NOT necessarily an approval.
 /// </remarks>
+/// <param name="RetryAfterSeconds">Set when refused by the re-request cooldown (after a vote that prompted players ended
+/// Refused, TimedOut or Cancelled): how long until the host may ask again.</param>
 public sealed record AdminSmRequestResult(bool Success, string? Reason, SmVoteStatus? Vote, SmAccessOutcome Outcome = SmAccessOutcome.Failed,
-    bool TimedOut = false, bool ConnectionLost = false);
+    bool TimedOut = false, bool ConnectionLost = false, int? RetryAfterSeconds = null);
 
 /// <summary>The clock, and nothing else about the game.</summary>
 /// <param name="PausedByVote">Stopped by an event halt that waits for every connected player's Ready (or the host's Resume).</param>

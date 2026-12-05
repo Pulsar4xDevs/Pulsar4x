@@ -292,6 +292,15 @@ namespace Pulsar4X.Engine
         /// <summary>
         /// Blocks until the current step's task has finished. A faulted step still counts as finished.
         /// </summary>
+        /// <summary>Like <see cref="WaitUntilStopped()"/>, but gives up after <paramref name="timeout"/>. True when the step finished.</summary>
+        public bool WaitUntilStopped(TimeSpan timeout)
+        {
+            var task = _timeSimulationTask;
+            if (task == null) return true;
+            try { return task.Wait(timeout); }
+            catch (AggregateException) { return true; }
+        }
+
         public void WaitUntilStopped()
         {
             try
