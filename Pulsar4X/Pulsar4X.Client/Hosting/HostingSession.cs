@@ -138,9 +138,10 @@ public sealed class HostingSession
     /// Stops the server. Normally through the admin channel: Shutdown saves the game (progress frames become "Saving...")
     /// and the server then exits; after a successful save we wait up to 15 s for the process to go, then kill it if it
     /// hangs. A client-side timeout is not treated as dead: the process is left running (it may still be saving). The
-    /// kill is only the fallback when there was never an admin channel, or after a successful save when the process does
-    /// not exit. If the server answers that it could not save it is left running unless <paramref name="force"/>
-    /// ("Stop without saving"). Kills only the recorded pid.
+    /// process fallback is only when there was never an admin channel, or after a successful save when the process does
+    /// not exit. On Unix a no-admin Stop sends SIGTERM first (Server.Host saves on SIGTERM) and waits, and kills only
+    /// after that grace; on Windows it kills immediately (no SIGTERM-save path). If the server answers that it could not
+    /// save it is left running unless <paramref name="force"/> ("Stop without saving"). Signals only the recorded pid.
     /// </summary>
     public async Task<HostStopStatus> StopAsync(bool force = false)
     {
@@ -173,14 +174,18 @@ public sealed class HostingSession
         }
         if (ServerProcessManager.IsRunning(record) && (force || step is HostStopStep.WaitForExit or HostStopStep.KillFallback))
         {
-            killed = true;
-            if (!ServerProcessManager.Stop(record, out var error))
-                return HostStopStatus.Failed(error ?? "Could not stop the server.", canForce: false);
+            // Force, and a hung process after a successful Shutdown, kill now. KillFallback (no admin channel): SIGTERM
+            // then wait then Kill on Unix; Kill now on Windows.
+            bool killNow = force || step == HostStopStep.WaitForExit;
+            var signalled = ServerProcessManager.StopDetailed(record, force: killNow);
+            if (!signalled.Exited)
+                return HostStopStatus.Failed(signalled.Error ?? "Could not stop the server.", canForce: false);
+            killed = signalled.Killed;
         }
         bool exited = !ServerProcessManager.IsRunning(record);
         string message = force
             ? "Server stopped without saving."
-            : HostStopPlan.Message(step, shutdown, saveName, exited, killed);
+            : HostStopPlan.Message(step, shutdown, saveName, exited, killed, windows: OperatingSystem.IsWindows());
         if (!exited) return HostStopStatus.Failed(message, canForce: false);
 
         ForgetStopped();

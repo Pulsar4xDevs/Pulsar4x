@@ -80,7 +80,7 @@ namespace Pulsar4X.Tests.Hosting
     internal sealed class FakeSmView : ISmViewOpener
     {
         public FakeSmView(bool canOpen) { CanOpen = canOpen; }
-        public bool CanOpen { get; }
+        public bool CanOpen { get; set; }
         public string? MissingReason => CanOpen ? null : "fake: cannot open";
         public bool Opened { get; private set; }
         public bool OpenResult { get; set; } = true;

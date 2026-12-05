@@ -168,9 +168,9 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(slot.FactionId.ToString());
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(slot.IsHostFaction ? slot.Name + " (you)" : slot.Name);
+                ImGui.TextUnformatted(slot.IsHostFaction ? HostDisplayText.Safe(slot.Name) + " (you)" : HostDisplayText.Safe(slot.Name));
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(slot.Claimed ? (string.IsNullOrEmpty(slot.PlayerName) ? "yes" : slot.PlayerName) : "-");
+                ImGui.TextUnformatted(slot.Claimed ? (string.IsNullOrEmpty(slot.PlayerName) ? "yes" : HostDisplayText.Safe(slot.PlayerName)) : "-");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(HostTokens.Display(slot.Token, _showTokens));
                 ImGui.TableNextColumn();
@@ -324,7 +324,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             ImGui.TreePop();
         }
         else if (log is not { Count: > 0 })
-            ImGui.TextDisabled("SM log: nothing yet. Every request, vote and entry is logged here and shown to all players (who and what kind of action only).");
+            ImGui.TextDisabled("SM log: nothing yet. Every request, vote and entry is logged here (who and what kind of action only). The console reads it from the admin channel; joined players get the same log on the game connection and can open it from the time controls.");
     }
 
     /// <summary>Who plus action kind, newest first. Never names or places: the server's log carries neither.</summary>
@@ -435,7 +435,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         else
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
-            ImGui.TextWrapped(HostStopPlan.Warning(session.Admin.IsSupported, System.IO.Path.GetFileName(record.SavePath)));
+            ImGui.TextWrapped(HostStopPlan.Warning(session.Admin.IsSupported, System.IO.Path.GetFileName(record.SavePath), force: false, windows: OperatingSystem.IsWindows()));
             ImGui.PopStyleColor();
             if (ImGui.Button("Stop Server")) { session.BeginStop(); _confirmStop = false; }
             ImGui.SameLine();

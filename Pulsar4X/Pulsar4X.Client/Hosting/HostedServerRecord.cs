@@ -34,13 +34,34 @@ public sealed record HostedServerRecord
     /// <summary>The admin handoff path convention: the tokens file with its extension changed to <c>.admin.json</c>.</summary>
     public static string DefaultAdminFile(string tokensPath) => System.IO.Path.ChangeExtension(tokensPath, ".admin.json");
 
-    /// <summary>True when <paramref name="pidAlive"/>/<paramref name="pidStartUtc"/> (what the OS says about
-    /// <see cref="Pid"/> now) are this record's process: alive and started when recorded (within 2 s).</summary>
-    public bool IsSameProcess(bool pidAlive, DateTime? pidStartUtc)
+    /// <summary>
+    /// True when <paramref name="pidAlive"/>/<paramref name="pidStartUtc"/> (what the OS says about <see cref="Pid"/> now)
+    /// are this record's process: alive, and started when recorded (within 2 s). An unknown start time on either side is
+    /// treated as "not ours", unless <paramref name="commandLine"/> is this Server.Host (see <see cref="CommandLineIsServerHost"/>).
+    /// That stops a reused pid from being killed when the start time cannot be read.
+    /// </summary>
+    public bool IsSameProcess(bool pidAlive, DateTime? pidStartUtc, string? commandLine = null)
     {
         if (!pidAlive || Pid <= 0) return false;
-        if (ProcessStartUtc is not { } recorded || pidStartUtc is not { } actual) return true;
-        return Math.Abs((recorded - actual).TotalSeconds) <= 2;
+        if (ProcessStartUtc is { } recorded && pidStartUtc is { } actual)
+            return Math.Abs((recorded - actual).TotalSeconds) <= 2;
+        return CommandLineIsServerHost(commandLine);
+    }
+
+    /// <summary>
+    /// True when <paramref name="commandLine"/> is a Pulsar4X.Server.Host invocation (apphost or <c>dotnet .../Pulsar4X.Server.Host.dll</c>).
+    /// The argument is a /proc/pid/cmdline (NUL- or space-separated) or a process command line. An empty or unrelated
+    /// line does not match.
+    /// </summary>
+    public static bool CommandLineIsServerHost(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return false;
+        foreach (var part in commandLine.Split(new[] { '\0', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var name = Path.GetFileName(part.Trim());
+            if (name.StartsWith(ServerHostCommand.ProgramName, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 }
 

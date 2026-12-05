@@ -90,7 +90,7 @@ Done on the client (Pulsar4X.Client/Hosting, Interface/Menus/Host*.cs):
   `Saves/<corp> - hosted - <time>.sav` (never run in the client) and starts the server on it.
 - Main menu: "Host a Save..." (save picked, human factions read from the file's header fields, not loaded) and
   "Host Console..." whenever a server this install started is still running (reattach after a client restart/crash).
-- Server child: `Pulsar4X.Server.Host --save --mods --port --bind (0.0.0.0 default) --tokens [--slots] [--require-mod-hash]`,
+- Server child: `Pulsar4X.Server.Host --save --mods --port --bind (always passed explicitly) --tokens [--slots] [--require-mod-hash]`,
   located beside the client, in a sibling build output, or via `PULSAR4X_SERVER_HOST`. Not tied to the client: no job
   object or kill-on-exit; on Unix its output goes to `Hosting/server.log` (0600) through `sh -c 'exec ...'` (same pid).
   `Hosting/running-server.json` (pid + start time, port, bind, paths; never tokens) is the reattach record.
@@ -111,11 +111,14 @@ Contract: `/workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md` (serv
   the save's own), and `--sm-timeout 60`. The record stores `AdminFilePath` (old records derive it from the tokens path).
 - `AdminChannelHostChannel` (over `AdminChannelClient`) reads the handoff, checks its pid, connects to loopback and reconnects;
   the console polls `getClock` once a second and the SM threshold and log every other second.
-- Stop server = admin Shutdown (save, then the server exits). The kill is only the fallback when the admin channel does not
-  answer, or the server saved but did not exit. If the server says the save failed it is left running; "Stop without saving" kills it.
-- Console clock controls (Pause, Resume, Step once, Set step) and the SM threshold (None / N% / All) are live. The SM log shows
-  who (a role) plus action kind. Players get the Approve/Decline prompt with a countdown (`SmConsentWindow`, from
-  `IClientGalaxy.SmVote`) and an "SM log..." button in the time controls.
+- Stop server = admin Shutdown (save, then the server exits). The process fallback is only when the admin channel does not
+  answer, or the server saved but did not exit. On Unix that fallback is SIGTERM first (Server.Host saves on SIGTERM), then a
+  wait, then SIGKILL only if that process is still running; on Windows it is an immediate kill (no SIGTERM-save path). If the
+  server says the save failed it is left running; "Stop without saving" kills it. "Play is lost" is only shown for Force or Windows.
+- Console clock controls (Pause, Resume, Step once, Set step) and the SM threshold (None / N% / All) are live. The console's
+  SM log (who, a role, plus action kind) is read from the admin channel. Joined players get the Approve/Decline prompt with a
+  countdown (`SmConsentWindow`, from `IClientGalaxy.SmVote`) and can open the same log from the time controls (it is also
+  pushed on the game connection, not only served on the admin channel).
 - Reveal runs consent → local confirm → open, but stays disabled: the server has no network SM bind (contract section 7), so
   there is nothing to open. Needs a GameMaster session on the admin channel, or SM snapshots, from the engine side.
 
@@ -174,3 +177,11 @@ This replaces the "Reveal stays disabled" notes above. Contract sections 8 and 9
   prompt and log text). Smoke (`PULSAR4X_HOST_SMOKE=1`, `PULSAR4X_SERVER_HOST` at a fresh Server.Host built from this branch, and
   `DOTNET_ROOT` for the apphost): Reveal on an empty server, a held clock, one AdjustFunds seen in the next snapshot, Observe with
   two snapshots at least 2 s apart. No GUI run.
+
+
+## Review fixes (TES-38, client)
+
+- No-admin Stop on Unix sends SIGTERM to the recorded pid (after the IsSameProcess check) and waits 15 s; Server.Host saves on SIGTERM. SIGKILL is only after that grace, or on an explicit "Stop without saving". Windows still kills immediately, and the "play is lost" warning is only for Force or Windows.
+- Lobby faction and player names have control characters stripped on display (and in the console view).
+- `IsSameProcess` treats an unknown start time as not ours unless `/proc/<pid>/cmdline` (or the Windows image name) is Pulsar4X.Server.Host.
+- The console SM log wording no longer says it is "shown to all players" as if that were the only channel: the console reads it from the admin channel; joined players also get it on the game connection.

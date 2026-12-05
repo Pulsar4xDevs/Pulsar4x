@@ -381,14 +381,30 @@ namespace Pulsar4X.Tests.Hosting
                 var record = _started!;
                 DateTime mtimeBefore = File.GetLastWriteTimeUtc(save);
                 Assert.That(_session!.Admin.IsSupported, Is.False);
-                Assert.That(HostStopPlan.Warning(_session.Admin.IsSupported, "smoke.sav"), Does.Contain("killed"));
+                bool windows = OperatingSystem.IsWindows();
+                var warning = HostStopPlan.Warning(_session.Admin.IsSupported, "smoke.sav", force: false, windows: windows);
+                if (windows)
+                    Assert.That(warning, Does.Contain("killed").And.Contain("lost"));
+                else
+                    Assert.That(warning, Does.Contain("asked to stop").And.Contain("should save").And.Not.Contain("is lost"));
 
                 var stop = _session.StopAsync().Result;
                 Assert.That(stop.Phase, Is.EqualTo(HostStopPhase.Stopped), stop.Message);
-                Assert.That(stop.Saved, Is.False);
-                Assert.That(stop.Message, Does.Contain("without saving"));
+                Assert.That(stop.Saved, Is.False, "Saved is only set when the admin channel confirmed a Shutdown save");
                 Assert.That(ServerProcessManager.IsRunning(record), Is.False);
-                Assert.That(File.GetLastWriteTimeUtc(save), Is.EqualTo(mtimeBefore), "killed, so nothing was written");
+                if (windows)
+                {
+                    Assert.That(stop.Message, Does.Contain("without saving"));
+                    Assert.That(File.GetLastWriteTimeUtc(save), Is.EqualTo(mtimeBefore), "Windows kills immediately, so nothing was written");
+                }
+                else
+                {
+                    // Server.Host on this branch (2faa488f3 and after) saves on SIGTERM (Program.cs PosixSignal.SIGTERM).
+                    Assert.That(stop.Message, Does.Contain("asked to stop").And.Not.Contain("is lost"));
+                    Assert.That(File.GetLastWriteTimeUtc(save), Is.GreaterThan(mtimeBefore.AddMinutes(30)),
+                        "SIGTERM made Server.Host save the game");
+                    TestContext.Progress.WriteLine($"smoke: no-admin SIGTERM save mtime {mtimeBefore:u} -> {File.GetLastWriteTimeUtc(save):u}");
+                }
                 _started = null;
             }
             finally { HostingSeams.AdminChannelFactory = previous; }

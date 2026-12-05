@@ -82,8 +82,8 @@ public static class HostConsoleModel
         if (lobby != null)
         {
             foreach (var s in lobby.Slots.OrderBy(s => s.FactionId))
-                slots.Add(new HostConsoleSlot(s.FactionId, s.Name, s.Claimed, tokens.TryGetValue(s.FactionId, out var t) ? t : null,
-                    s.FactionId == record.HostFactionId, s.PlayerName));
+                slots.Add(new HostConsoleSlot(s.FactionId, HostDisplayText.Safe(s.Name), s.Claimed, tokens.TryGetValue(s.FactionId, out var t) ? t : null,
+                    s.FactionId == record.HostFactionId, string.IsNullOrEmpty(s.PlayerName) ? s.PlayerName : HostDisplayText.Safe(s.PlayerName)));
         }
         else
         {

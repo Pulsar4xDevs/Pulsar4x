@@ -304,13 +304,24 @@ namespace Pulsar4X.Tests.Hosting
         public void Stop_text_matches_what_will_happen()
         {
             Assert.That(HostStopPlan.Warning(true, "a.sav"), Does.Contain("saves the game to a.sav first"));
-            var killWarning = HostStopPlan.Warning(false, "a.sav");
-            Assert.That(killWarning, Does.Contain("cannot save").And.Contain("killed").And.Contain("lost"));
+            var unixWarning = HostStopPlan.Warning(false, "a.sav", force: false, windows: false);
+            Assert.That(unixWarning, Does.Contain("asked to stop").And.Contain("should save"));
+            Assert.That(unixWarning, Does.Not.Contain("is lost"), "play-is-lost is not the Unix no-admin Stop");
+            var windowsWarning = HostStopPlan.Warning(false, "a.sav", force: false, windows: true);
+            Assert.That(windowsWarning, Does.Contain("killed").And.Contain("lost"), "Windows has no SIGTERM-save path");
+            var forceWarning = HostStopPlan.Warning(true, "a.sav", force: true, windows: false);
+            Assert.That(forceWarning, Does.Contain("without saving").And.Contain("lost"));
 
             var saved = new HostSaveResult(true, "/saves/a.sav", null);
             Assert.That(HostStopPlan.Message(HostStopStep.WaitForExit, saved, "a.sav", exited: true, killed: false), Does.Contain("saved to a.sav"));
             Assert.That(HostStopPlan.Message(HostStopStep.WaitForExit, saved, "a.sav", exited: true, killed: true), Does.Contain("did not exit by itself"));
-            Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, HostSaveResult.NotReachable("x"), "a.sav", true, true), Does.Contain("without saving"));
+            var unreachable = HostSaveResult.NotReachable("x");
+            Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, unreachable, "a.sav", exited: true, killed: false),
+                Does.Contain("asked to stop and has exited").And.Not.Contain("lost"));
+            Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, unreachable, "a.sav", exited: true, killed: true, windows: false),
+                Does.Contain("did not exit in time").And.Contain("may be lost"));
+            Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, unreachable, "a.sav", exited: true, killed: true, windows: true),
+                Does.Contain("killed without saving").And.Contain("is lost"));
             var failed = HostStopPlan.Message(HostStopStep.SaveFailedKeepRunning, new HostSaveResult(false, null, "disk full"), "a.sav", false, false);
             Assert.That(failed, Does.Contain("disk full").And.Contain("still running").And.Contain("Stop without saving"));
             Assert.That(HostStopPlan.Message(HostStopStep.StillSaving, HostSaveResult.TimedOutResult("x"), "a.sav", false, false),
@@ -321,6 +332,100 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(HostStopStatus.Saving().InProgress, Is.True);
             Assert.That(HostStopStatus.Stopping.InProgress, Is.True);
             Assert.That(HostStopStatus.Failed("x", true).CanForce, Is.True);
+        }
+
+
+        [Test]
+        public void No_admin_stop_is_term_then_wait_then_kill_only_on_timeout_or_force()
+        {
+            Assert.That(HostStopSignals.Plan(force: false, windows: false),
+                Is.EqualTo(new[] { HostStopSignalAction.Term, HostStopSignalAction.WaitGrace, HostStopSignalAction.Kill }));
+            Assert.That(HostStopSignals.Plan(force: true, windows: false), Is.EqualTo(new[] { HostStopSignalAction.Kill }));
+            Assert.That(HostStopSignals.Plan(force: false, windows: true), Is.EqualTo(new[] { HostStopSignalAction.Kill }));
+            Assert.That(HostStopSignals.Plan(force: true, windows: true), Is.EqualTo(new[] { HostStopSignalAction.Kill }));
+        }
+
+        [Test]
+        public void Unix_fallback_sends_term_waits_and_skips_kill_when_the_process_exits()
+        {
+            var signals = new List<int>();
+            bool ours = true;
+            var now = new DateTime(2026, 12, 5, 4, 0, 0, DateTimeKind.Utc);
+            var result = HostStopSignals.Run(
+                HostStopSignals.Plan(force: false, windows: false),
+                () => ours,
+                sig => { signals.Add(sig); if (sig == HostStopSignals.SigTerm) ours = false; return true; },
+                () => now,
+                slice => now += slice);
+            Assert.That(signals, Is.EqualTo(new[] { HostStopSignals.SigTerm }), "no Kill once TERM has taken the process down");
+            Assert.That((result.Exited, result.Killed, result.Error), Is.EqualTo((true, false, (string?)null)));
+        }
+
+        [Test]
+        public void Unix_fallback_kills_only_after_the_grace_if_term_is_not_enough()
+        {
+            var signals = new List<int>();
+            var waits = new List<TimeSpan>();
+            var now = new DateTime(2026, 12, 5, 4, 0, 0, DateTimeKind.Utc);
+            var start = now;
+            var result = HostStopSignals.Run(
+                HostStopSignals.Plan(force: false, windows: false),
+                () => true,
+                sig => { signals.Add(sig); return true; },
+                () => now,
+                slice => { waits.Add(slice); now += slice; });
+            Assert.That(signals, Is.EqualTo(new[] { HostStopSignals.SigTerm, HostStopSignals.SigKill }));
+            Assert.That(now - start, Is.EqualTo(HostStopPlan.ExitGrace), "Kill only once the grace has passed");
+            Assert.That(waits, Is.Not.Empty);
+            Assert.That((result.Exited, result.Killed), Is.EqualTo((false, true)), "the hook left the process 'running'; Kill was still sent");
+        }
+
+        [Test]
+        public void Force_and_windows_kill_immediately_and_never_send_term()
+        {
+            foreach (var plan in new[] { HostStopSignals.Plan(true, false), HostStopSignals.Plan(false, true) })
+            {
+                var signals = new List<int>();
+                bool ours = true;
+                var result = HostStopSignals.Run(plan, () => ours, sig => { signals.Add(sig); ours = false; return true; },
+                    () => DateTime.UtcNow, _ => Assert.Fail("no wait on a Kill-only plan"));
+                Assert.That(signals, Is.EqualTo(new[] { HostStopSignals.SigKill }));
+                Assert.That(result.Killed, Is.True);
+            }
+        }
+
+        [Test]
+        public void A_reused_pid_is_never_signalled()
+        {
+            var signals = new List<int>();
+            var result = HostStopSignals.Run(
+                HostStopSignals.Plan(force: false, windows: false),
+                () => false,
+                sig => { signals.Add(sig); return true; },
+                () => DateTime.UtcNow,
+                _ => Assert.Fail("no wait when the pid is not ours"));
+            Assert.That(signals, Is.Empty);
+            Assert.That((result.Exited, result.Killed), Is.EqualTo((true, false)));
+        }
+
+        [Test]
+        public void Lobby_names_are_shown_without_control_characters()
+        {
+            Assert.That(HostDisplayText.Safe("Alice\u0007\nInjected"), Is.EqualTo("AliceInjected"));
+            Assert.That(HostDisplayText.Safe("Tab\there"), Is.EqualTo("Tabhere"));
+            Assert.That(HostDisplayText.Safe("Café"), Is.EqualTo("Café"), "letters and marks stay");
+            Assert.That(HostDisplayText.Safe(""), Is.EqualTo(""));
+            Assert.That(HostDisplayText.Safe(null), Is.EqualTo(""));
+            Assert.That(HostDisplayText.Safe("plain"), Is.EqualTo("plain"));
+            var record = new HostedServerRecord { Pid = 1, Port = 4200, HostFactionId = 3, StartedUtc = T0 };
+            var lobby = new Pulsar4X.Api.Net.LobbyInfo("G", new[]
+            {
+                new Pulsar4X.Api.Net.LobbySlot(3, "Blue\nEmpire", true, "Alice\u0007\nInjected"),
+            });
+            var view = HostConsoleModel.Build(record, true, lobby, T0, new Dictionary<int, string> { [3] = "t" },
+                Array.Empty<System.Net.IPAddress>(), null, new FakeHostAdmin(), T0);
+            Assert.That(view.Slots.Single().Name, Is.EqualTo("BlueEmpire"));
+            Assert.That(view.Slots.Single().PlayerName, Is.EqualTo("AliceInjected"));
         }
 
         // ----- clock -----
@@ -439,6 +544,23 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(view2.OpenedKind, Is.Null, "the view is never asked to open without an entered session");
             Assert.That(admin2.Calls, Does.Not.Contain("leave"));
             Assert.That(flow2.Message, Does.Contain("No SM access"));
+        }
+
+        [Test]
+        public void Confirm_does_not_enter_when_the_view_can_no_longer_open()
+        {
+            // Request is allowed while the opener can open; if it then cannot, Confirm must stop before EnterSm
+            // (DisabledReason used to mask this guard). A vote that already passed must not leave the server holding the clock.
+            var admin = new FakeHostAdmin();
+            var view = new FakeSmView(true);
+            var flow = new SmRevealFlow(admin, view);
+            Assert.That(flow.RequestAsync(true, 60, T0).Result, Is.EqualTo(SmRevealStage.AwaitingConfirm));
+            view.CanOpen = false;
+            Assert.That(flow.ConfirmAsync().Result, Is.False);
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal" }), "Enter is not called when CanOpen is now false");
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow.Message, Is.EqualTo("fake: cannot open"));
+            Assert.That(view.Opened, Is.False);
         }
 
         [Test]
