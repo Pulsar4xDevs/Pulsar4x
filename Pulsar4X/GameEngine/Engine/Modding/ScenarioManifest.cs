@@ -53,6 +53,12 @@ namespace Pulsar4X.Modding
             public string FactionName { get; set; }
             public string FactionAbbreviation { get; set; }
 
+            /// <summary>Human factions founded beside the first player (a multiplayer start). Each gets the first
+            /// player's start: the same species, start colony on the same body, funds and starting people, and is a
+            /// joinable player slot when the game is hosted. Null or empty: a one-player start.</summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public List<ScenarioPlayer>? AdditionalPlayers { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -89,10 +95,19 @@ namespace Pulsar4X.Modding
                         merged.FactionName = start.FactionName;
                     if (!string.IsNullOrEmpty(start.FactionAbbreviation))
                         merged.FactionAbbreviation = start.FactionAbbreviation;
+                    if (start.AdditionalPlayers != null)
+                        merged.AdditionalPlayers = start.AdditionalPlayers;
                 }
 
                 return merged;
             }
+        }
+
+        /// <summary>One of <see cref="ScenarioStart.AdditionalPlayers"/>: its faction name and abbreviation.</summary>
+        public class ScenarioPlayer
+        {
+            public string FactionName { get; set; }
+            public string FactionAbbreviation { get; set; }
         }
     }
 }
