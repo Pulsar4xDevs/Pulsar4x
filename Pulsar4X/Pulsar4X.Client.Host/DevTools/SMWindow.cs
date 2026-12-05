@@ -55,10 +55,23 @@ namespace Pulsar4X.Client
             return _uiState.AddUniqueWindow(new SMWindow());
         }
 
-        void HardRefresh()
+        // A hosted or joined game has no local engine Game. Clear the lists and leave the
+        // window usable rather than throwing (GetInstance and system changes both run this).
+        internal void HardRefresh()
         {
-            _game = GameLifecycle.Instance!.Game!;
-            _currentSystem = GameLifecycle.Instance!.SelectedSystem!;
+            var life = GameLifecycle.Instance;
+            if (life?.Game == null || life.SelectedSystem == null)
+            {
+                _game = null;
+                _currentSystem = null;
+                _selectedEntityIndex = -1;
+                _systemEntities = Array.Empty<Entity>();
+                _systemEntityNames = Array.Empty<string>();
+                return;
+            }
+
+            _game = life.Game;
+            _currentSystem = life.SelectedSystem;
             _systemEntities = _currentSystem.GetAllEntites().ToArray();
             _systemEntityNames = new string[_systemEntities.Length];
             for (int i = 0; i < _systemEntities.Length; i++)
@@ -73,10 +86,15 @@ namespace Pulsar4X.Client
             }
         }
 
+        internal bool HasLocalGame => _game != null;
+        internal int CachedEntityCount => _systemEntities.Length;
+
         private bool _entityInspectorWindow = false;
+        internal const string RemoteSessionNote = "SM debug view needs a local game; use the host's SM view";
+
         internal override void Display()
         {
-            if (!_uiState.SMenabled || _game == null) return;
+            if (!_uiState.SMenabled) return;
 
             //selectedEntityData
             ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(32, 32), new System.Numerics.Vector2(720, 720));
@@ -84,6 +102,12 @@ namespace Pulsar4X.Client
             {
                 if (w.Visible)
                 {
+                    if (_game == null || _currentSystem == null)
+                    {
+                        ImGui.TextWrapped(RemoteSessionNote);
+                        return;
+                    }
+
                     ImGui.Columns(2, "##sm-window", true);
                     ImGui.SetColumnWidth(0, 200);
                     for (int i = 0; i < _systemEntities.Length; i++)
