@@ -33,8 +33,9 @@ public static class ServerHostCommand
     /// <summary>The Server.Host arguments for <paramref name="launch"/>: always <c>--save</c>, <c>--mods</c>,
     /// <c>--port</c>, <c>--bind</c> (passed explicitly even though the exe now defaults to 0.0.0.0 too, so the console
     /// shows exactly what was asked for), <c>--tokens</c> and <c>--admin-file</c> (turns the admin channel on);
-    /// <c>--sm-consent</c> unless the save's own threshold is kept, <c>--sm-timeout</c>; <c>--slots</c> only when the
-    /// player narrowed them, <c>--require-mod-hash</c> when asked.</summary>
+    /// <c>--sm-consent</c>, <c>--sm-timeout</c> and <c>--sm-empty-wait</c> when set (omitting a flag keeps the server
+    /// default: 75% / 60 s / 1 h for a new game, None for a legacy save); <c>--slots</c> only when the player narrowed
+    /// them, <c>--require-mod-hash</c> when asked.</summary>
     public static IReadOnlyList<string> BuildArguments(HostLaunch launch)
     {
         var s = launch.Settings;
@@ -52,8 +53,16 @@ public static class ServerHostCommand
             args.Add("--sm-consent");
             args.Add(HostSettings.FormatSmConsent(sm));
         }
-        args.Add("--sm-timeout");
-        args.Add(s.SmTimeoutSeconds.ToString(CultureInfo.InvariantCulture));
+        if (s.SmTimeoutSeconds is { } timeout)
+        {
+            args.Add("--sm-timeout");
+            args.Add(timeout.ToString(CultureInfo.InvariantCulture));
+        }
+        if (s.EmptyServerWaitSeconds is { } wait)
+        {
+            args.Add("--sm-empty-wait");
+            args.Add(HostSettings.FormatEmptyWait(wait));
+        }
         if (s.Slots is { Count: > 0 } slots)
         {
             args.Add("--slots");

@@ -31,13 +31,21 @@ public sealed record HostSettings
     /// <summary>Refuse players whose mod files differ from the host's.</summary>
     public bool RequireModHash { get; init; } = true;
 
-    /// <summary>The SM consent threshold to start the server with; null keeps what the save says (the server reads it from the game).</summary>
-    public SmConsentThreshold? SmConsent { get; init; } = new(SmConsentThresholdKind.None);
+    /// <summary>The SM consent threshold to start the server with; null omits <c>--sm-consent</c> so the server uses its
+    /// default (75% for a new game, None for a legacy save).</summary>
+    public SmConsentThreshold? SmConsent { get; init; } = new(SmConsentThresholdKind.Percent, Pulsar4X.Api.SmConsentPolicy.NewGamePercent);
 
-    /// <summary>Real seconds an SM vote stays open (10 to 600); whoever has not voted counts as no.</summary>
-    public int SmTimeoutSeconds { get; init; } = DefaultSmTimeoutSeconds;
+    /// <summary>Real seconds an SM vote stays open (10 to 600); null omits <c>--sm-timeout</c> (server default 60).</summary>
+    public int? SmTimeoutSeconds { get; init; } = DefaultSmTimeoutSeconds;
+
+    /// <summary>How long an SM request waits for a first non-host player when nobody else is connected (0 to 7 days);
+    /// null omits <c>--sm-empty-wait</c> (server default 1 hour). 0 = no wait.</summary>
+    public int? EmptyServerWaitSeconds { get; init; } = DefaultEmptyServerWaitSeconds;
 
     public const int DefaultSmTimeoutSeconds = 60, MinSmTimeoutSeconds = 10, MaxSmTimeoutSeconds = 600;
+    public const int DefaultEmptyServerWaitSeconds = Pulsar4X.Api.SmConsentPolicy.DefaultEmptyServerWaitSeconds;
+    public const int MaxEmptyServerWaitSeconds = Pulsar4X.Api.SmConsentPolicy.MaxEmptyServerWaitSeconds;
+    public const int NewGamePercent = Pulsar4X.Api.SmConsentPolicy.NewGamePercent;
 
     /// <summary>The name the host joins with.</summary>
     public string PlayerName { get; init; } = "Host";
@@ -66,8 +74,10 @@ public sealed record HostSettings
         }
         if (SmConsent is { Kind: SmConsentThresholdKind.Percent } sm && sm.Percent is < 1 or > 100)
             errors.Add("The SM consent percentage must be between 1 and 100.");
-        if (SmTimeoutSeconds is < MinSmTimeoutSeconds or > MaxSmTimeoutSeconds)
+        if (SmTimeoutSeconds is { } timeout && timeout is < MinSmTimeoutSeconds or > MaxSmTimeoutSeconds)
             errors.Add($"The SM vote timeout must be between {MinSmTimeoutSeconds} and {MaxSmTimeoutSeconds} seconds.");
+        if (EmptyServerWaitSeconds is { } wait && wait is < 0 or > MaxEmptyServerWaitSeconds)
+            errors.Add("The empty-server SM wait must be between 0 and 7 days (0 = no wait).");
         if (AutoJoin && string.IsNullOrWhiteSpace(PlayerName))
             errors.Add("Enter the name you join with.");
         return errors;
@@ -88,6 +98,35 @@ public sealed record HostSettings
         SmConsentThresholdKind.All => "all",
         _ => t.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%",
     };
+
+    /// <summary>The server's <c>--sm-empty-wait</c> value: <c>0</c>, or a compact duration (<c>5s</c>, <c>30m</c>, <c>1h</c>,
+    /// <c>1h30m</c>, <c>1d</c>) that <see cref="Pulsar4X.Api.SmConsentPolicy.TryParseDuration"/> accepts.</summary>
+    public static string FormatEmptyWait(int seconds)
+    {
+        if (seconds <= 0) return "0";
+        int d = seconds / 86400; seconds %= 86400;
+        int h = seconds / 3600; seconds %= 3600;
+        int m = seconds / 60; int s = seconds % 60;
+        return (d > 0 ? d + "d" : "") + (h > 0 ? h + "h" : "") + (m > 0 ? m + "m" : "") + (s > 0 ? s + "s" : "");
+    }
+
+    /// <summary>Player-facing duration: "no wait", "1 hour", "30 minutes", "5 seconds", "1 hour 30 minutes".</summary>
+    public static string DescribeEmptyWait(int seconds)
+    {
+        if (seconds <= 0) return "no wait";
+        int d = seconds / 86400; seconds %= 86400;
+        int h = seconds / 3600; seconds %= 3600;
+        int m = seconds / 60; int s = seconds % 60;
+        var parts = new List<string>();
+        if (d > 0) parts.Add(d == 1 ? "1 day" : d + " days");
+        if (h > 0) parts.Add(h == 1 ? "1 hour" : h + " hours");
+        if (m > 0) parts.Add(m == 1 ? "1 minute" : m + " minutes");
+        if (s > 0) parts.Add(s == 1 ? "1 second" : s + " seconds");
+        return string.Join(" ", parts);
+    }
+
+    public static bool TryParseEmptyWait(string? text, out int seconds)
+        => Pulsar4X.Api.SmConsentPolicy.TryParseDuration(text, out seconds);
 
     /// <summary>"3, 5" → [3, 5]; blank → null (every human faction). False with a message on anything else.</summary>
     public static bool TryParseSlots(string? text, out IReadOnlyList<int>? slots, out string? error)

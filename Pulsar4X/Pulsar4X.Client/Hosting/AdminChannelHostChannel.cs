@@ -61,12 +61,23 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
 
         var client = await AdminChannelClient.ConnectAsync(handoff.Port, handoff.Token, _cts.Token).ConfigureAwait(false);
         client.ConnectionLost += () => Dropped(client);
+        client.EventReceived += OnEvent;
+        // Pushed SmConsentVote / SmLog events (needed for a long empty-server wait). Other ops keep working.
+        _ = client.SubscribeAsync();
         lock (_gate)
         {
             if (_cts.IsCancellationRequested) { client.Dispose(); return; }
             _client = client;
             _reason = "";
         }
+    }
+
+    public event Action<SmVoteStatus>? SmVoteReceived;
+
+    private void OnEvent(GameEventEnvelope e)
+    {
+        if (e.Type == GameEventType.SmConsentVote && e.SmVote != null)
+            SmVoteReceived?.Invoke(e.SmVote);
     }
 
     private void Dropped(AdminChannelClient client)
@@ -97,13 +108,16 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
         => Client == null ? HostAdminResult.Unsupported
             : HostAdminMapping.ToResult(await Run(c => c.ControlClockAsync(HostAdminMapping.ToRequest(request))).ConfigureAwait(false));
 
-    public async Task<HostSaveResult> SaveAsync(string? path, CancellationToken ct = default)
+    public async Task<HostSaveResult> SaveAsync(string? path, CancellationToken ct = default, Action<string>? onProgress = null)
         => Client == null ? HostSaveResult.NotReachable(UnsupportedReason)
-            : HostAdminMapping.ToSave(await Run(c => c.SaveAsync(path)).ConfigureAwait(false));
+            : HostAdminMapping.ToSave(await Run(c => c.SaveAsync(path, onProgress: Progress(onProgress))).ConfigureAwait(false));
 
-    public async Task<HostSaveResult> ShutdownAsync(CancellationToken ct = default)
+    public async Task<HostSaveResult> ShutdownAsync(CancellationToken ct = default, Action<string>? onProgress = null)
         => Client == null ? HostSaveResult.NotReachable(UnsupportedReason)
-            : HostAdminMapping.ToSave(await Run(c => c.ShutdownAsync()).ConfigureAwait(false));
+            : HostAdminMapping.ToSave(await Run(c => c.ShutdownAsync(onProgress: Progress(onProgress))).ConfigureAwait(false));
+
+    private static Action<AdminProgress>? Progress(Action<string>? onProgress)
+        => onProgress == null ? null : p => onProgress(p.Stage);
 
     public async Task<SmConsentThreshold?> GetSmConsentThresholdAsync(CancellationToken ct = default)
     {
@@ -121,12 +135,40 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
         return HostAdminMapping.ToResult(await Run(c => c.SetSmPolicyAsync(policy)).ConfigureAwait(false));
     }
 
-    public async Task<SmAccessResult> RequestSmAccessAsync(string accessKind, CancellationToken ct = default)
+    public async Task<SmAccessResult> RequestSmPendingAsync(string accessKind, CancellationToken ct = default)
     {
         if (Client == null) return new SmAccessResult(SmConsentOutcome.NeedsServerSupport, UnsupportedReason);
         if (!Enum.TryParse<SmActionKind>(accessKind, ignoreCase: true, out var kind))
             return new SmAccessResult(SmConsentOutcome.Failed, $"Unknown SM access kind \"{accessKind}\".");
-        return HostAdminMapping.ToAccessResult(await Run(c => c.RequestSmAsync(kind)).ConfigureAwait(false));
+        return HostAdminMapping.ToAccessResult(await Run(c => c.RequestSmPendingAsync(kind)).ConfigureAwait(false));
+    }
+
+    /// <summary>Starts the request with <see cref="RequestSmPendingAsync"/> and waits for a matching pushed vote to finish
+    /// (WaitingForPlayers → Open → a final state). Does not use the blocking <c>RequestSmAsync</c>.</summary>
+    public async Task<SmAccessResult> RequestSmAccessAsync(string accessKind, CancellationToken ct = default)
+    {
+        var started = await RequestSmPendingAsync(accessKind, ct).ConfigureAwait(false);
+        if (started.Outcome != SmConsentOutcome.Pending) return started;
+        if (HostAdminMapping.ToAccessResult(started.Vote) is { } already) return already;
+        var id = started.Vote?.RequestId;
+        if (id == null) return new SmAccessResult(SmConsentOutcome.Failed, started.Reason ?? "The server did not return a request id.");
+
+        var tcs = new TaskCompletionSource<SmAccessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnVote(SmVoteStatus vote)
+        {
+            if (vote.RequestId != id) return;
+            if (HostAdminMapping.ToAccessResult(vote) is { } done) tcs.TrySetResult(done);
+        }
+        SmVoteReceived += OnVote;
+        try
+        {
+            return await tcs.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return new SmAccessResult(SmConsentOutcome.Cancelled, "The request was cancelled.");
+        }
+        finally { SmVoteReceived -= OnVote; }
     }
 
     public async Task<HostAdminResult> CancelSmRequestAsync(CancellationToken ct = default)

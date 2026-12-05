@@ -79,12 +79,48 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Keeping_the_saves_threshold_leaves_out_sm_consent_but_always_passes_the_admin_file()
+        [TestCase(0, "0")]
+        [TestCase(5, "5s")]
+        [TestCase(30 * 60, "30m")]
+        [TestCase(3600, "1h")]
+        [TestCase(3600 + 30 * 60, "1h30m")]
+        [TestCase(90, "1m30s")]
+        [TestCase(86400, "1d")]
+        [TestCase(7 * 86400, "7d")]
+        public void Empty_wait_formats_as_the_server_parses_it(int seconds, string expected)
         {
-            var args = ServerHostCommand.BuildArguments(Launch(new HostSettings { SmConsent = null }, admin: "/h/custom.admin.json")).ToList();
+            Assert.That(HostSettings.FormatEmptyWait(seconds), Is.EqualTo(expected));
+            Assert.That(HostSettings.TryParseEmptyWait(expected, out int back), Is.True);
+            Assert.That(back, Is.EqualTo(seconds));
+            Assert.That(new SmConsentPolicy().TryWithEmptyWait(expected, out var policy), Is.True);
+            Assert.That(policy.EmptyServerWaitSeconds, Is.EqualTo(seconds));
+            if (seconds == 90)
+            {
+                Assert.That(HostSettings.TryParseEmptyWait("90s", out int alt), Is.True);
+                Assert.That(alt, Is.EqualTo(90));
+            }
+        }
+
+        [Test]
+        public void Empty_wait_flag_is_passed_and_rejected_when_not_a_duration()
+        {
+            var args = ServerHostCommand.BuildArguments(Launch(new HostSettings { EmptyServerWaitSeconds = 5 })).ToList();
+            Assert.That(args[args.IndexOf("--sm-empty-wait") + 1], Is.EqualTo("5s"));
+            var draft = new HostSettingsDraft { EmptyServerWaitText = "nope" };
+            Assert.That(draft.TryBuild(null, out var errors), Is.Null);
+            Assert.That(errors, Has.Some.Contains("empty-server"));
+            Assert.That(HostSettings.TryParseEmptyWait("", out _), Is.False);
+            Assert.That(HostSettings.DescribeEmptyWait(0), Is.EqualTo("no wait"));
+            Assert.That(HostSettings.DescribeEmptyWait(3600), Is.EqualTo("1 hour"));
+        }
+
+                public void Keeping_the_saves_policy_leaves_out_consent_timeout_and_empty_wait_but_always_passes_the_admin_file()
+        {
+            var args = ServerHostCommand.BuildArguments(Launch(new HostSettings { SmConsent = null, SmTimeoutSeconds = null, EmptyServerWaitSeconds = null }, admin: "/h/custom.admin.json")).ToList();
             Assert.That(args, Does.Not.Contain("--sm-consent"));
+            Assert.That(args, Does.Not.Contain("--sm-timeout"));
+            Assert.That(args, Does.Not.Contain("--sm-empty-wait"));
             Assert.That(args[args.IndexOf("--admin-file") + 1], Is.EqualTo("/h/custom.admin.json"));
-            Assert.That(args, Does.Contain("--sm-timeout"));
         }
 
         [Test]
@@ -97,7 +133,14 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(new HostSettings { SmTimeoutSeconds = 9 }.Validate(), Has.Some.Contains("timeout"));
             Assert.That(new HostSettings { SmTimeoutSeconds = 601 }.Validate(), Has.Some.Contains("timeout"));
             Assert.That(new HostSettings { SmTimeoutSeconds = 600 }.Validate(), Is.Empty);
+            Assert.That(new HostSettings { SmTimeoutSeconds = null }.Validate(), Is.Empty, "omitted timeout is the server default");
             Assert.That(new HostSettings().SmTimeoutSeconds, Is.EqualTo(60));
+            Assert.That(new HostSettings().EmptyServerWaitSeconds, Is.EqualTo(3600));
+            Assert.That(new HostSettings().SmConsent!.Percent, Is.EqualTo(75));
+            Assert.That(new HostSettings { EmptyServerWaitSeconds = -1 }.Validate(), Has.Some.Contains("empty-server"));
+            Assert.That(new HostSettings { EmptyServerWaitSeconds = 7 * 24 * 3600 + 1 }.Validate(), Has.Some.Contains("empty-server"));
+            Assert.That(new HostSettings { EmptyServerWaitSeconds = 0 }.Validate(), Is.Empty);
+            Assert.That(new HostSettings { EmptyServerWaitSeconds = 7 * 24 * 3600 }.Validate(), Is.Empty);
         }
 
         [Test]
@@ -106,8 +149,10 @@ namespace Pulsar4X.Tests.Hosting
             var draft = new HostSettingsDraft { SmChoice = SmConsentChoice.Percent, SmPercent = 75, SmTimeoutSeconds = 30 };
             var built = draft.TryBuild(null, out var errors);
             Assert.That(errors, Is.Empty);
-            Assert.That(built!.SmConsent, Is.EqualTo(new SmConsentThreshold(SmConsentThresholdKind.Percent, 75)));
+            Assert.That(built!.SmConsent!.Kind, Is.EqualTo(SmConsentThresholdKind.Percent));
+            Assert.That(built.SmConsent.Percent, Is.EqualTo(75));
             Assert.That(built.SmTimeoutSeconds, Is.EqualTo(30));
+            Assert.That(built.EmptyServerWaitSeconds, Is.EqualTo(3600));
 
             draft.SmPercent = 0;
             Assert.That(draft.TryBuild(null, out errors), Is.Null);
@@ -116,7 +161,16 @@ namespace Pulsar4X.Tests.Hosting
             draft.SmChoice = SmConsentChoice.All;
             Assert.That(draft.TryBuild(null, out _)!.SmConsent!.Kind, Is.EqualTo(SmConsentThresholdKind.All));
             draft.SmChoice = SmConsentChoice.FromSave;
-            Assert.That(draft.TryBuild(null, out _)!.SmConsent, Is.Null);
+            var kept = draft.TryBuild(null, out _)!;
+            Assert.That(kept.SmConsent, Is.Null);
+            Assert.That(kept.SmTimeoutSeconds, Is.Null);
+            Assert.That(kept.EmptyServerWaitSeconds, Is.Null);
+
+            var fresh = new HostSettingsDraft();
+            Assert.That(fresh.SmChoice, Is.EqualTo(SmConsentChoice.Percent));
+            Assert.That(fresh.SmPercent, Is.EqualTo(75));
+            Assert.That(fresh.EmptyServerWaitText, Is.EqualTo("1h"));
+            Assert.That(fresh.TryBuild(null, out _)!.SmConsent, Is.EqualTo(new SmConsentThreshold(SmConsentThresholdKind.Percent, 75)));
         }
 
         // ----- mapping onto the server's types -----
@@ -153,17 +207,30 @@ namespace Pulsar4X.Tests.Hosting
         public void Outcomes_map_and_unanswered_requests_fail_softly()
         {
             Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Approved), Is.EqualTo(SmConsentOutcome.Approved));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.ApprovedEmptyServer), Is.EqualTo(SmConsentOutcome.Approved), "granted");
             Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Declined), Is.EqualTo(SmConsentOutcome.Declined));
             Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.TimedOut), Is.EqualTo(SmConsentOutcome.TimedOut));
             Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Cancelled), Is.EqualTo(SmConsentOutcome.Cancelled));
+            Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Pending), Is.EqualTo(SmConsentOutcome.Pending));
             Assert.That(HostAdminMapping.ToOutcome(SmAccessOutcome.Failed), Is.EqualTo(SmConsentOutcome.Failed));
-            Assert.That(HostAdminMapping.ToAccessResult(null).Outcome, Is.EqualTo(SmConsentOutcome.Failed));
-            Assert.That(HostAdminMapping.ToAccessResult(new AdminSmRequestResult(false, "A vote is already open.", null)).Reason, Does.Contain("already open"));
+            Assert.That(HostAdminMapping.ToAccessResult((AdminSmRequestResult?)null).Outcome, Is.EqualTo(SmConsentOutcome.Failed));
+            Assert.That(HostAdminMapping.ToAccessResult((SmVoteStatus?)null), Is.Null);
+            var already = HostAdminMapping.ToAccessResult(new AdminSmRequestResult(false, "An SM vote is already open.", null, SmAccessOutcome.Failed));
+            Assert.That(already.Outcome, Is.EqualTo(SmConsentOutcome.Failed), "Failed is not a decline");
+            Assert.That(already.Reason, Does.Contain("already open"));
+            var empty = HostAdminMapping.ToAccessResult(new AdminSmRequestResult(true, null, null, SmAccessOutcome.ApprovedEmptyServer));
+            Assert.That((empty.Outcome, empty.EmptyServer), Is.EqualTo((SmConsentOutcome.Approved, true)));
             Assert.That(HostAdminMapping.ToResult(null).Success, Is.False);
             Assert.That(HostAdminMapping.ToResult(new AdminResult(true)).Success, Is.True);
-            Assert.That(HostAdminMapping.ToSave(null).Unreachable, Is.True, "no reply = unreachable");
+            // Getters may still be null; result methods return TimedOut / ConnectionLost instead.
+            Assert.That(HostAdminMapping.ToSave(null).Unreachable, Is.True, "a leftover null (getter) is unreachable");
+            var timedOut = HostAdminMapping.ToSave(new AdminSaveResult(false, null, "still saving", TimedOut: true));
+            Assert.That(timedOut.TimedOut, Is.True);
+            Assert.That(timedOut.Unreachable, Is.False, "a timeout is not a dead channel");
+            var lost = HostAdminMapping.ToSave(new AdminSaveResult(false, null, "dropped", ConnectionLost: true));
+            Assert.That((lost.ConnectionLost, lost.Unreachable, lost.TimedOut), Is.EqualTo((true, true, false)));
             var failed = HostAdminMapping.ToSave(new AdminSaveResult(false, null, "disk full"));
-            Assert.That((failed.Success, failed.Unreachable, failed.Reason), Is.EqualTo((false, false, "disk full")));
+            Assert.That((failed.Success, failed.Unreachable, failed.TimedOut, failed.Reason), Is.EqualTo((false, false, false, "disk full")));
         }
 
         [Test]
@@ -219,12 +286,18 @@ namespace Pulsar4X.Tests.Hosting
         // ----- stop server -----
 
         [Test]
-        public void Stop_uses_shutdown_and_kills_only_when_the_admin_channel_is_unreachable()
+        public void Stop_uses_shutdown_and_kills_only_when_there_is_no_admin_channel_or_the_process_hangs_after_a_save()
         {
-            Assert.That(HostStopPlan.Decide(new HostSaveResult(true, "/s.sav", null)), Is.EqualTo(HostStopStep.WaitForExit));
-            Assert.That(HostStopPlan.Decide(HostSaveResult.NotReachable("no reply")), Is.EqualTo(HostStopStep.KillFallback));
-            Assert.That(HostStopPlan.Decide(new HostSaveResult(false, null, "disk full")), Is.EqualTo(HostStopStep.SaveFailedKeepRunning),
+            Assert.That(HostStopPlan.Decide(new HostSaveResult(true, "/s.sav", null), processAlive: true), Is.EqualTo(HostStopStep.WaitForExit));
+            Assert.That(HostStopPlan.Decide(HostSaveResult.NotReachable("no admin"), processAlive: true), Is.EqualTo(HostStopStep.KillFallback));
+            Assert.That(HostStopPlan.Decide(HostSaveResult.NotReachable("no admin"), processAlive: false), Is.EqualTo(HostStopStep.ProcessGone));
+            Assert.That(HostStopPlan.Decide(new HostSaveResult(false, null, "disk full"), processAlive: true), Is.EqualTo(HostStopStep.SaveFailedKeepRunning),
                 "a failed save must not be followed by a kill");
+            Assert.That(HostStopPlan.Decide(HostSaveResult.TimedOutResult("still saving"), processAlive: true), Is.EqualTo(HostStopStep.StillSaving),
+                "a timeout is not dead");
+            Assert.That(HostStopPlan.Decide(HostSaveResult.TimedOutResult("still saving"), processAlive: false), Is.EqualTo(HostStopStep.ProcessGone));
+            Assert.That(HostStopPlan.Decide(HostSaveResult.ConnectionLostResult("dropped"), processAlive: true), Is.EqualTo(HostStopStep.ConnectionLostStillRunning));
+            Assert.That(HostStopPlan.Decide(HostSaveResult.ConnectionLostResult("dropped"), processAlive: false), Is.EqualTo(HostStopStep.ProcessGone));
         }
 
         [Test]
@@ -240,6 +313,12 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(HostStopPlan.Message(HostStopStep.KillFallback, HostSaveResult.NotReachable("x"), "a.sav", true, true), Does.Contain("without saving"));
             var failed = HostStopPlan.Message(HostStopStep.SaveFailedKeepRunning, new HostSaveResult(false, null, "disk full"), "a.sav", false, false);
             Assert.That(failed, Does.Contain("disk full").And.Contain("still running").And.Contain("Stop without saving"));
+            Assert.That(HostStopPlan.Message(HostStopStep.StillSaving, HostSaveResult.TimedOutResult("x"), "a.sav", false, false),
+                Does.Contain("may still be saving").And.Contain("was not stopped"));
+            Assert.That(HostStopPlan.Message(HostStopStep.ConnectionLostStillRunning, HostSaveResult.ConnectionLostResult("x"), "a.sav", false, false),
+                Does.Contain("still running").And.Contain("was not stopped"));
+            Assert.That(HostStopPlan.SavingMessage(), Is.EqualTo("Saving..."));
+            Assert.That(HostStopStatus.Saving().InProgress, Is.True);
             Assert.That(HostStopStatus.Stopping.InProgress, Is.True);
             Assert.That(HostStopStatus.Failed("x", true).CanForce, Is.True);
         }
@@ -369,7 +448,27 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Reveal_needs_a_connected_admin_channel()
+        public void Reveal_follows_the_empty_server_wait_then_approves()
+        {
+            var id = Guid.Parse("11111111-2222-3333-4444-555555555555");
+            var waiting = new SmVoteStatus(id, SmVoteState.WaitingForPlayers, SmActionKind.Reveal, SmRequesterRole.Host,
+                SmConsentMode.Percent, 75, 0, 0, 0, 0, 0, T0.AddSeconds(5), T0);
+            var admin = new FakeHostAdmin { SmResult = new SmAccessResult(SmConsentOutcome.Pending, Vote: waiting) };
+            var view = new FakeSmView(true);
+            var flow = new SmRevealFlow(admin, view);
+            var request = flow.RequestAsync(true, 60, T0);
+            Assert.That(SpinWait.SpinUntil(() => flow.Stage == SmRevealStage.WaitingForPlayers, 2000), Is.True, flow.Stage + " " + flow.Message);
+            Assert.That(flow.Message, Does.Contain("Waiting for players").And.Contain("passes if nobody connects"));
+            Assert.That(view.Opened, Is.False);
+
+            admin.RaiseVote(waiting with { State = SmVoteState.ApprovedEmptyServer, ServerNowUtc = T0.AddSeconds(5) });
+            Assert.That(request.Result, Is.EqualTo(SmRevealStage.AwaitingConfirm));
+            Assert.That(flow.Message, Does.Contain("nobody connected"));
+            Assert.That(view.Opened, Is.False, "still needs the host's confirm");
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal" }));
+        }
+
+                public void Reveal_needs_a_connected_admin_channel()
         {
             var flow = new SmRevealFlow(new FakeHostAdmin { IsSupported = false }, new FakeSmView(true));
             Assert.That(flow.DisabledReason(true), Does.Contain("admin channel is not connected"));
@@ -422,10 +521,19 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(SmPromptModel.Result(Vote()), Is.Null);
             Assert.That(SmPromptModel.Result(Vote(SmVoteState.Approved)), Does.Contain("approved").And.Contain("1 of 2"));
             Assert.That(SmPromptModel.Result(Vote(SmVoteState.Refused) with { Declines = 2 }), Does.Contain("refused").And.Contain("2 declined"));
-            Assert.That(SmPromptModel.Result(Vote(SmVoteState.TimedOut)), Does.Contain("no answer counts as no"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.TimedOut)), Does.Contain("no answer").And.Contain("a yes stays yes"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.Refused) with { Declines = 2 }), Does.Contain("leaving before voting"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.ApprovedEmptyServer)), Does.Contain("nobody connected"));
+            Assert.That(SmPromptModel.Result(Vote(SmVoteState.WaitingForPlayers)), Is.Null, "not a final state");
             Assert.That(SmPromptModel.Result(Vote(SmVoteState.Cancelled)), Does.Contain("cancelled"));
-            Assert.That(SmPromptModel.PolicyLine(SmConsentPolicy.PercentOf(60)), Does.Contain("60%").And.Contain("60 s"));
+            Assert.That(SmPromptModel.PolicyLine(SmConsentPolicy.PercentOf(60)), Does.Contain("60%").And.Contain("60 s").And.Contain("1 hour"));
             Assert.That(SmPromptModel.PolicyLine(SmConsentPolicy.NoVote()), Does.Contain("no vote"));
+            Assert.That(SmPromptModel.Detail(SmActionKind.Reveal), Does.Contain("A yes stays yes").And.Contain("leaving before voting"));
+            var waiting = Vote(SmVoteState.WaitingForPlayers, canVote: false);
+            var timer = new SmVoteTimer();
+            timer.Observe(waiting, T0);
+            Assert.That(SmPromptModel.WaitingLine(waiting, T0, timer), Does.Contain("Waiting for players until").And.Contain("passes if nobody connects"));
+            Assert.That(SmPromptModel.Prompt(waiting, timer, T0), Is.Null, "WaitingForPlayers is not a prompt");
         }
 
         [Test]

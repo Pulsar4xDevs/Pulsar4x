@@ -58,7 +58,9 @@ public class SmConsentWindow : UniquePulsarGuiWindow<SmConsentWindow>
             _resultId = vote.RequestId; _resultState = vote.State; _resultShownSince = now;
         }
 
-        if (SmPromptModel.Prompt(vote, _timer, now, _answeredId == vote?.RequestId) is { } prompt)
+        if (vote is { State: SmVoteState.WaitingForPlayers })
+            DrawWaiting(SmPromptModel.WaitingLine(vote, now, _timer));
+        else if (SmPromptModel.Prompt(vote, _timer, now, _answeredId == vote?.RequestId) is { } prompt)
             DrawPrompt(prompt, galaxy.SmConsentPolicy.TimeoutSeconds);
         else if (vote != null && SmPromptModel.Result(vote) is { } result && now - _resultShownSince < SmPromptModel.ResultShownFor)
             DrawResult(result);
@@ -107,6 +109,18 @@ public class SmConsentWindow : UniquePulsarGuiWindow<SmConsentWindow>
             bool ok = await consent.RespondAsync(prompt.RequestId, approve).ConfigureAwait(false);
             if (!ok) { _answeredId = Guid.Empty; _error = "The server did not accept your answer (the vote may have ended)."; }
         });
+    }
+
+    private void DrawWaiting(string line)
+    {
+        ImGui.SetNextWindowPos(new Vector2(_uiState.ViewPort.Size.Width / 2f, 90), ImGuiCond.Appearing, new Vector2(0.5f, 0));
+        bool open = true;
+        using var w = Window.Scope("Space Master request##smwait", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse);
+        if (!w.Visible) return;
+        ImGui.PushTextWrapPos(420);
+        ImGui.TextUnformatted(line);
+        ImGui.TextDisabled("Nobody is asked to vote yet. If a player joins, a normal vote starts.");
+        ImGui.PopTextWrapPos();
     }
 
     private void DrawResult(string result)

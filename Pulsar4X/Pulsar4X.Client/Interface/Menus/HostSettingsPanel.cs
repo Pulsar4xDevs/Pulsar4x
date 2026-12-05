@@ -44,6 +44,9 @@ internal static class HostSettingsPanel
         {
             ImGui.SetNextItemWidth(100);
             ImGui.InputInt("Vote timeout (seconds, 10-600)", ref draft.SmTimeoutSeconds);
+            ImGui.InputText("Empty-server SM wait", ref draft.EmptyServerWaitText, 32);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("When nobody else is connected, wait this long (1h, 30m, 5s, or 0) before approving SM.\n0 = no wait (passes at once if only you are connected). Up to 7 days.");
         }
 
         draft.TryBuild(humanFactionIds, out var errors);

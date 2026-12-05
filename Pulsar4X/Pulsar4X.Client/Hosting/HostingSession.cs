@@ -126,28 +126,37 @@ public sealed class HostingSession
     public void BeginStop(bool force = false)
     {
         if (StopStatus.InProgress || Record == null) return;
-        StopStatus = HostStopStatus.Stopping;
+        StopStatus = force ? HostStopStatus.Stopping with { Message = "Stopping without saving..." } : HostStopStatus.Saving();
         _ = Task.Run(async () => { StopStatus = await StopAsync(force).ConfigureAwait(false); });
     }
 
     /// <summary>
-    /// Stops the server. Normally through the admin channel: Shutdown saves the game and the server then exits; the kill is
-    /// only the fallback when the admin channel is unreachable or does not answer in time, or when the server saved but
-    /// its process does not exit. If the server answers that it could not save it is left running (killing it would lose
-    /// the game) unless <paramref name="force"/> ("Stop without saving"). Kills only the recorded pid.
+    /// Stops the server. Normally through the admin channel: Shutdown saves the game (progress frames become "Saving...")
+    /// and the server then exits; after a successful save we wait up to 15 s for the process to go, then kill it if it
+    /// hangs. A client-side timeout is not treated as dead: the process is left running (it may still be saving). The
+    /// kill is only the fallback when there was never an admin channel, or after a successful save when the process does
+    /// not exit. If the server answers that it could not save it is left running unless <paramref name="force"/>
+    /// ("Stop without saving"). Kills only the recorded pid.
     /// </summary>
     public async Task<HostStopStatus> StopAsync(bool force = false)
     {
         if (Record is not { } record) return HostStopStatus.Idle;
         string saveName = Path.GetFileName(record.SavePath);
-        var shutdown = new HostSaveResult(false, null, null) { Unreachable = true };
+        var shutdown = HostSaveResult.NotReachable("The admin channel is not connected.");
         var step = HostStopStep.KillFallback;
         if (!force)
         {
-            shutdown = await _admin.ShutdownAsync().ConfigureAwait(false);
-            step = HostStopPlan.Decide(shutdown);
-            if (step == HostStopStep.SaveFailedKeepRunning)
-                return HostStopStatus.Failed(HostStopPlan.Message(step, shutdown, saveName, exited: false, killed: false), canForce: true);
+            StopStatus = HostStopStatus.Saving();
+            shutdown = await _admin.ShutdownAsync(onProgress: stage => StopStatus = HostStopStatus.Saving(stage)).ConfigureAwait(false);
+            bool alive = ServerProcessManager.IsRunning(record);
+            step = HostStopPlan.Decide(shutdown, alive);
+            if (step is HostStopStep.SaveFailedKeepRunning or HostStopStep.StillSaving or HostStopStep.ConnectionLostStillRunning)
+                return HostStopStatus.Failed(HostStopPlan.Message(step, shutdown, saveName, exited: !alive, killed: false), canForce: true);
+            if (step == HostStopStep.ProcessGone)
+            {
+                ForgetStopped();
+                return HostStopStatus.Stopped(HostStopPlan.Message(step, shutdown, saveName, exited: true, killed: false), saved: false);
+            }
         }
 
         bool killed = false;
@@ -157,7 +166,7 @@ public sealed class HostingSession
             while (ServerProcessManager.IsRunning(record) && DateTime.UtcNow < deadline)
                 await Task.Delay(200).ConfigureAwait(false);
         }
-        if (ServerProcessManager.IsRunning(record))
+        if (ServerProcessManager.IsRunning(record) && (force || step is HostStopStep.WaitForExit or HostStopStep.KillFallback))
         {
             killed = true;
             if (!ServerProcessManager.Stop(record, out var error))
@@ -169,6 +178,12 @@ public sealed class HostingSession
             : HostStopPlan.Message(step, shutdown, saveName, exited, killed);
         if (!exited) return HostStopStatus.Failed(message, canForce: false);
 
+        ForgetStopped();
+        return HostStopStatus.Stopped(message, saved: step == HostStopStep.WaitForExit && shutdown.Success);
+    }
+
+    private void ForgetStopped()
+    {
         StopPolling();
         _store.Clear();
         _admin.Dispose();
@@ -178,7 +193,6 @@ public sealed class HostingSession
         _view = null;
         AutoJoinPending = false;
         lock (_gate) { _lobby = null; _alive = false; _snapshot = HostAdminSnapshot.Empty; }
-        return HostStopStatus.Stopped(message, saved: step == HostStopStep.WaitForExit && shutdown.Success);
     }
 
     /// <summary>Forget a server that has exited.</summary>

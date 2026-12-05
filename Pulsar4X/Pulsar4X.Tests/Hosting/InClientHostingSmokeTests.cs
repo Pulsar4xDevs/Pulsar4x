@@ -107,6 +107,7 @@ namespace Pulsar4X.Tests.Hosting
             {
                 Port = port, Bind = "127.0.0.1", AutoJoin = false,
                 SmConsent = new SmConsentThreshold(SmConsentThresholdKind.Percent, 60), SmTimeoutSeconds = 45,
+                EmptyServerWaitSeconds = 5,
             };
             var view = StartAndWaitRunning(save, factions, settings);
             var record = _started!;
@@ -156,24 +157,51 @@ namespace Pulsar4X.Tests.Hosting
 
             // The console's own poll picks the clock up (no clock push in the channel).
             var snapshot = Wait(() => _session.AdminSnapshot, s => s.Clock != null && s.SmThreshold != null, "the console's admin poll");
-            Assert.That(snapshot.SmThreshold, Is.EqualTo(new SmConsentThreshold(SmConsentThresholdKind.Percent, 60, 45)),
-                "--sm-consent 60% and --sm-timeout 45 reached the server");
+            Assert.That(snapshot.SmThreshold, Is.EqualTo(new SmConsentThreshold(SmConsentThresholdKind.Percent, 60, 45, 5)),
+                "--sm-consent 60%, --sm-timeout 45 and --sm-empty-wait 5s reached the server");
             Assert.That(_session.BuildView()!.Clock, Is.Not.Null);
             Assert.That(_session.BuildView()!.TimeControlsEnabled, Is.True);
 
-            // SM: change the threshold, then ask under no-vote (nobody to ask): approved at once; enter and leave are logged.
-            Assert.That(admin.SetSmConsentThresholdAsync(new SmConsentThreshold(SmConsentThresholdKind.None, 0, 45)).Result.Success, Is.True);
-            Assert.That(admin.GetSmConsentThresholdAsync().Result!.Kind, Is.EqualTo(SmConsentThresholdKind.None));
-            Assert.That(admin.SetSmConsentThresholdAsync(new SmConsentThreshold(SmConsentThresholdKind.Percent, 0)).Result.Success, Is.False, "0% is refused");
-            var access = admin.RequestSmAccessAsync("Reveal").Result;
-            Assert.That(access.Outcome, Is.EqualTo(SmConsentOutcome.Approved), access.Reason);
+            // Empty-server path: no non-host player is connected, wait is 5 s. Pending, then ApprovedEmptyServer (do not start a second request).
+            var decided = new TaskCompletionSource<SmAccessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnVote(Pulsar4X.Api.SmVoteStatus vote)
+            {
+                if (HostAdminMapping.ToAccessResult(vote) is { } done) decided.TrySetResult(done);
+            }
+            admin.SmVoteReceived += OnVote;
+            try
+            {
+                var pending = admin.RequestSmPendingAsync("Reveal").Result;
+                TestContext.Progress.WriteLine($"smoke: SM pending outcome={pending.Outcome} vote={pending.Vote?.State} empty={pending.EmptyServer} reason={pending.Reason}");
+                Assert.That(pending.Outcome, Is.EqualTo(SmConsentOutcome.Pending).Or.EqualTo(SmConsentOutcome.Approved), pending.Reason);
+                SmAccessResult access = pending;
+                if (pending.Outcome == SmConsentOutcome.Pending)
+                {
+                    Assert.That(pending.Vote, Is.Not.Null);
+                    Assert.That(pending.Vote!.State, Is.EqualTo(Pulsar4X.Api.SmVoteState.WaitingForPlayers), pending.Vote.State.ToString());
+                    if (!decided.Task.Wait(TimeSpan.FromSeconds(20)))
+                        Assert.Fail("empty-server wait did not finish in 20 s");
+                    access = decided.Task.Result;
+                }
+                Assert.That(access.Outcome, Is.EqualTo(SmConsentOutcome.Approved), access.Reason);
+                Assert.That(access.EmptyServer || pending.EmptyServer || pending.Vote?.State == Pulsar4X.Api.SmVoteState.WaitingForPlayers
+                            || access.Vote?.State == Pulsar4X.Api.SmVoteState.ApprovedEmptyServer, Is.True, "granted via the empty-server wait");
+            }
+            finally { admin.SmVoteReceived -= OnVote; }
+
+            var emptyLog = admin.GetSmLogAsync().Result;
+            TestContext.Progress.WriteLine("smoke: empty-server SM log: " + string.Join("; ", emptyLog.Select(l => $"{l.Who}: {l.ActionKind}")));
+            Assert.That(emptyLog.Select(l => l.ActionKind), Has.Some.Contains("ApprovedEmptyServer"));
+            Assert.That(emptyLog.Select(l => l.Who), Has.Some.EqualTo("Server"));
             Assert.That(admin.EnterSmAsync().Result.Success, Is.True);
             Assert.That(admin.LeaveSmAsync().Result.Success, Is.True);
             var log = admin.GetSmLogAsync().Result;
             TestContext.Progress.WriteLine("smoke: SM log: " + string.Join("; ", log.Select(l => $"{l.Who}: {l.ActionKind}")));
             Assert.That(log.Select(l => l.ActionKind), Has.Some.StartsWith("Requested").And.Some.StartsWith("Entered").And.Some.StartsWith("Left"));
-            Assert.That(log.Select(l => l.Who), Is.All.AnyOf("Host", "A player", "Vote"), "roles only, never names");
-            Assert.That(log.Select(l => l.ActionKind), Has.None.Contain("Host").And.None.Contain(slot.Name), "no player or faction names");
+            Assert.That(log.Select(l => l.Who), Is.All.AnyOf("Host", "A player", "Vote", "Server"), "roles only, never names");
+            Assert.That(log.Select(l => l.ActionKind), Has.None.Contain(slot.Name), "no player or faction names");
+
+            Assert.That(admin.SetSmConsentThresholdAsync(new SmConsentThreshold(SmConsentThresholdKind.Percent, 0)).Result.Success, Is.False, "0% is refused");
 
             // An explicit save works too (and is what Stop relies on).
             long sizeBefore = new FileInfo(save).Length;

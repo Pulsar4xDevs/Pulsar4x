@@ -118,3 +118,21 @@ Contract: `/workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md` (serv
   `IClientGalaxy.SmVote`) and an "SM log..." button in the time controls.
 - Reveal runs consent → local confirm → open, but stays disabled: the server has no network SM bind (contract section 7), so
   there is nothing to open. Needs a GameMaster session on the admin channel, or SM snapshots, from the engine side.
+
+## Follow-up wiring (UXI-29, engine `8bfbefab`)
+
+Contract update: empty-server SM wait, long SM wait via pending + subscribe, result-method timeouts (not null).
+
+- New Game defaults: 75% consent, 60 s vote timeout, empty-server SM wait 1 hour. Host a Save leaves all three flags out
+  ("keep the save's setting") so the server uses None on a legacy save or the stored policy otherwise. `--sm-empty-wait`
+  accepts `0`, `5s`, `30m`, `1h`, `1h30m`, `1d` (0 to 7 days). The console can change the wait through `SetSmPolicy`.
+- Reveal still stays disabled: there is still no network SM bind. When it is requested, the client uses
+  `RequestSmPendingAsync` plus `SubscribeAsync` and matches pushed `SmConsentVote` events by RequestId (not the blocking
+  `RequestSmAsync`). `WaitingForPlayers` shows "waiting for players until &lt;ExpiresUtc&gt;" on the server clock, then
+  Open, then a final state. `Approved` and `ApprovedEmptyServer` both mean granted. `Success=false` is `Failed` plus a
+  Reason — never mapped to Declined. Prompt and result text: a yes stays yes if that player then leaves; a timeout or
+  leaving before voting counts as no. Who is Host, A player, Vote, or Server. Still no names or places.
+- `SaveAsync` / `ShutdownAsync` use the 5 min SaveTimeout, show "Saving..." from `admin.progress`, and treat TimedOut as
+  not dead. Kill only if there was never an admin channel and the process is still alive, or if a successful save was
+  followed by a 15 s exit wait and the process is still hung. ConnectionLost or TimedOut while the process is alive
+  leaves it running (canForce). A failed save still offers "Stop without saving" (that decision is still open with Jon).

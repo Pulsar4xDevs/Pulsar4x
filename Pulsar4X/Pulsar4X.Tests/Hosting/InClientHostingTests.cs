@@ -120,7 +120,7 @@ namespace Pulsar4X.Tests.Hosting
             {
                 "--save", "/saves/a.sav", "--mods", "/mods", "--port", "4200", "--bind", "0.0.0.0",
                 "--tokens", "/hosting/a.tokens.json", "--admin-file", "/hosting/a.tokens.admin.json",
-                "--sm-consent", "none", "--sm-timeout", "60", "--require-mod-hash",
+                "--sm-consent", "75%", "--sm-timeout", "60", "--sm-empty-wait", "1h", "--require-mod-hash",
             }));
         }
 
@@ -132,7 +132,7 @@ namespace Pulsar4X.Tests.Hosting
             {
                 "--save", "/saves/a.sav", "--mods", "/mods", "--port", "4321", "--bind", "127.0.0.1",
                 "--tokens", "/hosting/a.tokens.json", "--admin-file", "/hosting/a.tokens.admin.json",
-                "--sm-consent", "none", "--sm-timeout", "60", "--slots", "3,5",
+                "--sm-consent", "75%", "--sm-timeout", "60", "--sm-empty-wait", "1h", "--slots", "3,5",
             }));
         }
 
