@@ -1,6 +1,6 @@
 # Lazy-galaxy stub jump points in the pathfinding graphs
 
-Status: plan only. No game code changed. Backlog item 4.
+Status: slice 1 done (option (a), approved by Kepler for this branch): both overloads skip stubs, test `PathfindingStubTests`. Slices 2 and 3 not started. Backlog item 4.
 
 From [determinism](../design/determinism.md), "Not wired yet": the whole-universe `PathfindingManager.GetPathfindingGraph()` treats a stub like an unlinked point, and the faction route finder only uses known links. Scope: decide how a stub should appear in the graphs **without building a system or changing game state**.
 
