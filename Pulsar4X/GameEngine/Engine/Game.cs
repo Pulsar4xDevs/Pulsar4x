@@ -107,6 +107,13 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public LazyGalaxy? Galaxy { get; internal set; }
 
+        /// <summary>
+        /// Transfers between systems asked for during a step, applied on the main thread at the end of the step. Not
+        /// saved: the queue is empty between steps.
+        /// </summary>
+        [JsonIgnore]
+        internal PendingTransfers Transfers { get; } = new();
+
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
 

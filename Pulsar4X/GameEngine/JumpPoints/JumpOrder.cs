@@ -94,7 +94,7 @@ public class JumpOrder : EntityAction
         {
             if (JumpGate.OwningEntity.Manager.TryGetGlobalEntityById(JumpGate.DestinationId, out var destinationEntity))
             {
-                destinationEntity.Manager.Transfer(_entityCommanding);
+                destinationEntity.Manager.Game.Transfers.Transfer(_entityCommanding, destinationEntity.Manager);
             }
             _isFinished = true;
         }
@@ -171,20 +171,20 @@ public class ShipJumpAction : EntityAction
 
         if (_entityCommanding.Manager.TryGetGlobalEntityById(_jumpGate.DestinationId, out var destinationEntity))
         {
-            var destinationPositionDB = destinationEntity.GetDataBlob<PositionDB>();
+            // Transfer this ship to the destination system. During a step the transfer and everything in the callback
+            // wait for the main thread at the end of the step (Game.Transfers).
+            _entityCommanding.Manager.Game.Transfers.Transfer(_entityCommanding, destinationEntity.Manager, () =>
+            {
+                // Drop any warp bubble. The next plan in the new system moves on from the gate.
+                if (_entityCommanding.HasDataBlob<WarpMovingDB>())
+                    _entityCommanding.RemoveDataBlob<WarpMovingDB>();
 
-            // Transfer this ship to the destination system
-            destinationEntity.Manager.Transfer(_entityCommanding);
-
-            // Drop any warp bubble. The next plan in the new system moves on from the gate.
-            if (_entityCommanding.HasDataBlob<WarpMovingDB>())
-                _entityCommanding.RemoveDataBlob<WarpMovingDB>();
-
-            var positionDB = _entityCommanding.GetDataBlob<PositionDB>();
-            positionDB.MoveType = PositionDB.MoveTypes.None;
-            positionDB.Velocity = Vector2.Zero;
-            positionDB.AbsolutePosition = destinationPositionDB.AbsolutePosition;
-            positionDB.SetParent(destinationEntity);
+                var positionDB = _entityCommanding.GetDataBlob<PositionDB>();
+                positionDB.MoveType = PositionDB.MoveTypes.None;
+                positionDB.Velocity = Vector2.Zero;
+                positionDB.AbsolutePosition = destinationEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+                positionDB.SetParent(destinationEntity);
+            });
         }
 
         _isFinished = true;

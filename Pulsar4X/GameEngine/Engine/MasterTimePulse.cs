@@ -408,6 +408,8 @@ namespace Pulsar4X.Engine
             StarSystem? current = null;
             try
             {
+                // From here to ApplyPending, a transfer between systems from any thread is queued.
+                _game.Transfers.BeginStep();
                 _game.RefreshHaltingInterupts();
                 DateTime nextInterupt = ProcessNextInterupt(targetDateTime);
                 // Lazy galaxy: systems asked for during the last step (a jump into a stub, a survey of one) are built
@@ -432,6 +434,10 @@ namespace Pulsar4X.Engine
                     }
                 }
 
+                // Transfers between systems asked for during the step (jumps, fleet moves) are applied here, on this
+                // thread, in entity-id order, after every system has run and before the clock moves on.
+                _game.Transfers.ApplyPending();
+
                 EntityManager.ThrowIfDuplicateIds(_game);
 
                 GameGlobalDateTime = nextInterupt;
@@ -444,6 +450,23 @@ namespace Pulsar4X.Engine
                     Debugger.Break();
                 _subpulseStopwatch.Reset();
                 return false;
+            }
+            finally
+            {
+                // A step that faulted (or was cancelled) still applies what it queued: an order that asked for a
+                // transfer has already moved on (a jump marks itself running), and the queue is not saved.
+                if (_game.Transfers.InStep)
+                {
+                    try
+                    {
+                        _game.Transfers.ApplyPending();
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        if (LastFault == null)
+                            NoteFault(ex, system: null);
+                    }
+                }
             }
         }
 
