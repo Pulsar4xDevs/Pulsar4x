@@ -159,6 +159,8 @@ public class ShipJumpAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
+        // The transit is already waiting for the end of the step.
+        if (IsRunning) return;
         if (_jumpGate.OwningEntity == null) { _isFinished = true; return; }
 
         // Lazy galaxy: the far side is not built yet. Ask for it (it is built on the main thread before the next step)
@@ -172,7 +174,9 @@ public class ShipJumpAction : EntityAction
         if (_entityCommanding.Manager.TryGetGlobalEntityById(_jumpGate.DestinationId, out var destinationEntity))
         {
             // Transfer this ship to the destination system. During a step the transfer and everything in the callback
-            // wait for the main thread at the end of the step (Game.Transfers).
+            // wait for the main thread at the end of the step (Game.Transfers). The order finishes there too, so an agent
+            // woken by it plans from the far gate, not from the near one the ship is still at.
+            IsRunning = true;
             _entityCommanding.Manager.Game.Transfers.Transfer(_entityCommanding, destinationEntity.Manager, () =>
             {
                 // Drop any warp bubble. The next plan in the new system moves on from the gate.
@@ -184,7 +188,9 @@ public class ShipJumpAction : EntityAction
                 positionDB.Velocity = Vector2.Zero;
                 positionDB.AbsolutePosition = destinationEntity.GetDataBlob<PositionDB>().AbsolutePosition;
                 positionDB.SetParent(destinationEntity);
+                _isFinished = true;
             });
+            return;
         }
 
         _isFinished = true;

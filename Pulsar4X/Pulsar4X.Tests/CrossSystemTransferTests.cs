@@ -268,6 +268,47 @@ public class CrossSystemTransferTests
         }
     }
 
+    /// <summary>
+    /// Inside a step the jump only queues the transit. It is not finished (so the action queue does not mark it done and
+    /// wake the ship's agent while the ship is still at the near gate) until the transit applies, and running it again
+    /// in the same step does not queue a second one.
+    /// </summary>
+    [Test]
+    public void InsideAStep_AJumpFinishesWhenTheShipArrives_AndQueuesOneTransit()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 503);
+        var game = created.Game;
+        var sol = game.Systems.Single(s => s.ManagerID == "system-sol");
+        var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == created.Faction.Id);
+        var gate = sol.GetAllDataBlobsOfType<JumpPointDB>().OrderBy(j => j.TargetStarId).First(j => j.TargetStarId >= 0);
+        if (gate.IsStub)
+        {
+            game.Galaxy!.RequestBuild(gate.TargetStarId!.Value);
+            game.Galaxy.RunPendingBuilds();
+        }
+        Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var farSide), Is.True);
+        var jump = ShipJumpAction.Create(ship, gate);
+        // Handed in (which binds it to the ship) but due later, so only the calls below run it.
+        jump.ActionOnDate = game.TimePulse.GameGlobalDateTime + TimeSpan.FromHours(1);
+        Assert.That(game.OrderHandler.HandleOrder(jump), Is.True);
+
+        using (sol.EnterProcessing())
+        {
+            jump.Execute(sol.StarSysDateTime);
+            jump.Execute(sol.StarSysDateTime);
+        }
+
+        Assert.That(game.Transfers.Count, Is.EqualTo(1), "one transit queued");
+        Assert.That(jump.IsFinished(), Is.False, "not finished while the ship is still at the near gate");
+        Assert.That(ship.Manager, Is.SameAs(sol));
+
+        game.Transfers.ApplyPending();
+
+        Assert.That(jump.IsFinished(), Is.True);
+        Assert.That(ship.Manager, Is.SameAs(farSide.Manager));
+        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(farSide));
+    }
+
     [Test]
     public void ThreadedStep_AShipJumps_AndEndsTheStepAtTheFarGate()
     {
