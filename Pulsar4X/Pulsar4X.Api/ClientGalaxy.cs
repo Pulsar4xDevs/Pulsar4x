@@ -38,6 +38,16 @@ public interface IClientGalaxy
     /// <summary>How the shared clock is run (multiplayer): the server's time policy. The defaults until told.</summary>
     TimePolicy TimePolicy => new();
 
+    /// <summary>The SM consent threshold the server announced (multiplayer). The defaults until told.</summary>
+    SmConsentPolicy SmConsentPolicy => new();
+
+    /// <summary>The latest SM consent vote: the prompt while its State is Open (answer with SmConsentVoteCommand when
+    /// CanVote), then the result. Null when there has been none this session.</summary>
+    SmVoteStatus? SmVote => null;
+
+    /// <summary>The SM action log, oldest first: the backlog pushed on connect plus every line since.</summary>
+    IReadOnlyList<SmLogEntry> SmLog => Array.Empty<SmLogEntry>();
+
     /// <summary>The faction's game log, oldest first: the backlog pushed on connect plus every
     /// event received since.</summary>
     IReadOnlyList<LogEvent> EventLog { get; }

@@ -66,7 +66,17 @@ public interface IGameLifecycle
 
     /// <summary>True while the UI is bound to a remote server rather than a local game.</summary>
     bool IsRemote => false;
+
+    /// <summary>Create a game from the request and write it to <paramref name="savePath"/> for a hosted server, without
+    /// bringing it up here (the server child process loads it; the host then joins over the network like everyone
+    /// else). Any game this client had open is left behind first. Default: not supported.</summary>
+    HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
+        => new(false, "Hosting is not supported here.", null);
 }
+
+/// <summary>The outcome of <see cref="IGameLifecycle.CreateGameForHosting"/>: the save's human factions on success,
+/// a player-facing <see cref="Error"/> on failure.</summary>
+public sealed record HostedGameResult(bool Success, string? Error, Pulsar4X.Client.Hosting.SaveHumanFactions? Factions);
 
 /// <summary>Where to connect and which slot to take. <see cref="FactionId"/> and <see cref="Token"/> come from the host.</summary>
 public sealed record JoinServerRequest(string Host, int Port, int? FactionId, string? Token, string PlayerName);

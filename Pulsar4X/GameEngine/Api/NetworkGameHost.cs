@@ -32,6 +32,10 @@ namespace Pulsar4X.Engine.Api
         private readonly List<Connection> _all = new();
 
         public const int MaxConnections = 32;
+        /// <summary>The faction port's default bind: every interface (LAN and internet), decided 5 Dec 2026. A server
+        /// started with <c>--bind 127.0.0.1</c> stays local. The admin channel (<see cref="AdminControlHost"/>) is always loopback.</summary>
+        public const string DefaultBindAddress = "0.0.0.0";
+        public const int DefaultPort = 4200;
         /// <summary>A client that falls this far behind is dropped rather than buffered without bound.</summary>
         public const int MaxQueuedFrames = 20_000;
         public static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
@@ -78,13 +82,16 @@ namespace Pulsar4X.Engine.Api
             }
         }
 
+        /// <summary>What the lobby tells anyone: game name, slots, claimed. Also feeds the admin console's status.</summary>
+        public LobbyInfo GetLobby() => Lobby();
+
         private LobbyInfo Lobby()
         {
-            HashSet<int> claimed;
-            lock (_lock) claimed = _byFaction.Keys.ToHashSet();
+            Dictionary<int, string?> claimed;
+            lock (_lock) claimed = _byFaction.ToDictionary(kv => kv.Key, kv => kv.Value.PlayerName);
             var slots = _tokens.Slots
                 .Where(id => _game.Factions.ContainsKey(id) && id != _game.GameMasterFaction.Id)
-                .Select(id => new LobbySlot(id, _game.Factions[id].GetName(id), claimed.Contains(id)))
+                .Select(id => new LobbySlot(id, _game.Factions[id].GetName(id), claimed.ContainsKey(id), claimed.GetValueOrDefault(id)))
                 .ToList();
             return new LobbyInfo(_game.Name ?? "Pulsar4X", slots);
         }
@@ -99,6 +106,7 @@ namespace Pulsar4X.Engine.Api
             private PlayerSession _session = PlayerSession.None;
             private IDisposable? _subscription;
             private int _closed;
+            public string? PlayerName { get; private set; }
 
             public Connection(NetworkGameHost host, TcpClient tcp)
             {
@@ -214,6 +222,8 @@ namespace Pulsar4X.Engine.Api
                             _host._byFaction[result.Session.FactionId] = this;
                         }
                         _session = result.Session;
+                        var name = (req.PlayerName ?? "").Trim();
+                        PlayerName = name.Length == 0 ? null : name.Length > 32 ? name[..32] : name;
                         old?.Close();   // reconnect: the token holder replaces any earlier connection
                     }
                     Respond(f.Id, result);

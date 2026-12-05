@@ -44,7 +44,8 @@ public sealed record ColonyBody(int ColonyId);
 public sealed record TransferBody(string SystemId, int? OriginBodyId);
 
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>
-public sealed record LobbySlot(int FactionId, string Name, bool Claimed);
+/// <param name="PlayerName">The connected player's own display name (ConnectRequest.PlayerName, trimmed, at most 32 characters), null when free.</param>
+public sealed record LobbySlot(int FactionId, string Name, bool Claimed, string? PlayerName = null);
 public sealed record LobbyInfo(string GameName, IReadOnlyList<LobbySlot> Slots);
 
 /// <summary>Length-prefixed frame IO: 4-byte big-endian length, then UTF-8 JSON.</summary>

@@ -1,0 +1,69 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Pulsar4X.Client.Hosting;
+
+/// <summary>The SM consent selector's entries, in the order the combo shows them (FromSave last, Host a Save only).</summary>
+public enum SmConsentChoice { None, Percent, All, FromSave }
+
+/// <summary>The settings panel's editable fields (ImGui edits them by ref); <see cref="TryBuild"/> turns them into
+/// <see cref="HostSettings"/>.</summary>
+public sealed class HostSettingsDraft
+{
+    public int Port = HostSettings.DefaultPort;
+    public string Bind = HostSettings.DefaultBind;
+    public string SlotsText = "";
+    public bool AutoJoin = true;
+    public bool RequireModHash = true;
+    public string PlayerName = "Host";
+
+    /// <summary>The SM consent selector: None, N% or All, or "keep the save's" (Host a Save only).</summary>
+    // New Game defaults: 75% of connected players, 60 s vote, 1 h empty-server wait (same as a fresh server game).
+    public SmConsentChoice SmChoice = SmConsentChoice.Percent;
+    public int SmPercent = HostSettings.NewGamePercent;
+    public int SmTimeoutSeconds = HostSettings.DefaultSmTimeoutSeconds;
+    public string EmptyServerWaitText = "1h";
+
+    /// <summary>The settings, or null with the problems in <paramref name="errors"/>.</summary>
+    public HostSettings? TryBuild(IReadOnlyCollection<int>? humanFactionIds, out IReadOnlyList<string> errors)
+    {
+        var list = new List<string>();
+        if (!HostSettings.TryParseSlots(SlotsText, out var slots, out var slotError))
+            list.Add(slotError!);
+        var settings = new HostSettings
+        {
+            Port = Port,
+            Bind = (Bind ?? "").Trim(),
+            Slots = slots,
+            AutoJoin = AutoJoin,
+            RequireModHash = RequireModHash,
+            PlayerName = (PlayerName ?? "").Trim(),
+            SmConsent = SmChoice switch
+            {
+                SmConsentChoice.FromSave => null,
+                SmConsentChoice.None => new SmConsentThreshold(SmConsentThresholdKind.None),
+                SmConsentChoice.All => new SmConsentThreshold(SmConsentThresholdKind.All),
+                _ => new SmConsentThreshold(SmConsentThresholdKind.Percent, SmPercent),
+            },
+            // "Keep the save's setting" leaves all three flags out so the server uses the save (None for a legacy save).
+            SmTimeoutSeconds = SmChoice == SmConsentChoice.FromSave ? null : SmTimeoutSeconds,
+            EmptyServerWaitSeconds = EmptyWaitSeconds(out var waitError),
+        };
+        if (waitError != null) list.Add(waitError);
+        list.AddRange(settings.Validate(humanFactionIds));
+        errors = list;
+        return list.Count == 0 ? settings : null;
+    }
+
+    private int? EmptyWaitSeconds(out string? error)
+    {
+        error = null;
+        if (SmChoice == SmConsentChoice.FromSave) return null;
+        if (!HostSettings.TryParseEmptyWait(EmptyServerWaitText, out int seconds))
+        {
+            error = "The empty-server SM wait must be 0, a number of seconds, or a duration such as 1h, 30m or 5s (up to 7 days).";
+            return 0;
+        }
+        return seconds;
+    }
+}

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Net;
@@ -17,18 +18,23 @@ namespace Pulsar4X.Server.Host;
 /// </summary>
 public static class Program
 {
-    const string Usage = "usage: Pulsar4X.Server.Host (--scenario <id> | --save <path>) [--mods <dir>=<exe>/Data] [--port N=4200] [--bind <ip>=127.0.0.1] "
+    const string Usage = "usage: Pulsar4X.Server.Host (--scenario <id> | --save <path>) [--mods <dir>=<exe>/Data] [--port N=4200] [--bind <ip>=0.0.0.0 (every interface; 127.0.0.1 = this machine only)] "
         + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: every human faction)] [--seed N=12345] [--require-mod-hash]\n"
         + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
         + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)] [--halt-trigger any|majority|host] [--halt-response pause|slowdown] [--slowdown-factor 0.05] [--slowdown-seconds 120]\n"
-        + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]";
+        + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
+        + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
+        + "       [--sm-consent none|all|N% (saved with the game; default: the save's own, 75% for a new game, none for an old save)] [--sm-timeout seconds=60] [--sm-empty-wait 1h|30m|90s|seconds=1h (0 = no wait)]\n"
+        + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown";
 
     public static int Main(string[] args)
     {
         string? scenario = null, save = null;
         string mods = Path.Combine(AppContext.BaseDirectory, "Data");
-        string bind = "127.0.0.1", tokensPath = "server-tokens.json";
-        int port = 4200, seed = 12345;
+        string bind = NetworkGameHost.DefaultBindAddress, tokensPath = "server-tokens.json";
+        int port = NetworkGameHost.DefaultPort, seed = 12345;
+        string? adminFile = null; int adminPort = 0; string? savePath = null; bool noSaveOnStop = false;
+        string? smConsent = null, smEmptyWait = null; int? smTimeout = null;
         int[]? slots = null;
         bool requireModHash = false;
         bool? guestPause = null;
@@ -73,6 +79,13 @@ public static class Program
                     case "--chunk-early-when-locked": chunkEarly = true; break;
                     case "--halt-trigger": haltTrigger = Enum.Parse<HaltTrigger>(Next(), ignoreCase: true); break;
                     case "--max-pause-minutes": maxPauseMinutes = int.Parse(Next()); break;
+                    case "--admin-file": adminFile = Next(); break;
+                    case "--save-path": savePath = Next(); break;
+                    case "--no-save-on-stop": noSaveOnStop = true; break;
+                    case "--admin-port": adminPort = int.Parse(Next()); break;
+                    case "--sm-consent": smConsent = Next(); break;
+                    case "--sm-timeout": smTimeout = int.Parse(Next()); break;
+                    case "--sm-empty-wait": smEmptyWait = Next(); break;
                     case "--player":
                     {
                         var v = Next(); int c = v.LastIndexOf(':');
@@ -114,7 +127,7 @@ public static class Program
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine("could not start: " + e.Message);
+            Err("could not start: " + e.Message);
             return 2;
         }
 
@@ -126,11 +139,11 @@ public static class Program
             {
                 var f = GameSetup.AddHumanFaction(game, pname, new string(pname.Where(char.IsLetter).Take(3).ToArray()).ToUpperInvariant(),
                     pFunds, pSpecies, pColony, pSystem, pbody);
-                Console.WriteLine($"added human faction {f.Id} '{pname}' on {pbody}");
+                Out($"added human faction {f.Id} '{pname}' on {pbody}");
             }
             catch (Exception e)
             {
-                Console.Error.WriteLine($"could not add player '{pname}': {e.Message}");
+                Err($"could not add player '{pname}': {e.Message}");
                 return 2;
             }
         }
@@ -145,7 +158,7 @@ public static class Program
                 SlowdownFactor = slowFactor ?? game.TimePolicy.SlowdownFactor,
                 SlowdownRealSeconds = slowSeconds ?? game.TimePolicy.SlowdownRealSeconds,
             };
-            if (p2.Validate() is { } bad) { Console.Error.WriteLine("slowdown options: " + bad); return 2; }
+            if (p2.Validate() is { } bad) { Err("slowdown options: " + bad); return 2; }
             game.TimePolicy = p2;
         }
         if (chunkDays is not null || chunkAt is not null)
@@ -167,30 +180,41 @@ public static class Program
         if (maxPauseMinutes is { } mp)
         {
             var policy = server.TimePolicy with { MaxPauseRealMinutes = mp == 0 ? null : mp };
-            if (policy.Validate() is { } why) { Console.Error.WriteLine("--max-pause-minutes: " + why); return 2; }
+            if (policy.Validate() is { } why) { Err("--max-pause-minutes: " + why); return 2; }
             game.TimePolicy = policy;
         }
         if (game.TimePolicy.Validate() is { } policyProblem)
         {
-            Console.Error.WriteLine("time policy: " + policyProblem);
+            Err("time policy: " + policyProblem);
             return 2;
         }
         var tpol = server.TimePolicy;
-        Console.WriteLine($"time policy: halt trigger = {tpol.Trigger}, response = {tpol.Response}"
+        Out($"time policy: halt trigger = {tpol.Trigger}, response = {tpol.Response}"
             + (tpol.Response == HaltResponse.Slowdown ? $" (x{tpol.SlowdownFactor} for {tpol.SlowdownRealSeconds}s)" : "")
             + $", guests may pause = {tpol.GuestsMayPause}, max pause = "
             + (tpol.MaxPauseRealMinutes is { } m ? m + " min" : "none"));
         if (tpol.Chunks is { } ch)
         {
-            Console.WriteLine($"scheduled chunks: {ch.GameTime.TotalDays:0.##} game days daily at {ch.DailyAt} ({ch.TimeZoneId}), "
+            Out($"scheduled chunks: {ch.GameTime.TotalDays:0.##} game days daily at {ch.DailyAt} ({ch.TimeZoneId}), "
                 + $"events: {ch.OnEvent}, catch-up: {ch.CatchUp} (max {ch.MaxCatchUpChunks}), early when locked: {ch.StartEarlyWhenAllLocked}");
             server.StartScheduler();   // holds the clock, and runs chunks missed while down
-            Console.WriteLine($"next chunk: {game.NextChunkUtc:u}");
+            Out($"next chunk: {game.NextChunkUtc:u}");
         }
+        if (smConsent is not null || smTimeout is not null || smEmptyWait is not null)
+        {
+            var sm = game.SmConsentPolicy with { TimeoutSeconds = smTimeout ?? game.SmConsentPolicy.TimeoutSeconds };
+            if (smConsent is not null && !sm.TryWithThreshold(smConsent, out sm)) { Err("--sm-consent: use none, all or N% (1-100)"); return 2; }
+            if (smEmptyWait is not null && !sm.TryWithEmptyWait(smEmptyWait, out sm)) { Err("--sm-empty-wait: use seconds or a duration like 1h, 30m, 1h30m (0 to 7 days)"); return 2; }
+            if (sm.Validate() is { } smWhy) { Err("SM consent: " + smWhy); return 2; }
+            game.SmConsentPolicy = sm;
+        }
+        var smp = game.SmConsentPolicy;
+        Out("SM consent: " + smp.Mode switch { SmConsentMode.Percent => smp.Percent + "% of connected players", SmConsentMode.All => "all connected players", _ => "none" }
+            + $", vote timeout {smp.TimeoutSeconds}s, empty-server wait {smp.EmptyServerWaitSeconds}s");
         if (requireModHash)
         {
             server.ExpectedModManifestHash = ModManifestHasher.ComputeForModsDirectory(mods);
-            Console.WriteLine("mod manifest hash: " + server.ExpectedModManifestHash);
+            Out("mod manifest hash: " + server.ExpectedModManifestHash);
         }
 
         var tokens = new FactionTokenStore(tokensPath);
@@ -198,20 +222,88 @@ public static class Program
         {
             if (!game.Factions.ContainsKey(id) || id == game.GameMasterFaction.Id)
             {
-                Console.Error.WriteLine($"faction {id} cannot be a player slot.");
+                Err($"faction {id} cannot be a player slot.");
                 return 2;
             }
-            Console.WriteLine($"slot faction {id}: token {tokens.GetOrCreate(id)}  (stored in {Path.GetFullPath(tokensPath)})");
+            Out($"slot faction {id}: token {tokens.GetOrCreate(id)}  (stored in {Path.GetFullPath(tokensPath)})");
         }
 
         using var host = new NetworkGameHost(game, server, tokens, IPAddress.Parse(bind), port);
         host.Start();
-        Console.WriteLine($"listening on {bind}:{host.Port}. Ctrl+C to stop.");
+        Out($"listening on {bind}:{host.Port}. Ctrl+C to stop.");
 
-        using var stop = new ManualResetEventSlim();
+        // Stopping the server saves the game (Ctrl+C, SIGTERM, admin Shutdown), to --save-path or over the --save file.
+        var saver = new HostedGameSaver(game, savePath ?? save);
+        if (saver.DefaultPath == null) Out("no save path (started from a scenario without --save-path): stopping will not save");
+        else if (noSaveOnStop) Out("--no-save-on-stop: stopping will not save");
+        else Out($"saves on stop to {saver.DefaultPath}");
+
+        var stop = new ManualResetEventSlim();       // not disposed: signal handlers may still touch them at exit
+        var finished = new ManualResetEventSlim();
+
+        // The host console's admin channel: loopback only, its own port, a token minted now and handed over in a file.
+        AdminControlHost? admin = null;
+        if (adminFile != null)
+        {
+            try
+            {
+                admin = new AdminControlHost(server, host.GetLobby, adminPort)
+                {
+                    SaveHandler = p => saver.Save(p),
+                    // Save first; exit only when that worked (the console can still kill the process if it must).
+                    ShutdownHandler = () =>
+                    {
+                        var r = saver.DefaultPath == null ? new HostedGameSaver.Result(true, null, null) : saver.Save(resume: false);
+                        if (r.Success) { savedForStop = true; _ = System.Threading.Tasks.Task.Delay(250).ContinueWith(_ => stop.Set()); }   // after the reply goes out
+                        return r;
+                    },
+                };
+                admin.Start();
+                admin.WriteHandoffFile(adminFile, host.Port);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
+            {
+                Err("could not start the admin channel: " + e.Message);
+                admin?.Dispose();
+                host.Dispose();
+                return 2;
+            }
+            Out($"admin channel on 127.0.0.1:{admin.Port} (port and token in {Path.GetFullPath(adminFile)})");
+        }
+
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Set(); };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.Set();
+        // Windows close / any other runtime exit: let the save below finish first (bounded).
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { stop.Set(); finished.Wait(TimeSpan.FromSeconds(60)); };
+        // SIGTERM and SIGINT stop the server through the same save-then-exit path instead of the runtime's default exit.
+        using var term = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Set(); });
+        using var intr = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; stop.Set(); });
+        // The server outlives the client that launched it: a parent that crashes or closes its terminal must not take the
+        // game down. Only Ctrl+C, SIGTERM, the admin Shutdown or a kill stop it.
+        using var hup = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => c.Cancel = true);
         stop.Wait();
-        return 0;
+
+        int code = 0;
+        if (!savedForStop && !noSaveOnStop && saver.DefaultPath != null)
+        {
+            Out("stopping: saving the game ...");
+            var r = saver.Save(resume: false);
+            if (r.Success) Out($"saved to {r.Path}");
+            else { Err("save on stop failed: " + r.Error); code = 1; }
+        }
+        else if (!savedForStop) game.TimePulse.PauseTime();
+        else Out($"saved to {saver.DefaultPath}");
+        Thread.Sleep(100);   // let the admin Shutdown reply reach the console
+        admin?.Dispose();
+        if (adminFile != null) { try { File.Delete(adminFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        Out("stopped.");
+        finished.Set();
+        return code;
     }
+
+    static volatile bool savedForStop;
+
+    // Console output that cannot kill the server: when the launching client dies, its end of a redirected stdout/stderr
+    // pipe closes and further writes throw. The game keeps running regardless.
+    static void Out(string line) { try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
+    static void Err(string line) { try { Console.Error.WriteLine(line); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
 }

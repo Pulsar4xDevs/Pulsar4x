@@ -25,6 +25,9 @@ public enum GameEventType
     SimulationFaulted, // a processor threw and the clock stopped; payload carries FaultReport
     PauseStatusChanged, // who stopped the shared clock and who is ready to resume; payload carries PauseStatus
     TimePolicyChanged,  // the host changed (or the server announced) the time policy; payload carries Policy
+    SmConsentPolicyChanged, // the host changed (or the server announced) the SM consent threshold; payload carries SmPolicy
+    SmConsentVote,      // an SM consent vote opened, changed or ended; payload carries SmVote (the prompt while Open)
+    SmLog,              // SM action log lines (the backlog on connect, then singles); payload carries SmLog
 }
 
 /// <summary>
@@ -69,4 +72,7 @@ public sealed record GameEventEnvelope(
     IReadOnlyList<FactionStanceRow>? Stances = null,
     string? FaultReport = null,
     PauseStatus? PauseStatus = null,
-    TimePolicy? Policy = null);
+    TimePolicy? Policy = null,
+    SmConsentPolicy? SmPolicy = null,
+    SmVoteStatus? SmVote = null,
+    IReadOnlyList<SmLogEntry>? SmLog = null);

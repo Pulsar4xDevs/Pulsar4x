@@ -1,0 +1,62 @@
+using System.Collections.Generic;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Client.Hosting;
+
+namespace Pulsar4X.Client.Interface.Menus;
+
+/// <summary>The "Host multiplayer" settings: port, bind, slots, auto-join. Shared by New Game and Host a Save.</summary>
+internal static class HostSettingsPanel
+{
+    /// <summary>Draws the fields; returns the problems with them now (empty when they can be used).</summary>
+    public static IReadOnlyList<string> Draw(HostSettingsDraft draft, IReadOnlyCollection<int>? humanFactionIds, bool allowKeepSaveSm = false)
+    {
+        ImGui.PushID("hostSettings");
+        ImGui.InputInt("Port", ref draft.Port);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("TCP port players connect to. Forward it on your router for players outside your network.");
+        ImGui.InputText("Bind address", ref draft.Bind, 64);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("0.0.0.0 listens on every network (LAN and internet). 127.0.0.1 = this computer only.\nPlayers need their faction's token to join.");
+        ImGui.InputTextWithHint("Player slots", "every human faction in the save", ref draft.SlotsText, 128);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Faction ids to open, comma separated. Blank opens every human faction in the save.");
+        ImGui.InputText("Your name", ref draft.PlayerName, 64);
+        ImGui.Checkbox("Join as the starting faction when the server is up", ref draft.AutoJoin);
+        ImGui.Checkbox("Require players to have the same mods", ref draft.RequireModHash);
+
+        // Space Master consent: how many connected players must approve before the host can Reveal (SM view).
+        string[] choices = allowKeepSaveSm
+            ? new[] { "No vote", "Percent of players", "Every player", "Keep the save's setting" }
+            : new[] { "No vote", "Percent of players", "Every player" };
+        int choice = (int)draft.SmChoice;
+        ImGui.SetNextItemWidth(190);
+        if (ImGui.Combo("SM consent needed", ref choice, choices, choices.Length)) draft.SmChoice = (SmConsentChoice)choice;
+        if (!allowKeepSaveSm && draft.SmChoice == SmConsentChoice.FromSave) draft.SmChoice = SmConsentChoice.None;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Before the host's SM view opens, this many connected players must approve (no answer in the timeout counts as no).\nSaved with the game; the host can change it later from the console.");
+        if (draft.SmChoice == SmConsentChoice.Percent)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Percent of players (1-100)", ref draft.SmPercent);
+        }
+        if (draft.SmChoice != SmConsentChoice.FromSave)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Vote timeout (seconds, 10-600)", ref draft.SmTimeoutSeconds);
+            ImGui.InputText("Empty-server SM wait", ref draft.EmptyServerWaitText, 32);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("When nobody else is connected, wait this long (1h, 30m, 5s, or 0) before approving SM.\n0 = no wait (passes at once if only you are connected). Up to 7 days.");
+        }
+
+        draft.TryBuild(humanFactionIds, out var errors);
+        if (errors.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
+            foreach (var e in errors) ImGui.TextWrapped(e);
+            ImGui.PopStyleColor();
+        }
+        ImGui.PopID();
+        return errors;
+    }
+}

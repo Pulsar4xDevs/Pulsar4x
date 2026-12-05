@@ -1,0 +1,137 @@
+namespace Pulsar4X.Api.Net;
+
+/// <summary>
+/// The host's private control channel (in-client hosting): a second TCP listener on 127.0.0.1 only, separate from the
+/// faction port, authenticated with a per-run admin token that is not a faction token. Same framing as the game port
+/// (<see cref="WireFraming"/>, <see cref="WireFrame"/>). The first frame must be <see cref="Hello"/>; anything else, or a
+/// wrong token, closes the connection. See docs: /workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md.
+/// </summary>
+public static class AdminOp
+{
+    public const int ProtocolVersion = 1;
+
+    // client -> server (each answered by a "response" frame with the same Id, except where noted)
+    public const string Hello = "admin.hello";                 // AdminHello -> AdminResult
+    public const string Status = "admin.status";               // (no body) -> AdminStatus
+    public const string GetClock = "admin.getClock";           // (no body) -> AdminClock
+    public const string Clock = "admin.clock";                 // AdminClockRequest -> AdminResult (host authority)
+    public const string Save = "admin.save";                   // AdminSaveRequest -> AdminSaveResult
+    public const string Progress = "admin.progress";           // server -> client frame (Id = the request's id): AdminProgress; see AdminChannelClient
+    public const string Shutdown = "admin.shutdown";           // (no body) -> AdminSaveResult; on Success the server then exits
+    public const string Subscribe = "admin.subscribe";         // (no body) -> AdminResult; then pushed "event" frames (GameEventEnvelope)
+    public const string Time = "admin.time";                   // TimeControlRequest -> AdminResult (host authority)
+    public const string SetTimePolicy = "admin.setTimePolicy"; // TimePolicy -> AdminResult
+    public const string GetSmPolicy = "admin.getSmPolicy";     // (no body) -> SmConsentPolicy (the threshold: Mode, Percent, TimeoutSeconds)
+    public const string SetSmPolicy = "admin.setSmPolicy";     // SmConsentPolicy -> AdminResult
+    public const string SmRequest = "admin.smRequest";         // AdminSmRequest -> AdminSmRequestResult, sent when the vote is decided (up to TimeoutSeconds)
+    public const string SmCancel = "admin.smCancel";           // (no body) -> AdminResult
+    public const string SmEnter = "admin.smEnter";             // (no body) -> AdminResult (after approval and the console's local confirm)
+    public const string SmLeave = "admin.smLeave";             // (no body) -> AdminResult
+    public const string SmLog = "admin.smLog";                 // (no body) -> AdminSmLog
+}
+
+public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion);
+
+/// <summary>
+/// <see cref="TimedOut"/> and <see cref="ConnectionLost"/> are never sent by the server: <see cref="AdminChannelClient"/> fills them in
+/// (with Success false and a Reason) when no reply came in time, or the connection ended first. Neither means the server is dead,
+/// or that the operation did not happen.
+/// </summary>
+public sealed record AdminResult(bool Success, string? Reason = null, bool TimedOut = false, bool ConnectionLost = false)
+{
+    public static AdminResult Ok() => new(true);
+    public static AdminResult Fail(string reason) => new(false, reason);
+}
+
+/// <summary>Server -> client progress frame for a long request (<see cref="AdminOp.Save"/>, <see cref="AdminOp.Shutdown"/>): sent
+/// at once when the server starts the work (the ack that it is alive and saving), then about every 5 s until the reply.</summary>
+public sealed record AdminProgress(string Op, string Stage, DateTime ServerNowUtc);
+
+/// <summary>Where the host's SM access stands.</summary>
+public enum SmAccessState
+{
+    Off = 0,
+    /// <summary>A consent vote is open.</summary>
+    Voting = 1,
+    /// <summary>Consent given (or not needed); waiting for the console's local confirm (<see cref="AdminOp.SmEnter"/>).</summary>
+    Approved = 2,
+    /// <summary>The console is in SM.</summary>
+    Entered = 3,
+}
+
+/// <summary>A player slot as the console shows it. Names only what the lobby already tells anyone.</summary>
+public sealed record AdminSlot(int FactionId, string Name, bool Claimed, bool IsHostFaction);
+
+/// <summary>Spoiler-free server status for the host console: no systems, bodies, fleets or faction intel.</summary>
+public sealed record AdminStatus(
+    string GameName,
+    DateTime GameDate,
+    bool IsRunning,
+    TimePolicy TimePolicy,
+    SmConsentPolicy SmConsentPolicy,
+    IReadOnlyList<AdminSlot> Slots,
+    int ConnectedHumans,
+    PauseStatus? Pause,
+    SmAccessState SmState,
+    SmActionKind? SmAction,
+    SmVoteStatus? SmVote,
+    DateTime ServerNowUtc);
+
+/// <param name="WaitForOutcome">True (default): the reply comes when the request is decided, which can be an hour away
+/// (the empty-server wait) - no timeout applies on the server, and the connection stays usable meanwhile. False: reply at once with
+/// Outcome Pending (or the final outcome if it was decided already); follow the request through the pushed SmConsentVote events
+/// (admin.subscribe) or admin.status (SmState, SmVote).</param>
+public sealed record AdminSmRequest(SmActionKind Action, bool WaitForOutcome = true);
+
+public enum SmAccessOutcome
+{
+    Approved = 0,
+    /// <summary>Someone declined, or left before voting, so the threshold could not be reached.</summary>
+    Declined = 1,
+    /// <summary>The timeout ran out (whoever had not voted counted as no).</summary>
+    TimedOut = 2,
+    /// <summary>Withdrawn by the host (admin.smCancel) or the console dropped.</summary>
+    Cancelled = 3,
+    /// <summary>Not started: see Reason (a vote already open, SM already granted, malformed request).</summary>
+    Failed = 4,
+    /// <summary>Only with WaitForOutcome=false: the request is open or waiting for players; the outcome follows as an event.</summary>
+    Pending = 5,
+    /// <summary>Approved because the empty-server wait ran out with nobody connected. Treat as Approved.</summary>
+    ApprovedEmptyServer = 6,
+}
+
+/// <summary>The decided outcome of asking for SM. <see cref="Vote"/> is the final vote record (null when Failed).
+/// Under SmConsentMode.None, or when no connected player needs asking, it is Approved at once.</summary>
+/// <remarks>
+/// Read <see cref="Outcome"/>, not <see cref="Success"/>. <c>Success=false</c> always comes with <c>Outcome=Failed</c> and a
+/// <c>Reason</c> (the request did not start or could not be completed: a vote already open, SM already granted, malformed,
+/// connection lost). <c>Success=true</c> only says the request ran: Outcome is then Approved, ApprovedEmptyServer, Declined,
+/// TimedOut or Cancelled when decided, or Pending (WaitForOutcome=false only), and is NOT necessarily an approval.
+/// </remarks>
+public sealed record AdminSmRequestResult(bool Success, string? Reason, SmVoteStatus? Vote, SmAccessOutcome Outcome = SmAccessOutcome.Failed,
+    bool TimedOut = false, bool ConnectionLost = false);
+
+/// <summary>The clock, and nothing else about the game.</summary>
+/// <param name="PausedByVote">Stopped by an event halt that waits for every connected player's Ready (or the host's Resume).</param>
+public sealed record AdminClock(bool Running, DateTime GameTimeUtc, TimeSpan Step, bool PausedByVote);
+
+public enum AdminClockAction { Pause = 0, Resume = 1, StepOnce = 2, SetStep = 3 }
+
+/// <summary><see cref="Step"/>: the tick length for SetStep, or an optional one-off step length for StepOnce.</summary>
+public sealed record AdminClockRequest(AdminClockAction Action, TimeSpan? Step = null);
+
+/// <summary>Null <see cref="Path"/> saves over the file the server was started from (or its --save-path).</summary>
+public sealed record AdminSaveRequest(string? Path = null);
+
+/// <remarks><see cref="TimedOut"/> / <see cref="ConnectionLost"/>: client-side, see <see cref="AdminResult"/>. A timed-out Save or
+/// Shutdown may still be running on the server: do not kill the server on that; ask <see cref="AdminOp.Status"/> / retry.</remarks>
+public sealed record AdminSaveResult(bool Success, string? Path, string? Reason, bool TimedOut = false, bool ConnectionLost = false);
+
+public sealed record AdminSmLog(IReadOnlyList<SmLogEntry> Entries);
+
+/// <summary>
+/// The launch handoff: <c>Pulsar4X.Server.Host --admin-file &lt;path&gt;</c> writes this JSON (owner read/write only on Unix)
+/// once the admin listener is up, and deletes it on a clean exit. The parent client polls for the file, reads the port and
+/// token, and connects to 127.0.0.1:Port. The token changes every server run and is never printed or logged.
+/// </summary>
+public sealed record AdminHandoff(int Version, string Address, int Port, string Token, int ProcessId, int GamePort);
