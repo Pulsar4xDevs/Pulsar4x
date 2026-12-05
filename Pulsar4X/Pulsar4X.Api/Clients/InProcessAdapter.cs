@@ -190,6 +190,18 @@ public sealed class InProcessAdapter : IGameClient
                 if (evt.Policy != null) _galaxy.TimePolicy = evt.Policy;
                 return;
 
+            case GameEventType.SmConsentPolicyChanged:
+                if (evt.SmPolicy != null) _galaxy.SmConsentPolicy = evt.SmPolicy;
+                return;
+
+            case GameEventType.SmConsentVote:
+                _galaxy.SmVote = evt.SmVote;
+                return;
+
+            case GameEventType.SmLog:
+                if (evt.SmLog != null) _galaxy.AddSmLog(evt.SmLog);
+                return;
+
             case GameEventType.LogEvent:
                 if (evt.Log != null) _galaxy.AddLogEvents(evt.Log);
                 return;

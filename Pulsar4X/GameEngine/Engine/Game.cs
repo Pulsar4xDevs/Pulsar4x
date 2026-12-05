@@ -146,6 +146,18 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public DateTime? NextChunkUtc { get; set; }
 
+        /// <summary>How many connected players must agree before the host may enter Space Master on a hosted game. Saved with
+        /// the game like <see cref="TimePolicy"/>; the default (no vote) is the behaviour from before it existed.</summary>
+        [JsonProperty]
+        public Pulsar4X.Api.SmConsentPolicy SmConsentPolicy { get; set; } = new();
+
+        /// <summary>The SM action log every player sees (kinds, roles and anonymous counts only). Saved, newest
+        /// <see cref="MaxSmLogEntries"/> kept.</summary>
+        [JsonProperty]
+        public List<Pulsar4X.Api.SmLogEntry> SmLog { get; set; } = new();
+
+        public const int MaxSmLogEntries = 500;
+
         /// <summary>The faction whose player controls the clock, when set by the server host; otherwise the first human
         /// (<see cref="LocalHumanFactionId"/>). Not saved: a server sets it at start.</summary>
         [JsonIgnore]
@@ -244,6 +256,8 @@ namespace Pulsar4X.Engine
             EntityIDGenerator.NextId = _restoredNextEntityId;
             // A save may say "TimePolicy": null, or carry a policy this build cannot run: both fall back to the defaults.
             if (TimePolicy == null || TimePolicy.Validate() != null) TimePolicy = new Pulsar4X.Api.TimePolicy();
+            if (SmConsentPolicy == null || SmConsentPolicy.Validate() != null) SmConsentPolicy = new Pulsar4X.Api.SmConsentPolicy();
+            SmLog ??= new();
         }
 
         internal event EventHandler PostLoad;

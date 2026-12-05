@@ -23,7 +23,7 @@ namespace Pulsar4X.Engine.Api
     /// Pulsar4X.Api DTOs is delegated to <see cref="GameProjector"/>. It has no UI dependency, so the same
     /// class backs both the in-process adapter and a headless dedicated server.
     /// </summary>
-    public sealed class EngineGameServer : IGameServer, IDisposable
+    public sealed partial class EngineGameServer : IGameServer, IDisposable
     {
         private readonly Game _game;
         private readonly GameProjector _projector;
@@ -58,7 +58,9 @@ namespace Pulsar4X.Engine.Api
         // client sends back, so the server keeps its own registry of the sessions it issued and checks
         // every call against it. A forged or stale (Guid, FactionId) pair is refused.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SessionRecord> _sessions = new();
-        private sealed record SessionRecord(int FactionId, bool IsSpaceMaster);
+        // IsAdmin: the host console's admin-channel session (AdminSession). Host authority over the clock and policies,
+        // bound to no player faction, never a voter, never subscribed.
+        private sealed record SessionRecord(int FactionId, bool IsSpaceMaster, bool IsAdmin = false);
 
         /// <summary>When non-null, <see cref="Connect"/> refuses a ModManifestHash that differs (or is missing).
         /// Null keeps the in-process behaviour of not checking.</summary>
@@ -107,6 +109,7 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
             CancelAutoResume();
+            DisposeSmConsent();
             lock (_pauseLock) { _slowTimer?.Dispose(); _slowTimer = null; _slowed = false; _slowGeneration++; }
             _game.TimePulse.SpeedScale = 1.0;
             _game.TimePulse.HaltHandler = null;
@@ -186,6 +189,7 @@ namespace Pulsar4X.Engine.Api
             if (!IsValidSession(session)) return;
             _sessions.TryRemove(session.SessionId, out _);
             ApplyFocus(null, session.SessionId);
+            SmOnSessionLeft(session.FactionId);   // a voter who leaves before voting counts as no
             // The waiting list just changed: the leaver may have been the last one the clock was waiting on.
             if (_slowed)
             {
@@ -749,7 +753,7 @@ namespace Pulsar4X.Engine.Api
         // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
         private bool IsHost(PlayerSession session)
             => _sessions.TryGetValue(session.SessionId, out var rec)
-               && (rec.IsSpaceMaster || !_game.HasHumanFaction || rec.FactionId == (HostFactionId ?? _game.LocalHumanFactionId));
+               && (rec.IsSpaceMaster || rec.IsAdmin || !_game.HasHumanFaction || rec.FactionId == (HostFactionId ?? _game.LocalHumanFactionId));
 
         // Who stopped the clock by hand, and who has said they are ready to resume after an event halt.
         private readonly object _pauseLock = new();
@@ -1108,6 +1112,10 @@ namespace Pulsar4X.Engine.Api
             // A host setting, not an entity command: no target to look up or own.
             if (command is SetTimePolicyCommand setPolicy)
                 return SetTimePolicy(session, setPolicy);
+            if (command is SetSmConsentPolicyCommand setSm)
+                return SetSmConsentPolicy(session, setSm.Policy);
+            if (command is SmConsentVoteCommand smVote)
+                return SmVote(session, smVote);
 
             if (!_game.GlobalManager.TryGetGlobalEntityById(command.TargetEntityId, out var commanded))
                 return CommandResult.Reject(NotControlled);   // same text as a foreign entity: no existence oracle
@@ -1329,6 +1337,7 @@ namespace Pulsar4X.Engine.Api
         {
             sink(new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime()));
             sink(new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: _game.TimePolicy));
+            PushInitialSmState(session, sink);
             var pause = BuildPauseStatus(session.FactionId);
             if (pause.PausedBy.Count > 0 || pause.Chunk != null)
                 sink(new GameEventEnvelope(GameEventType.PauseStatusChanged, PauseStatus: pause));

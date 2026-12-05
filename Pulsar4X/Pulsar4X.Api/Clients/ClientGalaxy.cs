@@ -33,6 +33,17 @@ internal sealed class ClientGalaxy : IClientGalaxy
     public IReadOnlyList<FactionStanceRow> Stances => _stances;
     public PauseStatus? PauseStatus { get; internal set; }
     public TimePolicy TimePolicy { get; internal set; } = new();
+    public SmConsentPolicy SmConsentPolicy { get; internal set; } = new();
+    public SmVoteStatus? SmVote { get; internal set; }
+    private readonly List<SmLogEntry> _smLog = new();
+    public IReadOnlyList<SmLogEntry> SmLog => _smLog;
+
+    // Lines arrive as a backlog then singles; a reconnect's backlog repeats some, so keep each sequence number once.
+    internal void AddSmLog(IEnumerable<SmLogEntry> entries)
+    {
+        foreach (var e in entries)
+            if (_smLog.Count == 0 || e.Sequence > _smLog[^1].Sequence) _smLog.Add(e);
+    }
 
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
 
