@@ -280,7 +280,19 @@ namespace Pulsar4X.Tests.Hosting
             Directory.CreateDirectory(dir);
             try
             {
-                var record = new HostedServerRecord { Pid = Environment.ProcessId, Port = 4200, TokensPath = Path.Combine(dir, "t.json") };
+                // Stand-in for a still-running server: this testhost pid plus the start time a real Start() records.
+                // The test does not spawn Server.Host. Without ProcessStartUtc, IsSameProcess does not treat testhost
+                // as ours, and the channel would report "The server process has exited." instead of the handoff reasons.
+                var (alive, start) = ServerProcessManager.Probe(Environment.ProcessId);
+                Assert.That(alive, Is.True);
+                Assert.That(start, Is.Not.Null);
+                var record = new HostedServerRecord
+                {
+                    Pid = Environment.ProcessId,
+                    ProcessStartUtc = start,
+                    Port = 4200,
+                    TokensPath = Path.Combine(dir, "t.json"),
+                };
                 using var channel = new AdminChannelHostChannel(record);
                 Assert.That(SpinWait.SpinUntil(() => channel.UnsupportedReason.Contains("handoff"), 5000), Is.True, channel.UnsupportedReason);
                 Assert.That(channel.IsSupported, Is.False);
