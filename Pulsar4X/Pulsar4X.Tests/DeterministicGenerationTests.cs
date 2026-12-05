@@ -229,6 +229,8 @@ public class DeterministicGenerationTests
             ["Engine/Entities/EntityManager.cs"] = (new[] { "Guid.NewGuid" }, "only for a loaded manager that has no saved id"),
             ["Api/CommandTranslator.cs"] = (new[] { "Guid.NewGuid" }, "command receipt ids returned to the client"),
             ["Api/EngineGameServer.cs"] = (new[] { "Guid.NewGuid" }, "multiplayer session ids"),
+            ["Api/NetworkGameHost.cs"] = (new[] { "DateTime.UtcNow" }, "pre-auth handshake deadline; wall-clock, not gameplay"),
+            ["Api/FactionTokenStore.cs"] = (new[] { "RandomNumberGenerator" }, "lobby faction tokens, kept outside the save"),
             ["Ships/ShipDesign.cs"] = (new[] { "Guid.NewGuid" }, "design identity; nothing orders or decides by it"),
             ["Tech/TeamObject.cs"] = (new[] { "Guid.NewGuid" }, "identity only"),
             ["Weapons/OrdnanceDesign.cs"] = (new[] { "Guid.NewGuid" }, "design identity"),
