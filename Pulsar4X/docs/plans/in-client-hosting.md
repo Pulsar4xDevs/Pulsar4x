@@ -1,0 +1,83 @@
+# In-client hosting for multiplayer (UXI-28)
+
+Status: plan only, 5 Dec 2026. Do not build it until asked. Survey of `ada/multiplayer` at `97da2b2ca`.
+
+Today a game is hosted only by the headless `Pulsar4X.Server.Host` exe (`--scenario` or `--save`, plus port, bind, tokens file, slots and time-policy flags). The client can only Join Server. Jon wants Host multiplayer from New Game, Host this save next to Load, a blank spoiler-free server console, and the host playing by joining their own server as a normal player.
+
+## 1. In-process vs child process — recommend a child of `Server.Host`
+
+A single client process cannot hold a hosted `Game` and a joined player session at once. `EntityIDGenerator` is a process-wide static counter; `new Game` and `Game.Load` call `ClearGlobalState()`, which wipes the static `EventManager.Instance` and `MessagePublisher.Instance` the other side is subscribed to. `GameLifecycle.JoinServer` already drops any local `_game` before binding the remote client. The SM preview work found the same wall, and a collectible `AssemblyLoadContext` still leaks a copy of the assemblies.
+
+Run the existing `Pulsar4X.Server.Host` as a child process instead. The child's engine has its own statics; the parent never loads the hosted `Game`. The host joins over loopback on the same path as any other player (`JoinServer` / `MultiplayerAdapter`). Stopping the console stops the child. The same out-of-process pattern can later replace the SM preview's leaking load context; hosting itself does not fix that leak in the client.
+
+The client must be able to find the `Server.Host` exe and the mods directory (ship them together, or resolve a sibling of `AppContext.BaseDirectory`). Tokens stay in a file the parent chooses, outside the save, as today.
+
+## 2. Window layout: console vs player view
+
+Once hosting starts, the main menu goes away and a **Host console** window is the only UI (blank background: no map, no systems, no faction windows, no player TimeControl). After the host joins as a player, the normal player UI opens on top (map, toolbar, that faction's clock HUD) and the console stays as its own window, always available, never writing into the player view. Closing or hiding the player view returns to the console alone and does not stop the server. Leaving the server (or exiting) stops the child.
+
+## 3. SM gating: consent first, then a local confirm, then reveal
+
+On a hosted game, SM is not a local toggle. Today's `ToggleGameMaster` / `SetGameMasterMode` bind the in-process client to `GameMasterFaction` with `ConnectRequest.SpaceMasterCredential`. That credential is disabled on `NetworkGameHost`, and after a join `_game` is null, so the current SM tools cannot open a hosted game at all.
+
+Proposed order, once a network SM path exists:
+
+1. The host clicks Reveal / enter SM on the console.
+2. **Consent** runs first (section 3a). If the threshold is "none", this step is skipped.
+3. A second, local confirm on the console: the host is about to see every faction's information.
+4. Only then does the console enter SM (and only the console; the host's player view stays that faction's knowledge).
+
+Leaving SM returns the console to the blank view. SM tools never appear on the player view.
+
+### 3a. Player consent for SM
+
+The host sets a threshold at setup, saved with the game like the time policy (same idea as `Game.TimePolicy` / `SetTimePolicyCommand`: the save is authoritative; the host may change it later). Values: **none** (no vote), **N%** of connected players, or **all** connected players. "Connected" means a human faction with a live session, matching `EngineGameServer.ConnectedHumanFactions()` (Space Master sessions are excluded). Empty or disconnected slots do not vote.
+
+A request shows an approve/decline prompt on each connected player's client, with a timeout (set at setup, with a sensible default such as 60 seconds). Recommend: a timeout or disconnect mid-vote counts as **decline**, so SM cannot open because someone walked away. The host's own session, if they have already joined, counts as approve. "None" still uses the local confirm in step 3, just no player vote.
+
+An **SM action log** is visible to every player (and on the console): requested, each vote, timeout, entered, left, and later a summary of edits. It is a spoiler-light event stream, not a dump of what the host saw.
+
+Optionally, later: a looser threshold for read-only viewing than for edits. Ship one threshold first.
+
+**Reuse of halt-trigger voting.** Do not invent a third vote system where an existing one fits, but the two current mechanisms are not a drop-in.
+
+- `TimePolicy.Trigger` (`HaltTrigger.Any` / `Majority` / `Host`) decides whose *standing* per-event halt settings can stop the clock. `Majority` is more than half of *all* human factions, including ones with no player connected (`Game.HaltVotes`). There is no live prompt and no N%. Map `Host` loosely onto SM threshold **none** (the host decides, others are not asked). Do not reuse `Any` or `Majority` as-is: SM consent is a live vote of *connected* players, and N% is not only "more than half of everyone".
+- After a halt, `TimeControlAction.ReadyToResume` plus `ResumeIfAllReady` is the live vote: every connected human must be ready, status is pushed as `PauseStatusChanged`, and `MaxPauseRealMinutes` is a server-side timeout that auto-resumes. Map **all** onto this "every connected human" rule, and reuse the pattern: a command for approve/decline, a broadcast status record (who has voted, who has not, deadline), and a server timer. Flip the timeout default: halt timeout *resumes*; SM timeout should *refuse*. Host Start, which skips waiting, is the opposite of SM "none" only in spirit (host override); for SM, "none" means do not start a vote, not "host overrides a no".
+
+Protocol and engine gaps for consent (report only; do not edit the engine in this work): there is no `SmConsentPolicy` (or field on `TimePolicy`) persisted on the save; no request/vote/timeout ops on the wire (`WireOp` has no admin or vote messages); no event type to push a prompt or an SM action log to every session; and no network SM bind at all (`AllowSpaceMasterCredential` is false, and there is no loopback admin credential). Until those exist, the console can show the Reveal button as disabled, or run only the local confirm in single-seat tests, but it must not load the hosted `Game` into the client process to unlock today's in-process SM.
+
+## 4. What the console shows by default (spoiler-free)
+
+Listening address and port, process state (starting, listening, stopped, error), the time policy already on the game (and later, the SM threshold), slot list (faction name, claimed or free, player name once claimed), each slot's token with a copy control, time/pause controls, Join as player, and Reveal / enter SM (disabled until consent and the protocol exist). Allowed numbers: game date, paused or running, who is connected. Not allowed unless SM has been granted: maps, systems, bodies, fleets, intel, other factions' money or research, entity lists. `LobbyInfo` is already this shape (game name, slots, claimed). Do not subscribe the console to a faction session just to drive it; that subscription would push `SystemRevealed` and the rest into the process.
+
+## 5. How the host joins as a player
+
+Recommend a checkbox, on by default: "Join as [starting faction] when the server is up". The parent waits until the child is listening (lobby probe on loopback), then calls the existing `JoinServer` path with `127.0.0.1`, the chosen slot and that slot's token. The player UI is that faction's knowledge only. The host can cancel and join a different slot later through the same Join Server dialog, or a "Join this slot" button on the console that fills it. Warn that joining the host-clock faction with the same token replaces any other connection for that slot (`NetworkGameHost` reconnect rule).
+
+## 6. Menu flows and settings
+
+**Host multiplayer** (New Game footer, beside Create): the usual scenario, mods, corporation and galaxy options, then a Host box: port (default 4200), bind (default `127.0.0.1`, with `0.0.0.0` for LAN/public), which human factions are slots (default: every human faction, as `--slots` does today), tokens file path (default under app data, not next to a shareable save), optional "join when up", and the SM consent threshold (none / N% / all) plus vote timeout. Time policy can stay at the game's defaults here, or a later pass can expose the flags `Server.Host` already accepts. Create writes a save, starts the child with `--save`, and opens the console. Extra human factions (`--player Name:body-id`) can wait for a follow-up; first version uses the factions the new game already made.
+
+**Host this save** (Load dialog, next to the load confirmation): loading is enough to continue; the time policy (and, once saved, the SM threshold) come from the file. The same port/bind/slots/tokens/join settings, with the threshold pre-filled from the save. Then start the child with `--save` and open the console. Do not `LoadGame` into the client process.
+
+## 7. Where tokens are shown and copied
+
+Mint and persist them with the existing `FactionTokenStore` (JSON map of faction id to token, Unix owner-only mode, constant-time compare). The console lists each slot's token and a Copy button (`ImGui.SetClipboardText`, already wired). A "copy all" line for pasting to players is useful. Tokens are not shown on the player view. They never go in the save.
+
+## 8. Engine and server gaps (do not edit the engine here)
+
+There is no admin or control protocol. `WireOp` is only lobby, connect, subscribe, commands, time control, focus, and the query ops. Time start/step/speed and `SetTimePolicyCommand` require a session whose faction is `HostFactionId` (or the Space Master). If the host plays a different slot, the console cannot drive the clock without either a reserved host-operator session (a second connection on the host faction would be kicked when the host later joined that slot) or a new loopback-only admin channel: status (paused, date, policy, connected slots), time control, policy changes, and later SM bind. Recommend that channel bind `127.0.0.1` only, with a host token that is not a faction token.
+
+Other gaps: no live connect/disconnect feed (the console can poll `ListLobby` until one exists); `StartScheduler` is only called if the parent passes chunk flags — a save that already has chunks needs the child to start the scheduler from the saved policy; no network SM; the consent gaps in §3a. `LocalHumanFactionId` still doubles as "the human" for some single-player checks (noted in `docs/design/multiplayer.md`).
+
+## 9. Step order and tests
+
+1. Pure helpers: host settings (port, bind, slots, threshold, timeout), `Server.Host` argument builder, tokens-path policy. Tests for validation and argv.
+2. Child lifecycle: start, wait until listening, stop, crash. Tests with the real exe on loopback, or a recorded stub if packaging is not in place yet.
+3. Console window, spoiler-free view model from lobby + tokens file + process state. Test that the model has no systems, entities or faction intel. Copy-token helper.
+4. Menu entries and settings; "join when up" through the existing `JoinServer` path. Reuse `MultiplayerNetworkTests`. Test that the parent process's entity-id counter and save are untouched by hosting (same idea as the SM preview no-change test).
+5. Console time controls, once the admin channel exists (or, as a temporary fallback only, through the host-faction player session when the host has already joined that slot).
+6. SM consent policy on the save, vote prompt, timeout-as-decline, action log, then reveal. Tests: none / N% / all, timeout, disconnect mid-vote, log visible to a second client. Read-only vs edit thresholds later.
+7. Packaging: client finds `Server.Host` and mods in a published layout.
+
+Keep existing multiplayer, time-policy and halt-vote tests as they are. Do not weaken them.
