@@ -26,7 +26,7 @@ namespace Pulsar4X.People
 
             // One face for life: a hired candidate arrives with the seed they had as a candidate; anyone else draws one now.
             if (commanderDB.PortraitSeed == 0)
-                commanderDB.PortraitSeed = manager.Game.GlobalManager.NextPortraitSeed();
+                commanderDB.PortraitSeed = manager.Game.NextPortraitSeed();
 
             var blobs = new List<BaseDataBlob>();
             var nameDB = new NameDB(commanderDB.ToString(), factionID, commanderDB.ToString());
@@ -46,11 +46,11 @@ namespace Pulsar4X.People
             return entity;
         }
 
-        public static CommanderDB CreateAcademyGraduate(Game game)
+        public static CommanderDB CreateAcademyGraduate(Game game, Random? rng = null)
         {
             var commander = new CommanderDB()
             {
-                Name = NameFactory.GetCommanderName(game),
+                Name = NameFactory.GetCommanderName(game, rng ?? game.RNG),
                 Rank = 1,
                 Type = CommanderTypes.Navy
             };
@@ -124,7 +124,7 @@ namespace Pulsar4X.People
             sci.Age = age;
             sci.MaxLabs = maxLabs;
             sci.Bonuses = bonuses;
-            sci.PortraitSeed = portraitSeed != 0 ? portraitSeed : faction.Manager!.Game.GlobalManager.NextPortraitSeed();
+            sci.PortraitSeed = portraitSeed != 0 ? portraitSeed : faction.Manager!.Game.NextPortraitSeed();
 
             var factionTech = faction.GetDataBlob<FactionTechDB>();
             factionTech.AllScientists.Add((sci, location));
@@ -133,13 +133,13 @@ namespace Pulsar4X.People
         }
 
         /// <summary>One tech category id, picked from the sorted ids so the same seed gives the same pick.</summary>
-        public static string RandomTechCategory(Game game)
+        public static string RandomTechCategory(Game game, Random? rng = null)
         {
             var ids = new List<string>(game.TechCategories.Keys);
             if (ids.Count == 0)
                 return "";
             ids.Sort(StringComparer.Ordinal);
-            return ids[game.RNG.Next(0, ids.Count)];
+            return ids[(rng ?? game.RNG).Next(0, ids.Count)];
         }
 
         public static void DestroyCommander(Entity commanderToDestroy)

@@ -60,6 +60,11 @@ namespace Pulsar4X.Client
 
         public Vector2 ViewPortCenter {
             get {
+                if (_viewPortSize != null)
+                {
+                    var v = _viewPortSize();
+                    return new Orbital.Vector2(v.X * 0.5, v.Y * 0.5);
+                }
                 var s = _viewPort.Size;
                 return new Orbital.Vector2(s.Width * 0.5f, s.Height * 0.5f);
             }
@@ -68,10 +73,15 @@ namespace Pulsar4X.Client
         public Vector2 ViewPortSize
         {
             get {
+                if (_viewPortSize != null)
+                    return _viewPortSize();
                 var s = _viewPort.Size;
                 return new Orbital.Vector2(s.Width, s.Height);
             }
         }
+
+        // Set for an off-screen camera (one not tied to the main window), which takes its size from here instead.
+        readonly Func<Vector2>? _viewPortSize;
 
         public float ZoomLevel { get; set; } = 200;
         public double ZoomLevel_m { get; set; } = 1.496e11 / 200;
@@ -97,6 +107,16 @@ namespace Pulsar4X.Client
                 _mouseY = e.Motion.Y;
             };
 
+        }
+
+        /// <summary>
+        /// A camera for an off-screen view of the given size, such as a map drawn into an image inside a window. It is
+        /// not tied to the main window: no window events, and <see cref="MouseWorldCoordinate_m"/> is not tracked.
+        /// </summary>
+        internal Camera(Func<Vector2> viewPortSize)
+        {
+            _viewPort = null!;
+            _viewPortSize = viewPortSize;
         }
 
         public bool IsInViewm(Orbital.Vector3 worldPos)

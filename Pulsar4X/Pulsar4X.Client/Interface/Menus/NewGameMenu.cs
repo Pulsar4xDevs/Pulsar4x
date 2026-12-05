@@ -43,7 +43,13 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     byte[] _corporationNameBuffer = Utils.BytesFromString("", NAME_BUFFER_SIZE);
     byte[] _corporationAbbreviationBuffer = Utils.BytesFromString("", SHORTNAME_BUFFER_SIZE);
 
-    int _masterSeed = 12345678;
+    // The galaxy seed, shared by this screen and its quickstart button: it starts on the default and keeps what the
+    // player typed or rerolled, so quickstart uses whatever this screen shows.
+    int _masterSeed = NewGameRequests.DefaultMasterSeed;
+
+    // Galaxy options, shared with quickstart like the seed. Galaxy size 0 means the scenario's own size.
+    NewGameGalaxyOptions _galaxy = new();
+    int _galaxySize = 0;
 
     Vector2 _contentRegion = new Vector2();
     Vector2 _windowPos = new Vector2();
@@ -53,7 +59,6 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     float _buttonWidth = 100f;
     private NewGameMenu()
     {
-        _masterSeed = RandomNumberGenerator.GetInt32(999999999);
     }
 
     internal static NewGameMenu GetInstance()
@@ -373,6 +378,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         if (ImGui.Button("Reroll"))
             _masterSeed = RandomNumberGenerator.GetInt32(999999999);
 
+        DisplayGalaxyOptions();
+
         ImGui.EndChild();
         ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 
@@ -396,6 +403,45 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             CreateNewGame();
         }
         ImGui.EndChild();
+    }
+
+    /// <summary>Galaxy size, shape, links per star and the starting-system band (see docs/design/determinism.md).</summary>
+    void DisplayGalaxyOptions()
+    {
+        ImGui.NewLine();
+        DisplayHelpers.Header("GALAXY");
+        int scenarioSize = _catalog?.DefaultStart?.MaxSystems ?? 0;
+        int size = _galaxySize > 0 ? _galaxySize : scenarioSize;
+        if (ImGui.InputInt("Galaxy Size (systems)", ref size))
+            _galaxySize = Math.Clamp(size, 2, NewGameGalaxyOptions.MaxGalaxySize);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Star systems in the galaxy, including the pre-made ones. Up to {NewGameGalaxyOptions.MaxGalaxySize}. Systems are only generated when explored.");
+
+        int shape = Math.Max(0, Array.IndexOf(NewGameGalaxyOptions.Shapes, _galaxy.Shape));
+        if (ImGui.Combo("Galaxy Shape", ref shape, NewGameGalaxyOptions.Shapes, NewGameGalaxyOptions.Shapes.Length))
+            _galaxy.Shape = NewGameGalaxyOptions.Shapes[shape];
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Layout of the galaxy map. Does not change which systems link up.");
+
+        int minLinks = _galaxy.MinLinks, maxLinks = _galaxy.MaxLinks;
+        float average = (float)_galaxy.AverageLinks;
+        if (ImGui.InputInt("Fewest Jump Points per System", ref minLinks))
+            _galaxy.MinLinks = Math.Clamp(minLinks, 1, _galaxy.MaxLinks);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("1 allows dead-end systems.");
+        if (ImGui.InputInt("Most Jump Points per System", ref maxLinks))
+            _galaxy.MaxLinks = Math.Clamp(maxLinks, _galaxy.MinLinks, 12);
+        if (ImGui.SliderFloat("Average Jump Points per System", ref average, _galaxy.MinLinks, _galaxy.MaxLinks, "%.1f"))
+            _galaxy.AverageLinks = average;
+        _galaxy.AverageLinks = Math.Clamp(_galaxy.AverageLinks, _galaxy.MinLinks, _galaxy.MaxLinks);
+
+        int bandMin = _galaxy.MinStartSeparationJumps, bandMax = _galaxy.MaxStartSeparationJumps, startLinks = _galaxy.StartingSystemLinks;
+        if (ImGui.InputInt("Starting Systems at Least (jumps apart)", ref bandMin))
+            _galaxy.MinStartSeparationJumps = Math.Clamp(bandMin, 0, _galaxy.MaxStartSeparationJumps);
+        if (ImGui.InputInt("Starting Systems at Most (jumps apart)", ref bandMax))
+            _galaxy.MaxStartSeparationJumps = Math.Max(bandMax, _galaxy.MinStartSeparationJumps);
+        if (ImGui.InputInt("Jump Points from a Starting System", ref startLinks))
+            _galaxy.StartingSystemLinks = Math.Clamp(startLinks, 1, 6);
     }
 
     private List<string> EnabledModPaths()
@@ -428,6 +474,11 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 Utils.StringFromBytes(_corporationAbbreviationBuffer),
                 _masterSeed,
                 selectedScenario?.ManifestPath);
+            request = request with
+            {
+                Galaxy = _galaxy.Clone(),
+                MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
+            };
 
             var activation = _uiState.Lifecycle.CreateNewGame(request);
             if (activation == null)
@@ -470,7 +521,11 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     {
         try
         {
-            var activation = _uiState.Lifecycle?.Quickstart();
+            // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
+            int seed = _uiState.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
+            var activation = screen != null
+                ? _uiState.Lifecycle?.Quickstart(seed, screen._galaxy.Clone(), screen._galaxySize > 0 ? screen._galaxySize : null)
+                : _uiState.Lifecycle?.Quickstart(seed);
             if (activation == null)
                 return "Quickstart: could not create the game.";
 

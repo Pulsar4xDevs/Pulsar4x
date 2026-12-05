@@ -136,6 +136,8 @@ namespace Pulsar4X.Client
         internal EntityState? PrimaryEntity { get; private set; }
         //internal SpaceMasterVM SpaceMasterVM;
         internal bool SMenabled = false;
+        /// <summary>The live lazy galaxy for the SM galaxy browser, set by the host. Read-only.</summary>
+        internal ISmGalaxySource? SmGalaxySource { get; set; }
         private string _previousSystemIdBeforeSM = "";
 
         internal Stack<IHotKeyHandler> HotKeys { get; private set; } = new();

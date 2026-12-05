@@ -33,9 +33,11 @@ public interface IGameLifecycle
     /// Null when creation fails (e.g. no valid starting body).</summary>
     GameActivation? CreateNewGame(NewGameRequest request);
 
-    /// <summary>Create a game instantly with default settings, bypassing the wizard.
+    /// <summary>Create a game instantly with default settings and the given galaxy seed, bypassing the wizard.
     /// Throws with a player-facing message when quickstart cannot start a game.</summary>
-    GameActivation? Quickstart();
+    /// <param name="galaxy">The new-game screen's galaxy settings, or null for the defaults.</param>
+    /// <param name="galaxySize">The new-game screen's galaxy size, or null for the scenario's.</param>
+    GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null);
 
     /// <summary>Load a saved game from disk and bring it up.</summary>
     GameActivation? LoadGame(string filePath);
@@ -152,7 +154,32 @@ public sealed record NewGameRequest(
     string PlayerPassword,
     string? ScenarioId = null,
     string? ScenarioManifestPath = null,
-    string? ThemeId = null);
+    string? ThemeId = null,
+    /// <summary>Galaxy shape, link counts and start band from the new-game screen; null takes the defaults.</summary>
+    NewGameGalaxyOptions? Galaxy = null);
+
+/// <summary>
+/// Galaxy options from the new-game screen. Mirrors the engine's GalaxyGraphSettings (the client does not reference the
+/// engine); the host maps it across, and a test checks the defaults and shape names match.
+/// </summary>
+public sealed class NewGameGalaxyOptions
+{
+    /// <summary>The largest galaxy size the screen offers (the engine's GalaxyGraphSettings.MaxStarCount).</summary>
+    public const int MaxGalaxySize = 1000;
+
+    /// <summary>The engine's GalaxyShape names, in order.</summary>
+    public static readonly string[] Shapes = { "Disc", "Ring", "Spiral", "Elliptical" };
+
+    public string Shape { get; set; } = "Disc";
+    public int MinLinks { get; set; } = 1;
+    public int MaxLinks { get; set; } = 6;
+    public double AverageLinks { get; set; } = 2.5;
+    public int MinStartSeparationJumps { get; set; } = 2;
+    public int MaxStartSeparationJumps { get; set; } = 6;
+    public int StartingSystemLinks { get; set; } = 2;
+
+    public NewGameGalaxyOptions Clone() => (NewGameGalaxyOptions)MemberwiseClone();
+}
 
 /// <summary>
 /// What the UI needs to finish bringing a game on screen. By the time this is returned the

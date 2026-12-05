@@ -288,8 +288,10 @@ namespace Pulsar4X.Engine
                     idx += 1;
                 }
 
-                foreach (var i in removekeys)
-                    _instanceProcessorsQueue.RemoveAt(i);
+                // Highest index first: removing a lower one first would shift the rest (and hit the wrong items, or
+                // run past the end when the entity had two or more queued processors).
+                for (int k = removekeys.Count - 1; k >= 0; k--)
+                    _instanceProcessorsQueue.RemoveAt(removekeys[k]);
             }
         }
 
@@ -322,6 +324,8 @@ namespace Pulsar4X.Engine
             //keep processing the system till we've reached the wanted datetime
             Performance.BeginInterval();
             IsProcessing = true;
+            // While this system runs, game.RNG, portrait seeds and new ids come from this system (see EntityManager.Current).
+            using var scope = _entityManager.EnterProcessing();
 
             // TODO: fix this. it doesn't let time progress in SM mode
             // if (!SpinWait.SpinUntil(_entityManager.HaveAllListnersProcessed, TimeSpan.FromMilliseconds(500)))

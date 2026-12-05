@@ -458,7 +458,14 @@ namespace Pulsar4X.Engine
             {
                 _game.RefreshHaltingInterupts();
                 DateTime nextInterupt = ProcessNextInterupt(targetDateTime);
-                var activeSystems = _game.Systems.Where(s => s.ActivityState != SystemActivityState.Stasis);
+                // Lazy galaxy: systems asked for during the last step (a jump into a stub, a survey of one) are built
+                // here, on this thread, in graph-id order, before any system runs or takes ids.
+                _game.Galaxy?.RunPendingBuilds();
+                var activeSystems = _game.Systems.Where(s => s.ActivityState != SystemActivityState.Stasis).ToList();
+                // Id blocks are topped up here, on this thread and in system order, in both modes, so a threaded run
+                // hands out the same ids as a single-threaded one.
+                foreach (var starSys in activeSystems)
+                    starSys.TopUpIdBlocks();
 
                 if (_game.Settings.EnableMultiThreading)
                 {
@@ -472,6 +479,8 @@ namespace Pulsar4X.Engine
                         starSys.ManagerSubpulses.ProcessSystem(nextInterupt);
                     }
                 }
+
+                EntityManager.ThrowIfDuplicateIds(_game);
 
                 GameGlobalDateTime = nextInterupt;
                 return true;

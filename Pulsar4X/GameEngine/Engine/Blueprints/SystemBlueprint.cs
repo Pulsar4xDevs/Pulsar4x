@@ -15,4 +15,7 @@ public class SystemBlueprint : Blueprint
     public List<string> Stars { get; set; }
     public List<string> Bodies { get; set; }
     public List<SurveyRingValue> SurveyRings { get; set; }
+    /// <summary>Optional: place this system exactly <see cref="Jumps"/> jumps from this system UniqueID, breaking the normal galaxy rules.</summary>
+    public string? JumpsFrom { get; set; }
+    public int? Jumps { get; set; }
 }

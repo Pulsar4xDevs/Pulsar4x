@@ -19,7 +19,10 @@ namespace Pulsar4X.Engine
 
         public DateTime StartDateTime { get; set; } = DateTime.Parse("2050-01-01T00:00:00");
 
-        public int MasterSeed = 12345678;
+        /// <summary>The seed a new game starts with unless the player rerolls it: the new-game screen shows it and quickstart uses it.</summary>
+        public const int DefaultMasterSeed = 12345678;
+
+        public int MasterSeed = DefaultMasterSeed;
 
         public Dictionary<EventType, bool> DefaultHaltOnEvents { get; set; } = new Dictionary<EventType, bool>()
         {

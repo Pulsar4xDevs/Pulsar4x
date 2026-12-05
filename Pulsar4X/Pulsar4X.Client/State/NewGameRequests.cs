@@ -8,6 +8,12 @@ namespace Pulsar4X.Client;
 public static class NewGameRequests
 {
     /// <summary>
+    /// The galaxy seed a new game starts on: the new-game screen shows it until the player presses Reroll, and
+    /// quickstart uses it as it is. Kept equal to the engine's default (a test checks they match).
+    /// </summary>
+    public const int DefaultMasterSeed = 12345678;
+
+    /// <summary>
     /// Species, colony, system, body, theme, funds, galaxy size and the end-of-life setting
     /// come from <paramref name="catalog"/>'s DefaultStart. The enabled systems are the
     /// catalog's included packs. Throws when DefaultStart is missing a value the new game needs.

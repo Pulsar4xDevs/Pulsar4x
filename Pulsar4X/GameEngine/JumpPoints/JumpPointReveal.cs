@@ -39,8 +39,27 @@ public static class JumpPointReveal
         RevealOtherSide(game, jump, factionId, info, at);
     }
 
+    /// <summary>
+    /// The far side of a jump point the faction already found, once its target system exists. Called by the lazy galaxy
+    /// after it built the target of a stub that was found earlier.
+    /// </summary>
+    internal static void RevealFarSide(Game game, int factionId, Entity jumpEntity, DateTime at)
+    {
+        if (!jumpEntity.TryGetDataBlob<JumpPointDB>(out var jump) || jump.IsStub)
+            return;
+        if (!game.Factions.TryGetValue(factionId, out var factionEntity) || !factionEntity.TryGetDataBlob<FactionInfoDB>(out var info))
+            return;
+        RevealOtherSide(game, jump, factionId, info, at);
+    }
+
     static void RevealOtherSide(Game game, JumpPointDB jump, int factionId, FactionInfoDB info, DateTime at)
     {
+        // A stub: its target system is not built yet. The galaxy builds it between steps and reveals the far side then.
+        if (jump.IsStub && game.Galaxy != null && jump.OwningEntity != null)
+        {
+            game.Galaxy.RequestReveal(factionId, jump.OwningEntity, jump.TargetStarId!.Value, at);
+            return;
+        }
         if (jump.DestinationId <= 0)
             return;
         if (!game.GlobalManager.TryGetGlobalEntityById(jump.DestinationId, out var destination))
