@@ -96,17 +96,24 @@ public class SmGalaxyPreviewTests
     }
 
     [Test]
-    public void PreviewName_IsTheNameTheStarGetsWhenBuilt()
+    public void UnbuiltStarsAreListedByNumber_UntilAPreviewShowsTheRealName()
     {
         var game = NewGame(614);
         var (near, far) = TwoUnbuiltStars(game);
-        var source = new EngineSmGalaxySource(() => game);
-        string nearName = source.PreviewName(game, near), farName = source.PreviewName(game, far);
+        var source = new EngineSmGalaxySource(() => game, () => ModsPath, clock: () => 0);
+        string NameOf(int id) => source.Snapshot()!.Stars.Single(s => s.Id == id).Name;
+        Assert.That(NameOf(near), Is.EqualTo("Star " + near));
+        Assert.That(NameOf(far), Is.EqualTo("Star " + far));
+
+        var preview = source.BeginPreview(near, out _)!.GetAwaiter().GetResult();
+        Assert.That(preview.Name, Does.Not.StartWith("Star "));
+        Assert.That(NameOf(near), Is.EqualTo(preview.Name), "the list takes the name from the preview");
+        Assert.That(NameOf(far), Is.EqualTo("Star " + far));
+
         game.Galaxy!.RequestBuild(near);
-        game.Galaxy.RequestBuild(far);
         RunDays(game, 1);
-        Assert.That(game.Galaxy.SystemFor(near)!.NameDB.DefaultName, Is.EqualTo(nearName));
-        Assert.That(game.Galaxy.SystemFor(far)!.NameDB.DefaultName, Is.EqualTo(farName));
+        Assert.That(game.Galaxy.SystemFor(near)!.NameDB.DefaultName, Is.EqualTo(preview.Name), "the previewed name is the built name");
+        Assert.That(NameOf(near), Is.EqualTo(preview.Name));
     }
 
     // ---- detached preview -----------------------------------------------------------------

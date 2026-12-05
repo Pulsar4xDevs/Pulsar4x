@@ -1,10 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
-using Pulsar4X.Names;
 
 namespace Pulsar4X.Client.Host;
 
@@ -19,10 +19,11 @@ public sealed class EngineSmGalaxySource : ISmGalaxySource
     readonly Func<string?> _modsPath;
     readonly Func<long> _clock;
 
-    // Per graph: links and the names unbuilt stars will get. The graph never changes for a game.
+    // Names learned from finished previews, per graph (the graph never changes for a game). Unbuilt stars nobody has
+    // previewed show as "Star <id>". Previews finish on a worker thread, hence the concurrent map.
     GalaxyGraph? _cachedGraph;
-    Dictionary<int, string> _previewNames = new();
-    SmGalaxySnapshot? _snapshot;
+    ConcurrentDictionary<int, string> _previewNames = new();
+    volatile SmGalaxySnapshot? _snapshot;
     long _snapshotAt;
 
     public const long RefreshMs = 1000;
@@ -52,7 +53,7 @@ public sealed class EngineSmGalaxySource : ISmGalaxySource
         if (!ReferenceEquals(graph, _cachedGraph))
         {
             _cachedGraph = graph;
-            _previewNames = new Dictionary<int, string>(graph.StarCount);
+            _previewNames = new ConcurrentDictionary<int, string>();
         }
 
         var built = new HashSet<int>(galaxy.BuiltIds);
@@ -74,7 +75,7 @@ public sealed class EngineSmGalaxySource : ISmGalaxySource
         {
             bool isBuilt = built.Contains(id);
             var system = isBuilt ? SafeSystemFor(galaxy, id) : null;
-            string name = system?.NameDB?.DefaultName ?? PreviewName(game, id);
+            string name = system?.NameDB?.DefaultName ?? (_previewNames.TryGetValue(id, out var seen) ? seen : UnbuiltName(id));
             stars.Add(new SmGalaxyStar(id, name, isBuilt, pending.Contains(id), IsAnchor: false, IsStartingSystem: false,
                 graph.LinksOf(id), system?.ID, graph.TargetLinks(id)));
         }
@@ -82,21 +83,11 @@ public sealed class EngineSmGalaxySource : ISmGalaxySource
         return new SmGalaxySnapshot(stars, home, game.Settings.MasterSeed, graph.Settings.ToString());
     }
 
-    /// <summary>
-    /// The name star <paramref name="star"/> gets when it is built: the same draw as <c>LazyGalaxy.Build</c> makes, from
-    /// a fresh stream derived from the seed (no game stream is touched). A test pins it to the built name.
-    /// </summary>
-    public string PreviewName(Game game, int star)
-    {
-        if (_previewNames.TryGetValue(star, out var name)) return name;
-        ulong root = SeedTree.Root(game.Settings.MasterSeed);
-        name = NameFactory.GetSystemName(game, new Pcg32Random(SeedTree.Derive(root, "star-name", star)));
-        _previewNames[star] = name;
-        return name;
-    }
+    /// <summary>How an unbuilt star nobody has previewed is listed. Its real name only exists once it is generated.</summary>
+    public static string UnbuiltName(int star) => $"Star {star}";
 
     // SystemFor scans game.Systems, which the simulation thread can grow between steps. A failed read just shows the
-    // preview name until the next refresh.
+    // "Star <id>" name until the next refresh.
     static StarSystem? SafeSystemFor(LazyGalaxy galaxy, int id)
     {
         try { return galaxy.SystemFor(id); }
@@ -118,6 +109,13 @@ public sealed class EngineSmGalaxySource : ISmGalaxySource
         // text only, in its own load context, off the UI thread.
         string save = Game.Save(game);
         string modsPath = _modsPath() ?? GameSetup.DefaultModsPath;
-        return Task.Run(() => SmSystemPreviewIsolation.Generate(save, modsPath, starId));
+        var names = _previewNames;
+        return Task.Run(() =>
+        {
+            var preview = SmSystemPreviewIsolation.Generate(save, modsPath, starId);
+            names[starId] = preview.Name; // the list shows the real name from now on
+            _snapshot = null;
+            return preview;
+        });
     }
 }

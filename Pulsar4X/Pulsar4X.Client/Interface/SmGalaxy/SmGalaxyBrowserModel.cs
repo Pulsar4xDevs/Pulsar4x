@@ -7,8 +7,8 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// One star of the lazy galaxy graph as the SM galaxy browser sees it. Procedural stars have ids 0..N-1, anchored
-    /// (hand-built) systems such as Sol have negative ids. <see cref="Name"/> is the built system's name, or for an
-    /// unbuilt star the name it will get when it is built. <see cref="SystemId"/> is set once it is built.
+    /// (hand-built) systems such as Sol have negative ids. <see cref="Name"/> is the built system's name; an unbuilt star
+    /// is "Star &lt;id&gt;" until a preview has shown its real name. <see cref="SystemId"/> is set once it is built.
     /// </summary>
     public sealed record SmGalaxyStar(
         int Id,
