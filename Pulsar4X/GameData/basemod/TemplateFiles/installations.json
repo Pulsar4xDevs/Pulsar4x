@@ -258,9 +258,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'About 3 kW per researcher, compute included.'",
+          "DescriptionFormula": "'Instruments, fume hoods and compute at standard funding: 2.4 MW. A working lab draws more with more funding (1.5x at level 2 up to 3x at level 5); with no project it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "3000"
+          "PropertyFormula": "2400"
         },
         {
           "Name": "DBargsPower",

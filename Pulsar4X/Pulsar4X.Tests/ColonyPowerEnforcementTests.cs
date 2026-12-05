@@ -373,7 +373,7 @@ public class ColonyPowerEnforcementTests
         labs[0].HealthPercent = 0.5f;
         ColonyPowerProcessor.Recalc(_earth);
         var line = Power.Consumers.Single(c => c.DesignId == "default-design-research-lab");
-        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 3000 * 0.5).Within(1e-3), "one idle 3 MW lab at half health");
+        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 2400 * 0.5).Within(1e-3), "one idle 2.4 MW lab at half health");
         Assert.That(line.Count, Is.EqualTo(1));
     }
 

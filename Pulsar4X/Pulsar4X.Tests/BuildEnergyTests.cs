@@ -205,7 +205,7 @@ public class BuildEnergyTests
         double infra = Pulsar4X.Industry.InfrastructureProcessor.GetEfficiency(_earth);
         var refinery = Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         double nameplate = refinery.Nameplate_kW;
-        Assert.That(refinery.Draw_kW, Is.EqualTo(Math.Min(nameplate, 0.1 * nameplate + line.IndustryTypeRates["refining"] * infra * 3.5 / 24)).Within(1e-9));
+        Assert.That(refinery.Draw_kW, Is.EqualTo(Math.Min(nameplate, ColonyPowerProcessor.IndustryIdleShare * nameplate + line.IndustryTypeRates["refining"] * infra * 3.5 / 24)).Within(1e-9));
         Assert.That(Power.Consumers.Single(c => c.DesignId == "default-design-start-iron-mine").Draw_kW, Is.EqualTo(mineBefore), "the mine draws extraction only");
 
         long left = job.ProductionPointsLeft;
@@ -223,8 +223,9 @@ public class BuildEnergyTests
     [Test]
     public void HungryRecipe_IsCappedAtTheNameplate_AndRunsSlower()
     {
-        // Hydrolox: 19,550 kWh per 500 IP = 39.1 kWh/IP, against a refinery nameplate of
-        // 145.8 kW (3,500 kWh a day): at most 89 points a day, not the line's ~330.
+        // Hydrolox: 19,550 kWh per 500 IP = 39.1 kWh/IP, against a refinery process capacity of
+        // 145.8 kW (3,500 kWh a day): at most 89 points a day, not the line's ~330. The nameplate
+        // is the installed capacity, the process capacity plus the hotel load.
         var (lineId, line) = Refinery();
         var job = QueueOnly(line, "hydrolox", 5);
         StockRecipe("hydrolox", 5);
@@ -232,7 +233,7 @@ public class BuildEnergyTests
         ColonyPowerProcessor.Recalc(_earth);
         var refinery = Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         Assert.That(refinery.Draw_kW, Is.EqualTo(refinery.Nameplate_kW).Within(1e-9), "capped at the nameplate");
-        double budget = refinery.Nameplate_kW * 24;
+        double budget = refinery.Nameplate_kW * (1 - ColonyPowerProcessor.IndustryIdleShare) * 24; // the process capacity
 
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double points = job.ProductionPointsCost - job.ProductionPointsLeft;
@@ -263,7 +264,7 @@ public class BuildEnergyTests
         double infra = Pulsar4X.Industry.InfrastructureProcessor.GetEfficiency(_earth);
         var refinery = Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         Assert.That(refinery.Draw_kW, Is.EqualTo(Math.Min(refinery.Nameplate_kW,
-            0.1 * refinery.Nameplate_kW + line.IndustryTypeRates["refining"] * infra * 3.5 * 0.8 / 24)).Within(1e-9));
+            ColonyPowerProcessor.IndustryIdleShare * refinery.Nameplate_kW + line.IndustryTypeRates["refining"] * infra * 3.5 * 0.8 / 24)).Within(1e-9));
         long left = steel.ProductionPointsLeft;
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double points = steel.NumberCompleted * (double)steel.ProductionPointsCost + (steel.ProductionPointsCost - steel.ProductionPointsLeft) - (steel.ProductionPointsCost - left);
@@ -276,7 +277,7 @@ public class BuildEnergyTests
         StockRecipe("hydrolox", 5);
         ColonyPowerProcessor.Recalc(_earth);
         refinery = Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
-        double budget = refinery.Nameplate_kW * 24;
+        double budget = refinery.Nameplate_kW * (1 - ColonyPowerProcessor.IndustryIdleShare) * 24; // the process capacity
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double hPoints = hydrolox.ProductionPointsCost - hydrolox.ProductionPointsLeft;
         Assert.That(hPoints, Is.EqualTo(Math.Floor(budget / (39.1 * 0.8) + 1e-9)));
@@ -284,7 +285,7 @@ public class BuildEnergyTests
     }
 
     [Test]
-    public void IdleLines_DrawATenth_AndJobsFromOldSavesBuildFree()
+    public void IdleLines_DrawTheHotelShare_AndJobsFromOldSavesBuildFree()
     {
         var industry = _earth.GetDataBlob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
@@ -312,8 +313,8 @@ public class BuildEnergyTests
         var refinery = view.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         var lab = view.Consumers.Single(c => c.DesignId == "default-design-research-lab");
         Assert.That(refinery.Nameplate_kW, Is.GreaterThanOrEqualTo(refinery.Draw_kW));
-        Assert.That(refinery.Nameplate_kW, Is.EqualTo(500 * 7 / 24.0).Within(1e-6));
-        Assert.That(lab.Nameplate_kW, Is.EqualTo(1 * 3000).Within(1e-6), "one 3 MW lab");
+        Assert.That(refinery.Nameplate_kW, Is.EqualTo(500 * 7 / 24.0 * ColonyPowerProcessor.ProductionInstalledFactor).Within(1e-6), "process capacity x 1.5 installed");
+        Assert.That(lab.Nameplate_kW, Is.EqualTo(1 * 2400).Within(1e-6), "one 2.4 MW lab");
         Assert.That(lab.Draw_kW, Is.EqualTo(0.2 * lab.Nameplate_kW).Within(1e-6), "no project: 20 % of the nameplate");
     }
 

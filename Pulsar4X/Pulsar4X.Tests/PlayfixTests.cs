@@ -49,8 +49,14 @@ public class PlayfixTests
         var data = _faction.GetDataBlob<FactionInfoDB>().Data;
         var report = Run(@"{ ""research"": ""Electromagnetic Sensors"" }, { ""days"": 10 }");
         Assert.That(report.FocusedSystem, Is.Not.Null);
-        // 5 points a day: unfocused (background) it was 5 every 10 days.
-        Assert.That(data.Techs["tech-electromagnetic-sensors"].ResearchProgress, Is.GreaterThanOrEqualTo(45));
+        // The lab makes 5 points a day at full power (unfocused/background it was 5 every 10 days), but the start grid
+        // cannot carry a researching lab: the 5 MW plant (4.6 MW delivered) is about 0.9 MW short of the 5.5 MW demand
+        // (lab 2.4 MW). That shortfall is intended (power balance, 5 Dec 2026): the 800 t bank covers it for about five
+        // days of full output (5 x 5 = 25), then research runs at about 64 % of the lab, and points are whole numbers
+        // so that is 3 a day for the other days (5 x 3 = 15). 10 days is therefore 40, not the 50 of an unlimited grid.
+        int progress = (int)data.Techs["tech-electromagnetic-sensors"].ResearchProgress;
+        Assert.That(progress, Is.InRange(35, 44), "ten days of research under the intended brownout (about 40 points)");
+        Assert.That(progress, Is.LessThan(50), "full power would be 50: the shortfall must show");
 
         Recruitment.Refresh(_earth, _game.TimePulse.GameGlobalDateTime.AddMonths(1));
         var candidate = _earth.GetDataBlob<CandidatePoolDB>().Candidates.First();

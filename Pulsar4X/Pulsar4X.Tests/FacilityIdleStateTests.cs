@@ -31,7 +31,7 @@ public class FacilityIdleStateTests
 {
     // Independent oracles: the shares and nameplates from the brief and the data formulas.
     const double LabIdle = 0.2, MineIdle = 0.1, SiteIdle = 0.1;
-    const double Lab_kW = 3000;
+    const double Lab_kW = 2400;
     static readonly double Mine_kW = 4500 * 0.05 / 24 * Math.Pow(0.2, -0.15); // starter iron mine (1/5 area) x Pow(Area/1e6, -0.15)
     const double Site_kW = 8 * 10 / 24.0;             // Level 1 x 8 points x 10 kWh/point / 24 h
 

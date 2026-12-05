@@ -64,10 +64,31 @@ namespace Pulsar4X.Energy
         public const double FuelReserveDays = 730;
 
         /// <summary>
-        /// Share of its nameplate a production facility draws with nothing to build: lights, HVAC,
-        /// controls (plan §4.5, "industry idle = 10 % hotel draw"). Working, it adds its jobs' build energy.
+        /// Share of its installed capacity a production line (factory, refinery, shipyard) draws with nothing to
+        /// build: lights, HVAC, controls, machine tools kept warm. Power balance pass, 5 Dec 2026: it was 10 %
+        /// of the process capacity; it is now a third of the installed capacity, which is the template's
+        /// process capacity plus that hotel load (<see cref="ProductionInstalledFactor"/>, 1.5x). A working
+        /// line draws the hotel load plus its jobs' build energy, so about 1.5x what it did, and an idle one 0.5x
+        /// of a working line's old draw (it was 0.1x). The process capacity itself, which caps the energy a line
+        /// may spend in a day (IndustryTools.LineEnergyBudget_kWh), is unchanged, so throughput is too.
         /// </summary>
-        public const double IndustryIdleShare = 0.1;
+        public const double IndustryIdleShare = 1.0 / 3.0;
+
+        /// <summary>
+        /// Installed capacity of a production line over the template's Power Draw (its process capacity):
+        /// 1 / (1 - <see cref="IndustryIdleShare"/>), so the hotel load is <see cref="IndustryIdleShare"/> of the installed total.
+        /// </summary>
+        public static double ProductionInstalledFactor => 1.0 / (1.0 - IndustryIdleShare);
+
+        /// <summary>
+        /// A working lab's draw multiplier at a funding level (power balance, 5 Dec 2026): about half the
+        /// lab (building services, compute, instruments) does not scale with the money spent, the other
+        /// half (staff, bench equipment, sample handling) scales with the research points the funding buys
+        /// (<see cref="Pulsar4X.Technology.ResearchProcessor.GetFundingPointModifier"/>, 1 to 5), so
+        /// 1, 1.5, 2, 2.5 and 3 times the nameplate. Funding 0 and idle labs use 1: the idle share applies.
+        /// </summary>
+        public static double LabFundingDrawFactor(byte fundingLevel)
+            => fundingLevel == 0 ? 1 : 0.5 + 0.5 * Pulsar4X.Technology.ResearchProcessor.GetFundingPointModifier(fundingLevel);
 
         /// <summary>
         /// Share of its nameplate a research lab draws with no project (empty tech queue or no
@@ -337,7 +358,11 @@ namespace Pulsar4X.Energy
 
                 if (design.TryGetAttribute<PowerConsumerAtb>(out var consumer) && consumer.Draw_kW > 0)
                 {
-                    double nameplate = consumer.Draw_kW * health;
+                    // A lab's nameplate is what it would draw working at its current funding.
+                    double nameplate = enabled.Sum(c => consumer.Draw_kW * Math.Clamp((double)c.HealthPercent, 0, 1)
+                        * (design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
+                            ? LabFundingFactor(colonyEntity, design, c)
+                            : industry != null && industry.ProductionLines.ContainsKey(c.UniqueID) ? ProductionInstalledFactor : 1));
                     double draw = enabled.Sum(c => FacilityDraw_kW(colonyEntity, industry, design, c, consumer.Draw_kW, infraEfficiency, energyFactor));
                     consumers.Add(new ColonyPowerConsumer(design.UniqueID, design.Name, consumer.Tier, count, draw, nameplate));
                     Add(demandByTier, consumer.Tier, draw);
@@ -442,7 +467,23 @@ namespace Pulsar4X.Energy
             if (industry != null && industry.ProductionLines.ContainsKey(facility.UniqueID))
                 return ProductionDraw_kW(industry, facility, nameplatePerUnit_kW, infraEfficiency, energyFactor);
             double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
-            return IdleShare(colonyEntity, design, facility) is double share ? nameplate * share : nameplate;
+            if (IdleShare(colonyEntity, design, facility) is double share)
+                return nameplate * share;
+            return nameplate * LabFundingFactor(colonyEntity, design, facility);
+        }
+
+        /// <summary>
+        /// A lab's funding multiplier on its working draw (<see cref="LabFundingDrawFactor"/>);
+        /// 1 for any other facility. Only called for a facility that is working.
+        /// </summary>
+        internal static double LabFundingFactor(Entity colonyEntity, ComponentDesign design, ComponentInstance facility)
+        {
+            if (!design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
+                || colonyEntity.Manager == null
+                || !colonyEntity.Manager.TryGetEntityById(facility.SpawnedEntityId, out var labEntity)
+                || !labEntity.TryGetDataBlob<Pulsar4X.Technology.ResearcherDB>(out var researcher))
+                return 1;
+            return LabFundingDrawFactor(researcher.FundingLevel);
         }
 
         /// <summary>
@@ -455,7 +496,8 @@ namespace Pulsar4X.Energy
         internal static double ProductionDraw_kW(Pulsar4X.Industry.IndustryAbilityDB industry, ComponentInstance facility,
             double nameplatePerUnit_kW, double infraEfficiency, double energyFactor = 1)
         {
-            double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
+            // The installed capacity: the process capacity (the template's Power Draw) plus the hotel load.
+            double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1) * ProductionInstalledFactor;
             if (!industry.ProductionLines.TryGetValue(facility.UniqueID, out var line))
                 return nameplate;
             double working_kWhPerDay = 0;
