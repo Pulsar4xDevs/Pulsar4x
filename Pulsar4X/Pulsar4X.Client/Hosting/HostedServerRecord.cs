@@ -17,12 +17,22 @@ public sealed record HostedServerRecord
     public string Bind { get; init; } = HostSettings.DefaultBind;
     public string SavePath { get; init; } = "";
     public string TokensPath { get; init; } = "";
+    /// <summary>Where the server writes its admin handoff (port + token). Null in records from before the admin channel:
+    /// <see cref="AdminFile"/> then derives it from <see cref="TokensPath"/>.</summary>
+    public string? AdminFilePath { get; init; }
     public string? LogPath { get; init; }
     /// <summary>The save's starting faction (the host's), when known; auto-join and the console's "you" marker use it.</summary>
     public int? HostFactionId { get; init; }
     public string PlayerName { get; init; } = "Host";
     public bool AutoJoin { get; init; }
     public DateTime StartedUtc { get; init; }
+
+    /// <summary>The admin handoff file: the recorded path, else <see cref="DefaultAdminFile"/> of the tokens file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string AdminFile => !string.IsNullOrEmpty(AdminFilePath) ? AdminFilePath : DefaultAdminFile(TokensPath);
+
+    /// <summary>The admin handoff path convention: the tokens file with its extension changed to <c>.admin.json</c>.</summary>
+    public static string DefaultAdminFile(string tokensPath) => System.IO.Path.ChangeExtension(tokensPath, ".admin.json");
 
     /// <summary>True when <paramref name="pidAlive"/>/<paramref name="pidStartUtc"/> (what the OS says about
     /// <see cref="Pid"/> now) are this record's process: alive and started when recorded (within 2 s).</summary>

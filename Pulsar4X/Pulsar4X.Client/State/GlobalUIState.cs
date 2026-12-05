@@ -96,6 +96,8 @@ namespace Pulsar4X.Client
             ToolBarWindow.GetInstance().SetActive();
             Selector.GetInstance().SetActive();
             EntityFilterBar.GetInstance().SetActive();
+            // Multiplayer: the Space Master consent prompt and log (draws nothing in a local game).
+            Interface.Menus.SmConsentWindow.GetInstance();
         }
 
         internal bool ShowMetrixWindow;

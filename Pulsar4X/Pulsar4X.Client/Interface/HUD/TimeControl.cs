@@ -334,6 +334,10 @@ namespace Pulsar4X.Client
             var policy = _uiState.GameClient?.Galaxy.TimePolicy;
             if (policy == null) return;
             ImGui.Separator();
+            ImGui.TextUnformatted(Pulsar4X.Client.Hosting.SmPromptModel.PolicyLine(_uiState.GameClient!.Galaxy.SmConsentPolicy));
+            if (ImGui.SmallButton("SM log..."))
+                Pulsar4X.Client.Interface.Menus.SmConsentWindow.GetInstance().ToggleLog();
+            ImGui.Separator();
             ImGui.Text("Time policy (host)");
             bool guests = policy.GuestsMayPause;
             if (ImGui.Checkbox("Guests may pause", ref guests))

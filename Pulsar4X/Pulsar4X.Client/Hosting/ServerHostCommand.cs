@@ -6,7 +6,12 @@ using System.IO;
 namespace Pulsar4X.Client.Hosting;
 
 /// <summary>Everything one hosted server needs: the save it serves and where its files go.</summary>
-public sealed record HostLaunch(string SavePath, string ModsPath, string TokensPath, string LogPath, HostSettings Settings);
+public sealed record HostLaunch(string SavePath, string ModsPath, string TokensPath, string LogPath, HostSettings Settings,
+    string? AdminFilePath = null)
+{
+    /// <summary>Where the server writes its admin handoff: the given path, else the tokens file's <c>.admin.json</c> sibling.</summary>
+    public string AdminFile => AdminFilePath ?? HostedServerRecord.DefaultAdminFile(TokensPath);
+}
 
 /// <summary>Where Pulsar4X.Server.Host is: an apphost to run directly, or a dll that needs the dotnet host.</summary>
 public sealed record ServerHostExecutable(string Path, bool IsDll);
@@ -26,8 +31,10 @@ public static class ServerHostCommand
     public const string OverrideVariable = "PULSAR4X_SERVER_HOST";
 
     /// <summary>The Server.Host arguments for <paramref name="launch"/>: always <c>--save</c>, <c>--mods</c>,
-    /// <c>--port</c>, <c>--bind</c> (the exe's own default is 127.0.0.1, the client's is 0.0.0.0) and <c>--tokens</c>;
-    /// <c>--slots</c> only when the player narrowed them, <c>--require-mod-hash</c> when asked.</summary>
+    /// <c>--port</c>, <c>--bind</c> (passed explicitly even though the exe now defaults to 0.0.0.0 too, so the console
+    /// shows exactly what was asked for), <c>--tokens</c> and <c>--admin-file</c> (turns the admin channel on);
+    /// <c>--sm-consent</c> unless the save's own threshold is kept, <c>--sm-timeout</c>; <c>--slots</c> only when the
+    /// player narrowed them, <c>--require-mod-hash</c> when asked.</summary>
     public static IReadOnlyList<string> BuildArguments(HostLaunch launch)
     {
         var s = launch.Settings;
@@ -38,7 +45,15 @@ public static class ServerHostCommand
             "--port", s.Port.ToString(CultureInfo.InvariantCulture),
             "--bind", s.Bind.Trim(),
             "--tokens", launch.TokensPath,
+            "--admin-file", launch.AdminFile,
         };
+        if (s.SmConsent is { } sm)
+        {
+            args.Add("--sm-consent");
+            args.Add(HostSettings.FormatSmConsent(sm));
+        }
+        args.Add("--sm-timeout");
+        args.Add(s.SmTimeoutSeconds.ToString(CultureInfo.InvariantCulture));
         if (s.Slots is { Count: > 0 } slots)
         {
             args.Add("--slots");

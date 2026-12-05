@@ -46,11 +46,14 @@ public static class ServerProcessManager
     /// <summary>Starts the server and returns its record (not yet saved). Throws with a player-facing message.</summary>
     public static HostedServerRecord Start(ServerHostExecutable exe, HostLaunch launch, int? hostFactionId)
     {
-        foreach (var path in new[] { launch.TokensPath, launch.LogPath })
+        foreach (var path in new[] { launch.TokensPath, launch.LogPath, launch.AdminFile })
         {
             var dir = Path.GetDirectoryName(Path.GetFullPath(path));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         }
+        // A handoff left by an earlier run is stale (dead pid, dead port): remove it so only this server's is ever read.
+        try { if (File.Exists(launch.AdminFile)) File.Delete(launch.AdminFile); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // The server prints the tokens, so its log is private like the tokens file.
         using (File.Create(launch.LogPath)) { }
         if (!OperatingSystem.IsWindows())
@@ -77,6 +80,7 @@ public static class ServerProcessManager
             Bind = launch.Settings.Bind.Trim(),
             SavePath = launch.SavePath,
             TokensPath = launch.TokensPath,
+            AdminFilePath = launch.AdminFile,
             LogPath = launch.LogPath,
             HostFactionId = hostFactionId,
             PlayerName = launch.Settings.PlayerName.Trim(),

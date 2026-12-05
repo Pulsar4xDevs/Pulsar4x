@@ -31,6 +31,14 @@ public sealed record HostSettings
     /// <summary>Refuse players whose mod files differ from the host's.</summary>
     public bool RequireModHash { get; init; } = true;
 
+    /// <summary>The SM consent threshold to start the server with; null keeps what the save says (the server reads it from the game).</summary>
+    public SmConsentThreshold? SmConsent { get; init; } = new(SmConsentThresholdKind.None);
+
+    /// <summary>Real seconds an SM vote stays open (10 to 600); whoever has not voted counts as no.</summary>
+    public int SmTimeoutSeconds { get; init; } = DefaultSmTimeoutSeconds;
+
+    public const int DefaultSmTimeoutSeconds = 60, MinSmTimeoutSeconds = 10, MaxSmTimeoutSeconds = 600;
+
     /// <summary>The name the host joins with.</summary>
     public string PlayerName { get; init; } = "Host";
 
@@ -56,6 +64,10 @@ public sealed record HostSettings
                     errors.Add($"Not a human faction in this save: {string.Join(", ", unknown)}.");
             }
         }
+        if (SmConsent is { Kind: SmConsentThresholdKind.Percent } sm && sm.Percent is < 1 or > 100)
+            errors.Add("The SM consent percentage must be between 1 and 100.");
+        if (SmTimeoutSeconds is < MinSmTimeoutSeconds or > MaxSmTimeoutSeconds)
+            errors.Add($"The SM vote timeout must be between {MinSmTimeoutSeconds} and {MaxSmTimeoutSeconds} seconds.");
         if (AutoJoin && string.IsNullOrWhiteSpace(PlayerName))
             errors.Add("Enter the name you join with.");
         return errors;
@@ -68,6 +80,14 @@ public sealed record HostSettings
            && address.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6
            // IPAddress.TryParse accepts "1" as 0.0.0.1: insist on the dotted or colon form.
            && (bind.Contains('.') || bind.Contains(':'));
+
+    /// <summary>The server's <c>--sm-consent</c> value: none, all or N%.</summary>
+    public static string FormatSmConsent(SmConsentThreshold t) => t.Kind switch
+    {
+        SmConsentThresholdKind.None => "none",
+        SmConsentThresholdKind.All => "all",
+        _ => t.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%",
+    };
 
     /// <summary>"3, 5" → [3, 5]; blank → null (every human faction). False with a message on anything else.</summary>
     public static bool TryParseSlots(string? text, out IReadOnlyList<int>? slots, out string? error)

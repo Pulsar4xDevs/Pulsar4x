@@ -10,13 +10,18 @@ namespace Pulsar4X.Client.Interface.Menus;
 /// <summary>
 /// The host's console for the server this client started: status, where to connect, slots and who is connected,
 /// tokens (masked, show/copy), Join, Stop server. Deliberately blank of game content: it only knows the process, the
-/// lobby (slot names, claimed flags) and the tokens file. Time controls and Reveal wait for server support.
+/// lobby (slot names, claimed flags) and the tokens file. Reveal waits for engine support for an SM view (see SmRevealFlow).
 /// </summary>
 public class HostConsole : UniquePulsarGuiWindow<HostConsole>
 {
     private bool _showTokens;
     private bool _confirmStop;
-    private string? _message;
+    private bool _confirmReveal;
+    private int _stepIndex = 2;
+    private int _smChoice;          // SmConsentChoice (None, Percent, All)
+    private int _smPercent = 50;
+    private string? _smError;
+    private string? _clockMessage;
 
     private HostConsole() { }
 
@@ -59,6 +64,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (view == null || session.Record is not { } record)
         {
             ImGui.TextUnformatted("No server is running.");
+            if (session.StopStatus.Message is { } stopMessage) ImGui.TextWrapped(stopMessage);
             if (ImGui.Button("Close")) IsActive = false;
             return;
         }
@@ -69,9 +75,11 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         ImGui.Separator();
         DrawSlots(session, view, record);
         ImGui.Separator();
-        DrawServerSupportStubs(session, view);
+        DrawClock(session, view);
         ImGui.Separator();
-        DrawFooter(session, view);
+        DrawSpaceMaster(session, view);
+        ImGui.Separator();
+        DrawFooter(session, view, record);
     }
 
     private void DrawStatus(HostConsoleView view, HostedServerRecord record)
@@ -152,7 +160,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(slot.IsHostFaction ? slot.Name + " (you)" : slot.Name);
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(slot.Claimed ? "yes" : "-");
+                ImGui.TextUnformatted(slot.Claimed ? (string.IsNullOrEmpty(slot.PlayerName) ? "yes" : slot.PlayerName) : "-");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(HostTokens.Display(slot.Token, _showTokens));
                 ImGui.TableNextColumn();
@@ -187,33 +195,178 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         }
     }
 
-    private static void DrawServerSupportStubs(HostingSession session, HostConsoleView view)
+    private void DrawClock(HostingSession session, HostConsoleView view)
     {
         DisplayHelpers.Header("CLOCK");
-        if (!view.TimeControlsEnabled) ImGui.BeginDisabled();
-        if (ImGui.Button("Pause")) _ = session.Admin.ControlClockAsync(new HostClockRequest(HostClockAction.Pause));
-        ImGui.SameLine();
-        if (ImGui.Button("Resume")) _ = session.Admin.ControlClockAsync(new HostClockRequest(HostClockAction.Resume));
-        ImGui.SameLine();
-        if (ImGui.Button("Step")) _ = session.Admin.ControlClockAsync(new HostClockRequest(HostClockAction.StepOnce));
-        if (!view.TimeControlsEnabled) ImGui.EndDisabled();
-        if (view.TimeControlsReason != null)
+        if (view.Clock is { } clock)
         {
-            ImGui.TextDisabled(view.TimeControlsReason);
-            ImGui.TextDisabled("Meanwhile, the starting faction's player runs the clock from the in-game time controls.");
+            ImGui.TextUnformatted($"Game time: {clock.GameTimeUtc:yyyy-MM-dd HH:mm}   {(clock.Running ? "running" : "paused")}"
+                + (clock.PausedByVote ? " (waiting for players to be ready)" : "")
+                + $"   step {HostClockSteps.Describe(clock.Step)}");
         }
+        else if (view.TimeControlsEnabled)
+            ImGui.TextDisabled("Reading the clock...");
 
-        DisplayHelpers.Header("SPACE MASTER");
-        ImGui.BeginDisabled(!view.RevealEnabled);
-        ImGui.Button("Reveal (SM view)...");
-        ImGui.EndDisabled();
-        ImGui.TextDisabled(view.RevealReason);
-        if (!session.Admin.IsSupported)
-            ImGui.TextDisabled(HostingSeams.SaveNeedsSupport);
+        if (!view.TimeControlsEnabled) ImGui.BeginDisabled();
+        if (ImGui.Button("Pause")) RunClock(session, new HostClockRequest(HostClockAction.Pause));
+        ImGui.SameLine();
+        if (ImGui.Button("Resume")) RunClock(session, new HostClockRequest(HostClockAction.Resume));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Starts the clock, and overrides waiting for players to be ready.");
+        ImGui.SameLine();
+        if (ImGui.Button("Step once")) RunClock(session, new HostClockRequest(HostClockAction.StepOnce));
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(110);
+        var labels = new string[HostClockSteps.Options.Length];
+        for (int i = 0; i < labels.Length; i++) labels[i] = HostClockSteps.Options[i].Label;
+        ImGui.Combo("##step", ref _stepIndex, labels, labels.Length);
+        ImGui.SameLine();
+        if (ImGui.Button("Set step"))
+            RunClock(session, new HostClockRequest(HostClockAction.SetStep, HostClockSteps.Options[_stepIndex].Step));
+        if (!view.TimeControlsEnabled) ImGui.EndDisabled();
+
+        if (view.TimeControlsReason != null)
+            ImGui.TextDisabled(view.TimeControlsReason);
+        if (_clockMessage != null) ImGui.TextWrapped(_clockMessage);
     }
 
-    private void DrawFooter(HostingSession session, HostConsoleView view)
+    private void RunClock(HostingSession session, HostClockRequest request)
     {
+        _clockMessage = null;
+        var admin = session.Admin;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var result = await admin.ControlClockAsync(request).ConfigureAwait(false);
+            _clockMessage = result.Success ? null : result.Reason;
+        });
+    }
+
+    private void DrawSpaceMaster(HostingSession session, HostConsoleView view)
+    {
+        DisplayHelpers.Header("SPACE MASTER");
+        if (view.SmThreshold is { } threshold)
+            ImGui.TextUnformatted($"Consent needed: {threshold.Describe()}   (vote lasts {threshold.TimeoutSeconds} s; no answer counts as no)");
+        else
+            ImGui.TextDisabled("Consent threshold: not read yet.");
+
+        // Change the threshold (applies to the next vote, and is announced to the players and logged).
+        ImGui.BeginDisabled(!view.TimeControlsEnabled);
+        string[] choices = { "No vote", "Percent of players", "Every player" };
+        ImGui.SetNextItemWidth(170);
+        ImGui.Combo("##smchoice", ref _smChoice, choices, choices.Length);
+        if (_smChoice == (int)SmConsentChoice.Percent)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(90);
+            ImGui.InputInt("%##smpercent", ref _smPercent);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Apply##sm"))
+        {
+            var t = _smChoice switch
+            {
+                (int)SmConsentChoice.Percent => new SmConsentThreshold(SmConsentThresholdKind.Percent, _smPercent, view.SmThreshold?.TimeoutSeconds ?? 60),
+                (int)SmConsentChoice.All => new SmConsentThreshold(SmConsentThresholdKind.All, 0, view.SmThreshold?.TimeoutSeconds ?? 60),
+                _ => new SmConsentThreshold(SmConsentThresholdKind.None, 0, view.SmThreshold?.TimeoutSeconds ?? 60),
+            };
+            _smError = t.Kind == SmConsentThresholdKind.Percent && t.Percent is < 1 or > 100
+                ? "The percentage must be between 1 and 100."
+                : null;
+            if (_smError == null)
+            {
+                var admin = session.Admin;
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    var r = await admin.SetSmConsentThresholdAsync(t).ConfigureAwait(false);
+                    _smError = r.Success ? null : r.Reason;
+                });
+            }
+        }
+        ImGui.EndDisabled();
+        if (_smError != null) ImGui.TextWrapped(_smError);
+
+        DrawReveal(session, view);
+
+        var log = view.SmLog;
+        if (log is { Count: > 0 } && ImGui.TreeNode($"SM log ({log.Count})##smlog"))
+        {
+            DrawSmLog(log);
+            ImGui.TreePop();
+        }
+        else if (log is not { Count: > 0 })
+            ImGui.TextDisabled("SM log: nothing yet. Every request, vote and entry is logged here and shown to all players (who and what kind of action only).");
+    }
+
+    /// <summary>Who plus action kind, newest first. Never names or places: the server's log carries neither.</summary>
+    internal static void DrawSmLog(System.Collections.Generic.IReadOnlyList<SmLogEntry> log)
+    {
+        if (!ImGui.BeginTable("smLogTable", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit)) return;
+        ImGui.TableSetupColumn("Time");
+        ImGui.TableSetupColumn("Who");
+        ImGui.TableSetupColumn("Action");
+        ImGui.TableHeadersRow();
+        for (int i = log.Count - 1; i >= 0; i--)
+        {
+            var e = log[i];
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(e.Utc.ToLocalTime().ToString("HH:mm:ss"));
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(e.Who);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(e.ActionKind);
+        }
+        ImGui.EndTable();
+    }
+
+    private void DrawReveal(HostingSession session, HostConsoleView view)
+    {
+        var flow = session.Reveal;
+        if (flow == null) return;
+        ImGui.Spacing();
+        bool serverRunning = view.Status == HostServerStatus.Running;
+        string? why = flow.DisabledReason(serverRunning);
+        ImGui.BeginDisabled(why != null);
+        if (ImGui.Button("Reveal (SM view)..."))
+        {
+            int timeout = view.SmThreshold?.TimeoutSeconds ?? 60;
+            _ = flow.RequestAsync(serverRunning, timeout, DateTime.UtcNow);
+        }
+        ImGui.EndDisabled();
+        if (why != null && flow.Stage == SmRevealStage.Idle)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
+            ImGui.TextWrapped("Reveal is disabled. " + why);
+            ImGui.PopStyleColor();
+        }
+
+        switch (flow.Stage)
+        {
+            case SmRevealStage.Requesting:
+                var left = flow.VoteEndsUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end - DateTime.UtcNow).TotalSeconds)) : 0;
+                ImGui.TextUnformatted($"Waiting for the players' votes... {left} s");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
+                break;
+            case SmRevealStage.AwaitingConfirm:
+                ImGui.TextWrapped("The players approved. Opening the SM view lets you see every faction's information, and is logged for everyone.");
+                if (ImGui.Button("Open SM view")) _ = flow.ConfirmAsync();
+                ImGui.SameLine();
+                if (ImGui.Button("Not now")) _ = flow.CancelAsync();
+                break;
+            case SmRevealStage.Entered:
+                ImGui.TextUnformatted("In the SM view.");
+                ImGui.SameLine();
+                if (ImGui.Button("Leave SM view")) _ = flow.LeaveAsync();
+                break;
+        }
+        if (flow.Message != null && flow.Stage == SmRevealStage.Idle && why == null) ImGui.TextWrapped(flow.Message);
+    }
+
+    private void DrawFooter(HostingSession session, HostConsoleView view, HostedServerRecord record)
+    {
+        var stop = session.StopStatus;
+        if (stop.InProgress)
+        {
+            ImGui.TextUnformatted(stop.Message);
+            return;
+        }
         if (view.Status == HostServerStatus.Stopped)
         {
             if (ImGui.Button("Dismiss")) { session.Dismiss(); IsActive = false; }
@@ -229,16 +382,21 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         else
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
-            ImGui.TextWrapped("Stop the server? Every player (and you, if joined) is disconnected."
-                + (session.Admin.IsSupported ? "" : " Play since the server started is not saved."));
+            ImGui.TextWrapped(HostStopPlan.Warning(session.Admin.IsSupported, System.IO.Path.GetFileName(record.SavePath)));
             ImGui.PopStyleColor();
-            if (ImGui.Button("Stop Server")) { _message = session.Stop(); _confirmStop = false; }
+            if (ImGui.Button("Stop Server")) { session.BeginStop(); _confirmStop = false; }
             ImGui.SameLine();
             if (ImGui.Button("Keep Running")) _confirmStop = false;
             ImGui.SameLine();
         }
         if (ImGui.Button("Close")) IsActive = false;
-        if (_message != null) ImGui.TextWrapped(_message);
+        if (stop.Phase == HostStopPhase.Failed)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
+            ImGui.TextWrapped(stop.Message);
+            ImGui.PopStyleColor();
+            if (stop.CanForce && ImGui.Button("Stop without saving")) session.BeginStop(force: true);
+        }
     }
 
     /// <summary>Joins <paramref name="slot"/> through the normal multiplayer path on this computer's address. True when

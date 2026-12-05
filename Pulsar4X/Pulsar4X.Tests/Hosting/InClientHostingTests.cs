@@ -119,7 +119,8 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(args, Is.EqualTo(new[]
             {
                 "--save", "/saves/a.sav", "--mods", "/mods", "--port", "4200", "--bind", "0.0.0.0",
-                "--tokens", "/hosting/a.tokens.json", "--require-mod-hash",
+                "--tokens", "/hosting/a.tokens.json", "--admin-file", "/hosting/a.tokens.admin.json",
+                "--sm-consent", "none", "--sm-timeout", "60", "--require-mod-hash",
             }));
         }
 
@@ -130,7 +131,8 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(args, Is.EqualTo(new[]
             {
                 "--save", "/saves/a.sav", "--mods", "/mods", "--port", "4321", "--bind", "127.0.0.1",
-                "--tokens", "/hosting/a.tokens.json", "--slots", "3,5",
+                "--tokens", "/hosting/a.tokens.json", "--admin-file", "/hosting/a.tokens.admin.json",
+                "--sm-consent", "none", "--sm-timeout", "60", "--slots", "3,5",
             }));
         }
 
@@ -372,28 +374,33 @@ namespace Pulsar4X.Tests.Hosting
         }
 
         [Test]
-        public void Reveal_and_clock_wait_for_server_support()
+        public void Reveal_and_clock_wait_for_the_admin_channel()
         {
             var view = View(true, Lobby);
             Assert.That(view.RevealEnabled, Is.False);
-            Assert.That(view.RevealReason, Does.StartWith("Needs server support"));
+            Assert.That(view.RevealReason, Does.StartWith("Needs engine support"));
             Assert.That(view.TimeControlsEnabled, Is.False);
-            Assert.That(view.TimeControlsReason, Does.StartWith("Needs server support"));
+            Assert.That(view.TimeControlsReason, Does.Contain("admin channel is not connected"));
 
             var admin = new UnsupportedHostAdminChannel();
-            Assert.That(admin.RequestSmAccessAsync("reveal").Result, Is.EqualTo(SmConsentOutcome.NeedsServerSupport));
-            Assert.That(admin.ShutdownAsync().Result, Is.False);
-            Assert.That(HostingSeams.AdminChannelFactory(Record()).IsSupported, Is.False);
-            Assert.That(HostingSeams.SmConsentFactory().IsSupported, Is.False);
+            Assert.That(admin.RequestSmAccessAsync("reveal").Result.Outcome, Is.EqualTo(SmConsentOutcome.NeedsServerSupport));
+            Assert.That(admin.ShutdownAsync().Result.Unreachable, Is.True);
+            Assert.That(HostingSeams.SmConsentFactory(null).IsSupported, Is.False);
         }
 
         [Test]
-        public void Reveal_stays_off_even_with_an_admin_channel()
+        public void Clock_controls_come_on_with_an_admin_channel_but_reveal_stays_off_without_an_sm_view()
         {
-            var view = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeAdmin(), Now);
+            var view = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now);
             Assert.That(view.TimeControlsEnabled, Is.True);
             Assert.That(view.TimeControlsReason, Is.Null);
             Assert.That(view.RevealEnabled, Is.False);
+            Assert.That(view.RevealReason, Does.Contain("network SM bind"));
+
+            var withView = HostConsoleModel.Build(Record(), true, Lobby, Now, Tokens, Array.Empty<IPAddress>(), null, new FakeHostAdmin(), Now,
+                smView: new FakeSmView(true));
+            Assert.That(withView.RevealEnabled, Is.True);
+            Assert.That(withView.RevealReason, Is.Null);
         }
 
         [Test]
@@ -444,20 +451,6 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(error, Is.Null);
             Assert.That(read!.StartingFactionId, Is.EqualTo(players[0]));
             Assert.That(read.AllHumanFactionIds, Is.EqualTo(new[] { players[0], players[1] }));
-        }
-
-        private sealed class FakeAdmin : IHostAdminChannel
-        {
-            public bool IsSupported => true;
-            public string UnsupportedReason => "";
-            public System.Threading.Tasks.Task<HostClockStatus?> GetClockAsync(System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult<HostClockStatus?>(null);
-            public System.Threading.Tasks.Task<bool> ControlClockAsync(HostClockRequest request, System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult(true);
-            public System.Threading.Tasks.Task<bool> SaveAsync(string? path, System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult(true);
-            public System.Threading.Tasks.Task<bool> ShutdownAsync(System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult(true);
-            public System.Threading.Tasks.Task<SmConsentThreshold?> GetSmConsentThresholdAsync(System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult<SmConsentThreshold?>(null);
-            public System.Threading.Tasks.Task<SmConsentOutcome> RequestSmAccessAsync(string accessKind, System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult(SmConsentOutcome.Approved);
-            public System.Threading.Tasks.Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(System.Threading.CancellationToken ct = default) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<SmLogEntry>>(Array.Empty<SmLogEntry>());
-            public void Dispose() { }
         }
     }
 }
