@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Hosting;
 
@@ -23,6 +24,13 @@ public sealed class HostSettingsDraft
     public int SmPercent = HostSettings.NewGamePercent;
     public int SmTimeoutSeconds = HostSettings.DefaultSmTimeoutSeconds;
     public string EmptyServerWaitText = "1h";
+
+    /// <summary>When false (Host a Save default), omit autosave flags so the server keeps the save's settings.
+    /// New Game always sets this true and writes the engine defaults (on, every day, three files) unless changed.</summary>
+    public bool AutosaveOverride = true;
+    public bool AutosaveEnabled = true;
+    public int AutosaveIntervalDays = AutosaveSettings.DefaultIntervalDays;
+    public int AutosaveCount = AutosaveSettings.DefaultCount;
 
     /// <summary>The settings, or null with the problems in <paramref name="errors"/>.</summary>
     public HostSettings? TryBuild(IReadOnlyCollection<int>? humanFactionIds, out IReadOnlyList<string> errors)
@@ -48,6 +56,9 @@ public sealed class HostSettingsDraft
             // "Keep the save's setting" leaves all three flags out so the server uses the save (None for a legacy save).
             SmTimeoutSeconds = SmChoice == SmConsentChoice.FromSave ? null : SmTimeoutSeconds,
             EmptyServerWaitSeconds = EmptyWaitSeconds(out var waitError),
+            AutosaveEnabled = AutosaveOverride ? AutosaveEnabled : null,
+            AutosaveIntervalDays = AutosaveOverride && AutosaveEnabled ? AutosaveIntervalDays : null,
+            AutosaveCount = AutosaveOverride && AutosaveEnabled ? AutosaveCount : null,
         };
         if (waitError != null) list.Add(waitError);
         list.AddRange(settings.Validate(humanFactionIds));

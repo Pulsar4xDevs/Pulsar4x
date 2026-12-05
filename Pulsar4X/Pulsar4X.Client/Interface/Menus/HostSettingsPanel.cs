@@ -49,6 +49,16 @@ internal static class HostSettingsPanel
                 ImGui.SetTooltip("When nobody else is connected, wait this long (1h, 30m, 5s, or 0) before approving SM.\n0 = no wait (passes at once if only you are connected). Up to 7 days.");
         }
 
+        if (allowKeepSaveSm)
+        {
+            ImGui.Separator();
+            ImGui.Checkbox("Change the save's autosave settings", ref draft.AutosaveOverride);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Leave this off to keep the autosave setting saved with the game.\nTurn it on to set on/off, interval and how many files to keep for this host.");
+            if (draft.AutosaveOverride)
+                AutosaveSettingsPanel.Draw(ref draft.AutosaveEnabled, ref draft.AutosaveIntervalDays, ref draft.AutosaveCount);
+        }
+
         draft.TryBuild(humanFactionIds, out var errors);
         if (errors.Count > 0)
         {

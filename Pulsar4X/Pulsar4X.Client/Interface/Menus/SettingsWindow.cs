@@ -1,9 +1,11 @@
 ﻿using ImGuiNET;
+using Pulsar4X.Api;
 using System.Collections.Generic;
 using System.Linq;
 using System;
 using Vector3 = System.Numerics.Vector3;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Interface.Menus;
 
 namespace Pulsar4X.Client
 {
@@ -400,6 +402,30 @@ namespace Pulsar4X.Client
                     SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n An orbit using a vector relative to it's origin vector");
                 else
                     SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
+            }
+
+            ImGui.Spacing();
+            ImGui.Text("Autosave");
+            ImGui.Separator();
+            if (_uiState.Lifecycle?.IsRemote == true)
+            {
+                ImGui.TextWrapped("Autosave for a hosted game is set on the server; it cannot be changed from this client.");
+            }
+            else if (_uiState.Lifecycle?.GetAutosaveSettings() is { } current)
+            {
+                bool enabled = current.Enabled;
+                int days = current.IntervalDays;
+                int count = current.Count;
+                if (AutosaveSettingsPanel.Draw(ref enabled, ref days, ref count, "game-autosave") == null
+                    && (enabled != current.Enabled || days != current.IntervalDays || count != current.Count))
+                {
+                    _uiState.Lifecycle.ApplyAutosaveSettings(new AutosaveSettings
+                    {
+                        Enabled = enabled,
+                        IntervalDays = days,
+                        Count = count,
+                    });
+                }
             }
         }
 

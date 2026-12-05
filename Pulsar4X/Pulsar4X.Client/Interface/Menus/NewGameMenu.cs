@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Client.Interface.Menus;
 
@@ -382,6 +383,9 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         DisplayGalaxyOptions();
 
         ImGui.NewLine();
+        DisplayHelpers.Header("AUTOSAVE");
+        var autosaveError = AutosaveSettingsPanel.Draw(ref _autosaveEnabled, ref _autosaveDays, ref _autosaveCount);
+        ImGui.NewLine();
         DisplayHelpers.Header("MULTIPLAYER");
         ImGui.Checkbox("Host as a multiplayer server", ref _host);
         if (ImGui.IsItemHovered())
@@ -401,7 +405,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             && !_scenarioListFailed
             && ScenarioCompatibility.NotInstalledMods(selected, _availableMods).Count == 0
             && _catalog != null
-            && (!_host || _hostProblems.Count == 0);
+            && (!_host || _hostProblems.Count == 0)
+            && autosaveError == null;
         if (!canCreate)
             ImGui.BeginDisabled();
         bool create = ImGui.Button(_host ? "Create and Host" : "Create", new Vector2(_buttonWidth, 0));
@@ -476,6 +481,9 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     bool _host;
     readonly Pulsar4X.Client.Hosting.HostSettingsDraft _hostDraft = new();
     System.Collections.Generic.IReadOnlyList<string> _hostProblems = System.Array.Empty<string>();
+    bool _autosaveEnabled = true;
+    int _autosaveDays = AutosaveSettings.DefaultIntervalDays;
+    int _autosaveCount = AutosaveSettings.DefaultCount;
 
     NewGameRequest BuildRequest()
     {
@@ -491,6 +499,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         {
             Galaxy = _galaxy.Clone(),
             MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
+            Autosave = new AutosaveSettings { Enabled = _autosaveEnabled, IntervalDays = _autosaveDays, Count = _autosaveCount },
         };
     }
 
@@ -500,6 +509,10 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     {
         if (_uiState.Lifecycle == null || _catalog == null)
             return;
+        _hostDraft.AutosaveOverride = true;
+        _hostDraft.AutosaveEnabled = _autosaveEnabled;
+        _hostDraft.AutosaveIntervalDays = _autosaveDays;
+        _hostDraft.AutosaveCount = _autosaveCount;
         var settings = _hostDraft.TryBuild(null, out var problems);
         if (settings == null)
         {

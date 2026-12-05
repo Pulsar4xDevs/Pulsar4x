@@ -72,6 +72,20 @@ public interface IGameLifecycle
     /// else). Any game this client had open is left behind first. Default: not supported.</summary>
     HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
         => new(false, "Hosting is not supported here.", null);
+
+    /// <summary>Autosave files in <paramref name="folder"/>, newest first. Empty when listing is not supported.</summary>
+    IReadOnlyList<AutosaveListEntry> ListAutosaves(string folder) => System.Array.Empty<AutosaveListEntry>();
+
+    /// <summary>The running local game's autosave setting, or null when none is loaded or this is a remote session.</summary>
+    AutosaveSettings? GetAutosaveSettings() => null;
+
+    /// <summary>Applies <paramref name="settings"/> to the running local game. Null when it was accepted;
+    /// otherwise a player-facing reason (including <see cref="AutosaveSettings.Validate"/>).</summary>
+    string? ApplyAutosaveSettings(AutosaveSettings settings) => "Autosave settings cannot be changed here.";
+
+    /// <summary>The last autosave attempt on the running local game (poll from the UI thread). Null when
+    /// there is no local game or no attempt yet.</summary>
+    AutosaveNoticeState? PeekAutosaveLastResult() => null;
 }
 
 /// <summary>The outcome of <see cref="IGameLifecycle.CreateGameForHosting"/>: the save's human factions on success,
@@ -166,7 +180,9 @@ public sealed record NewGameRequest(
     string? ScenarioManifestPath = null,
     string? ThemeId = null,
     /// <summary>Galaxy shape, link counts and start band from the new-game screen; null takes the defaults.</summary>
-    NewGameGalaxyOptions? Galaxy = null);
+    NewGameGalaxyOptions? Galaxy = null,
+    /// <summary>The rotating autosave for this new game; null keeps the engine defaults (on, every day, three files).</summary>
+    AutosaveSettings? Autosave = null);
 
 /// <summary>
 /// Galaxy options from the new-game screen. Mirrors the engine's GalaxyGraphSettings (the client does not reference the

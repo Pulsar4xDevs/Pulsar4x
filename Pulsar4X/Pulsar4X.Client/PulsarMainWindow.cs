@@ -299,6 +299,7 @@ namespace Pulsar4X.Client
             _state.WindowManager.RenderActiveWindows();
             _state.DisplayMapContextMenu();
             FeedbackWindow.GetInstance().DrawOverlay();
+            Pulsar4X.Client.Interface.AutosaveFailedNotice.DrawOverlay(_state.Lifecycle);
             DisplaySimulationFault();
 
             // Render the maneuver node panel overlay (if active)

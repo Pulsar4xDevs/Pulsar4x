@@ -410,6 +410,33 @@ namespace Pulsar4X.Tests.Hosting
             finally { HostingSeams.AdminChannelFactory = previous; }
         }
 
+        [Test]
+        public void Host_with_daily_autosave_writes_autosave1_after_a_day_step()
+        {
+            string save = MakeSave(out var factions);
+            var settings = new HostSettings
+            {
+                Port = FreePort(), Bind = "127.0.0.1", AutoJoin = false,
+                SmConsent = new SmConsentThreshold(SmConsentThresholdKind.None),
+                AutosaveEnabled = true, AutosaveIntervalDays = 1, AutosaveCount = 3,
+            };
+            StartAndWaitRunning(save, factions, settings);
+            var admin = _session!.Admin;
+            Assert.That(SpinWait.SpinUntil(() => admin.IsSupported, 20000), Is.True, admin.UnsupportedReason);
+
+            var set = admin.ControlClockAsync(new HostClockRequest(HostClockAction.SetStep, TimeSpan.FromDays(1))).Result;
+            Assert.That(set.Success, Is.True, set.Reason);
+            var step = admin.ControlClockAsync(new HostClockRequest(HostClockAction.StepOnce, TimeSpan.FromDays(1))).Result;
+            Assert.That(step.Success, Is.True, step.Reason);
+
+            string auto = Path.Combine(_dir, "smoke.autosave1");
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (DateTime.UtcNow < deadline && !File.Exists(auto))
+                Thread.Sleep(200);
+            Assert.That(File.Exists(auto), Is.True, "a 1-day step should write smoke.autosave1 next to the save; log: "
+                + string.Join("\n", ServerHostLog.ReadTail(_started!.LogPath)));
+        }
+
         private static int FreePort()
         {
             var l = new TcpListener(IPAddress.Loopback, 0);
