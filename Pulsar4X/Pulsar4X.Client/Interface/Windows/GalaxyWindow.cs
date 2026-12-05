@@ -282,6 +282,15 @@ namespace Pulsar4X.Client
 
         private void DisplayPreviewResult(SmSystemPreview preview)
         {
+            if (preview.Map.Count > 0)
+            {
+                var mapWindow = SmSystemPreviewMapWindow.GetInstance();
+                if (ImGui.Button(mapWindow.IsShowing(preview.StarId) ? "Map open" : "Open map"))
+                    mapWindow.Show(preview);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Show this preview as a system map in its own window. The main screen keeps showing the live game.");
+                ImGui.SameLine();
+            }
             ImGui.TextUnformatted(preview.Name + "  ·  " + preview.Stars.Count.ToString(CultureInfo.InvariantCulture) + " star(s), "
                 + preview.Bodies.Count.ToString(CultureInfo.InvariantCulture) + " bodies, "
                 + preview.JumpPoints.Count.ToString(CultureInfo.InvariantCulture) + " jump points");

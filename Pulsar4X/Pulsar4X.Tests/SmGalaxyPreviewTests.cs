@@ -47,7 +47,13 @@ public class SmGalaxyPreviewTests
         return (near, far);
     }
 
-    static string Json(SmSystemPreview preview) => JsonConvert.SerializeObject(preview, Formatting.Indented);
+    /// <summary>
+    /// The preview as text for comparing with a build made at another moment: everything, map ids and orbits included,
+    /// except the date and the map's positions, which move with the clock (<see cref="SmPreviewMapTests"/> compares those at the same
+    /// moment).
+    /// </summary>
+    static string Json(SmSystemPreview preview) => JsonConvert.SerializeObject(
+        preview with { Date = default, Map = preview.Map.Select(m => m with { Position = null }).ToList() }, Formatting.Indented);
 
     // ---- read-only snapshot ---------------------------------------------------------------
 

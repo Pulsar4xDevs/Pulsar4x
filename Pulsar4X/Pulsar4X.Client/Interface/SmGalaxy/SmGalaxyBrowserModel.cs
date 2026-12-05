@@ -52,7 +52,36 @@ namespace Pulsar4X.Client
         string ManagerId,
         IReadOnlyList<SmPreviewBody> Stars,
         IReadOnlyList<SmPreviewBody> Bodies,
-        IReadOnlyList<SmPreviewJumpPoint> JumpPoints);
+        IReadOnlyList<SmPreviewJumpPoint> JumpPoints)
+    {
+        /// <summary>The generated system's clock when it was made (the date the copy was taken).</summary>
+        public DateTime Date { get; init; }
+
+        /// <summary>What the system map draws: every star, body and jump point with the main map's own views.</summary>
+        public IReadOnlyList<SmMapEntity> Map { get; init; } = Array.Empty<SmMapEntity>();
+    }
+
+    /// <summary>
+    /// One star, body or jump point of a previewed system, carrying the same API views the main system map is drawn
+    /// from. <see cref="Id"/> is the entity's id inside the throwaway copy; it only links bodies to their parents within
+    /// this preview and means nothing in the live game.
+    /// </summary>
+    public sealed record SmMapEntity(
+        int Id,
+        Pulsar4X.Api.BodyKind Kind,
+        string Name,
+        Pulsar4X.Api.PositionView? Position,
+        Pulsar4X.Api.OrbitView? Orbit,
+        Pulsar4X.Api.MassVolumeView? MassVolume,
+        Pulsar4X.Api.StarView? Star,
+        Pulsar4X.Api.BodyView? Body)
+    {
+        public bool IsJumpPoint { get; init; }
+        /// <summary>The graph star a jump point leads to.</summary>
+        public int? JumpTargetStarId { get; init; }
+        /// <summary>True when the far end is built and linked; false for a stub.</summary>
+        public bool JumpLinked { get; init; }
+    }
 
     /// <summary>
     /// What the in-process host gives the SM galaxy browser. The client library does not reference the engine, so the
