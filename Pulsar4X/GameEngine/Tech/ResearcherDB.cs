@@ -56,6 +56,13 @@ public class ResearcherDB : BaseDataBlob
     public ReorderableSafeQueue<string> TechQueue { get; private set; } = new ();
 
     /// <summary>
+    /// Fractional research points left after this lab's last working day, added to the next day it works.
+    /// Missing in an old save is 0.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.IgnoreAndPopulate)]
+    public double ResearchPointCarry { get; internal set; }
+
+    /// <summary>
     /// Needed for the UI
     /// </summary>
     public IConstructableDesign Design { get; internal set; }
