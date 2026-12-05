@@ -25,7 +25,8 @@ public static class Program
         + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
         + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
         + "       [--sm-consent none|all|N% (saved with the game; default: the save's own, 75% for a new game, none for an old save)] [--sm-timeout seconds=60] [--sm-empty-wait 1h|30m|90s|seconds=1h (0 = no wait)]\n"
-        + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown";
+        + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown\n"
+        + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file";
 
     public static int Main(string[] args)
     {
@@ -34,6 +35,7 @@ public static class Program
         string bind = NetworkGameHost.DefaultBindAddress, tokensPath = "server-tokens.json";
         int port = NetworkGameHost.DefaultPort, seed = 12345;
         string? adminFile = null; int adminPort = 0; string? savePath = null; bool noSaveOnStop = false;
+        bool? autosaveOn = null; int? autosaveDays = null, autosaveCount = null; string? autosaveDir = null;
         string? smConsent = null, smEmptyWait = null; int? smTimeout = null;
         int[]? slots = null;
         bool requireModHash = false;
@@ -82,6 +84,11 @@ public static class Program
                     case "--admin-file": adminFile = Next(); break;
                     case "--save-path": savePath = Next(); break;
                     case "--no-save-on-stop": noSaveOnStop = true; break;
+                    case "--no-autosave": autosaveOn = false; break;
+                    case "--autosave": autosaveOn = true; break;
+                    case "--autosave-interval-days": autosaveDays = int.Parse(Next()); break;
+                    case "--autosave-count": autosaveCount = int.Parse(Next()); break;
+                    case "--autosave-dir": autosaveDir = Next(); break;
                     case "--admin-port": adminPort = int.Parse(Next()); break;
                     case "--sm-consent": smConsent = Next(); break;
                     case "--sm-timeout": smTimeout = int.Parse(Next()); break;
@@ -102,6 +109,10 @@ public static class Program
                 }
             }
             if ((scenario == null) == (save == null)) throw new ArgumentException("give exactly one of --scenario or --save");
+            if (autosaveOn == false && (autosaveDays != null || autosaveCount != null))
+                throw new ArgumentException("--no-autosave cannot be combined with --autosave-interval-days or --autosave-count");
+            if (new Pulsar4X.Api.AutosaveSettings { IntervalDays = autosaveDays ?? 1, Count = autosaveCount ?? 3 }.Validate() is { } autosaveBad)
+                throw new ArgumentException(autosaveBad);
         }
         catch (Exception e) when (e is ArgumentException or FormatException)
         {
@@ -240,6 +251,15 @@ public static class Program
         else if (noSaveOnStop) Out("--no-save-on-stop: stopping will not save");
         else Out($"saves on stop to {saver.DefaultPath}");
 
+        // The rotating autosave: <save>.autosave1..N beside the save file. The flags override what the game was saved with.
+        game.Autosaver.SaveFilePath = saver.DefaultPath;
+        if (autosaveDir != null) game.Autosaver.FolderOverride = autosaveDir;
+        GameAutosaver.ApplyOverrides(game, autosaveOn, autosaveDays, autosaveCount);   // validated above
+        if (!game.Autosave.Enabled) Out("autosave: off");
+        else if (game.Autosaver.BasePath() is { } autoBase)
+            Out($"autosave: every {game.Autosave.EffectiveIntervalDays} game day(s) at midnight, keeping {game.Autosave.EffectiveCount}: {autoBase}.autosave1..{game.Autosave.EffectiveCount}");
+        else Out("autosave: on, but there is no save file or --autosave-dir, so nothing will be autosaved");
+
         var stop = new ManualResetEventSlim();       // not disposed: signal handlers may still touch them at exit
         var finished = new ManualResetEventSlim();
 
@@ -294,6 +314,7 @@ public static class Program
         }
         else if (!savedForStop) game.TimePulse.PauseTime();
         else Out($"saved to {saver.DefaultPath}");
+        if (!game.Autosaver.WaitIdle(TimeSpan.FromSeconds(30))) Err("an autosave was still being written at exit");
         Thread.Sleep(100);   // let the admin Shutdown reply reach the console
         admin?.Dispose();
         if (adminFile != null) { try { File.Delete(adminFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
