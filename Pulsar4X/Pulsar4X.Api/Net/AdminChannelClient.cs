@@ -15,7 +15,8 @@ public sealed class AdminChannelClient : IDisposable
     private readonly TcpClient _tcp;
     private readonly NetworkStream _stream;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement?>> _pending = new();
+    private readonly ConcurrentDictionary<int, Pending> _pending = new();
+    private int _ended;
     private readonly CancellationTokenSource _cts = new();
     private int _nextId;
 
@@ -52,31 +53,94 @@ public sealed class AdminChannelClient : IDisposable
         return c;
     }
 
+    // Replies that are result records never come back null: a missing reply is a Success=false result with TimedOut or
+    // ConnectionLost set (and a Reason). The getters (status, clock, policy, log) still return null when there is no reply; use
+    // CallAsync to tell a timeout from a lost connection.
     public Task<AdminStatus?> GetStatusAsync() => RequestAsync<AdminStatus>(AdminOp.Status, null);
     public Task<AdminClock?> GetClockAsync() => RequestAsync<AdminClock>(AdminOp.GetClock, null);
-    public Task<AdminResult?> ControlClockAsync(AdminClockRequest request) => RequestAsync<AdminResult>(AdminOp.Clock, request);
-    /// <summary>Waits for the stop and the write (the clock is stopped first), so allow up to a minute.</summary>
-    public Task<AdminSaveResult?> SaveAsync(string? path = null) => RequestAsync<AdminSaveResult>(AdminOp.Save, new AdminSaveRequest(path), TimeSpan.FromSeconds(90));
-    /// <summary>Save, then the server exits. Success false = it did not save, and keeps running.</summary>
-    public Task<AdminSaveResult?> ShutdownAsync() => RequestAsync<AdminSaveResult>(AdminOp.Shutdown, null, TimeSpan.FromSeconds(90));
-    public Task<AdminResult?> SubscribeAsync() => RequestAsync<AdminResult>(AdminOp.Subscribe, null);
-    public Task<AdminResult?> TimeControlAsync(TimeControlRequest request) => RequestAsync<AdminResult>(AdminOp.Time, request);
-    public Task<AdminResult?> SetTimePolicyAsync(TimePolicy policy) => RequestAsync<AdminResult>(AdminOp.SetTimePolicy, policy);
+    public Task<AdminResult?> ControlClockAsync(AdminClockRequest request) => ResultAsync(AdminOp.Clock, request);
+
+    /// <summary>Save. The server acknowledges at once with an <see cref="AdminProgress"/> frame (<paramref name="onProgress"/>) and keeps
+    /// sending them while it works; the timeout is inactivity (no frame at all for that long), default <see cref="SaveTimeout"/>.</summary>
+    public async Task<AdminSaveResult?> SaveAsync(string? path = null, TimeSpan? timeout = null, Action<AdminProgress>? onProgress = null)
+        => SaveReply(await CallAsync<AdminSaveResult>(AdminOp.Save, new AdminSaveRequest(path), timeout ?? SaveTimeout, onProgress).ConfigureAwait(false));
+
+    /// <summary>Save, then the server exits. Success false = it did not save and keeps running. A TimedOut result means the server was
+    /// silent for the whole window, not that the save failed: do not kill it on that alone. Same ack and timeout rules as <see cref="SaveAsync"/>.</summary>
+    public async Task<AdminSaveResult?> ShutdownAsync(TimeSpan? timeout = null, Action<AdminProgress>? onProgress = null)
+        => SaveReply(await CallAsync<AdminSaveResult>(AdminOp.Shutdown, null, timeout ?? SaveTimeout, onProgress).ConfigureAwait(false));
+
+    /// <summary>Default inactivity window for save and shutdown: 5 minutes (the server's heartbeat is every 5 s).</summary>
+    public static readonly TimeSpan SaveTimeout = TimeSpan.FromMinutes(5);
+
+    public Task<AdminResult?> SubscribeAsync() => ResultAsync(AdminOp.Subscribe, null);
+    public Task<AdminResult?> TimeControlAsync(TimeControlRequest request) => ResultAsync(AdminOp.Time, request);
+    public Task<AdminResult?> SetTimePolicyAsync(TimePolicy policy) => ResultAsync(AdminOp.SetTimePolicy, policy);
     public Task<SmConsentPolicy?> GetSmPolicyAsync() => RequestAsync<SmConsentPolicy>(AdminOp.GetSmPolicy, null);
-    public Task<AdminResult?> SetSmPolicyAsync(SmConsentPolicy policy) => RequestAsync<AdminResult>(AdminOp.SetSmPolicy, policy);
-    /// <summary>Resolves when the vote is decided: allow the policy's TimeoutSeconds plus a margin (default 11 minutes, the longest allowed).</summary>
-    public Task<AdminSmRequestResult?> RequestSmAsync(SmActionKind action, TimeSpan? wait = null)
-        => RequestAsync<AdminSmRequestResult>(AdminOp.SmRequest, new AdminSmRequest(action), wait ?? TimeSpan.FromSeconds(SmConsentPolicy.MaxTimeoutSeconds + 60));
-    public Task<AdminResult?> CancelSmAsync() => RequestAsync<AdminResult>(AdminOp.SmCancel, null);
-    public Task<AdminResult?> EnterSmAsync() => RequestAsync<AdminResult>(AdminOp.SmEnter, null);
-    public Task<AdminResult?> LeaveSmAsync() => RequestAsync<AdminResult>(AdminOp.SmLeave, null);
+    public Task<AdminResult?> SetSmPolicyAsync(SmConsentPolicy policy) => ResultAsync(AdminOp.SetSmPolicy, policy);
+
+    /// <summary>Resolves when the request is decided. That can be a long time (the empty-server wait defaults to 1 hour, up to 7 days),
+    /// so by default there is no client-side timeout: end it by disposing the client or <see cref="CancelSmAsync"/>. Pass
+    /// <paramref name="wait"/> to cap it (then a missed deadline is <c>Success=false, TimedOut=true</c>). Prefer
+    /// <see cref="RequestSmPendingAsync"/> for a console UI.</summary>
+    public async Task<AdminSmRequestResult?> RequestSmAsync(SmActionKind action, TimeSpan? wait = null)
+        => SmReply(await CallAsync<AdminSmRequestResult>(AdminOp.SmRequest, new AdminSmRequest(action), wait ?? Timeout.InfiniteTimeSpan).ConfigureAwait(false));
+
+    /// <summary>Starts the request and returns at once (Outcome Pending, or the final outcome if already decided). Follow it with
+    /// <see cref="SubscribeAsync"/> + <see cref="EventReceived"/> (SmConsentVote with the same RequestId) or <see cref="GetStatusAsync"/>.</summary>
+    public async Task<AdminSmRequestResult?> RequestSmPendingAsync(SmActionKind action)
+        => SmReply(await CallAsync<AdminSmRequestResult>(AdminOp.SmRequest, new AdminSmRequest(action, WaitForOutcome: false)).ConfigureAwait(false));
+
+    public Task<AdminResult?> CancelSmAsync() => ResultAsync(AdminOp.SmCancel, null);
+    public Task<AdminResult?> EnterSmAsync() => ResultAsync(AdminOp.SmEnter, null);
+    public Task<AdminResult?> LeaveSmAsync() => ResultAsync(AdminOp.SmLeave, null);
     public Task<AdminSmLog?> GetSmLogAsync() => RequestAsync<AdminSmLog>(AdminOp.SmLog, null);
 
-    public async Task<T?> RequestAsync<T>(string op, object? body, TimeSpan? timeout = null) where T : class
+    private async Task<AdminResult?> ResultAsync(string op, object? body)
     {
+        var r = await CallAsync<AdminResult>(op, body).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminResult(false, "No reply from the server in time.", TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminResult(false, "The admin connection was lost.", ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
+    private static AdminSaveResult? SaveReply(AdminReply<AdminSaveResult> r) => r.Status switch
+    {
+        AdminCallStatus.TimedOut => new AdminSaveResult(false, null, "The server did not answer in time (it may still be saving).", TimedOut: true),
+        AdminCallStatus.ConnectionLost => new AdminSaveResult(false, null, "The admin connection was lost.", ConnectionLost: true),
+        _ => r.Value,
+    };
+
+    private static AdminSmRequestResult? SmReply(AdminReply<AdminSmRequestResult> r) => r.Status switch
+    {
+        AdminCallStatus.TimedOut => new AdminSmRequestResult(false, "No reply from the server in time.", null, SmAccessOutcome.Failed, TimedOut: true),
+        AdminCallStatus.ConnectionLost => new AdminSmRequestResult(false, "The admin connection was lost.", null, SmAccessOutcome.Failed, ConnectionLost: true),
+        _ => r.Value,
+    };
+
+    /// <summary>The value, or null on a timeout or a lost connection. Use <see cref="CallAsync{T}"/> to tell which.</summary>
+    public async Task<T?> RequestAsync<T>(string op, object? body, TimeSpan? timeout = null) where T : class
+        => (await CallAsync<T>(op, body, timeout).ConfigureAwait(false)).Value;
+
+    private sealed class Pending
+    {
+        public readonly TaskCompletionSource<JsonElement?> Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Action<AdminProgress>? OnProgress;
+        public long LastActivityTicks = Environment.TickCount64;
+    }
+
+    /// <summary>One request, with the reason a reply is missing. The timeout is inactivity: any reply or progress frame for this request
+    /// restarts it. <see cref="Timeout.InfiniteTimeSpan"/> never times out (it still ends with the connection). Default
+    /// <see cref="RequestTimeout"/>.</summary>
+    public async Task<AdminReply<T>> CallAsync<T>(string op, object? body, TimeSpan? timeout = null, Action<AdminProgress>? onProgress = null) where T : class
+    {
+        if (Volatile.Read(ref _ended) == 1) return new AdminReply<T>(AdminCallStatus.ConnectionLost, null);
         int id = Interlocked.Increment(ref _nextId);
-        var tcs = new TaskCompletionSource<JsonElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[id] = tcs;
+        var pending = new Pending { OnProgress = onProgress };
+        _pending[id] = pending;
         var frame = new WireFrame { Op = op, Id = id, Body = body == null ? null : JsonSerializer.SerializeToElement(body, body.GetType(), WireJson.Options) };
         try
         {
@@ -87,12 +151,23 @@ public sealed class AdminChannelClient : IDisposable
         catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException)
         {
             _pending.TryRemove(id, out _);
-            return null;
+            return new AdminReply<T>(AdminCallStatus.ConnectionLost, null);
         }
-        var done = await Task.WhenAny(tcs.Task, Task.Delay(timeout ?? RequestTimeout)).ConfigureAwait(false);
-        _pending.TryRemove(id, out _);
-        if (done != tcs.Task) return null;
-        return tcs.Task.Result is { } el ? WireJson.Deserialize<T>(el) : null;
+        var limit = timeout ?? RequestTimeout;
+        try
+        {
+            while (!pending.Tcs.Task.IsCompleted)
+            {
+                if (limit == Timeout.InfiniteTimeSpan) { await pending.Tcs.Task.ConfigureAwait(false); break; }
+                var left = limit - TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref pending.LastActivityTicks));
+                if (left <= TimeSpan.Zero) return new AdminReply<T>(AdminCallStatus.TimedOut, null);
+                await Task.WhenAny(pending.Tcs.Task, Task.Delay(left)).ConfigureAwait(false);
+            }
+        }
+        finally { _pending.TryRemove(id, out _); }
+        var body2 = pending.Tcs.Task.Result;
+        if (body2 is not { } el) return new AdminReply<T>(Volatile.Read(ref _ended) == 1 ? AdminCallStatus.ConnectionLost : AdminCallStatus.Ok, null);
+        return new AdminReply<T>(AdminCallStatus.Ok, WireJson.Deserialize<T>(el));
     }
 
     private async Task ReadLoop()
@@ -103,12 +178,18 @@ public sealed class AdminChannelClient : IDisposable
             {
                 var f = await WireFraming.ReadAsync(_stream, WireFraming.MaxServerFrameBytes, _cts.Token).ConfigureAwait(false);
                 if (f == null) break;
-                if (f.Op == WireOp.Response && _pending.TryRemove(f.Id, out var tcs)) tcs.TrySetResult(f.Body);
+                if (f.Op == WireOp.Response && _pending.TryGetValue(f.Id, out var p)) { Interlocked.Exchange(ref p.LastActivityTicks, Environment.TickCount64); p.Tcs.TrySetResult(f.Body); }
+                else if (f.Op == AdminOp.Progress && _pending.TryGetValue(f.Id, out var q))
+                {
+                    Interlocked.Exchange(ref q.LastActivityTicks, Environment.TickCount64);
+                    if (f.Body is { } pb && WireJson.Deserialize<AdminProgress>(pb) is { } prog) { try { q.OnProgress?.Invoke(prog); } catch (Exception) { /* a UI callback must not stop the reader */ } }
+                }
                 else if (f.Op == WireOp.Event && f.Body is { } b && WireJson.Deserialize<GameEventEnvelope>(b) is { } evt) EventReceived?.Invoke(evt);
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or InvalidDataException or JsonException) { }
-        foreach (var kv in _pending) kv.Value.TrySetResult(null);
+        Volatile.Write(ref _ended, 1);
+        foreach (var kv in _pending) kv.Value.Tcs.TrySetResult(null);
         if (!_cts.IsCancellationRequested) ConnectionLost?.Invoke();
     }
 
@@ -119,3 +200,8 @@ public sealed class AdminChannelClient : IDisposable
         try { _tcp.Dispose(); } catch { }
     }
 }
+
+public enum AdminCallStatus { Ok = 0, TimedOut = 1, ConnectionLost = 2 }
+
+/// <summary>A reply, or why there is none. <see cref="Value"/> is null unless <see cref="Status"/> is Ok (and null if the body was empty).</summary>
+public sealed record AdminReply<T>(AdminCallStatus Status, T? Value) where T : class;

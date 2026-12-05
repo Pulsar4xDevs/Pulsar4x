@@ -131,54 +131,121 @@ namespace Pulsar4X.Engine.Api
         // ----- the vote -----
 
         /// <summary>
-        /// The host asks for SM. Under <see cref="SmConsentMode.None"/> it is approved at once (no prompt). Otherwise a vote of
-        /// the human factions connected right now opens; the host faction's own player, if connected, counts as yes. Fails
-        /// while a vote is open or SM is already granted.
+        /// The host asks for SM. Under <see cref="SmConsentMode.None"/> it is approved at once (no prompt, no wait). Otherwise:
+        /// if a non-host player is connected, a vote of the human factions connected right now opens (the host faction's own player,
+        /// if connected, counts as yes); if nobody but the host is, the request waits for the empty-server timer
+        /// (<see cref="SmConsentPolicy.EmptyServerWaitSeconds"/>, 0 = no wait) and a player connecting turns it into the vote.
+        /// Fails while a vote is open or SM is already granted. The result's Outcome is Pending while undecided.
         /// </summary>
         public AdminSmRequestResult AdminRequestSm(SmActionKind action)
         {
             if (!Enum.IsDefined(action)) return new AdminSmRequestResult(false, "Unknown SM action.", null);
             var policy = _game.SmConsentPolicy;
             SmVoteRecord vote;
+            bool waiting;
             lock (_smLock)
             {
                 if (_smState == SmAccessState.Voting) return new AdminSmRequestResult(false, "An SM vote is already open.", BuildSmVoteStatus(_smVote!, null));
                 if (_smState is SmAccessState.Approved or SmAccessState.Entered) return new AdminSmRequestResult(false, "SM is already granted.", null);
-                var eligible = policy.Mode == SmConsentMode.None ? new HashSet<int>() : ConnectedHumanFactions();
-                var now = Clock.GetUtcNow().UtcDateTime;
-                vote = new SmVoteRecord
-                {
-                    Id = Guid.NewGuid(), Action = action, Policy = policy, Eligible = eligible,
-                    Needed = policy.ApprovalsNeeded(eligible.Count),
-                    DeadlineUtc = now.AddSeconds(policy.TimeoutSeconds), State = SmVoteState.Open,
-                };
+                vote = new SmVoteRecord { Id = Guid.NewGuid(), Action = action, Policy = policy, State = SmVoteState.Open };
+                waiting = policy.Mode != SmConsentMode.None && policy.EmptyServerWaitSeconds > 0 && NonHostPlayersConnected().Count == 0;
                 _smVote = vote;
                 _smState = SmAccessState.Voting;
                 _smAction = action;
+                if (waiting)
+                {
+                    vote.State = SmVoteState.WaitingForPlayers;
+                    vote.DeadlineUtc = Clock.GetUtcNow().UtcDateTime.AddSeconds(policy.EmptyServerWaitSeconds);
+                    var wait = vote.DeadlineUtc - Clock.GetUtcNow().UtcDateTime;
+                    vote.Timer = Clock.CreateTimer(_ => OnSmEmptyWaitElapsed(vote), null, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+                }
+                else BeginVoting(vote);
             }
             AppendSmLog(new SmLogEntry { Kind = SmLogKind.Requested, Action = action, Mode = policy.Mode, Percent = PercentOrNull(policy),
                 Needed = vote.Needed, Eligible = vote.Eligible.Count, Approvals = 0 });
+            if (waiting) AppendSmLog(new SmLogEntry { Kind = SmLogKind.WaitingForPlayers, Action = action });
+            else FinishBeginVoting(vote);
+            BroadcastSmVote(vote);
+            SmVoteStatus status; lock (_smLock) status = BuildSmVoteStatus(vote, null);
+            return new AdminSmRequestResult(true, null, status, OutcomeOf(status.State));
+        }
+
+        // Connected human players other than the host faction's (SM and admin sessions are never counted).
+        private HashSet<int> NonHostPlayersConnected()
+        {
+            var connected = ConnectedHumanFactions();
+            if (_game.HasHumanFaction) connected.Remove(_game.EffectiveHostFactionId);
+            return connected;
+        }
+
+        // Under _smLock. Starts the normal vote now: voters = the human factions connected at this moment, the threshold applies to
+        // them, and the vote's timeout starts here. The host faction's own player (if connected) is recorded as yes by
+        // FinishBeginVoting, outside the lock.
+        private void BeginVoting(SmVoteRecord vote)
+        {
+            var policy = vote.Policy;
+            vote.Timer?.Dispose();
+            vote.Timer = null;
+            vote.Eligible = policy.Mode == SmConsentMode.None ? new HashSet<int>() : ConnectedHumanFactions();
+            vote.Needed = policy.ApprovalsNeeded(vote.Eligible.Count);
+            vote.State = SmVoteState.Open;
+            vote.DeadlineUtc = Clock.GetUtcNow().UtcDateTime.AddSeconds(policy.TimeoutSeconds);
+        }
+
+        // Host's own yes, an immediate decision if the counts already settle it, else the timeout timer, then the log line.
+        private void FinishBeginVoting(SmVoteRecord vote)
+        {
             int host = _game.EffectiveHostFactionId;
             if (_game.HasHumanFaction && vote.Eligible.Contains(host))
                 RecordSmVote(vote, host, SmVoteChoice.HostApproves);
-            bool open;
             lock (_smLock)
             {
-                open = vote.State == SmVoteState.Open;
-                if (open && Evaluate(vote) is { } outcome) { Resolve(vote, outcome); open = false; }
-                if (open)
+                if (vote.State == SmVoteState.Open)
                 {
-                    var wait = vote.DeadlineUtc - Clock.GetUtcNow().UtcDateTime;
-                    vote.Timer = Clock.CreateTimer(_ => OnSmVoteTimeout(vote), null, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+                    if (Evaluate(vote) is { } outcome) Resolve(vote, outcome);
+                    else
+                    {
+                        var wait = vote.DeadlineUtc - Clock.GetUtcNow().UtcDateTime;
+                        vote.Timer = Clock.CreateTimer(_ => OnSmVoteTimeout(vote), null, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Timeout.InfiniteTimeSpan);
+                    }
                 }
             }
             FlushSmResolution(vote);
-            BroadcastSmVote(vote);
-            SmVoteStatus status; lock (_smLock) status = BuildSmVoteStatus(vote, null);
-            return new AdminSmRequestResult(true, null, status);
         }
 
-        /// <summary><see cref="AdminRequestSm"/>, completing only when the vote is decided (the admin op's reply).</summary>
+        // The empty-server timer ran out: still nobody (else the vote would have begun), so it passes, with no vote.
+        private void OnSmEmptyWaitElapsed(SmVoteRecord vote)
+        {
+            lock (_smLock)
+            {
+                if (vote.State != SmVoteState.WaitingForPlayers || _smVote != vote) return;
+                if (NonHostPlayersConnected().Count > 0) { /* a connect raced the timer: let it begin the vote */ return; }
+                Resolve(vote, SmVoteState.ApprovedEmptyServer);
+            }
+            FlushSmResolution(vote);
+            BroadcastSmVote(vote);
+        }
+
+        // A session just bound to a faction (Connect). During the empty-server wait a non-host human player turns the request
+        // into the normal vote; they get the prompt when they subscribe (initial state) and the timeout starts now.
+        private void SmOnSessionJoined(int factionId)
+        {
+            SmVoteRecord? vote;
+            lock (_smLock)
+            {
+                vote = _smVote;
+                if (vote == null || vote.State != SmVoteState.WaitingForPlayers) return;
+                if (!_game.IsHumanFaction(factionId) || factionId == _game.GameMasterFaction.Id) return;
+                if (_game.HasHumanFaction && factionId == _game.EffectiveHostFactionId) return;
+                BeginVoting(vote);
+            }
+            AppendSmLog(new SmLogEntry { Kind = SmLogKind.VoteStarted, Action = vote.Action, Approvals = 0, Needed = vote.Needed, Eligible = vote.Eligible.Count });
+            FinishBeginVoting(vote);
+            BroadcastSmVote(vote);
+        }
+
+        /// <summary><see cref="AdminRequestSm"/>, completing only when the request is decided (the admin op's reply when the
+        /// console asked to wait). The wait can be as long as the empty-server wait; nothing here times out.</summary>
         public async System.Threading.Tasks.Task<AdminSmRequestResult> AdminRequestSmAsync(SmActionKind action)
         {
             var started = AdminRequestSm(action);
@@ -197,6 +264,8 @@ namespace Pulsar4X.Engine.Api
             SmVoteState.TimedOut => SmAccessOutcome.TimedOut,
             SmVoteState.Cancelled => SmAccessOutcome.Cancelled,
             SmVoteState.Refused => SmAccessOutcome.Declined,
+            SmVoteState.ApprovedEmptyServer => SmAccessOutcome.ApprovedEmptyServer,
+            SmVoteState.Open or SmVoteState.WaitingForPlayers => SmAccessOutcome.Pending,
             _ => SmAccessOutcome.Failed,
         };
 
@@ -233,7 +302,7 @@ namespace Pulsar4X.Engine.Api
             lock (_smLock)
             {
                 vote = _smVote;
-                if (_smState != SmAccessState.Voting || vote == null || vote.State != SmVoteState.Open)
+                if (_smState != SmAccessState.Voting || vote == null || !IsPending(vote.State))
                     return CommandResult.Reject("No SM vote is open.");
                 Resolve(vote, SmVoteState.Cancelled);
             }
@@ -317,6 +386,8 @@ namespace Pulsar4X.Engine.Api
                 Approvals = approvals, Needed = vote.Needed, Eligible = vote.Eligible.Count });
         }
 
+        private static bool IsPending(SmVoteState s) => s is SmVoteState.Open or SmVoteState.WaitingForPlayers;
+
         // Pass as soon as enough said yes; fail as soon as enough can no longer say yes. Null = still open.
         private static SmVoteState? Evaluate(SmVoteRecord v)
         {
@@ -331,21 +402,23 @@ namespace Pulsar4X.Engine.Api
             v.State = outcome;
             v.Timer?.Dispose();
             v.Timer = null;
-            _smState = outcome == SmVoteState.Approved ? SmAccessState.Approved : SmAccessState.Off;
-            if (outcome != SmVoteState.Approved) _smAction = null;
+            bool granted = outcome is SmVoteState.Approved or SmVoteState.ApprovedEmptyServer;
+            _smState = granted ? SmAccessState.Approved : SmAccessState.Off;
+            if (!granted) _smAction = null;
         }
 
         private void FlushSmResolution(SmVoteRecord v)
         {
             lock (_smLock)
             {
-                if (v.State == SmVoteState.Open || v.OutcomeLogged) return;
+                if (IsPending(v.State) || v.OutcomeLogged) return;
                 v.OutcomeLogged = true;
             }
             v.Decided.TrySetResult(true);
             var kind = v.State switch
             {
                 SmVoteState.Approved => SmLogKind.Approved,
+                SmVoteState.ApprovedEmptyServer => SmLogKind.ApprovedEmptyServer,
                 SmVoteState.TimedOut => SmLogKind.TimedOut,
                 SmVoteState.Cancelled => SmLogKind.Cancelled,
                 _ => SmLogKind.Refused,
@@ -387,7 +460,7 @@ namespace Pulsar4X.Engine.Api
             SmVoteChoice? mine = viewerFactionId is { } g && v.Votes.TryGetValue(g, out var c) ? c : null;
             return new SmVoteStatus(v.Id, v.State, v.Action, SmRequesterRole.Host, v.Policy.Mode, v.Policy.Percent,
                 v.Eligible.Count, v.Needed, v.Approvals, v.Declines, v.Pending, v.DeadlineUtc, Clock.GetUtcNow().UtcDateTime,
-                CanVote: eligible && mine == null && v.State == SmVoteState.Open, YourVote: mine);
+                CanVote: eligible && mine == null && v.State == SmVoteState.Open, YourVote: mine, EmptyServerWaitSeconds: v.Policy.EmptyServerWaitSeconds);
         }
 
         private void BroadcastSmVote(SmVoteRecord v)
@@ -431,7 +504,7 @@ namespace Pulsar4X.Engine.Api
             lock (_smLock)
             {
                 backlog = _game.SmLog.Skip(Math.Max(0, _game.SmLog.Count - SmLogBacklog)).ToArray();
-                if (_smVote is { State: SmVoteState.Open } v) open = BuildSmVoteStatus(v, session.FactionId);
+                if (_smVote is { } v && IsPending(v.State)) open = BuildSmVoteStatus(v, session.FactionId);
             }
             if (backlog.Length > 0) sink(new GameEventEnvelope(GameEventType.SmLog, SmLog: backlog));
             if (open != null) sink(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: open));

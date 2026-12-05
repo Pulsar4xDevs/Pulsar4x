@@ -24,7 +24,7 @@ public static class Program
         + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)] [--halt-trigger any|majority|host] [--halt-response pause|slowdown] [--slowdown-factor 0.05] [--slowdown-seconds 120]\n"
         + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
         + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
-        + "       [--sm-consent none|all|N% (saved with the game)] [--sm-timeout seconds=60]\n"
+        + "       [--sm-consent none|all|N% (saved with the game; default: the save's own, 75% for a new game, none for an old save)] [--sm-timeout seconds=60] [--sm-empty-wait 1h|30m|90s|seconds=1h (0 = no wait)]\n"
         + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown";
 
     public static int Main(string[] args)
@@ -34,7 +34,7 @@ public static class Program
         string bind = NetworkGameHost.DefaultBindAddress, tokensPath = "server-tokens.json";
         int port = NetworkGameHost.DefaultPort, seed = 12345;
         string? adminFile = null; int adminPort = 0; string? savePath = null; bool noSaveOnStop = false;
-        string? smConsent = null; int? smTimeout = null;
+        string? smConsent = null, smEmptyWait = null; int? smTimeout = null;
         int[]? slots = null;
         bool requireModHash = false;
         bool? guestPause = null;
@@ -85,6 +85,7 @@ public static class Program
                     case "--admin-port": adminPort = int.Parse(Next()); break;
                     case "--sm-consent": smConsent = Next(); break;
                     case "--sm-timeout": smTimeout = int.Parse(Next()); break;
+                    case "--sm-empty-wait": smEmptyWait = Next(); break;
                     case "--player":
                     {
                         var v = Next(); int c = v.LastIndexOf(':');
@@ -199,16 +200,17 @@ public static class Program
             server.StartScheduler();   // holds the clock, and runs chunks missed while down
             Out($"next chunk: {game.NextChunkUtc:u}");
         }
-        if (smConsent is not null || smTimeout is not null)
+        if (smConsent is not null || smTimeout is not null || smEmptyWait is not null)
         {
             var sm = game.SmConsentPolicy with { TimeoutSeconds = smTimeout ?? game.SmConsentPolicy.TimeoutSeconds };
             if (smConsent is not null && !sm.TryWithThreshold(smConsent, out sm)) { Err("--sm-consent: use none, all or N% (1-100)"); return 2; }
+            if (smEmptyWait is not null && !sm.TryWithEmptyWait(smEmptyWait, out sm)) { Err("--sm-empty-wait: use seconds or a duration like 1h, 30m, 1h30m (0 to 7 days)"); return 2; }
             if (sm.Validate() is { } smWhy) { Err("SM consent: " + smWhy); return 2; }
             game.SmConsentPolicy = sm;
         }
         var smp = game.SmConsentPolicy;
         Out("SM consent: " + smp.Mode switch { SmConsentMode.Percent => smp.Percent + "% of connected players", SmConsentMode.All => "all connected players", _ => "none" }
-            + $", vote timeout {smp.TimeoutSeconds}s");
+            + $", vote timeout {smp.TimeoutSeconds}s, empty-server wait {smp.EmptyServerWaitSeconds}s");
         if (requireModHash)
         {
             server.ExpectedModManifestHash = ModManifestHasher.ComputeForModsDirectory(mods);

@@ -47,6 +47,7 @@ namespace Pulsar4X.Tests
         [Test]
         public void None_ApprovesAtOnce_WithNoPrompt_AndLogsIt()
         {
+            _game.SmConsentPolicy = SmConsentPolicy.NoVote();
             var guest = Join(_grey);
             var r = Server.AdminRequestSm(SmActionKind.Reveal);
             Assert.That(r.Success, Is.True, r.Reason);
@@ -123,9 +124,9 @@ namespace Pulsar4X.Tests
         [Test]
         public void Percent_CountsOnlyConnectedPlayers()
         {
-            // Grey is a human faction but nobody is connected for it: it does not vote.
+            // Grey is a human faction but nobody is connected for it: it does not vote. (No empty-server wait: see the wait tests.)
             Join(_human);
-            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(100);
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(100) with { EmptyServerWaitSeconds = 0 };
             var r = Server.AdminRequestSm(SmActionKind.Reveal);
             Assert.That((r.Vote!.Eligible, r.Vote.State), Is.EqualTo((1, SmVoteState.Approved)));
         }
@@ -158,6 +159,44 @@ namespace Pulsar4X.Tests
             _server.Disconnect(guest.Session);
             Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Refused));
             Assert.That(Log(host.Events).Any(l => l.Kind == SmLogKind.Voted && l.Vote == SmVoteChoice.Disconnected), Is.True);
+        }
+
+        [Test]
+        public void YesThenDrop_StaysYes_AndTheVoteCanStillPass()
+        {
+            var third = Pulsar4X.Factions.FactionFactory.CreateFaction(_game, "Third Empire").Id;
+            _game.AdditionalHumanFactionIds.Add(third);
+            var host = Join(_human);
+            var guest = Join(_grey);
+            var other = Join(third);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone();
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            var id = LastVote(host.Events).RequestId;
+            Assert.That(LastVote(host.Events).Needed, Is.EqualTo(3), "everyone: the host and both guests");
+            Assert.That(_server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            guest.Sub.Dispose();
+            _server.Disconnect(guest.Session);
+            var afterDrop = LastVote(host.Events);
+            Assert.That(afterDrop.State, Is.EqualTo(SmVoteState.Open), "the yes stands: the drop is not a no");
+            Assert.That(afterDrop.Approvals, Is.EqualTo(2));
+            Assert.That(Log(host.Events).Any(l => l.Kind == SmLogKind.Voted && l.Vote == SmVoteChoice.Disconnected), Is.False, "a voted player's drop is not logged as a no");
+            Assert.That(_server.SubmitCommand(other.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved));
+        }
+
+        [Test]
+        public void YesThenDrop_AtTheTimeout_StillCountsTheYes()
+        {
+            var host = Join(_human);
+            var guest = Join(_grey);
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(50) with { TimeoutSeconds = 60 };   // 1 of 2 eligible
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            var id = LastVote(host.Events).RequestId;
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, true));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved));
+            guest.Sub.Dispose();
+            _server.Disconnect(guest.Session);
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved), "a drop after the result changes nothing");
         }
 
         [Test]
@@ -219,8 +258,8 @@ namespace Pulsar4X.Tests
         public void NewSubscriber_GetsPolicy_LogBacklog_AndTheOpenPrompt()
         {
             Join(_human);
-            _game.SmConsentPolicy = SmConsentPolicy.Everyone();
-            Server.AdminRequestSm(SmActionKind.Reveal);   // only the host is connected: approved
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { EmptyServerWaitSeconds = 0 };
+            Server.AdminRequestSm(SmActionKind.Reveal);   // only the host is connected, no wait: approved
             Server.AdminLeaveSm();
             Join(_grey);
             _game.SmConsentPolicy = SmConsentPolicy.Everyone();
@@ -242,6 +281,181 @@ namespace Pulsar4X.Tests
             Assert.That(_game.SmConsentPolicy, Is.EqualTo(SmConsentPolicy.PercentOf(75)));
             lock (guest.Events)
                 Assert.That(guest.Events.Last(e => e.Type == GameEventType.SmConsentPolicyChanged).SmPolicy, Is.EqualTo(SmConsentPolicy.PercentOf(75)));
+        }
+
+        // ----- new game default, empty-server wait -----
+
+        [Test]
+        public void NewGame_Defaults75Percent_AndSavesIt_ButALegacySaveKeepsNone()
+        {
+            Assert.That(SmConsentPolicy.NewGameDefault(), Is.EqualTo(SmConsentPolicy.PercentOf(75)));
+            Assert.That(_game.SmConsentPolicy, Is.EqualTo(SmConsentPolicy.PercentOf(75)), "a game from fresh setup");
+            var fresh = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
+            Assert.That(fresh.SmConsentPolicy.Mode, Is.EqualTo(SmConsentMode.Percent));
+            Assert.That(fresh.SmConsentPolicy.Percent, Is.EqualTo(75));
+            Assert.That(fresh.SmConsentPolicy.EmptyServerWaitSeconds, Is.EqualTo(3600));
+            Assert.That(fresh.SmConsentPolicy.TimeoutSeconds, Is.EqualTo(60));
+
+            string json = Game.Save(fresh);
+            using (var ms = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+                Assert.That(Game.Load(ms).SmConsentPolicy, Is.EqualTo(fresh.SmConsentPolicy), "the new game stores its policy");
+
+            var tree = Newtonsoft.Json.Linq.JObject.Parse(json);
+            Assert.That(tree.Remove("SmConsentPolicy"), Is.True);   // a save from before the setting existed
+            using var old = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(tree.ToString(Newtonsoft.Json.Formatting.None)));
+            Assert.That(Game.Load(old).SmConsentPolicy.Mode, Is.EqualTo(SmConsentMode.None));
+            Assert.That(new Game().SmConsentPolicy.Mode, Is.EqualTo(SmConsentMode.None));
+        }
+
+        [Test]
+        public void EmptyServer_RequestWaits_ThenPassesOnTheTimer_AndLogsADistinctOutcome()
+        {
+            var host = Join(_human);                       // only the host faction is connected
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(75) with { EmptyServerWaitSeconds = 3600 };
+            var r = Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(r.Success, Is.True, r.Reason);
+            Assert.That(r.Outcome, Is.EqualTo(SmAccessOutcome.Pending));
+            Assert.That(r.Vote!.State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+            Assert.That(r.Vote.ExpiresUtc, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddHours(1)));
+            Assert.That((r.Vote.Eligible, r.Vote.CanVote, r.Vote.EmptyServerWaitSeconds), Is.EqualTo((0, false, 3600)));
+            Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Voting));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.WaitingForPlayers), "the host's own player is told");
+
+            _time.Advance(TimeSpan.FromSeconds(3599));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+            Assert.That(Server.AdminEnterSm().Accepted, Is.False, "not granted yet");
+            _time.Advance(TimeSpan.FromSeconds(2));
+
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.ApprovedEmptyServer));
+            Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Approved));
+            var log = Log(host.Events);
+            Assert.That(log.Select(l => l.Kind), Is.EqualTo(new[] { SmLogKind.Requested, SmLogKind.WaitingForPlayers, SmLogKind.ApprovedEmptyServer }));
+            Assert.That(log.Last().Who, Is.EqualTo("Server"));
+            Assert.That(log.Last().ActionKind, Is.EqualTo("ApprovedEmptyServer Reveal"));
+            Assert.That(WireJson.Serialize(log), Does.Not.Contain(_game.Factions[_human].GetName(_human)));
+            Assert.That(Server.AdminEnterSm().Accepted, Is.True);
+        }
+
+        [Test]
+        public async Task EmptyServer_AsyncOutcome_IsApprovedEmptyServer_AndNoOneNeedsAClockToWaitForIt()
+        {
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { EmptyServerWaitSeconds = 1800 };
+            var pending = Server.AdminRequestSmAsync(SmActionKind.Edit);   // nobody connected at all
+            Assert.That(pending.IsCompleted, Is.False);
+            _time.Advance(TimeSpan.FromMinutes(31));
+            var r = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(r.Outcome, Is.EqualTo(SmAccessOutcome.ApprovedEmptyServer));
+            Assert.That(r.Vote!.State, Is.EqualTo(SmVoteState.ApprovedEmptyServer));
+        }
+
+        [Test]
+        public void ConnectDuringTheWait_SwitchesToTheNormalVote_WithAFreshTimeout()
+        {
+            var host = Join(_human);
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(75) with { EmptyServerWaitSeconds = 3600, TimeoutSeconds = 60 };
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            _time.Advance(TimeSpan.FromMinutes(30));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+
+            var guest = Join(_grey);                       // someone connects mid-wait
+            var prompt = LastVote(guest.Events);
+            Assert.That(prompt.State, Is.EqualTo(SmVoteState.Open));
+            Assert.That(prompt.CanVote, Is.True, "the newcomer gets the normal prompt");
+            Assert.That(prompt.ExpiresUtc, Is.EqualTo(_time.GetUtcNow().UtcDateTime.AddSeconds(60)), "the timeout starts when the vote begins");
+            Assert.That((prompt.Eligible, prompt.Needed, prompt.Approvals), Is.EqualTo((2, 2, 1)), "75% of 2 connected, the host counts yes");
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Open));
+
+            _time.Advance(TimeSpan.FromMinutes(40));       // past the old empty-wait deadline: that timer is gone
+            Assert.That(LastVote(guest.Events).State, Is.EqualTo(SmVoteState.TimedOut), "the 60 s vote timeout, not the hour, decided it");
+            var kinds = Log(host.Events).Select(l => l.Kind).ToList();
+            Assert.That(kinds, Is.EqualTo(new[] { SmLogKind.Requested, SmLogKind.WaitingForPlayers, SmLogKind.VoteStarted, SmLogKind.Voted, SmLogKind.TimedOut }));
+        }
+
+        [Test]
+        public void ConnectDuringTheWait_ThenYes_Approves_AndTheHostConnectingDoesNotSwitch()
+        {
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { EmptyServerWaitSeconds = 3600 };
+            Server.AdminRequestSm(SmActionKind.Reveal);    // nobody at all
+            var host = Join(_human);                       // the host's own player joining is not "someone else"
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+            var guest = Join(_grey);
+            var prompt = LastVote(guest.Events);
+            Assert.That(prompt.State, Is.EqualTo(SmVoteState.Open));
+            var ok = _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, prompt.RequestId, true));
+            Assert.That(ok.Accepted, Is.True, ok.RejectionReason);
+            Assert.That(LastVote(guest.Events).State, Is.EqualTo(SmVoteState.Approved));
+        }
+
+        [Test]
+        public void ConnectDuringTheWait_ThenDrop_CountsAsNo()
+        {
+            var host = Join(_human);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone();
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            var guest = Join(_grey);
+            guest.Sub.Dispose();
+            _server.Disconnect(guest.Session);
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Refused));
+        }
+
+        [Test]
+        public void ZeroWait_PassesAtOnce_AndNoneNeverWaits()
+        {
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { EmptyServerWaitSeconds = 0 };
+            Join(_human);
+            Assert.That(Server.AdminRequestSm(SmActionKind.Reveal).Outcome, Is.EqualTo(SmAccessOutcome.Approved));
+            Server.AdminLeaveSm();
+            _game.SmConsentPolicy = SmConsentPolicy.NoVote();   // wait 3600 stored, but no consent is needed at all
+            var r = Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That((r.Outcome, r.Vote!.State), Is.EqualTo((SmAccessOutcome.Approved, SmVoteState.Approved)));
+        }
+
+        [Test]
+        public void Cancel_EndsTheWait_AndItsTimerDoesNothingLater()
+        {
+            var host = Join(_human);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone();
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(Server.AdminCancelSm().Accepted, Is.True);
+            _time.Advance(TimeSpan.FromHours(2));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Cancelled));
+            Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Off));
+        }
+
+        [Test]
+        public void Policy_WithTheWait_RoundTripsOnTheWire_AndValidates()
+        {
+            var p = SmConsentPolicy.PercentOf(60) with { EmptyServerWaitSeconds = 5400 };
+            Assert.That(WireJson.Deserialize<SmConsentPolicy>(WireJson.Serialize(p)), Is.EqualTo(p));
+            var set = new SetSmConsentPolicyCommand(0, p);
+            Assert.That(WireJson.Deserialize<GameCommand>(WireJson.Serialize<GameCommand>(set)), Is.EqualTo(set));
+            var evt = new GameEventEnvelope(GameEventType.SmConsentPolicyChanged, SmPolicy: p);
+            Assert.That(WireJson.Deserialize<GameEventEnvelope>(WireJson.Serialize(evt))!.SmPolicy, Is.EqualTo(p));
+            Assert.That(new SmConsentPolicy().EmptyServerWaitSeconds, Is.EqualTo(3600));
+            Assert.That(p.Validate(), Is.Null);
+            Assert.That((p with { EmptyServerWaitSeconds = -1 }).Validate(), Is.Not.Null);
+            Assert.That((p with { EmptyServerWaitSeconds = SmConsentPolicy.MaxEmptyServerWaitSeconds + 1 }).Validate(), Is.Not.Null);
+            var host = Join(_human);
+            Assert.That(_server.SubmitCommand(host.Session, new SetSmConsentPolicyCommand(0, p)).Accepted, Is.True);
+            Assert.That(_game.SmConsentPolicy.EmptyServerWaitSeconds, Is.EqualTo(5400));
+        }
+
+        [TestCase("3600", 3600)] [TestCase("0", 0)] [TestCase("1h", 3600)] [TestCase("30m", 1800)] [TestCase("90s", 90)]
+        [TestCase("1h30m", 5400)] [TestCase("2H", 7200)] [TestCase("1d", 86400)] [TestCase(" 45m ", 2700)] [TestCase("7d", 604800)]
+        public void EmptyWaitFlag_Parses(string text, int seconds)
+        {
+            Assert.That(SmConsentPolicy.TryParseDuration(text, out var s), Is.True);
+            Assert.That(s, Is.EqualTo(seconds));
+            Assert.That(new SmConsentPolicy().TryWithEmptyWait(text, out var p), Is.True);
+            Assert.That(p.EmptyServerWaitSeconds, Is.EqualTo(seconds));
+        }
+
+        [TestCase("")] [TestCase("h")] [TestCase("1x")] [TestCase("-5")] [TestCase("1.5h")] [TestCase("8d")] [TestCase("one hour")] [TestCase("1h30")] [TestCase("99999999999999999999s")]
+        public void EmptyWaitFlag_RejectsNonsense(string text)
+        {
+            Assert.That(SmConsentPolicy.TryParseDuration(text, out _), Is.False);
+            Assert.That(new SmConsentPolicy().TryWithEmptyWait(text, out var p), Is.False);
+            Assert.That(p.EmptyServerWaitSeconds, Is.EqualTo(3600), "unchanged");
         }
 
         [TestCase("none", SmConsentMode.None, 50)]
@@ -271,11 +485,12 @@ namespace Pulsar4X.Tests
         public void PolicyAndLog_AreSavedWithTheGame_AndAnOldSaveGetsTheDefault()
         {
             var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
-            game.SmConsentPolicy = SmConsentPolicy.PercentOf(60) with { TimeoutSeconds = 90 };
+            game.SmConsentPolicy = SmConsentPolicy.PercentOf(60) with { TimeoutSeconds = 90, EmptyServerWaitSeconds = 1800 };
             game.SmLog.Add(new SmLogEntry { Sequence = 1, Kind = SmLogKind.Requested, Action = SmActionKind.Reveal, Mode = SmConsentMode.Percent, Percent = 60 });
             string json = Game.Save(game);
             var back = Reload(json);
             Assert.That(back.SmConsentPolicy, Is.EqualTo(game.SmConsentPolicy));
+            Assert.That(back.SmConsentPolicy.EmptyServerWaitSeconds, Is.EqualTo(1800));
             Assert.That(back.SmLog, Is.EqualTo(game.SmLog));
 
             var tree = Newtonsoft.Json.Linq.JObject.Parse(json);
@@ -283,6 +498,7 @@ namespace Pulsar4X.Tests
             Assert.That(tree.Remove("SmLog"), Is.True);
             var old = Reload(tree.ToString(Newtonsoft.Json.Formatting.None));
             Assert.That(old.SmConsentPolicy, Is.EqualTo(new SmConsentPolicy()));
+            Assert.That(old.SmConsentPolicy.Mode, Is.EqualTo(SmConsentMode.None));
             Assert.That(old.SmLog, Is.Empty);
         }
 
@@ -352,6 +568,151 @@ namespace Pulsar4X.Tests
             }
         }
     }
+
+    /// <summary>The console's view of a slow save or shutdown, and of the SM request result: timeout is not null, the server acks at once,
+    /// heartbeats keep a long save alive, and Outcome (not Success) is what to read.</summary>
+    [TestFixture]
+    public class AdminChannelLongOpTests : MultiplayerTestBase
+    {
+        private const string Token = "0123456789abcdef0123456789abcdef";
+        private readonly ManualResetEventSlim _release = new(false);
+        private AdminControlHost _admin = null!;
+
+        [SetUp]
+        public void SetUpAdmin()
+        {
+            _game.LocalHumanFactionId = _human;
+            _game.AdditionalHumanFactionIds.Add(_grey);
+            _server.HostFactionId = _human;
+            _release.Reset();
+            _admin = new AdminControlHost(_server, null, 0, token: Token)
+            {
+                ProgressInterval = TimeSpan.FromMilliseconds(100),
+                SaveHandler = p => { _release.Wait(TimeSpan.FromSeconds(20)); return new HostedGameSaver.Result(true, "x.sav", null); },
+                ShutdownHandler = () => { _release.Wait(TimeSpan.FromSeconds(20)); return new HostedGameSaver.Result(true, "x.sav", null); },
+            };
+            _admin.Start();
+        }
+
+        [TearDown]
+        public void TearDownAdmin() { _release.Set(); _admin.Dispose(); }
+
+        [Test]
+        public async Task SlowSave_TimesOutAsADistinctResult_NotNull_AndTheChannelStaysUsable()
+        {
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            var heard = 0;
+            // 100 ms heartbeats but only a 50 ms window: the progress frame cannot keep it alive here.
+            var r = await c.SaveAsync(timeout: TimeSpan.FromMilliseconds(40), onProgress: _ => Interlocked.Increment(ref heard));
+            Assert.That(r, Is.Not.Null);
+            Assert.That((r!.Success, r.TimedOut, r.ConnectionLost), Is.EqualTo((false, true, false)));
+            Assert.That(r.Reason, Is.Not.Empty);
+            var status = await c.GetStatusAsync();
+            Assert.That(status, Is.Not.Null, "a save in progress does not block the channel");
+            _release.Set();
+        }
+
+        [Test]
+        public async Task Save_AcksAtOnce_AndHeartbeatsKeepALongSaveAlive()
+        {
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            var stages = new List<AdminProgress>();
+            // Window 600 ms; the save takes 1.5 s: only the heartbeats keep it from timing out.
+            var pending = c.SaveAsync(timeout: TimeSpan.FromMilliseconds(600), onProgress: p => { lock (stages) stages.Add(p); });
+            Assert.That(SpinWait.SpinUntil(() => { lock (stages) return stages.Count > 0; }, TimeSpan.FromSeconds(3)), Is.True, "the saving ack");
+            Assert.That(stages[0].Stage, Is.EqualTo("Saving"));
+            Assert.That(stages[0].Op, Is.EqualTo(AdminOp.Save));
+            await Task.Delay(1500);
+            Assert.That(pending.IsCompleted, Is.False);
+            _release.Set();
+            var r = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That((r!.Success, r.TimedOut), Is.EqualTo((true, false)));
+            lock (stages) Assert.That(stages.Count, Is.GreaterThan(2), "heartbeats arrived while it saved");
+        }
+
+        [Test]
+        public async Task Shutdown_AcksSaving_AndUsesTheLongDefaultTimeout()
+        {
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            Assert.That(AdminChannelClient.SaveTimeout, Is.GreaterThanOrEqualTo(TimeSpan.FromMinutes(1)));
+            Assert.That(AdminChannelClient.SaveTimeout, Is.GreaterThan(c.RequestTimeout));
+            var acks = new List<AdminProgress>();
+            var pending = c.ShutdownAsync(onProgress: p => { lock (acks) acks.Add(p); });
+            Assert.That(SpinWait.SpinUntil(() => { lock (acks) return acks.Count > 0; }, TimeSpan.FromSeconds(3)), Is.True);
+            Assert.That(acks[0].Op, Is.EqualTo(AdminOp.Shutdown));
+            _release.Set();
+            var r = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(r!.Success, Is.True, r.Reason);
+        }
+
+        [Test]
+        public async Task ConnectionEndingMidSave_IsConnectionLost_NotATimeout()
+        {
+            var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            var pending = c.SaveAsync();
+            await Task.Delay(300);
+            _admin.Dispose();
+            var r = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That((r!.Success, r.TimedOut, r.ConnectionLost), Is.EqualTo((false, false, true)));
+            var next = await c.ControlClockAsync(new AdminClockRequest(AdminClockAction.Pause));
+            Assert.That((next!.Success, next.ConnectionLost), Is.EqualTo((false, true)));
+            c.Dispose();
+        }
+
+        [Test]
+        public async Task CallAsync_TellsATimeoutFromALostConnection_AndLegacyRequestAsyncStillReturnsNull()
+        {
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            var ok = await c.CallAsync<AdminStatus>(AdminOp.Status, null);
+            Assert.That((ok.Status, ok.Value), Is.EqualTo((AdminCallStatus.Ok, ok.Value)));
+            Assert.That(ok.Value, Is.Not.Null);
+            var slow = await c.CallAsync<AdminSaveResult>(AdminOp.Save, new AdminSaveRequest(null), TimeSpan.FromMilliseconds(40));
+            Assert.That((slow.Status, slow.Value), Is.EqualTo((AdminCallStatus.TimedOut, (AdminSaveResult?)null)));
+            Assert.That(await c.RequestAsync<AdminSaveResult>(AdminOp.Save, new AdminSaveRequest(null), TimeSpan.FromMilliseconds(40)), Is.Null);
+            _release.Set();
+        }
+
+        [Test]
+        public async Task SmRequestResult_SuccessFalse_IsAlwaysOutcomeFailed_WithAReason_AndSuccessTrueIsNotApproval()
+        {
+            var guest = Join(_grey);
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone();
+
+            var started = (await c.RequestSmPendingAsync(SmActionKind.Reveal))!;
+            Assert.That((started.Success, started.Outcome), Is.EqualTo((true, SmAccessOutcome.Pending)));
+
+            var second = (await c.RequestSmPendingAsync(SmActionKind.Reveal))!;     // one vote at a time
+            Assert.That((second.Success, second.Outcome), Is.EqualTo((false, SmAccessOutcome.Failed)));
+            Assert.That(second.Reason, Is.Not.Empty);
+            Assert.That(second.Vote, Is.Not.Null, "the open vote rides along");
+
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, started.Vote!.RequestId, false));   // first request declined
+
+            // A client-side cap that expires is its own result, and says nothing about the vote:
+            var capped = (await c.RequestSmAsync(SmActionKind.Reveal, wait: TimeSpan.FromMilliseconds(300)))!;
+            Assert.That((capped.Success, capped.Outcome, capped.TimedOut), Is.EqualTo((false, SmAccessOutcome.Failed, true)));
+            _server.AdminCancelSm();
+
+            // A decided request is Success=true with a non-approval outcome:
+            var waiting = c.RequestSmAsync(SmActionKind.Reveal);
+            Assert.That(SpinWait.SpinUntil(() => { lock (guest.Events) return guest.Events.Count(e => e.Type == GameEventType.SmConsentVote && e.SmVote!.State == SmVoteState.Open) >= 3; },
+                TimeSpan.FromSeconds(5)), Is.True);
+            Guid third; lock (guest.Events) third = guest.Events.Last(e => e.Type == GameEventType.SmConsentVote).SmVote!.RequestId;
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, third, false));
+            var declined = (await waiting.WaitAsync(TimeSpan.FromSeconds(5)))!;
+            Assert.That((declined.Success, declined.Outcome), Is.EqualTo((true, SmAccessOutcome.Declined)));
+
+            _game.SmConsentPolicy = SmConsentPolicy.NoVote();
+            var approved = (await c.RequestSmAsync(SmActionKind.Reveal))!;
+            Assert.That((approved.Success, approved.Outcome), Is.EqualTo((true, SmAccessOutcome.Approved)));
+            var again = (await c.RequestSmAsync(SmActionKind.Reveal))!;               // already granted
+            Assert.That((again.Success, again.Outcome), Is.EqualTo((false, SmAccessOutcome.Failed)));
+            Assert.That(again.Reason, Is.Not.Empty);
+            Assert.That((await c.RequestSmAsync((SmActionKind)99))!.Outcome, Is.EqualTo(SmAccessOutcome.Failed));
+        }
+    }
+
 
     /// <summary>The admin channel over real loopback TCP, beside a real faction port.</summary>
     [TestFixture]
@@ -517,6 +878,37 @@ namespace Pulsar4X.Tests
             Assert.That(log.Last().Kind, Is.EqualTo(SmLogKind.Entered));
             lock (pushed) Assert.That(pushed.Any(e => e.Type == GameEventType.SmLog), Is.True);
             await player.DisconnectAsync();
+        }
+
+        [Test]
+        public async Task EmptyWait_OverTheChannel_PendingReplyAtOnce_ThenTheOutcomeAsAnEvent_AndThePolicyCarriesTheWait()
+        {
+            using var c = await AdminChannelClient.ConnectAsync(_admin.Port, Token);
+            var pushed = new List<GameEventEnvelope>();
+            c.EventReceived += e => { lock (pushed) pushed.Add(e); };
+            await c.SubscribeAsync();
+            Assert.That((await c.SetSmPolicyAsync(SmConsentPolicy.PercentOf(75) with { EmptyServerWaitSeconds = 7200 }))!.Success, Is.True);
+            Assert.That((await c.GetSmPolicyAsync())!.EmptyServerWaitSeconds, Is.EqualTo(7200));
+            var clock = new ManualTime();
+            _server.Clock = clock;
+
+            var r = await c.RequestSmPendingAsync(SmActionKind.Reveal);   // nobody but the (unconnected) host: waits
+            Assert.That(r!.Success, Is.True, r.Reason);
+            Assert.That(r.Outcome, Is.EqualTo(SmAccessOutcome.Pending));
+            Assert.That(r.Vote!.State, Is.EqualTo(SmVoteState.WaitingForPlayers));
+            var st = await c.GetStatusAsync();
+            Assert.That((st!.SmState, st.SmVote!.State), Is.EqualTo((SmAccessState.Voting, SmVoteState.WaitingForPlayers)));
+
+            // The blocking form on the same connection stays usable for other ops while it waits.
+            Assert.That((await c.CancelSmAsync())!.Success, Is.True);
+            var waiting = c.RequestSmAsync(SmActionKind.Reveal);
+            Assert.That(await c.GetClockAsync(), Is.Not.Null);
+            Assert.That(waiting.IsCompleted, Is.False);
+            clock.Advance(TimeSpan.FromHours(2) + TimeSpan.FromSeconds(1));
+            var done = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.That(done!.Outcome, Is.EqualTo(SmAccessOutcome.ApprovedEmptyServer));
+            SpinWait.SpinUntil(() => { lock (pushed) return pushed.Any(e => e.SmVote is { State: SmVoteState.ApprovedEmptyServer }); }, 5000);
+            lock (pushed) Assert.That(pushed.Any(e => e.SmVote is { State: SmVoteState.ApprovedEmptyServer }), Is.True);
         }
 
         [Test]

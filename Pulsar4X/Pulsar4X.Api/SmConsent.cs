@@ -21,6 +21,18 @@ public sealed record SmConsentPolicy
 {
     public const int CurrentVersion = 1;
     public const int DefaultTimeoutSeconds = 60, MinTimeoutSeconds = 10, MaxTimeoutSeconds = 600;
+    /// <summary>How long an SM request waits for a first non-host player when the server is empty: 1 hour. 0 = no wait.</summary>
+    public const int DefaultEmptyServerWaitSeconds = 3600, MaxEmptyServerWaitSeconds = 7 * 24 * 3600;
+    /// <summary>The threshold a brand-new game gets (decided 5 Dec 2026): 75% of connected players.</summary>
+    public const int NewGamePercent = 75;
+
+    /// <summary>
+    /// The policy a game made by fresh setup starts with: 75% of connected players. Only <c>new Game(settings, mods)</c> applies it
+    /// (so scenario starts, New Game and Host in the client); a game read from a save starts from <c>new SmConsentPolicy()</c>
+    /// (None) and then takes whatever the save stored, so a legacy save with no stored policy keeps None. A save written by a new
+    /// game stores its policy, so it round-trips as 75% (or whatever the host changed it to).
+    /// </summary>
+    public static SmConsentPolicy NewGameDefault() => PercentOf(NewGamePercent);
 
     public int Version { get; init; } = CurrentVersion;
     public SmConsentMode Mode { get; init; } = SmConsentMode.None;
@@ -28,6 +40,12 @@ public sealed record SmConsentPolicy
     public int Percent { get; init; } = 50;
     /// <summary>Real seconds a vote stays open; whoever has not voted by then counts as no.</summary>
     public int TimeoutSeconds { get; init; } = DefaultTimeoutSeconds;
+    /// <summary>
+    /// When a request opens with no non-host player connected (and <see cref="Mode"/> is not None) it does not pass at once:
+    /// it waits this many real seconds and passes if still nobody has connected (logged as such). A player who connects during the
+    /// wait turns it into the normal vote, whose own <see cref="TimeoutSeconds"/> starts then. Saved with the policy.
+    /// </summary>
+    public int EmptyServerWaitSeconds { get; init; } = DefaultEmptyServerWaitSeconds;
 
     public static SmConsentPolicy NoVote() => new();
     public static SmConsentPolicy PercentOf(int percent) => new() { Mode = SmConsentMode.Percent, Percent = percent };
@@ -66,7 +84,45 @@ public sealed record SmConsentPolicy
         if (Mode == SmConsentMode.Percent && (Percent < 1 || Percent > 100)) return "SM consent percent must be 1 to 100.";
         if (TimeoutSeconds < MinTimeoutSeconds || TimeoutSeconds > MaxTimeoutSeconds)
             return $"SM vote timeout must be between {MinTimeoutSeconds} and {MaxTimeoutSeconds} seconds.";
+        if (EmptyServerWaitSeconds < 0 || EmptyServerWaitSeconds > MaxEmptyServerWaitSeconds)
+            return $"SM empty-server wait must be between 0 and {MaxEmptyServerWaitSeconds} seconds (7 days).";
         return null;
+    }
+
+    /// <summary>Parse a duration as the <c>--sm-empty-wait</c> flag takes it: bare seconds (<c>3600</c>) or parts with units
+    /// <c>d h m s</c> (<c>1h</c>, <c>30m</c>, <c>1h30m</c>, <c>90s</c>). 0 to 7 days. False for anything else.</summary>
+    public static bool TryParseDuration(string? text, out int seconds)
+    {
+        seconds = 0;
+        var t = (text ?? "").Trim().ToLowerInvariant();
+        if (t.Length == 0) return false;
+        long total = 0;
+        if (long.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var bare)) total = bare;
+        else
+        {
+            int i = 0;
+            while (i < t.Length)
+            {
+                int start = i;
+                while (i < t.Length && char.IsAsciiDigit(t[i])) i++;
+                if (i == start || i >= t.Length) return false;
+                if (!long.TryParse(t.AsSpan(start, i - start), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return false;
+                total += t[i++] switch { 'd' => n * 86400, 'h' => n * 3600, 'm' => n * 60, 's' => n, _ => -1_000_000_000L };
+                if (total < 0 || total > MaxEmptyServerWaitSeconds) return false;
+            }
+        }
+        if (total < 0 || total > MaxEmptyServerWaitSeconds) return false;
+        seconds = (int)total;
+        return true;
+    }
+
+    /// <summary>Apply the <c>--sm-empty-wait</c> flag's text to this policy. False (and unchanged) when it does not parse.</summary>
+    public bool TryWithEmptyWait(string? text, out SmConsentPolicy policy)
+    {
+        policy = this;
+        if (!TryParseDuration(text, out var s)) return false;
+        policy = this with { EmptyServerWaitSeconds = s };
+        return true;
     }
 }
 
@@ -87,6 +143,7 @@ public enum SmRequesterRole
 
 public enum SmVoteState
 {
+    /// <summary>The vote is running: players connected when it began can answer until <c>ExpiresUtc</c>.</summary>
     Open = 0,
     Approved = 1,
     /// <summary>Someone declined (or left before voting) so the threshold can no longer be reached.</summary>
@@ -95,6 +152,11 @@ public enum SmVoteState
     TimedOut = 3,
     /// <summary>The host withdrew the request or its console dropped.</summary>
     Cancelled = 4,
+    /// <summary>Not decided: no non-host player is connected, so the request waits (until <c>ExpiresUtc</c>) for the
+    /// empty-server timer. Nobody has a prompt yet. A player connecting turns it into <see cref="Open"/> with a fresh deadline.</summary>
+    WaitingForPlayers = 5,
+    /// <summary>Approved because the empty-server wait ran out with still nobody connected.</summary>
+    ApprovedEmptyServer = 6,
 }
 
 /// <summary>One recorded vote. Logged without saying who.</summary>
@@ -119,6 +181,12 @@ public enum SmLogKind
     Entered = 6,
     Left = 7,
     PolicyChanged = 8,
+    /// <summary>The request opened with no non-host player connected and is waiting for the empty-server timer.</summary>
+    WaitingForPlayers = 9,
+    /// <summary>A player connected during the wait: the normal vote began (its timeout starts here).</summary>
+    VoteStarted = 10,
+    /// <summary>Passed because the empty-server wait ran out with nobody connected. No vote took place.</summary>
+    ApprovedEmptyServer = 11,
 }
 
 /// <summary>
@@ -148,7 +216,8 @@ public sealed record SmLogEntry
     public string Who => Kind switch
     {
         SmLogKind.Voted => Vote == SmVoteChoice.HostApproves ? "Host" : "A player",
-        SmLogKind.Approved or SmLogKind.Refused or SmLogKind.TimedOut => "Vote",
+        SmLogKind.Approved or SmLogKind.Refused or SmLogKind.TimedOut or SmLogKind.VoteStarted => "Vote",
+        SmLogKind.ApprovedEmptyServer or SmLogKind.WaitingForPlayers => "Server",
         _ => Requester.ToString(),
     };
 
@@ -181,7 +250,8 @@ public sealed record SmVoteStatus(
     DateTime ExpiresUtc,
     DateTime ServerNowUtc,
     bool CanVote = false,
-    SmVoteChoice? YourVote = null);
+    SmVoteChoice? YourVote = null,
+    int EmptyServerWaitSeconds = 0);
 
 /// <summary>Replace the game's <see cref="SmConsentPolicy"/>. Host only; applies to the next vote. <c>TargetEntityId</c> is ignored.</summary>
 public sealed record SetSmConsentPolicyCommand(int TargetEntityId, SmConsentPolicy Policy) : GameCommand(TargetEntityId);

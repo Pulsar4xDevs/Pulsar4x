@@ -168,6 +168,7 @@ namespace Pulsar4X.Engine.Api
                 : _game.Factions.Keys.FirstOrDefault(id => id != _game.GameMasterFaction.Id, _game.Factions.Keys.First());
             var session = new PlayerSession(Guid.NewGuid(), factionId);
             _sessions[session.SessionId] = new SessionRecord(factionId, factionId == _game.GameMasterFaction.Id);
+            SmOnSessionJoined(factionId);   // an SM request waiting on an empty server becomes the vote
             return ConnectResult.Ok(session, new GameInfo(_game.Name ?? "Pulsar4X", _game.LastSaveGitHash ?? "")
             {
                 StrictNewtonian = _game.Settings.StrictNewtonion,

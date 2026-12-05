@@ -39,6 +39,9 @@ namespace Pulsar4X.Engine.Api
         /// <summary>admin.shutdown: save, then make the server exit (only when the save worked). Unset = not offered.</summary>
         public Func<HostedGameSaver.Result>? ShutdownHandler { get; init; }
 
+        /// <summary>How often a running save or shutdown sends an <see cref="AdminProgress"/> heartbeat.</summary>
+        public TimeSpan ProgressInterval { get; init; } = TimeSpan.FromSeconds(5);
+
         public const int MaxConnections = 4;
         public const int MaxFrameBytes = 256 * 1024;
         public const int PreAuthFrameBytes = 4 * 1024;
@@ -248,17 +251,32 @@ namespace Pulsar4X.Engine.Api
                         Respond(f.Id, Body<AdminClockRequest>(f) is { } cr && server.AdminControlClock(cr) ? AdminResult.Ok() : AdminResult.Fail("Bad clock request."));
                         break;
                     case AdminOp.Save:
-                    {
-                        if (_host.SaveHandler is not { } save) { Respond(f.Id, new AdminSaveResult(false, null, "This server cannot save.")); break; }
-                        var r = save(Body<AdminSaveRequest>(f)?.Path);
-                        Respond(f.Id, new AdminSaveResult(r.Success, r.Path, r.Error));
-                        break;
-                    }
                     case AdminOp.Shutdown:
                     {
-                        if (_host.ShutdownHandler is not { } shutdown) { Respond(f.Id, new AdminSaveResult(false, null, "This server cannot shut down from the console.")); break; }
-                        var r = shutdown();
-                        Respond(f.Id, new AdminSaveResult(r.Success, r.Path, r.Error));
+                        bool isShutdown = f.Op == AdminOp.Shutdown;
+                        var saveHandler = _host.SaveHandler; var shutdownHandler = _host.ShutdownHandler;
+                        if (isShutdown ? shutdownHandler == null : saveHandler == null)
+                        {
+                            Respond(f.Id, new AdminSaveResult(false, null, isShutdown ? "This server cannot shut down from the console." : "This server cannot save."));
+                            break;
+                        }
+                        int id = f.Id; string op = f.Op; string? path = isShutdown ? null : Body<AdminSaveRequest>(f)?.Path;
+                        void Progress() => Post(new WireFrame { Op = AdminOp.Progress, Id = id,
+                            Body = JsonSerializer.SerializeToElement(new AdminProgress(op, "Saving", DateTime.UtcNow), WireJson.Options) });
+                        Progress();   // the immediate ack: the server is alive and has started the save
+                        // Off the read loop, so the channel keeps answering (status, clock) while the save runs; heartbeats until the reply.
+                        _ = Task.Run(() =>
+                        {
+                            using var beat = new Timer(_ => Progress(), null, _host.ProgressInterval, _host.ProgressInterval);
+                            AdminSaveResult reply;
+                            try
+                            {
+                                var r = isShutdown ? shutdownHandler!() : saveHandler!(path);
+                                reply = new AdminSaveResult(r.Success, r.Path, r.Error);
+                            }
+                            catch (Exception e) { reply = new AdminSaveResult(false, null, "Save failed: " + e.Message); }
+                            Respond(id, reply);
+                        });
                         break;
                     }
                     case AdminOp.Subscribe:
@@ -283,6 +301,7 @@ namespace Pulsar4X.Engine.Api
                         // Answered when the vote is decided (up to the policy's timeout); other ops keep flowing meanwhile.
                         int id = f.Id;
                         if (Body<AdminSmRequest>(f) is not { } rq) { Respond(id, new AdminSmRequestResult(false, "Malformed SM request.", null)); break; }
+                        if (!rq.WaitForOutcome) { Respond(id, server.AdminRequestSm(rq.Action)); break; }   // Pending now, the outcome as an event
                         _ = server.AdminRequestSmAsync(rq.Action).ContinueWith(t =>
                             Respond(id, t.IsCompletedSuccessfully ? t.Result : new AdminSmRequestResult(false, "SM request failed.", null)), TaskScheduler.Default);
                         break;

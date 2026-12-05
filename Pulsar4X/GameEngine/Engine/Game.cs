@@ -295,6 +295,9 @@ namespace Pulsar4X.Engine
                 throw new ModLoadException(missingReferences);
 
             ClearGlobalState();
+            // A game from fresh setup asks players for SM consent (75%); a game read from a save keeps what it stored, or None
+            // when it stored nothing (the parameterless constructor above leaves the default). See SmConsentPolicy.NewGameDefault.
+            SmConsentPolicy = Pulsar4X.Api.SmConsentPolicy.NewGameDefault();
             ApplyModData(modDataStore);
             ApplySettings(settings);
 

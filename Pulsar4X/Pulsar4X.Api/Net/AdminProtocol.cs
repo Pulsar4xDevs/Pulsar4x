@@ -16,6 +16,7 @@ public static class AdminOp
     public const string GetClock = "admin.getClock";           // (no body) -> AdminClock
     public const string Clock = "admin.clock";                 // AdminClockRequest -> AdminResult (host authority)
     public const string Save = "admin.save";                   // AdminSaveRequest -> AdminSaveResult
+    public const string Progress = "admin.progress";           // server -> client frame (Id = the request's id): AdminProgress; see AdminChannelClient
     public const string Shutdown = "admin.shutdown";           // (no body) -> AdminSaveResult; on Success the server then exits
     public const string Subscribe = "admin.subscribe";         // (no body) -> AdminResult; then pushed "event" frames (GameEventEnvelope)
     public const string Time = "admin.time";                   // TimeControlRequest -> AdminResult (host authority)
@@ -31,11 +32,20 @@ public static class AdminOp
 
 public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion);
 
-public sealed record AdminResult(bool Success, string? Reason = null)
+/// <summary>
+/// <see cref="TimedOut"/> and <see cref="ConnectionLost"/> are never sent by the server: <see cref="AdminChannelClient"/> fills them in
+/// (with Success false and a Reason) when no reply came in time, or the connection ended first. Neither means the server is dead,
+/// or that the operation did not happen.
+/// </summary>
+public sealed record AdminResult(bool Success, string? Reason = null, bool TimedOut = false, bool ConnectionLost = false)
 {
     public static AdminResult Ok() => new(true);
     public static AdminResult Fail(string reason) => new(false, reason);
 }
+
+/// <summary>Server -> client progress frame for a long request (<see cref="AdminOp.Save"/>, <see cref="AdminOp.Shutdown"/>): sent
+/// at once when the server starts the work (the ack that it is alive and saving), then about every 5 s until the reply.</summary>
+public sealed record AdminProgress(string Op, string Stage, DateTime ServerNowUtc);
 
 /// <summary>Where the host's SM access stands.</summary>
 public enum SmAccessState
@@ -67,7 +77,11 @@ public sealed record AdminStatus(
     SmVoteStatus? SmVote,
     DateTime ServerNowUtc);
 
-public sealed record AdminSmRequest(SmActionKind Action);
+/// <param name="WaitForOutcome">True (default): the reply comes when the request is decided, which can be an hour away
+/// (the empty-server wait) - no timeout applies on the server, and the connection stays usable meanwhile. False: reply at once with
+/// Outcome Pending (or the final outcome if it was decided already); follow the request through the pushed SmConsentVote events
+/// (admin.subscribe) or admin.status (SmState, SmVote).</param>
+public sealed record AdminSmRequest(SmActionKind Action, bool WaitForOutcome = true);
 
 public enum SmAccessOutcome
 {
@@ -80,11 +94,22 @@ public enum SmAccessOutcome
     Cancelled = 3,
     /// <summary>Not started: see Reason (a vote already open, SM already granted, malformed request).</summary>
     Failed = 4,
+    /// <summary>Only with WaitForOutcome=false: the request is open or waiting for players; the outcome follows as an event.</summary>
+    Pending = 5,
+    /// <summary>Approved because the empty-server wait ran out with nobody connected. Treat as Approved.</summary>
+    ApprovedEmptyServer = 6,
 }
 
 /// <summary>The decided outcome of asking for SM. <see cref="Vote"/> is the final vote record (null when Failed).
 /// Under SmConsentMode.None, or when no connected player needs asking, it is Approved at once.</summary>
-public sealed record AdminSmRequestResult(bool Success, string? Reason, SmVoteStatus? Vote, SmAccessOutcome Outcome = SmAccessOutcome.Failed);
+/// <remarks>
+/// Read <see cref="Outcome"/>, not <see cref="Success"/>. <c>Success=false</c> always comes with <c>Outcome=Failed</c> and a
+/// <c>Reason</c> (the request did not start or could not be completed: a vote already open, SM already granted, malformed,
+/// connection lost). <c>Success=true</c> only says the request ran: Outcome is then Approved, ApprovedEmptyServer, Declined,
+/// TimedOut or Cancelled when decided, or Pending (WaitForOutcome=false only), and is NOT necessarily an approval.
+/// </remarks>
+public sealed record AdminSmRequestResult(bool Success, string? Reason, SmVoteStatus? Vote, SmAccessOutcome Outcome = SmAccessOutcome.Failed,
+    bool TimedOut = false, bool ConnectionLost = false);
 
 /// <summary>The clock, and nothing else about the game.</summary>
 /// <param name="PausedByVote">Stopped by an event halt that waits for every connected player's Ready (or the host's Resume).</param>
@@ -98,7 +123,9 @@ public sealed record AdminClockRequest(AdminClockAction Action, TimeSpan? Step =
 /// <summary>Null <see cref="Path"/> saves over the file the server was started from (or its --save-path).</summary>
 public sealed record AdminSaveRequest(string? Path = null);
 
-public sealed record AdminSaveResult(bool Success, string? Path, string? Reason);
+/// <remarks><see cref="TimedOut"/> / <see cref="ConnectionLost"/>: client-side, see <see cref="AdminResult"/>. A timed-out Save or
+/// Shutdown may still be running on the server: do not kill the server on that; ask <see cref="AdminOp.Status"/> / retry.</remarks>
+public sealed record AdminSaveResult(bool Success, string? Path, string? Reason, bool TimedOut = false, bool ConnectionLost = false);
 
 public sealed record AdminSmLog(IReadOnlyList<SmLogEntry> Entries);
 
