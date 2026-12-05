@@ -1,6 +1,6 @@
 # Scenario creator
 
-Status: plan written 2026-12-05. Slices 1 and 2 built 2026-12-05 (`ScenarioCreatorStoreTests`, `ScenarioRaceBuilderTests`); slices 3–5 not started. Save does not check the portrait pack until slice 3. Backlog item 20. `creator.json` also stores `Namespace`, which the re-save rule checks. The plan is client and `Pulsar4X.Client.Host` only. Engine, `Pulsar4X.Api` and `Pulsar4X.Server.Host` stay untouched. **Blockers needing engine changes: none.** A saved scenario loads through the existing `ModLoader.ApplyScenario(scenarioId, scenarioManifestPath, …)` path.
+Status: plan written 2026-12-05. Slices 1–3 built 2026-12-05 (`ScenarioCreatorStoreTests`, `ScenarioRaceBuilderTests`, `ScenarioPortraitPickerTests`); slices 4–5 not started. The window refuses an unknown portrait pack (pick one to save); the store does not check it, since an unknown pack shows human in game. Backlog item 20. `creator.json` also stores `Namespace`, which the re-save rule checks. The plan is client and `Pulsar4X.Client.Host` only. Engine, `Pulsar4X.Api` and `Pulsar4X.Server.Host` stay untouched. **Blockers needing engine changes: none.** A saved scenario loads through the existing `ModLoader.ApplyScenario(scenarioId, scenarioManifestPath, …)` path.
 
 ## What a scenario is today
 
@@ -38,6 +38,8 @@ A **"Scenario creator..." button** in the `NewGameMenu` footer, next to Cancel, 
 ## Portrait picker
 
 Reuse `PortraitCatalog.Load(<Resources>/Portraits)`, which scans `species/*/species.json`. The shipped packs are `human`, `human-spacer`, `kzari` and `thalox`. The combo shows each `PortraitSpeciesPack.Name` with its `Author` and `License`. The preview draws three faces from `PortraitPicker.Pick(catalog, seed, role, PortraitIdentity.DefaultFactionColour, pack.Id)`, the same way `PortraitBuilderWindow` draws its preview. "Other faces" changes only the preview seeds. Only `PortraitPack` is saved, because people get their own seeds in game from `Portraits.Derive`. An unknown pack falls back to human in `ResolveSpecies`.
+
+Built as `ScenarioPortraitOptions` (`Pulsar4X.Client/State`, no ImGui): the pack options, `Resolve` (an unknown id shows human and is flagged), and `PreviewSeeds(RandomSeed, previewIndex)`. The window's combo shows an unknown id as "Unknown", and Save stays disabled until a loaded pack is picked. With no packs loaded (no `Resources/Portraits`), the combo is disabled and the pack is not checked.
 
 ## Randomise
 

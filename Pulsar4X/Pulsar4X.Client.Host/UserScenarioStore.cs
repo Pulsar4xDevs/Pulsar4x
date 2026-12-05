@@ -98,8 +98,8 @@ public sealed class UserScenarioStore : IScenarioStore
         if (string.IsNullOrEmpty(draft.BaseScenarioId) || !shipped.TryGetValue(draft.BaseScenarioId, out var baseScenario))
             throw new InvalidOperationException($"The base scenario '{draft.BaseScenarioId}' is not installed.");
 
-        // The portrait pack is not checked yet: the picker comes in slice 3, and an unknown pack
-        // falls back to human in game.
+        // The portrait pack is checked by the creator window against the loaded portrait packs,
+        // not here: the store has no portrait folder, and an unknown pack shows human faces in game.
         var problems = RaceDraftRules.Validate(draft.Race, BaseGasSymbols(baseScenario), null);
         if (problems.Count > 0)
             throw new InvalidOperationException("The race cannot be saved. " + string.Join(" ", problems));

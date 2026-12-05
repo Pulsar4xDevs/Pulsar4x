@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client;
@@ -31,6 +32,8 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     string _factionName = "";
     string _factionAbbreviation = "";
     string _raceName = "";
+    ScenarioPortraitOptions? _portraits;
+    int _portraitPreviewIndex;
 
     string _status = "";
     string _errorMessage = "";
@@ -194,6 +197,9 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         if (ImGui.InputText("Race name", ref _raceName, RaceDraftRules.NameBytes))
             race.Name = _raceName;
 
+        _portraits ??= ScenarioPortraitOptions.From(PortraitRenderer.Catalog);
+        DisplayPortraitPicker(race, _portraits, _draft?.RandomSeed ?? 0);
+
         var gases = _catalog?.Gases ?? Array.Empty<CatalogOption>();
         string gasPreview = gases.FirstOrDefault(g => g.Id == race.BreathableGasSymbol) is { } gas
             ? gas.Name + " (" + gas.Id + ")"
@@ -233,7 +239,9 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         }
 
         // Without a catalog there is no gas list to check against; the store still checks it on save.
-        var problems = RaceDraftRules.Validate(race, _catalog?.Gases.Select(g => g.Id), null);
+        // An unknown portrait pack is a problem, so the player picks one. With no packs loaded
+        // there is nothing to pick from and the check is skipped (the game shows human faces).
+        var problems = RaceDraftRules.Validate(race, _catalog?.Gases.Select(g => g.Id), _portraits.PackIds);
         if (problems.Count > 0)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
@@ -242,6 +250,52 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             ImGui.PopStyleColor();
         }
         return problems.Count == 0;
+    }
+
+    /// <summary>The portrait pack combo, its author and licence, and three preview faces.
+    /// Only the pack id is kept; "Other faces" changes the preview seeds and nothing else.</summary>
+    private void DisplayPortraitPicker(RaceDraft race, ScenarioPortraitOptions portraits, int randomSeed)
+    {
+        if (!portraits.Available)
+        {
+            ImGui.BeginDisabled();
+            if (ImGui.BeginCombo("Portraits", race.PortraitPack))
+                ImGui.EndCombo();
+            ImGui.EndDisabled();
+            ImGui.TextDisabled("No portrait packs were found in Resources/Portraits; the pack stays '" + race.PortraitPack + "'.");
+            return;
+        }
+
+        var (shown, known) = portraits.Resolve(race.PortraitPack);
+        string preview = known ? shown!.Name : "Unknown '" + race.PortraitPack + "'";
+        if (ImGui.BeginCombo("Portraits", preview))
+        {
+            foreach (var option in portraits.Packs)
+            {
+                bool selected = known && option.Id == shown!.Id;
+                if (ImGui.Selectable(option.Name + "###portrait-" + option.Id, selected))
+                    race.PortraitPack = option.Id;
+                if (selected)
+                    ImGui.SetItemDefaultFocus();
+            }
+            ImGui.EndCombo();
+        }
+        if (!known)
+            ImGui.TextDisabled("This pack is not installed, so the game would show " + shown!.Name + " faces. Pick a pack to save.");
+        else if (!string.IsNullOrEmpty(shown!.Author) || !string.IsNullOrEmpty(shown.License))
+            ImGui.TextDisabled("By " + (string.IsNullOrEmpty(shown.Author) ? "unknown" : shown.Author)
+                + (string.IsNullOrEmpty(shown.License) ? "" : "   Licence: " + shown.License));
+
+        var renderer = PortraitRenderer.For(_uiState);
+        var seeds = ScenarioPortraitOptions.PreviewSeeds(randomSeed, _portraitPreviewIndex);
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            if (i > 0)
+                ImGui.SameLine();
+            renderer.Draw(seeds[i], PortraitRoles.Civilian, PortraitIdentity.DefaultFactionColour, PortraitRenderer.LargeSize, shown!.Id);
+        }
+        if (ImGui.Button("Other faces"))
+            _portraitPreviewIndex++;
     }
 
     /// <summary>Ideal, Min and Max drags on one row. A changed value is kept and the other two
