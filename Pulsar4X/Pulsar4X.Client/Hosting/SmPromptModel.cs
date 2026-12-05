@@ -12,6 +12,11 @@ public sealed record SmPromptView(
     int Approvals,
     int Needed,
     int Eligible,
+    int AnsweredCount,
+    int Pending,
+    bool TalliesHidden,
+    string TallyLine,
+    string? YourVoteLine,
     bool CanAnswer,
     bool Answered);
 
@@ -57,6 +62,9 @@ public static class SmPromptModel
             Detail(vote.AccessKind),
             timer.SecondsLeft(vote, nowLocalUtc),
             vote.Approvals, vote.Needed, vote.Eligible,
+            AnsweredCount(vote), vote.Pending, vote.TalliesHidden || vote.State is SmVoteState.Open or SmVoteState.WaitingForPlayers,
+            AnsweredLine(vote),
+            YourVoteLine(answered ? vote.YourVote : null),
             CanAnswer: !answered,
             Answered: answered);
     }
@@ -79,6 +87,26 @@ public static class SmPromptModel
 
     /// <summary>The kind as the prompt names it ("Reveal", "Edit", "Observe").</summary>
     public static string KindLabel(SmActionKind kind) => SmSessionRules.Label(kind);
+
+    /// <summary>How many have answered, from Eligible minus Pending. Used while tallies are hidden.</summary>
+    public static int AnsweredCount(SmVoteStatus vote) => Math.Max(0, vote.Eligible - vote.Pending);
+
+    /// <summary>"N of M have answered" (TES-38: show this while the vote is pending, not yes/no counts).</summary>
+    public static string AnsweredLine(SmVoteStatus vote)
+    {
+        int answered = AnsweredCount(vote);
+        int of = Math.Max(vote.Eligible, answered);
+        return $"{answered} of {of} have answered";
+    }
+
+    /// <summary>What this voter chose, or a generic "you answered" when the choice is not on the status. Never anyone else's vote.</summary>
+    public static string? YourVoteLine(SmVoteChoice? yours) => yours switch
+    {
+        SmVoteChoice.Approve => "You approved. Waiting for the others...",
+        SmVoteChoice.Decline => "You declined. Waiting for the others...",
+        SmVoteChoice.HostApproves => "You approved. Waiting for the others...",
+        _ => "You answered. Waiting for the others...",
+    };
 
     /// <summary>The empty-server wait line (not a prompt: nobody answers yet). Uses the server's clock, same as the vote countdown.</summary>
     public static string WaitingLine(SmVoteStatus vote, DateTime nowLocalUtc, SmVoteTimer? timer = null)

@@ -324,7 +324,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             ImGui.TreePop();
         }
         else if (log is not { Count: > 0 })
-            ImGui.TextDisabled("SM log: nothing yet. Every request, vote and entry is logged here (who and what kind of action only). The console reads it from the admin channel; joined players get the same log on the game connection and can open it from the time controls.");
+            ImGui.TextDisabled("SM log: nothing yet. Every request, vote and entry is logged here and shown to all players (who and what kind of action only). The console also reads it from the admin channel.");
     }
 
     /// <summary>Who plus action kind, newest first. Never names or places: the server's log carries neither.</summary>
@@ -352,7 +352,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (flow == null) return;
         ImGui.Spacing();
         bool serverRunning = view.Status == HostServerStatus.Running;
-        string? why = flow.DisabledReason(serverRunning, view.SmSession);
+        string? why = flow.DisabledReason(serverRunning, view.SmSession, DateTime.UtcNow);
         bool idle = flow.Stage == SmRevealStage.Idle;
         ImGui.TextUnformatted("Open a Space Master session (the players are asked first):");
         foreach (var (kind, label, summary) in SmSessionRules.Kinds)
@@ -389,7 +389,9 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 break;
             case SmRevealStage.Requesting:
                 var left = flow.VoteEndsUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end.ToUniversalTime() - DateTime.UtcNow).TotalSeconds)) : 0;
-                ImGui.TextUnformatted($"{activeKind}: waiting for the players' votes... {left} s");
+                // While pending, tallies are hidden: show "N of M have answered", not yes/no counts.
+                string answered = flow.CurrentVote is { } vote ? SmPromptModel.AnsweredLine(vote) + ". " : "";
+                ImGui.TextUnformatted($"{activeKind}: {answered}waiting for the players' votes... {left} s");
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
                 break;
@@ -397,7 +399,16 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 ImGui.TextWrapped(SmSessionRules.HoldsClock(flow.Kind)
                     ? $"{activeKind} approved. Opening it pauses the game for everyone until you leave, shows every faction's information in a separate window, and is logged for everyone."
                     : $"{activeKind} approved. The game keeps running. It shows every faction's information (read-only) in a separate window, and is logged for everyone.");
-                if (ImGui.Button("Open SM window")) _ = flow.ConfirmAsync();
+                if (flow.CurrentVote is { } decided && !decided.TalliesHidden
+                    && decided.State is Pulsar4X.Api.SmVoteState.Approved or Pulsar4X.Api.SmVoteState.ApprovedEmptyServer
+                    && SmPromptModel.Result(decided) is { } tallies)
+                    ImGui.TextUnformatted(tallies);
+                if (flow.EnterRetryable)
+                {
+                    ImGui.TextWrapped(flow.Message ?? SmRevealFlow.EnterDidNotStopInTime);
+                    if (ImGui.Button("Retry")) _ = flow.ConfirmAsync();
+                }
+                else if (ImGui.Button("Open SM window")) _ = flow.ConfirmAsync();
                 ImGui.SameLine();
                 if (ImGui.Button("Not now")) _ = flow.CancelAsync();
                 break;
@@ -409,7 +420,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 if (ImGui.Button("Leave SM")) _ = flow.LeaveAsync();
                 break;
         }
-        if (flow.Message != null && flow.Stage == SmRevealStage.Idle && why == null) ImGui.TextWrapped(flow.Message);
+        if (flow.Message != null && flow.Stage == SmRevealStage.Idle) ImGui.TextWrapped(flow.Message);
     }
 
     private void DrawFooter(HostingSession session, HostConsoleView view, HostedServerRecord record)

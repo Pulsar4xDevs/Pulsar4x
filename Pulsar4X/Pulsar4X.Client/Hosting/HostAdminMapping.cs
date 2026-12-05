@@ -48,7 +48,8 @@ public static class HostAdminMapping
         // Success=true is not approval: read Outcome. Never map Failed to Declined.
         return new SmAccessResult(ToOutcome(r.Outcome), r.Reason,
             EmptyServer: r.Outcome == SmAccessOutcome.ApprovedEmptyServer,
-            Vote: r.Vote);
+            Vote: r.Vote,
+            RetryAfterSeconds: r.RetryAfterSeconds);
     }
 
     /// <summary>A final vote state as an access result; null while it is still WaitingForPlayers or Open.</summary>
@@ -66,8 +67,17 @@ public static class HostAdminMapping
     public static bool IsFinal(SmVoteState state)
         => state is not (SmVoteState.Open or SmVoteState.WaitingForPlayers);
 
-    /// <summary>The log line as shown: the server's role label and action kind only (names, ids and places never travel).</summary>
-    public static SmLogEntry ToLogEntry(Pulsar4X.Api.SmLogEntry e) => new(e.RealUtc, e.Who, e.ActionKind);
+    /// <summary>
+    /// The log line as shown in the console and to players: the server's role label and action kind only.
+    /// A <see cref="SmLogKind.Voted"/> line is always the plain "Voted" form, even when a legacy <c>ActionKind</c> still
+    /// carries the choice (the server no longer sets <c>Vote</c>; older saves might).
+    /// </summary>
+    public static SmLogEntry ToLogEntry(Pulsar4X.Api.SmLogEntry e)
+        => new(e.RealUtc, e.Who, VisibleActionKind(e));
+
+    /// <summary>"Voted" with no choice for a vote line; otherwise the server's ActionKind.</summary>
+    public static string VisibleActionKind(Pulsar4X.Api.SmLogEntry e)
+        => e.Kind == SmLogKind.Voted ? "Voted" : e.ActionKind;
 
     public static IReadOnlyList<SmLogEntry> ToLog(AdminSmLog? log)
         => log == null ? Array.Empty<SmLogEntry>() : log.Entries.Select(ToLogEntry).ToList();

@@ -44,7 +44,8 @@ public enum SmConsentOutcome { Approved, Declined, TimedOut, Cancelled, Failed, 
 
 /// <summary>The decided answer to a Reveal/Edit/Observe request. <see cref="Reason"/> is player-facing (Failed, NeedsServerSupport).
 /// <see cref="EmptyServer"/> is set when access was granted because the empty-server wait ran out with nobody connected.</summary>
-public sealed record SmAccessResult(SmConsentOutcome Outcome, string? Reason = null, bool EmptyServer = false, Pulsar4X.Api.SmVoteStatus? Vote = null);
+public sealed record SmAccessResult(SmConsentOutcome Outcome, string? Reason = null, bool EmptyServer = false, Pulsar4X.Api.SmVoteStatus? Vote = null,
+    int? RetryAfterSeconds = null);
 
 /// <summary>The server's SM session as <c>admin.status</c> reports it: <see cref="SmAccessState.Entered"/> with the kind means the
 /// console is in SM now (Reveal/Edit: the clock is held; Observe: the game runs).</summary>

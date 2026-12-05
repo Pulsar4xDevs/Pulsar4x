@@ -220,6 +220,10 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(already.Reason, Does.Contain("already open"));
             var empty = HostAdminMapping.ToAccessResult(new AdminSmRequestResult(true, null, null, SmAccessOutcome.ApprovedEmptyServer));
             Assert.That((empty.Outcome, empty.EmptyServer), Is.EqualTo((SmConsentOutcome.Approved, true)));
+            var cooled = HostAdminMapping.ToAccessResult(new AdminSmRequestResult(false,
+                "The players were just asked. You can ask again in 120 s.", null, SmAccessOutcome.Failed, RetryAfterSeconds: 120));
+            Assert.That((cooled.Outcome, cooled.RetryAfterSeconds, cooled.Reason),
+                Is.EqualTo((SmConsentOutcome.Failed, 120, "The players were just asked. You can ask again in 120 s.")));
             Assert.That(HostAdminMapping.ToResult(null).Success, Is.False);
             Assert.That(HostAdminMapping.ToResult(new AdminResult(true)).Success, Is.True);
             // Getters may still be null; result methods return TimedOut / ConnectionLost instead.
@@ -237,14 +241,22 @@ namespace Pulsar4X.Tests.Hosting
         public void Log_entries_show_who_and_action_kind_only()
         {
             var entry = new ApiSmLogEntry { Sequence = 3, RealUtc = T0, Kind = SmLogKind.Voted, Action = SmActionKind.Reveal, Vote = SmVoteChoice.Decline };
+            Assert.That(entry.ActionKind, Is.EqualTo("Voted Decline"), "a legacy ActionKind may still carry the choice");
             var mapped = HostAdminMapping.ToLogEntry(entry);
-            Assert.That(mapped, Is.EqualTo(new SmLogEntry(T0, "A player", "Voted Decline")));
+            Assert.That(mapped, Is.EqualTo(new SmLogEntry(T0, "A player", "Voted")),
+                "the player-visible log is always the plain 'Voted' form, with no choice");
+            Assert.That(mapped.Who + " " + mapped.ActionKind, Is.EqualTo("A player Voted"));
+            var fresh = HostAdminMapping.ToLogEntry(new ApiSmLogEntry { Sequence = 4, RealUtc = T0, Kind = SmLogKind.Voted, Action = SmActionKind.Reveal });
+            Assert.That((fresh.Who, fresh.ActionKind), Is.EqualTo(("A player", "Voted")));
+            var approve = HostAdminMapping.ToLogEntry(new ApiSmLogEntry { Sequence = 5, RealUtc = T0, Kind = SmLogKind.Voted, Action = SmActionKind.Reveal, Vote = SmVoteChoice.Approve });
+            Assert.That((approve.Who, approve.ActionKind), Is.EqualTo(("A player", "Voted")), "Approve is also stripped");
             var requested = HostAdminMapping.ToLogEntry(new ApiSmLogEntry { Kind = SmLogKind.Requested, Action = SmActionKind.Reveal, RealUtc = T0 });
             Assert.That((requested.Who, requested.ActionKind), Is.EqualTo(("Host", "Requested Reveal")));
             // The seam type has nowhere to put a name or a place.
             Assert.That(typeof(SmLogEntry).GetProperties().Select(p => p.Name), Is.EquivalentTo(new[] { "Utc", "Who", "ActionKind" }));
             Assert.That(HostAdminMapping.ToLog(null), Is.Empty);
             Assert.That(HostAdminMapping.ToLog(new AdminSmLog(new[] { entry })), Has.Count.EqualTo(1));
+            Assert.That(HostAdminMapping.ToLog(new AdminSmLog(new[] { entry })).Single().ActionKind, Is.EqualTo("Voted"));
         }
 
         [Test]
@@ -414,6 +426,8 @@ namespace Pulsar4X.Tests.Hosting
             Assert.That(HostDisplayText.Safe("Alice\u0007\nInjected"), Is.EqualTo("AliceInjected"));
             Assert.That(HostDisplayText.Safe("Tab\there"), Is.EqualTo("Tabhere"));
             Assert.That(HostDisplayText.Safe("Café"), Is.EqualTo("Café"), "letters and marks stay");
+            Assert.That(HostDisplayText.Safe("Alice\u202EInjected"), Is.EqualTo("AliceInjected"), "bidi overrides are stripped");
+            Assert.That(HostDisplayText.Safe("Zero\u200Bwidth\u200E"), Is.EqualTo("Zerowidth"), "zero-width marks and LTR marks are stripped");
             Assert.That(HostDisplayText.Safe(""), Is.EqualTo(""));
             Assert.That(HostDisplayText.Safe(null), Is.EqualTo(""));
             Assert.That(HostDisplayText.Safe("plain"), Is.EqualTo("plain"));
@@ -606,10 +620,18 @@ namespace Pulsar4X.Tests.Hosting
 
         // ----- the players' prompt -----
 
-        private static SmVoteStatus Vote(SmVoteState state = SmVoteState.Open, bool canVote = true, SmVoteChoice? yours = null, int expiresIn = 60)
-            => new(Guid.Parse("11111111-2222-3333-4444-555555555555"), state, SmActionKind.Reveal, SmRequesterRole.Host,
-                SmConsentMode.Percent, 60, Eligible: 3, Needed: 2, Approvals: 1, Declines: 0, Pending: 2,
-                ExpiresUtc: T0.AddSeconds(expiresIn), ServerNowUtc: T0, CanVote: canVote, YourVote: yours);
+        private static SmVoteStatus Vote(SmVoteState state = SmVoteState.Open, bool canVote = true, SmVoteChoice? yours = null, int expiresIn = 60,
+            int approvals = -1, int declines = 0, int pending = 2, bool? talliesHidden = null)
+        {
+            bool pendingState = state is SmVoteState.Open or SmVoteState.WaitingForPlayers;
+            return new(Guid.Parse("11111111-2222-3333-4444-555555555555"), state, SmActionKind.Reveal, SmRequesterRole.Host,
+                SmConsentMode.Percent, 60, Eligible: 3, Needed: 2,
+                Approvals: approvals >= 0 ? approvals : (pendingState ? 0 : 1),
+                Declines: declines,
+                Pending: pendingState ? pending : 0,
+                ExpiresUtc: T0.AddSeconds(expiresIn), ServerNowUtc: T0, CanVote: canVote, YourVote: yours,
+                TalliesHidden: talliesHidden ?? pendingState);
+        }
 
         [Test]
         public void Prompt_counts_down_on_the_servers_clock_not_the_local_one()
@@ -635,11 +657,17 @@ namespace Pulsar4X.Tests.Hosting
             timer.Observe(Vote(), T0);
             var prompt = SmPromptModel.Prompt(Vote(), timer, T0)!;
             Assert.That(prompt.CanAnswer, Is.True);
-            Assert.That((prompt.Approvals, prompt.Needed, prompt.Eligible), Is.EqualTo((1, 2, 3)));
+            Assert.That(prompt.TalliesHidden, Is.True);
+            Assert.That((prompt.Approvals, prompt.Needed, prompt.Eligible, prompt.Pending, prompt.AnsweredCount), Is.EqualTo((0, 2, 3, 2, 1)),
+                "while pending, Approvals and Declines are 0; N of M is Eligible minus Pending");
+            Assert.That(prompt.TallyLine, Is.EqualTo("1 of 3 have answered"));
             Assert.That(prompt.Title, Does.Contain("host").And.Contain("Reveal"));
             Assert.That(prompt.Detail, Does.Contain("without your name"));
             Assert.That(SmPromptModel.Prompt(Vote(canVote: false), timer, T0), Is.Null, "an SM or empty session is never asked");
-            Assert.That(SmPromptModel.Prompt(Vote(yours: SmVoteChoice.Approve), timer, T0)!.CanAnswer, Is.False);
+            var yours = SmPromptModel.Prompt(Vote(yours: SmVoteChoice.Approve), timer, T0)!;
+            Assert.That(yours.CanAnswer, Is.False);
+            Assert.That(yours.YourVoteLine, Does.Contain("You approved"));
+            Assert.That(yours.TallyLine, Is.EqualTo("1 of 3 have answered"), "the player still sees only the answered count, not yes/no tallies");
             Assert.That(SmPromptModel.Prompt(Vote(), timer, T0, locallyAnswered: true)!.Answered, Is.True);
             Assert.That(SmPromptModel.Prompt(Vote(SmVoteState.Approved), timer, T0), Is.Null);
             Assert.That(SmPromptModel.Prompt(null, timer, T0), Is.Null);
@@ -699,7 +727,8 @@ namespace Pulsar4X.Tests.Hosting
             }));
             client.Raise(new GameEventEnvelope(GameEventType.TimeChanged));
             Assert.That(prompts, Has.Count.EqualTo(1));
-            Assert.That(logs.Select(l => (l.Who, l.ActionKind)), Is.EqualTo(new[] { ("Host", "Requested Reveal"), ("A player", "Voted Approve") }));
+            Assert.That(logs.Select(l => (l.Who, l.ActionKind)), Is.EqualTo(new[] { ("Host", "Requested Reveal"), ("A player", "Voted") }),
+                "A player Voted, with no choice, even when the envelope carried Vote = Approve");
 
             Assert.That(consent.RespondAsync(prompts[0].RequestId, approve: false).Result, Is.True);
             var sent = (SmConsentVoteCommand)client.Submitted.Single();
@@ -709,6 +738,115 @@ namespace Pulsar4X.Tests.Hosting
             consent.Dispose();
             client.Raise(new GameEventEnvelope(GameEventType.SmConsentVote, SmVote: Vote()));
             Assert.That(prompts, Has.Count.EqualTo(1), "disposed: no more events");
+        }
+
+
+        [Test]
+        public void A_pending_vote_shows_how_many_have_answered_not_the_tallies()
+        {
+            var hidden = Vote(pending: 1, talliesHidden: true); // 3 eligible, 1 pending => 2 have answered
+            Assert.That(hidden.Approvals, Is.EqualTo(0));
+            Assert.That(SmPromptModel.AnsweredLine(hidden), Is.EqualTo("2 of 3 have answered"));
+            var timer = new SmVoteTimer();
+            timer.Observe(hidden, T0);
+            var prompt = SmPromptModel.Prompt(hidden, timer, T0)!;
+            Assert.That(prompt.TallyLine, Is.EqualTo("2 of 3 have answered"));
+            Assert.That(prompt.TalliesHidden, Is.True);
+            // The decided status carries the real tallies, including a refusal's decline count.
+            var decided = hidden with { State = SmVoteState.Approved, TalliesHidden = false, Approvals = 2, Declines = 1, Pending = 0 };
+            Assert.That(SmPromptModel.Result(decided), Does.Contain("approved").And.Contain("2 of 2"));
+            Assert.That(SmPromptModel.Prompt(decided, timer, T0), Is.Null, "a decided vote is not a prompt");
+        }
+
+        [Test]
+        public void The_console_flow_carries_the_answered_count_while_the_vote_is_open()
+        {
+            var id = Guid.Parse("11111111-2222-3333-4444-555555555555");
+            var open = Vote();
+            var admin = new FakeHostAdmin { SmResult = new SmAccessResult(SmConsentOutcome.Pending, Vote: open) };
+            var flow = new SmRevealFlow(admin, new FakeSmView(true));
+            var request = flow.RequestAsync(true, 60, T0);
+            Assert.That(SpinWait.SpinUntil(() => flow.Stage == SmRevealStage.Requesting && flow.CurrentVote != null, 2000), Is.True, flow.Message);
+            Assert.That(SmPromptModel.AnsweredLine(flow.CurrentVote!), Is.EqualTo("1 of 3 have answered"));
+            admin.RaiseVote(open with { Pending = 0, ServerNowUtc = T0.AddSeconds(5), TalliesHidden = true });
+            Assert.That(SmPromptModel.AnsweredLine(flow.CurrentVote!), Is.EqualTo("3 of 3 have answered"));
+            admin.RaiseVote(open with { State = SmVoteState.Approved, Approvals = 2, Pending = 0, TalliesHidden = false, ServerNowUtc = T0.AddSeconds(10) });
+            Assert.That(request.Result, Is.EqualTo(SmRevealStage.AwaitingConfirm));
+            Assert.That(flow.CurrentVote!.TalliesHidden, Is.False);
+            Assert.That(SmPromptModel.Result(flow.CurrentVote), Does.Contain("2 of 2"));
+        }
+
+        [Test]
+        public void A_cooldown_refusal_shows_the_reason_and_a_live_countdown_and_blocks_a_new_request()
+        {
+            const string reason = "The players were just asked. You can ask again in 90 s.";
+            var admin = new FakeHostAdmin
+            {
+                SmResult = new SmAccessResult(SmConsentOutcome.Failed, reason, RetryAfterSeconds: 90),
+            };
+            var flow = new SmRevealFlow(admin, new FakeSmView(true));
+            Assert.That(flow.RequestAsync(true, 60, T0, "Reveal").Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow.Message, Is.EqualTo(reason));
+            Assert.That(flow.RetryAtUtc, Is.EqualTo(T0.AddSeconds(90)));
+            Assert.That(flow.CooldownSecondsLeft(T0), Is.EqualTo(90));
+            Assert.That(flow.CooldownSecondsLeft(T0.AddSeconds(30)), Is.EqualTo(60), "the countdown is live");
+            Assert.That(flow.DisabledReason(true, nowUtc: T0.AddSeconds(30)), Is.EqualTo(SmRevealFlow.CooldownMessage(60)));
+            Assert.That(flow.DisabledReason(true, nowUtc: T0.AddSeconds(90)), Is.Null, "buttons come back when it elapses");
+            Assert.That(flow.RequestAsync(true, 60, T0.AddSeconds(10), "Edit").Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal" }), "a second request is not sent during the cooldown");
+        }
+
+        [Test]
+        public void A_prompted_refusal_or_timeout_starts_the_two_minute_cooldown_but_an_empty_wait_cancel_does_not()
+        {
+            var admin = new FakeHostAdmin { SmResult = new SmAccessResult(SmConsentOutcome.Declined) };
+            var flow = new SmRevealFlow(admin, new FakeSmView(true));
+            Assert.That(flow.RequestAsync(true, 60, T0, "Reveal").Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow.Message, Does.Contain("declined"));
+            Assert.That(flow.CooldownSecondsLeft(T0), Is.EqualTo(120));
+            Assert.That(flow.DisabledReason(true, nowUtc: T0), Does.Contain("You can ask again in 120 s"));
+
+            var waiting = new SmVoteStatus(Guid.NewGuid(), SmVoteState.WaitingForPlayers, SmActionKind.Reveal, SmRequesterRole.Host,
+                SmConsentMode.Percent, 75, 0, 0, 0, 0, 0, T0.AddSeconds(30), T0);
+            var waitAdmin = new FakeHostAdmin { SmResult = new SmAccessResult(SmConsentOutcome.Pending, Vote: waiting) };
+            var waitFlow = new SmRevealFlow(waitAdmin, new FakeSmView(true));
+            var request = waitFlow.RequestAsync(true, 60, T0);
+            Assert.That(SpinWait.SpinUntil(() => waitFlow.Stage == SmRevealStage.WaitingForPlayers, 2000), Is.True);
+            waitFlow.CancelAsync().Wait();
+            Assert.That(request.Result, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(waitFlow.RetryAtUtc, Is.Null, "nobody was asked during the empty-server wait");
+            Assert.That(waitFlow.DisabledReason(true, nowUtc: T0), Is.Null);
+        }
+
+        [Test]
+        public void Enter_timeout_keeps_the_approval_so_the_host_can_retry_without_a_new_vote()
+        {
+            var admin = new FakeHostAdmin { EnterResult = HostAdminResult.Fail(SmRevealFlow.EnterDidNotStopInTime) };
+            var view = new FakeSmView(true);
+            var flow = new SmRevealFlow(admin, view);
+            flow.RequestAsync(true, 60, T0, "Reveal").Wait();
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.AwaitingConfirm));
+            Assert.That(flow.ConfirmAsync().Result, Is.False);
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.AwaitingConfirm), "approval stays; no new vote");
+            Assert.That(flow.EnterRetryable, Is.True);
+            Assert.That(flow.Message, Is.EqualTo(SmRevealFlow.EnterDidNotStopInTime));
+            Assert.That(view.Opened, Is.False);
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter" }));
+
+            admin.EnterResult = HostAdminResult.Ok();
+            Assert.That(flow.ConfirmAsync().Result, Is.True);
+            Assert.That(flow.Stage, Is.EqualTo(SmRevealStage.Entered));
+            Assert.That(flow.EnterRetryable, Is.False);
+            Assert.That(admin.Calls, Is.EqualTo(new[] { "request Reveal", "enter", "enter" }), "Retry is a second Enter, not a new request");
+
+            // A different Enter refusal is not retryable: say exactly what happened and go back to Idle.
+            var other = new FakeHostAdmin { EnterResult = HostAdminResult.Fail("No SM access granted.") };
+            var flow2 = new SmRevealFlow(other, new FakeSmView(true));
+            flow2.RequestAsync(true, 60, T0, "Reveal").Wait();
+            Assert.That(flow2.ConfirmAsync().Result, Is.False);
+            Assert.That(flow2.Stage, Is.EqualTo(SmRevealStage.Idle));
+            Assert.That(flow2.EnterRetryable, Is.False);
+            Assert.That(flow2.Message, Is.EqualTo("No SM access granted."));
         }
 
         private sealed class FakeGameClient : IGameClient

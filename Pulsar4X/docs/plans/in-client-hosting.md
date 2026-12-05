@@ -115,10 +115,9 @@ Contract: `/workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md` (serv
   answer, or the server saved but did not exit. On Unix that fallback is SIGTERM first (Server.Host saves on SIGTERM), then a
   wait, then SIGKILL only if that process is still running; on Windows it is an immediate kill (no SIGTERM-save path). If the
   server says the save failed it is left running; "Stop without saving" kills it. "Play is lost" is only shown for Force or Windows.
-- Console clock controls (Pause, Resume, Step once, Set step) and the SM threshold (None / N% / All) are live. The console's
-  SM log (who, a role, plus action kind) is read from the admin channel. Joined players get the Approve/Decline prompt with a
-  countdown (`SmConsentWindow`, from `IClientGalaxy.SmVote`) and can open the same log from the time controls (it is also
-  pushed on the game connection, not only served on the admin channel).
+- Console clock controls (Pause, Resume, Step once, Set step) and the SM threshold (None / N% / All) are live. The SM log shows
+  who (a role) plus action kind. Players get the Approve/Decline prompt with a countdown (`SmConsentWindow`, from
+  `IClientGalaxy.SmVote`) and an "SM log..." button in the time controls.
 - Reveal runs consent → local confirm → open, but stays disabled: the server has no network SM bind (contract section 7), so
   there is nothing to open. Needs a GameMaster session on the admin channel, or SM snapshots, from the engine side.
 
@@ -184,4 +183,14 @@ This replaces the "Reveal stays disabled" notes above. Contract sections 8 and 9
 - No-admin Stop on Unix sends SIGTERM to the recorded pid (after the IsSameProcess check) and waits 15 s; Server.Host saves on SIGTERM. SIGKILL is only after that grace, or on an explicit "Stop without saving". Windows still kills immediately, and the "play is lost" warning is only for Force or Windows.
 - Lobby faction and player names have control characters stripped on display (and in the console view).
 - `IsSameProcess` treats an unknown start time as not ours unless `/proc/<pid>/cmdline` (or the Windows image name) is Pulsar4X.Server.Host.
-- The console SM log wording no longer says it is "shown to all players" as if that were the only channel: the console reads it from the admin channel; joined players also get it on the game connection.
+
+
+## TES-38 client follow-up (engine `6a8141550`)
+
+Contract sections 4, 6 and 10.
+
+- While a vote is pending, Approvals and Declines are 0 and `TalliesHidden` is true. The player prompt and the console show "N of M have answered" (Eligible minus Pending). Each voter still sees their own vote. Real tallies appear only on the decided result.
+- A request refused during the re-request cooldown shows the server's Reason ("The players were just asked…") and `RetryAfterSeconds`, with a live countdown, and the request buttons stay off until it elapses. The same 2 min cooldown starts locally after a prompted vote ends Refused, TimedOut or Cancelled. An empty-server-wait cancel and any approval do not start it.
+- Player-visible vote log lines are "A player" / "Voted", with no choice, even when a legacy `ActionKind` still carries one. The SM log is shown to all players (pushed on the game connection as well as served on the admin channel).
+- If Enter refuses with "The game did not stop in time to enter SM; try again.", the console keeps the approval and offers Retry (a second Enter, no new vote). Other Enter refusals return to Idle and show that Reason.
+- `HostDisplayText.Safe` also strips bidi and other format characters. The server cleans lobby names too.

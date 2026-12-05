@@ -80,12 +80,44 @@ public sealed class SmRevealFlow
     /// <summary>Set when Requesting: when the vote ends at the latest (request time + the timeout).</summary>
     public DateTime? VoteEndsUtc { get; private set; }
 
-    /// <summary>Why Reveal is disabled right now, or null when it can be started.</summary>
-    public string? DisabledReason(bool serverRunning, HostSmSession? serverSession = null)
+    /// <summary>The latest vote status for the in-flight request (answered counts while pending, tallies once decided).</summary>
+    public Pulsar4X.Api.SmVoteStatus? CurrentVote { get; private set; }
+
+    /// <summary>When the re-request cooldown ends (UTC). After a prompted vote is refused, times out, or is cancelled,
+    /// or when the server refuses with <c>RetryAfterSeconds</c>.</summary>
+    public DateTime? RetryAtUtc { get; private set; }
+
+    /// <summary>The last cooldown Reason from the server, if any.</summary>
+    public string? CooldownServerReason { get; private set; }
+
+    /// <summary>True when Enter refused because the clock did not stop in time: approval is still held, so Confirm can be retried.</summary>
+    public bool EnterRetryable { get; private set; }
+
+    /// <summary>The server's default re-request cooldown after a prompted vote ends Refused, TimedOut or Cancelled.</summary>
+    public static readonly TimeSpan DefaultRequestCooldown = TimeSpan.FromMinutes(2);
+
+    /// <summary>The exact Reason Enter returns when the 5 s stop wait runs out (approval stays; Retry Enter, do not start a new vote).</summary>
+    public const string EnterDidNotStopInTime = "The game did not stop in time to enter SM; try again.";
+
+    public static bool IsEnterRetryable(string? reason)
+        => reason != null && reason.StartsWith("The game did not stop in time to enter SM", StringComparison.Ordinal);
+
+    /// <summary>"The players were just asked. You can ask again in N s." with a live N.</summary>
+    public static string CooldownMessage(int secondsLeft)
+        => $"The players were just asked. You can ask again in {Math.Max(0, secondsLeft)} s.";
+
+    /// <summary>Seconds left on the re-request cooldown, or null when it is not running.</summary>
+    public int? CooldownSecondsLeft(DateTime nowUtc)
+        => RetryAtUtc is { } until && until > nowUtc ? (int)Math.Ceiling((until - nowUtc).TotalSeconds) : null;
+
+    /// <summary>Why Reveal is disabled right now, or null when it can be started. Pass <paramref name="nowUtc"/> so a
+    /// cooldown countdown stays live (the console passes the current time each frame).</summary>
+    public string? DisabledReason(bool serverRunning, HostSmSession? serverSession = null, DateTime? nowUtc = null)
         => !_opener.CanOpen ? _opener.MissingReason
          : !serverRunning ? "The server is not running."
          : !_admin.IsSupported ? "The admin channel is not connected: " + _admin.UnsupportedReason
          : Stage is not SmRevealStage.Idle ? "An SM request is already in progress."
+         : CooldownSecondsLeft(nowUtc ?? DateTime.UtcNow) is { } left ? CooldownMessage(left)
          : SmSessionRules.BlockedByServerState(serverSession);
 
     /// <summary>Ask for consent. Starts with a pending request so a long empty-server wait can be shown, then follows
@@ -97,7 +129,7 @@ public sealed class SmRevealFlow
             if (!SmSessionRules.TryParse(accessKind, out var wanted)) { Message = $"Unknown SM kind \"{accessKind}\"."; return Stage; }
             if (Stage == SmRevealStage.Idle) _kind = wanted.ToString();
         }
-        if (DisabledReason(serverRunning, serverSession) is { } why) { Message = why; return Stage; }
+        if (DisabledReason(serverRunning, serverSession, nowUtc) is { } why) { Message = why; return Stage; }
         _cts = new CancellationTokenSource();
         Stage = SmRevealStage.Requesting;
         VoteEndsUtc = nowUtc.AddSeconds(voteTimeoutSeconds);
@@ -133,6 +165,9 @@ public sealed class SmRevealFlow
 
     private void Apply(SmAccessResult result, DateTime nowUtc)
     {
+        if (result.Vote != null) CurrentVote = result.Vote;
+        if (result.RetryAfterSeconds is { } retry)
+            SetCooldown(nowUtc, retry, result.Reason);
         if (result.Outcome == SmConsentOutcome.Pending)
         {
             var vote = result.Vote;
@@ -154,12 +189,17 @@ public sealed class SmRevealFlow
         if (result.Outcome == SmConsentOutcome.Approved)
         {
             Stage = SmRevealStage.AwaitingConfirm;
+            EnterRetryable = false;
             Message = result.EmptyServer
                 ? "Approved: nobody connected during the empty-server wait. Confirm to open the SM view."
                 : "The players approved. Confirm to open the SM view.";
         }
         else
         {
+            // A prompted vote that ends Refused, TimedOut or Cancelled starts the 2 min cooldown (the empty-server wait
+            // never asked anyone, and an approval does not). The server's RetryAfterSeconds, if present, wins.
+            bool prompted = Stage == SmRevealStage.Requesting
+                || CurrentVote is { State: Pulsar4X.Api.SmVoteState.Open };
             Stage = SmRevealStage.Idle;
             Message = result.Outcome switch
             {
@@ -168,18 +208,35 @@ public sealed class SmRevealFlow
                 SmConsentOutcome.Cancelled => "The request was cancelled.",
                 _ => result.Reason ?? "The request could not be made.",
             };
+            if (result.RetryAfterSeconds is null
+                && prompted
+                && result.Outcome is SmConsentOutcome.Declined or SmConsentOutcome.TimedOut or SmConsentOutcome.Cancelled)
+                SetCooldown(nowUtc, (int)DefaultRequestCooldown.TotalSeconds, null);
         }
+    }
+
+    private void SetCooldown(DateTime nowUtc, int seconds, string? serverReason)
+    {
+        if (seconds <= 0) { RetryAtUtc = null; CooldownServerReason = null; return; }
+        RetryAtUtc = nowUtc.AddSeconds(seconds);
+        CooldownServerReason = serverReason;
     }
 
     /// <summary>Withdraw an open request (including the empty-server wait).</summary>
     public async Task CancelAsync()
     {
+        bool prompted = Stage == SmRevealStage.Requesting;
         if (Stage is SmRevealStage.Requesting or SmRevealStage.WaitingForPlayers)
         {
             _cts?.Cancel();
             await _admin.CancelSmRequestAsync().ConfigureAwait(false);
+            // The empty-server wait never asked anyone, so it does not start the cooldown; a cancel after a prompt does.
+            if (prompted && RetryAtUtc is null) SetCooldown(DateTime.UtcNow, (int)DefaultRequestCooldown.TotalSeconds, null);
         }
-        else if (Stage == SmRevealStage.AwaitingConfirm) { Stage = SmRevealStage.Idle; Message = "Cancelled."; }
+        else if (Stage == SmRevealStage.AwaitingConfirm)
+        {
+            Stage = SmRevealStage.Idle; EnterRetryable = false; Message = "Cancelled.";
+        }
     }
 
     /// <summary>The host's local confirm after approval: tell the server the console entered (logged), then pull the first snapshot
@@ -195,9 +252,19 @@ public sealed class SmRevealFlow
         var entered = await _admin.EnterSmAsync().ConfigureAwait(false);
         if (!entered.Success)
         {
-            Stage = SmRevealStage.Idle; Message = entered.Reason ?? "The server did not accept SM entry.";
+            // The 5 s stop wait ran out: approval stays (SmState = Approved). Retry Enter, do not start a new vote.
+            if (IsEnterRetryable(entered.Reason))
+            {
+                EnterRetryable = true;
+                Message = entered.Reason ?? EnterDidNotStopInTime;
+                return false;
+            }
+            EnterRetryable = false;
+            Stage = SmRevealStage.Idle;
+            Message = entered.Reason ?? "The server did not accept SM entry.";
             return false;
         }
+        EnterRetryable = false;
         if (!await _opener.OpenAsync(_kind).ConfigureAwait(false))
         {
             var reason = _opener.OpenError ?? "The SM view could not be opened.";
