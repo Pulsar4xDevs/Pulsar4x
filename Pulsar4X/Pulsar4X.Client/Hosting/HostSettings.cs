@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Hosting;
 
@@ -50,6 +51,19 @@ public sealed record HostSettings
     /// <summary>The name the host joins with.</summary>
     public string PlayerName { get; init; } = "Host";
 
+    /// <summary>Null omits the autosave flags so the server keeps the save's (or engine default) setting.
+    /// True passes <c>--autosave</c>, false passes <c>--no-autosave</c>.</summary>
+    public bool? AutosaveEnabled { get; init; }
+
+    /// <summary>Passed as <c>--autosave-interval-days</c> when set (1 to 3650); omitted when autosave is off.</summary>
+    public int? AutosaveIntervalDays { get; init; }
+
+    /// <summary>Passed as <c>--autosave-count</c> when set (1 to 20); omitted when autosave is off.</summary>
+    public int? AutosaveCount { get; init; }
+
+    /// <summary>Passed as <c>--autosave-dir</c> when set (unsaved / no <c>--save-path</c> games only).</summary>
+    public string? AutosaveDir { get; init; }
+
     /// <summary>Player-facing problems; empty when the settings can be used. <paramref name="humanFactionIds"/>
     /// (when known) are the save's human factions, which the slots must come from.</summary>
     public IReadOnlyList<string> Validate(IReadOnlyCollection<int>? humanFactionIds = null)
@@ -80,6 +94,18 @@ public sealed record HostSettings
             errors.Add("The empty-server SM wait must be between 0 and 7 days (0 = no wait).");
         if (AutoJoin && string.IsNullOrWhiteSpace(PlayerName))
             errors.Add("Enter the name you join with.");
+        if (AutosaveEnabled is false && (AutosaveIntervalDays != null || AutosaveCount != null))
+            errors.Add("Autosave interval and count cannot be set when autosave is off.");
+        if (AutosaveIntervalDays != null || AutosaveCount != null)
+        {
+            var check = new AutosaveSettings
+            {
+                IntervalDays = AutosaveIntervalDays ?? AutosaveSettings.DefaultIntervalDays,
+                Count = AutosaveCount ?? AutosaveSettings.DefaultCount,
+            };
+            if (check.Validate() is { } autosaveError)
+                errors.Add(autosaveError);
+        }
         return errors;
     }
 

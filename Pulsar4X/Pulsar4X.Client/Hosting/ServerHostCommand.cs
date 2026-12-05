@@ -35,7 +35,9 @@ public static class ServerHostCommand
     /// shows exactly what was asked for), <c>--tokens</c> and <c>--admin-file</c> (turns the admin channel on);
     /// <c>--sm-consent</c>, <c>--sm-timeout</c> and <c>--sm-empty-wait</c> when set (omitting a flag keeps the server
     /// default: 75% / 60 s / 1 h for a new game, None for a legacy save); <c>--slots</c> only when the player narrowed
-    /// them, <c>--require-mod-hash</c> when asked.</summary>
+    /// them, <c>--require-mod-hash</c> when asked; <c>--autosave</c> / <c>--no-autosave</c>,
+    /// <c>--autosave-interval-days</c>, <c>--autosave-count</c> and <c>--autosave-dir</c> when the host
+    /// set them (omitting them keeps the save's settings).</summary>
     public static IReadOnlyList<string> BuildArguments(HostLaunch launch)
     {
         var s = launch.Settings;
@@ -70,6 +72,28 @@ public static class ServerHostCommand
         }
         if (s.RequireModHash)
             args.Add("--require-mod-hash");
+        if (s.AutosaveEnabled is false)
+            args.Add("--no-autosave");
+        else
+        {
+            if (s.AutosaveEnabled is true)
+                args.Add("--autosave");
+            if (s.AutosaveIntervalDays is { } days)
+            {
+                args.Add("--autosave-interval-days");
+                args.Add(days.ToString(CultureInfo.InvariantCulture));
+            }
+            if (s.AutosaveCount is { } count)
+            {
+                args.Add("--autosave-count");
+                args.Add(count.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(s.AutosaveDir))
+        {
+            args.Add("--autosave-dir");
+            args.Add(s.AutosaveDir.Trim());
+        }
         return args;
     }
 

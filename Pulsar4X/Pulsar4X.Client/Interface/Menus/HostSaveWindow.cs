@@ -19,7 +19,7 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
     private SaveHumanFactions? _factions;
     private string? _error;
     // A saved game keeps its own SM consent setting unless the host picks another.
-    private readonly HostSettingsDraft _draft = new() { SmChoice = SmConsentChoice.FromSave };
+    private readonly HostSettingsDraft _draft = new() { SmChoice = SmConsentChoice.FromSave, AutosaveOverride = false };
 
     private HostSaveWindow() { }
 
@@ -41,7 +41,7 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
 
         if (_savePath == null)
         {
-            bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoad(), _error);
+            bool accepted = FileDialog.DisplayLoad(ref _filePath, ref _fileName, ref IsActive, FileDialogLocations.GameLoadWithAutosaves(_uiState.Lifecycle), _error);
             if (!IsActive) { BackToMenu(); return; }
             if (!accepted || string.IsNullOrEmpty(_fileName)) return;
             string path = Path.Combine(_filePath, _fileName);

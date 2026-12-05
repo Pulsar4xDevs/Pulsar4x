@@ -90,7 +90,7 @@ Done on the client (Pulsar4X.Client/Hosting, Interface/Menus/Host*.cs):
   `Saves/<corp> - hosted - <time>.sav` (never run in the client) and starts the server on it.
 - Main menu: "Host a Save..." (save picked, human factions read from the file's header fields, not loaded) and
   "Host Console..." whenever a server this install started is still running (reattach after a client restart/crash).
-- Server child: `Pulsar4X.Server.Host --save --mods --port --bind (always passed explicitly) --tokens [--slots] [--require-mod-hash]`,
+- Server child: `Pulsar4X.Server.Host --save --mods --port --bind (always passed explicitly) --tokens [--slots] [--require-mod-hash] [--autosave|--no-autosave] [--autosave-interval-days N] [--autosave-count N] [--autosave-dir folder]`,
   located beside the client, in a sibling build output, or via `PULSAR4X_SERVER_HOST`. Not tied to the client: no job
   object or kill-on-exit; on Unix its output goes to `Hosting/server.log` (0600) through `sh -c 'exec ...'` (same pid).
   `Hosting/running-server.json` (pid + start time, port, bind, paths; never tokens) is the reattach record.
@@ -108,7 +108,9 @@ through `HostingSeams.AdminChannelFactory` / `SmConsentFactory`.
 Contract: `/workspace/pulsar4x-team/notes/mp-hosting-contract-20261205.md` (server commit `fb7ff3b9c`).
 
 - `Server.Host` is started with `--admin-file <tokens file>.admin.json`, `--sm-consent none|all|N%` (omitted when Host a Save keeps
-  the save's own), and `--sm-timeout 60`. The record stores `AdminFilePath` (old records derive it from the tokens path).
+  the save's own), and `--sm-timeout 60`. Autosave flags (`--autosave` / `--no-autosave`, `--autosave-interval-days`,
+  `--autosave-count`, `--autosave-dir`) are passed when the host sets them; omitting them keeps the save's settings.
+  The record stores `AdminFilePath` (old records derive it from the tokens path).
 - `AdminChannelHostChannel` (over `AdminChannelClient`) reads the handoff, checks its pid, connects to loopback and reconnects;
   the console polls `getClock` once a second and the SM threshold and log every other second.
 - Stop server = admin Shutdown (save, then the server exits). The process fallback is only when the admin channel does not

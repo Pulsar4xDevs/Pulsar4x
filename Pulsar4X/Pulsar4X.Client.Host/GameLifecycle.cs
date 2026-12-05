@@ -19,6 +19,8 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Interface.Menus;
 
 namespace Pulsar4X.Client.Host;
 
@@ -54,6 +56,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _state = state;
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
+        // Unsaved local games autosave next to the player's Saves folder; the engine does not know that path.
+        GameAutosaver.UserSavesFolder = FileDialogLocations.DefaultSavesFolder();
     }
 
     /// <summary>The running engine game; dev tooling only.</summary>
@@ -359,6 +363,41 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
     }
 
+    public IReadOnlyList<AutosaveListEntry> ListAutosaves(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return Array.Empty<AutosaveListEntry>();
+        try
+        {
+            return GameAutosaver.List(folder)
+                .Select(f => new AutosaveListEntry(f.Path, f.BaseName, f.Slot, f.WrittenUtc))
+                .ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Array.Empty<AutosaveListEntry>();
+        }
+    }
+
+    public AutosaveSettings? GetAutosaveSettings()
+        => _game == null || IsRemote ? null : _game.Autosave;
+
+    public string? ApplyAutosaveSettings(AutosaveSettings settings)
+    {
+        if (_game == null || IsRemote)
+            return "Autosave settings can be changed on a local game only.";
+        if (settings.Validate() is { } error)
+            return error;
+        _game.Autosave = settings;
+        return null;
+    }
+
+    public AutosaveNoticeState? PeekAutosaveLastResult()
+    {
+        if (_game == null || IsRemote) return null;
+        var r = _game.Autosaver.LastResult;
+        return r == null ? null : new AutosaveNoticeState(r.Success, r.Path, r.Slot, r.GameDate, r.Error);
+    }
+
     public bool IsRemote => _remote != null;
 
     public Task<LobbyInfo?> GetLobbyAsync(string host, int port)
@@ -517,6 +556,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
             request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
             request.ThemeId, AssemblyInfo.GetGitHash(), ToGalaxySettings(request.Galaxy)));
-        return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
+        if (created == null) return null;
+        if (request.Autosave != null)
+            created.Game.Autosave = request.Autosave;
+        return (created.Game, created.Faction, created.System, created.Body);
     }
 }
