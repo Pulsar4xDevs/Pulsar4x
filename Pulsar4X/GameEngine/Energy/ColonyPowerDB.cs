@@ -102,6 +102,15 @@ namespace Pulsar4X.Energy
         [JsonProperty]
         public Dictionary<PowerTier, double> TierSatisfaction { get; internal set; } = new();
 
+        /// <summary>
+        /// Who gets delivered power first, top first, with the battery charge and discharge as entries
+        /// (<see cref="PowerPriorityOrder.Default"/> unless the player reorders it). A save without
+        /// the field loads the default; Replace keeps a load from appending to it. Read it through
+        /// <see cref="ColonyPowerProcessor.PriorityOrder"/>, which falls back to the default for a bad list.
+        /// </summary>
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+        public List<PowerPriority> PriorityOrder { get; internal set; } = PowerPriorityOrder.Default.ToList();
+
         /// <summary>Fuel each fuel's plants would burn per day at full output, kg/day, by fuel id.</summary>
         [JsonProperty]
         public Dictionary<string, double> FuelAtFull_kgPerDay { get; internal set; } = new();
@@ -221,6 +230,7 @@ namespace Pulsar4X.Energy
             Plants = db.Plants.Select(p => p with { }).ToList();
             DemandByTier = new Dictionary<PowerTier, double>(db.DemandByTier);
             TierSatisfaction = new Dictionary<PowerTier, double>(db.TierSatisfaction);
+            PriorityOrder = db.PriorityOrder == null ? PowerPriorityOrder.Default.ToList() : new List<PowerPriority>(db.PriorityOrder);
             FuelAtFull_kgPerDay = new Dictionary<string, double>(db.FuelAtFull_kgPerDay);
             LastRecalc = db.LastRecalc;
             IdleStateKey = db.IdleStateKey;

@@ -445,8 +445,9 @@ namespace Pulsar4X.Energy
             power.LifeSupportColonists = colonists;
             power.Demand_kW = demandByTier.Values.Sum();
             // Between daily passes, satisfaction follows what the plants can give now, plus what the
-            // batteries can give on average over a day.
-            power.TierSatisfaction = ShareByTier(power.Delivered_kW + BatterySupply_kW(power, SecondsPerDay), demandByTier);
+            // batteries can give on average over a day, down the colony's priority order.
+            power.TierSatisfaction = Dispatch(PriorityOrder(power), power.Delivered_kW, BatterySupply_kW(power, SecondsPerDay),
+                ChargeWant_kW(power, SecondsPerDay), demandByTier).Shares;
             power.IdleStateKey = IdleStateKey(colonyEntity);
             power.LastRecalc = colonyEntity.StarSysDateTime;
         }
@@ -532,7 +533,8 @@ namespace Pulsar4X.Energy
         /// Each fuel plant burns E / (η × LHV) from the colony stockpile; a fuel that runs
         /// short gives only what its stock covers and its plants stop. Spare delivered power
         /// charges the grid batteries (up to their rate, less the charge loss) and a shortfall
-        /// draws them down first. Tier satisfaction is set from what was actually delivered plus
+        /// draws them down first (the default priority order; <see cref="ColonyPowerDB.PriorityOrder"/>
+        /// can move the tiers and both battery entries). Tier satisfaction is set from what was actually delivered plus
         /// the batteries' share, and events are raised for a new shortage and for a fuel that ran out.
         /// </summary>
         public static void RunDay(Entity colonyEntity, double seconds = SecondsPerDay)
@@ -545,9 +547,8 @@ namespace Pulsar4X.Energy
             // The batteries ask for what they can take today: their charge rate, or less when the
             // room left fills sooner. Charging comes after the demand: plants run for it only with
             // capacity to spare, and it is not part of Demand_kW.
-            double room = Math.Max(0, power.StoreMax_kJ - power.Stored_kJ);
             double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
-            double chargeWant = seconds > 0 ? Math.Min(Math.Max(0, power.MaxCharge_kW), room / (eta * seconds)) : 0;
+            double chargeWant = ChargeWant_kW(power, seconds);
             double wantGen = demandGen + (power.GridEfficiency > 0 ? chargeWant / power.GridEfficiency : 0);
             double solar = power.Plants.Where(p => p.Kind == ColonyPowerPlantKind.Solar).Sum(p => p.Output_kW);
             double remaining = Math.Max(0, wantGen - solar);
@@ -610,30 +611,30 @@ namespace Pulsar4X.Energy
             // the deeper post-runout gap. Splitting the pass into before- and after-runout phases
             // would need each fuel group's own wanted load and a ramp for the other groups after
             // the runout, and would change what TierSatisfaction means for such a day.
+            // Who gets the power, and where the batteries charge and cover, follows the colony's
+            // priority order; the default order is the rule above.
+            var order = PriorityOrder(power);
+            var dispatch = Dispatch(order, delivered, BatterySupply_kW(power, seconds), chargeWant, power.DemandByTier);
             double chargeIn = 0, dischargeOut = 0;
             if (seconds > 0)
             {
-                double surplus = delivered - power.Demand_kW;
-                if (surplus > 0)
-                    chargeIn = Math.Min(surplus, chargeWant);
-                else if (surplus < 0)
-                    dischargeOut = Math.Min(-surplus, Math.Min(Math.Max(0, power.MaxDischarge_kW), power.Stored_kJ / seconds));
+                chargeIn = dispatch.ChargeIn_kW;
+                dischargeOut = dispatch.DischargeOut_kW;
                 power.Stored_kJ = Math.Clamp(power.Stored_kJ + (chargeIn * eta - dischargeOut) * seconds, 0, power.StoreMax_kJ);
             }
             power.BatteryCharge_kW = chargeIn;
             power.BatteryDischarge_kW = dischargeOut;
             power.Battery_kW = chargeIn * eta - dischargeOut;
-            double supply = delivered - chargeIn + dischargeOut;
-            power.TierSatisfaction = ShareByTier(supply, power.DemandByTier);
+            power.TierSatisfaction = dispatch.Shares;
             power.LastDispatch = colonyEntity.StarSysDateTime;
 
             RaiseEvents(colonyEntity, power, groups);
 
-            // Plants whose fuel ran out today show it from now on.
+            // Plants whose fuel ran out today show it from now on. The day's charge and discharge stand.
             if (groups.Any(g => g.Short))
             {
                 Recalc(colonyEntity);
-                power.TierSatisfaction = ShareByTier(supply, power.DemandByTier);
+                power.TierSatisfaction = Dispatch(order, delivered, dischargeOut, chargeIn, power.DemandByTier).Shares;
             }
 
             power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, delivered,
@@ -645,6 +646,17 @@ namespace Pulsar4X.Energy
         {
             if (colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 power.Stored_kJ = Math.Max(0, power.StoreMax_kJ);
+        }
+
+        /// <summary>
+        /// What the batteries ask for over <paramref name="seconds"/>, kW (grid side, before the loss):
+        /// their charge rate, or less when the room left fills sooner.
+        /// </summary>
+        internal static double ChargeWant_kW(ColonyPowerDB power, double seconds)
+        {
+            double room = Math.Max(0, power.StoreMax_kJ - power.Stored_kJ);
+            double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
+            return seconds > 0 ? Math.Min(Math.Max(0, power.MaxCharge_kW), room / (eta * seconds)) : 0;
         }
 
         /// <summary>
@@ -848,27 +860,85 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>
-        /// Shares delivered power out by tier, highest priority first. Each tier gets
-        /// min(1, left / demand). Tiers with no demand are 1.
+        /// Shares delivered power out by tier in the default order, with no batteries. Each tier
+        /// gets min(1, left / demand). Tiers with no demand are 1.
         /// </summary>
         internal static Dictionary<PowerTier, double> ShareByTier(double delivered, Dictionary<PowerTier, double> demandByTier)
+            => Dispatch(PowerPriorityOrder.Default, delivered, 0, 0, demandByTier).Shares;
+
+        /// <summary>What <see cref="Dispatch"/> gave: each tier's share, 0..1, and the batteries' charge and discharge, kW.</summary>
+        internal sealed record PowerDispatch(Dictionary<PowerTier, double> Shares, double ChargeIn_kW, double DischargeOut_kW);
+
+        /// <summary>
+        /// Shares <paramref name="delivered"/> grid power out down <paramref name="order"/>, top first
+        /// (docs/plans/power-priority-order.md). A consumer entry takes what the grid has left, then, below
+        /// <see cref="PowerPriority.BatteryDischarge"/>, the rest of its demand from <paramref name="batterySupply"/>.
+        /// <see cref="PowerPriority.BatteryCharge"/> takes up to <paramref name="chargeWant"/> from what the grid has
+        /// left at its place. Tiers with no demand are 1. With the default order this is the old rule: the
+        /// batteries cover any shortfall, and charging gets only what is left after all demand.
+        /// </summary>
+        internal static PowerDispatch Dispatch(IReadOnlyList<PowerPriority> order, double delivered, double batterySupply,
+            double chargeWant, Dictionary<PowerTier, double> demandByTier)
         {
-            var result = new Dictionary<PowerTier, double>();
-            double left = Math.Max(0, delivered);
+            var shares = new Dictionary<PowerTier, double>();
             foreach (PowerTier tier in Enum.GetValues(typeof(PowerTier)))
+                shares[tier] = 1;
+            double left = Math.Max(0, delivered);
+            double battery = Math.Max(0, batterySupply);
+            bool batteryOn = false;
+            double chargeIn = 0, dischargeOut = 0;
+
+            double Serve(PowerTier tier)
             {
                 double demand = demandByTier.TryGetValue(tier, out var d) ? d : 0;
                 if (demand <= 0)
-                {
-                    result[tier] = 1;
-                    continue;
-                }
-                double got = Math.Min(left, demand);
+                    return 1;
+                double fromGrid = Math.Min(left, demand);
+                left -= fromGrid;
+                double fromBattery = batteryOn ? Math.Min(battery, demand - fromGrid) : 0;
+                battery -= fromBattery;
+                dischargeOut += fromBattery;
+                double got = fromGrid + fromBattery;
                 // Rounding in the dispatch must not leave the last tier at 0.999999...
-                result[tier] = got >= demand * (1 - 1e-9) ? 1 : got / demand;
-                left -= got;
+                return got >= demand * (1 - 1e-9) ? 1 : got / demand;
             }
-            return result;
+
+            foreach (var entry in order)
+            {
+                if (entry == PowerPriority.BatteryDischarge)
+                    batteryOn = true;
+                else if (entry == PowerPriority.BatteryCharge)
+                {
+                    chargeIn = Math.Min(left, Math.Max(0, chargeWant));
+                    left -= chargeIn;
+                }
+                else if (PowerPriorityOrder.TierOf(entry) is PowerTier tier)
+                    shares[tier] = Serve(tier);
+            }
+            // The reserved Charging tier has no entry. No data puts demand in it; if a mod did, it
+            // gets what the grid has left after the whole order.
+            batteryOn = false;
+            shares[PowerTier.Charging] = Serve(PowerTier.Charging);
+            return new PowerDispatch(shares, chargeIn, dischargeOut);
+        }
+
+        /// <summary>The colony's priority order, or the default when the saved one is missing or not valid.</summary>
+        public static IReadOnlyList<PowerPriority> PriorityOrder(ColonyPowerDB power)
+            => PowerPriorityOrder.IsValid(power.PriorityOrder) ? power.PriorityOrder : PowerPriorityOrder.Default;
+
+        /// <summary>
+        /// Sets the colony's priority order (a copy of <paramref name="order"/>) and recalcs, so the
+        /// between-pass estimate follows at once. Returns why not, or null when set.
+        /// </summary>
+        public static string? SetPriorityOrder(Entity colonyEntity, IReadOnlyList<PowerPriority> order)
+        {
+            if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
+                return "This colony has no power grid.";
+            if (PowerPriorityOrder.Refusal(order) is { } refusal)
+                return refusal;
+            power.PriorityOrder = order.ToList();
+            Recalc(colonyEntity);
+            return null;
         }
 
         /// <summary>

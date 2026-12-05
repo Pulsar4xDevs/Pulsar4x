@@ -381,6 +381,12 @@ public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, lo
 /// </summary>
 public sealed record SetAdminManagesWarehouse(int ColonyEntityId, bool Enabled) : GameCommand(ColonyEntityId);
 
+/// <summary>
+/// Sets the colony <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ColonyPowerView.PriorityOrder"/>).
+/// The list must hold every <see cref="PowerPriorityEntry"/> exactly once; an incomplete or duplicate list is rejected.
+/// </summary>
+public sealed record SetPowerPriorityCommand(int TargetEntityId, IReadOnlyList<PowerPriorityEntry> Order) : GameCommand(TargetEntityId);
+
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
 

@@ -101,6 +101,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ClearStockRuleCommand)] = TranslateClearStockRule,
                 [typeof(SetStockRangeCommand)] = TranslateSetStockRange,
                 [typeof(SetAdminManagesWarehouse)] = TranslateSetAdminManagesWarehouse,
+                [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -2266,6 +2267,20 @@ namespace Pulsar4X.Engine.Api
             var set = (SetAdminManagesWarehouse)command;
             var refusal = Pulsar4X.Logistics.StockRules.SetAdminManagesWarehouse(commanded, set.Enabled);
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+        }
+
+        // A direct write, like the stock rules: the order only changes who gets the power.
+        private CommandResult TranslateSetPowerPriority(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetPowerPriorityCommand)command;
+            if (set.Order == null)
+                return CommandResult.Reject("No priority order given.");
+            var order = set.Order.Select(e => (Pulsar4X.Energy.PowerPriority)(int)e).ToList();
+            var refusal = Pulsar4X.Energy.ColonyPowerProcessor.SetPriorityOrder(commanded, order);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateClearStockRule(Entity faction, Entity commanded, GameCommand command)
