@@ -50,7 +50,7 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
         }
         catch (Exception ex) when (!Debugger.IsAttached)
         {
-            _error = ex.ToString();
+            _error = MessageFor(ex);
             return false;
         }
     }
@@ -72,9 +72,19 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
         }
         catch (Exception ex) when (!Debugger.IsAttached)
         {
-            _error = ex.ToString();
+            _error = MessageFor(ex);
             return false;
         }
+    }
+
+    /// <summary>
+    /// A short line for the load dialog: never a stack trace. The engine already writes those messages for the player;
+    /// other failures use the exception message, or a generic line when that is empty.
+    /// </summary>
+    internal static string MessageFor(Exception ex)
+    {
+        string message = ex.GetBaseException().Message;
+        return string.IsNullOrWhiteSpace(message) ? "Could not load that save." : message;
     }
 
     internal override void Display()

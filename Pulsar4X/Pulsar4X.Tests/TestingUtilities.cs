@@ -66,7 +66,8 @@ namespace Pulsar4X.Tests
             var starSystemFactory = new StarSystemFactory(game);
             for (int i = 0; i < numSystems; i++)
             {
-                game.Systems.Add(starSystemFactory.CreateSystem(game, $"System {i + 1}", 0));
+                // Seed 2: the PCG32 generation stream leaves seeds 0 and 1 without planets, and these tests need bodies.
+                game.Systems.Add(starSystemFactory.CreateSystem(game, $"System {i + 1}", 2));
             }
 
             // add a faction:

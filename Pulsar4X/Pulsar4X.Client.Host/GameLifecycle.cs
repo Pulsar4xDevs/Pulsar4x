@@ -188,7 +188,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
-    public GameActivation? Quickstart()
+    public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
@@ -211,8 +211,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         }
 
         var catalog = LoadMods(modManifestPaths, scenario?.Id);
-        var request = BuildQuickstartRequest(
-            modManifestPaths, catalog, RandomNumberGenerator.GetInt32(999999999));
+        // The seed the new-game screen shows (its default, or what the player typed or rerolled there).
+        var request = BuildQuickstartRequest(modManifestPaths, catalog, masterSeed);
+        // ...and its galaxy settings, when the screen was opened.
+        request = request with { Galaxy = galaxy, MaxSystems = galaxySize ?? request.MaxSystems };
 
         var result = CreateGameCore(_modDataStore, request);
         if (result == null)
@@ -464,6 +466,22 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         };
     }
 
+    /// <summary>The new-game screen's galaxy options as engine settings; null keeps the engine defaults.</summary>
+    internal static Pulsar4X.Galaxy.GalaxyGraphSettings? ToGalaxySettings(NewGameGalaxyOptions? options)
+    {
+        if (options == null) return null;
+        return new Pulsar4X.Galaxy.GalaxyGraphSettings
+        {
+            Shape = Enum.TryParse<Pulsar4X.Galaxy.GalaxyShape>(options.Shape, out var shape) ? shape : Pulsar4X.Galaxy.GalaxyShape.Disc,
+            MinLinks = options.MinLinks,
+            MaxLinks = options.MaxLinks,
+            AverageLinks = options.AverageLinks,
+            MinStartSeparationJumps = options.MinStartSeparationJumps,
+            MaxStartSeparationJumps = options.MaxStartSeparationJumps,
+            StartingSystemLinks = options.StartingSystemLinks,
+        };
+    }
+
     /// <summary>Creates the game through the engine's <see cref="GameSetup.Create"/>, stamped with this build's git hash.</summary>
     internal static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(
         ModDataStore modDataStore, NewGameRequest request)
@@ -472,7 +490,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             request.SpeciesId, request.ColonyId, request.SystemId, request.BodyId, request.EnabledSystems,
             request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
             request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
-            request.ThemeId, AssemblyInfo.GetGitHash()));
+            request.ThemeId, AssemblyInfo.GetGitHash(), ToGalaxySettings(request.Galaxy)));
         return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
     }
 }

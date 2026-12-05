@@ -114,15 +114,57 @@ namespace Pulsar4X.Engine
 
         #region PsudoRNG
 
+        /// <summary>
+        /// This manager's node in the game's seed tree (<see cref="SeedTree"/>): the global manager hangs off the game root,
+        /// a system off the root keyed by its system seed. Saved, so a load rebuilds the same sub-streams.
+        /// </summary>
+        [JsonProperty] private ulong _seed;
+
+        /// <summary>
+        /// The pre-seed-tree integer seed. Kept only so old saves still deserialize; a load maps it to <see cref="_seed"/>
+        /// and starts a fresh runtime stream. New saves still write it, but it is not used at run time.
+        /// </summary>
         [JsonProperty] private int _rngSeed = -1;
 
-        public Random RNG;
+        /// <summary>A 32-bit view of <see cref="_seed"/> for code that keys an int seed off the manager (portraits, mineral layers).</summary>
+        internal int RngSeed => SeedTree.ToInt(_seed);
+
+        /// <summary>This manager's node in the seed tree.</summary>
+        internal ulong SeedNode => _seed;
+
+        /// <summary>
+        /// The manager's gameplay stream. A <see cref="Pcg32Random"/> whose state is saved (<see cref="RngStateForSave"/>), so
+        /// a loaded game makes the same rolls the unsaved game would have made.
+        /// </summary>
+        [JsonIgnore]
+        public Random RNG = null!;
+
+        [JsonProperty]
+        private ulong[] RngStateForSave
+        {
+            get => RNG is Pcg32Random pcg ? new[] { pcg.State, pcg.Increment } : Array.Empty<ulong>();
+            set => _restoredRngState = value;
+        }
+
+        private ulong[]? _restoredRngState;
+
+        /// <summary>
+        /// Switches <see cref="RNG"/> from the generation stream to the runtime stream (both children of this manager's
+        /// node), so what generation drew never shifts what the running game rolls. Called once a system is generated.
+        /// </summary>
+        internal void BeginRuntimeStream() => RNG = new Pcg32Random(SeedTree.Derive(_seed, "runtime", 0));
+
+        /// <summary>
+        /// A fresh stream that is a pure function of this manager's node, <paramref name="domain"/> and <paramref name="key"/>.
+        /// Nothing about it is saved: the same key always gives the same rolls, whatever happened before.
+        /// </summary>
+        internal Pcg32Random StreamFor(string domain, long key) => new(SeedTree.Derive(_seed, domain, key));
 
         // Portrait seeds come from their own counter-based stream (see Portraits), so drawing one never moves RNG.
         [JsonProperty] private int _portraitDraws;
 
-        /// <summary>The next person's portrait seed: a hash of this manager's master seed and a saved counter. Never 0.</summary>
-        internal int NextPortraitSeed() => Pulsar4X.People.Portraits.Derive(_rngSeed, ++_portraitDraws);
+        /// <summary>The next person's portrait seed: a hash of this manager's seed and a saved counter. Never 0.</summary>
+        internal int NextPortraitSeed() => Pulsar4X.People.Portraits.Derive(RngSeed, System.Threading.Interlocked.Increment(ref _portraitDraws));
 
         internal int RNGNext()
         {
@@ -154,30 +196,206 @@ namespace Pulsar4X.Engine
         }
         #endregion
 
+        #region Processing context and id blocks
+
+        [ThreadStatic] private static EntityManager? t_current;
+
+        /// <summary>
+        /// The system whose processors are running on this thread, or null on the main thread. While it is set,
+        /// <see cref="Game.RNG"/> and the id generators use this system's own stream and id blocks, so a threaded run
+        /// never shares a stream or a counter between systems, and makes the same draws as a single-threaded one.
+        /// </summary>
+        internal static EntityManager? Current => t_current;
+
+        /// <summary>Makes this manager <see cref="Current"/> until the returned scope is disposed.</summary>
+        internal ProcessingScope EnterProcessing() => new(this);
+
+        internal readonly struct ProcessingScope : IDisposable
+        {
+            readonly EntityManager? _previous;
+            public ProcessingScope(EntityManager manager)
+            {
+                _previous = t_current;
+                t_current = manager;
+            }
+            public void Dispose() => t_current = _previous;
+        }
+
+        /// <summary>A system takes a fresh block when fewer than this many ids are left in its current one.</summary>
+        internal const int IdBlockLowWater = 1024;
+        /// <summary>Ids per block.</summary>
+        internal const int IdBlockSize = 8192;
+
+        // Entity ids (EntityIDGenerator) and cargoable ids (Game.GetEntityID) handed to this system while it runs.
+        // Blocks are reserved from the game-wide counters on the main thread, in system order, before each step.
+        [JsonProperty] private int _entityIdNext, _entityIdEnd, _cargoIdNext, _cargoIdEnd;
+
+        // Ranges reserved this session (not saved). A load still has the current block in the four fields above.
+        readonly List<(int Start, int End)> _reservedEntityIdBlocks = new();
+
+        /// <summary>Entity-id blocks reserved for this system this session, plus the current block if it came from a save.</summary>
+        internal IEnumerable<(int Start, int End)> ReservedEntityIdBlocks
+        {
+            get
+            {
+                if (_entityIdEnd > 0)
+                    yield return (_entityIdEnd - IdBlockSize, _entityIdEnd);
+                foreach (var block in _reservedEntityIdBlocks)
+                    yield return block;
+            }
+        }
+
+        internal bool EntityIdIsInAReservedBlock(int id)
+        {
+            foreach (var (start, end) in ReservedEntityIdBlocks)
+            {
+                if (id >= start && id < end)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Tops up both id blocks from the game-wide counters. Called on the main thread for every active system, in
+        /// system order, before a step runs, in threaded and single-threaded mode alike, so both modes hand out the same ids.
+        /// </summary>
+        internal void TopUpIdBlocks()
+        {
+            if (_entityIdEnd - _entityIdNext < IdBlockLowWater)
+            {
+                int start = EntityIDGenerator.ReserveBlock(IdBlockSize);
+                _entityIdNext = start;
+                _entityIdEnd = start + IdBlockSize;
+                _reservedEntityIdBlocks.Add((start, _entityIdEnd));
+            }
+            if (_cargoIdEnd - _cargoIdNext < IdBlockLowWater)
+            {
+                _cargoIdNext = Game.ReserveCargoIdBlock(IdBlockSize);
+                _cargoIdEnd = _cargoIdNext + IdBlockSize;
+            }
+        }
+
+        /// <summary>The next entity id from this system's block, or false when the block is used up.</summary>
+        internal bool TryTakeEntityId(out int id)
+        {
+            if (_entityIdNext < _entityIdEnd)
+            {
+                id = _entityIdNext++;
+                return true;
+            }
+            id = 0;
+            return false;
+        }
+
+        /// <summary>The next cargoable id from this system's block, or false when the block is used up.</summary>
+        internal bool TryTakeCargoId(out int id)
+        {
+            if (_cargoIdNext < _cargoIdEnd)
+            {
+                id = _cargoIdNext++;
+                return true;
+            }
+            id = 0;
+            return false;
+        }
+
+        /// <summary>
+        /// Walks every manager on the main thread and throws if two entities share an id. The per-add guard is skipped
+        /// on a system thread (other systems' stores are changing), so this is the catch for a duplicate created during
+        /// a step. Cheap enough to run after every step.
+        /// </summary>
+        internal static void ThrowIfDuplicateIds(Game game)
+        {
+            var seen = new Dictionary<int, Entity>();
+            void Check(EntityManager manager)
+            {
+                foreach (var entity in manager.GetAllEntites())
+                {
+                    if (seen.TryGetValue(entity.Id, out var other) && !ReferenceEquals(other, entity))
+                        throw new InvalidOperationException(
+                            $"Duplicate entity id {entity.Id} in {manager.ManagerID} and {other.Manager?.ManagerID}.");
+                    seen[entity.Id] = entity;
+                }
+            }
+            if (game.GlobalManager != null)
+                Check(game.GlobalManager);
+            foreach (var system in game.Systems)
+                Check(system);
+        }
+
+        #endregion
+
         #region Constructors
         internal EntityManager() { }
 
+        /// <param name="seed">
+        /// The system seed: the key of this system's node under the game root. -1 means none was given, and the node is
+        /// keyed by the manager's creation ordinal instead. Ignored for the global manager, which hangs off the root itself.
+        /// </param>
         internal void Initialize(Game game, int seed = -1, bool postLoad = false)
         {
-            SelfInitialize(game);
-            //init PRNG
             if (!postLoad)
             {
-                if (seed == -1)
-                    _rngSeed = game.GlobalManager.RNGNext();
+                ulong root = SeedTree.Root(game.Settings?.MasterSeed ?? 0);
+                if (ReferenceEquals(this, game.GlobalManager))
+                    _seed = SeedTree.Derive(root, "global", 0);
+                else if (seed != -1)
+                    _seed = SeedTree.Derive(root, "system", seed);
                 else
-                    _rngSeed = seed;
+                    _seed = SeedTree.Derive(root, "system-ordinal", game.GlobalManagerDictionary.Count);
 
-                RNG = new Random(seed);
+                RNG = new Pcg32Random(SeedTree.Derive(_seed, "generation", 0));
             }
             else
-                RNG = new Random(_rngSeed);
+            {
+                if (_restoredRngState is { Length: 2 })
+                    RNG = Pcg32Random.FromState(_restoredRngState[0], _restoredRngState[1]);
+                else if (_seed == 0)
+                {
+                    // Old save: no seed-tree node and no PCG state. Replay is not guaranteed until the game is saved again.
+                    // A manager can appear twice in GlobalManagerDictionary (two keys, same instance); the second
+                    // Initialize must not treat the already-migrated node as a broken new-format save.
+                    ulong root = SeedTree.Root(game.Settings?.MasterSeed ?? 0);
+                    if (ReferenceEquals(this, game.GlobalManager))
+                        _seed = SeedTree.Derive(root, "global", 0);
+                    else if (_rngSeed != -1)
+                        _seed = SeedTree.Derive(root, "system", _rngSeed);
+                    else
+                    {
+                        int ordinal = 0;
+                        foreach (var other in game.GlobalManagerDictionary.Values)
+                        {
+                            if (!ReferenceEquals(other, game.GlobalManager) && other._seed != 0)
+                                ordinal++;
+                        }
+                        _seed = SeedTree.Derive(root, "system-ordinal", ordinal);
+                    }
+                    RNG = new Pcg32Random(SeedTree.Derive(_seed, "runtime", 0));
+                }
+                else if (RNG is Pcg32Random)
+                {
+                    // Already migrated earlier in this load (same manager, second dictionary key).
+                }
+                else
+                    throw new UnsupportedSaveException(
+                        "This save is missing the random-number state for a system and cannot be loaded.");
+            }
+
+            SelfInitialize(game, postLoad);
 
             SetEntities();
             InitializeManagerSubPulse(game, postLoad);
 
 
             SetEntities();
+        }
+
+        /// <summary>A GUID-format id that is a pure function of the game seed, the manager's seed node and a salt (first 16 bytes of a SHA-256).</summary>
+        internal static string DerivedManagerId(int masterSeed, ulong managerSeed, int salt = 0)
+        {
+            var hash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes($"pulsar4x-manager:{masterSeed}:{managerSeed}:{salt}"));
+            return new Guid(hash.AsSpan(0, 16)).ToString();
         }
 
         private void InitializeManagerSubPulse(Game game, bool postLoad = false)
@@ -209,13 +427,27 @@ namespace Pulsar4X.Engine
             }
         }
 
-        private void SelfInitialize(Game game)
+        private void SelfInitialize(Game game, bool postLoad)
         {
             Game = game;
 
             if (ManagerID.IsNullOrEmpty())
             {
-                ManagerID = Guid.NewGuid().ToString();
+                // A new manager's id comes from the game seed and its own seed, so the same game seed gives the same
+                // system ids (code that orders systems by id then gives the same order). A load keeps its saved ids.
+                if (postLoad)
+                {
+                    ManagerID = Guid.NewGuid().ToString();
+                }
+                else
+                {
+                    int masterSeed = game.Settings?.MasterSeed ?? 0;
+                    int salt = 0;
+                    ManagerID = DerivedManagerId(masterSeed, _seed, salt);
+                    // Two systems made with the same explicit seed must still get different ids.
+                    while (game.GlobalManagerDictionary.ContainsKey(ManagerID))
+                        ManagerID = DerivedManagerId(masterSeed, _seed, ++salt);
+                }
             }
 
             if (!game.GlobalManagerDictionary.ContainsKey(ManagerID))
@@ -255,6 +487,11 @@ namespace Pulsar4X.Engine
         {
             if (_entities.ContainsKey(entity.Id))
                 throw new ArgumentException($"Entity with ID {entity.Id} already exists");
+            // An id used by another entity anywhere in this game is a duplicate too (two id counters out of step). The
+            // scan of the other systems runs only on the main thread: while systems run in parallel their stores change.
+            if (Game != null && Current == null && Game.GlobalManager != null
+                && Game.GlobalManager.TryGetGlobalEntityById(entity.Id, out var holder) && !ReferenceEquals(holder, entity))
+                throw new ArgumentException($"Entity with ID {entity.Id} already exists in {holder.Manager?.ManagerID}");
 
             entity.Manager = this;
 

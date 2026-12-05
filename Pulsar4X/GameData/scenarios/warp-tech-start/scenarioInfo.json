@@ -29,7 +29,7 @@
     "Body": "planet-earth",
     "Theme": "default-theme",
     "StartingFunds": 25000000,
-    "MaxSystems": 10,
+    "MaxSystems": 200,
     "EleStart": true,
     "FactionName": "United Earth Corp",
     "FactionAbbreviation": "UEC"

@@ -195,7 +195,7 @@ public class DefaultStartTests
         Assert.That(start.BodyId, Is.EqualTo("planet-earth"));
         Assert.That(start.ThemeId, Is.EqualTo("default-theme"));
         Assert.That(start.StartingFunds, Is.EqualTo(25000000));
-        Assert.That(start.MaxSystems, Is.EqualTo(10));
+        Assert.That(start.MaxSystems, Is.EqualTo(200));
         Assert.That(start.EleStart, Is.True);
         Assert.That(start.FactionName, Is.EqualTo("United Earth Corp"));
         Assert.That(start.FactionAbbreviation, Is.EqualTo("UEC"));
@@ -225,7 +225,7 @@ public class DefaultStartTests
         Assert.That(request.BodyId, Is.EqualTo("planet-earth"));
         Assert.That(request.ThemeId, Is.EqualTo("default-theme"));
         Assert.That(request.StartingFunds, Is.EqualTo(25000000));
-        Assert.That(request.MaxSystems, Is.EqualTo(10));
+        Assert.That(request.MaxSystems, Is.EqualTo(200));
         Assert.That(request.EleStart, Is.True);
         Assert.That(request.FactionName, Is.EqualTo("United Earth Corp"));
         Assert.That(request.FactionAbbreviation, Is.EqualTo("UEC"));
@@ -279,8 +279,9 @@ public class DefaultStartTests
     }
 
     [Test]
-    public void CreateGameCore_GeneratesOnlyTheSystemsPastTheIncludedPacks()
+    public void CreateGameCore_GalaxyHoldsTheSystemsPastTheIncludedPacks_AndBuildsOnlyThePacks()
     {
+        // Lazy galaxy: the systems past the packs are procedural stars in the galaxy graph, built only when explored.
         var (store, catalog, paths) = Load(WarpTechStart, BaseMod);
         int included = catalog.IncludedSystemIds.Count;
         Assert.That(included, Is.GreaterThan(0));
@@ -292,12 +293,14 @@ public class DefaultStartTests
         };
         var grown = GameLifecycle.CreateGameCore(store, request);
         Assert.That(grown, Is.Not.Null);
-        Assert.That(grown!.Value.game.Systems, Has.Count.EqualTo(included + 2));
+        Assert.That(grown!.Value.game.Systems, Has.Count.EqualTo(included));
+        Assert.That(grown.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(2));
 
         var shrunkRequest = request with { MaxSystems = included - 1 };
         var shrunk = GameLifecycle.CreateGameCore(store, shrunkRequest);
         Assert.That(shrunk, Is.Not.Null);
         Assert.That(shrunk!.Value.game.Systems, Has.Count.EqualTo(included));
+        Assert.That(shrunk.Value.game.Galaxy!.Graph.StarCount, Is.EqualTo(1), "the galaxy always has at least one procedural star");
     }
 
     [Test]
@@ -320,7 +323,7 @@ public class DefaultStartTests
         Assert.That(request.BodyId, Is.EqualTo(start.BodyId));
         Assert.That(request.EnabledSystems, Is.EqualTo(catalog.IncludedSystemIds));
         Assert.That(request.StartingFunds, Is.EqualTo(25000000));
-        Assert.That(request.MaxSystems, Is.EqualTo(10));
+        Assert.That(request.MaxSystems, Is.EqualTo(200));
         Assert.That(request.EleStart, Is.True);
         Assert.That(request.FactionName, Is.EqualTo("United Earth Corp"));
         Assert.That(request.FactionAbbreviation, Is.EqualTo("UEC"));

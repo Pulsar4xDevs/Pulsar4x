@@ -100,6 +100,13 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public GalaxyFactory GalaxyGen { get; private set; }
 
+        /// <summary>
+        /// The lazy galaxy graph and which of its stars are built. Null for a save from before the lazy galaxy (every
+        /// system built, jump points already paired) and for games made without one (tests that build systems by hand).
+        /// </summary>
+        [JsonProperty]
+        public LazyGalaxy? Galaxy { get; internal set; }
+
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
 
@@ -241,7 +248,15 @@ namespace Pulsar4X.Engine
 
         internal event EventHandler PostLoad;
 
-        internal Random RNG => GlobalManager.RNG;
+        /// <summary>
+        /// The game-wide stream, except on a system's processing thread, where it is that system's own stream. A
+        /// processor that rolls through game.RNG (ship names, commander names, ages) then never shares a stream with
+        /// a system on another thread, and a threaded run rolls the same as a single-threaded one.
+        /// </summary>
+        internal Random RNG => EntityManager.Current?.RNG ?? GlobalManager.RNG;
+
+        /// <summary>The next portrait seed, from the running system's counter on a processing thread, else the global manager's.</summary>
+        internal int NextPortraitSeed() => (EntityManager.Current ?? GlobalManager).NextPortraitSeed();
 
         public Game() { }
 
@@ -313,7 +328,38 @@ namespace Pulsar4X.Engine
             return AtmosphericGases.Values.Where(g => g.ChemicalSymbol.Equals(symbol)).First();
         }
 
-        public static int GetEntityID() => EntityIDCounter++;
+        static readonly object s_cargoIdLock = new();
+
+        /// <summary>
+        /// The next cargoable id. On a system's processing thread it comes from that system's block (see
+        /// <see cref="EntityManager.TopUpIdBlocks"/>), elsewhere from the game-wide counter under a lock.
+        /// </summary>
+        public static int GetEntityID()
+        {
+            if (EntityManager.Current is { } system && system.TryTakeCargoId(out int id))
+                return id;
+            lock (s_cargoIdLock)
+            {
+                if (EntityIDCounter == int.MaxValue)
+                    throw new OverflowException("The cargoable id counter overflowed.");
+                return EntityIDCounter++;
+            }
+        }
+
+        /// <summary>Reserves <paramref name="count"/> consecutive cargoable ids and returns the first.</summary>
+        internal static int ReserveCargoIdBlock(int count)
+        {
+            if (count < 0)
+                throw new ArgumentOutOfRangeException(nameof(count));
+            lock (s_cargoIdLock)
+            {
+                if (count > 0 && EntityIDCounter > int.MaxValue - count)
+                    throw new OverflowException($"The cargoable id counter would overflow (next={EntityIDCounter}, count={count}).");
+                int first = EntityIDCounter;
+                EntityIDCounter += count;
+                return first;
+            }
+        }
 
         /// <summary>
         /// Allocates and returns the next available faction mask index.
@@ -432,6 +478,9 @@ namespace Pulsar4X.Engine
                 foreach (var mgr in loadedGame.GlobalManagerDictionary)
                     mgr.Value.SetEntities();
 
+                // Refuses a galaxy made by another generator version, and recomputes the unexplored galaxy from the seed.
+                loadedGame.Galaxy?.AfterLoad(loadedGame);
+
                 accept?.Invoke(loadedGame);
             }
             catch (Exception) when (RestoreIds(previousCargoId, previousEntityId))
@@ -526,9 +575,6 @@ namespace Pulsar4X.Engine
 
         public void PostNewGameInitialization()
         {
-            // Link all JumpPoints between systems
-            JPFactory.LinkAllJumpPoints(this);
-
             // There are few DB's that need to run the processor when the game begins
             foreach(var system in Systems)
             {

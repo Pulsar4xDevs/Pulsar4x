@@ -43,7 +43,7 @@ public static class AsteroidHelpers
 {
     public static List<(ParticleMaterial partMat, float percent)> GetMats(int seed)
     {
-        Random random = new Random(seed);
+        Random random = new Pcg32Random(SeedTree.Mix(unchecked((ulong)(uint)seed)));
 
         // Example distribution percentages (you can tweak these)
         float totalPercentage = 100.0f;
