@@ -62,9 +62,9 @@ public class ScenarioBatteryTests
             double hours = power.StoreMax_kJ / 3600 / power.Demand_kW;
             // Crew plan phase 4 cut garden-world life support to 0.01 kW a head, so most Earth colonies
             // get up to 16 h: the 1M-person blocs (~11 MW on 900 t, ~11.5 h). Early-tech Earth HQ's 800 t
-            // bank is sized for a few days of potential-load deficit on the 5 MW plant (~32 h of its
-            // ~3.5 MW day-1 demand). Warp-tech Earth HQ stays on 350 t (~13 h). Sealed outposts keep 2-6 h.
-            double maxHours = name == "Earth HQ" ? 36.0 : EarthColonies.Contains(name) ? 16.0 : 6.0;
+            // bank (110 MWh) is kept from the first pass: it is ~42 h of the ~2.6 MW day-1 demand on the 6 MW plant and
+            // ~7 days of the 690 kW shortfall when the lab and refinery work together (power balance, 5 Dec 2026). Warp-tech Earth HQ stays on 350 t (~13 h). Sealed outposts keep 2-6 h.
+            double maxHours = name == "Earth HQ" ? 48.0 : EarthColonies.Contains(name) ? 16.0 : 6.0;
             Assert.That(hours, Is.InRange(2.0, maxHours), name + $" bank covers 2-{maxHours} h of its demand");
         }
     }

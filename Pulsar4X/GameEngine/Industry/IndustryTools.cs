@@ -410,8 +410,9 @@ namespace Pulsar4X.Industry
         }
 
         /// <summary>
-        /// One line's nameplate draw, kW: its facility's <see cref="Pulsar4X.Energy.PowerConsumerAtb"/>
-        /// x health. Null when the facility has no draw (it builds without an energy cap).
+        /// One line's process capacity, kW: its facility's <see cref="Pulsar4X.Energy.PowerConsumerAtb"/>
+        /// (<see cref="Pulsar4X.Energy.PowerConsumerAtb.EffectiveProcessCapacity_kW"/>, not the larger installed
+        /// load it draws) x health. Null when the facility has no draw (it builds without an energy cap).
         /// </summary>
         internal static double? LineNameplate_kW(Entity industryEntity, string lineId)
         {
@@ -420,7 +421,7 @@ namespace Pulsar4X.Industry
                 || facility?.Design == null
                 || !facility.Design.TryGetAttribute<Pulsar4X.Energy.PowerConsumerAtb>(out var consumer))
                 return null;
-            return consumer.Draw_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
+            return consumer.EffectiveProcessCapacity_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
         }
 
         /// <summary>Energy a line may spend in one daily pass, kWh. Unlimited for a line with no nameplate.</summary>

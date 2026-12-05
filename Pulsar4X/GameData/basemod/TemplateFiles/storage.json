@@ -307,9 +307,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Port cranes and transfer handling, 20 W per unit of size.'",
+          "DescriptionFormula": "'Port cranes and transfer handling, 2.5 W per unit of size.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Size') * 0.02) * Pow(PropertyValue('Size') / 100000, -0.15)"
+          "PropertyFormula": "(PropertyValue('Size') * 0.0025) * Pow(PropertyValue('Size') / 100000, -0.15)"
         },
         {
           "Name": "DBargsPower",

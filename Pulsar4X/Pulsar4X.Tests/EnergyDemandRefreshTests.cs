@@ -75,7 +75,7 @@ public class EnergyDemandRefreshTests
         double demand0 = Power.Demand_kW;
         var quiet = Snapshot();
 
-        // Queue steel (3.5 kWh/point): the head job's energy counts at once.
+        // Queue steel (3.5 kWh/point): a running job puts the line at its installed load at once.
         Accept(new QueueIndustryJobCommand(_earth.Id, lineId, "stainless-steel", 5, false, false));
         var steel = line.Jobs.Single();
         Assert.That(RefineryLine().Draw_kW, Is.EqualTo(Expected(lineId, steel)).Within(1e-9));
@@ -87,11 +87,12 @@ public class EnergyDemandRefreshTests
         var hydrolox = line.Jobs.Single(j => j.ItemGuid == "hydrolox");
         Assert.That(RefineryLine().Draw_kW, Is.EqualTo(Expected(lineId, steel)).Within(1e-9));
 
-        // Move hydrolox to the front: the hungrier recipe draws now.
+        // Move hydrolox to the front: a running line draws its installed load whatever the recipe (it used to follow the
+        // recipe's kWh per point; the process capacity, not the draw, now sets how fast a hungry recipe refines).
         Accept(new ChangeIndustryJobPriorityCommand(_earth.Id, lineId, hydrolox.JobID, -1));
         Assert.That(line.Jobs[0], Is.SameAs(hydrolox));
         Assert.That(RefineryLine().Draw_kW, Is.EqualTo(Expected(lineId, hydrolox)).Within(1e-9));
-        Assert.That(RefineryLine().Draw_kW, Is.GreaterThan(Expected(lineId, steel)));
+        Assert.That(RefineryLine().Draw_kW, Is.EqualTo(Expected(lineId, steel)).Within(1e-9), "the recipe no longer changes the draw");
 
         // Cancel both: back to idle.
         Accept(new CancelIndustryJobCommand(_earth.Id, lineId, hydrolox.JobID));
@@ -379,11 +380,11 @@ public class EnergyDemandRefreshTests
 
     double Expected(string lineId, IndustryJob head)
     {
-        var line = Industry.ProductionLines[lineId];
+        // A running line draws its installed load (power balance, 5 Dec 2026): the idle share plus the rest times
+        // Industrial Energy Efficiency's factor. The recipe and the line's rate no longer scale it.
         double nameplate = RefineryLine().Nameplate_kW;
-        double infra = InfrastructureProcessor.GetEfficiency(_earth);
-        double kWhPerDay = line.IndustryTypeRates["refining"] * infra * head.EnergyPerPoint * EnergyTech.IndustrialEnergyFactor(_earth);
-        return Math.Min(nameplate, nameplate * ColonyPowerProcessor.IndustryIdleShare + kWhPerDay / 24);
+        double factor = EnergyTech.IndustrialEnergyFactor(_earth);
+        return nameplate * (ColonyPowerProcessor.IndustryIdleShare + (1 - ColonyPowerProcessor.IndustryIdleShare) * factor);
     }
 
     ColonyPowerConsumer RefineryLine() => Power.Consumers.Single(c => c.DesignId == "default-design-refinery-site");

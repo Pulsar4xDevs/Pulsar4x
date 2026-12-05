@@ -22,8 +22,27 @@ namespace Pulsar4X.Energy
         [JsonProperty]
         public PowerTier Tier { get; internal set; }
 
+        /// <summary>
+        /// Production lines only: the energy a line can turn into work, kW (x 24 = kWh a day), which caps
+        /// its daily points (IndustryTools.LineEnergyBudget_kWh). <see cref="Draw_kW"/> is then the installed
+        /// load, process plus lights, HVAC and machine tools, which a busy line draws in full. 0 (and any
+        /// other consumer, or a design from an older save) means the process capacity is <see cref="Draw_kW"/>.
+        /// </summary>
+        [JsonProperty]
+        public double ProcessCapacity_kW { get; internal set; }
+
+        /// <summary>The process capacity: <see cref="ProcessCapacity_kW"/>, or <see cref="Draw_kW"/> when it is not set.</summary>
+        [JsonIgnore]
+        public double EffectiveProcessCapacity_kW => ProcessCapacity_kW > 0 ? ProcessCapacity_kW : Draw_kW;
+
         [JsonConstructor]
         private PowerConsumerAtb() { }
+
+        /// <summary>A production line: installed load <paramref name="drawKw"/>, energy-to-work capacity <paramref name="processCapacityKw"/>.</summary>
+        public PowerConsumerAtb(double drawKw, double tier, double processCapacityKw) : this(drawKw, tier)
+        {
+            ProcessCapacity_kW = double.IsFinite(processCapacityKw) ? Math.Max(0, processCapacityKw) : 0;
+        }
 
         public PowerConsumerAtb(double drawKw, double tier)
         {

@@ -64,21 +64,15 @@ namespace Pulsar4X.Energy
         public const double FuelReserveDays = 730;
 
         /// <summary>
-        /// Share of its installed capacity a production line (factory, refinery, shipyard) draws with nothing to
-        /// build: lights, HVAC, controls, machine tools kept warm. Power balance pass, 5 Dec 2026: it was 10 %
-        /// of the process capacity; it is now a third of the installed capacity, which is the template's
-        /// process capacity plus that hotel load (<see cref="ProductionInstalledFactor"/>, 1.5x). A working
-        /// line draws the hotel load plus its jobs' build energy, so about 1.5x what it did, and an idle one 0.5x
-        /// of a working line's old draw (it was 0.1x). The process capacity itself, which caps the energy a line
-        /// may spend in a day (IndustryTools.LineEnergyBudget_kWh), is unchanged, so throughput is too.
+        /// Share of its installed load a production line (factory, refinery, shipyard) draws with nothing to
+        /// build: lights, HVAC, controls, machine tools kept warm. Power balance pass, 5 Dec 2026 (second
+        /// version): a line's Power Draw is its installed load, which a busy line draws in full, and idle it
+        /// draws this fifth of it, the same share as an idle lab (<see cref="ResearchIdleShare"/>). It was 10 %
+        /// of a much smaller figure. How much work the line can do in a day is a separate number, the process
+        /// capacity (<see cref="PowerConsumerAtb.ProcessCapacity_kW"/>), which caps its daily energy
+        /// (IndustryTools.LineEnergyBudget_kWh), so a bigger installed load does not change throughput.
         /// </summary>
-        public const double IndustryIdleShare = 1.0 / 3.0;
-
-        /// <summary>
-        /// Installed capacity of a production line over the template's Power Draw (its process capacity):
-        /// 1 / (1 - <see cref="IndustryIdleShare"/>), so the hotel load is <see cref="IndustryIdleShare"/> of the installed total.
-        /// </summary>
-        public static double ProductionInstalledFactor => 1.0 / (1.0 - IndustryIdleShare);
+        public const double IndustryIdleShare = 0.2;
 
         /// <summary>
         /// A working lab's draw multiplier at a funding level (power balance, 5 Dec 2026): about half the
@@ -361,8 +355,7 @@ namespace Pulsar4X.Energy
                     // A lab's nameplate is what it would draw working at its current funding.
                     double nameplate = enabled.Sum(c => consumer.Draw_kW * Math.Clamp((double)c.HealthPercent, 0, 1)
                         * (design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
-                            ? LabFundingFactor(colonyEntity, design, c)
-                            : industry != null && industry.ProductionLines.ContainsKey(c.UniqueID) ? ProductionInstalledFactor : 1));
+                            ? LabFundingFactor(colonyEntity, design, c) : 1));
                     double draw = enabled.Sum(c => FacilityDraw_kW(colonyEntity, industry, design, c, consumer.Draw_kW, infraEfficiency, energyFactor));
                     consumers.Add(new ColonyPowerConsumer(design.UniqueID, design.Name, consumer.Tier, count, draw, nameplate));
                     Add(demandByTier, consumer.Tier, draw);
@@ -487,28 +480,24 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>
-        /// One facility's draw, kW. Not a production line: its nameplate x health. A production line
-        /// draws <see cref="IndustryIdleShare"/> of its nameplate plus what its head job of each industry
-        /// type needs at the line's full rate (rate x infrastructure x kWh per point / 24 h), capped at
-        /// the nameplate. The cap is also what the line can spend in a day (IndustryTools).
-        /// <paramref name="energyFactor"/> is Industrial Energy Efficiency's multiplier on kWh per point.
+        /// One production line's draw, kW: <see cref="IndustryIdleShare"/> of its installed load (the template's
+        /// Power Draw x health) with no job running, and the whole load once any industry type has a job running.
+        /// Industrial Energy Efficiency (<paramref name="energyFactor"/>, 1 at no tech, 0.8 at level 4) takes its
+        /// share off the working part. How much work the line does is a separate matter, capped by its process capacity
+        /// (<see cref="PowerConsumerAtb.ProcessCapacity_kW"/>, IndustryTools.LineEnergyBudget_kWh), so a heavy
+        /// installed load does not change throughput. <paramref name="infraEfficiency"/> is unused here (it scaled the
+        /// jobs' energy when the draw followed it) and kept for the callers' signature.
         /// </summary>
         internal static double ProductionDraw_kW(Pulsar4X.Industry.IndustryAbilityDB industry, ComponentInstance facility,
             double nameplatePerUnit_kW, double infraEfficiency, double energyFactor = 1)
         {
-            // The installed capacity: the process capacity (the template's Power Draw) plus the hotel load.
-            double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1) * ProductionInstalledFactor;
+            double installed = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
             if (!industry.ProductionLines.TryGetValue(facility.UniqueID, out var line))
-                return nameplate;
-            double working_kWhPerDay = 0;
-            foreach (var (type, rate) in line.IndustryTypeRates)
-            {
-                var job = HeadJob(line, type);
-                if (job == null || job.EnergyPerPoint <= 0)
-                    continue;
-                working_kWhPerDay += rate * infraEfficiency * job.EnergyPerPoint * energyFactor;
-            }
-            return Math.Min(nameplate, nameplate * IndustryIdleShare + working_kWhPerDay / 24);
+                return installed;
+            bool busy = line.IndustryTypeRates.Keys.Any(type => HeadJob(line, type) is { EnergyPerPoint: > 0 });
+            return busy
+                ? installed * (IndustryIdleShare + (1 - IndustryIdleShare) * Math.Clamp(energyFactor, 0, 1))
+                : installed * IndustryIdleShare;
         }
 
         /// <summary>

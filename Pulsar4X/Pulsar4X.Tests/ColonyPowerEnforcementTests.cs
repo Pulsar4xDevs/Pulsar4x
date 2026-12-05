@@ -88,17 +88,18 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Brownout_ServesTiersInOrder_AndScalesTheShortTier()
     {
-        // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: 2.2 MW of control (the 2 MW
-        // spaceport), 0.5 MW of storage, idle industry, the mine and one idle lab (0.6 MW), about
-        // 3.6 MW in all. One 3.5 MW thermal plant delivers 3,220 kW: research is the tier left short.
-        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.5)));
+        // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: about 0.5 MW of
+        // control (the 250 kW spaceport), 0.5 MW of storage, idle industry (1.2 MW at 20 % of the factory, refinery and yard),
+        // the mine and one idle lab (0.3 MW), about 2.6 MW in all (power balance, 5 Dec 2026; it was 3.6 MW with the 2 MW
+        // spaceport). One 2.5 MW thermal plant delivers 2,300 kW: research is the tier left short.
+        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 2.5)));
 
         ColonyPowerProcessor.RunDay(_earth);
 
         var p = Power;
-        const double delivered = 3500 * 0.92;
+        const double delivered = 2500 * 0.92;
         Assert.That(p.Demand_kW, Is.GreaterThan(delivered));
-        Assert.That(p.Dispatched_kW, Is.EqualTo(3500).Within(1e-6), "the plant runs flat out");
+        Assert.That(p.Dispatched_kW, Is.EqualTo(2500).Within(1e-6), "the plant runs flat out");
         double left = delivered;
         foreach (PowerTier tier in Enum.GetValues(typeof(PowerTier)))
         {
@@ -112,9 +113,9 @@ public class ColonyPowerEnforcementTests
         Assert.That(p.TierSatisfaction[PowerTier.Research], Is.LessThan(1).And.GreaterThan(0), "research is last, and short");
 
         // More people: life support and control eat the plant, industry goes dark first.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 250_000; // 2,500 kW at the garden 0.01 kW each (crew plan phase 4)
+        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 210_000; // 2,100 kW at the garden 0.01 kW each (crew plan phase 4)
         ColonyPowerProcessor.RunDay(_earth);
-        Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(2500).Within(10), "250k people plus the small trained pool");
+        Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(2100).Within(10), "210k people plus the small trained pool");
         Assert.That(p.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1));
         Assert.That(p.TierSatisfaction[PowerTier.Control], Is.EqualTo((delivered - p.DemandByTier[PowerTier.LifeSupport]) / p.DemandByTier[PowerTier.Control]).Within(1e-9));
         Assert.That(p.TierSatisfaction[PowerTier.Industry], Is.EqualTo(0));
@@ -222,8 +223,9 @@ public class ColonyPowerEnforcementTests
     public void PlantStops_WhenItsFuelRunsOut_AndAnotherFuelTakesUpTheSlack()
     {
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
-        // 5,000 people keep demand high enough that the thermal plant's share needs more than its stock.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 5000;
+        // 30,000 people (300 kW of life support) keep demand high enough that the thermal plant's share needs more than its
+        // stock: with the lighter facility load (power balance, 5 Dec 2026) 5,000 people left its share under 3,000 kg.
+        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 30_000;
         SetStock("hydrocarbons", 3000);   // half a day at full load (6,234 kg/day)
 
         ColonyPowerProcessor.RunDay(_earth);
@@ -373,7 +375,7 @@ public class ColonyPowerEnforcementTests
         labs[0].HealthPercent = 0.5f;
         ColonyPowerProcessor.Recalc(_earth);
         var line = Power.Consumers.Single(c => c.DesignId == "default-design-research-lab");
-        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 2400 * 0.5).Within(1e-3), "one idle 2.4 MW lab at half health");
+        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 1500 * 0.5).Within(1e-3), "one idle 1.5 MW lab at half health");
         Assert.That(line.Count, Is.EqualTo(1));
     }
 

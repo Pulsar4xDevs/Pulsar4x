@@ -795,11 +795,11 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-fission-plant-3",
-      "Name": "Fission Plant 3 MW",
+      "UniqueId": "default-design-fission-plant-5",
+      "Name": "Fission Plant 5 MW",
       "TemplateId": "fission-plant",
       "Properties": [
-        { "Key": "Size", "Value": 3 }
+        { "Key": "Size", "Value": 5 }
       ]
     }
   },

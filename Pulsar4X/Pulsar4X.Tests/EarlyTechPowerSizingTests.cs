@@ -8,25 +8,30 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Names;
 using Pulsar4X.Technology;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Factions;
+using Pulsar4X.Industry;
 
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Early-tech Earth HQ's starter thermal plant is a 5 MW design (not the shared 75 MW
-/// plant the Earth blocs and NPC kits still use). The 800 t grid battery is sized so
-/// that running at full potential drains it in a few days, while day-1 demand stays
-/// inside the plant (after 8 % grid loss) and does not brown out.
-/// Power balance (5 Dec 2026): a lab that is actually researching draws 2.4 MW (scaled by its funding), which
-/// the plant cannot carry with the rest of the grid: the bank covers the gap for about five days, then research
-/// runs at roughly 60 % until the player builds more power. That shortfall is intended.
+/// Early-tech Earth HQ's starter thermal plant is a 6 MW design (not the shared 75 MW plant the Earth blocs and
+/// NPC kits still use), 5.52 MW delivered after 8 % grid loss. The power balance pass (5 Dec 2026, second
+/// version) sizes the loads and the plant together:
+/// a working lab (1.5 MW at funding 1) plus a working factory (1.5 MW) with the refinery (3 MW working, 600 kW idle)
+/// and the shipyard (1.5 MW working, 300 kW idle) idle and the other base loads on (about 1.1 MW) is covered with a
+/// little margin; a lab working beside the refinery browns out, and the shortfall lands on research first. The
+/// 800 t bank (111 MWh) covers a lab-plus-refinery deficit for about a week. That squeeze is intended: the player
+/// decides what to run, or builds more power.
 /// </summary>
 [TestFixture]
 public class EarlyTechPowerSizingTests
 {
     const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
-    const string PlantId = "default-design-thermal-plant-5";
+    const string PlantId = "default-design-thermal-plant-6";
     const string BatteryId = "default-design-grid-battery-800t";
-    const double PlantNameplate_kW = 5_000;
+    const double PlantNameplate_kW = 6_000;
     const double BatteryStore_kJ = 400_000_000; // 800 t × 500 kJ/kg at battery-capacity tech 0
     const double WorkingStock_kg = 50_000;
 
@@ -55,7 +60,7 @@ public class EarlyTechPowerSizingTests
     }
 
     [Test]
-    public void EarthHq_StartsWithTheFiveMegawattPlant_AndAn800tBank()
+    public void EarthHq_StartsWithTheSixMegawattPlant_AndAn800tBank()
     {
         var colony = EarthHq(Start());
         var power = colony.GetDataBlob<ColonyPowerDB>();
@@ -69,10 +74,10 @@ public class EarlyTechPowerSizingTests
         Assert.That(power.StoreMax_kJ, Is.EqualTo(BatteryStore_kJ).Within(1));
         Assert.That(power.Stored_kJ, Is.EqualTo(power.StoreMax_kJ));
 
-        // 730 days at the 5 MW nameplate, plus the 50,000 kg working stock.
+        // 730 days at the 6 MW nameplate, plus the 50,000 kg working stock.
         Assert.That(plant.FuelId, Is.EqualTo("hydrocarbons"));
         double reserveKg = plant.Nameplate_kW * plant.FuelKgPerKJ * 86_400 * ColonyPowerProcessor.FuelReserveDays;
-        Assert.That(Math.Ceiling(reserveKg), Is.EqualTo(22_753_247));
+        Assert.That(Math.Ceiling(reserveKg), Is.EqualTo(27_303_897));
         Assert.That(ColonyPowerProcessor.FuelAvailable_kg(colony, power, "hydrocarbons"),
             Is.EqualTo(Math.Ceiling(reserveKg) + WorkingStock_kg).Within(1e-3));
         Assert.That(ColonyPowerProcessor.FuelAvailable_kg(colony, power, "hydrocarbons"),
@@ -87,7 +92,7 @@ public class EarlyTechPowerSizingTests
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(power.Demand_kW, Is.LessThan(delivered),
             $"day-1 demand {power.Demand_kW:N1} kW must sit inside delivered {delivered:N1} kW");
-        Assert.That(power.Demand_kW, Is.InRange(3_000, 4_000), "typical start demand is about 3.5 MW");
+        Assert.That(power.Demand_kW, Is.InRange(2_300, 3_000), "typical start demand is about 2.6 MW: the base loads plus every line and the lab idle");
 
         for (int day = 0; day < 14; day++)
             ColonyPowerProcessor.RunDay(colony);
@@ -109,7 +114,7 @@ public class EarlyTechPowerSizingTests
         TestContext.Out.WriteLine(
             $"demand {power.Demand_kW:N1} kW, potential {potential:N1} kW, delivered {delivered:N1} kW, deficit {deficit:N1} kW");
 
-        Assert.That(potential, Is.GreaterThan(delivered), "running every load at nameplate outstrips the 5 MW plant");
+        Assert.That(potential, Is.GreaterThan(delivered), "running every load at nameplate outstrips the 6 MW plant");
         Assert.That(power.MaxDischarge_kW, Is.GreaterThan(deficit), "the bank can cover the deficit until it empties");
 
         // RunDay always recalculates live demand, so this is the drain if every consumer
@@ -119,9 +124,9 @@ public class EarlyTechPowerSizingTests
         double rechargeDays = (power.StoreMax_kJ / power.ChargeEfficiency) / surplus / 86_400;
         TestContext.Out.WriteLine($"drain {drainDays:N2} days, recharge at normal demand {rechargeDays:N2} days");
 
-        Assert.That(drainDays, Is.InRange(2.0, 14.0), "a few days to a couple of weeks of full-load deficit");
+        Assert.That(drainDays, Is.InRange(1.0, 14.0), "a day or two of everything-at-nameplate: about 1.5 days");
         Assert.That(surplus, Is.GreaterThan(0));
-        Assert.That(rechargeDays, Is.InRange(2.0, 14.0));
+        Assert.That(rechargeDays, Is.InRange(1.0, 14.0), "the bank refills in a couple of days once the lines go idle");
     }
 
     static (Entity lab, ResearcherDB researcher) Lab(Game game, Entity colony)
@@ -137,57 +142,102 @@ public class EarlyTechPowerSizingTests
         ColonyPowerProcessor.RefreshLab(lab);
     }
 
-    [Test]
-    public void ResearchingLab_OutstripsThePlant_TheBankCoversAboutFiveDays_ThenResearchRunsAtAboutSixtyPercent()
+    /// <summary>Queue a job on a production line (by its design id) so that it is running: the line draws its installed load.</summary>
+    static void RunLine(Game game, Entity colony, string designId)
+    {
+        var faction = game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        var line = industry.ProductionLines
+            .First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
+        var types = line.IndustryTypeRates.Keys.ToHashSet();
+        var item = faction.IndustryDesigns.Values.First(d => types.Contains(d.IndustryTypeID) && faction.Data.EnergyPerPoint(d.IndustryTypeID) > 0);
+        var job = new IndustryJob(faction, item.UniqueID);
+        job.InitialiseJob(5, false);
+        line.Jobs.Add(job);
+    }
+
+    /// <summary>
+    /// One row of the brownout table: the lab researching, plus the named lines running (the others idle), and the other
+    /// base loads on. Returns demand, delivered, days the bank lasts, and the research and industry share with the bank empty.
+    /// </summary>
+    static (double demand, double delivered, double bankDays, double research, double industry) Case(params string[] running)
     {
         var game = Start();
         var colony = EarthHq(game);
         var power = colony.GetDataBlob<ColonyPowerDB>();
         var (lab, researcher) = Lab(game, colony);
-        double idleDemand = power.Demand_kW;
-
         StartResearching(lab, researcher);
-        double delivered = power.Generation_kW * power.GridEfficiency;
-        double labDraw = power.Consumers.Single(c => c.Tier == PowerTier.Research).Draw_kW;
-        double deficit = power.Demand_kW - delivered;
-        TestContext.Out.WriteLine(
-            $"idle demand {idleDemand:N0} kW, researching demand {power.Demand_kW:N0} kW, delivered {delivered:N0} kW, lab {labDraw:N0} kW, deficit {deficit:N0} kW");
-
-        // Supply against demand: idle, the grid has about a megawatt to spare; researching at standard funding it is short.
-        Assert.That(idleDemand, Is.LessThan(delivered));
-        Assert.That(labDraw, Is.EqualTo(2_400).Within(1e-6), "a researching lab draws its 2.4 MW nameplate at standard funding");
-        Assert.That(power.Demand_kW, Is.GreaterThan(delivered), "intended: a researching lab on top of the rest of the grid outstrips the 5 MW plant");
-        Assert.That(deficit, Is.InRange(500, 1_200), "a shortfall the player can close with a megawatt or two of new power, not a collapse");
-        Assert.That(deficit, Is.LessThan(labDraw), "only research is short: everything else still fits inside the plant");
-
-        // The bank covers the deficit for its drain time, then the shortfall lands on research (the last tier).
-        double drainDays = power.StoreMax_kJ / deficit / 86_400;
-        TestContext.Out.WriteLine($"bank drains in {drainDays:N2} days");
-        Assert.That(drainDays, Is.InRange(4.0, 7.0));
-        Assert.That(power.MaxDischarge_kW, Is.GreaterThan(deficit));
-
-        int emptyDay = 0;
-        double efficiencyBeforeEmpty = 1;
-        while (power.Stored_kJ > 1 && emptyDay < 30)
-        {
-            ColonyPowerProcessor.RunDay(colony);
-            emptyDay++;
-            if (power.Stored_kJ > 1)
-                efficiencyBeforeEmpty = ColonyPowerProcessor.Satisfaction(colony, PowerTier.Research);
-        }
-        TestContext.Out.WriteLine($"bank empty after day {emptyDay}");
-        Assert.That(emptyDay, Is.EqualTo(Math.Ceiling(drainDays)).Within(1), "the bank runs dry on the sixth day or so");
-        Assert.That(efficiencyBeforeEmpty, Is.EqualTo(1).Within(1e-9), "full research while the bank lasts");
-
+        foreach (var line in running)
+            RunLine(game, colony, line);
+        ColonyPowerProcessor.Recalc(colony);
+        double demand = power.Demand_kW, delivered = power.Generation_kW * power.GridEfficiency;
+        double deficit = demand - delivered;
+        double bankDays = deficit > 0 ? power.StoreMax_kJ / deficit / 86_400 : double.PositiveInfinity;
+        power.Stored_kJ = 0;
         ColonyPowerProcessor.RunDay(colony);
-        double efficiency = ColonyPowerProcessor.Satisfaction(colony, PowerTier.Research);
-        double labEfficiency = ResearchProcessor.ResearchPowerEfficiency(lab, researcher);
-        TestContext.Out.WriteLine($"research efficiency with the bank empty: {efficiency:P1} (lab sees {labEfficiency:P1})");
-        Assert.That(efficiency, Is.EqualTo((labDraw - deficit) / labDraw).Within(0.02), "the deficit comes off research alone");
-        Assert.That(efficiency, Is.InRange(0.5, 0.75), "about 60 %: the player has to prioritise or build power");
-        Assert.That(labEfficiency, Is.EqualTo(efficiency).Within(1e-9), "the lab's point multiplier is the research tier's share");
-        foreach (var tier in power.TierSatisfaction.Where(t => t.Key != PowerTier.Research))
-            Assert.That(tier.Value, Is.EqualTo(1.0).Within(1e-9), $"{tier.Key} is served in full while research is short");
+        double research = ColonyPowerProcessor.Satisfaction(colony, PowerTier.Research);
+        double industry = ColonyPowerProcessor.Satisfaction(colony, PowerTier.Industry);
+        TestContext.Out.WriteLine(
+            $"[{string.Join("+", running.Select(r => r.Replace("default-design-", "").Replace("-site", "")).DefaultIfEmpty("none"))}] demand {demand:N0} kW, delivered {delivered:N0} kW, " +
+            $"bank {bankDays:N1} d, research {research:P0}, industry {industry:P0}");
+        return (demand, delivered, bankDays, research, industry);
+    }
+
+    const string Factory = "default-design-factory-site", Refinery = "default-design-refinery-site", Yard = "default-design-shipyard";
+
+    [Test]
+    public void LabOnly_IsCovered_WithAWideMargin()
+    {
+        var (demand, delivered, _, research, industry) = Case();
+        Assert.That(demand, Is.InRange(3_600, 4_200), "base 1.1 MW + idle lines 1.2 MW + a working lab 1.5 MW");
+        Assert.That(delivered, Is.EqualTo(5_520).Within(1e-6));
+        Assert.That(delivered - demand, Is.GreaterThan(1_000));
+        Assert.That(research, Is.EqualTo(1).Within(1e-9));
+        Assert.That(industry, Is.EqualTo(1).Within(1e-9));
+    }
+
+    [Test]
+    public void LabAndFactory_AreCovered_WithALittleMargin()
+    {
+        var (demand, delivered, _, research, industry) = Case(Factory);
+        Assert.That(demand, Is.InRange(4_900, 5_100), "lab 1.5 + factory 1.5 + refinery idle 0.6 + yard idle 0.3 + base 1.1 MW");
+        Assert.That(delivered - demand, Is.InRange(0.04 * delivered, 0.15 * delivered), "a little margin: 4-15 % of the delivered power");
+        Assert.That(research, Is.EqualTo(1).Within(1e-9));
+        Assert.That(industry, Is.EqualTo(1).Within(1e-9));
+    }
+
+    [Test]
+    public void LabAndRefinery_BrownOut_ResearchTakesTheShortfall_AndTheBankLastsAboutAWeek()
+    {
+        var (demand, delivered, bankDays, research, industry) = Case(Refinery);
+        Assert.That(demand, Is.InRange(6_100, 6_300), "lab 1.5 + refinery 3 + factory idle 0.3 + yard idle 0.3 + base 1.1 MW");
+        Assert.That(demand, Is.GreaterThan(delivered), "intended brownout");
+        Assert.That(bankDays, Is.InRange(5.5, 8.0), "the 800 t bank carries the 0.7 MW deficit for about a week");
+        Assert.That(research, Is.EqualTo((1_500 - (demand - delivered)) / 1_500).Within(0.01), "the deficit comes off research alone");
+        Assert.That(research, Is.InRange(0.45, 0.65), "about 54 % research");
+        Assert.That(industry, Is.EqualTo(1).Within(1e-9), "industry is served in full while research is short");
+    }
+
+    [Test]
+    public void LabFactoryAndRefinery_StarveResearch_AndNickIndustry()
+    {
+        var (demand, delivered, bankDays, research, industry) = Case(Factory, Refinery);
+        Assert.That(demand, Is.InRange(7_300, 7_500));
+        Assert.That(bankDays, Is.InRange(2.0, 3.0));
+        Assert.That(research, Is.EqualTo(0).Within(1e-9), "the 1.9 MW deficit is more than the whole lab");
+        Assert.That(industry, Is.InRange(0.85, 0.99), "and industry loses a few percent too");
+    }
+
+    [Test]
+    public void EverythingWorking_IsDeepBrownout_AndTheBankLastsAboutADayAndAHalf()
+    {
+        var (demand, delivered, bankDays, research, industry) = Case(Factory, Refinery, Yard);
+        Assert.That(demand, Is.InRange(8_500, 8_700));
+        Assert.That(demand - delivered, Is.GreaterThan(2_500));
+        Assert.That(bankDays, Is.InRange(1.0, 2.0));
+        Assert.That(research, Is.EqualTo(0).Within(1e-9));
+        Assert.That(industry, Is.InRange(0.5, 0.8));
     }
 
     [Test]
@@ -204,29 +254,47 @@ public class EarlyTechPowerSizingTests
         {
             researcher.FundingLevel = level;
             ColonyPowerProcessor.RefreshLab(lab);
-            Assert.That(line().Draw_kW, Is.EqualTo(0.2 * 2_400).Within(1e-6), $"idle at funding {level}");
+            Assert.That(line().Draw_kW, Is.EqualTo(0.2 * 1_500).Within(1e-6), $"idle at funding {level}");
         }
 
         // Researching: 1, 1.5, 2, 2.5, 3 times the nameplate for funding 1..5 (half the lab scales with the points bought).
         ResearchProcessor.AssignTech(researcher, "tech-electromagnetic-sensors");
-        double[] expected = { 2_400, 3_600, 4_800, 6_000, 7_200 };
+        double[] expected = { 1_500, 2_250, 3_000, 3_750, 4_500 };
         for (byte level = 1; level <= 5; level++)
         {
             researcher.FundingLevel = level;
             ColonyPowerProcessor.RefreshLab(lab);
             Assert.That(line().Draw_kW, Is.EqualTo(expected[level - 1]).Within(1e-6), $"working at funding {level}");
             Assert.That(line().Nameplate_kW, Is.EqualTo(expected[level - 1]).Within(1e-6), $"nameplate at funding {level}");
-            Assert.That(ColonyPowerProcessor.LabFundingDrawFactor(level), Is.EqualTo(expected[level - 1] / 2_400).Within(1e-12));
+            Assert.That(ColonyPowerProcessor.LabFundingDrawFactor(level), Is.EqualTo(expected[level - 1] / 1_500).Within(1e-12));
         }
 
         // Unfunded: the lab is idle again.
         researcher.FundingLevel = 0;
         ColonyPowerProcessor.RefreshLab(lab);
-        Assert.That(line().Draw_kW, Is.EqualTo(0.2 * 2_400).Within(1e-6), "no funding is idle");
+        Assert.That(line().Draw_kW, Is.EqualTo(0.2 * 1_500).Within(1e-6), "no funding is idle");
 
         // Power per research point falls as funding rises: the extra money buys the points, not a proportional grid bill.
         for (byte level = 2; level <= 5; level++)
             Assert.That(ColonyPowerProcessor.LabFundingDrawFactor(level) / ResearchProcessor.GetFundingPointModifier(level),
                 Is.LessThan(ColonyPowerProcessor.LabFundingDrawFactor((byte)(level - 1)) / ResearchProcessor.GetFundingPointModifier((byte)(level - 1))));
+    }
+
+    [Test]
+    public void StartingLines_AreSizedAsTheBriefSays_AndIdleAtAFifth()
+    {
+        var game = Start();
+        var colony = EarthHq(game);
+        var power = colony.GetDataBlob<ColonyPowerDB>();
+        double Working(string designId) => power.Consumers.Single(c => c.DesignId == designId).Nameplate_kW;
+        double Idle(string designId) => power.Consumers.Single(c => c.DesignId == designId).Draw_kW;
+
+        Assert.That(Working("default-design-research-lab"), Is.EqualTo(1_500).Within(1e-6));
+        Assert.That(Working(Factory), Is.EqualTo(1_500).Within(1e-6));
+        Assert.That(Working(Refinery), Is.EqualTo(3_000).Within(1e-6), "twice the factory");
+        Assert.That(Working(Yard), Is.EqualTo(1_500).Within(1e-6), "in line with the factory");
+        Assert.That(Working("default-design-spaceport"), Is.EqualTo(250).Within(1e-6));
+        foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard })
+            Assert.That(Idle(id), Is.EqualTo(0.2 * Working(id)).Within(1e-6), id + " idles at 20 %");
     }
 }

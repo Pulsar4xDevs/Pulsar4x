@@ -24,11 +24,11 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-thermal-plant-5",
-      "Name": "Thermal Plant 5 MW",
+      "UniqueId": "default-design-thermal-plant-6",
+      "Name": "Thermal Plant 6 MW",
       "TemplateId": "thermal-plant",
       "Properties": [
-        { "Key": "Size", "Value": 5 }
+        { "Key": "Size", "Value": 6 }
       ]
     }
   },
