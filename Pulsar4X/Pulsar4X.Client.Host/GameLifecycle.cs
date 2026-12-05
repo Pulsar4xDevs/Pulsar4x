@@ -28,6 +28,7 @@ namespace Pulsar4X.Client.Host;
 public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 {
     private readonly GlobalUIState _state;
+    private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
 
     private Game? _game;
@@ -39,12 +40,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     /// their window into the live engine objects the UI library no longer exposes.</summary>
     public static GameLifecycle? Instance { get; private set; }
 
-    public GameLifecycle(GlobalUIState state)
+    /// <param name="userScenarios">Where the scenario creator's scenarios are listed from;
+    /// the default app data folder when null.</param>
+    public GameLifecycle(GlobalUIState state, UserScenarioStore? userScenarios = null)
     {
         // Ensure the composition root only constructs one lifecycle, so Instance is well-defined for the dev tools.
         Debug.Assert(Instance is null, "GameLifecycle constructed more than once; Instance would be overwritten.");
 
         _state = state;
+        _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
     }
@@ -71,9 +75,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .ToList();
 
     public IReadOnlyList<ScenarioOption> GetAvailableScenarios()
+        => ListScenarios(ModsState.AvailableMods.Select(m => m.Path), _userScenarios);
+
+    /// <summary>The shipped scenarios next to the given mods, by namespace, then the user
+    /// scenarios of <paramref name="userScenarios"/> (none when null). A broken user folder, or
+    /// one that reuses a shipped namespace, is skipped.</summary>
+    internal static List<ScenarioOption> ListScenarios(IEnumerable<string> modManifestPaths, UserScenarioStore? userScenarios)
     {
-        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(ModsState.AvailableMods.Select(m => m.Path)));
-        return discovered.Values
+        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(modManifestPaths));
+        var scenarios = discovered.Values
             .OrderBy(s => s.Namespace, StringComparer.Ordinal)
             .Select(s => new ScenarioOption(
                 s.Namespace,
@@ -83,6 +93,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 s.RequiredMods ?? new List<string>(),
                 Path.Combine(s.ScenarioDirectory, "scenarioInfo.json")))
             .ToList();
+        if (userScenarios != null)
+            scenarios.AddRange(userScenarios.List(discovered.Keys));
+        return scenarios;
     }
 
     public NewGameCatalog LoadMods(

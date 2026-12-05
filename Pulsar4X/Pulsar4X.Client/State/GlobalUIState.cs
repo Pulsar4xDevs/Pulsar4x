@@ -80,6 +80,9 @@ namespace Pulsar4X.Client
         /// an engine <c>Game</c> itself.</summary>
         public IGameLifecycle? Lifecycle { get; set; }
 
+        /// <summary>The scenario-creator seam, implemented and assigned by the composition root.</summary>
+        public IScenarioStore? Scenarios { get; set; }
+
         /// <summary>The UI half of bringing a game on screen, after <see cref="Lifecycle"/> has
         /// bound the faction and built the client: select the system, point the camera, open the
         /// default windows.</summary>

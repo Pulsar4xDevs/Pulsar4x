@@ -1,6 +1,6 @@
 # Scenario creator
 
-Status: plan written 2026-12-05, not started. Backlog item 20. No game code has changed. The plan is client and `Pulsar4X.Client.Host` only. Engine, `Pulsar4X.Api` and `Pulsar4X.Server.Host` stay untouched. **Blockers needing engine changes: none.** A saved scenario loads through the existing `ModLoader.ApplyScenario(scenarioId, scenarioManifestPath, …)` path.
+Status: plan written 2026-12-05. Slice 1 built 2026-12-05 (`ScenarioCreatorStoreTests`); slices 2–5 not started. Backlog item 20. `creator.json` also stores `Namespace`, which the re-save rule checks. The plan is client and `Pulsar4X.Client.Host` only. Engine, `Pulsar4X.Api` and `Pulsar4X.Server.Host` stay untouched. **Blockers needing engine changes: none.** A saved scenario loads through the existing `ModLoader.ApplyScenario(scenarioId, scenarioManifestPath, …)` path.
 
 ## What a scenario is today
 

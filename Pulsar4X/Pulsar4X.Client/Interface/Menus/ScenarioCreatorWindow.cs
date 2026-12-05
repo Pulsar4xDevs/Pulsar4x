@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client;
+
+/// <summary>
+/// The scenario creator, opened from New game. It edits a <see cref="ScenarioDraft"/> on top of a
+/// shipped base scenario and saves it through <see cref="GlobalUIState.Scenarios"/>. This window
+/// holds only the edit buffers; reading and writing scenarios is the store's work.
+/// </summary>
+public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow>
+{
+    private const uint NAME_LENGTH = 64;
+    private const uint DESCRIPTION_LENGTH = 1024;
+    private const uint FACTION_NAME_LENGTH = 31;
+    private const uint FACTION_ABBREVIATION_LENGTH = 5;
+    private const string RandomSystem = "random";
+
+    ScenarioDraft? _draft;
+    NewGameCatalog? _catalog;
+    IReadOnlyList<ScenarioOption> _shippedScenarios = Array.Empty<ScenarioOption>();
+    IReadOnlyList<ScenarioOption> _userScenarios = Array.Empty<ScenarioOption>();
+
+    string _name = "";
+    string _description = "";
+    string _author = "";
+    string _factionName = "";
+    string _factionAbbreviation = "";
+
+    string _status = "";
+    string _errorMessage = "";
+
+    private ScenarioCreatorWindow()
+    {
+    }
+
+    internal static ScenarioCreatorWindow GetInstance()
+    {
+        if (_uiState.TryGetUniqueWindow<ScenarioCreatorWindow>(out var window))
+            return window;
+
+        return _uiState.AddUniqueWindow(new ScenarioCreatorWindow());
+    }
+
+    /// <summary>Opens the window on a new draft over the default shipped scenario.</summary>
+    internal void OpenNew()
+    {
+        SetActive(true);
+        RefreshLists();
+        _status = "";
+        _errorMessage = "";
+        var pick = _shippedScenarios.FirstOrDefault(s => s.DefaultEnabled) ?? _shippedScenarios.FirstOrDefault();
+        if (pick == null)
+        {
+            _draft = null;
+            _catalog = null;
+            _errorMessage = "No shipped scenario is installed to build on.";
+            return;
+        }
+        StartDraft(pick.Id, null);
+    }
+
+    /// <summary>Opens the window on the user scenario saved in <paramref name="folderName"/>.</summary>
+    internal void OpenForEdit(string folderName)
+    {
+        SetActive(true);
+        RefreshLists();
+        _status = "";
+        _errorMessage = "";
+        LoadDraft(folderName);
+    }
+
+    internal override void Display()
+    {
+        if (!IsActive) return;
+
+        var viewport = new Vector2(_uiState.ViewPort.Size.Width, _uiState.ViewPort.Size.Height);
+        var openSize = new Vector2(Math.Min(640f, viewport.X - 40f), Math.Min(600f, viewport.Y - 40f));
+        ImGui.SetNextWindowSize(openSize, ImGuiCond.Appearing);
+        ImGui.SetNextWindowPos((viewport - openSize) / 2f, ImGuiCond.Appearing);
+        using (var w = Window.Scope("Scenario Creator", ref IsActive, _flags | ImGuiWindowFlags.NoCollapse))
+        {
+            if (w.Visible)
+                DisplayContent();
+        }
+    }
+
+    private void DisplayContent()
+    {
+        if (_uiState.Scenarios == null)
+        {
+            ImGui.TextWrapped("The scenario creator is not available in this build.");
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+            ImGui.TextWrapped(_errorMessage);
+            ImGui.PopStyleColor();
+        }
+        if (!string.IsNullOrEmpty(_status))
+            ImGui.TextWrapped(_status);
+
+        if (_draft != null)
+            DisplayDraft(_draft);
+
+        ImGui.NewLine();
+        DisplayHelpers.Header("LOAD");
+        if (ImGui.Button("New scenario"))
+            OpenNew();
+        if (_userScenarios.Count == 0)
+            ImGui.TextDisabled("No saved scenarios yet.");
+        foreach (var scenario in _userScenarios)
+        {
+            string folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(scenario.ManifestPath) ?? "");
+            if (ImGui.Selectable(scenario.Name + " (" + folder + ")###load-" + scenario.Id, _draft?.Namespace == scenario.Id))
+            {
+                _status = "";
+                _errorMessage = "";
+                LoadDraft(folder);
+            }
+        }
+    }
+
+    private void DisplayDraft(ScenarioDraft draft)
+    {
+        DisplayHelpers.Header("SCENARIO");
+        ImGui.InputText("Name", ref _name, NAME_LENGTH);
+        ImGui.InputText("Author", ref _author, NAME_LENGTH);
+        ImGui.InputTextMultiline("Description", ref _description, DESCRIPTION_LENGTH, new Vector2(0, 60));
+        if (!string.IsNullOrEmpty(draft.FolderName))
+            ImGui.TextDisabled("Folder: " + draft.FolderName + "   Id: " + draft.Namespace);
+
+        var baseScenario = _shippedScenarios.FirstOrDefault(s => s.Id == draft.BaseScenarioId);
+        if (ImGui.BeginCombo("Base scenario", baseScenario?.Name ?? draft.BaseScenarioId))
+        {
+            foreach (var scenario in _shippedScenarios)
+            {
+                if (ImGui.Selectable(scenario.Name + "###base-" + scenario.Id, scenario.Id == draft.BaseScenarioId)
+                    && scenario.Id != draft.BaseScenarioId)
+                {
+                    StartDraft(scenario.Id, draft);
+                }
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.NewLine();
+        DisplayHelpers.Header("START");
+        if (_catalog == null)
+        {
+            ImGui.TextWrapped("The base scenario could not be loaded, so the start cannot be edited.");
+        }
+        else
+        {
+            DisplayStart(draft, _catalog);
+        }
+
+        ImGui.NewLine();
+        DisplayHelpers.Header("CORPORATION");
+        ImGui.InputText("Corporation Name", ref _factionName, FACTION_NAME_LENGTH);
+        ImGui.InputText("Corporation Abbreviation", ref _factionAbbreviation, FACTION_ABBREVIATION_LENGTH);
+
+        int seed = draft.RandomSeed;
+        if (ImGui.InputInt("Random seed", ref seed))
+            draft.RandomSeed = seed;
+
+        ImGui.NewLine();
+        if (ImGui.Button("Save"))
+            Save(draft);
+    }
+
+    private void DisplayStart(ScenarioDraft draft, NewGameCatalog catalog)
+    {
+        var system = catalog.Systems.FirstOrDefault(s => s.Id == draft.System);
+        string systemPreview = draft.System == RandomSystem ? "Random system" : system?.Name ?? draft.System;
+        if (ImGui.BeginCombo("System", systemPreview))
+        {
+            if (ImGui.Selectable("Random system", draft.System == RandomSystem))
+            {
+                draft.System = RandomSystem;
+                draft.Body = "";
+            }
+            foreach (var option in catalog.Systems.Where(s => s.StartingBodies.Count > 0))
+            {
+                if (ImGui.Selectable(option.Name + "###system-" + option.Id, option.Id == draft.System))
+                {
+                    draft.System = option.Id;
+                    if (option.StartingBodies.All(b => b.Id != draft.Body))
+                        draft.Body = option.StartingBodies[0].Id;
+                }
+            }
+            ImGui.EndCombo();
+        }
+
+        if (draft.System != RandomSystem)
+        {
+            var bodies = system?.StartingBodies ?? Array.Empty<CatalogOption>();
+            string bodyPreview = bodies.FirstOrDefault(b => b.Id == draft.Body)?.Name ?? draft.Body;
+            if (ImGui.BeginCombo("Body", bodyPreview))
+            {
+                foreach (var body in bodies)
+                {
+                    if (ImGui.Selectable(body.Name + "###body-" + body.Id, body.Id == draft.Body))
+                        draft.Body = body.Id;
+                }
+                ImGui.EndCombo();
+            }
+        }
+
+        string colony = draft.Colony;
+        if (OptionCombo("Colony", catalog.Colonies, ref colony))
+            draft.Colony = colony;
+        string theme = draft.Theme;
+        if (OptionCombo("Theme", catalog.Themes, ref theme))
+            draft.Theme = theme;
+
+        int funds = draft.StartingFunds;
+        if (ImGui.InputInt("Starting funds", ref funds, 100_000, 1_000_000))
+            draft.StartingFunds = Math.Max(0, funds);
+        int maxSystems = draft.MaxSystems;
+        if (ImGui.InputInt("Max systems", ref maxSystems))
+            draft.MaxSystems = Math.Max(1, maxSystems);
+        bool eleStart = draft.EleStart;
+        if (ImGui.Checkbox("End-of-life start", ref eleStart))
+            draft.EleStart = eleStart;
+    }
+
+    private static bool OptionCombo(string label, IReadOnlyList<CatalogOption> options, ref string selectedId)
+    {
+        string current = selectedId;
+        bool changed = false;
+        string preview = options.FirstOrDefault(o => o.Id == current)?.Name ?? current;
+        if (ImGui.BeginCombo(label, preview))
+        {
+            foreach (var option in options)
+            {
+                if (ImGui.Selectable(option.Name + "###" + label + "-" + option.Id, option.Id == selectedId))
+                {
+                    selectedId = option.Id;
+                    changed = true;
+                }
+            }
+            ImGui.EndCombo();
+        }
+        return changed;
+    }
+
+    private void RefreshLists()
+    {
+        try
+        {
+            _shippedScenarios = (_uiState.Lifecycle?.GetAvailableScenarios() ?? Array.Empty<ScenarioOption>())
+                .Where(s => !s.IsUser).ToList();
+            _userScenarios = _uiState.Scenarios?.List() ?? Array.Empty<ScenarioOption>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to list scenarios: {ex}");
+            _errorMessage = $"Could not list scenarios: {ex.Message}";
+        }
+    }
+
+    /// <summary>The installed mods a base scenario requires; the store pulls in their dependencies.</summary>
+    private List<string> RequiredModPaths(string baseScenarioId)
+    {
+        var baseScenario = _shippedScenarios.FirstOrDefault(s => s.Id == baseScenarioId);
+        if (baseScenario == null || _uiState.Lifecycle == null)
+            return new List<string>();
+        return _uiState.Lifecycle.GetAvailableMods()
+            .Where(m => baseScenario.RequiredMods.Contains(m.Namespace))
+            .Select(m => m.ManifestPath)
+            .ToList();
+    }
+
+    /// <summary>A new draft on <paramref name="baseScenarioId"/>. When <paramref name="keep"/> is
+    /// given (the base was changed), its name, text, seed and folder carry over.</summary>
+    private void StartDraft(string baseScenarioId, ScenarioDraft? keep)
+    {
+        if (_uiState.Scenarios == null)
+            return;
+
+        try
+        {
+            var (draft, catalog) = _uiState.Scenarios.NewDraft(RequiredModPaths(baseScenarioId), baseScenarioId);
+            if (keep != null)
+            {
+                CopyBuffersTo(keep);
+                draft.Name = keep.Name;
+                draft.Description = keep.Description;
+                draft.Author = keep.Author;
+                draft.Version = keep.Version;
+                draft.FolderName = keep.FolderName;
+                draft.Namespace = keep.Namespace;
+                draft.RandomSeed = keep.RandomSeed;
+            }
+            SetDraft(draft, catalog);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to load the base scenario: {ex}");
+            _errorMessage = $"Could not load the base scenario: {ex.Message}";
+        }
+    }
+
+    private void LoadDraft(string folderName)
+    {
+        if (_uiState.Scenarios == null)
+            return;
+
+        ScenarioDraft draft;
+        try
+        {
+            draft = _uiState.Scenarios.Load(folderName);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to load {folderName}: {ex}");
+            _errorMessage = $"Could not load the scenario: {ex.Message}";
+            return;
+        }
+
+        NewGameCatalog? catalog = null;
+        try
+        {
+            catalog = _uiState.Scenarios.NewDraft(RequiredModPaths(draft.BaseScenarioId), draft.BaseScenarioId).Catalog;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to load the base of {folderName}: {ex}");
+            _errorMessage = $"Could not load the base scenario '{draft.BaseScenarioId}': {ex.Message}";
+        }
+        SetDraft(draft, catalog);
+    }
+
+    private void SetDraft(ScenarioDraft draft, NewGameCatalog? catalog)
+    {
+        _draft = draft;
+        _catalog = catalog;
+        _name = draft.Name;
+        _description = draft.Description;
+        _author = draft.Author;
+        _factionName = draft.FactionName;
+        _factionAbbreviation = draft.FactionAbbreviation;
+    }
+
+    private void CopyBuffersTo(ScenarioDraft draft)
+    {
+        draft.Name = _name;
+        draft.Description = _description;
+        draft.Author = _author;
+        draft.FactionName = _factionName;
+        draft.FactionAbbreviation = _factionAbbreviation;
+    }
+
+    private void Save(ScenarioDraft draft)
+    {
+        if (_uiState.Scenarios == null)
+            return;
+
+        CopyBuffersTo(draft);
+        try
+        {
+            string path = _uiState.Scenarios.Save(draft);
+            _errorMessage = "";
+            _status = "Saved to " + path;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to save: {ex}");
+            _errorMessage = $"Could not save the scenario: {ex.Message}";
+            return;
+        }
+
+        RefreshLists();
+        if (_uiState.TryGetUniqueWindow<NewGameMenu>(out var newGame))
+            newGame.RefreshScenarios(draft.Namespace);
+    }
+}
