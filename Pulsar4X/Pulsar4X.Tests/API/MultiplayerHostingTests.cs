@@ -188,23 +188,86 @@ namespace Pulsar4X.Tests
             Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved));
         }
 
+        // Three players (host, guest, third), everyone must agree, so the first "no" dooms the vote.
+        private ((PlayerSession Session, List<GameEventEnvelope> Events, IDisposable Sub) Host, (PlayerSession Session, List<GameEventEnvelope> Events, IDisposable Sub) Guest, (PlayerSession Session, List<GameEventEnvelope> Events, IDisposable Sub) Third) ThreePlayersAllMustAgree()
+        {
+            var third = Pulsar4X.Factions.FactionFactory.CreateFaction(_game, "Third Empire").Id;
+            _game.AdditionalHumanFactionIds.Add(third);
+            var host = Join(_human);
+            var guest = Join(_grey);
+            var other = Join(third);
+            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { TimeoutSeconds = 60 };
+            Server.AdminRequestSm(SmActionKind.Reveal);
+            Assert.That(LastVote(host.Events).Pending, Is.EqualTo(2));
+            return (host, guest, other);
+        }
+
         [Test]
-        public void DropBeforeVoting_IsAnEarlyDecline_RefusedAtOnce_NotAtTheTimeout()
+        public void ADoomedVote_StaysPending_AfterADecline_UntilEveryoneHasAnswered()
+        {
+            var (host, guest, other) = ThreePlayersAllMustAgree();
+            var id = LastVote(host.Events).RequestId;
+            Assert.That(_server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, false)).Accepted, Is.True);
+            foreach (var status in new[] { LastVote(host.Events), LastVote(guest.Events), LastVote(other.Events), Server.GetAdminStatus(null).SmVote! })
+            {
+                Assert.That(status.State, Is.EqualTo(SmVoteState.Open), "it can no longer pass, but nobody is told yet");
+                Assert.That((status.Approvals, status.Declines, status.Pending, status.TalliesHidden), Is.EqualTo((0, 0, 1, true)));
+            }
+            Assert.That(Log(host.Events).Any(l => l.Kind is SmLogKind.Refused or SmLogKind.TimedOut), Is.False);
+            Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Voting));
+
+            // the last player answers (yes: the outcome is the same, the vote failed): refused at that moment
+            Assert.That(_server.SubmitCommand(other.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            var decided = LastVote(host.Events);
+            Assert.That(decided.State, Is.EqualTo(SmVoteState.Refused));
+            Assert.That((decided.Approvals, decided.Declines, decided.Pending, decided.TalliesHidden), Is.EqualTo((2, 1, 0, false)), "the tallies appear once it is decided");
+            Assert.That(Log(host.Events).Last().Kind, Is.EqualTo(SmLogKind.Refused));
+        }
+
+        [Test]
+        public void ADoomedVote_WithAPlayerNeverAnswering_EndsAtTheTimeout_NotBefore()
+        {
+            var (host, guest, _) = ThreePlayersAllMustAgree();
+            var id = LastVote(host.Events).RequestId;
+            _server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, false));
+            _time.Advance(TimeSpan.FromSeconds(59));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Open));
+            _time.Advance(TimeSpan.FromSeconds(2));
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.TimedOut));
+            Assert.That(Server.GetAdminStatus(null).SmState, Is.EqualTo(SmAccessState.Off));
+        }
+
+        [Test]
+        public void DropBeforeVoting_CountsAsAnAnsweredNo_ButTheVoteWaitsForTheOthers()
+        {
+            var (host, guest, other) = ThreePlayersAllMustAgree();
+            var id = LastVote(host.Events).RequestId;
+            guest.Sub.Dispose();
+            _server.Disconnect(guest.Session);   // no time passes
+            var after = LastVote(host.Events);
+            Assert.That(after.State, Is.EqualTo(SmVoteState.Open), "doomed, but the third player has not answered");
+            Assert.That((after.Pending, after.TalliesHidden), Is.EqualTo((1, true)), "the drop is an answer");
+            Assert.That(_server.SubmitCommand(other.Session, new SmConsentVoteCommand(0, id, false)).Accepted, Is.True);
+            var decided = LastVote(host.Events);
+            Assert.That(decided.State, Is.EqualTo(SmVoteState.Refused), "all have now answered");
+            Assert.That((decided.Approvals, decided.Declines), Is.EqualTo((1, 2)), "the drop is counted as the decline");
+        }
+
+        [Test]
+        public void AnApproval_StillResolvesTheMomentTheThresholdIsReached_WithPlayersUnanswered()
         {
             var third = Pulsar4X.Factions.FactionFactory.CreateFaction(_game, "Third Empire").Id;
             _game.AdditionalHumanFactionIds.Add(third);
             var host = Join(_human);
             var guest = Join(_grey);
             Join(third);
-            _game.SmConsentPolicy = SmConsentPolicy.Everyone() with { TimeoutSeconds = 60 };
+            _game.SmConsentPolicy = SmConsentPolicy.PercentOf(60) with { TimeoutSeconds = 60 };   // 2 of 3: host + one
             Server.AdminRequestSm(SmActionKind.Reveal);
+            var id = LastVote(host.Events).RequestId;
             Assert.That(LastVote(host.Events).Pending, Is.EqualTo(2));
-            guest.Sub.Dispose();
-            _server.Disconnect(guest.Session);   // no time passes
-            var decided = LastVote(host.Events);
-            Assert.That(decided.State, Is.EqualTo(SmVoteState.Refused), "everyone can no longer say yes: refused now, the third player not waited for");
-            Assert.That((decided.Approvals, decided.Declines, decided.Pending), Is.EqualTo((1, 1, 1)), "the drop is counted as the decline");
-            Assert.That(Log(host.Events).Last().Kind, Is.EqualTo(SmLogKind.Refused));
+            Assert.That(_server.SubmitCommand(guest.Session, new SmConsentVoteCommand(0, id, true)).Accepted, Is.True);
+            Assert.That(LastVote(host.Events).State, Is.EqualTo(SmVoteState.Approved), "the third player is not waited for");
+            Assert.That(LastVote(host.Events).Pending, Is.EqualTo(1));
         }
 
         [Test]

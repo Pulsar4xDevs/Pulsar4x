@@ -141,6 +141,22 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public Pulsar4X.Api.TimePolicy TimePolicy { get; set; } = new();
 
+        /// <summary>The rotating autosave: on or off, how often (game days) and how many files are kept. Saved with the game.
+        /// Default on, daily, 3 files. <see cref="Autosaver"/> does the work.</summary>
+        [JsonProperty]
+        public Pulsar4X.Api.AutosaveSettings Autosave { get; set; } = new();
+
+        /// <summary>Which game day the last autosave was taken for, and which file comes next. Saved, so a game loaded from
+        /// an autosave carries on the rotation (and does not save again straight away). Not part of the simulation.</summary>
+        [JsonProperty]
+        internal AutosaveProgress AutosaveProgress { get; set; } = new();
+
+        private GameAutosaver? _autosaver;
+
+        /// <summary>The autosave worker for this game (where it saves, the SM suspend hook, the result event). Not saved.</summary>
+        [JsonIgnore]
+        public GameAutosaver Autosaver => _autosaver ?? System.Threading.Interlocked.CompareExchange(ref _autosaver, new GameAutosaver(this), null) ?? _autosaver!;
+
         /// <summary>When the next scheduled chunk starts (UTC), if the policy runs chunks. Saved, so a restart can catch up
         /// on chunks missed while the host was down.</summary>
         [JsonProperty]
@@ -424,12 +440,15 @@ namespace Pulsar4X.Engine
         /// Writes the save to <paramref name="path"/> (gzip-compressed json; the extension is the caller's), through a
         /// temporary file beside it so a failed save does not leave half a file in its place.
         /// </summary>
-        public static void SaveToFile(Game game, string path, bool compress = true)
+        /// <param name="setAutosaveBase">True (a player's Save or Save As) makes <paramref name="path"/> the game's save file: the
+        /// autosave files go beside it from now on (<see cref="GameAutosaver"/>). A server's backup copy passes false.</param>
+        public static void SaveToFile(Game game, string path, bool compress = true, bool setAutosaveBase = true)
         {
             string temp = path + ".tmp";
             using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
                 Save(game, file, compress);
             File.Move(temp, path, overwrite: true);
+            if (setAutosaveBase) game.Autosaver.SaveFilePath = path;
         }
 
         /// <summary>True when <paramref name="start"/> begins with the gzip magic bytes 1F 8B.</summary>
@@ -462,8 +481,11 @@ namespace Pulsar4X.Engine
         /// <summary><see cref="Load(Stream, Action{Game}?)"/> from a file: a gzip save or an older plain-json one.</summary>
         public static Game LoadFromFile(string path, Action<Game>? accept = null)
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-            return Load(file, accept);
+            Game game;
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
+                game = Load(file, accept);
+            game.Autosaver.SaveFilePath = path;   // autosaves go beside the file the game was loaded from
+            return game;
         }
 
         public static Game Load(string json, Action<Game>? accept = null) => LoadWith(() => ReadGame(json), accept);

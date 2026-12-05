@@ -417,11 +417,13 @@ namespace Pulsar4X.Engine.Api
 
         private static bool IsPending(SmVoteState s) => s is SmVoteState.Open or SmVoteState.WaitingForPlayers;
 
-        // Pass as soon as enough said yes; fail as soon as enough can no longer say yes. Null = still open.
+        // Pass the moment enough said yes. A vote that can no longer pass is NOT refused at once (the instant of a refusal
+        // would show who said no): it stays open, tallies hidden, until every eligible player has answered (a dropped player
+        // counts as an answered no) or the timeout ends it (TimedOut), whichever comes first. Null = still open.
         private static SmVoteState? Evaluate(SmVoteRecord v)
         {
             if (v.Approvals >= v.Needed) return SmVoteState.Approved;
-            if (v.Approvals + v.Pending < v.Needed) return SmVoteState.Refused;
+            if (v.Pending == 0) return SmVoteState.Refused;
             return null;
         }
 

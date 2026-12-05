@@ -158,7 +158,7 @@ public enum SmVoteState
     /// <summary>The vote is running: players connected when it began can answer until <c>ExpiresUtc</c>.</summary>
     Open = 0,
     Approved = 1,
-    /// <summary>Someone declined (or left before voting) so the threshold can no longer be reached.</summary>
+    /// <summary>The threshold can no longer be reached and every eligible player has answered (a player who left before voting counts as a no). Announced only then, or at the timeout (<see cref="TimedOut"/>), never the moment a deciding no arrives.</summary>
     Refused = 2,
     /// <summary>The timeout ran out; everyone who had not voted counted as no.</summary>
     TimedOut = 3,

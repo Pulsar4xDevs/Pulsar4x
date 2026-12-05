@@ -100,6 +100,8 @@ namespace Pulsar4X.Engine.Api
             // design window only updates from ComponentDesignsChanged, which otherwise only fires
             // on connect/load and CreateComponentDesignCommand.
             _game.TimePulse.HaltHandler = OnHaltRequested;
+            // No autosave while a paused SM session (Reveal/Edit) holds the clock; it is taken on the first step after.
+            _game.Autosaver.SuspendWhen = () => _smHolding;
             _onResearchCompleted = OnResearchCompleted;
             EventManager.Instance.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
         }
@@ -110,6 +112,7 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
             CancelAutoResume();
             DisposeSmConsent();
+            _game.Autosaver.SuspendWhen = null;
             lock (_pauseLock) { _slowTimer?.Dispose(); _slowTimer = null; _slowed = false; _slowGeneration++; }
             _game.TimePulse.SpeedScale = 1.0;
             _game.TimePulse.HaltHandler = null;

@@ -39,7 +39,7 @@ namespace Pulsar4X.Engine.Api
         private bool _smClockWasRunning;
         private bool _smChunkWasRunning;
         private TimeSpan _smClockTick;
-        private bool _smHolding;
+        private volatile bool _smHolding;
 
         private sealed class SmSnapshotBlob
         {

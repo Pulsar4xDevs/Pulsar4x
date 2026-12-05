@@ -52,7 +52,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     var dir = System.IO.Path.GetDirectoryName(target);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    Game.SaveToFile(_game, target);
+                    Game.SaveToFile(_game, target, setAutosaveBase: false);   // the server pins the autosave base itself (see Program)
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
                 {

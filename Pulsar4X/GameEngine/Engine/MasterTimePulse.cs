@@ -454,8 +454,10 @@ namespace Pulsar4X.Engine
             while (GameGlobalDateTime < targetDateTime && !ct.IsCancellationRequested)
             {
                 _subpulseStopwatch.Start();
+                var stepStart = GameGlobalDateTime;
                 if (!AdvanceOneStep(targetDateTime))
                     break;
+                _game?.Autosaver.OnStepCompleted(stepStart);   // between steps: the rotating autosave (cheap unless one is due)
 
                 LastSubtickTime = _subpulseStopwatch.Elapsed;
                 _subpulseStopwatch.Reset();
