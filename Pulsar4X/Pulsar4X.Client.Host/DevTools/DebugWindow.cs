@@ -755,7 +755,7 @@ namespace Pulsar4X.Client
                     var cam = _uiState.Camera;
                     if (cam.IsPinnedToEntity)
                     {
-                        var entyName = SystemState != null && SystemState.StarSystem.TryGetEntityById(_uiState.Camera.PinnedEntityGuid, out var pinnedEntity) ? pinnedEntity.GetDataBlob<NameDB>().GetName(GameLifecycle.Instance!.Faction!) : "<null>";
+                        var entyName = SystemState != null && GameLifecycle.Instance?.Faction is { } pinFaction && SystemState.StarSystem.TryGetEntityById(_uiState.Camera.PinnedEntityGuid, out var pinnedEntity) ? pinnedEntity.GetDataBlob<NameDB>().GetName(pinFaction) : "<null>";
                         ImGui.Text("Camera is pinned to:");
                         ImGui.SameLine();
                         ImGui.Text(entyName);
@@ -846,7 +846,9 @@ namespace Pulsar4X.Client
                 // }
 
                 ImGui.Text("Selected Star System: " + _uiState.SelectedStarSystemId);
-                ImGui.Text("Number Of Entites: " + GameLifecycle.Instance!.SelectedSystem!.EntityCount);
+                ImGui.Text("Number Of Entites: " + (GameLifecycle.Instance?.SelectedSystem?.EntityCount ?? 0));
+                if (GameLifecycle.Instance?.Game == null)
+                    ImGui.Text("No local engine game (this is a hosted or joined session).");
                 if (ImGui.CollapsingHeader("Log"))
                 {
                     ImGui.BeginChild("LogChild", new System.Numerics.Vector2(800, 300), ImGuiChildFlags.Borders);
@@ -1020,32 +1022,40 @@ namespace Pulsar4X.Client
             return true;
         }
 
-        void RefreshFactionEntites(GlobalUIState uiState)
+        // A hosted or joined game has no local engine Game. Clear the lists and leave the
+        // window usable rather than throwing (GetInstance runs this on every game load).
+        internal void RefreshFactionEntites(GlobalUIState uiState)
         {
-            if(GameLifecycle.Instance?.Faction == null || GameLifecycle.Instance?.Game == null)
-                throw new NullReferenceException();
+            var life = GameLifecycle.Instance;
+            if (life?.Game == null || life.Faction == null || life.SelectedSystem == null)
+            {
+                SystemState = null;
+                _factionOwnedEntites = new List<(string name, Entity entity)>();
+                _allEntites = new List<(string name, Entity entity, string faction)>();
+                return;
+            }
 
-            SystemState = GameLifecycle.Instance?.SelectedSystemState;
+            SystemState = life.SelectedSystemState;
             _factionOwnedEntites = new List<(string name, Entity entity)>();
-            var factionEntites = GameLifecycle.Instance!.SelectedSystem!.GetFilteredEntities(DataStructures.EntityFilter.Friendly, GameLifecycle.Instance!.Faction!.Id);
+            var factionEntites = life.SelectedSystem.GetFilteredEntities(DataStructures.EntityFilter.Friendly, life.Faction.Id);
             foreach (var entity in factionEntites.ToArray())
             {
                 string name = entity.Id.ToString();
                 if(entity.HasDataBlob<NameDB>())
                 {
-                    name = entity.GetDataBlob<NameDB>().GetName(GameLifecycle.Instance!.Faction!);
+                    name = entity.GetDataBlob<NameDB>().GetName(life.Faction);
                 }
                 _factionOwnedEntites.Add((name, entity));
             }
 
             _allEntites = new List<(string name, Entity entity, string faction)>();
 
-            foreach (var entity in GameLifecycle.Instance!.Game!.Factions)
+            foreach (var entity in life.Game.Factions)
             {
                 addEntity(entity.Value);
             }
 
-            foreach (var entity in GameLifecycle.Instance!.SelectedSystem!.GetAllEntites())
+            foreach (var entity in life.SelectedSystem.GetAllEntites())
             {
                 addEntity(entity);
             }
