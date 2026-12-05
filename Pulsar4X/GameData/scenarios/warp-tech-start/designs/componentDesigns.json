@@ -692,7 +692,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solarpanel",
-      "Name": "solar panel",
+      "Name": "Solar Panel",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },

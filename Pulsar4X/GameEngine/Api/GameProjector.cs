@@ -1095,6 +1095,9 @@ namespace Pulsar4X.Engine.Api
                 TimeToFullOrEmpty_s = ColonyBatteryTime(power),
                 HasDispatched = power.LastDispatch != default,
                 LastDispatch = power.LastDispatch != default ? power.LastDispatch : null,
+                PriorityOrder = Pulsar4X.Energy.ColonyPowerProcessor.PriorityOrder(power)
+                    .Select(p => (PowerPriorityEntry)(int)p)
+                    .ToList(),
                 LifeSupportPerPerson_kW = LifeSupportRate(power).perPerson,
                 LifeSupportSealed = LifeSupportRate(power).isSealed,
                 LifeSupportRateLabel = LifeSupportRate(power).label,

@@ -637,6 +637,31 @@ public sealed record ColonyPowerView(
 
     /// <summary>When the battery figures were last set by a daily pass; null before the first (and always on ships).</summary>
     public DateTime? LastDispatch { get; init; }
+
+    /// <summary>
+    /// Who gets delivered power first, top first. Consumer entries take grid power in this order;
+    /// <see cref="PowerPriorityEntry.BatteryDischarge"/> lets the batteries cover the shortfall of every
+    /// entry below it; <see cref="PowerPriorityEntry.BatteryCharge"/> charges from what is left at its place.
+    /// Change it with <see cref="SetPowerPriorityCommand"/>. Empty only on a view built without it.
+    /// </summary>
+    public IReadOnlyList<PowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<PowerPriorityEntry>();
+}
+
+/// <summary>
+/// One entry in a colony's power priority order (<see cref="ColonyPowerView.PriorityOrder"/>). The consumer
+/// entries are the power tiers of the same name; the two battery entries are not tiers. Default order:
+/// BatteryDischarge, LifeSupport, Control, Storage, Industry, Mining, Research, BatteryCharge.
+/// </summary>
+public enum PowerPriorityEntry
+{
+    LifeSupport = 1,
+    Control = 2,
+    Storage = 3,
+    Industry = 4,
+    Mining = 5,
+    Research = 7,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
 }
 
 /// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
