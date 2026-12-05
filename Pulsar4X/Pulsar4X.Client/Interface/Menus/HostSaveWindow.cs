@@ -64,7 +64,9 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
         if (_error != null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(_error);
+            ImGui.PushTextWrapPos(0f);
+            ImGui.TextUnformatted(_error);
+            ImGui.PopTextWrapPos();
             ImGui.PopStyleColor();
         }
 
@@ -85,6 +87,13 @@ public class HostSaveWindow : UniquePulsarGuiWindow<HostSaveWindow>
         var settings = _draft.TryBuild(_factions!.AllHumanFactionIds, out _);
         if (settings == null || _savePath == null) return;
         var session = HostingUi.Session(_uiState);
+        var pre = session.Preflight(settings, newGame: false);
+        if (pre.Block == HostBlock.ExistingServer)
+        {
+            _error = pre.Message;
+            ExistingServerWindow.GetInstance().Show(pre.Existing!, pre.Message ?? "");
+            return;
+        }
         _error = session.Start(_savePath, PulsarMainWindow.ModsPath, settings, _factions);
         if (_error != null) return;
         IsActive = false;

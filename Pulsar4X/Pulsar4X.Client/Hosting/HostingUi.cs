@@ -36,6 +36,16 @@ internal static class HostingUi
         return _runningCached;
     }
 
+    private static bool _startupChecked;
+
+    /// <summary>Once per run: the server an earlier client run left running, or null. A stale record is cleared by the check.</summary>
+    public static HostedServerRecord? TakeStartupExisting(GlobalUIState state)
+    {
+        if (_startupChecked) return null;
+        _startupChecked = true;
+        return Session(state).ExistingServer();
+    }
+
     /// <summary>Attach to the recorded server if this run is not attached yet. False when there is none.</summary>
     public static bool EnsureAttached(GlobalUIState state)
     {

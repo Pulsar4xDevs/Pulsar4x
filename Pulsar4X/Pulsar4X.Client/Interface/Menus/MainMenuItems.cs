@@ -32,6 +32,10 @@ namespace Pulsar4X.Client
         {
             if(!IsActive) return;
 
+            // A hosted server an earlier run left going: say so once, and offer reattach / stop / leave it.
+            if (Hosting.HostingUi.TakeStartupExisting(_uiState) is { } existingServer)
+                ExistingServerWindow.GetInstance().Show(existingServer, ExistingServerWindow.StartupMessage(existingServer));
+
             System.Numerics.Vector2 size = new System.Numerics.Vector2(412, 300);
             System.Numerics.Vector2 pos = new System.Numerics.Vector2(
                     _uiState.ViewPort.Size.Width / 2 - size.X / 2,

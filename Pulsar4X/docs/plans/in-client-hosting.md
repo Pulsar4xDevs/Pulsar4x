@@ -196,3 +196,28 @@ Contract sections 4, 6 and 10.
 - Player-visible vote log lines are "A player" / "Voted", with no choice, even when a legacy `ActionKind` still carries one. The SM log is shown to all players (pushed on the game connection as well as served on the admin channel).
 - If Enter refuses with "The game did not stop in time to enter SM; try again.", the console keeps the approval and offers Retry (a second Enter, no new vote). Other Enter refusals return to Idle and show that Reason.
 - `HostDisplayText.Safe` also strips bidi and other format characters. The server cleans lobby names too.
+
+## Hosting when a server is already running, the port is taken, or the start fails
+
+Found by Jon: a hosted server from an earlier client run was still up (its `running-server.json` was live). Create and Host
+wrote a new save each time, then `HostingSession.Start` refused ("A server is already running") and the client went back to
+the New Game screen with no message. Two client bugs: the save was written before any check, and the refusal was put on a
+New Game screen that the game-creation reset had just rebuilt, whose first frame cleared it (the catalog check resets the one
+error field when the mods load fine). The error was also drawn at the top of the scrolled page, away from the Create and Host
+button.
+
+- `HostingSession.Preflight(settings, newGame)` checks, before anything is written: an existing server (this run's, or one
+  found through the record file with the pid + start-time check), the bind address, the port, and Server.Host. `Start` runs the same
+  check again.
+- A record whose server is gone is stale: `FindRunning` clears it, and the admin handoff file only if it names that dead pid.
+- `HostNewGameFlow` is the order of work for Create and Host: preflight, create the save, start. Nothing is created when the
+  preflight says no.
+- When the save was written and the start then fails (rare after the preflight: the spawn itself fails), the save is **kept**.
+  It is a complete, valid game; deleting a player's file automatically is worse than one extra file. The error names it
+  and says to use Host a Save.
+- Existing server: `ExistingServerWindow` says so and offers Open Host Console (reattach), Stop Server (the console's admin
+  Shutdown, else the signal path for that exact pid), or Cancel. It opens at startup (once per run) and when the player
+  tries to host or host a save.
+- Host errors live in `NewGameErrorState.Host`, separate from the catalog error, and are drawn in the footer by the button.
+- The console says "The server stopped before it finished starting" (with the log path) when the process exited before it
+  ever answered and the log had nothing it recognised.

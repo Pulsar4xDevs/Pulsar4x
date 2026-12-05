@@ -67,36 +67,82 @@ public sealed class HostingSession
 
     public string LogPath => Path.Combine(HostingDirectory, "server.log");
 
-    /// <summary>A record left by an earlier client run whose server is still up; null (and the stale record removed)
-    /// otherwise.</summary>
+    /// <summary>The program <see cref="Start"/> runs; replaced in tests so no real server is spawned.</summary>
+    internal Func<ServerHostExecutable, HostLaunch, int?, HostedServerRecord> StartProcess { get; set; } = ServerProcessManager.Start;
+
+    /// <summary>Whether a TCP port is free on a bind address; replaced in tests.</summary>
+    internal Func<string, int, bool> PortIsFree { get; set; } = ServerProcessManager.IsPortFree;
+
+    /// <summary>Finds Server.Host; replaced in tests.</summary>
+    internal Func<ServerHostExecutable?> LocateServer { get; set; } = ServerProcessManager.LocateServer;
+
+    /// <summary>A record left by an earlier client run whose server is still up; null otherwise. A record whose
+    /// server is gone is stale: it is removed, together with the admin handoff file that server left behind.</summary>
     public HostedServerRecord? FindRunning()
     {
         var record = _store.Load();
         if (record == null) return null;
         if (ServerProcessManager.IsRunning(record)) return record;
-        _store.Clear();
+        ClearStale(record);
         return null;
+    }
+
+    private void ClearStale(HostedServerRecord record)
+    {
+        _store.Clear();
+        // The handoff file is only the dead server's own: leave one that names a different process.
+        try
+        {
+            if (!string.IsNullOrEmpty(record.AdminFilePath)
+                && AdminChannelClient.ReadHandoff(record.AdminFilePath) is { } handoff && handoff.ProcessId == record.Pid)
+                File.Delete(record.AdminFilePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (Record != null && Record.Pid == record.Pid) Record = null;
+    }
+
+    /// <summary>The server this client already has running (this run's, or an earlier run's found through the record
+    /// file); null when there is none. A stale record is cleared on the way.</summary>
+    public HostedServerRecord? ExistingServer()
+    {
+        if (Record is { } mine && ServerProcessManager.IsRunning(mine)) return mine;
+        return FindRunning();
+    }
+
+    /// <summary>Everything that can stop a server starting, checked before anything is written: an existing server,
+    /// the bind address and port, and Server.Host itself. <paramref name="newGame"/> only changes the wording
+    /// (a new game is not created when this says no).</summary>
+    public HostPreflight Preflight(HostSettings settings, bool newGame)
+    {
+        string nothing = newGame ? "No game was created." : "Nothing was started.";
+        bool hadRecord = _store.Load() != null;
+        if (ExistingServer() is { } existing)
+            return new HostPreflight(HostBlock.ExistingServer, HostStartMessages.ExistingServer(existing, nothing), existing);
+        string bind = settings.Bind.Trim();
+        if (!System.Net.IPAddress.TryParse(bind, out _))
+            return new HostPreflight(HostBlock.InvalidSettings, $"The bind address \"{HostDisplayText.Safe(bind)}\" is not an IP address. {nothing}", null);
+        if (!PortIsFree(bind, settings.Port))
+            return new HostPreflight(HostBlock.PortInUse, HostStartMessages.PortInUse(settings.Port, nothing), null);
+        if (LocateServer() == null)
+            return new HostPreflight(HostBlock.ServerNotFound, HostStartMessages.ServerNotFound(nothing), null);
+        return new HostPreflight(HostBlock.None, null, null);
     }
 
     /// <summary>Starts hosting <paramref name="savePath"/>. Returns a player-facing error, or null when started.</summary>
     public string? Start(string savePath, string modsPath, HostSettings settings, SaveHumanFactions? factions)
     {
-        if ((Record != null && ServerProcessManager.IsRunning(Record)) || FindRunning() != null)
-            return "A server is already running. Stop it from the host console first.";
         var errors = settings.Validate(factions?.AllHumanFactionIds as IReadOnlyCollection<int>);
         if (errors.Count > 0) return string.Join(" ", errors);
         if (!File.Exists(savePath)) return "That save does not exist.";
-        if (!ServerProcessManager.IsPortFree(settings.Bind.Trim(), settings.Port))
-            return $"Port {settings.Port} is already in use on this computer. Pick another port.";
-        var exe = ServerProcessManager.LocateServer();
-        if (exe == null)
-            return $"Could not find {ServerHostCommand.ProgramName} next to the game. Set {ServerHostCommand.OverrideVariable} to its path.";
+        var pre = Preflight(settings, newGame: false);
+        if (!pre.Ok) return pre.Message;
+        var exe = LocateServer()!;
 
         var tokensPath = TokensPathFor(savePath);
         var launch = new HostLaunch(Path.GetFullPath(savePath), Path.GetFullPath(modsPath), tokensPath, LogPath, settings,
             HostedServerRecord.DefaultAdminFile(tokensPath));
         HostedServerRecord record;
-        try { record = ServerProcessManager.Start(exe, launch, factions?.StartingFactionId); }
+        try { record = StartProcess(exe, launch, factions?.StartingFactionId); }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             return "Could not start the server: " + e.Message;

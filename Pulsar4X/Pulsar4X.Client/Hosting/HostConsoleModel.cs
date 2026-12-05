@@ -95,6 +95,9 @@ public static class HostConsoleModel
 
         var problems = new List<string>();
         if (log != null && status != HostServerStatus.Running) problems.AddRange(log.Problems);
+        // Exited before it ever answered: say so even when the log has nothing recognisable in it.
+        if (status == HostServerStatus.Stopped && lastLobbyUtc == null && nowUtc - record.StartedUtc < StartGrace && problems.Count == 0)
+            problems.Add("The server stopped before it finished starting." + (string.IsNullOrEmpty(record.LogPath) ? "" : $" Its log is at {record.LogPath}."));
 
         return new HostConsoleView(
             status,
