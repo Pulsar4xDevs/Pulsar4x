@@ -67,19 +67,29 @@ public static class SmPromptModel
     public static string Detail(SmActionKind kind) => kind switch
     {
         SmActionKind.Reveal => "If enough players approve, the host can open a Space Master view that shows every faction's information (read-only). "
-            + "Approving or declining is logged without your name.",
+            + "Approving or declining is logged without your name. A yes stays yes if you then disconnect. No answer, or leaving before voting, counts as no.",
         _ => "If enough players approve, the host can open Space Master tools that change the game. "
-            + "Approving or declining is logged without your name.",
+            + "Approving or declining is logged without your name. A yes stays yes if you then disconnect. No answer, or leaving before voting, counts as no.",
     };
+
+    /// <summary>The empty-server wait line (not a prompt: nobody answers yet). Uses the server's clock, same as the vote countdown.</summary>
+    public static string WaitingLine(SmVoteStatus vote, DateTime nowLocalUtc, SmVoteTimer? timer = null)
+    {
+        double left = timer?.SecondsLeft(vote, nowLocalUtc) ?? Math.Max(0, (vote.ExpiresUtc - vote.ServerNowUtc).TotalSeconds);
+        // ExpiresUtc is the server's deadline; show it in local time.
+        var until = vote.ExpiresUtc.ToLocalTime();
+        return $"Waiting for players until {until:HH:mm} ({(int)Math.Ceiling(left)} s left). The request passes if nobody connects.";
+    }
 
     /// <summary>A one-line result for a decided vote (counts only); null while it is still open.</summary>
     public static string? Result(SmVoteStatus? vote)
         => vote == null ? null : vote.State switch
         {
-            SmVoteState.Open => null,
+            SmVoteState.Open or SmVoteState.WaitingForPlayers => null,
             SmVoteState.Approved => $"SM {vote.AccessKind} request approved ({vote.Approvals} of {vote.Needed} needed).",
-            SmVoteState.Refused => $"SM {vote.AccessKind} request refused ({vote.Declines} declined; {vote.Needed} approvals were needed).",
-            SmVoteState.TimedOut => $"SM {vote.AccessKind} request timed out (no answer counts as no): {vote.Approvals} of {vote.Needed} approvals.",
+            SmVoteState.ApprovedEmptyServer => $"SM {vote.AccessKind} request approved: nobody connected during the empty-server wait.",
+            SmVoteState.Refused => $"SM {vote.AccessKind} request refused (a decline, or leaving before voting, counts as no; {vote.Declines} declined, {vote.Needed} approvals were needed).",
+            SmVoteState.TimedOut => $"SM {vote.AccessKind} request timed out (no answer, or leaving before voting, counts as no; a yes stays yes if that player then disconnects): {vote.Approvals} of {vote.Needed} approvals.",
             _ => $"SM {vote.AccessKind} request was cancelled.",
         };
 
@@ -88,5 +98,6 @@ public static class SmPromptModel
 
     /// <summary>"Space Master consent: no vote / 60% of connected players / every connected player".</summary>
     public static string PolicyLine(SmConsentPolicy p)
-        => "Space Master consent: " + HostAdminMapping.ToThreshold(p).Describe() + $" (vote lasts {p.TimeoutSeconds} s)";
+        => "Space Master consent: " + HostAdminMapping.ToThreshold(p).Describe()
+            + $" (vote lasts {p.TimeoutSeconds} s; empty-server wait {HostSettings.DescribeEmptyWait(p.EmptyServerWaitSeconds)})";
 }

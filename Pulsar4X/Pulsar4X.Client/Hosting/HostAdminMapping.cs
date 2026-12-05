@@ -17,7 +17,7 @@ public static class HostAdminMapping
         => new((AdminClockAction)(int)r.Action, r.Step);
 
     public static SmConsentThreshold ToThreshold(SmConsentPolicy p)
-        => new((SmConsentThresholdKind)(int)p.Mode, p.Mode == SmConsentMode.Percent ? p.Percent : 0, p.TimeoutSeconds);
+        => new((SmConsentThresholdKind)(int)p.Mode, p.Mode == SmConsentMode.Percent ? p.Percent : 0, p.TimeoutSeconds, p.EmptyServerWaitSeconds);
 
     /// <summary>The policy to send: the threshold, keeping <paramref name="current"/>'s version and (unless the threshold names one) timeout.</summary>
     public static SmConsentPolicy ToPolicy(SmConsentThreshold t, SmConsentPolicy? current = null)
@@ -26,22 +26,45 @@ public static class HostAdminMapping
             Mode = (SmConsentMode)(int)t.Kind,
             Percent = t.Kind == SmConsentThresholdKind.Percent ? t.Percent : (current?.Percent ?? 50),
             TimeoutSeconds = t.TimeoutSeconds,
+            EmptyServerWaitSeconds = t.EmptyServerWaitSeconds,
         };
 
+    /// <summary>Approved and ApprovedEmptyServer both mean granted. Failed is never mapped to Declined.</summary>
     public static SmConsentOutcome ToOutcome(SmAccessOutcome o) => o switch
     {
         SmAccessOutcome.Approved => SmConsentOutcome.Approved,
+        SmAccessOutcome.ApprovedEmptyServer => SmConsentOutcome.Approved,
+        SmAccessOutcome.Declined => SmConsentOutcome.Declined,
         SmAccessOutcome.TimedOut => SmConsentOutcome.TimedOut,
         SmAccessOutcome.Cancelled => SmConsentOutcome.Cancelled,
-        SmAccessOutcome.Failed => SmConsentOutcome.Failed,
-        _ => SmConsentOutcome.Declined,
+        SmAccessOutcome.Pending => SmConsentOutcome.Pending,
+        _ => SmConsentOutcome.Failed,
     };
 
     public static SmAccessResult ToAccessResult(AdminSmRequestResult? r)
     {
         if (r == null) return new SmAccessResult(SmConsentOutcome.Failed, "The server did not answer.");
-        return new SmAccessResult(ToOutcome(r.Outcome), r.Reason);
+        // Success=false always comes with Outcome=Failed (and a Reason), including the client's TimedOut / ConnectionLost.
+        // Success=true is not approval: read Outcome. Never map Failed to Declined.
+        return new SmAccessResult(ToOutcome(r.Outcome), r.Reason,
+            EmptyServer: r.Outcome == SmAccessOutcome.ApprovedEmptyServer,
+            Vote: r.Vote);
     }
+
+    /// <summary>A final vote state as an access result; null while it is still WaitingForPlayers or Open.</summary>
+    public static SmAccessResult? ToAccessResult(SmVoteStatus? vote)
+        => vote == null ? null : vote.State switch
+        {
+            SmVoteState.Approved => new SmAccessResult(SmConsentOutcome.Approved, Vote: vote),
+            SmVoteState.ApprovedEmptyServer => new SmAccessResult(SmConsentOutcome.Approved, "Nobody connected during the empty-server wait.", EmptyServer: true, Vote: vote),
+            SmVoteState.Refused => new SmAccessResult(SmConsentOutcome.Declined, Vote: vote),
+            SmVoteState.TimedOut => new SmAccessResult(SmConsentOutcome.TimedOut, Vote: vote),
+            SmVoteState.Cancelled => new SmAccessResult(SmConsentOutcome.Cancelled, Vote: vote),
+            _ => null,
+        };
+
+    public static bool IsFinal(SmVoteState state)
+        => state is not (SmVoteState.Open or SmVoteState.WaitingForPlayers);
 
     /// <summary>The log line as shown: the server's role label and action kind only (names, ids and places never travel).</summary>
     public static SmLogEntry ToLogEntry(Pulsar4X.Api.SmLogEntry e) => new(e.RealUtc, e.Who, e.ActionKind);
@@ -50,12 +73,19 @@ public static class HostAdminMapping
         => log == null ? Array.Empty<SmLogEntry>() : log.Entries.Select(ToLogEntry).ToList();
 
     public static HostAdminResult ToResult(AdminResult? r)
-        => r == null ? HostAdminResult.Fail("The server did not answer.") : new HostAdminResult(r.Success, r.Reason);
+        => r == null ? HostAdminResult.Fail("The server did not answer.")
+         : r.TimedOut ? HostAdminResult.Fail(r.Reason ?? "No reply from the server in time.")
+         : r.ConnectionLost ? HostAdminResult.Fail(r.Reason ?? "The admin connection was lost.")
+         : new HostAdminResult(r.Success, r.Reason);
 
+    /// <summary>Result methods no longer return null: a missing reply is TimedOut or ConnectionLost. A leftover null
+    /// (getters) is treated as unreachable. TimedOut is not unreachable and must not be used as a kill signal.</summary>
     public static HostSaveResult ToSave(AdminSaveResult? r)
-        => r == null
-            ? HostSaveResult.NotReachable("The server did not answer.")
-            : new HostSaveResult(r.Success, r.Path, r.Reason);
+        => r == null ? HostSaveResult.NotReachable("The server did not answer.")
+         : r.Success ? new HostSaveResult(true, r.Path, r.Reason)
+         : r.TimedOut ? HostSaveResult.TimedOutResult(r.Reason ?? "The server did not answer in time (it may still be saving).")
+         : r.ConnectionLost ? HostSaveResult.ConnectionLostResult(r.Reason ?? "The admin connection was lost.")
+         : new HostSaveResult(false, r.Path, r.Reason);
 
     /// <summary>Whether the handoff file belongs to the server this record started (its pid) and speaks our version.</summary>
     public static bool HandoffMatches(AdminHandoff? h, HostedServerRecord record)

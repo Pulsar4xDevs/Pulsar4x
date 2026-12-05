@@ -19,7 +19,8 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
     private bool _confirmReveal;
     private int _stepIndex = 2;
     private int _smChoice;          // SmConsentChoice (None, Percent, All)
-    private int _smPercent = 50;
+    private int _smPercent = 75;
+    private string _smEmptyWait = "1h";
     private string? _smError;
     private string? _clockMessage;
 
@@ -244,7 +245,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
     {
         DisplayHelpers.Header("SPACE MASTER");
         if (view.SmThreshold is { } threshold)
-            ImGui.TextUnformatted($"Consent needed: {threshold.Describe()}   (vote lasts {threshold.TimeoutSeconds} s; no answer counts as no)");
+            ImGui.TextUnformatted($"Consent needed: {threshold.Describe()}   (vote lasts {threshold.TimeoutSeconds} s; empty-server wait {threshold.DescribeWait()}; no answer, or leaving before voting, counts as no; a yes stays yes)");
         else
             ImGui.TextDisabled("Consent threshold: not read yet.");
 
@@ -259,26 +260,33 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             ImGui.SetNextItemWidth(90);
             ImGui.InputInt("%##smpercent", ref _smPercent);
         }
+        ImGui.SetNextItemWidth(80);
+        ImGui.InputText("Empty-server wait##smwait", ref _smEmptyWait, 32);
         ImGui.SameLine();
         if (ImGui.Button("Apply##sm"))
         {
-            var t = _smChoice switch
+            if (!HostSettings.TryParseEmptyWait(_smEmptyWait, out int wait) || wait < 0 || wait > HostSettings.MaxEmptyServerWaitSeconds)
+                _smError = "The empty-server SM wait must be 0, a number of seconds, or a duration such as 1h, 30m or 5s (up to 7 days).";
+            else
             {
-                (int)SmConsentChoice.Percent => new SmConsentThreshold(SmConsentThresholdKind.Percent, _smPercent, view.SmThreshold?.TimeoutSeconds ?? 60),
-                (int)SmConsentChoice.All => new SmConsentThreshold(SmConsentThresholdKind.All, 0, view.SmThreshold?.TimeoutSeconds ?? 60),
-                _ => new SmConsentThreshold(SmConsentThresholdKind.None, 0, view.SmThreshold?.TimeoutSeconds ?? 60),
-            };
-            _smError = t.Kind == SmConsentThresholdKind.Percent && t.Percent is < 1 or > 100
-                ? "The percentage must be between 1 and 100."
-                : null;
-            if (_smError == null)
-            {
-                var admin = session.Admin;
-                _ = System.Threading.Tasks.Task.Run(async () =>
+                var t = _smChoice switch
                 {
-                    var r = await admin.SetSmConsentThresholdAsync(t).ConfigureAwait(false);
-                    _smError = r.Success ? null : r.Reason;
-                });
+                    (int)SmConsentChoice.Percent => new SmConsentThreshold(SmConsentThresholdKind.Percent, _smPercent, view.SmThreshold?.TimeoutSeconds ?? 60, wait),
+                    (int)SmConsentChoice.All => new SmConsentThreshold(SmConsentThresholdKind.All, 0, view.SmThreshold?.TimeoutSeconds ?? 60, wait),
+                    _ => new SmConsentThreshold(SmConsentThresholdKind.None, 0, view.SmThreshold?.TimeoutSeconds ?? 60, wait),
+                };
+                _smError = t.Kind == SmConsentThresholdKind.Percent && t.Percent is < 1 or > 100
+                    ? "The percentage must be between 1 and 100."
+                    : null;
+                if (_smError == null)
+                {
+                    var admin = session.Admin;
+                    _ = System.Threading.Tasks.Task.Run(async () =>
+                    {
+                        var r = await admin.SetSmConsentThresholdAsync(t).ConfigureAwait(false);
+                        _smError = r.Success ? null : r.Reason;
+                    });
+                }
             }
         }
         ImGui.EndDisabled();
@@ -338,8 +346,17 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
 
         switch (flow.Stage)
         {
+            case SmRevealStage.WaitingForPlayers:
+                var waitLeft = flow.VoteEndsUtc is { } waitEnd ? Math.Max(0, (int)Math.Ceiling((waitEnd.ToUniversalTime() - DateTime.UtcNow).TotalSeconds)) : 0;
+                var until = flow.VoteEndsUtc?.ToLocalTime();
+                ImGui.TextUnformatted(until != null
+                    ? $"Waiting for players until {until:HH:mm} ({waitLeft} s left). The request passes if nobody connects."
+                    : "Waiting for players. The request passes if nobody connects.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
+                break;
             case SmRevealStage.Requesting:
-                var left = flow.VoteEndsUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end - DateTime.UtcNow).TotalSeconds)) : 0;
+                var left = flow.VoteEndsUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end.ToUniversalTime() - DateTime.UtcNow).TotalSeconds)) : 0;
                 ImGui.TextUnformatted($"Waiting for the players' votes... {left} s");
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
