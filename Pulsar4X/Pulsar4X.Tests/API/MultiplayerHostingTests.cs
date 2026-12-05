@@ -1010,6 +1010,115 @@ namespace Pulsar4X.Tests
     }
 
     /// <summary>
+    /// A client that drops right after connecting must not stall the others. Found when a host player's socket was disposed while
+    /// the guest was still subscribing: the first subscribers after a game starts raced to register the same message type
+    /// (a duplicate-key exception that killed the guest's read loop without closing it), so the guest was never answered and the
+    /// slot stayed claimed. Needs a fresh publisher each round, so it runs alone.
+    /// </summary>
+    [TestFixture]
+    [NonParallelizable]
+    public class ConnectionRaceTests : MultiplayerTestBase
+    {
+        [Test]
+        public void ConcurrentFirstSubscribers_BothRegister_AndNeitherThrows()
+        {
+            for (int round = 0; round < 50; round++)
+            {
+                Pulsar4X.Messaging.MessagePublisher.Instance.Clear();   // as a new game does
+                int a = 0, b = 0;
+                using var gate = new Barrier(2);
+                Exception? failure = null;
+                Pulsar4X.Messaging.MessagePublisher.MessageHandler ha = _ => { Interlocked.Increment(ref a); return Task.CompletedTask; };
+                Pulsar4X.Messaging.MessagePublisher.MessageHandler hb = _ => { Interlocked.Increment(ref b); return Task.CompletedTask; };
+                Thread Sub(Pulsar4X.Messaging.MessagePublisher.MessageHandler h) => new(() =>
+                {
+                    try { gate.SignalAndWait(); Pulsar4X.Messaging.MessagePublisher.Instance.Subscribe(Pulsar4X.Messaging.MessageTypes.EntityAdded, h); }
+                    catch (Exception e) { failure = e; }
+                });
+                var t1 = Sub(ha); var t2 = Sub(hb);
+                t1.Start(); t2.Start(); t1.Join(); t2.Join();
+                Assert.That(failure, Is.Null, $"round {round}: {failure}");
+                Pulsar4X.Messaging.MessagePublisher.Instance.Publish(Pulsar4X.Messaging.Message.Create(Pulsar4X.Messaging.MessageTypes.EntityAdded)).Wait();
+                Assert.That((a, b), Is.EqualTo((1, 1)), $"round {round}: both handlers are registered");
+            }
+        }
+
+        [Test]
+        public async Task HostPlayerDropsAtOnce_TheGuestStillGetsItsAnswers_AndTheSlotFrees()
+        {
+            var tokens = new FactionTokenStore();
+            tokens.GetOrCreate(_human); tokens.GetOrCreate(_grey);
+            _game.LocalHumanFactionId = _human;
+            _game.AdditionalHumanFactionIds.Add(_grey);
+            using var host = new NetworkGameHost(_game, _server, tokens, IPAddress.Loopback, 0);
+            host.Start();
+            for (int round = 0; round < 8; round++)
+            {
+                Pulsar4X.Messaging.MessagePublisher.Instance.Clear();
+                var hostPlayer = new MultiplayerAdapter("127.0.0.1", host.Port);
+                var guest = new MultiplayerAdapter("127.0.0.1", host.Port);
+                var connects = await Task.WhenAll(
+                    hostPlayer.ConnectAsync(new ConnectRequest { FactionId = _human, Credential = tokens.GetOrCreate(_human) }),
+                    guest.ConnectAsync(new ConnectRequest { FactionId = _grey, Credential = tokens.GetOrCreate(_grey) }));
+                Assert.That(connects.All(c => c.Success), Is.True);
+                hostPlayer.Remote.Dispose();   // the host client crashes while the guest is still subscribing
+                Assert.That(SpinWait.SpinUntil(() => !host.GetLobby().Slots.Single(s => s.FactionId == _human).Claimed, 5000), Is.True,
+                    $"round {round}: the host's slot frees");
+                guest.Remote.RequestTimeout = TimeSpan.FromSeconds(3);
+                Assert.That(guest.Remote.GetDesignDataSnapshot(guest.Session), Is.Not.Null, $"round {round}: the guest is still served");
+                await guest.DisconnectAsync();
+                Assert.That(SpinWait.SpinUntil(() => !host.GetLobby().Slots.Single(s => s.FactionId == _grey).Claimed, 5000), Is.True);
+            }
+        }
+
+        [Test]
+        public async Task AFaultHandlingOneFrame_ClosesThatConnection_NotJustItsReadLoop()
+        {
+            var tokens = new FactionTokenStore();
+            tokens.GetOrCreate(_human); tokens.GetOrCreate(_grey);
+            using var host = new NetworkGameHost(_game, _server, tokens, IPAddress.Loopback, 0);
+            host.Start();
+            var good = _server.FactionBindingAuthorizer!;
+            _server.FactionBindingAuthorizer = (_, _) => throw new InvalidOperationException("boom");
+            var victim = new MultiplayerAdapter("127.0.0.1", host.Port);
+            var sw = Stopwatch.StartNew();
+            var lost = new TaskCompletionSource<bool>();
+            victim.Remote.ConnectionLost += () => lost.TrySetResult(true);
+            await victim.ConnectAsync(new ConnectRequest { FactionId = _human, Credential = tokens.GetOrCreate(_human) });
+            Assert.That(await Task.WhenAny(lost.Task, Task.Delay(3000)), Is.SameAs(lost.Task), "the server closes the faulted connection at once");
+            Assert.That(sw.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)));
+            _server.FactionBindingAuthorizer = good;   // and the server carries on for everyone else
+            var next = new MultiplayerAdapter("127.0.0.1", host.Port);
+            Assert.That((await next.ConnectAsync(new ConnectRequest { FactionId = _grey, Credential = tokens.GetOrCreate(_grey) })).Success, Is.True);
+            await next.DisconnectAsync();
+        }
+    }
+
+    /// <summary>Tokens and the admin secret never reach logs or messages.</summary>
+    [TestFixture]
+    public class TokenHygieneTests
+    {
+        [Test]
+        public void Mask_ShowsFourCharactersAndStars_Only()
+        {
+            Assert.That(FactionTokenStore.Mask("0123456789abcdef0123456789abcdef"), Is.EqualTo("0123***"));
+            Assert.That(FactionTokenStore.Mask("short"), Is.EqualTo("***"));
+            Assert.That(FactionTokenStore.Mask(null), Is.EqualTo("***"));
+        }
+
+        [Test]
+        public void RecordsThatHoldASecret_DoNotPrintIt()
+        {
+            const string secret = "s3cr3t-token-value-0123456789";
+            var text = string.Join("|", new ConnectRequest { Credential = secret, FactionId = 3 }.ToString(), new AdminHello(secret).ToString(),
+                new AdminHandoff(1, "127.0.0.1", 5, secret, 9, 4200).ToString());
+            Assert.That(text, Does.Not.Contain(secret));
+            Assert.That(text, Does.Contain("FactionId = 3"));
+            Assert.That(new ConnectRequest { Credential = secret }, Is.EqualTo(new ConnectRequest { Credential = secret }), "equality is unchanged");
+        }
+    }
+
+    /// <summary>
     /// The real Pulsar4X.Server.Host process: stopping it saves (SIGTERM, admin Shutdown), the admin handoff file, and the
     /// chunk scheduler started from the save's own policy. Opt-in (it spawns processes): PULSAR4X_HOST_SMOKE=1 and
     /// PULSAR4X_SERVER_HOST=&lt;path to Pulsar4X.Server.Host.dll or apphost&gt;.
@@ -1116,6 +1225,23 @@ namespace Pulsar4X.Tests
             }
             Assert.That(_proc!.WaitForExit(60_000), Is.True, Output());
             Assert.That(Game.LoadFromFile(save).TimePulse.GameGlobalDateTime, Is.GreaterThanOrEqualTo(new DateTime(2050, 1, 2)));
+        }
+
+        [Test]
+        public async Task ServerOutput_ContainsNoFactionToken_AndNoAdminToken_ButStillListsTheSlots()
+        {
+            var save = WriteSave();
+            var h = Start(save);
+            var sw = Stopwatch.StartNew();
+            while (sw.Elapsed < TimeSpan.FromSeconds(30) && !Output().Contains("listening on")) await Task.Delay(100);
+            var tokens = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, "tokens.json"))).RootElement
+                .EnumerateObject().Select(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String ? p.Value.GetString()! : p.Value.ToString()).ToList();
+            Assert.That(tokens, Is.Not.Empty);
+            var output = Output();
+            foreach (var t in tokens.Where(t => t.Length >= 16)) Assert.That(output, Does.Not.Contain(t), "a faction token in the server output");
+            Assert.That(output, Does.Not.Contain(h.Token), "the admin token in the server output");
+            Assert.That(output, Does.Match(@"slot faction \d+: token \w{4}\*\*\*"), "the slot line keeps its shape, masked");
+            Assert.That(Pulsar4X.Client.Hosting.ServerHostLog.TryParseSlot(output.Split('\n').First(l => l.StartsWith("slot faction")), out _), Is.True, "the client still reads the slot id");
         }
 
         [Test]

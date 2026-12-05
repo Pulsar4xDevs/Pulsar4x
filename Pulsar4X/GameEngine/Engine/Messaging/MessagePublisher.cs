@@ -13,15 +13,22 @@ public class MessagePublisher
     public delegate Task MessageHandler(Message message);
     private static SafeDictionary<MessageTypes, SafeList<(MessageHandler Handler, Func<Message, bool>? Filter)>> subscribers = new ();
 
+    // Check-then-add on the dictionary must be one step: two clients subscribing at once for a type nobody had subscribed to yet
+    // (the first connections after a game starts) both saw no entry, and the second Add threw a duplicate-key exception.
+    private static readonly object SubscribeLock = new();
+
     public void Subscribe(MessageTypes messageType, MessageHandler handler, Func<Message, bool>? filter = null)
     {
-        if(subscribers.TryGetValue(messageType, out var subs))
+        lock (SubscribeLock)
         {
-            subs.Add((handler, filter));
-            return;
-        }
+            if (subscribers.TryGetValue(messageType, out var subs))
+            {
+                subs.Add((handler, filter));
+                return;
+            }
 
-        subscribers.Add(messageType, [(handler, filter)]);
+            subscribers.Add(messageType, [(handler, filter)]);
+        }
     }
 
     public void Unsubscribe(MessageTypes messageType, MessageHandler handler)

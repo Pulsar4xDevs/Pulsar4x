@@ -190,7 +190,15 @@ namespace Pulsar4X.Engine.Api
                         }
                         var frame = await WireFraming.ReadAsync(_stream, _authed ? MaxFrameBytes : PreAuthFrameBytes, timeout.Token).ConfigureAwait(false);
                         if (frame == null) break;
-                        if (!Handle(frame)) break;
+                        bool keep;
+                        try { keep = Handle(frame); }
+                        catch (Exception e) when (e is not (IOException or ObjectDisposedException or SocketException or OperationCanceledException or OutOfMemoryException))
+                        {
+                            // A fault in one op must not silently kill the read loop (the console would hang with the socket open).
+                            Respond(frame.Id, AdminResult.Fail("The server could not handle that request."));
+                            keep = true;
+                        }
+                        if (!keep) break;
                     }
                 }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or InvalidDataException or JsonException) { }

@@ -225,7 +225,9 @@ public static class Program
                 Err($"faction {id} cannot be a player slot.");
                 return 2;
             }
-            Out($"slot faction {id}: token {tokens.GetOrCreate(id)}  (stored in {Path.GetFullPath(tokensPath)})");
+            // The line keeps its "slot faction {id}: token ..." shape (the client reads the id from it), with the token masked: the
+            // log is world-readable on some setups and gets pasted into bug reports. The tokens file is the source.
+            Out($"slot faction {id}: token {FactionTokenStore.Mask(tokens.GetOrCreate(id))}  (full token in {Path.GetFullPath(tokensPath)})");
         }
 
         using var host = new NetworkGameHost(game, server, tokens, IPAddress.Parse(bind), port);

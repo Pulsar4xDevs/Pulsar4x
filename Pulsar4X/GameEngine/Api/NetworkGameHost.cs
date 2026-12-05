@@ -187,6 +187,10 @@ namespace Pulsar4X.Engine.Api
                 }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or InvalidDataException) { }
                 catch (JsonException) { }
+                // Anything else is a fault in handling this one connection's frame. It must end that connection (below), not
+                // leave a read loop dead behind a socket that is still open, with the faction slot claimed and the client
+                // waiting on replies that never come. The server and every other connection carry on.
+                catch (Exception e) when (e is not OutOfMemoryException) { }
                 Close();
             }
 
@@ -234,12 +238,17 @@ namespace Pulsar4X.Engine.Api
                 switch (f.Op)
                 {
                     case WireOp.Subscribe:
+                    {
                         _subscription ??= server.Subscribe(_session, e => Post(new WireFrame
                         {
                             Op = WireOp.Event,
                             Body = JsonSerializer.SerializeToElement(e, WireJson.Options),
                         }));
+                        // The connection may have closed while the subscription was being built (the client dropped straight
+                        // after connecting), when Close() had nothing to dispose yet: do not leave it registered.
+                        if (Volatile.Read(ref _closed) == 1) { try { _subscription.Dispose(); } catch { } }
                         break;
+                    }
                     case WireOp.Command:
                     {
                         var cmd = Body<GameCommand>(f);

@@ -33,7 +33,11 @@ public static class AdminOp
     public const string SmEdit = "admin.smEdit";               // AdminSmEdit -> AdminSmEditResult (Edit session only, clock held)
 }
 
-public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion);
+public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion)
+{
+    // The admin secret never prints, even through a record's default ToString.
+    private bool PrintMembers(System.Text.StringBuilder b) { b.Append("Token = ***, ProtocolVersion = ").Append(ProtocolVersion); return true; }
+}
 
 /// <summary>
 /// <see cref="TimedOut"/> and <see cref="ConnectionLost"/> are never sent by the server: <see cref="AdminChannelClient"/> fills them in
@@ -137,7 +141,15 @@ public sealed record AdminSmLog(IReadOnlyList<SmLogEntry> Entries);
 /// once the admin listener is up, and deletes it on a clean exit. The parent client polls for the file, reads the port and
 /// token, and connects to 127.0.0.1:Port. The token changes every server run and is never printed or logged.
 /// </summary>
-public sealed record AdminHandoff(int Version, string Address, int Port, string Token, int ProcessId, int GamePort);
+public sealed record AdminHandoff(int Version, string Address, int Port, string Token, int ProcessId, int GamePort)
+{
+    private bool PrintMembers(System.Text.StringBuilder b)
+    {
+        b.Append("Version = ").Append(Version).Append(", Address = ").Append(Address).Append(", Port = ").Append(Port)
+         .Append(", Token = ***, ProcessId = ").Append(ProcessId).Append(", GamePort = ").Append(GamePort);
+        return true;
+    }
+}
 
 /// <summary>
 /// A full-visibility SM snapshot, built on request. The payload is the GameMaster's initial-state push (exactly what a

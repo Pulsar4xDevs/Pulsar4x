@@ -38,6 +38,15 @@ public sealed record ConnectRequest
     /// identical data definition (blueprints, components, etc.).
     /// </summary>
     public string? ModManifestHash { get; init; }
+
+    // A record prints every member; a stray log or exception message must never carry the credential.
+    private bool PrintMembers(System.Text.StringBuilder b)
+    {
+        b.Append("PlayerName = ").Append(PlayerName).Append(", FactionId = ").Append(FactionId)
+         .Append(", Credential = ").Append(Credential == null ? "(none)" : "***")
+         .Append(", ModManifestHash = ").Append(ModManifestHash);
+        return true;
+    }
 }
 
 /// <summary>The outcome of a <see cref="ConnectRequest"/>.</summary>

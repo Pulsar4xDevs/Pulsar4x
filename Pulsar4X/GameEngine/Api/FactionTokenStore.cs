@@ -33,6 +33,10 @@ namespace Pulsar4X.Engine.Api
         public IReadOnlyList<int> Slots { get { lock (_lock) return _tokens.Keys.OrderBy(k => k).ToList(); } }
 
         /// <summary>The token for a faction, minting and persisting one on first use.</summary>
+        /// <summary>A token as it may appear in a log or message: its first 4 characters then <c>***</c>. Never print a whole token.</summary>
+        public static string Mask(string? token)
+            => string.IsNullOrEmpty(token) ? "***" : token.Length <= 8 ? "***" : token[..4] + "***";
+
         public string GetOrCreate(int factionId)
         {
             lock (_lock)
