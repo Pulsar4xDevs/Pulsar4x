@@ -67,6 +67,8 @@ public sealed class RaceDraft
     public double TemperatureIdeal { get; set; }
     public double TemperatureMinimum { get; set; }
     public double TemperatureMaximum { get; set; }
+
+    public RaceDraft Copy() => (RaceDraft)MemberwiseClone();
 }
 
 /// <summary>The naming and versioning rules of user scenarios: slug, collision suffix, the

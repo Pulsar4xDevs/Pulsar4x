@@ -17,12 +17,16 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
 {
     private const uint NAME_LENGTH = 64;
     private const uint DESCRIPTION_LENGTH = 1024;
-    private const uint FACTION_NAME_LENGTH = 31;
-    private const uint FACTION_ABBREVIATION_LENGTH = 5;
-    private const string RandomSystem = "random";
+    private const uint FACTION_NAME_LENGTH = ScenarioRandomiser.FactionNameBytes;
+    private const uint FACTION_ABBREVIATION_LENGTH = ScenarioRandomiser.FactionAbbreviationBytes;
+    private const string RandomSystem = ScenarioRandomiser.RandomSystem;
 
     ScenarioDraft? _draft;
     NewGameCatalog? _catalog;
+    /// <summary>The base scenario's start species, which the stat roll spreads around.</summary>
+    RaceDraft _baseRace = new ();
+    /// <summary>How many times each part's button was pressed since the seed last changed.</summary>
+    readonly Dictionary<ScenarioRandomPart, int> _rolls = new ();
     IReadOnlyList<ScenarioOption> _shippedScenarios = Array.Empty<ScenarioOption>();
     IReadOnlyList<ScenarioOption> _userScenarios = Array.Empty<ScenarioOption>();
 
@@ -154,6 +158,33 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             ImGui.EndCombo();
         }
 
+        _portraits ??= ScenarioPortraitOptions.From(PortraitRenderer.Catalog);
+
+        ImGui.NewLine();
+        DisplayHelpers.Header("RANDOMISE");
+        int seed = draft.RandomSeed;
+        if (ImGui.InputInt("Random seed", ref seed))
+        {
+            draft.RandomSeed = seed;
+            _rolls.Clear();
+        }
+        if (ImGui.Button("New seed"))
+        {
+            draft.RandomSeed = ScenarioRandomiser.NextSeed(draft.RandomSeed);
+            _rolls.Clear();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Roll from seed"))
+            Randomise(draft, () => ScenarioRandomiser.RollAll(draft, _baseRace, _catalog, _portraits.PackIds));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Every part from this seed; the same seed always gives the same scenario.");
+        ImGui.SameLine();
+        if (ImGui.Button("Randomise all"))
+        {
+            Randomise(draft, () => ScenarioRandomiser.RandomiseAll(draft, _baseRace, _catalog, _portraits.PackIds));
+            _rolls.Clear();
+        }
+
         ImGui.NewLine();
         DisplayHelpers.Header("START");
         if (_catalog == null)
@@ -163,6 +194,11 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         else
         {
             DisplayStart(draft, _catalog);
+            var catalog = _catalog;
+            if (ImGui.Button("Start###random-start"))
+                Randomise(draft, () => ScenarioRandomiser.RandomiseStart(draft, catalog, NextRoll(ScenarioRandomPart.Start)));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("A random start system, body and colony.");
         }
 
         ImGui.NewLine();
@@ -173,10 +209,6 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         DisplayHelpers.Header("CORPORATION");
         ImGui.InputText("Corporation Name", ref _factionName, FACTION_NAME_LENGTH);
         ImGui.InputText("Corporation Abbreviation", ref _factionAbbreviation, FACTION_ABBREVIATION_LENGTH);
-
-        int seed = draft.RandomSeed;
-        if (ImGui.InputInt("Random seed", ref seed))
-            draft.RandomSeed = seed;
 
         ImGui.NewLine();
         if (!raceValid)
@@ -196,9 +228,21 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     {
         if (ImGui.InputText("Race name", ref _raceName, RaceDraftRules.NameBytes))
             race.Name = _raceName;
+        ImGui.SameLine();
+        if (ImGui.Button("Name###random-name"))
+            Randomise(_draft!, () => ScenarioRandomiser.RandomiseName(_draft!, NextRoll(ScenarioRandomPart.Name)));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("A random race name, corporation name and abbreviation.");
 
         _portraits ??= ScenarioPortraitOptions.From(PortraitRenderer.Catalog);
         DisplayPortraitPicker(race, _portraits, _draft?.RandomSeed ?? 0);
+        if (_portraits.Available)
+        {
+            var packIds = _portraits.PackIds;
+            ImGui.SameLine();
+            if (ImGui.Button("Portrait###random-portrait"))
+                Randomise(_draft!, () => ScenarioRandomiser.RandomisePortrait(_draft!, packIds, NextRoll(ScenarioRandomPart.Portrait)));
+        }
 
         var gases = _catalog?.Gases ?? Array.Empty<CatalogOption>();
         string gasPreview = gases.FirstOrDefault(g => g.Id == race.BreathableGasSymbol) is { } gas
@@ -212,6 +256,13 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
                     race.BreathableGasSymbol = option.Id;
             }
             ImGui.EndCombo();
+        }
+        if (_catalog != null)
+        {
+            var catalog = _catalog;
+            ImGui.SameLine();
+            if (ImGui.Button("Gas###random-gas"))
+                Randomise(_draft!, () => ScenarioRandomiser.RandomiseGas(_draft!, catalog, NextRoll(ScenarioRandomPart.Gas)));
         }
 
         double min = race.GravityMinimum, ideal = race.GravityIdeal, max = race.GravityMaximum;
@@ -237,6 +288,10 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             race.TemperatureIdeal = ideal;
             race.TemperatureMaximum = max;
         }
+        if (ImGui.Button("Stats###random-stats"))
+            Randomise(_draft!, () => ScenarioRandomiser.RandomiseStats(_draft!, _baseRace, NextRoll(ScenarioRandomPart.Stats)));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Random gravity, pressure and temperature around the base species. The base start body stays livable.");
 
         // Without a catalog there is no gas list to check against; the store still checks it on save.
         // An unknown portrait pack is a problem, so the player picks one. With no packs loaded
@@ -466,7 +521,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
                 draft.Namespace = keep.Namespace;
                 draft.RandomSeed = keep.RandomSeed;
             }
-            SetDraft(draft, catalog);
+            SetDraft(draft, catalog, draft.Race.Copy());
         }
         catch (Exception ex)
         {
@@ -493,25 +548,51 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         }
 
         NewGameCatalog? catalog = null;
+        RaceDraft baseRace = draft.Race.Copy();
         try
         {
-            catalog = _uiState.Scenarios.NewDraft(RequiredModPaths(draft.BaseScenarioId), draft.BaseScenarioId).Catalog;
+            var baseDraft = _uiState.Scenarios.NewDraft(RequiredModPaths(draft.BaseScenarioId), draft.BaseScenarioId);
+            catalog = baseDraft.Catalog;
+            baseRace = baseDraft.Draft.Race;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Scenario creator: failed to load the base of {folderName}: {ex}");
             _errorMessage = $"Could not load the base scenario '{draft.BaseScenarioId}': {ex.Message}";
         }
-        SetDraft(draft, catalog);
+        SetDraft(draft, catalog, baseRace);
     }
 
-    private void SetDraft(ScenarioDraft draft, NewGameCatalog? catalog)
+    private void SetDraft(ScenarioDraft draft, NewGameCatalog? catalog, RaceDraft baseRace)
     {
         _draft = draft;
         _catalog = catalog;
+        _baseRace = baseRace;
+        _rolls.Clear();
         _name = draft.Name;
         _description = draft.Description;
         _author = draft.Author;
+        _factionName = draft.FactionName;
+        _factionAbbreviation = draft.FactionAbbreviation;
+        _raceName = draft.Race.Name;
+    }
+
+    /// <summary>The next roll of <paramref name="part"/>'s button since the seed last changed
+    /// (roll 0 is the one "Randomise all" and "Roll from seed" use).</summary>
+    private int NextRoll(ScenarioRandomPart part)
+    {
+        _rolls.TryGetValue(part, out int roll);
+        roll++;
+        _rolls[part] = roll;
+        return roll;
+    }
+
+    /// <summary>Runs a randomise step on the draft, keeping what was typed into the buffers and
+    /// showing the names the step may have changed.</summary>
+    private void Randomise(ScenarioDraft draft, Action roll)
+    {
+        CopyBuffersTo(draft);
+        roll();
         _factionName = draft.FactionName;
         _factionAbbreviation = draft.FactionAbbreviation;
         _raceName = draft.Race.Name;
