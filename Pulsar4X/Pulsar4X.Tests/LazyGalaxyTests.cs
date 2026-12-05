@@ -269,6 +269,46 @@ public class LazyGalaxyTests
     }
 
     [Test]
+    public void BuildsRequestedInTheSameStep_GiveTheSameGalaxy_WhateverTheRequestOrder()
+    {
+        List<string> Run(Func<int[], int[]> order)
+        {
+            var (game, faction) = NewGame(509);
+            // Entity ids are process-wide, so a second game in this process is offset; compare from the game's first id.
+            int firstId = game.Systems.SelectMany(s => s.GetAllEntites()).Min(e => e.Id);
+            var galaxy = game.Galaxy!;
+            // A stub target of Sol and its neighbours, so the new systems link to Sol and to each other.
+            int a = JumpPoints(Sol(game)).First(j => j.TargetStarId >= 0).TargetStarId!.Value;
+            int[] ids = new[] { a }.Concat(galaxy.Graph.ProceduralLinksOf(a)).Distinct().Take(3).ToArray();
+            Assert.That(ids, Has.Length.EqualTo(3));
+            Assert.That(ids.Any(galaxy.IsBuilt), Is.False);
+
+            // All requests land before the next step boundary; RunPendingBuilds is what the time pulse runs there.
+            foreach (int id in order(ids))
+                galaxy.RequestBuild(id);
+            galaxy.RunPendingBuilds();
+
+            Assert.That(ids.All(galaxy.IsBuilt), Is.True);
+            Assert.That(galaxy.PendingBuildIds, Is.Empty);
+            var lines = Fingerprint(game, faction);
+            foreach (int id in galaxy.BuiltIds)
+                lines.Add($"ids {id}: " + string.Join(",", galaxy.SystemFor(id)!.GetAllEntites().Select(e => e.Id - firstId).OrderBy(x => x)));
+            foreach (int id in ids)
+                foreach (var jp in JumpPoints(galaxy.SystemFor(id)!))
+                    lines.Add($"jp {id} -> {jp.TargetStarId}: entity {jp.OwningEntity.Id - firstId} dest {(jp.DestinationId > 0 ? jp.DestinationId - firstId : 0)}");
+            lines.Add("systems " + string.Join(",", game.Systems.Select(s => s.ManagerID)));
+            return lines;
+        }
+
+        var abc = Run(ids => new[] { ids[0], ids[1], ids[2] });
+        var cba = Run(ids => new[] { ids[2], ids[1], ids[0] });
+        var bca = Run(ids => new[] { ids[1], ids[2], ids[0] });
+        Assert.That(abc.Count(l => l.Contains("dest=") && !l.Contains("dest=stub")), Is.GreaterThan(1), "the new systems are linked in");
+        Assert.That(cba, Is.EqualTo(abc));
+        Assert.That(bca, Is.EqualTo(abc));
+    }
+
+    [Test]
     public void ARandomStart_BuildsAProceduralStartingSystem()
     {
         var mods = GameSetup.FindMods("Data");
