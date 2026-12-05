@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace Pulsar4X.Client.Hosting;
+
+/// <summary>Everything one hosted server needs: the save it serves and where its files go.</summary>
+public sealed record HostLaunch(string SavePath, string ModsPath, string TokensPath, string LogPath, HostSettings Settings);
+
+/// <summary>Where Pulsar4X.Server.Host is: an apphost to run directly, or a dll that needs the dotnet host.</summary>
+public sealed record ServerHostExecutable(string Path, bool IsDll);
+
+/// <summary>The program and arguments that start one server child process.</summary>
+public sealed record ServerStartCommand(string FileName, IReadOnlyList<string> Arguments, string? LogPath);
+
+/// <summary>
+/// Builds the Pulsar4X.Server.Host command line for a hosted save, and finds the server program. Pure: no process is
+/// started here (see <see cref="ServerProcessManager"/>).
+/// </summary>
+public static class ServerHostCommand
+{
+    public const string ProgramName = "Pulsar4X.Server.Host";
+
+    /// <summary>Set this to the server program (apphost or dll) to override the search.</summary>
+    public const string OverrideVariable = "PULSAR4X_SERVER_HOST";
+
+    /// <summary>The Server.Host arguments for <paramref name="launch"/>: always <c>--save</c>, <c>--mods</c>,
+    /// <c>--port</c>, <c>--bind</c> (the exe's own default is 127.0.0.1, the client's is 0.0.0.0) and <c>--tokens</c>;
+    /// <c>--slots</c> only when the player narrowed them, <c>--require-mod-hash</c> when asked.</summary>
+    public static IReadOnlyList<string> BuildArguments(HostLaunch launch)
+    {
+        var s = launch.Settings;
+        var args = new List<string>
+        {
+            "--save", launch.SavePath,
+            "--mods", launch.ModsPath,
+            "--port", s.Port.ToString(CultureInfo.InvariantCulture),
+            "--bind", s.Bind.Trim(),
+            "--tokens", launch.TokensPath,
+        };
+        if (s.Slots is { Count: > 0 } slots)
+        {
+            args.Add("--slots");
+            args.Add(string.Join(",", slots));
+        }
+        if (s.RequireModHash)
+            args.Add("--require-mod-hash");
+        return args;
+    }
+
+    /// <summary>
+    /// The command that runs the server. On Unix it goes through <c>/bin/sh -c 'exec ...'</c> so the server's output
+    /// lands in <see cref="HostLaunch.LogPath"/> (a file outlives the client; a pipe would break when the client
+    /// closes) while keeping the server's own pid (exec replaces the shell). On Windows the server is started directly.
+    /// </summary>
+    public static ServerStartCommand BuildStartCommand(ServerHostExecutable exe, HostLaunch launch, bool isWindows, string dotnetHost = "dotnet")
+    {
+        var serverArgs = new List<string>();
+        string program = exe.Path;
+        if (exe.IsDll)
+        {
+            program = dotnetHost;
+            serverArgs.Add(exe.Path);
+        }
+        serverArgs.AddRange(BuildArguments(launch));
+
+        if (isWindows)
+            return new ServerStartCommand(program, serverArgs, null);
+
+        // $0 is the program; "$@" its arguments; $1.. are never interpolated into the script, so no quoting issues.
+        var shArgs = new List<string> { "-c", "exec \"$0\" \"$@\" >\"$PULSAR4X_HOST_LOG\" 2>&1 </dev/null", program };
+        shArgs.AddRange(serverArgs);
+        return new ServerStartCommand("/bin/sh", shArgs, launch.LogPath);
+    }
+
+    /// <summary>
+    /// Finds the server program: the override variable, then next to the client, then a sibling build output
+    /// (bin/&lt;Project&gt;/&lt;config&gt;/... or &lt;Project&gt;/bin/&lt;config&gt;/&lt;tfm&gt;), walking up from the
+    /// client's folder. Null when none exists.
+    /// </summary>
+    public static ServerHostExecutable? Locate(string clientBaseDirectory, Func<string, bool> fileExists, bool isWindows,
+        string? overridePath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(overridePath))
+            return fileExists(overridePath) ? FromPath(overridePath) : null;
+
+        foreach (var candidate in Candidates(clientBaseDirectory, isWindows))
+            if (fileExists(candidate))
+                return FromPath(candidate);
+        return null;
+    }
+
+    /// <summary>Candidate paths in search order (apphost before dll in each folder).</summary>
+    public static IEnumerable<string> Candidates(string clientBaseDirectory, bool isWindows)
+    {
+        string apphost = ProgramName + (isWindows ? ".exe" : "");
+        string dll = ProgramName + ".dll";
+        string baseDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(clientBaseDirectory));
+
+        yield return Path.Combine(baseDir, apphost);
+        yield return Path.Combine(baseDir, dll);
+
+        // Mirror the client's own path under a sibling project folder: walk up, and wherever a parent folder is the
+        // client project's name, swap in the server project's name.
+        var parts = baseDir.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar });
+        for (int i = parts.Length - 1; i >= 0; i--)
+        {
+            if (!parts[i].StartsWith("Pulsar4X.Client", StringComparison.Ordinal)) continue;
+            var swapped = (string[])parts.Clone();
+            swapped[i] = ProgramName;
+            string dir = string.Join(Path.DirectorySeparatorChar, swapped);
+            if (dir.Length == 0) dir = Path.DirectorySeparatorChar.ToString();
+            yield return Path.Combine(dir, apphost);
+            yield return Path.Combine(dir, dll);
+        }
+    }
+
+    private static ServerHostExecutable FromPath(string path)
+        => new(path, path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+}

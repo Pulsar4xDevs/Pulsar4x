@@ -120,10 +120,25 @@ namespace Pulsar4X.Client
                         LoadGame.GetInstance().ToggleActive();
                         SetActive(false);
                     }
+                    if (ImGui.Button("Host a Save...", _buttonSize))
+                    {
+                        // Starts a multiplayer server on a save without opening it here.
+                        HostSaveWindow.GetInstance().Open();
+                        SetActive(false);
+                    }
                     if (ImGui.Button("Join Server...", _buttonSize))
                     {
                         JoinServer.GetInstance().ToggleActive();
                         SetActive(false);
+                    }
+                    if (Hosting.HostingUi.HasServer(_uiState) && ImGui.Button("Host Console...", _buttonSize))
+                    {
+                        // The server this client started, even from an earlier run (it outlives the client).
+                        if (Hosting.HostingUi.EnsureAttached(_uiState))
+                        {
+                            HostConsole.GetInstance().SetActive(true);
+                            SetActive(false);
+                        }
                     }
                 
 

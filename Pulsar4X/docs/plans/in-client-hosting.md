@@ -81,3 +81,24 @@ Other gaps: no live connect/disconnect feed (the console can poll `ListLobby` un
 7. Packaging: client finds `Server.Host` and mods in a published layout.
 
 Keep existing multiplayer, time-policy and halt-vote tests as they are. Do not weaken them.
+
+## Client implementation status (UXI-28)
+
+Done on the client (Pulsar4X.Client/Hosting, Interface/Menus/Host*.cs):
+
+- New Game: "Host as a multiplayer server" + settings → "Create and Host" writes the new game to
+  `Saves/<corp> - hosted - <time>.sav` (never run in the client) and starts the server on it.
+- Main menu: "Host a Save..." (save picked, human factions read from the file's header fields, not loaded) and
+  "Host Console..." whenever a server this install started is still running (reattach after a client restart/crash).
+- Server child: `Pulsar4X.Server.Host --save --mods --port --bind (0.0.0.0 default) --tokens [--slots] [--require-mod-hash]`,
+  located beside the client, in a sibling build output, or via `PULSAR4X_SERVER_HOST`. Not tied to the client: no job
+  object or kill-on-exit; on Unix its output goes to `Hosting/server.log` (0600) through `sh -c 'exec ...'` (same pid).
+  `Hosting/running-server.json` (pid + start time, port, bind, paths; never tokens) is the reattach record.
+- Host console: status, listening address + this computer + detected LAN IPv4 + internet note (copyable), slots with
+  claimed flag, tokens masked with show/copy and a copyable invite line, Join/Rejoin, Stop server (exact pid, after
+  checking its start time). Auto-join the starting faction over the loopback address with its token.
+- Disabled with "Needs server support": console clock controls, Reveal (SM view), SM consent threshold, save-on-stop.
+
+Client seams waiting for the server (Hosting/HostAdminSeams.cs): `IHostAdminChannel` (clock status/control, save,
+shutdown, SM consent threshold, SM access request, SM log) and `ISmConsentClient` (prompts, respond, log events), wired
+through `HostingSeams.AdminChannelFactory` / `SmConsentFactory`.

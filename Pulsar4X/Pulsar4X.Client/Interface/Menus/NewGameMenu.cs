@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using ImGuiNET;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Interface.Menus;
 
 namespace Pulsar4X.Client;
 
@@ -380,6 +381,14 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         DisplayGalaxyOptions();
 
+        ImGui.NewLine();
+        DisplayHelpers.Header("MULTIPLAYER");
+        ImGui.Checkbox("Host as a multiplayer server", ref _host);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The game runs in a separate server process on this computer; you join it like the other players.");
+        if (_host)
+            _hostProblems = HostSettingsPanel.Draw(_hostDraft, null);
+
         ImGui.EndChild();
         ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 
@@ -391,16 +400,20 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         bool canCreate = selected != null
             && !_scenarioListFailed
             && ScenarioCompatibility.NotInstalledMods(selected, _availableMods).Count == 0
-            && _catalog != null;
+            && _catalog != null
+            && (!_host || _hostProblems.Count == 0);
         if (!canCreate)
             ImGui.BeginDisabled();
-        bool create = ImGui.Button("Create", new Vector2(_buttonWidth, 0));
+        bool create = ImGui.Button(_host ? "Create and Host" : "Create", new Vector2(_buttonWidth, 0));
         if (!canCreate)
             ImGui.EndDisabled();
         if ((create || _uiState.debugnewgame) && canCreate)
         {
             _uiState.debugnewgame = false;
-            CreateNewGame();
+            if (_host)
+                CreateAndHost();
+            else
+                CreateNewGame();
         }
         ImGui.EndChild();
     }
@@ -457,6 +470,92 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         }
 
         return enabledMods;
+    }
+
+    // Multiplayer hosting (docs/plans/in-client-hosting.md).
+    bool _host;
+    readonly Pulsar4X.Client.Hosting.HostSettingsDraft _hostDraft = new();
+    System.Collections.Generic.IReadOnlyList<string> _hostProblems = System.Array.Empty<string>();
+
+    NewGameRequest BuildRequest()
+    {
+        var selectedScenario = SelectedScenario();
+        var request = NewGameRequests.FromDefaultStart(
+            _catalog!,
+            EnabledModPaths(),
+            Utils.StringFromBytes(_corporationNameBuffer),
+            Utils.StringFromBytes(_corporationAbbreviationBuffer),
+            _masterSeed,
+            selectedScenario?.ManifestPath);
+        return request with
+        {
+            Galaxy = _galaxy.Clone(),
+            MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
+        };
+    }
+
+    /// <summary>Creates the game as a save for a server child process, starts the server and opens the host console.
+    /// The game never runs (or shows) in this client; with auto-join on, the client joins it once it is up.</summary>
+    void CreateAndHost()
+    {
+        if (_uiState.Lifecycle == null || _catalog == null)
+            return;
+        var settings = _hostDraft.TryBuild(null, out var problems);
+        if (settings == null)
+        {
+            _errorMessage = string.Join(" ", problems);
+            return;
+        }
+
+        string savePath;
+        try
+        {
+            var request = BuildRequest();
+            string corp = string.IsNullOrWhiteSpace(request.FactionName) ? "Hosted" : request.FactionName;
+            string name = $"{corp} - hosted - {DateTime.Now:yyyy-MM-dd_HH-mm-ss}";
+            name = string.Join("_", name.Split(System.IO.Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+            savePath = System.IO.Path.Combine(PulsarMainWindow.GetAppDataPath() ?? "", PulsarMainWindow.SavesPath, name + FileDialogLocations.SaveExtension);
+
+            // Leaves any open game behind and unloads every window, this one included.
+            var created = _uiState.Lifecycle.CreateGameForHosting(request, savePath);
+            if (!created.Success)
+            {
+                ReopenWithError(created.Error ?? "Could not create the game.");
+                return;
+            }
+
+            var error = Pulsar4X.Client.Hosting.HostingUi.Session(_uiState)
+                .Start(savePath, PulsarMainWindow.ModsPath, settings, created.Factions);
+            if (error != null)
+            {
+                ReopenWithError($"The game was saved as {System.IO.Path.GetFileName(savePath)}, but the server did not start: {error} "
+                    + "Use Host a Save from the main menu to try again.");
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"New game: failed to create the hosted game: {ex}");
+            ReopenWithError($"Could not create the game: {ex.Message}");
+            return;
+        }
+
+        IsActive = false;
+        _catalog = null;
+        _catalogScenarioId = null;
+        _catalogModPaths = null;
+        HostConsole.GetInstance().SetActive(true);
+        if (!settings.AutoJoin)
+            MainMenuItems.GetInstance().SetActive(true);
+    }
+
+    /// <summary>After the lifecycle reset the windows, show the error on a fresh new-game screen (or this one).</summary>
+    void ReopenWithError(string error)
+    {
+        var screen = GetInstance();
+        screen._errorMessage = error;
+        screen.SetActive(true);
+        if (screen != this) IsActive = false;
     }
 
     void CreateNewGame()

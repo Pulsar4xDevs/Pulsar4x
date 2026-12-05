@@ -188,6 +188,32 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
+    public HostedGameResult CreateGameForHosting(NewGameRequest request, string savePath)
+    {
+        // Creating a game resets the engine's process-wide state, so leave whatever this client had open first.
+        _state.ClearGameState();
+        _remote?.Remote.Dispose();
+        _server?.Dispose();
+        _server = null; _game = null; _client = null; _playerFaction = null;
+        _remote = null; _remoteDesignData = null;
+
+        LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
+        var result = CreateGameCore(_modDataStore, request);
+        if (result == null)
+            return new HostedGameResult(false, "Could not create the game: the chosen system and starting location were not found.", null);
+
+        // Written and dropped: the server child loads it, and this client never runs it (or shows any of it).
+        var (game, faction, _, _) = result.Value;
+        game.LastSaveGitHash = AssemblyInfo.GetGitHash();
+        var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        Game.SaveToFile(game, savePath);
+
+        var humans = new List<int> { faction.Id };
+        humans.AddRange(game.AdditionalHumanFactionIds.Where(id => id != faction.Id).OrderBy(id => id));
+        return new HostedGameResult(true, null, new Pulsar4X.Client.Hosting.SaveHumanFactions(faction.Id, humans));
+    }
+
     public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
     {
         var defaultEnabled = ModsState.AvailableMods
