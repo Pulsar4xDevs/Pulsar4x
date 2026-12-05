@@ -300,13 +300,17 @@ namespace Pulsar4X.Client
                     var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
                         ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count);
 
-                    // Available Components runs the full height on the left. The Current Design (with the ship image)
-                    // and Details panels sit above a Statistics band that spans both of them.
+                    // Available Components runs the full height on the left. The Current Design and the
+                    // Statistics + Details panels sit above a ship image band that spans both of them.
                     Vector2 windowContentSize = ImGui.GetContentRegionAvail();
                     var style = ImGui.GetStyle();
                     var shares = DesignerColumnShares(windowContentSize.X);
-                    float statsHeight = StatsBandHeight(statSections, windowContentSize.Y);
-                    float topHeight = windowContentSize.Y - statsHeight - style.ItemSpacing.Y;
+                    float bandWidth = windowContentSize.X * (shares.Y + shares.Z - 0.01f) + style.ItemSpacing.X;
+                    bool imageShown = displayimage && _shipImgPtr != IntPtr.Zero;
+                    float imageHeight = ShipDesignUi.ImageBandHeight(bandWidth - style.WindowPadding.X * 2f,
+                        imageShown ? rawimagewidth : 0, imageShown ? rawimageheight : 0,
+                        ImGui.GetFrameHeightWithSpacing() + style.WindowPadding.Y * 2f, windowContentSize.Y * 0.4f);
+                    float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
                     var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
                     var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
                     var thirdChildSize = new Vector2(windowContentSize.X * shares.Z - (windowContentSize.X * 0.01f), topHeight);
@@ -328,13 +332,19 @@ namespace Pulsar4X.Client
                     float thirdX = ImGui.GetCursorPosX();
                     if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
                     {
+                        DisplayStats(statSections);
                         DisplayDetails();
                     }
                     ImGui.EndChild();
                     ImGui.SetCursorPos(new Vector2(secondX, 27f + topHeight + style.ItemSpacing.Y));
-                    if(ImGui.BeginChild("ShipDesignStats", new Vector2(thirdX + thirdChildSize.X - secondX, statsHeight), ImGuiChildFlags.Borders))
+                    if(ImGui.BeginChild("ShipDesignImage", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
                     {
-                        DisplayStats(statSections);
+                        // The image is only built on a recalculation, so turning it back on asks for one.
+                        if (ImGui.Checkbox("Show Pic", ref displayimage) && displayimage)
+                            DesignChanged = true;
+                        var size = ImGui.GetContentRegionAvail();
+                        if (size.X > 0 && size.Y > 0)
+                            DisplayImage(size.X, size.Y);
                     }
                     ImGui.EndChild();
 
@@ -360,9 +370,9 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// Width shares of the Available Components, Current Design and Details panels (the Statistics band spans the
-        /// last two). Equal thirds when there is room (1100 px or more of content); narrower, the Details panel takes
-        /// 42% so its wrapped warnings fit and the right half of the Statistics band stays wide.
+        /// Width shares of the Available Components, Current Design and Statistics panels (the ship image band spans
+        /// the last two). Equal thirds when there is room (1100 px or more of content); narrower, the Statistics panel
+        /// takes 42% so its rows and wrapped warnings fit.
         /// </summary>
         internal static Vector3 DesignerColumnShares(float contentWidth)
             => contentWidth >= 1100f ? new Vector3(0.33f, 0.33f, 0.33f) : new Vector3(0.30f, 0.28f, 0.42f);
@@ -631,14 +641,6 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 ImGui.EndTable();
             }
-
-            ImGui.NewLine();
-            // The image is only built on a recalculation, so turning it back on asks for one.
-            if (ImGui.Checkbox("Show Pic", ref displayimage) && displayimage)
-                DesignChanged = true;
-            var size = ImGui.GetContentRegionAvail();
-            if (size.X > 0 && size.Y > 0)
-                DisplayImage(size.X, size.Y);
         }
 
         internal void DisplayComponentsTable()
@@ -859,33 +861,12 @@ namespace Pulsar4X.Client
             _imagecreated = true;
         }
 
-        /// <summary>
-        /// Height of the Statistics band: its header plus the taller half of the sections, capped at half the
-        /// window's content height (the band scrolls past that).
-        /// </summary>
-        float StatsBandHeight(IReadOnlyList<StatSectionRows> sections, float contentHeight)
-        {
-            var style = ImGui.GetStyle();
-            float header = ImGui.GetTextLineHeightWithSpacing() + style.ItemSpacing.Y;
-            float row = ImGui.GetFrameHeight() + style.CellPadding.Y * 2f;
-            float wanted = header + ShipDesignUi.TallerHalfRows(sections) * row + style.WindowPadding.Y * 2f;
-            return Math.Min(wanted, contentHeight * 0.5f);
-        }
-
-        /// <summary>The statistics, split into two side-by-side tables balanced by row count.</summary>
+        /// <summary>The statistics, one table of sections at the top of the right column.</summary>
         internal void DisplayStats(IReadOnlyList<StatSectionRows> sections)
         {
             DisplayHelpers.Header("Statistics", "The attributes of the ship are calculated based on the components you have added to the design.");
-
-            int split = ShipDesignUi.SplitSections(sections);
-            if (ImGui.BeginTable("DesignStatsHalves", 2, ImGuiTableFlags.SizingStretchSame))
-            {
-                ImGui.TableNextColumn();
-                DisplayStatsTable("DesignStatsLeft", sections, 0, split);
-                ImGui.TableNextColumn();
-                DisplayStatsTable("DesignStatsRight", sections, split, sections.Count);
-                ImGui.EndTable();
-            }
+            DisplayStatsTable("DesignStatsTables", sections, 0, sections.Count);
+            ImGui.NewLine();
         }
 
         void DisplayStatsTable(string id, IReadOnlyList<StatSectionRows> sections, int from, int to)

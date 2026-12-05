@@ -164,6 +164,19 @@ public class ShipDesignUiTests
     }
 
     [Test]
+    public void ImageBandHeight_FitsTheImageToTheBandWidth_CappedAndChromeOnlyWhenHidden()
+    {
+        // A 200x50 image across 800 px is 200 px tall, plus 30 px of chrome.
+        Assert.That(ShipDesignUi.ImageBandHeight(800, 200, 50, 30, 400), Is.EqualTo(230f));
+        // Capped: the image then scales down to fit the height.
+        Assert.That(ShipDesignUi.ImageBandHeight(800, 100, 100, 30, 300), Is.EqualTo(300f));
+        // Hidden or not built yet: just the Show Pic line.
+        Assert.That(ShipDesignUi.ImageBandHeight(800, 0, 0, 30, 300), Is.EqualTo(30f));
+        // A cap below the chrome never hides the Show Pic line.
+        Assert.That(ShipDesignUi.ImageBandHeight(800, 100, 100, 30, 10), Is.EqualTo(30f));
+    }
+
+    [Test]
     public void SummarisePower_AddsMeasuredSolarAndFlagsADeficit()
     {
         var noSolar = ShipDesignUi.SummarisePower(10, 0, double.NaN, 8, 4);

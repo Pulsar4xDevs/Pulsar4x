@@ -108,7 +108,7 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Everything a ship takes to build, kWh: assembly plus each component's build energy
-        /// x its count. Shown as "Build energy" in the ship designer.
+        /// x its count.
         /// </summary>
         public double TotalBuildEnergy => EnergyCost + ComponentBuildEnergy(Components);
 

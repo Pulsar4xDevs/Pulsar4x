@@ -200,6 +200,19 @@ public static class ShipDesignUi
     }
 
     /// <summary>
+    /// Height of the ship image band across the bottom of the designer: the chrome (Show Pic line and padding) plus
+    /// the image scaled to the band's inner width, capped at <paramref name="maxHeight"/> (the image then scales to
+    /// fit the height). With no image (hidden or not built: zero size) the band is just the chrome.
+    /// </summary>
+    public static float ImageBandHeight(float innerWidth, int imageWidth, int imageHeight, float chrome, float maxHeight)
+    {
+        if (imageWidth <= 0 || imageHeight <= 0 || innerWidth <= 0)
+            return chrome;
+        float wanted = chrome + innerWidth * imageHeight / imageWidth;
+        return Math.Max(chrome, Math.Min(wanted, maxHeight));
+    }
+
+    /// <summary>
     /// The Power section's figures. Output is generator output plus, when the collectors can be measured, their
     /// output 1 AU from the reference star. A deficit is only claimed when the solar part is known or there are
     /// no collectors; with unmeasurable collectors <see cref="PowerSummary.SolarUnknown"/> is set instead.

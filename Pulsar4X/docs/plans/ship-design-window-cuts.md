@@ -15,12 +15,12 @@ Run 1 (this change), client only (`ShipDesignWindow.cs`, `ShipDesignUi.cs`, test
    the tooltips. The deficit colour stays on Draw.
 3. Build energy row removed (and its calculation).
 4. Audit everything else; each cut is listed below.
-5. Ship image and the "Show Pic" toggle move to the centre column, under the armour table.
-6. Statistics leave the right column and sit in a band across the bottom of the centre and right columns,
-   split into two halves of sections balanced by row count. The right column keeps Details (name, obsolete,
-   tanker, save), the invalid-design reasons and the warp/crew warnings, which need wrapping width.
-7. Pure logic (which sections show, how many rows, the two-column split, the power summary, the fuel filter) goes
-   in `ShipDesignUi`, which has no ImGui, with tests in `ShipDesignUiTests`.
+5. ~~Ship image to the centre column; statistics in a two-half band across the bottom.~~ Jon, on testing: "the
+   ship image ... has gotten placed into the centre colomn, and the statistics are across the bottom, I meant the
+   image should be across the bottom." Corrected: the pruned statistics stay in their own (right) column, and the
+   ship image with its "Show Pic" toggle sits in a band across the bottom of the centre and right columns.
+6. Pure logic (which sections show, how many rows, the image band height, the power summary, the fuel filter)
+   goes in `ShipDesignUi`, which has no ImGui, with tests in `ShipDesignUiTests`.
 
 Run 2: drag-and-drop reordering of the component list, with the order kept through design save/load.
 
@@ -48,19 +48,22 @@ Run 2: drag-and-drop reordering of the component list, with the order kept throu
 | (table) | "Attribute / Value" header row, Resizable flag | removed | Each half has section headers. Resizing two small tables gains nothing. |
 
 With every section shown, the panel went from up to 25 rows plus 6 headers in one column (more with solar and
-several cargo types) to 14 rows plus 6 headers. Those are split 9 / 11 lines across the two halves.
+several cargo types) to 14 rows plus 6 headers.
 
-## Layout (run 1)
+## Layout (run 1, corrected)
 
 - Left column: Available Components, full height (unchanged).
-- Centre, top: Current Design, Armor, then "Show Pic" and the ship image, which fills what is left. The image now
-  regenerates when Show Pic is turned back on.
-- Right, top: Details. This holds the warp/fuel and crew warnings, name, obsolete, tanker, invalid-design reasons,
-  the cargo-handling advisory, the save error and Save.
-- Bottom band across centre + right: Statistics in two side-by-side tables. Sections are split by
-  `ShipDesignUi.SplitSections` (shortest taller half). The height comes from `ShipDesignUi.TallerHalfRows`, capped at
-  half the window; past that it scrolls.
+- Centre, top: Current Design and Armor.
+- Right, top: Statistics in one table (the pruned rows above), then Details: the warp/fuel and crew warnings,
+  name, obsolete, tanker, invalid-design reasons, the cargo-handling advisory, the save error and Save. This is the
+  pre-run-1 order. The column scrolls when it is taller than the panel.
+- Bottom band across centre + right: "Show Pic" and the ship image. The band's height is
+  `ShipDesignUi.ImageBandHeight`: the image scaled to the band's width, capped at 40% of the window's content
+  height (the image then scales to the height). With Show Pic off, or before the image is built, the band shrinks
+  to the Show Pic line. The image regenerates when Show Pic is turned back on.
 - `DesignerColumnShares` is unchanged (the existing VisualFit test still holds); only its comment is updated.
+- `ShipDesignUi.SplitSections` / `TallerHalfRows` (the two-half split of the former bottom band) are no longer
+  used by the window. They and their test were left in place.
 
 ## Reorder (run 2)
 
@@ -77,7 +80,7 @@ several cargo types) to 14 rows plus 6 headers. Those are split 9 / 11 lines acr
 
 ## Notes
 
-- `GameEngine/Ships/ShipDesign.cs` (comment on the build-energy method, ~line 111) still says it is "Shown as
-  'Build energy' in the ship designer". That is stale now. The task forbids engine edits, so it was left.
+- The stale "Shown as 'Build energy' in the ship designer" remark on `ShipDesign.TotalBuildEnergy` was removed
+  (approved one-line engine comment change).
 - Fuel and other liquids can share one store type. Dropping the fuel's store from Cargo then also hides the
   non-fuel share of it. This is the same rule the cargo volume `_cvol` already used.
