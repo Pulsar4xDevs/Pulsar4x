@@ -28,6 +28,7 @@ public enum GameEventType
     SmConsentPolicyChanged, // the host changed (or the server announced) the SM consent threshold; payload carries SmPolicy
     SmConsentVote,      // an SM consent vote opened, changed or ended; payload carries SmVote (the prompt while Open)
     SmLog,              // SM action log lines (the backlog on connect, then singles); payload carries SmLog
+    SmFactionOverviews, // SM snapshots ONLY (never a live session): every faction's funds, research and designs; payload carries FactionOverviews
 }
 
 /// <summary>
@@ -75,4 +76,5 @@ public sealed record GameEventEnvelope(
     TimePolicy? Policy = null,
     SmConsentPolicy? SmPolicy = null,
     SmVoteStatus? SmVote = null,
-    IReadOnlyList<SmLogEntry>? SmLog = null);
+    IReadOnlyList<SmLogEntry>? SmLog = null,
+    IReadOnlyList<FactionOverview>? FactionOverviews = null);

@@ -171,6 +171,61 @@ namespace Pulsar4X.Tests
             Assert.That(stale.Success, Is.False, "only the newest snapshot is served");
         }
 
+        [Test]
+        public void Snapshot_CarriesEveryFactionsFundsResearchAndDesigns_ViaTheGalaxy()
+        {
+            var greyInfo = _game.Factions[_grey].GetDataBlob<FactionInfoDB>();
+            for (int i = 0; i < 7; i++)
+                greyInfo.Money.AddTransaction(_game.TimePulse.GameGlobalDateTime.AddDays(i), TransactionCategory.SpaceMaster, "row " + i, 10 + i);
+            Server.SmOverviewLedgerRows = 3;
+            Enter(SmActionKind.Observe);
+            var snap = Fetch();
+            Assert.That(snap.Success, Is.True, snap.Reason);
+
+            var galaxy = snap.ToGalaxy();
+            var ids = galaxy.FactionOverviews.Select(o => o.FactionId).ToList();
+            Assert.That(ids, Is.EquivalentTo(new[] { _human, _grey }), "each real faction, not the GameMaster or the neutral one");
+            Assert.That(snap.Info!.Factions, Is.EqualTo(2));
+            foreach (var o in galaxy.FactionOverviews)
+            {
+                var info = _game.Factions[o.FactionId].GetDataBlob<FactionInfoDB>();
+                Assert.That(o.Faction.Funds, Is.EqualTo(info.Money.GetCurrentFunds()), "funds");
+                Assert.That(o.Research, Is.Not.Null);
+                Assert.That(o.Research!.Techs.Count, Is.EqualTo(info.Data.Techs.Count), "every tech with its progress");
+                Assert.That(o.ComponentDesigns, Is.Not.Null);
+                Assert.That(o.ComponentDesigns!.Designs.Count, Is.EqualTo(info.ComponentDesigns.Count), "every held component design");
+                Assert.That(o.ShipDesigns.Count, Is.EqualTo(info.ShipDesigns.Count), "every held ship design");
+            }
+            var grey = galaxy.GetFactionOverview(_grey)!;
+            Assert.That(grey.Faction.Transactions.Count, Is.EqualTo(3), "only the newest ledger rows, newest first");
+            Assert.That(grey.Faction.Transactions.Select(t => t.Description), Is.EqualTo(new[] { "row 6", "row 5", "row 4" }));
+            Assert.That(grey.LedgerRows, Is.GreaterThanOrEqualTo(7), "and it says how many there are");
+            Assert.That(galaxy.GetFactionOverview(-12345), Is.Null);
+        }
+
+        [Test]
+        public void NormalPlayerSessions_NeverGetAnotherFactionsOverview()
+        {
+            var human = Join(_human);
+            var grey = Join(_grey);
+            Enter(SmActionKind.Observe);   // an SM session is under way while they play
+            Fetch();
+            foreach (var p in new[] { human, grey })
+                lock (p.Events)
+                {
+                    Assert.That(p.Events.Any(e => e.Type == GameEventType.SmFactionOverviews || e.FactionOverviews != null), Is.False);
+                    Assert.That(p.Events.Where(e => e.Faction != null).Count(), Is.GreaterThan(0));
+                }
+            var hf = human.Events.Last(e => e.Type == GameEventType.FactionChanged).Faction!;
+            var gf = grey.Events.Last(e => e.Type == GameEventType.FactionChanged).Faction!;
+            Assert.That(hf.Name, Is.Not.EqualTo(gf.Name));
+            List<GameEventEnvelope> copy;
+            lock (human.Events) copy = human.Events.ToList();
+            var liveGalaxy = new AdminSmSnapshot(null, copy, null).ToGalaxy();
+            Assert.That(liveGalaxy.FactionOverviews, Is.Empty, "a live galaxy has none");
+            Assert.That(liveGalaxy.GetFactionOverview(_grey), Is.Null);
+        }
+
         // ----- edits -----
 
         [Test]
@@ -385,6 +440,108 @@ namespace Pulsar4X.Tests
             Assert.That(owners.Count, Is.GreaterThanOrEqualTo(1), "owner-only internals of the factions' colonies and ships");
             Assert.That(snap.ToGalaxy().KnownSystems.Count, Is.EqualTo(snap.Info.Systems));
             Assert.That((await c.LeaveSmAsync())!.Success, Is.True);
+        }
+    }
+
+    /// <summary>EarlyTech (NPC factions with their own research and catalog designs): what the overview shows, what it costs, and that taking snapshots changes nothing.</summary>
+    [TestFixture]
+    [NonParallelizable]
+    public class SmFactionOverviewScenarioTests
+    {
+        private static async Task<AdminSmSnapshot> Snapshot(Pulsar4X.Engine.Game game)
+        {
+            game.Settings.EnforceSingleThread = true;
+            game.SmConsentPolicy = SmConsentPolicy.NoVote();
+            using var server = new EngineGameServer(game);
+            using var admin = new AdminControlHost(server, null, 0, token: "0123456789abcdef0123456789abcdef");
+            admin.Start();
+            using var c = await AdminChannelClient.ConnectAsync(admin.Port, "0123456789abcdef0123456789abcdef");
+            Assert.That((await c.RequestSmAsync(SmActionKind.Observe))!.Outcome, Is.EqualTo(SmAccessOutcome.Approved));
+            Assert.That((await c.EnterSmAsync())!.Success, Is.True);
+            var snap = await c.GetSmSnapshotAsync();
+            Assert.That(snap.Success, Is.True, snap.Reason);
+            Assert.That((await c.LeaveSmAsync())!.Success, Is.True);
+            return snap;
+        }
+
+        [Test]
+        public async Task NpcFactions_ShowFundsResearchLabsAndDesigns_AndTheSizeIsReported()
+        {
+            var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
+            // Give an NPC lab work, as its AI does once it has a reason to research, so the queue and progress have something to show.
+            var npcId = game.Factions.Keys.First(id => !game.IsHumanFaction(id) && id != game.GameMasterFaction.Id && id != Pulsar4X.Engine.Game.NeutralFactionId
+                && game.Systems.Any(sys => sys.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>().Any(l => l.FactionOwnerID == id)));
+            var npcData = game.Factions[npcId].GetDataBlob<FactionInfoDB>().Data;
+            var tech = npcData.Techs.Values.First(t => npcData.IsResearchable(t.UniqueID));
+            tech.ResearchProgress = 7;
+            game.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>()).First(l => l.FactionOwnerID == npcId)
+                .GetDataBlob<Pulsar4X.Technology.ResearcherDB>().TechQueue.Enqueue(tech.UniqueID);
+            var snap = await Snapshot(game);
+            var galaxy = snap.ToGalaxy();
+            var watchedNpc = galaxy.GetFactionOverview(npcId)!;
+            Assert.That(watchedNpc.Labs.Any(l => l.TechQueue.Contains(tech.UniqueID)), Is.True, "the lab's queue");
+            Assert.That(watchedNpc.Labs.Any(l => l.PointsPerDay.Value > 0), Is.True, "and its output");
+            Assert.That(watchedNpc.Research!.Techs.Single(t => t.Id == tech.UniqueID).ResearchProgress, Is.EqualTo(7), "and the progress");
+            var npcs = galaxy.FactionOverviews.Where(o => o.IsNpc).ToList();
+            Assert.That(npcs, Is.Not.Empty, "an NPC faction is in the snapshot");
+            Assert.That(galaxy.FactionOverviews.Any(o => !o.IsNpc), Is.True, "and the player's faction");
+            Assert.That(galaxy.FactionOverviews.Select(o => o.FactionId), Is.Unique);
+            foreach (var o in galaxy.FactionOverviews)
+            {
+                var info = game.Factions[o.FactionId].GetDataBlob<FactionInfoDB>();
+                Assert.That(o.Faction.Funds, Is.EqualTo(info.Money.GetCurrentFunds()), o.Faction.Name);
+                Assert.That(o.Faction.Transactions.Count, Is.LessThanOrEqualTo(50));
+                Assert.That(o.Research!.Techs.Count, Is.EqualTo(info.Data.Techs.Count), o.Faction.Name);
+                Assert.That(o.ComponentDesigns!.Designs.Count, Is.EqualTo(info.ComponentDesigns.Count), o.Faction.Name);
+                Assert.That(o.ShipDesigns.Count, Is.EqualTo(info.ShipDesigns.Count), o.Faction.Name);
+            }
+            var labs = npcs.Sum(o => o.Labs.Count);
+            var queued = npcs.Sum(o => o.Labs.Count(l => l.TechQueue.Count > 0));
+            var withProgress = npcs.Sum(o => o.Research!.Techs.Count(t => t.ResearchProgress > 0));
+            TestContext.Progress.WriteLine($"EarlyTech overviews: {galaxy.FactionOverviews.Count} factions ({npcs.Count} NPC), NPC labs {labs} ({queued} with a queue), "
+                + $"NPC techs with progress {withProgress}, NPC component designs {npcs.Sum(o => o.ComponentDesigns!.Designs.Count)}, NPC ship designs {npcs.Sum(o => o.ShipDesigns.Count)}");
+            var ov = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snap.Events.Single(e => e.Type == GameEventType.SmFactionOverviews), WireJson.Options);
+            using var packed = new MemoryStream();
+            using (var gz = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionLevel.Fastest, true)) gz.Write(ov, 0, ov.Length);
+            TestContext.Progress.WriteLine($"EarlyTech overviews alone: raw {ov.Length / 1024} KB, gzip {packed.Length / 1024} KB");
+            TestContext.Progress.WriteLine($"EarlyTech SM snapshot with overviews: raw {snap.Info!.RawBytes / 1024} KB, gzip {snap.Info.CompressedBytes / 1024} KB, {snap.Info.ChunkCount} chunk(s)");
+            Assert.That(npcs.Sum(o => o.ComponentDesigns!.Designs.Count), Is.GreaterThan(0), "NPC component designs, catalog designs included");
+            Assert.That(snap.Info.Factions, Is.EqualTo(galaxy.FactionOverviews.Count));
+        }
+
+        [Test]
+        public async Task TakingSnapshots_ChangesNothing_TheGameRunsOnTheSame()
+        {
+            const int days = 20;
+            static string Fingerprint(Pulsar4X.Engine.Game g) => string.Join("\n", g.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()).Select(f =>
+            {
+                var i = f.GetDataBlob<FactionInfoDB>();
+                return $"{f.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName} funds={i.Money.GetCurrentFunds()} rows={i.Money.GetAllTransactions().Count} " +
+                       $"tech={string.Join(",", i.Data.Techs.Values.OrderBy(t => t.UniqueID, StringComparer.Ordinal).Select(t => t.UniqueID + ":" + t.Level + "/" + t.ResearchProgress))} " +
+                       $"cdesigns={i.ComponentDesigns.Count} sdesigns={i.ShipDesigns.Count}";
+            }).OrderBy(x => x, StringComparer.Ordinal)) + $"\ndate={g.TimePulse.GameGlobalDateTime:O}";
+            static void Run(Pulsar4X.Engine.Game g)
+            {
+                g.Settings.EnforceSingleThread = true;
+                var target = g.TimePulse.GameGlobalDateTime.AddDays(days);
+                for (int step = 0; step < 50 * days && g.TimePulse.GameGlobalDateTime < target; step++)
+                {
+                    g.TimePulse.TimeStep(target);
+                    Assert.That(g.TimePulse.LastFault, Is.Null, () => g.TimePulse.LastFault!.Report);
+                }
+            }
+
+            var watched = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
+            await Snapshot(watched);
+            Run(watched);
+            var later = (await Snapshot(watched)).ToGalaxy();
+            var npcs = later.FactionOverviews.Where(o => o.IsNpc).ToList();
+            TestContext.Progress.WriteLine($"EarlyTech after {days} days: NPC labs with a queue {npcs.Sum(o => o.Labs.Count(l => l.TechQueue.Count > 0))}, techs with progress {npcs.Sum(o => o.Research!.Techs.Count(t => t.ResearchProgress > 0))}, ledger rows {npcs.Sum(o => o.Faction.Transactions.Count)}");
+            var withSnapshots = Fingerprint(watched);
+
+            var control = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 4242).Game;
+            Run(control);
+            Assert.That(withSnapshots, Is.EqualTo(Fingerprint(control)));
         }
     }
 

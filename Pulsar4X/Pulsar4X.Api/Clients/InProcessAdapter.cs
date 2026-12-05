@@ -205,6 +205,10 @@ public sealed class InProcessAdapter : IGameClient
                 if (evt.SmLog != null) galaxy.AddSmLog(evt.SmLog);
                 return;
 
+            case GameEventType.SmFactionOverviews:
+                if (evt.FactionOverviews != null) galaxy.SetFactionOverviews(evt.FactionOverviews);
+                return;
+
             case GameEventType.LogEvent:
                 if (evt.Log != null) galaxy.AddLogEvents(evt.Log);
                 return;

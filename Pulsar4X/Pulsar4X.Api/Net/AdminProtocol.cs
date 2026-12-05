@@ -178,7 +178,8 @@ public sealed record AdminSmSnapshotInfo(
     int Entities = 0,
     int? RetryAfterMs = null,
     bool TimedOut = false,
-    bool ConnectionLost = false)
+    bool ConnectionLost = false,
+    int Factions = 0)
 {
     /// <summary>gzip of a UTF-8 JSON array of GameEventEnvelope (WireJson options).</summary>
     public const string GzipJsonEnvelopes = "gzip+json/GameEventEnvelope[]";

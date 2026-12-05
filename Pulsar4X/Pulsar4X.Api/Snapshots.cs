@@ -2136,6 +2136,38 @@ public sealed class ComponentDesignsSnapshot
     public IReadOnlyList<BootstrapCrateRequest> BootstrapDefaults { get; init; } = Array.Empty<BootstrapCrateRequest>();
 }
 
+/// <summary>
+/// What an SM console sees of one faction (an SM snapshot only; a normal session is never sent another faction's overview).
+/// The parts are the same DTOs the client already uses for its own faction: <see cref="Faction"/> (funds, running costs and the
+/// most recent ledger rows, newest first), <see cref="Research"/> (every tech with level and progress, scientists), <see cref="ComponentDesigns"/>
+/// (templates and every held component design, NPC catalog designs included), plus what the own-faction views leave to entity
+/// views: the research <see cref="Labs"/> (queue, points, funding) and the <see cref="ShipDesigns"/> the faction holds.
+/// </summary>
+public sealed record FactionOverview(int FactionId, FactionSnapshot Faction)
+{
+    /// <summary>The faction runs on its own (an NPC with the AI's hiring and research); false for a human player's faction.</summary>
+    public bool IsNpc { get; init; }
+
+    /// <summary>The ledger has more rows than <see cref="FactionSnapshot.Transactions"/> carries (it keeps the newest).</summary>
+    public int LedgerRows { get; init; }
+
+    public ResearchSnapshot? Research { get; init; }
+
+    /// <summary>The faction's research labs: queue (tech ids into <see cref="ResearchSnapshot.Techs"/>), points per day, funding, scientist.</summary>
+    public IReadOnlyList<ResearcherView> Labs { get; init; } = Array.Empty<ResearcherView>();
+
+    public ComponentDesignsSnapshot? ComponentDesigns { get; init; }
+
+    /// <summary>The ship designs the faction holds, by name.</summary>
+    public IReadOnlyList<ShipDesignSummary> ShipDesigns { get; init; } = Array.Empty<ShipDesignSummary>();
+}
+
+/// <summary>A held ship design: identity, state and what it is made of (<see cref="RefitTargetPartView"/> as the refit pane uses).</summary>
+public sealed record ShipDesignSummary(string Id, string Name, int Version, bool IsObsolete, bool IsValid, long MassPerUnit, int CreditCost, int CrewRequired)
+{
+    public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+}
+
 /// <summary>Where a component can be mounted. Bit values match the engine's ComponentMountType.</summary>
 [Flags]
 public enum ComponentMountFlags

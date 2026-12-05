@@ -29,6 +29,9 @@ namespace Pulsar4X.Engine.Api
         /// well under every frame limit). Settable for tests.</summary>
         public int SmSnapshotChunkBytes { get; set; } = 512 * 1024;
 
+        /// <summary>How many of the newest ledger rows of each faction an SM snapshot carries (the whole ledger of a long game is large).</summary>
+        public int SmOverviewLedgerRows { get; set; } = 50;
+
         private bool _smClockWasRunning;
         private TimeSpan _smClockTick;
         private bool _smHolding;
@@ -162,7 +165,11 @@ namespace Pulsar4X.Engine.Api
             var gm = _game.GameMasterFaction.Id;
             var events = new List<GameEventEnvelope>();
             // The initial-state push a local SM (GameMaster) session gets on subscribe, with each owned entity's owner views.
-            PushInitialState(new PlayerSession(Guid.Empty, gm), events.Add, new GameProjector(_game) { OwnerViewsForGameMaster = true });
+            var projector = new GameProjector(_game) { OwnerViewsForGameMaster = true };
+            PushInitialState(new PlayerSession(Guid.Empty, gm), events.Add, projector);
+            // Every faction's funds, research and designs, for watching the NPC AIs. Snapshots only: no live session gets this.
+            var overviews = projector.ProjectFactionOverviews(SmOverviewLedgerRows);
+            events.Add(new GameEventEnvelope(GameEventType.SmFactionOverviews, FactionOverviews: overviews));
 
             byte[] raw = JsonSerializer.SerializeToUtf8Bytes(events, WireJson.Options);
             byte[] packed;
@@ -177,7 +184,7 @@ namespace Pulsar4X.Engine.Api
             var info = new AdminSmSnapshotInfo(true, null, id, kind, _game.TimePulse.GameGlobalDateTime, _game.TimePulse.IsRunning,
                 AdminSmSnapshotInfo.GzipJsonEnvelopes, raw.LongLength, packed.LongLength, chunk,
                 (packed.Length + chunk - 1) / chunk, Convert.ToHexString(SHA256.HashData(packed)),
-                systems.Count, systems.Sum(s => s.Entities?.Count ?? 0));
+                systems.Count, systems.Sum(s => s.Entities?.Count ?? 0), Factions: overviews.Count);
             lock (_smSnapLock) _smSnapshot = new SmSnapshotBlob { Id = id, Bytes = packed, Info = info };
         }
 

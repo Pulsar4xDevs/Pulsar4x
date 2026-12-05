@@ -13,6 +13,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
     private readonly List<CommanderSnapshot> _commanders = new();
     private readonly List<FactionStanceRow> _stances = new();
     private readonly List<LogEvent> _eventLog = new();
+    private readonly List<FactionOverview> _overviews = new();
 
     public TimeState Time { get; internal set; } = new(default, false, false, TimeSpan.FromHours(1), TimeSpan.FromSeconds(1));
 
@@ -46,6 +47,14 @@ internal sealed class ClientGalaxy : IClientGalaxy
     }
 
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
+
+    public IReadOnlyList<FactionOverview> FactionOverviews => _overviews;
+
+    internal void SetFactionOverviews(IEnumerable<FactionOverview> overviews)
+    {
+        _overviews.Clear();
+        _overviews.AddRange(overviews);
+    }
 
     public IClientSystem? GetSystem(string systemId)
         => _systems.TryGetValue(systemId, out var system) ? system : null;
@@ -101,6 +110,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
         _commanders.Clear();
         _stances.Clear();
         _eventLog.Clear();
+        _overviews.Clear();
         Faction = null;
         Research = null;
         ComponentDesigns = null;
