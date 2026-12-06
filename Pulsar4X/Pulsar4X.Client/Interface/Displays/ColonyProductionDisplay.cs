@@ -517,13 +517,17 @@ namespace Pulsar4X.Client
                 {
                     foreach (var item in filtered)
                     {
-                        if (item.OverSlip)
+                        // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses a new job for it.
+                        bool disabled = item.OverSlip || item.IsObsolete;
+                        if (disabled)
                             ImGui.BeginDisabled();
-                        if (ImGui.Selectable(item.Name + "##" + item.DesignId, item.DesignId == _newJobDesignId))
+                        if (ImGui.Selectable(ObsoleteDesignUi.Label(item.Name, item.IsObsolete) + "##" + item.DesignId, item.DesignId == _newJobDesignId))
                             _newJobDesignId = item.DesignId;
-                        if (item.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && item.SlipReason.Length > 0)
+                        if (item.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                        else if (item.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && item.SlipReason.Length > 0)
                             ImGui.SetTooltip(item.SlipReason);
-                        if (item.OverSlip)
+                        if (disabled)
                             ImGui.EndDisabled();
                     }
                 }
@@ -590,7 +594,9 @@ namespace Pulsar4X.Client
 
             ImGui.NewLine();
 
-            if (selectedDesign.OverSlip)
+            // A design chosen before it was marked obsolete stays selected but cannot be queued.
+            bool queueBlocked = selectedDesign.OverSlip || selectedDesign.IsObsolete;
+            if (queueBlocked)
                 ImGui.BeginDisabled();
             if (ImGui.Button("Queue the job to " + line.Name))
             {
@@ -610,9 +616,11 @@ namespace Pulsar4X.Client
                 }
             }
             StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
-            if (selectedDesign.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && selectedDesign.SlipReason.Length > 0)
+            if (selectedDesign.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+            else if (selectedDesign.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && selectedDesign.SlipReason.Length > 0)
                 ImGui.SetTooltip(selectedDesign.SlipReason);
-            if (selectedDesign.OverSlip)
+            if (queueBlocked)
                 ImGui.EndDisabled();
         }
 

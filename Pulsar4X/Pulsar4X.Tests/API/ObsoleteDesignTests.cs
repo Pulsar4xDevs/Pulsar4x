@@ -224,5 +224,39 @@ namespace Pulsar4X.Tests
             Assert.That(built.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.ContainsKey(componentId), Is.True,
                 "the built ship still carries its obsolete part");
         }
+
+        /// <summary>Slice 2: the client's toggle commands go through the server, and the production picker's
+        /// default filter then leaves the part out of the shop list.</summary>
+        [Test]
+        public void Ui_toggle_commands_flip_the_flag_and_the_build_pickers_hide_obsolete_designs()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var colony = MakeYard(session, componentId);
+
+            System.Collections.Generic.List<string> Picked(string lineId)
+            {
+                var line = _projector.ProjectEntity(colony, session.FactionId).GetView<IndustryView>()!
+                    .ProductionLines.Single(l => l.Id == lineId);
+                return new Pulsar4X.Client.Interface.Widgets.DesignFilterWidget()
+                    .Filter(line.Constructibles, Pulsar4X.Client.Interface.Widgets.DesignFilterWidget.DescribeConstructible)
+                    .Select(c => c.DesignId).ToList();
+            }
+
+            // The test hull is not a valid build, so the yard offers nothing; the ship row filter is covered in ObsoleteDesignUiTests.
+            Assert.That(Picked("shop"), Does.Contain(componentId), "a current design is offered");
+
+            var part = _server.SubmitCommand(session, Pulsar4X.Client.ObsoleteDesignUi.ToggleComponent(session.FactionId, componentId, obsolete: false));
+            Assert.That(part.Accepted, Is.True, part.RejectionReason);
+            var hull = _server.SubmitCommand(session, Pulsar4X.Client.ObsoleteDesignUi.ToggleShip(session.FactionId, shipId, obsolete: false));
+            Assert.That(hull.Accepted, Is.True, hull.RejectionReason);
+            Assert.That(Info(session).ShipDesigns[shipId].IsObsolete, Is.True);
+
+            Assert.That(Picked("shop"), Does.Not.Contain(componentId));
+
+            _server.SubmitCommand(session, Pulsar4X.Client.ObsoleteDesignUi.ToggleComponent(session.FactionId, componentId, obsolete: true));
+            Assert.That(Info(session).ComponentDesigns[componentId].IsObsolete, Is.False, "the toggle marks it current again");
+            Assert.That(Picked("shop"), Does.Contain(componentId));
+        }
     }
 }

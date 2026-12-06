@@ -1,6 +1,6 @@
 # Obsolete designs (backlog item 32)
 
-Status: slice 1 (engine) built 2026-12-06. Slice 2 (UI) not started. Automatic removal: not decided, do not build.
+Status: slice 1 (engine) built 2026-12-06. Slice 2 (UI) built 2026-12-07. Automatic removal: not decided, do not build.
 
 Jon, 6 Dec 2026: "We need a way to obsolete components, and a way to filter them out. obsolete components that have no physical components existing should be removed compleatly. Ship designs too."
 
@@ -23,12 +23,18 @@ Jon, 6 Dec 2026: "We need a way to obsolete components, and a way to filter them
 - The server pushes producer and component-design refreshes after either set command.
 - Tests: `Pulsar4X.Tests/API/ObsoleteDesignTests.cs`.
 
-## Slice 2: UI (next)
+## Slice 2: UI (built)
 
-- Component design list and ship design list: a toggle to mark obsolete or current, sent as the commands above, plus a "hide obsolete" filter. The ship list currently always hides them.
-- Build/production pickers and the site-only list: a "hide obsolete" filter. Shown obsolete rows are greyed and cannot be queued.
-- Until then, a ship design saved as obsolete shows in the build list (it was hidden through `IsValid` before), and queueing it is refused with "That design is obsolete.".
-- Keep filter logic in ImGui-free classes (as `DesignFilterWidget` does) so tests need no GUI.
+Client files only; no engine, Server.Host or Api change.
+
+- `Pulsar4X.Client/Interface/ObsoleteDesignUi.cs` (no ImGui): `Visible` (the hide filter), `AnyObsolete`, `Label` (adds " (obsolete)"), `ToggleLabel` ("Mark obsolete" / "Mark current"), and `ToggleComponent` / `ToggleShip`, which build the slice-1 commands with the flag flipped. The commanded entity is the session's faction.
+- A "Hide obsolete" checkbox appears only when the list has an obsolete design, so a list without one looks as before. It is on by default everywhere. Shown obsolete rows are dimmed and tagged " (obsolete)".
+- Component designer, design list for the selected template: right-click a design for Mark obsolete / Mark current, plus the checkbox.
+- Ship designer, Existing Designs: the right-click "Obsolete" item is now Mark obsolete / Mark current (it uses `Obsolete: false` to clear), plus the checkbox. The list used to always hide obsolete designs. Toggling a design that is not selected no longer clears the editor's selection. Toggling the selected design while it stays shown updates the editor's "Is Obsolete?" box, so the next save does not undo the toggle.
+- Ship designer, Available Components: the checkbox, and obsolete parts dimmed when shown. A shown obsolete part can still be added (see Open).
+- Production picker (factory, refinery and shipyard lines, `ColonyProductionDisplay`): `DesignFilterWidget.HideObsolete` (default on, not cleared by `Reset`) and `DesignFilterEntry.IsObsolete`, set by `DescribeConstructible`. A shown obsolete row is greyed and cannot be picked. A design picked before it went obsolete stays selected, but its Queue button is disabled with "That design is obsolete.".
+- Site-only designs (`ColonyConstructionDisplay`): the checkbox. A shown obsolete row is greyed and cannot be selected.
+- Tests: `Pulsar4X.Tests/ObsoleteDesignUiTests.cs`, and one end-to-end test in `ObsoleteDesignTests` (toggle commands through the server, then the default picker filter leaves the part out of the shop line).
 
 ## Open
 
@@ -36,3 +42,4 @@ Jon, 6 Dec 2026: "We need a way to obsolete components, and a way to filter them
 - Market, stock-rule and colony-needs code was not touched. A stock rule or market plan that picks an obsolete design now has its new job order fail. Whether those should skip obsolete designs, and whether existing stock orders and repeat jobs should stop, is open.
 - Refit to an obsolete target design, and facility upgrade to an obsolete design, are still allowed.
 - A ship design that uses an obsolete part can still be saved and built. Whether to warn is open.
+- Not filtered in slice 2: the read-only Components reference window (`ComponentsWindow`), the fleet bootstrap list (`BootstrapOrderList.FromDefaults`), refit and upgrade target pickers, and the market and stock-rule pickers (left alone because another builder was editing them).

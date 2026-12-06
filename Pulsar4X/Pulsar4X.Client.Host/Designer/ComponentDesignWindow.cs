@@ -20,6 +20,7 @@ namespace Pulsar4X.Client
         private static readonly DesignFilterWidget _templateFilter = new();
         private static ComponentTemplateSummary? selectedTemplate;
         private static Dictionary<string, List<StatDelta>> _upgradeDeltas = new();
+        private static bool _hideObsolete = true;
 
         private ComponentDesignWindow() { }
 
@@ -159,11 +160,17 @@ namespace Pulsar4X.Client
 
         void DisplayComponentList()
         {
-            DisplayHelpers.Header("Current Component Designs of this type");
+            DisplayHelpers.Header("Current Component Designs of this type",
+                                  "Right-click a design to mark it obsolete or current.\n" +
+                                  "An obsolete design is not offered for new production; parts already built keep working.");
 
             if (designs != null && selectedTemplate != null)
             {
-                foreach (var design in designs.Designs.Where(d => d.TemplateId == selectedTemplate.Id))
+                var ofTemplate = designs.Designs.Where(d => d.TemplateId == selectedTemplate.Id).ToList();
+                if (ObsoleteDesignUi.AnyObsolete(ofTemplate, d => d.IsObsolete))
+                    ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-components", ref _hideObsolete);
+
+                foreach (var design in ObsoleteDesignUi.Visible(ofTemplate, d => d.IsObsolete, _hideObsolete))
                 {
                     bool upgradeable = _upgradeDeltas.TryGetValue(design.Id, out var improved) && improved.Count > 0;
                     bool plusHovered = false;
@@ -176,9 +183,24 @@ namespace Pulsar4X.Client
                         ImGui.SameLine();
                     }
 
-                    if (ImGui.Selectable(design.Name + "###component-" + design.Id, false))
+                    if (design.IsObsolete)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    if (ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###component-" + design.Id, false))
                     {
                         ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
+                    }
+                    if (design.IsObsolete)
+                        ImGui.PopStyleColor();
+
+                    // The server pushes a fresh ComponentDesignsSnapshot after the command, which redraws the list.
+                    if (ImGui.BeginPopupContextItem())
+                    {
+                        if (ImGui.MenuItem(ObsoleteDesignUi.ToggleLabel(design.IsObsolete) + "###obsolete-" + design.Id)
+                            && _uiState.GameClient is { } client)
+                        {
+                            client.SubmitCommandAsync(ObsoleteDesignUi.ToggleComponent(client.Session.FactionId, design.Id, design.IsObsolete));
+                        }
+                        ImGui.EndPopup();
                     }
 
                     if (upgradeable && (plusHovered || ImGui.IsItemHovered()))

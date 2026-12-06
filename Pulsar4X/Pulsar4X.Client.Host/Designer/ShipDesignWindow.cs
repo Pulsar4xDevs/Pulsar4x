@@ -40,6 +40,9 @@ namespace Pulsar4X.Client
         private static string[]? _sortedComponentNames;
         private int _componentFilterIndex = 0;
         private string _componentSearch = "";
+        // Hide obsolete ship designs in the Existing Designs list, and obsolete parts in Available Components.
+        private bool _hideObsoleteDesigns = true;
+        private bool _hideObsoleteComponents = true;
 
         List<(ComponentDesign design, int count)> SelectedComponents = new List<(ComponentDesign design, int count)>();
 
@@ -196,7 +199,7 @@ namespace Pulsar4X.Client
 
         void RefreshExistingClasses()
         {
-            var designs = _factionInfoDB.ShipDesigns.Values.Where(d => !d.IsObsolete).ToList();
+            var designs = ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns);
             designs.Sort((a, b) => a.Name.CompareTo(b.Name));
             _existingShipDesignNames = new List<string>();
             _existingShipDesignIDs = new List<string>();
@@ -271,7 +274,7 @@ namespace Pulsar4X.Client
             {
                 if (w.Visible)
                 {
-                    if(_existingShipDesignNames.Count != _factionInfoDB.ShipDesigns.Values.Count(d => !d.IsObsolete))
+                    if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
                     {
                         RefreshExistingClasses();
                     }
@@ -408,7 +411,7 @@ namespace Pulsar4X.Client
 
                             _editingNewDesign = false;
                             _dirty = false;
-                            if (wasObsolete)
+                            if (wasObsolete && _hideObsoleteDesigns)
                                 SelectedExistingDesignID = String.Empty;
                             else if (designId == null)
                             {
@@ -432,7 +435,12 @@ namespace Pulsar4X.Client
             float childHeight = Math.Max(1f, windowContentSize.Y - buttonsHeight);
             if(ImGui.BeginChild("ComponentDesignSelection", new Vector2(Styles.LeftColumnWidth, childHeight), ImGuiChildFlags.Borders, ImGuiWindowFlags.ChildWindow))
             {
-                DisplayHelpers.Header("Existing Designs", "Select an existing ship design to edit it.");
+                DisplayHelpers.Header("Existing Designs", "Select an existing ship design to edit it.\n" +
+                                                          "Right-click a design to mark it obsolete or current. An obsolete design\n" +
+                                                          "is not offered for new production; ships already built keep working.");
+                if (ObsoleteDesignUi.AnyObsolete(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete)
+                    && ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-ships", ref _hideObsoleteDesigns))
+                    RefreshExistingClasses();
                 ImGui.Columns(2, "##existing-designs", true);
                 ImGui.SetColumnWidth(0, Styles.LeftColumnWidth - 24);
                 ImGui.SetColumnWidth(1, 24);
@@ -441,12 +449,18 @@ namespace Pulsar4X.Client
                     string? designID = _existingShipDesignIDs[index];
                     string designName = _existingShipDesignNames[index];
                     bool isSelected = designID.Equals(SelectedExistingDesignID);
-                    string label = isSelected ? ShipDesignUi.DirtyName(designName, _dirty) : designName;
+                    // Read live: a flag change does not change the list count, so the cached names would not refresh.
+                    bool obsolete = _factionInfoDB.ShipDesigns[designID].IsObsolete;
+                    string label = ObsoleteDesignUi.Label(isSelected ? ShipDesignUi.DirtyName(designName, _dirty) : designName, obsolete);
+                    if (obsolete)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                     if (ImGui.Selectable(label + "###existing-design-" + designID, isSelected) && !isSelected)
                     {
                         string id = designID;
                         RequestIfClean(() => Select(_factionInfoDB.ShipDesigns[id]));
                     }
+                    if (obsolete)
+                        ImGui.PopStyleColor();
 
                     if (ImGui.BeginPopupContextItem())
                     {
@@ -459,12 +473,23 @@ namespace Pulsar4X.Client
                                     RefreshExistingClasses();
                                 });
                         }
-                        if (ImGui.MenuItem("Obsolete###obsolete-" + designID))
+                        if (ImGui.MenuItem(ObsoleteDesignUi.ToggleLabel(obsolete) + "###obsolete-" + designID))
                         {
-                            SubmitCommand(new SetShipDesignObsoleteCommand(_uiState.GameClient!.Session.FactionId, designID),
-                                _ =>
+                            string id = designID;
+                            bool nowObsolete = !obsolete;
+                            SubmitCommand(ObsoleteDesignUi.ToggleShip(_uiState.GameClient!.Session.FactionId, id, obsolete),
+                                result =>
                                 {
-                                    SelectedExistingDesignID = String.Empty;
+                                    if (!result.Accepted)
+                                        return;
+                                    if (id.Equals(SelectedExistingDesignID))
+                                    {
+                                        // A hidden design leaves the editor; a shown one keeps the editor's checkbox in step so a save does not undo the toggle.
+                                        if (nowObsolete && _hideObsoleteDesigns)
+                                            SelectedExistingDesignID = String.Empty;
+                                        else
+                                            SelectedDesignObsolete = nowObsolete;
+                                    }
                                     RefreshExistingClasses();
                                 });
                         }
@@ -790,6 +815,8 @@ namespace Pulsar4X.Client
             ImGui.InputTextWithHint("###component-search", "Search name...", ref _componentSearch, (uint)ShipDesignUi.NameBufferSize);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Filter by name, case-insensitive.");
+            if (ObsoleteDesignUi.AnyObsolete(AvailableShipComponents, d => d.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-parts", ref _hideObsoleteComponents);
 
             if(ImGui.BeginTable("DesignStatsTables", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
@@ -806,10 +833,16 @@ namespace Pulsar4X.Client
                     var design = AvailableShipComponents[i];
                     if (!ShipDesignUi.NameMatches(design.Name, _componentSearch))
                         continue;
-                    string name = design.Name;
+                    // Checked per frame: the flag can change without the component count changing.
+                    if (_hideObsoleteComponents && design.IsObsolete)
+                        continue;
+                    string name = ObsoleteDesignUi.Label(design.Name, design.IsObsolete);
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(name);
+                    if (design.IsObsolete)
+                        ImGui.TextColored(Styles.DescriptiveColor, name);
+                    else
+                        ImGui.Text(name);
                     if(ImGui.IsItemHovered())
                     {
                         void TooltipExtension()
