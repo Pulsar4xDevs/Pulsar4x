@@ -79,6 +79,7 @@ public static class IndustrySeatDisplay
     {
         TakePendingRefusal(ref refusal);
         PortraitRenderer.For(uiState).Draw(PortraitIdentity.IndustryHead(industry), PortraitRenderer.SmallSize);
+        HeadCardWindow.PortraitClick(colonyId, industry.IndustryHeadId, HeadSeat.IndustryHead);
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted(IndustrySeatUi.HolderText(industry.IndustryHeadId, industry.IndustryHeadName));
