@@ -68,12 +68,7 @@ namespace Pulsar4X.Client
         private double _egen;
         private double _solarArea;
         // Item 7: solar output at 1 AU from the viewed system's main star (fallback: the capital's system).
-        private double _solarAt1AU = double.NaN;
-        private string _solarStarName = "";
-        private string _solarStarSystemName = "";
-        private double _solarStarLuminosity;
-        private string? _solarSystemKey;
-        private bool _solarFromCapital;
+        private readonly SolarAt1AU _solar = new();
         private double _lifeSupportPower;
         private int _lifeSupportCapacity;
         private double _lifeSupportPerCrew;
@@ -1015,7 +1010,7 @@ namespace Pulsar4X.Client
             StatSectionHeader("Power");
 
             RefreshSolarAt1AU(force: false);
-            var power = ShipDesignUi.SummarisePower(_egen, _solarArea, _solarAt1AU, _lifeSupportPower, _auxPower);
+            var power = ShipDesignUi.SummarisePower(_egen, _solarArea, _solar.Output, _lifeSupportPower, _auxPower);
 
             string outputTip = "Generators: " + Stringify.Power(_egen);
             if (double.IsNaN(_solarArea))
@@ -1023,8 +1018,8 @@ namespace Pulsar4X.Client
             else if (_solarArea > 0)
             {
                 outputTip += "\nSolar collectors: " + Stringify.Quantity(_solarArea) + " m²";
-                outputTip += double.IsFinite(_solarAt1AU)
-                    ? "\n" + SolarOutputLabel(_solarStarName) + ": " + Stringify.Power(_solarAt1AU) + "\n" + SolarOutputTooltip()
+                outputTip += double.IsFinite(_solar.Output)
+                    ? "\n" + _solar.Label + ": " + Stringify.Power(_solar.Output) + "\n" + _solar.Tooltip("What the fitted collectors absorb")
                     : "\nSolar output depends on local illumination and spectrum (no star to measure against).";
             }
             ImGui.TableNextColumn();
@@ -1047,7 +1042,7 @@ namespace Pulsar4X.Client
             drawTip += "\nWarp bubble costs are under Warp.";
             if (power.Deficit)
                 drawTip += _solarArea > 0
-                    ? "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " even with solar output at 1 AU from " + _solarStarName + "."
+                    ? "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " even with solar output at 1 AU from " + _solar.StarName + "."
                     : "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " with no solar collectors fitted.";
             ImGui.TableNextColumn();
             ImGui.Text("Draw");
@@ -1176,79 +1171,11 @@ namespace Pulsar4X.Client
             NewShipButton();
         }
 
-        /// <summary>"Solar Output (1 AU, Sol)".</summary>
-        public static string SolarOutputLabel(string starName)
-            => string.IsNullOrEmpty(starName) ? "Solar Output (1 AU)" : "Solar Output (1 AU, " + starName + ")";
-
-        string SolarOutputTooltip()
-        {
-            string where = _solarFromCapital
-                ? "the capital's system (" + _solarStarSystemName + "); no system is being viewed"
-                : "the system being viewed (" + _solarStarSystemName + ")";
-            return "What the fitted collectors absorb 1 AU from " + _solarStarName + " (L = "
-                + _solarStarLuminosity.ToString("0.00") + "), the main star of " + where + ".\n"
-                + "Uses the star's emission spectrum and each panel's absorption band, as the running ship does.\n"
-                + "Output falls with the square of distance and differs around other stars.";
-        }
-
-        /// <summary>
-        /// Recomputes <see cref="_solarAt1AU"/> when the design changed (<paramref name="force"/>) or the viewed system
-        /// changed: the system being viewed, else the capital's (the faction's first colony), its heaviest star.
-        /// </summary>
+        /// <summary>Recomputes <see cref="_solar"/> when the design changed (<paramref name="force"/>) or the viewed system changed.</summary>
         void RefreshSolarAt1AU(bool force)
         {
             var lifecycle = GameLifecycle.Instance;
-            StarSystem? system = lifecycle?.SelectedSystem;
-            bool fromCapital = false;
-            if (system == null)
-            {
-                fromCapital = true;
-                var capital = _factionInfoDB.Colonies.FirstOrDefault(c => c?.Manager is StarSystem);
-                system = capital?.Manager as StarSystem;
-            }
-            string key = system?.ID ?? "";
-            if (!force && key == _solarSystemKey)
-                return;
-            _solarSystemKey = key;
-            _solarFromCapital = fromCapital;
-            _solarAt1AU = double.NaN;
-            _solarStarName = "";
-            _solarStarSystemName = "";
-            _solarStarLuminosity = 0;
-            if (system == null)
-                return;
-            var star = MainStar(system);
-            if (star == null)
-                return;
-            int factionId = lifecycle?.Faction?.Id ?? -1;
-            _solarStarName = star.GetName(factionId);
-            _solarStarSystemName = system.NameDB?.GetName(factionId) ?? _solarStarName;
-            _solarStarLuminosity = star.TryGetDataBlob<Pulsar4X.Galaxy.StarInfoDB>(out var info) ? info.Luminosity : 0;
-            _solarAt1AU = SolarAtDistance(star, Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, SelectedComponents);
-        }
-
-        /// <summary>The system's heaviest star with an emission profile, or null.</summary>
-        public static Entity? MainStar(StarSystem system)
-            => system.GetStarsSortedByDryMass().FirstOrDefault(s => s.HasDataBlob<Pulsar4X.Sensors.SensorProfileDB>());
-
-        /// <summary>
-        /// kW the fitted solar panels absorb at <paramref name="distance_m"/> from <paramref name="star"/>, from its
-        /// spectrum, the way EnergyGenHotloopProcessor.SolarAt does for a live ship (one star only):
-        /// SensorTools.AttenuatedForDistanceList then AbsorbedPower per panel, times the panel count.
-        /// </summary>
-        public static double SolarAtDistance(Entity star, double distance_m, IEnumerable<(ComponentDesign design, int count)> components)
-        {
-            if (!(distance_m > 0) || !star.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
-                return double.NaN;
-            var emissions = Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 0.1);
-            double total = 0;
-            foreach (var (design, count) in components)
-            {
-                if (count <= 0 || design == null || !design.TryGetAttribute<EnergySolarGenerationAtb>(out var panel))
-                    continue;
-                total += EnergyGenHotloopProcessor.AbsorbedPower(panel, emissions) * count;
-            }
-            return total;
+            _solar.Refresh(lifecycle?.SelectedSystem, _factionInfoDB, lifecycle?.Faction?.Id ?? -1, SelectedComponents, force);
         }
 
         private void UpdateShipStats()

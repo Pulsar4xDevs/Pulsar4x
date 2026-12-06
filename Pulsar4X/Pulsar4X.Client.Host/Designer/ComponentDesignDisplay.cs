@@ -9,9 +9,11 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
 using Pulsar4X.Extensions;
 using Pulsar4X.Industry;
 using Pulsar4X.Factions;
+using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 using Pulsar4X.Weapons;
@@ -54,6 +56,12 @@ namespace Pulsar4X.Client
         private static string[]? _techNames;
         private static int _techSelectedIndex = -1;
         private static string[]? _listNames;
+        // Solar panel stats, the same figures the ship designer shows. Rebuilt when the designer makes a new
+        // solar attribute (every input change) or the reference system changes.
+        private EnergySolarGenerationAtb? _solarPanel;
+        private (ComponentDesign design, int count)[] _solarPanelAsInstalled = Array.Empty<(ComponentDesign, int)>();
+        private double _solarArea;
+        private readonly SolarAt1AU _solar = new();
 
 
         private ComponentDesignDisplay() { }
@@ -415,6 +423,10 @@ namespace Pulsar4X.Client
                                 ImGui.SetTooltip(cargo.Description);
                         }
                     }
+
+                    var panel = SolarAt1AU.LivePanel(_componentDesigner);
+                    if (panel != null)
+                        GuiSolarRows(panel, designInfo);
                     ImGui.EndTable();
                 }
 
@@ -525,6 +537,53 @@ namespace Pulsar4X.Client
                     ImGui.EndTable();
                 }
             }
+        }
+
+        /// <summary>
+        /// A solar panel's collector area and its output 1 AU from the reference star, worked out the way the ship
+        /// designer does for its fitted collectors, here for one panel.
+        /// </summary>
+        private void GuiSolarRows(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
+        {
+            bool changed = !ReferenceEquals(panel, _solarPanel);
+            if (changed)
+            {
+                _solarPanel = panel;
+                var design = new ComponentDesign();
+                design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
+                _solarPanelAsInstalled = new[] { (design, 1) };
+                _solarArea = ShipDesign.GetSolarCollectionArea(_solarPanelAsInstalled);
+            }
+            var lifecycle = GameLifecycle.Instance;
+            _solar.Refresh(lifecycle?.SelectedSystem, designInfo, lifecycle?.Faction?.Id ?? -1, _solarPanelAsInstalled, changed);
+
+            string areaTip = double.IsNaN(_solarArea)
+                ? "Invalid collector data or area overflow."
+                : "Area that converts sunlight. Zero when the panel has no efficiency or no absorption band.";
+            ImGui.TableNextColumn();
+            ImGui.Text("");
+            ImGui.SameLine();
+            ImGui.Text("Collector Area");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(areaTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(double.IsNaN(_solarArea) ? "invalid" : Stringify.Quantity(_solarArea) + " m²");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(areaTip);
+
+            string outputTip = double.IsFinite(_solar.Output)
+                ? _solar.Tooltip("What one panel absorbs")
+                : "Solar output depends on local illumination and spectrum (no star to measure against).";
+            ImGui.TableNextColumn();
+            ImGui.Text("");
+            ImGui.SameLine();
+            ImGui.Text(_solar.Label);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(double.IsFinite(_solar.Output) ? Stringify.Power(_solar.Output) : "unknown");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
         }
 
         /// <summary>
