@@ -77,6 +77,20 @@ public class EarthWaterTests
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock), "fills to the stock, then stops");
     }
 
+    /// <summary>A player's water Make is filled by industry or the market, not by the free water.</summary>
+    [Test]
+    public void AWaterMakeRule_IsNotFilledFree()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ColonyNeeds.LocalWaterStock * 3, null), Is.Null);
+        var t = earth.StarSysDateTime;
+        for (int i = 0; i <= 10; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock));
+    }
+
     [Test]
     public void OnlyHabitableOceanWorldsGetFreeWater()
     {
