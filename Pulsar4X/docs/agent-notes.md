@@ -67,3 +67,7 @@ Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on th
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to the water Make or 30 t. Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
+
+### Only the first mine gets a Space-Crete input job
+
+2026-12-06. EarlyTech playthrough (seed 12345678, `earlytech-crust-extend.json`): four mines are queued, each needing 10,000 Space-Crete, and only the first gets a Space-Crete feeder job. `IndustryTools.AutoAddSubJobs` → `InputShortfalls` compares each job's own need with stock plus `QueuedOutput`. The first mine's feeder (10,000) then counts as supply for every later mine, and nothing subtracts what the other queued jobs will draw. Fix: count the Space-Crete the other queued jobs still need as demand against that supply, so each mine's shortfall includes theirs. Not fixed yet.
