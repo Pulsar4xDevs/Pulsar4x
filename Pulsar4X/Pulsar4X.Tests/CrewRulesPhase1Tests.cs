@@ -252,7 +252,8 @@ public class CrewRulesPhase1Tests
         // Starship GeoS in Jon's save: part crew 8, 6 bunks, and the bridge's berths used to count as bunks.
         var starship = Info.ShipDesigns["default-ship-design-starship"];
         var bunk = Info.ComponentDesigns["default-design-crew-quarters-1"];
-        var parts = starship.Components.Where(c => c.design.UniqueID != bunk.UniqueID).ToList();
+        // Every crew quarters part comes out, whatever size the stock design uses, so only the 2 bunks below remain.
+        var parts = starship.Components.Where(c => ShipCrew.BerthsPer(c.design) == 0).ToList();
         parts.Add((bunk, 2)); // 2 bunks for 6 crew
         var old = new ShipDesign(Info, "Old Player Design", parts, starship.Armor, "old-player-" + Guid.NewGuid().ToString("N"));
         old.Initialise(Info);
