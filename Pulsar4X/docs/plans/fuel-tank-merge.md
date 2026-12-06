@@ -1,6 +1,7 @@
 # Fuel tank merge (backlog item 25, engine and data part)
 
-Status: open. Runner: Progex (engine and data). Uxie builds the designer widget later in the Client.
+Status: engine and data built 2026-12-07, tests in `FuelTankMergeTests`. Open: the designer widget (Uxie, Client)
+and the Tweaker items below. Runner: Progex (engine and data).
 
 ## Today
 
@@ -144,7 +145,35 @@ old id).
 
 ## API for the designer UI
 
-Written with the implementation (step 3).
+Status: engine and data built 2026-12-07 (`FuelTankMergeTests`). The widget is Uxie's; nothing in the Client changed.
+
+The designer stays the live `ComponentDesigner` on template `fuel-tank`. What the widget uses:
+
+* Properties: `designer.ComponentDesignProperties` (or `TryGetProperty(name, out p)`), each with `GuiHint`, `Unit`,
+  `Description`, `MinValue`/`MaxValue`/`StepValue` (after `SetMin()`/`SetMax()`/`SetStep()`), `Value`.
+  * `Tank Volume` (m^3) and `Tank Radius` (m): both `GuiSelectionMaxMin`.
+  * `Shell Material`: `GuiTextSelectionFormula`. Options are `p.GuidDictionary.Keys` (labels, in table order); the
+    chosen one is `p.SelectedDictionaryKey` (label) or `p.ResultAsString` (id). Pick with
+    `p.SetValueFromDictionaryExpression(label)`. `p.SyncListSelectionFromFormula()` points `ListSelection` at it.
+  * Read-only stats (`GuiTextDisplay`): `Shell Thickness` (m), `Shell Density` (kg/m^3), `Shell Areal Mass`
+    (kg/m^2), `Build Points per kg`, `Credits per kg`, `Dry Weight` (kg).
+* The linked rule: `p.LinkedPropertyName` names the partner. Set either one with `p.SetValueFromInput(value)` (it
+  clamps to its own slider range); it becomes the input and the partner follows. `p.IsLinkDerived` is true on the one
+  that follows: show it as the computed one, and both sliders track. Only the input is saved
+  (`DesignerInputs.Extract` and the design's `TemplatePropertyValues` skip the derived one).
+* Computed stats of the current design: `designer.MassValue` (kg), `VolumeM3Value` (m^3, also the fuel capacity),
+  `CreditCostValue`, `IndustryPointCostsValue` (build points), `ResourceCostValues` (only materials used),
+  `EnergyCostValue`. Fuel capacity as the part will have it: after `designer.SetAttributes()`,
+  `designer.GetAttribute<CargoStorageAtb>().MaxVolume` (store type `fuel-storage`).
+* Per-material comparison for the dropdown:
+  `DesignerInputs.OptionStats(FactionDataStore data, FactionTechDB techs, ComponentTemplateBlueprint template,
+  IReadOnlyList<DesignerInput> inputs, string propertyName)` returns one `DesignerOptionStats(Label, Value, Mass,
+  Volume, CreditCost, BuildPoints, ResourceCosts, DisplayStats)` per option, built with the other inputs as given
+  (pass `DesignerInputs.Extract(designer)`). Nothing passed in changes. It works for any dropdown property.
+* Legacy mapping: `ComponentTemplateBlueprint.FormerIds` (old id to the inputs that reproduce it). An old design
+  shown in the designer comes in through `ComponentDesignFromJson`, or through its saved `TemplatePropertyValues`
+  if it was saved after the merge. Its TemplateID is `fuel-tank`. A save from before the merge has its own old
+  templates, and its old designs open on those.
 
 ## Needs Tweaker
 
