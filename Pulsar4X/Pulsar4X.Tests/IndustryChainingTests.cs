@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
@@ -548,6 +549,27 @@ public class IndustryChainingTests
 
         Assert.That((missing.Required, missing.InStock, missing.Short), Is.EqualTo((40L, 15L, 25L)));
         Assert.That(missing.QueueQuantity, Is.EqualTo(13), "25 units short, 2 per batch: rounded up");
+    }
+
+    /// <summary>
+    /// Stock another queued job needs is not free for this one, but it is still in the store: the view carries both,
+    /// so the panel can tell reserved stock from an empty store.
+    /// </summary>
+    [Test]
+    public void MissingInput_StockReservedByAnotherJob_IsStillReportedAsStored()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        Stock(world, colony, "plastic", 40);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+
+        var missing = Missing(colony, FactoryId).Single();
+
+        Assert.That((missing.Required, missing.InStock, missing.Short), Is.EqualTo((40L, 0L, 40L)),
+            "the other job's 40 takes the whole stock");
+        Assert.That(missing.Stored, Is.EqualTo(40), "the 40 plastic is still in the store");
+        Assert.That(MissingInputsPin.StockText(missing), Is.EqualTo("40 short / 40 required (40 in stock, 0 free after other jobs)"));
     }
 
     [Test]

@@ -1871,6 +1871,12 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     public bool CanBuild { get; init; }
 
     /// <summary>
+    /// Units the colony's stockpile holds now, before the other queued jobs' needs are taken off. <see cref="InStock"/>
+    /// is what is left of this after them, so <c>Stored</c> above <see cref="InStock"/> means stock is held but reserved.
+    /// </summary>
+    public long Stored { get; init; }
+
+    /// <summary>
     /// Units of this input that jobs already queued on this colony will still make, in item units like
     /// <see cref="Required"/>, <see cref="InStock"/> and <see cref="Short"/> (not jobs): each queued job's remaining batches
     /// (ordered less completed, current batch only) times the recipe's output per batch. An idle stock order counts 0.
