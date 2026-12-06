@@ -79,8 +79,8 @@ hold still loads. Only the designer slider clamps.
 | label | id | thickness | density | areal mass | BP/kg | credits/kg | resources |
 |---|---|---|---|---|---|---|---|
 | Stainless steel | `stainless-steel` | 4 mm | 8000 | 0 | 0.1 | 1 | stainless 1.0 |
-| Aluminium | `aluminium` | 6 mm | 2700 | 0 | 0.15 | 1.5 | aluminium 1.0 |
-| Carbon fibre | `carbon-fibre` | 5 mm | 1600 | 0 | 0.5 | 4 | carbon-fibre 1.0 |
+| Aluminium | `aluminium` | 10 mm | 2700 | 0 | 0.15 | 1.1 | aluminium 1.0 |
+| Carbon fibre | `carbon-fibre` | 11 mm | 1600 | 0 | 0.5 | 4 | carbon-fibre 1.0 |
 | Mixed steel and aluminium (legacy fuel hold) | `legacy-fuel-hold` | 0 | 0 | 23.5 | 1 | 1 | stainless 0.75, aluminium 0.25 |
 
 Default: stainless steel. An id that is not in the table (a typo, a label typed instead of an id) falls back to the
@@ -177,7 +177,15 @@ The designer stays the live `ComponentDesigner` on template `fuel-tank`. What th
 
 ## Needs Tweaker
 
-* Aluminium tank: 6 mm at 2700 kg/m^3 (16.2 kg/m^2, half the stainless tank's 32), 0.15 BP/kg, 1.5 credits/kg.
-* Carbon fibre tank: 5 mm at 1600 kg/m^3 (8 kg/m^2), 0.5 BP/kg, 4 credits/kg.
-* Carbon fibre material: recipe, refinery points, energy, volume per kg.
+* Done 2026-12-07 (Tweaker). Stainless stays 4 mm at 8000 (32 kg/m^2) for the old-design rule. Aluminium 10 mm at
+  2700 (27 kg/m^2, 0.84 of stainless; was 6 mm, 16.2), 0.15 BP/kg, 1.1 credits/kg (was 1.5, so the aluminium tank still
+  costs fewer credits than stainless). Carbon fibre 11 mm at 1600 (17.6 kg/m^2, 0.55 of stainless and 0.65 of
+  aluminium; was 5 mm, 8), 0.5 BP/kg, 4 credits/kg. Real aluminium-lithium and composite tanks save about 15 to 20 % and
+  35 to 40 % against steel, not 50 % and 75 %. The carbon fibre material (2 kg hydrocarbons per kg, 0.6 refinery BP/kg,
+  ten times stainless energy, 1600 kg/m^3) is unchanged.
+* Open, for Jon: a fixed wall thickness gives a dry mass fraction that falls with radius (3 t rho_shell / (r rho_fuel)).
+  Against methalox (1197 kg/m^3), dry / (dry + fuel) for stainless is 5.6 % at 10 m^3, 2.7 % at 100, 0.9 % at 2500
+  and 0.3 % at 100,000; no thickness puts every size in a 5 to 10 % band. A thickness proportional to radius (a pressure
+  vessel, t = k r) would give one fraction at every size, but changes stainless and so the old-design rule.
+* Carbon fibre unlock: not chosen yet.
 * The zero-resource-line change, the legacy material in the dropdown, the radius slider range.

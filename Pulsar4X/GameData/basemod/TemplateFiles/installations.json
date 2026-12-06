@@ -939,7 +939,7 @@
           "Units": "m",
           "DescriptionFormula": "'Wall thickness of the shell. The legacy mix uses a mass per square metre instead.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.006, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.005, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, 0.004)))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.010, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.011, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, 0.004)))"
         },
         {
           "Name": "Shell Density",
@@ -965,7 +965,7 @@
           "Name": "Credits per kg",
           "DescriptionFormula": "'Credits per kg of tank.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 1.5, if(PropertyValue('Shell Material') = 'carbon-fibre', 4, 1))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 1.1, if(PropertyValue('Shell Material') = 'carbon-fibre', 4, 1))"
         },
         {
           "Name": "Stainless Steel Share",

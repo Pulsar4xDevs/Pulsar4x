@@ -256,11 +256,8 @@ public class PrefabFacilitiesTests
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
         var tech = faction.GetDataBlob<FactionTechDB>();
         var failures = new List<string>();
-        // Older ordnance templates name attribute classes that no longer exist; tracked separately.
-        var knownBroken = new HashSet<string> { "missile-payload", "missile-electronics-suite", "ordnance-cargo-hold" };
         foreach (var (id, template) in store.ComponentTemplates)
         {
-            if (knownBroken.Contains(id)) continue;
             try { new ComponentDesigner(template, data, tech, "probe-" + id); }
             catch (System.Exception e) { failures.Add(id + ": " + e.Message); }
         }

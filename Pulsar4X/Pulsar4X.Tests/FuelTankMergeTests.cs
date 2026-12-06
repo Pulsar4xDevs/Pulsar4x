@@ -226,8 +226,8 @@ public class FuelTankMergeTests
 
     // Material, mass of a 2500 m^3 tank from its shell rule, build points and credits per kg, resource.
     [TestCase("stainless-steel", 0.004, 8000, 0.1, 1.0, "stainless-steel")]
-    [TestCase("aluminium", 0.006, 2700, 0.15, 1.5, "aluminium")]
-    [TestCase("carbon-fibre", 0.005, 1600, 0.5, 4.0, "carbon-fibre")]
+    [TestCase("aluminium", 0.010, 2700, 0.15, 1.1, "aluminium")]
+    [TestCase("carbon-fibre", 0.011, 1600, 0.5, 4.0, "carbon-fibre")]
     public void EachMaterial_SetsMassCostAndBuildPoints(string material, double thickness, double density,
         double buildPointsPerKg, double creditsPerKg, string resource)
     {
