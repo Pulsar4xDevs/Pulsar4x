@@ -1027,15 +1027,8 @@ namespace Pulsar4X.Client
 
         private void GuiHintOrdnanceSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
         {
-            var dict = designInfo.MissileDesigns;
-            _listNames = new string[dict.Count];
-            OrdnanceDesign[] ordnances = new OrdnanceDesign[dict.Count];
-            int i = 0;
-            foreach (var kvp in dict)
-            {
-                _listNames[i] = kvp.Value.Name;
-                ordnances[i] = kvp.Value;
-            }
+            var (names, ordnances) = OrdnanceSelectionList.Build(designInfo.MissileDesigns);
+            _listNames = names;
 
             Title(property.Name, property.Description);
 

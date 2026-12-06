@@ -42,6 +42,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-12-07. Four mines each needing 10,000 Space-Crete got one 10,000 feeder: `IndustryTools.InputShortfalls` counted the first feeder's output as supply for every later mine. It now takes what the colony's other queued jobs still need (`RemainingResourceDemand`, idle stock orders and refits left out) off the stock first, then off the queued output, so the feeders together cover all four. The missing-inputs view shares the numbers. `IndustryChainingTests.FourFactoryJobs_AreFedForAllFour` passes.
 
+### Launcher ordnance combo shows one name and blanks
+
+2026-12-07. `ComponentDesignDisplay.GuiHintOrdnanceSelection` filled its names and designs in a `foreach` that never advanced the index, so every missile design wrote row 0 and the rest stayed null; picking a blank row dereferenced null. The rows now come from `OrdnanceSelectionList.Build` (Client.Host, no ImGui), one per design in order. `OrdnanceSelectionListTests` passes.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
