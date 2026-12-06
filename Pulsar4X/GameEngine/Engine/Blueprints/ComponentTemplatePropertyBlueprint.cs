@@ -30,5 +30,11 @@ namespace Pulsar4X.Blueprints
         /// If omitted, no gap constraint is applied.
         /// </summary>
         public string MaxRangeFormula { get; set; }
+
+        /// <summary>
+        /// Names this property had before a rename. Designs and saves that still key the
+        /// old name apply to this property.
+        /// </summary>
+        public List<string> FormerNames { get; set; }
     }
 }

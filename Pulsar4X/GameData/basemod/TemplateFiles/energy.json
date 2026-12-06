@@ -607,13 +607,13 @@
       "Name": "Thermal Power Plant",
       "Formulas": {
         "Description": "Burns hydrocarbons with oxygen from the air. Needs an oxygen atmosphere.",
-        "Mass": "PropertyValue('Size') * 5000.0",
+        "Mass": "PropertyValue('Output') * 5000.0",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "Max(10, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
+        "CrewReq": "Max(10, PropertyValue('Output') * 0.5 * Pow(PropertyValue('Output') / 75, -0.25))",
         "ResearchCost": "0",
-        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
-        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
+        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Output') / 75, 0.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Output') / 75, 0.15)"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.4",
@@ -626,7 +626,8 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Size",
+          "Name": "Output",
+          "FormerNames": [ "Size" ],
           "Units": "MW",
           "DescriptionFormula": "'Nameplate electric output'",
           "GuiHint": "GuiSelectionMaxMin",
@@ -634,6 +635,13 @@
           "MinFormula": "1",
           "StepFormula": "1",
           "PropertyFormula": "75"
+        },
+        {
+          "Name": "Nameplate Output",
+          "Units": "MW",
+          "DescriptionFormula": "'Nameplate electric output'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Output')"
         },
         {
           "Name": "Efficiency",
@@ -654,13 +662,13 @@
           "Units": "kg/day",
           "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Size') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
+          "PropertyFormula": "PropertyValue('Output') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
         },
         {
           "Name": "DBargsPlant",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs('hydrocarbons', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Size'), 1)",
+          "PropertyFormula": "AtbConstrArgs('hydrocarbons', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Output'), 1)",
           "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
         }
       ]

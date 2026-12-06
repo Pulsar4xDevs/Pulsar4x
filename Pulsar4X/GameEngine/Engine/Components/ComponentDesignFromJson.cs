@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
@@ -26,21 +27,25 @@ public static class ComponentDesignFromJson
         {
             foreach(var property in componentDesignBlueprint.Properties)
             {
+                // A key the template no longer has (and no former name matches) is an error, as before.
+                if(!designer.TryGetProperty(property.Key, out var designProperty))
+                    throw new KeyNotFoundException($"Component design {componentDesignBlueprint.UniqueID}: template {componentDesignBlueprint.TemplateId} has no property '{property.Key}'.");
+
                 if(property.Value.Type == JTokenType.Integer)
                 {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsInt, clampToTrack: false);
+                    designProperty.SetValueFromInput(property.AsInt, clampToTrack: false);
                 }
                 else if(property.Value.Type == JTokenType.Float)
                 {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsDouble, clampToTrack: false);
+                    designProperty.SetValueFromInput(property.AsDouble, clampToTrack: false);
                 }
                 else if(property.AsString != null)
                 {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.AsString);
+                    designProperty.SetValueFromString(property.AsString);
                 }
                 else
                 {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.Value.ToString());
+                    designProperty.SetValueFromString(property.Value.ToString());
                 }
             }
         }

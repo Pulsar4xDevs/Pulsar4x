@@ -32,7 +32,7 @@ namespace Pulsar4X.Engine.Api
         {
             foreach (var input in inputs)
             {
-                if (designer.ComponentDesignProperties.TryGetValue(input.PropertyName, out var property))
+                if (designer.TryGetProperty(input.PropertyName, out var property))
                     Apply(property, input);
             }
 
