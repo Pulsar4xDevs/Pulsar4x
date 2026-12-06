@@ -87,4 +87,88 @@ public class ObsoleteDesignUiTests
         Assert.That(new DesignFilterWidget().Filter(items, DesignFilterWidget.DescribeConstructible), Is.EqualTo(items));
         Assert.That(DesignFilterWidget.DescribeConstructible(items[0]).IsObsolete, Is.False);
     }
+
+    // ----- Follow-up: refit, upgrade, bootstrap pickers and the ship-designer warning -----
+
+    [Test]
+    public void RefitAndUpgradePickers_HideObsoleteTargets_AndTagThemWhenShown()
+    {
+        var refit = new[] { new RefitTargetView("s1", "Scout"), new RefitTargetView("s0", "Old Scout") { IsObsolete = true } };
+        Assert.That(ObsoleteDesignUi.Visible(refit, t => t.IsObsolete, hideObsolete: true).Select(t => t.DesignId),
+            Is.EqualTo(new[] { "s1" }));
+        Assert.That(ObsoleteDesignUi.Visible(refit, t => t.IsObsolete, hideObsolete: false).Select(t => ObsoleteDesignUi.Label(t.Name, t.IsObsolete)),
+            Is.EqualTo(new[] { "Scout", "Old Scout (obsolete)" }));
+
+        var upgrade = new[] { new FacilityUpgradeView("f2", "Factory Mk2", "Assemble", 10) { IsObsolete = true } };
+        Assert.That(ObsoleteDesignUi.AnyObsolete(upgrade, t => t.IsObsolete), Is.True);
+        Assert.That(ObsoleteDesignUi.Visible(upgrade, t => t.IsObsolete, hideObsolete: true), Is.Empty);
+    }
+
+    [Test]
+    public void Pick_NeverChoosesAnObsoleteRow()
+    {
+        var rows = new[] { ("old", true), ("a", false), ("b", false) };
+        Assert.That(ObsoleteDesignUi.Pick(rows.Select(r => new Row(r.Item1, r.Item2)), r => r.Id, r => r.Obsolete, "b")!.Id, Is.EqualTo("b"));
+        Assert.That(ObsoleteDesignUi.Pick(rows.Select(r => new Row(r.Item1, r.Item2)), r => r.Id, r => r.Obsolete, "old")!.Id, Is.EqualTo("a"),
+            "a picked design that went obsolete falls back to the first current one");
+        Assert.That(ObsoleteDesignUi.Pick(rows.Select(r => new Row(r.Item1, r.Item2)), r => r.Id, r => r.Obsolete, "")!.Id, Is.EqualTo("a"));
+        Assert.That(ObsoleteDesignUi.Pick(new[] { new Row("old", true) }, r => r.Id, r => r.Obsolete, "old"), Is.Null);
+    }
+
+    sealed record Row(string Id, bool Obsolete);
+
+    [Test]
+    public void BootstrapList_DefaultsSkipObsoleteCrates_AndThePickerHidesThem()
+    {
+        var designs = new ComponentDesignsSnapshot
+        {
+            Designs = new[]
+            {
+                new ComponentDesignSummary("a", "Alpha", "t", "T") { IsCrate = true },
+                new ComponentDesignSummary("b", "Bravo", "t", "T") { IsCrate = true, IsObsolete = true },
+                new ComponentDesignSummary("c", "Charlie", "t", "T") { IsCrate = true },
+                new ComponentDesignSummary("d", "Delta", "t", "T") { IsCrate = true, IsObsolete = true },
+            },
+            BootstrapDefaults = new[] { new BootstrapCrateRequest("a", 2), new BootstrapCrateRequest("b", 1) },
+        };
+
+        var list = BootstrapOrderList.FromDefaults(designs);
+        Assert.That(list.Requests().Select(r => r.DesignId), Is.EqualTo(new[] { "a" }));
+
+        var addable = list.Addable(designs);
+        Assert.That(ObsoleteDesignUi.Visible(addable, d => d.IsObsolete, hideObsolete: true).Select(d => d.Id),
+            Is.EqualTo(new[] { "c" }));
+        var shown = ObsoleteDesignUi.Visible(addable, d => d.IsObsolete, hideObsolete: false);
+        Assert.That(shown.Select(d => d.Id), Is.EqualTo(new[] { "b", "c", "d" }));
+        Assert.That(ObsoleteDesignUi.Pick(shown, d => d.Id, d => d.IsObsolete, "b")!.Id, Is.EqualTo("c"),
+            "a shown obsolete crate cannot be picked");
+    }
+
+    [Test]
+    public void ShipDesignerWarning_NamesEachObsoletePartOnce()
+    {
+        var none = new[] { ("Ion Drive", false, 2) };
+        Assert.That(ObsoleteDesignUi.PartsWarning(none, p => p.Item1, p => p.Item2), Is.Null);
+        Assert.That(ObsoleteDesignUi.PartsWarning(System.Array.Empty<(string, bool, int)>(), p => p.Item1, p => p.Item2), Is.Null);
+
+        var one = new[] { ("Ion Drive", false, 2), ("Old Drive", true, 1) };
+        Assert.That(ObsoleteDesignUi.PartsWarning(one, p => p.Item1, p => p.Item2), Is.EqualTo("Uses an obsolete part: Old Drive."));
+
+        var several = new[] { ("Old Drive", true, 1), ("Ion Drive", false, 2), ("Old Radar", true, 1), ("Old Drive", true, 3) };
+        Assert.That(ObsoleteDesignUi.PartsWarning(several, p => p.Item1, p => p.Item2),
+            Is.EqualTo("Uses obsolete parts: Old Drive, Old Radar."));
+    }
+
+    [Test]
+    public void ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt()
+    {
+        var drive = new Pulsar4X.Components.ComponentDesign { UniqueID = "d", Name = "Old Drive" };
+        var radar = new Pulsar4X.Components.ComponentDesign { UniqueID = "r", Name = "Radar" };
+        var selected = new System.Collections.Generic.List<(Pulsar4X.Components.ComponentDesign design, int count)> { (drive, 1), (radar, 2) };
+
+        Assert.That(ObsoleteDesignUi.PartsWarning(selected, c => c.design.Name, c => c.design.IsObsolete), Is.Null);
+        drive.IsObsolete = true;
+        Assert.That(ObsoleteDesignUi.PartsWarning(selected, c => c.design.Name, c => c.design.IsObsolete),
+            Is.EqualTo("Uses an obsolete part: Old Drive."));
+    }
 }

@@ -60,6 +60,7 @@ namespace Pulsar4X.Client
         private string bootFitKey = "";
         private BootstrapSiteBuildList bootSites = new();
         private string bootSitePick = "";
+        private bool bootHideObsolete = true;
         private int loadColonyId = -1;
         private int unloadColonyId = -1;
         private WaitIssueKind waitKind = WaitIssueKind.UntilDate;
@@ -2290,7 +2291,8 @@ namespace Pulsar4X.Client
             {
                 var entry = bootList.Entries[i];
                 string id = entry.DesignId;
-                ImGui.Text((i + 1) + ". " + entry.Name);
+                bool entryObsolete = designs.Designs.Any(d => d.Id == id && d.IsObsolete);
+                ImGui.Text((i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, entryObsolete));
                 ImGui.SameLine();
                 int count = entry.Count;
                 ImGui.SetNextItemWidth(110);
@@ -2318,24 +2320,36 @@ namespace Pulsar4X.Client
             if(bootList.Entries.Count == 0)
                 ImGui.Text("The list is empty.");
 
-            var addable = bootList.Addable(designs);
+            var allAddable = bootList.Addable(designs);
+            var addable = ObsoleteDesignUi.Visible(allAddable, d => d.IsObsolete, bootHideObsolete);
             if(addable.Count > 0)
             {
-                var chosen = addable.FirstOrDefault(d => d.Id == bootAddPick) ?? addable[0];
-                bootAddPick = chosen.Id;
+                // An obsolete design shown with "Hide obsolete" off is greyed and cannot be picked.
+                var chosen = ObsoleteDesignUi.Pick(addable, d => d.Id, d => d.IsObsolete, bootAddPick);
+                bootAddPick = chosen?.Id ?? "";
                 ImGui.SetNextItemWidth(260);
-                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosen.Name))
+                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosen?.Name ?? "Select a design"))
                 {
                     foreach(var design in addable)
                     {
-                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
+                        if(design.IsObsolete)
+                            ImGui.BeginDisabled();
+                        if(ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
                             bootAddPick = design.Id;
+                        if(design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                        if(design.IsObsolete)
+                            ImGui.EndDisabled();
                     }
                     ImGui.EndCombo();
                 }
                 ImGui.SameLine();
-                if(ImGui.Button("Add crate###fleet-bootstrap-add"))
+                if(chosen == null)
+                    ImGui.BeginDisabled();
+                if(ImGui.Button("Add crate###fleet-bootstrap-add") && chosen != null)
                     bootList.Add(chosen.Id, chosen.Name);
+                if(chosen == null)
+                    ImGui.EndDisabled();
             }
             if(ImGui.SmallButton("Reset to default list###fleet-bootstrap-reset"))
             {
@@ -2362,25 +2376,39 @@ namespace Pulsar4X.Client
                     break;
                 }
             }
-            var sitesAddable = bootSites.Addable(designs);
+            var allSitesAddable = bootSites.Addable(designs);
+            var sitesAddable = ObsoleteDesignUi.Visible(allSitesAddable, d => d.IsObsolete, bootHideObsolete);
             if(sitesAddable.Count > 0)
             {
-                var chosenSite = sitesAddable.FirstOrDefault(d => d.Id == bootSitePick) ?? sitesAddable[0];
-                bootSitePick = chosenSite.Id;
+                var chosenSite = ObsoleteDesignUi.Pick(sitesAddable, d => d.Id, d => d.IsObsolete, bootSitePick);
+                bootSitePick = chosenSite?.Id ?? "";
                 ImGui.SetNextItemWidth(260);
-                if(ImGui.BeginCombo("###fleet-bootstrap-site-pick", chosenSite.Name))
+                if(ImGui.BeginCombo("###fleet-bootstrap-site-pick", chosenSite?.Name ?? "Select a design"))
                 {
                     foreach(var design in sitesAddable)
                     {
-                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-site-add-" + design.Id, design.Id == bootSitePick))
+                        if(design.IsObsolete)
+                            ImGui.BeginDisabled();
+                        if(ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###fleet-bootstrap-site-add-" + design.Id, design.Id == bootSitePick))
                             bootSitePick = design.Id;
+                        if(design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                        if(design.IsObsolete)
+                            ImGui.EndDisabled();
                     }
                     ImGui.EndCombo();
                 }
                 ImGui.SameLine();
-                if(ImGui.Button("Add facility###fleet-bootstrap-site-add"))
+                if(chosenSite == null)
+                    ImGui.BeginDisabled();
+                if(ImGui.Button("Add facility###fleet-bootstrap-site-add") && chosenSite != null)
                     bootSites.Add(chosenSite.Id, chosenSite.Name);
+                if(chosenSite == null)
+                    ImGui.EndDisabled();
             }
+            // One checkbox for both pickers, only when either has an obsolete design.
+            if(ObsoleteDesignUi.AnyObsolete(allAddable, d => d.IsObsolete) || ObsoleteDesignUi.AnyObsolete(allSitesAddable, d => d.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "###fleet-bootstrap-hide-obsolete", ref bootHideObsolete);
             var derived = bootSites.DerivedResources(designs);
             if(derived.Count > 0)
             {

@@ -83,3 +83,7 @@ Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on th
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
+
+### Launcher ordnance combo lists only the last missile design
+
+2026-12-07. Found during backlog 32. `ComponentDesignDisplay.GuiHintOrdnanceSelection` (`Pulsar4X.Client.Host/Designer/ComponentDesignDisplay.cs`) fills `_listNames` and `ordnances` in a `foreach` that never increments `i`, so every design writes slot 0 and the other slots stay null. With more than one missile design the combo shows one name and blanks, and picking a blank row would dereference null. Read only; not run.

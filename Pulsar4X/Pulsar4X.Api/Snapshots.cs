@@ -1701,6 +1701,9 @@ public sealed record FacilityUpgradeView(
 
     /// <summary>Why this design cannot be queued now. Empty when it can.</summary>
     public string Reason { get; init; } = "";
+
+    /// <summary>The design is marked obsolete; an upgrade to it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>A ship in transfer range of a shipyard line.</summary>
@@ -1722,6 +1725,9 @@ public sealed record RefitPartView(int ComponentId, string Name, long Mass, long
 public sealed record RefitTargetView(string DesignId, string Name)
 {
     public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+
+    /// <summary>The design is marked obsolete; a new refit to it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One component design and how many copies a target ship design carries.</summary>
