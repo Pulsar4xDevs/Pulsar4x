@@ -258,5 +258,219 @@ namespace Pulsar4X.Tests
             Assert.That(Info(session).ComponentDesigns[componentId].IsObsolete, Is.False, "the toggle marks it current again");
             Assert.That(Picked("shop"), Does.Contain(componentId));
         }
+
+        // ---- Automatic removal (Jon, 7 Dec 2026): an obsolete design goes once nothing uses it ----
+
+        private System.Collections.Generic.List<string> Sweep(PlayerSession session)
+            => ObsoleteDesigns.RemoveUnused(_game, _game.Factions[session.FactionId], _game.TimePulse.GameGlobalDateTime);
+
+        private void MarkObsolete(PlayerSession session, string? componentId, string? shipId)
+        {
+            if (componentId != null)
+                Assert.That(_server.SubmitCommand(session, new SetComponentDesignObsoleteCommand(session.FactionId, componentId)).Accepted, Is.True);
+            if (shipId != null)
+                Assert.That(_server.SubmitCommand(session, new SetShipDesignObsoleteCommand(session.FactionId, shipId)).Accepted, Is.True);
+        }
+
+        /// <summary>Puts the item in the entity's store, giving it a store of the item's cargo type if it has none.</summary>
+        private static void Store(Entity holder, Pulsar4X.Storage.ICargoable item, long units)
+        {
+            if (!holder.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var storage) || !storage.TypeStores.ContainsKey(item.CargoTypeID))
+            {
+                storage = new Pulsar4X.Storage.CargoStorageDB(item.CargoTypeID, 1_000_000);
+                holder.SetDataBlob(storage);
+            }
+            Assert.That(Pulsar4X.Storage.CargoMath.AddCargoByUnit(storage, item, units), Is.EqualTo(units));
+        }
+
+        private static long Stored(Entity holder, Pulsar4X.Components.ComponentDesign design)
+            => Pulsar4X.Storage.CargoMath.GetUnitsStoredByDesign(holder.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), design, false);
+
+        [Test]
+        public void An_unused_obsolete_ship_design_and_its_obsolete_part_are_removed_ship_first()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var part = Info(session).ComponentDesigns[componentId];
+            string techId = part.TechID;
+            Assert.That(Info(session).Data.Techs.ContainsKey(techId), Is.True);
+            MarkObsolete(session, componentId, shipId);
+
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId, componentId }), "the ship design frees its part in the same pass");
+
+            var info = Info(session);
+            Assert.That(info.ShipDesigns.ContainsKey(shipId), Is.False);
+            Assert.That(info.IndustryDesigns.ContainsKey(shipId), Is.False);
+            Assert.That(info.ComponentDesigns.ContainsKey(componentId), Is.False);
+            Assert.That(info.IndustryDesigns.ContainsKey(componentId), Is.False);
+            Assert.That(info.Data.CargoGoods.Contains(componentId), Is.False);
+            Assert.That(info.Data.LockedCargoGoods.Contains(componentId), Is.False);
+            Assert.That(info.Data.Techs.ContainsKey(techId), Is.False, "its research project goes with it");
+            Assert.That(_projector.ProjectComponentDesigns(session.FactionId)!.Designs.Any(d => d.Id == componentId), Is.False);
+            Assert.That(Sweep(session), Is.Empty, "nothing left to remove");
+        }
+
+        [Test]
+        public void Current_designs_are_never_removed()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            Assert.That(Sweep(session), Is.Empty);
+
+            MarkObsolete(session, null, shipId);
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId }));
+            Assert.That(Info(session).ComponentDesigns.ContainsKey(componentId), Is.True, "a current part stays though no design uses it");
+        }
+
+        [Test]
+        public void A_current_ship_design_keeps_its_obsolete_part()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            MarkObsolete(session, componentId, null);
+
+            Assert.That(Sweep(session), Is.Empty);
+            Assert.That(Info(session).ComponentDesigns.ContainsKey(componentId), Is.True);
+
+            MarkObsolete(session, null, shipId);
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId, componentId }));
+        }
+
+        [TestCase("installed")]
+        [TestCase("stored")]
+        [TestCase("crated")]
+        [TestCase("cargo")]
+        [TestCase("queued")]
+        public void A_copy_of_an_obsolete_part_keeps_it_until_the_copy_is_gone(string where)
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var colony = MakeYard(session, componentId);
+            var part = Info(session).ComponentDesigns[componentId];
+            Action takeAway;
+            switch (where)
+            {
+                case "installed":
+                {
+                    if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var installed))
+                        colony.SetDataBlob(installed = new ComponentInstancesDB());
+                    var instance = new Pulsar4X.Components.ComponentInstance(part);
+                    installed.AddComponentInstance(instance);
+                    takeAway = () => installed.RemoveComponentInstance(instance);
+                    break;
+                }
+                case "stored":
+                    Store(colony, part, 2);
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 2);
+                    break;
+                case "crated":
+                    Store(colony, new Pulsar4X.Components.ComponentInstance(part), 1);
+                    Assert.That(Stored(colony, part), Is.EqualTo(1), "one loose instance, as a factory makes it");
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 1);
+                    break;
+                case "cargo":
+                {
+                    var hold = Entity.Create(session.FactionId);
+                    _game.Systems[0].AddEntity(hold, new System.Collections.Generic.List<BaseDataBlob> { new Pulsar4X.Names.NameDB("Hold") });
+                    Store(hold, part, 3);
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(hold.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 3);
+                    break;
+                }
+                default:
+                {
+                    var queued = _server.SubmitCommand(session, new QueueIndustryJobCommand(colony.Id, "shop", componentId, 1, false, false));
+                    Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+                    string jobId = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["shop"].Jobs.Single().JobID;
+                    takeAway = () => IndustryTools.CancelExsistingJob(colony, "shop", jobId);
+                    break;
+                }
+            }
+            MarkObsolete(session, componentId, shipId);
+
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId }), $"the {where} copy keeps the part");
+            Assert.That(Info(session).ComponentDesigns.ContainsKey(componentId), Is.True);
+
+            takeAway();
+            Assert.That(Sweep(session), Is.EqualTo(new[] { componentId }));
+        }
+
+        [Test]
+        public void An_obsolete_ship_design_stays_while_a_ship_or_a_job_uses_it()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var colony = MakeYard(session, componentId);
+            var planet = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            var built = ShipFactory.CreateShip(Info(session).ShipDesigns[shipId], _game.Factions[session.FactionId], planet, "Old Hull I");
+            var yard = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["yard"];
+            var job = new IndustryJob(Info(session), shipId);
+            job.InitialiseJob(1, false);
+            yard.Jobs.Add(job);
+            MarkObsolete(session, componentId, shipId);
+
+            Assert.That(Sweep(session), Is.Empty, "the ship and the job keep the design, and the design keeps its part");
+
+            built.Destroy();
+            Assert.That(Sweep(session), Is.Empty, "the job still names it");
+
+            yard.Jobs.Clear();
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId, componentId }));
+        }
+
+        [Test]
+        public void The_daily_sweep_runs_once_a_day_from_the_hotloop()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var colony = MakeYard(session, componentId);
+            MarkObsolete(session, componentId, shipId);
+
+            new ObsoleteDesignProcessor().ProcessManager(colony.Manager!, 0);
+
+            Assert.That(Info(session).ShipDesigns.ContainsKey(shipId), Is.False);
+            Assert.That(Info(session).ComponentDesigns.ContainsKey(componentId), Is.False);
+            Assert.That(Info(session).LastObsoleteSweep, Is.EqualTo(colony.StarSysDateTime.Date));
+        }
+
+        [Test]
+        public void Removal_is_saved_and_a_kept_design_loads_intact()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var colony = MakeYard(session, componentId);
+            var part = Info(session).ComponentDesigns[componentId];
+            Store(colony, part, 1);
+            MarkObsolete(session, componentId, shipId);
+            Assert.That(Sweep(session), Is.EqualTo(new[] { shipId }), "the stored crate keeps the part");
+
+            string json = Game.Save(_game);
+            EntityIDGenerator.NextId = 0;
+            Game.EntityIDCounter = 0;
+            var loaded = Game.Load(json);
+
+            var info = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            Assert.That(info.ShipDesigns.ContainsKey(shipId), Is.False, "the removed ship design stays gone");
+            Assert.That(info.IndustryDesigns.ContainsKey(shipId), Is.False);
+            Assert.That(info.ComponentDesigns.ContainsKey(componentId), Is.True, "the kept part loads");
+            Assert.That(info.ComponentDesigns[componentId].IsObsolete, Is.True);
+            Assert.That(info.IndustryDesigns.ContainsKey(componentId), Is.True);
+            Assert.That(info.Data.Techs.ContainsKey(info.ComponentDesigns[componentId].TechID), Is.True);
+
+            var loadedColony = loaded.Systems[0].GetAllEntitiesWithDataBlob<IndustryAbilityDB>().Single(e => e.Id == colony.Id);
+            var loadedPart = info.ComponentDesigns[componentId];
+            Assert.That(Stored(loadedColony, loadedPart), Is.EqualTo(1), "the crate loads as the same design");
+            Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(loadedColony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), loadedPart, 1);
+            Assert.That(ObsoleteDesigns.RemoveUnused(loaded, loaded.Factions[session.FactionId], loaded.TimePulse.GameGlobalDateTime),
+                Is.EqualTo(new[] { componentId }));
+
+            string again = Game.Save(loaded);
+            EntityIDGenerator.NextId = 0;
+            Game.EntityIDCounter = 0;
+            var reloaded = Game.Load(again);
+            var reloadedInfo = reloaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            Assert.That(reloadedInfo.ComponentDesigns.ContainsKey(componentId), Is.False, "the removed part stays gone");
+            Assert.That(reloadedInfo.IndustryDesigns.ContainsKey(componentId), Is.False);
+            Assert.That(reloadedInfo.Data.CargoGoods.Contains(componentId), Is.False);
+        }
     }
 }

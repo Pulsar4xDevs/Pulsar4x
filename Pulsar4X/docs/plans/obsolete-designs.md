@@ -1,6 +1,6 @@
 # Obsolete designs (backlog item 32)
 
-Status: slice 1 (engine) built 2026-12-06. Slice 2 (UI) built 2026-12-07. Slice 3 (follow-up: more pickers, refit and upgrade refusal, designer warning) built 2026-12-07. Automatic removal: not decided, do not build.
+Status: slice 1 (engine) built 2026-12-06. Slice 2 (UI) built 2026-12-07. Slice 3 (follow-up: more pickers, refit and upgrade refusal, designer warning) built 2026-12-07. Automatic removal (engine) built 2026-12-07 after Jon's decision of that day.
 
 Jon, 6 Dec 2026: "We need a way to obsolete components, and a way to filter them out. obsolete components that have no physical components existing should be removed compleatly. Ship designs too."
 
@@ -50,9 +50,22 @@ Engine, Api and client. The engine part is two one-line refusals and two snapsho
 - Missiles: not covered. The only missile design picker in the build is the launcher's ordnance combo in the component designer (`ComponentDesignDisplay.GuiHintOrdnanceSelection`); the missile designer window is parked (not compiled). Nothing ever sets `OrdnanceDesign.IsObsolete`: there is no command, no UI and no snapshot field for it, so a filter on it would never hide anything. Covering missiles needs a set-obsolete command for ordnance first, which this follow-up was told not to invent. That combo also has an unrelated index bug, logged in agent-notes.
 - Tests: `ShipRefitTests.TargetDesign_Obsolete_IsRefused_AndAllowedAfterMarkedCurrent`, `ShipRefitTests.TargetDesign_MarkedObsoleteAfterQueueing_TheRefitStillFinishes`, `FacilityUpgradeTests.ObsoleteTarget_IsFlaggedAndRefused_AQueuedUpgradeStillFinishes`, and the slice-3 cases in `ObsoleteDesignUiTests` (refit and upgrade filters, `Pick`, bootstrap defaults and picker, designer warning).
 
+## Automatic removal (built)
+
+Jon, 7 Dec 2026: "an obsolete component design stays until no non-obsolete ship design uses it and no physical copies exist."
+
+- `ObsoleteDesigns.RemoveUnused(game, faction, at)` (`GameEngine/Industry/ObsoleteDesigns.cs`) deletes the faction's obsolete designs that nothing uses and returns their ids. Ship designs go first, so one removed in the same pass frees its parts.
+- An obsolete ship design is kept while a ship of it exists, or a production line job, finished yard hull, launch pad or launch queue entry names it (a build, a refit's target, a scrap).
+- An obsolete component design is kept while any ship design the faction still lists uses it (current, or obsolete and still kept: stricter than Jon's "non-obsolete", so a kept design never points at a deleted part), or a copy exists: installed on a ship or colony, stored or crated (loose instance) in any store or ship hold, held in a cargo transfer's escrow, named by a job (its build, an input, a refit's part, a recycle), in the installation queue, on a bootstrap order's crate or site-build list, or its design tech is in a lab's research queue.
+- Another faction's holding counts when it is this faction's design object; a use by id counts when the holder belongs to this faction (default design ids are shared between factions, so an NPC's courier does not keep the player's obsolete courier). Destroyed entities waiting for the next pulse do not count.
+- Removal goes through every list the design was registered in: `ShipDesigns` and `IndustryDesigns` for a ship design; `InternalComponentDesigns`, `IndustryDesigns`, `CargoGoods` / `LockedCargoGoods` and its own `tech-<id>` research project (`Techs` / `LockedTechs`) for a component design. Stock rules and market rows naming a removed part are left; their readers already treat an unknown id as no item.
+- When: once a game day, at 12:00 after the day's industry, launches and installation work, by `ObsoleteDesignProcessor` (a hotloop processor keyed on `ComponentInstancesDB`). The day of the last sweep is saved per faction (`FactionInfoDB.LastObsoleteSweep`), so each faction is swept once a day whichever system runs first. Not on the toggle itself: a part marked obsolete by mistake can be marked current again the same day. A ship destroyed or scrapped frees its design at the next daily sweep.
+- Each removal logs `EventType.ObsoleteDesignRemoved` ("Obsolete design X removed: nothing uses it any more."). The server refreshes the faction's component designs, research and producers on it, as on research completion.
+- Saved: the faction lists are the save, so a removed design stays gone after load and a kept one loads intact with its flag.
+- Tests: the removal cases in `Pulsar4X.Tests/API/ObsoleteDesignTests.cs`.
+
 ## Open
 
-- Automatic removal of an obsolete design with no physical copies left. Jon has not decided the blocking rule (ships, stock, mounted parts, queued jobs, designs that use the part?). Do not build until decided.
 - Market, stock-rule and colony-needs code was not touched. A stock rule or market plan that picks an obsolete design now has its new job order fail. Whether those should skip obsolete designs, and whether existing stock orders and repeat jobs should stop, is open. Their pickers are not filtered.
 - Bootstrap site builds: the client no longer offers an obsolete site-only design. Whether `FleetBootstrapCommand` or the plan's on-site assembly refuses one was not checked; slice 1 put the site-only refusal in the `AddToConstructionQueueCommand` translator, not in the engine order. Whether the server should refuse it is open.
 - Bootstrap crates: an obsolete crate already in stock can no longer be added from the picker, although slice 1 allows mounting a built crate. If shipping old stock should stay possible, the crate picker could leave shown obsolete rows pickable.
