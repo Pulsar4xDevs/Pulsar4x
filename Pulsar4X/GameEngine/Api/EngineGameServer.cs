@@ -70,6 +70,8 @@ namespace Pulsar4X.Engine.Api
             // on connect/load and CreateComponentDesignCommand.
             _onResearchCompleted = OnResearchCompleted;
             EventManager.Instance.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            // The daily obsolete-design sweep deletes designs with no command behind it: refresh the same lists.
+            EventManager.Instance.Subscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
         }
 
         public void Dispose()
@@ -77,6 +79,7 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
             EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            EventManager.Instance.Unsubscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
             if (_focusedSystem != null)
                 _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
             lock (_sinkLock) _subscriptions.Clear();

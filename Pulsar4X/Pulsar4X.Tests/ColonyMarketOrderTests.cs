@@ -6,6 +6,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
@@ -126,6 +127,46 @@ public class ColonyMarketOrderTests
 
         AgentProcessor.AssignGoal(scene.Colony, new Goal(GoalType.RunMarket));
         AssertListing(scene.Colony, "iron", sell, ask: 6, buy: 0, bid: 5, reserve: 10);
+    }
+
+    // Jon, 7 Dec 2026: with a market head, a sale always holds back what queued jobs still need, even when the listing
+    // was sized before the job was queued. The listing here was posted at 490 (500 less the reserve of 10); the job
+    // then needs 80 more, or 3 x 80 with 30 of the current item unpaid (190).
+    [TestCase(80, (ushort)1, 80L, 420L)]
+    [TestCase(30, (ushort)3, 80L, 310L)]
+    public void WithAMarketHead_ASaleHoldsBackWhatQueuedJobsNeed(long currentRemaining, ushort ordered, long perItem, long sellable)
+    {
+        var scene = Scene.Build();
+        scene.Stock("iron", 500);
+        scene.AddLine("refinery", "refining");
+        scene.EnsureDesign("hold-job", "refining");
+        scene.Policy("iron", min: 10, max: 10, auto: false, ask: 6, bid: 5);
+        AgentProcessor.AssignGoal(scene.Colony, new Goal(GoalType.RunMarket));
+        AssertListing(scene.Colony, "iron", sell: 490, ask: 6, buy: 0, bid: 5, reserve: 10);
+
+        scene.AddNeed("refinery", "hold-job", "iron", currentRemaining, ordered, perItem);
+        scene.SeatMarketHead();
+
+        Assert.That(MarketBook.TryGet(scene.Colony, "iron", out var listing), Is.True);
+        Assert.That(listing.SellQuantity, Is.EqualTo(490), "the listing is not re-sized until the next market pass");
+        Assert.That(MarketBook.Sellable(scene.Colony, listing, scene.Info.Data.CargoGoods.GetAny("iron")!), Is.EqualTo(sellable));
+    }
+
+    [Test]
+    public void WithoutAMarketHead_ASaleHoldsBackTheReserveOnly()
+    {
+        var scene = Scene.Build();
+        scene.Stock("iron", 500);
+        scene.AddLine("refinery", "refining");
+        scene.EnsureDesign("hold-job", "refining");
+        scene.Policy("iron", min: 10, max: 10, auto: false, ask: 6, bid: 5);
+        AgentProcessor.AssignGoal(scene.Colony, new Goal(GoalType.RunMarket));
+
+        scene.AddNeed("refinery", "hold-job", "iron", 80);
+
+        Assert.That(GameEngine.People.MarketSeat.HasHead(scene.Colony), Is.False);
+        Assert.That(MarketBook.TryGet(scene.Colony, "iron", out var listing), Is.True);
+        Assert.That(MarketBook.Sellable(scene.Colony, listing, scene.Info.Data.CargoGoods.GetAny("iron")!), Is.EqualTo(490));
     }
 
     [Test]
@@ -334,6 +375,12 @@ public class ColonyMarketOrderTests
             job.ResourcesRequiredRemaining[cargoId] = remaining;
             Assert.That(Colony.TryGetDataBlob<IndustryAbilityDB>(out var industry), Is.True);
             industry!.ProductionLines[lineId].Jobs.Add(job);
+        }
+
+        public void SeatMarketHead()
+        {
+            var head = CommanderFactory.Create(Colony.Manager!, Faction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
+            Assert.That(GameEngine.People.MarketSeat.Seat(Colony, head, Colony.StarSysDateTime), Is.Null);
         }
 
         public int JobCount(string cargoId) => Jobs(cargoId).Count();

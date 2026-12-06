@@ -272,17 +272,10 @@ namespace Pulsar4X.Industry
                         industryPointsToUse >= 1)
                     {
                         //gather availible resorces for this job.
-                        //an item's inputs are taken together, once the stores hold all of them. Taking part of them
-                        //while waiting for the rest locked them away from other jobs: a Silicon Mine waiting on
-                        //Space-Crete held the Silicon its own Space-Crete feeder needed.
+                        //right now we take all the resources we can, for an individual item in the batch: a job starts
+                        //at once and takes its inputs as they arrive.
                         //even if we're taking more than we can use in this turn, we're using/storing it.
                         IDictionary<string, long> resourceCosts = batchJob.ResourcesRequiredRemaining;
-
-                        if (resourceCosts.Any(kv => kv.Value > 0 && stockpile.GetUnitsStoredByDesign(InputItem(stockpile, kv.Key), false) < kv.Value))
-                        {
-                            batchJob.Status = IndustryJobStatus.MissingResources;
-                            break;
-                        }
 
                         var totalResourceReq = resourceCosts.Sum(item => item.Value);
 
@@ -441,30 +434,23 @@ namespace Pulsar4X.Industry
             return nameplate.Value * 24 * Math.Clamp(powerShare, 0, 1);
         }
 
-        /// <summary>The cargo good or component design a job input id names.</summary>
-        static ICargoable InputItem(CargoStorageDB fromCargo, string id)
-        {
-            ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
-            if (cargoItem is null)
-            {
-                if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(id, out var design))
-                {
-                    if (design != null)
-                        cargoItem = (ICargoable)design;
-                }
-                else
-                {
-                    throw new Exception("Cant build from non ICargoable Items");
-                }
-            }
-            return cargoItem!;
-        }
-
         internal static void ConsumeResources(CargoStorageDB fromCargo, ref IDictionary<string, long> toUse)
         {
             foreach (var kvp in toUse.ToArray())
             {
-                ICargoable cargoItem = InputItem(fromCargo, kvp.Key);
+                ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
+                if (cargoItem is null)
+                {
+                    if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
+                    {
+                        if (design != null)
+                            cargoItem = (ICargoable)design;
+                    }
+                    else
+                    {
+                        throw new Exception("Cant build from non ICargoable Items");
+                    }
+                }
                 // A component design counts both stacked under its design ID and as individual instances
                 // (factory output is one entry per part); everything else is a plain stack.
                 long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem, false), kvp.Value);

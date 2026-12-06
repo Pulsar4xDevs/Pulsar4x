@@ -341,6 +341,14 @@ public sealed class ScriptRunner
                 var colony = _names.Colony(a!["colony"]);
                 return (colony, new SetStockRuleCommand(colony.Id, _names.Item(a["item"]), a["min"]?.Value<long?>(), a["max"]?.Value<long?>()));
             }
+            case "marketMin":
+            {
+                var colony = _names.Colony(a!["colony"]);
+                string item = _names.Item(a["item"]);
+                // The warehouse sends all four bounds, as the client's range slider does: the rule's other three stay.
+                var rule = Pulsar4X.Logistics.StockRules.Get(colony, item);
+                return (colony, new SetStockRangeCommand(colony.Id, item, a["units"]!.Value<long>(), rule?.Min, rule?.IndustryMax, rule?.Max));
+            }
             case "hire":
             {
                 var colony = _names.Colony(a!["colony"]);

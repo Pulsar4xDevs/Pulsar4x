@@ -95,6 +95,9 @@ namespace Pulsar4X.Factions
         /// <summary>The last day crew wages were paid (crew plan phase 5); null before the first payday.</summary>
         public DateTime? LastCrewPayday { get; internal set; }
 
+        /// <summary>The last day the obsolete-design sweep ran for this faction (<see cref="Pulsar4X.Industry.ObsoleteDesigns.DailySweep"/>); null before the first.</summary>
+        public DateTime? LastObsoleteSweep { get; internal set; }
+
         /// <summary>
         /// Monthly billing: the first day of the game month the accrued wages and research below belong to.
         /// Null before anything has accrued (and in saves from before monthly billing, which start fresh).
@@ -223,6 +226,7 @@ namespace Pulsar4X.Factions
             Colonies = new List<Entity>(factionDB.Colonies);
             AutoHires = factionDB.AutoHires;
             LastCrewPayday = factionDB.LastCrewPayday;
+            LastObsoleteSweep = factionDB.LastObsoleteSweep;
             AccrualMonth = factionDB.AccrualMonth;
             AccruedWages = factionDB.AccruedWages;
             AccruedWageCrewDays = factionDB.AccruedWageCrewDays;

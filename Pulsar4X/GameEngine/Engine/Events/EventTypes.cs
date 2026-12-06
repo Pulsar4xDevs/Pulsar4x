@@ -129,5 +129,10 @@ namespace Pulsar4X.Events
         /// <summary>A colony's power shortage ended: every tier is fully served again.</summary>
         PowerRestored,
         #endregion
+
+        #region Designs (appended so saved ordinals stay put)
+        /// <summary>An obsolete component or ship design nothing used any more was deleted (<see cref="Pulsar4X.Industry.ObsoleteDesigns.RemoveUnused"/>).</summary>
+        ObsoleteDesignRemoved,
+        #endregion
     }
 }
