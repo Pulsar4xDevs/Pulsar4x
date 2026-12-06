@@ -43,7 +43,8 @@ namespace Pulsar4X.Modding
             {
                 if (!data.ComponentDesigns.TryGetValue(id, out var componentDesign))
                     continue;
-                if (!data.ComponentTemplates.ContainsKey(componentDesign.TemplateId ?? ""))
+                if (!data.ComponentTemplates.ContainsKey(componentDesign.TemplateId ?? "")
+                    && ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, componentDesign.TemplateId ?? "") == null)
                 {
                     errors.Add(new ModLoadError(
                         componentDesign.ModNamespace,

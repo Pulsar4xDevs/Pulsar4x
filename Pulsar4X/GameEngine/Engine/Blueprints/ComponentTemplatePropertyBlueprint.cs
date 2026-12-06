@@ -36,5 +36,17 @@ namespace Pulsar4X.Blueprints
         /// old name apply to this property.
         /// </summary>
         public List<string> FormerNames { get; set; }
+
+        /// <summary>
+        /// A linked pair of inputs (e.g. a tank's volume and radius): the Name of the partner. Whichever of the two
+        /// the player sets last is the input; the other follows its <see cref="LinkedFormula"/>.
+        /// </summary>
+        public string LinkedPropertyName { get; set; }
+
+        /// <summary>
+        /// This property's formula while its <see cref="LinkedPropertyName"/> partner is the input. The one of the
+        /// pair whose PropertyFormula equals its LinkedFormula starts derived.
+        /// </summary>
+        public string LinkedFormula { get; set; }
     }
 }

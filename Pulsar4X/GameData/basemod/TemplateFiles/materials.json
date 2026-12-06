@@ -24,6 +24,25 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
+      "UniqueID": "carbon-fibre",
+      "Name": "Carbon Fibre",
+      "Description": "Fibre spun from hydrocarbons, carbonised and set in resin",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1.0,
+      "VolumePerUnit": 0.000625,
+      "ResourceCosts": {
+        "hydrocarbons": 200
+      },
+      "IndustryPointCosts": 60,
+      "EnergyCost": 700,
+      "IndustryTypeID": "refining",
+      "WealthCost": 0,
+      "OutputAmount": 100
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
       "UniqueID": "rp-1",
       "Name": "RP-1",
       "Description": "Highly refined Kerosene and Oxygen at a mix of 0.52:1 by volume",

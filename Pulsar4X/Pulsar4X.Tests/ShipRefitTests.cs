@@ -188,7 +188,7 @@ public class ShipRefitTests
     {
         var world = NewSystem();
         var sensorFlags = Game.StartingGameData.ComponentTemplates["passive-sensor"].MountType;
-        var tankFlags = Game.StartingGameData.ComponentTemplates["stainless-steel-fuel-tank"].MountType;
+        var tankFlags = Game.StartingGameData.ComponentTemplates["fuel-tank"].MountType;
         var bayFlags = Game.StartingGameData.ComponentTemplates["ship-construction"].MountType;
         Assert.That(sensorFlags.HasFlag(ComponentMountType.PlanetInstallation), Is.True);
         Assert.That(tankFlags.HasFlag(ComponentMountType.PlanetInstallation), Is.True);

@@ -23,6 +23,15 @@ namespace Pulsar4X.Components
         public string Unit { get { return _templateSD.Units; } }
         public GuiHint GuiHint { get { return _templateSD.GuiHint; } }
         public string PairedPropertyName { get { return _templateSD.PairedPropertyName; } }
+
+        /// <summary>The partner of a linked pair of inputs (volume and radius), or null.</summary>
+        public string LinkedPropertyName { get { return _templateSD.LinkedPropertyName; } }
+
+        /// <summary>
+        /// True while this property of a linked pair follows its partner (the partner is the input). A derived one
+        /// is not saved as an input: replaying the partner gives it back.
+        /// </summary>
+        public bool IsLinkDerived { get; private set; }
         public bool IsEnabled {
             get
             {
@@ -52,6 +61,7 @@ namespace Pulsar4X.Components
             {
                 Formula = new ChainedExpression(_templateSD.PropertyFormula, this, factionDataStore, factionTech);
             }
+            IsLinkDerived = !string.IsNullOrEmpty(_templateSD.LinkedFormula) && _templateSD.PropertyFormula == _templateSD.LinkedFormula;
 
             if (!string.IsNullOrEmpty(_templateSD.DescriptionFormula ))
             {
@@ -219,8 +229,27 @@ namespace Pulsar4X.Components
                 else if (input > MaxValue)
                     input = MaxValue;
             }
+            // One of a linked pair becomes the input: it stops following its partner (the stale dependency
+            // would make the two formulas update each other forever) and the partner follows it.
+            ComponentDesignProperty? partner = null;
+            if (!string.IsNullOrEmpty(LinkedPropertyName))
+                ParentComponent.ComponentDesignProperties.TryGetValue(LinkedPropertyName, out partner);
+            if (partner != null)
+                partner.Formula.DependantExpressions.Remove(Formula);
+
             Formula.ReplaceExpression(input.ToString(_toStringCulture));    //prevents it being reset to the default value on Evaluate;
             Formula.Evaluate();                                             //force dependants to recalc.
+
+            if (partner != null)
+            {
+                IsLinkDerived = false;
+                if (!partner.IsLinkDerived)
+                {
+                    partner.Formula.ReplaceExpression(partner._templateSD.LinkedFormula);
+                    partner.IsLinkDerived = true;
+                    partner.Formula.Evaluate();
+                }
+            }
             ParentComponent.SetAttributes();
         }
 
