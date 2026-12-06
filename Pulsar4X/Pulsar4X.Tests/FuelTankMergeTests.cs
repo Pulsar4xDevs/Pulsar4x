@@ -173,7 +173,7 @@ public class FuelTankMergeTests
         Assert.That(radius.LinkedPropertyName, Is.EqualTo("Tank Volume"));
         Assert.That(volume.IsLinkDerived, Is.False, "volume is the default input");
         Assert.That(radius.IsLinkDerived, Is.True);
-        Assert.That(designer.MassValue, Is.EqualTo(28484));
+        Assert.That(designer.MassValue, Is.EqualTo(NewStainless2500));
 
         radius.SetValueFromInput(10);
         Assert.That(radius.IsLinkDerived, Is.False);
@@ -181,7 +181,9 @@ public class FuelTankMergeTests
         Assert.That(volume.Value, Is.EqualTo(4.0 / 3 * Math.PI * 1000).Within(1e-9));
         Assert.That(designer.VolumeM3Value, Is.EqualTo(volume.Value));
         long massAtTenMetres = designer.MassValue;
-        Assert.That(massAtTenMetres, Is.GreaterThan(28484));
+        Assert.That(massAtTenMetres, Is.GreaterThan(NewStainless2500));
+        Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.01).Within(1e-12),
+            "pressure-limited: 0.3 MPa * 10 m / (2 * 300 MPa / 2)");
 
         volume.SetValueFromInput(500);
         Assert.That(volume.IsLinkDerived, Is.False);
@@ -192,7 +194,7 @@ public class FuelTankMergeTests
         radius.SetValueFromInput(10);
         Assert.That(designer.MassValue, Is.EqualTo(massAtTenMetres));
         volume.SetValueFromInput(2500);
-        Assert.That(designer.MassValue, Is.EqualTo(28484));
+        Assert.That(designer.MassValue, Is.EqualTo(NewStainless2500));
         Assert.That(radius.Value, Is.EqualTo(Math.Pow(3 * 2500 / (4 * Math.PI), 1.0 / 3)).Within(1e-9));
 
         // The slider clamps to its own range; the partner follows the clamped value.
@@ -224,11 +226,17 @@ public class FuelTankMergeTests
         Assert.That(rebuilt.IndustryPointCostsValue, Is.EqualTo(designer.IndustryPointCostsValue));
     }
 
-    // Material, mass of a 2500 m^3 tank from its shell rule, build points and credits per kg, resource.
-    [TestCase("stainless-steel", 0.004, 8000, 0.1, 1.0, "stainless-steel")]
-    [TestCase("aluminium", 0.010, 2700, 0.15, 1.1, "aluminium")]
-    [TestCase("carbon-fibre", 0.011, 1600, 0.5, 4.0, "carbon-fibre")]
-    public void EachMaterial_SetsMassCostAndBuildPoints(string material, double thickness, double density,
+    // The pressure-vessel shell: wall t = Max(minimum gauge, P * r / (2 * strength / SF)), P 0.3 MPa, SF 2,
+    // dry weight = 1.333 * Pi * (r^3 - (r - t)^3) * density + 50 kg fittings.
+    const long NewStainless2500 = 59975; // t 8.42 mm (pressure-limited)
+    const long NewStainless1000 = 24020; // t 6.20 mm (pressure-limited)
+
+    // Material, strength (MPa), minimum gauge, density, build points and credits per kg, resource.
+    // At 2500 m^3 (r 8.42 m) every material is pressure-limited.
+    [TestCase("stainless-steel", 300, 0.003, 8000, 0.1, 1.0, "stainless-steel")]
+    [TestCase("aluminium", 250, 0.004, 2700, 0.15, 1.1, "aluminium")]
+    [TestCase("carbon-fibre", 600, 0.002, 1600, 1.5, 12.0, "carbon-fibre")]
+    public void EachMaterial_SetsMassCostAndBuildPoints(string material, double strength, double minGauge, double density,
         double buildPointsPerKg, double creditsPerKg, string resource)
     {
         var (_, faction, data) = Faction();
@@ -236,7 +244,9 @@ public class FuelTankMergeTests
             ("Shell Material", new JValue(material)), ("Tank Volume", new JValue(2500))));
 
         double r = Math.Pow(3 * (2500 / (4 * Math.PI)), 1.0 / 3);
-        double shell = 1.333 * Math.PI * (Math.Pow(r, 3) - Math.Pow(r - thickness, 3)) * density;
+        double thickness = Math.Max(minGauge, 0.3 * r / (2 * strength / 2));
+        Assert.That(thickness, Is.GreaterThan(minGauge));
+        double shell = 1.333 * Math.PI * (Math.Pow(r, 3) - Math.Pow(r - thickness, 3)) * density + 50;
         Assert.That(design.MassPerUnit, Is.EqualTo((long)shell).Within(1));
         Assert.That(design.CreditCost, Is.EqualTo((int)(design.MassPerUnit * creditsPerKg)));
         Assert.That(design.IndustryPointCosts, Is.EqualTo((long)(design.MassPerUnit * buildPointsPerKg)));
@@ -244,7 +254,9 @@ public class FuelTankMergeTests
             "only the chosen material is a cost line");
         Assert.That(design.VolumePerUnit, Is.EqualTo(2500));
         Assert.That(design.DisplayProperties["Shell Density"], Is.EqualTo(density));
-        Assert.That(design.DisplayProperties["Shell Thickness"], Is.EqualTo(thickness));
+        Assert.That(design.DisplayProperties["Shell Thickness"], Is.EqualTo(thickness).Within(1e-12));
+        Assert.That(design.DisplayProperties["Shell Strength"], Is.EqualTo(strength));
+        Assert.That(design.DisplayProperties["Minimum Gauge"], Is.EqualTo(minGauge));
     }
 
     [Test]
@@ -271,7 +283,8 @@ public class FuelTankMergeTests
             ("Shell Material", new JValue("unobtainium")), ("Tank Volume", new JValue(1000))));
         var missing = Create(faction, data, Blueprint("missing", Template, ("Tank Volume", new JValue(1000))));
         foreach (var design in new[] { unknown, missing })
-            AssertTank(design, 15461, 1000, 15461, 1546, new Dictionary<string, long> { ["stainless-steel"] = 15461 });
+            AssertTank(design, NewStainless1000, 1000, (int)NewStainless1000, NewStainless1000 / 10,
+                new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 });
     }
 
     [Test]
@@ -375,19 +388,30 @@ public class FuelTankMergeTests
 
         var options = DesignerInputs.OptionStats(data, techs, template, new[] { new DesignerInput("Tank Volume", 1000) }, "Shell Material");
         Assert.That(options.Select(o => o.Label), Is.EqualTo(new[]
-            { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)" }));
+            { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)",
+              "Stainless steel, flat 4 mm (legacy tank)" }));
         Assert.That(options.Select(o => o.Value), Is.EqualTo(new[]
-            { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold" }));
+            { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold", "legacy-stainless-tank" }));
 
+        // New stainless at 1000 m^3: r 6.20 m, t = 0.3 * r / (2 * 300 / 2) = 6.20 mm, shell + 50 kg fittings.
         var steel = options[0];
-        Assert.That(steel.Mass, Is.EqualTo(15461));
-        Assert.That(steel.CreditCost, Is.EqualTo(15461));
-        Assert.That(steel.BuildPoints, Is.EqualTo(1546));
+        Assert.That(steel.Mass, Is.EqualTo(NewStainless1000));
+        Assert.That(steel.CreditCost, Is.EqualTo(NewStainless1000));
+        Assert.That(steel.BuildPoints, Is.EqualTo(NewStainless1000 / 10));
         Assert.That(steel.Volume, Is.EqualTo(1000));
-        Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = 15461 }));
+        Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 }));
         Assert.That(steel.DisplayStats["Shell Density"], Is.EqualTo(8000));
-        Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004));
-        Assert.That(steel.DisplayStats["Dry Weight"], Is.EqualTo(15461).Within(1));
+        Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.3 * Math.Pow(3 * 1000 / (4 * Math.PI), 1.0 / 3) / 300).Within(1e-12));
+        Assert.That(steel.DisplayStats["Fittings Mass"], Is.EqualTo(50));
+        Assert.That(steel.DisplayStats["Dry Weight"], Is.EqualTo(NewStainless1000).Within(1));
+
+        // The old flat 4 mm stainless tank, kept for old designs: the old 1000 m^3 numbers.
+        var legacySteel = options[4];
+        Assert.That(legacySteel.Mass, Is.EqualTo(15461));
+        Assert.That(legacySteel.BuildPoints, Is.EqualTo(1546));
+        Assert.That(legacySteel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = 15461 }));
+        Assert.That(legacySteel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004));
+        Assert.That(legacySteel.DisplayStats["Fittings Mass"], Is.EqualTo(0));
 
         var aluminium = options[1];
         Assert.That(aluminium.ResourceCosts.Keys, Is.EquivalentTo(new[] { "aluminium" }));
