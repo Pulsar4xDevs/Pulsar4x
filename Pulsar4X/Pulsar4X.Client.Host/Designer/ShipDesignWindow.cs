@@ -1183,6 +1183,19 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
             }
 
+            // Advisory only: the design still saves and builds. Checked per frame, since a part can be
+            // marked obsolete without the design changing.
+            var obsoleteParts = ObsoleteDesignUi.PartsWarning(
+                SelectedComponents.Where(c => c.count > 0 && c.design != null),
+                c => c.design.Name, c => c.design.IsObsolete);
+            if (obsoleteParts != null)
+            {
+                ImGui.NewLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                ImGui.TextWrapped(obsoleteParts);
+                ImGui.PopStyleColor();
+            }
+
             // Advisory only: a transfer sums both ends' handling (CargoTransferProcessor.CalcTransferRate),
             // so a hold without its own handling still loads and unloads where the other side has some.
             if (_cvol > 0 && (_trate == 0 || _trnge == 0))

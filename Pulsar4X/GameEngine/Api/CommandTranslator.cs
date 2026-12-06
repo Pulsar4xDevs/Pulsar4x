@@ -3000,10 +3000,14 @@ namespace Pulsar4X.Engine.Api
             if (reason != null)
                 return CommandResult.Reject(reason);
             string? targetDesignId = string.IsNullOrEmpty(refit.TargetDesignId) ? null : refit.TargetDesignId;
+            Pulsar4X.Ships.ShipDesign? targetDesign = null;
             if (targetDesignId != null
                 && (!faction.TryGetDataBlob<FactionInfoDB>(out var info)
-                    || !info.ShipDesigns.ContainsKey(targetDesignId)))
+                    || !info.ShipDesigns.TryGetValue(targetDesignId, out targetDesign)))
                 return CommandResult.Reject(ShipRefitJob.UnknownDesign);
+            // A new refit toward an obsolete design is new work on it; refits already queued keep running.
+            if (targetDesign != null && targetDesign.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
             return Dispatch(QueueShipRefitOrder.Create(
                 commanded, refit.ProductionLineId, ship, remove, mount, targetDesignId, wanted));
         }

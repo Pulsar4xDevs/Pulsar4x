@@ -2460,6 +2460,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Costs = costs,
                 Reason = FacilityUpgrade.Rejection(colony, lineId, design, free) ?? "",
+                IsObsolete = design.IsObsolete,
             };
         }
 
@@ -2570,7 +2571,7 @@ namespace Pulsar4X.Engine.Api
                 var row = counts[id];
                 parts.Add(new RefitTargetPartView(id, row.Name, row.Count));
             }
-            return new RefitTargetView(design.UniqueID, design.Name) { Parts = parts };
+            return new RefitTargetView(design.UniqueID, design.Name) { Parts = parts, IsObsolete = design.IsObsolete };
         }
 
         static int CompareRefitParts(RefitPartView a, RefitPartView b)

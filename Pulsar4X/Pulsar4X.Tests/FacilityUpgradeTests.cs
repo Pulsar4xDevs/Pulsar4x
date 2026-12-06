@@ -388,6 +388,43 @@ public class FacilityUpgradeTests
         Assert.That(industry.ProductionLines[lineId].Jobs.Single(), Is.SameAs(widgetJob));
     }
 
+    /// <summary>Backlog 32: an upgrade to an obsolete design is flagged and refused; one queued before the
+    /// design went obsolete still finishes.</summary>
+    [Test]
+    public void ObsoleteTarget_IsFlaggedAndRefused_AQueuedUpgradeStillFinishes()
+    {
+        var world = NewSystem();
+        var colony = Colony(world, pointsPerDay: 1000);
+        var current = Facility(world, "Factory Mk1", "test-factory", rate: 10, siteOnly: true);
+        var better = Facility(world, "Factory Mk2", "test-factory", rate: 30, siteOnly: true);
+        current.MassPerUnit = 0;
+        better.MassPerUnit = 0;
+        current.ResourceCosts = new Dictionary<string, long> { ["iron"] = 4 };
+        better.ResourceCosts = new Dictionary<string, long> { ["iron"] = 4 };
+        string lineId = Install(colony, current);
+        StockIron(world, colony, 1000);
+        var command = new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID);
+
+        better.IsObsolete = true;
+        var target = Line(colony, lineId).UpgradeTargets.Single();
+        Assert.That(target.IsObsolete, Is.True);
+        Assert.That(target.Reason, Is.EqualTo(ObsoleteDesigns.Refusal));
+        var refused = Translate(world, colony, command);
+        Assert.That(refused.Accepted, Is.False);
+        Assert.That(refused.RejectionReason, Is.EqualTo(ObsoleteDesigns.Refusal));
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+
+        better.IsObsolete = false;
+        Assert.That(Line(colony, lineId).UpgradeTargets.Single().IsObsolete, Is.False);
+        var queued = Translate(world, colony, command);
+        Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+
+        better.IsObsolete = true;
+        new LocalConstructionProcessor().ProcessEntity(colony, 0);
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
+    }
+
     static CommandResult Translate(World world, Entity colony, GameCommand command)
         => new CommandTranslator(Game).Translate(world.Faction, colony, command);
 

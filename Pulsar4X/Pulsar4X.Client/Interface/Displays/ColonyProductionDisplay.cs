@@ -31,6 +31,8 @@ namespace Pulsar4X.Client
         private string? _refitAppliedKey;
         private readonly HashSet<int> _refitRemove = new();
         private readonly HashSet<int> _refitMount = new();
+        private bool _hideObsoleteRefitTargets = true;
+        private bool _hideObsoleteUpgrades = true;
         private readonly Dictionary<string, DesignFilterWidget> _lineFilters = new();
         private readonly MissingInputsPin _missingInputsPins = new();
         private string? _missingInputsRefusal;
@@ -648,17 +650,24 @@ namespace Pulsar4X.Client
 
             ImGui.NewLine();
             ImGui.Text("Upgrade to:");
-            if (ImGui.BeginCombo("###upgradeselection", selected?.Name ?? "Select a design"))
+            if (ImGui.BeginCombo("###upgradeselection", selected == null ? "Select a design" : ObsoleteDesignUi.Label(selected.Name, selected.IsObsolete)))
             {
-                foreach (var target in line.UpgradeTargets)
+                foreach (var target in ObsoleteDesignUi.Visible(line.UpgradeTargets, t => t.IsObsolete, _hideObsoleteUpgrades))
                 {
-                    if (ImGui.Selectable(target.Name + "##" + target.DesignId, target.DesignId == _upgradeDesignId))
+                    // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses an upgrade to it.
+                    if (target.IsObsolete)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Selectable(ObsoleteDesignUi.Label(target.Name, target.IsObsolete) + "##" + target.DesignId, target.DesignId == _upgradeDesignId))
                         _upgradeDesignId = target.DesignId;
-                    if (target.Reason.Length > 0 && ImGui.IsItemHovered())
+                    if (target.Reason.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                         ImGui.SetTooltip(target.Reason);
+                    if (target.IsObsolete)
+                        ImGui.EndDisabled();
                 }
                 ImGui.EndCombo();
             }
+            if (ObsoleteDesignUi.AnyObsolete(line.UpgradeTargets, t => t.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-upgrades", ref _hideObsoleteUpgrades);
             selected = line.UpgradeTargets.FirstOrDefault(t => t.DesignId == _upgradeDesignId);
             if (selected == null)
                 return;
@@ -750,7 +759,7 @@ namespace Pulsar4X.Client
             selected = line.RefitShips[_refitShipIndex];
 
             string designLabel = _refitTargetIndex >= 0
-                ? line.RefitTargets[_refitTargetIndex].Name
+                ? ObsoleteDesignUi.Label(line.RefitTargets[_refitTargetIndex].Name, line.RefitTargets[_refitTargetIndex].IsObsolete)
                 : "None";
             ImGui.Text("Refit to");
             if (ImGui.BeginCombo("###refit-design", designLabel))
@@ -765,11 +774,23 @@ namespace Pulsar4X.Client
                 for (int i = 0; i < line.RefitTargets.Count; i++)
                 {
                     var design = line.RefitTargets[i];
-                    if (ImGui.Selectable(design.Name + "##refit-design" + design.DesignId, i == _refitTargetIndex))
+                    // Skipped rather than filtered so the index still points into RefitTargets.
+                    if (_hideObsoleteRefitTargets && design.IsObsolete)
+                        continue;
+                    // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses a new refit to it.
+                    if (design.IsObsolete)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "##refit-design" + design.DesignId, i == _refitTargetIndex))
                         _refitTargetIndex = i;
+                    if (design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                    if (design.IsObsolete)
+                        ImGui.EndDisabled();
                 }
                 ImGui.EndCombo();
             }
+            if (ObsoleteDesignUi.AnyObsolete(line.RefitTargets, t => t.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-refit", ref _hideObsoleteRefitTargets);
 
             RefitTargetView? target = _refitTargetIndex >= 0 ? line.RefitTargets[_refitTargetIndex] : null;
             RefitDesignDiffResult? diff = target == null
@@ -892,7 +913,8 @@ namespace Pulsar4X.Client
 
             ImGui.Text("Cost " + cost);
             var missingParts = diff?.Missing;
-            bool blocked = selected.OverSlip || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
+            bool targetObsolete = target != null && target.IsObsolete;
+            bool blocked = selected.OverSlip || targetObsolete || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
             if (blocked)
                 ImGui.BeginDisabled();
             if (ImGui.Button("Queue refit"))
@@ -915,6 +937,8 @@ namespace Pulsar4X.Client
                         : "That ship is over this slip.";
                     reason += " Ship " + selected.Mass + " kg, slip " + line.SlipSize.ToString("0") + " kg.";
                 }
+                if (targetObsolete)
+                    reason = reason.Length == 0 ? ObsoleteDesignUi.QueueRefusal : reason + "\n" + ObsoleteDesignUi.QueueRefusal;
                 if (!RefitJobDisplay.HasWork(removeIds, mountIds, missingParts))
                     reason = reason.Length == 0 ? "Nothing to refit." : reason + "\nNothing to refit.";
                 ImGui.SetTooltip(reason);

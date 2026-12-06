@@ -19,6 +19,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
     private bool _showTemplates = true;
     private bool _showDesigns = true;
     private string _searchFilter = "";
+    private bool _hideObsolete = true;
 
     public static ComponentsWindow GetInstance()
     {
@@ -82,20 +83,27 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                         if(isSelected)
                             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1.0f, 1.0f, 0.6f, 1.0f));
 
+                        // A read-only reference: an obsolete design shown with "Hide obsolete" off is dimmed but can still be viewed.
+                        bool dim = design.IsObsolete && !isSelected;
+                        if(dim)
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+
                         string statusIcon = design.IsValid ? "✅" : "❌";
-                        if(ImGui.Selectable($"  {statusIcon} {design.Name}##design_{designId}", isSelected))
+                        if(ImGui.Selectable($"  {statusIcon} {ObsoleteDesignUi.Label(design.Name, design.IsObsolete)}##design_{designId}", isSelected))
                         {
                             _selectedItemId = designId;
                             _selectedItem = design;
                         }
 
-                        if(isSelected)
+                        if(isSelected || dim)
                             ImGui.PopStyleColor();
 
                         if(ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
                             ImGui.Text($"Status: {(design.IsValid ? "Valid" : "Invalid")}");
+                            if(design.IsObsolete)
+                                ImGui.Text("Obsolete");
                             ImGui.Text($"Mass: {design.MassPerUnit} kg");
                             ImGui.Text($"Volume: {design.VolumePerUnit:F2} m³");
                             ImGui.EndTooltip();
@@ -153,13 +161,20 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                 if(ImGui.Button("Clear##search"))
                     _searchFilter = "";
 
+                // Only offered when the faction has an obsolete design, so the window looks as before without one.
+                if(ObsoleteDesignUi.AnyObsolete(factionInfoDB.ComponentDesigns.Values, d => d.IsObsolete))
+                {
+                    ImGui.SameLine();
+                    ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete", ref _hideObsolete);
+                }
+
                 Vector2 windowContentSize = ImGui.GetContentRegionAvail();
 
                 // Split view
                 if(ImGui.BeginChild("ComponentListSelection", new Vector2(350, windowContentSize.Y), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
                 {
                     var templatesByType = factionInfoDB.Data.ComponentTemplates.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
-                    var designsByType = factionInfoDB.ComponentDesigns.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
+                    var designsByType = factionInfoDB.ComponentDesigns.Where(kvp => !(_hideObsolete && kvp.Value.IsObsolete)).GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
 
                     var allTypes = templatesByType.Keys.Union(designsByType.Keys).OrderBy(k => k);
 

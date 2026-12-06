@@ -39,6 +39,41 @@ public static class ObsoleteDesignUi
         return false;
     }
 
+    /// <summary>
+    /// The picked item when it is listed and current, else the first current item, else null.
+    /// An obsolete row can be shown but never picked.
+    /// </summary>
+    public static T? Pick<T>(IEnumerable<T> items, Func<T, string> id, Func<T, bool> isObsolete, string? picked) where T : class
+    {
+        T? first = null;
+        foreach (var item in items)
+        {
+            if (isObsolete(item))
+                continue;
+            if (id(item) == picked)
+                return item;
+            first ??= item;
+        }
+        return first;
+    }
+
+    /// <summary>
+    /// The ship designer's warning when the design uses an obsolete part: "Uses obsolete parts: A, B."
+    /// Each name once, in the design's order. Null when no part is obsolete. Advisory: the design still saves and builds.
+    /// </summary>
+    public static string? PartsWarning<T>(IEnumerable<T> parts, Func<T, string> name, Func<T, bool> isObsolete)
+    {
+        var names = new List<string>();
+        foreach (var part in parts)
+        {
+            if (isObsolete(part) && !names.Contains(name(part)))
+                names.Add(name(part));
+        }
+        if (names.Count == 0)
+            return null;
+        return (names.Count == 1 ? "Uses an obsolete part: " : "Uses obsolete parts: ") + string.Join(", ", names) + ".";
+    }
+
     public static string Label(string name, bool obsolete)
         => obsolete ? name + Tag : name;
 
