@@ -38,6 +38,7 @@ public static class WarehouseTabDisplay
         int colonyId,
         CargoStorageView? storage,
         IReadOnlyList<MarketGoodChoice>? addable,
+        IEnumerable<IndustryView?> industries,
         GlobalUIState uiState,
         ref string? refusal)
     {
@@ -94,7 +95,8 @@ public static class WarehouseTabDisplay
         ImGui.SetNextItemWidth(220f);
         ImGui.InputTextWithHint("##warehouse-search", "Search items...", ref _search, 64);
         ImGui.SameLine();
-        var categories = WarehouseStockFilter.Categories(rows);
+        var producers = WarehouseSectors.Producers(industries);
+        var categories = WarehouseStockFilter.Sectors(rows, producers);
         string preview = string.IsNullOrEmpty(_category) ? "All categories" : _category;
         ImGui.SetNextItemWidth(200f);
         if (ImGui.BeginCombo("##warehouse-category", preview))
@@ -109,7 +111,7 @@ public static class WarehouseTabDisplay
             ImGui.EndCombo();
         }
 
-        var visible = WarehouseStockFilter.Apply(rows, _search, _category);
+        var visible = WarehouseStockFilter.ApplySector(rows, _search, _category, producers);
         if (visible.Count == 0)
         {
             ImGui.TextUnformatted("No items match the search or category.");

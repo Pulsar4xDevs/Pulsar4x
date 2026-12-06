@@ -243,10 +243,21 @@ namespace Pulsar4X.Client
                 {
                     if (ImGui.BeginChild("ColonyWarehouseTab"))
                     {
+                        // The faction's production lines (IndustryView is owner-only) name each good's producing sector.
+                        var industries = new List<IndustryView?>();
+                        if (_uiState.GameClient?.Galaxy is { } galaxy)
+                        {
+                            foreach (var summary in galaxy.KnownSystems)
+                            {
+                                foreach (var entity in galaxy.GetSystem(summary.SystemId)?.Entities ?? Enumerable.Empty<EntitySnapshot>())
+                                    industries.Add(entity.GetView<IndustryView>());
+                            }
+                        }
                         WarehouseTabDisplay.Display(
                             selectedColony.Id,
                             selectedColony.GetView<CargoStorageView>(),
                             selectedColony.GetView<MarketView>()?.Addable,
+                            industries,
                             _uiState,
                             ref _warehouseRefusal);
                     }
