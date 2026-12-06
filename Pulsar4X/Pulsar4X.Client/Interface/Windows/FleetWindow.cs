@@ -2287,12 +2287,19 @@ namespace Pulsar4X.Client
 
             DisplayHelpers.Header("Crates, in priority order");
             ImGui.TextWrapped("Top of the list ships first. Up and down change the priority.");
+            // Built obsolete crates at the source may ship, with the amber warning; new ones are never built.
+            var cratesInStock = ObsoleteDesignUi.CratesAtSource(pickedSource);
             for(int i = 0; i < bootList.Entries.Count; i++)
             {
                 var entry = bootList.Entries[i];
                 string id = entry.DesignId;
                 bool entryObsolete = designs.Designs.Any(d => d.Id == id && d.IsObsolete);
-                ImGui.Text((i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, entryObsolete));
+                if(entryObsolete)
+                    ImGui.TextColored(PowerRing.PartialColour, (i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, true));
+                else
+                    ImGui.Text((i + 1) + ". " + entry.Name);
+                if(entryObsolete && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(ObsoleteDesignUi.InStockWarning);
                 ImGui.SameLine();
                 int count = entry.Count;
                 ImGui.SetNextItemWidth(110);
@@ -2321,24 +2328,32 @@ namespace Pulsar4X.Client
                 ImGui.Text("The list is empty.");
 
             var allAddable = bootList.Addable(designs);
-            var addable = ObsoleteDesignUi.Visible(allAddable, d => d.IsObsolete, bootHideObsolete);
+            var addable = ObsoleteDesignUi.Visible(allAddable, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock), bootHideObsolete);
             if(addable.Count > 0)
             {
-                // An obsolete design shown with "Hide obsolete" off is greyed and cannot be picked.
-                var chosen = ObsoleteDesignUi.Pick(addable, d => d.Id, d => d.IsObsolete, bootAddPick);
+                // An obsolete design with no crates at the source, shown with "Hide obsolete" off, is greyed and
+                // cannot be picked. One with crates in stock is listed and pickable, in amber.
+                var chosen = ObsoleteDesignUi.Pick(addable, d => d.Id, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock), bootAddPick);
                 bootAddPick = chosen?.Id ?? "";
                 ImGui.SetNextItemWidth(260);
-                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosen?.Name ?? "Select a design"))
+                string chosenLabel = chosen == null ? "Select a design" : ObsoleteDesignUi.Label(chosen.Name, chosen.IsObsolete);
+                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosenLabel))
                 {
                     foreach(var design in addable)
                     {
-                        if(design.IsObsolete)
+                        bool blocked = ObsoleteDesignUi.BlockedCrate(design, cratesInStock);
+                        bool warn = design.IsObsolete && !blocked;
+                        if(blocked)
                             ImGui.BeginDisabled();
+                        if(warn)
+                            ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.PartialColour);
                         if(ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
                             bootAddPick = design.Id;
+                        if(warn)
+                            ImGui.PopStyleColor();
                         if(design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
-                        if(design.IsObsolete)
+                            ImGui.SetTooltip(blocked ? ObsoleteDesignUi.QueueRefusal : ObsoleteDesignUi.InStockWarning);
+                        if(blocked)
                             ImGui.EndDisabled();
                     }
                     ImGui.EndCombo();
@@ -2407,7 +2422,7 @@ namespace Pulsar4X.Client
                     ImGui.EndDisabled();
             }
             // One checkbox for both pickers, only when either has an obsolete design.
-            if(ObsoleteDesignUi.AnyObsolete(allAddable, d => d.IsObsolete) || ObsoleteDesignUi.AnyObsolete(allSitesAddable, d => d.IsObsolete))
+            if(ObsoleteDesignUi.AnyObsolete(allAddable, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock)) || ObsoleteDesignUi.AnyObsolete(allSitesAddable, d => d.IsObsolete))
                 ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "###fleet-bootstrap-hide-obsolete", ref bootHideObsolete);
             var derived = bootSites.DerivedResources(designs);
             if(derived.Count > 0)

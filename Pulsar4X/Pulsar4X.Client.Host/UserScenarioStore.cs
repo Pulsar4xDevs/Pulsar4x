@@ -280,10 +280,15 @@ public sealed class UserScenarioStore : IScenarioStore
             var modStore = GameSetup.LoadModStore(modManifestPaths, _availableModPaths(), null, manifestPath);
             var catalog = GameLifecycle.BuildCatalog(modStore);
             var request = NewGameRequests.FromDefaultStart(catalog, modManifestPaths, draft.FactionName, draft.FactionAbbreviation, ScoreSeed, manifestPath);
-            var created = GameLifecycle.CreateGameCore(modStore, request)
-                ?? throw new InvalidOperationException("The starting system or body was not found.");
-            var appraisal = FactionAppraisal.Appraise(created.game, created.faction.Id)
-                ?? throw new InvalidOperationException("The starting corporation could not be appraised.");
+            // The scenario creator calls this off the UI thread; the lock keeps it apart from a real new game or load.
+            FactionAppraisal.Result appraisal;
+            lock (GameLifecycle.EngineBuildLock)
+            {
+                var created = GameLifecycle.CreateGameCore(modStore, request)
+                    ?? throw new InvalidOperationException("The starting system or body was not found.");
+                appraisal = FactionAppraisal.Appraise(created.game, created.faction.Id)
+                    ?? throw new InvalidOperationException("The starting corporation could not be appraised.");
+            }
             return new AssetsValuationView(
                 appraisal.Bank,
                 appraisal.Ships,

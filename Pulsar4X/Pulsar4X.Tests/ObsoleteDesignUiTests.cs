@@ -144,6 +144,66 @@ public class ObsoleteDesignUiTests
             "a shown obsolete crate cannot be picked");
     }
 
+    static CargoItemView Crate(int id, string designId, long units, bool crate = true)
+        => new(id, designId, "Component", "", units, 0, 0, 0, 0, 0, 0, false) { DesignId = designId, IsCrate = crate };
+
+    /// <summary>Jon (7 Dec 2026): "built obsolete items may ship, with a warning". An obsolete crate design with
+    /// crates at the source is listed and pickable (and tagged); one with none stays hidden or unpickable.</summary>
+    [Test]
+    public void BootstrapPicker_ObsoleteCratesInStockAtTheSource_ArePickable_OthersStayHidden()
+    {
+        var designs = new ComponentDesignsSnapshot
+        {
+            Designs = new[]
+            {
+                new ComponentDesignSummary("a", "Alpha", "t", "T") { IsCrate = true },
+                new ComponentDesignSummary("b", "Bravo", "t", "T") { IsCrate = true, IsObsolete = true },
+                new ComponentDesignSummary("c", "Charlie", "t", "T") { IsCrate = true },
+                new ComponentDesignSummary("d", "Delta", "t", "T") { IsCrate = true, IsObsolete = true },
+            },
+        };
+        var source = new EntitySnapshot
+        {
+            Id = 10,
+            Views = new IComponentView[]
+            {
+                new CargoStorageView(0, 0, 0)
+                {
+                    Stores = new[]
+                    {
+                        new CargoTypeStoreView("general", "General", 0, 0)
+                        {
+                            // b is in stock; d's line is empty; "x" is not a crate.
+                            Items = new[] { Crate(1, "b", 3), Crate(2, "d", 0), Crate(3, "x", 50, crate: false) },
+                        },
+                    },
+                },
+            },
+        };
+
+        var inStock = ObsoleteDesignUi.CratesAtSource(source);
+        Assert.That(inStock, Is.EquivalentTo(new[] { "b" }));
+        Assert.That(ObsoleteDesignUi.CratesAtSource(null), Is.Empty);
+
+        var addable = new BootstrapOrderList().Addable(designs);
+        bool Blocked(ComponentDesignSummary d) => ObsoleteDesignUi.BlockedCrate(d, inStock);
+
+        var hidden = ObsoleteDesignUi.Visible(addable, Blocked, hideObsolete: true);
+        Assert.That(hidden.Select(d => d.Id), Is.EqualTo(new[] { "a", "b", "c" }), "built obsolete crates show even with Hide obsolete");
+        Assert.That(ObsoleteDesignUi.Pick(hidden, d => d.Id, Blocked, "b")!.Id, Is.EqualTo("b"), "and can be picked");
+        Assert.That(hidden.Where(d => d.IsObsolete && !Blocked(d)).Select(d => ObsoleteDesignUi.Label(d.Name, d.IsObsolete)),
+            Is.EqualTo(new[] { "Bravo (obsolete)" }), "tagged with the warning");
+
+        var shown = ObsoleteDesignUi.Visible(addable, Blocked, hideObsolete: false);
+        Assert.That(shown.Select(d => d.Id), Is.EqualTo(new[] { "a", "b", "c", "d" }));
+        Assert.That(ObsoleteDesignUi.Pick(shown, d => d.Id, Blocked, "d")!.Id, Is.EqualTo("a"),
+            "an obsolete design with no crates at the source cannot be picked");
+
+        var empty = ObsoleteDesignUi.CratesAtSource(null);
+        Assert.That(ObsoleteDesignUi.Visible(addable, d => ObsoleteDesignUi.BlockedCrate(d, empty), hideObsolete: true).Select(d => d.Id),
+            Is.EqualTo(new[] { "a", "c" }), "with no source picked, every obsolete design is hidden as before");
+    }
+
     [Test]
     public void ShipDesignerWarning_NamesEachObsoletePartOnce()
     {

@@ -74,6 +74,34 @@ public static class ObsoleteDesignUi
         return (names.Count == 1 ? "Uses an obsolete part: " : "Uses obsolete parts: ") + string.Join(", ", names) + ".";
     }
 
+    /// <summary>The bootstrap crate picker's warning on an obsolete design that has crates in stock at the source.</summary>
+    public const string InStockWarning = "Obsolete: only crates already built at the source can ship; no new ones are built.";
+
+    /// <summary>The crate design ids with built crates at the bootstrap source. Source cargo only, as the order seals them from there.</summary>
+    public static HashSet<string> CratesAtSource(EntitySnapshot? source)
+    {
+        var found = new HashSet<string>();
+        if (source?.GetView<CargoStorageView>() is not { } storage)
+            return found;
+        foreach (var store in storage.Stores)
+        {
+            foreach (var item in store.Items)
+            {
+                if (item.IsCrate && item.Units > 0 && !string.IsNullOrEmpty(item.DesignId))
+                    found.Add(item.DesignId);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The bootstrap crate picker (Jon, 7 Dec 2026: "built obsolete items may ship, with a warning"). An obsolete
+    /// design is blocked (hidden by "Hide obsolete", else greyed and not pickable) unless crates of it are in stock at
+    /// the source; then it is listed and pickable, tagged with the obsolete warning. New builds stay refused.
+    /// </summary>
+    public static bool BlockedCrate(ComponentDesignSummary design, IReadOnlySet<string> inStock)
+        => design.IsObsolete && !inStock.Contains(design.Id);
+
     public static string Label(string name, bool obsolete)
         => obsolete ? name + Tag : name;
 

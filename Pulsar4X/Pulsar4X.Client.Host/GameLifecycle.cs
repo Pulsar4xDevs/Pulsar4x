@@ -36,6 +36,14 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     private IGameClient? _client;
     private Entity? _playerFaction;
 
+    /// <summary>
+    /// Held while a game is built or loaded. <c>new Game</c> and <c>Game.Load</c> clear the process-wide
+    /// <c>EventManager</c> and <c>MessagePublisher</c> the live game subscribes to, so the scenario creator's start
+    /// score (built on a background thread, <see cref="UserScenarioStore.Appraise"/>) and a new game or a load never
+    /// overlap. A new game or load started during a score waits for it to finish.
+    /// </summary>
+    internal static readonly object EngineBuildLock = new();
+
     /// <summary>The lifecycle instance the composition root built, for the host's dev tools —
     /// their window into the live engine objects the UI library no longer exposes.</summary>
     public static GameLifecycle? Instance { get; private set; }
@@ -192,7 +200,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // wizard both pass through here with their own paths).
         LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
@@ -227,7 +237,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // ...and its galaxy settings, when the screen was opened.
         request = request with { Galaxy = galaxy, MaxSystems = galaxySize ?? request.MaxSystems };
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null)
             throw new InvalidOperationException(
                 "Quickstart: could not create the game: the starting system or body was not found.");
@@ -267,11 +279,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         Entity? faction = null;
         string? systemId = null;
         // A gzip save or an older plain-json one.
-        var loadedGame = Game.LoadFromFile(filePath, candidate =>
+        Game loadedGame;
+        lock (EngineBuildLock)
         {
-            faction = RequireHumanFaction(candidate, out var known);
-            systemId = known;
-        });
+            loadedGame = Game.LoadFromFile(filePath, candidate =>
+            {
+                faction = RequireHumanFaction(candidate, out var known);
+                systemId = known;
+            });
+        }
 
         _state.ClearGameState();
         SetGame(loadedGame);

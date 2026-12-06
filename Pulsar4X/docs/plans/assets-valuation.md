@@ -1,6 +1,6 @@
 # Assets valuation
 
-Status: v1 built 2026-12-07 in two runs (engine + Api; ledger window + scenario creator score). v2 (Jon's 7 Dec 2026 decisions) run 1 built 2026-12-07: engine appraisal, Api, projector, tests. v2 run 2 (UI: both values, In production line, liabilities, background rescore) is not built yet. Open items are under "Open for Jon". Backlog item 23.
+Status: v1 built 2026-12-07 in two runs (engine + Api; ledger window + scenario creator score). v2 (Jon's 7 Dec 2026 decisions) run 1 built 2026-12-07: engine appraisal, Api, projector, tests. v2 run 2 built 2026-12-07: UI (both values, In production line, bank liabilities), background start rescore, built obsolete crates in the bootstrap picker. Open items are under "Open for Jon". Backlog item 23.
 
 Jon (6 Dec 2026): "how about we have a way to 'appraise' the whole faction? it's be the value of everything the faction owns, along with it's bank account. the start scenario could have a score of this too, so players could design a whole starting setup within a value."
 
@@ -72,19 +72,29 @@ Hook: `FactionAppraisal.TechRarityFactor(game, factionId, tech)` multiplies each
 
 `Pulsar4X.Api/Snapshots.cs`: `AssetsValue(Build, Market)` (with `+` and `Zero`); `AssetsValuationView(Bank, Ships, InstallationsAndComponents, Stockpiles, InProduction, Tech, Total, PopulationHeadCount)`, each an `AssetsValue`, plus `LedgerBalance`, `AccruedWages`, `AccruedLabCosts`; and `FactionSnapshot.AssetsValuation`. `GameProjector.ProjectFaction` and `UserScenarioStore.Appraise` fill it from `FactionAppraisal.Appraise`.
 
-## UI (v1, run 2)
+## UI
 
-- **Lines:** `Pulsar4X.Client/Interface/Windows/AssetsValuationLines.cs` (no ImGui). `Rows(view)` gives Bank, Ships, Installations/components, Stockpiles, Tech, Total (the view's Total, as money). `PopulationLine(n)` gives "Population: N (not valued yet)". Population is never a row and never in Total. Tests: `AssetsValuationLinesTests`. **v2 run 1 left the rows at build cost only** (a compile fix); they do not show In production yet, so while a job is part-built the shown Total is more than the shown rows.
-- **Ledger window:** a collapsing "Assets valuation" header under the finances, above the Statement and Flow tabs: the six rows in a table, then the population line. When the snapshot has no valuation it says "Assets valuation is not available." `LedgerWindow.DrawAssetsValuation` draws the table; the scenario creator uses it too.
-- **Scenario creator:** a "START SCORE" section above Save. "Score the start" builds the starting game from the draft as it is and shows the same rows and population line. The score is a display only: it never disables Save or Save and play.
+- **Lines:** `Pulsar4X.Client/Interface/Windows/AssetsValuationLines.cs` (no ImGui). `Rows(view)` gives, in order: Bank; then three detail lines under it, Ledger balance, Accrued wages, Accrued lab costs (single amounts, the liabilities negative, e.g. "-$1,234.50"); Ships, Installations/components, Stockpiles, In production, Tech, Total (the view's Total). Each category is build cost then market price in brackets, `Both(value)`: "$530.00 ($673.00)" (the ledger's money format, so with cents). Detail lines (`AssetsValuationRow.Detail`) explain Bank and are not in Total. `PopulationLine(n)` gives "Population: N (not valued yet)". Population is never a row and never in Total. Tests: `AssetsValuationLinesTests`.
+- **Ledger window:** a collapsing "Assets valuation" header under the finances, above the Statement and Flow tabs: the note "Build cost, then market price in brackets.", the rows in a table (detail lines indented and greyed), then the population line. When the snapshot has no valuation it says "Assets valuation is not available." `LedgerWindow.DrawAssetsValuation` draws the table; the scenario creator uses it too.
+- **Scenario creator:** a "START SCORE" section above Save, with the same rows and population line. The score is a display only: it never disables Save or Save and play.
   - `IScenarioStore.Appraise(modPaths, draft)`; `UserScenarioStore` (Client.Host) saves a copy of the draft into a temporary folder with a store of its own, loads it and builds the game the way New game does (`NewGameRequests.FromDefaultStart`, `GameLifecycle.CreateGameCore`), appraises the player corporation with `FactionAppraisal.Appraise`, then deletes the folder. The draft and the user scenario folder are not touched.
   - `Pulsar4X.Client/State/ScenarioScore.cs` (no ImGui) wraps it: on any failure the window shows "The start could not be scored: <reason>". Tests: `ScenarioScoreTests`.
 
-## v2 run 2 (UI, to build)
+### Start score: background rescore (v2 run 2)
 
-- Each row as build cost then market price in brackets, e.g. `$530 ($673)`; add the In production row; under Bank, the ledger balance and the two liabilities (accrued wages, accrued lab costs).
-- Start score: rescore in the background after edits if the player does not notice it; otherwise monthly.
-- Bootstrap: built obsolete items may ship, with a warning.
+Chosen: rescore automatically in the background, not monthly.
+
+- `Pulsar4X.Client/State/ScenarioScoreScheduler.cs` (no ImGui) decides when. The window passes it the draft as JSON every frame. A change restarts a 1 s debounce (`DebounceSeconds`). When the draft has been still that long, the scheduler takes a copy of the draft on the UI thread (from that JSON, with the faction name buffers) and runs `ScenarioScore.Compute` on it with `Task.Run`. Only one score runs at a time. A result for a draft that changed while it ran is dropped, and the newer draft is scored next. Opening a draft (`Reset`) scores it at once. "Score the start" stays as a manual fallback (`ScoreNow`: at once, even if unchanged). While a score is pending or running, the previous score stays on screen greyed, with "Rescoring after your changes; the greyed score is the previous one." Tests: `ScenarioScoreSchedulerTests`.
+- Why it is unnoticeable: the UI thread only serialises the draft (a few KB) each frame. The build of the start (a few seconds) runs on a pool thread.
+- Shared state, and how it is handled: building a game is not isolated. `new Game` clears the process-wide `EventManager` and `MessagePublisher` that a live game subscribes to (research processor, event logs, server feeds; see `SmSystemPreviewIsolation`), and the entity id counters are global (they are locked). So:
+  - No score is built while a game is loaded (`GlobalUIState.IsGameLoaded`; the creator can be opened from the in-game main menu). The section says "The start is not scored while a game is loaded: building a start would disturb the running game." and **the manual button is disabled then too**. Before this, pressing it in a running game cleared that game's subscriptions. The last score stays, greyed.
+  - `GameLifecycle.EngineBuildLock` (Client.Host) is held by the score build (`UserScenarioStore.Appraise`, around `CreateGameCore` and the appraisal) and by New game, Quickstart and Load game. A real new game or load started while a score runs waits for that score to finish, at most a few seconds, so the two never clear each other's state.
+  - Monthly rescoring of game time was not used: the creator has no game time when no game is loaded, and while a game is loaded a build would disturb it.
+  - The isolated load context the SM preview uses was not used: per that file, each use leaves a copy of the assemblies loaded, which a rescore after every edit would pile up.
+
+## Bootstrap: built obsolete items may ship (v2 run 2)
+
+The fleet bootstrap crate picker (`FleetWindow`) lists an obsolete crate design that has crates in stock at the picked source, even with "Hide obsolete" on. It can be picked and is tagged " (obsolete)" in amber, with the tooltip "Obsolete: only crates already built at the source can ship; no new ones are built." An obsolete design with no crates at the source stays hidden, or greyed and not pickable. New builds of obsolete designs stay refused (the order seals crates from source stock and builds none). Logic: `ObsoleteDesignUi.CratesAtSource`, `ObsoleteDesignUi.BlockedCrate`. Details in `obsolete-designs.md`.
 
 ## Example: Warp Tech start, player (seed 12345)
 
@@ -109,4 +119,7 @@ From `FactionAppraisalTests.EarthStart_HasAValueInEveryCategory_AndTotalIsTheirS
 2. **Colony body is 0.** There is no price for a body's scan data. Options: the faction's own intel listing ask for the body when it has one, or a value from the survey's cost.
 3. **Part-built ship jobs** count the components already taken (at their build cost) and the assembly energy so far; the finished hull is then in Ships.
 4. **Ship market price** is the seed-ask formula (x5 of build) since there is no ship market.
-5. **Start score is on a button** until v2 run 2 (background rescore).
+5. ~~Start score is on a button.~~ Done in v2 run 2: background rescore (see above).
+6. **No start score while a game is loaded**, and the manual button is disabled then. This changes v1, where the button worked in a running game but cleared that game's event subscriptions. To score inside a running game, the build would need its own engine statics (an isolated load context that unloads cleanly) or an engine change so `new Game` stops clearing process-wide singletons.
+7. **Money format** keeps cents: "$530.00 ($673.00)", the ledger's format, not "$530 ($673)".
+8. **Bootstrap default list** (`FromDefaults`, and "Reset to default list") still drops obsolete designs even when crates are in stock; only the picker offers them.
