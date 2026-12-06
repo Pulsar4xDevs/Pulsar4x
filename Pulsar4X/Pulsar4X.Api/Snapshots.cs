@@ -1942,6 +1942,9 @@ public sealed record ConstructibleItemView(
     public bool IsShipDesign { get; init; }
 
     public bool IsMaterial { get; init; }
+
+    /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 public sealed record IndustryCostItem(
@@ -2000,6 +2003,9 @@ public sealed record ConstructionSiteView(string DesignId, string Name, long Ind
 
     /// <summary>Why this design cannot be built on this colony (see <see cref="ConstructionCrateView.Refusal"/>). Null when it can.</summary>
     public string? Refusal { get; init; }
+
+    /// <summary>The faction marked this design obsolete: assembling a new one is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>
@@ -2214,6 +2220,9 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public long IndustryPoints { get; init; }
     public double EnergyCost { get; init; }
     public IReadOnlyDictionary<string, double> DisplayStats { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>The faction marked this design obsolete (SetComponentDesignObsoleteCommand).</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id

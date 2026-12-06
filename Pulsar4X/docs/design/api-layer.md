@@ -233,7 +233,8 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    mutations — are now commands: `SaveShipDesignCommand` (create when `DesignId` is null, else
    update **in place**, preserving the design id industry references; the server resolves
    component/armor ids against the faction's own designs, recalculates via `Initialise`, and computes
-   `IsValid` server-side — mass + thrust + energy gen/store, false when obsolete),
+   `IsValid` server-side — mass + thrust + energy gen/store; obsolete is a separate flag, see
+   [obsolete-designs](../plans/obsolete-designs.md)),
    `DeleteShipDesignCommand`, and `SetShipDesignObsoleteCommand`. A new design stays a local working
    copy until first save (the server assigns the id; the client re-selects it by name). This port
    also fixes pre-port quirks: the edit flow used `ShipDesign.Clone` (which generates a fresh id) and
@@ -483,7 +484,7 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
 - Writes: `GameCommand` (+ `RenameCommand`, `CreateFleetCommand`, `CreateColonyCommand`, `DisbandFleetCommand`,
   `SetStandingOrdersCommand` (+ `StandingOrder`, `StandingOrderCondition`, `StandingOrderTypes`),
   `CreateComponentDesignCommand`, `SaveShipDesignCommand` (+ `ShipComponentCount`),
-  `DeleteShipDesignCommand`, `SetShipDesignObsoleteCommand`,
+  `DeleteShipDesignCommand`, `SetShipDesignObsoleteCommand`, `SetComponentDesignObsoleteCommand`,
   `ChangeFleetParentCommand`, `ReassignShipCommand`, `SetFlagshipCommand`, `MoveToBodyCommand`,
   `GeoSurveyCommand`, `GravSurveyCommand`, `JumpCommand`, `RefuelAtCommand`,
   `AssignScientistCommand`, `UnassignScientistCommand`, `SetResearchFundingCommand`,
