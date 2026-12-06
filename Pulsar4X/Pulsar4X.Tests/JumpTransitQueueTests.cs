@@ -31,6 +31,9 @@ public class JumpTransitQueueTests
         var sol = game.Systems.Single(s => s.ManagerID == "system-sol");
         int faction = created.Faction.Id;
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
+        // These tests are about the transit queue, not the drive: every faction ship gets a jump drive that costs nothing.
+        foreach (var each in sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == faction))
+            each.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));
         var gate = sol.GetAllDataBlobsOfType<JumpPointDB>().OrderBy(j => j.TargetStarId).First(j => j.TargetStarId >= 0);
         if (gate.IsStub)
         {

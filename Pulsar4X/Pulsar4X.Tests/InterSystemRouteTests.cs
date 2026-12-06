@@ -209,6 +209,7 @@ public class InterSystemRouteTests
                 new PositionDB(new Vector3(1.496e11, 0, 0), here.Star),
                 new ActionQueueDB(),
                 new WarpAbilityDB { MaxSpeed = 1e9 },
+                new JumpDriveAbilityDB(double.MaxValue, "electricity", 0),
                 new NewtonThrustAbilityDB("iron"),
                 new NewtonMoveDB(here.Star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),

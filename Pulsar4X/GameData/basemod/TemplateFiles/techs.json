@@ -1060,7 +1060,25 @@
         "1": [
           "alcubierre-warp-drive",
           "tech-alcubierre-bubble-creation-cost",
-          "tech-alcubierre-sustain-cost"
+          "tech-alcubierre-sustain-cost",
+          "tech-jump-drive"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-jump-drive",
+      "Name": "Jump Drive",
+      "Description": "The Jump Drive: warp brings a ship to a jump point, the jump drive takes it through. Energy hungry, and sized to the hull it jumps. Needs Alcubierre Warp Drive. Cost is a placeholder, Tweaker to tune.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 6000",
+      "Unlocks": {
+        "1": [
+          "jump-drive"
         ]
       }
     }

@@ -496,6 +496,7 @@ public class OfficersAndSpanTests
             new PositionDB(new Vector3(7e6, 0, 0), earth),
             new ActionQueueDB(),
             new WarpAbilityDB { MaxSpeed = 1e9 },
+            new Pulsar4X.JumpPoints.JumpDriveAbilityDB(double.MaxValue, "electricity", 0),
             MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
         });
         var captain = CommanderFactory.CreateShipCaptain(Game);

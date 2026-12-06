@@ -1549,11 +1549,11 @@ namespace Pulsar4X.Engine.Api
 
         private CommandResult TranslateJump(Entity faction, Entity commanded, GameCommand command)
         {
-            if (!commanded.HasOrChildHasAbility<WarpAbilityDB>())
+            if (!commanded.HasOrChildHasAbility<JumpDriveAbilityDB>())
             {
                 return CommandResult.Reject(commanded.HasDataBlob<FleetDB>()
-                    ? "No ship in this fleet has a warp drive, so it cannot jump."
-                    : "This ship has no warp drive, so it cannot jump.");
+                    ? "No ship in this fleet has a jump drive, so it cannot jump."
+                    : "This ship has no jump drive, so it cannot jump.");
             }
 
             var jump = (Pulsar4X.Api.JumpCommand)command;
@@ -1920,6 +1920,8 @@ namespace Pulsar4X.Engine.Api
         {
             if (RejectPlotOnCaptainOrFleet(ship) is { } rejected)
                 return rejected;
+            if (!ship.HasDataBlob<JumpDriveAbilityDB>())
+                return CommandResult.Reject("This ship has no jump drive, so it cannot jump.");
             var actions = new List<EntityAction>();
             var gate = jumpPointDB.OwningEntity ?? jumpPoint;
             bool atGate = ship.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent == gate;
