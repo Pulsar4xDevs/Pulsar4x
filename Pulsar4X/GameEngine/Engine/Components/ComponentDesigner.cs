@@ -78,6 +78,11 @@ namespace Pulsar4X.Components
             {
                 ComponentDesignProperty designProperty = new ComponentDesignProperty(this, attrbSD, factionDataStore, factionTech);
                 ComponentDesignProperties.Add(designProperty.Name, designProperty);
+                if (attrbSD.FormerNames != null)
+                {
+                    foreach (var formerName in attrbSD.FormerNames)
+                        _formerPropertyNames[formerName] = designProperty.Name;
+                }
             }
 
             EvalAll();
@@ -470,6 +475,22 @@ namespace Pulsar4X.Components
         }
 
         public Dictionary<string, ComponentDesignProperty> ComponentDesignProperties = new Dictionary<string, ComponentDesignProperty>();
+
+        // Former property name -> current name, from the template's FormerNames.
+        Dictionary<string, string> _formerPropertyNames = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Finds a property by its name, or by a name it had before a rename, so designs and
+        /// saves keyed by the old name still apply.
+        /// </summary>
+        public bool TryGetProperty(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ComponentDesignProperty? property)
+        {
+            if (ComponentDesignProperties.TryGetValue(name, out property))
+                return true;
+            if (_formerPropertyNames.TryGetValue(name, out var currentName))
+                return ComponentDesignProperties.TryGetValue(currentName, out property);
+            return false;
+        }
         public Dictionary<Type, IComponentDesignAttribute> Attributes
         {
             get { return _design.AttributesByType; }
