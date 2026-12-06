@@ -116,7 +116,7 @@ public class TechTreeFoundationTests
         Under("tech-electrical-engineering", "tech-battery-capacity", "tech-capacitors", "tech-conductors", "tech-fuel-cells",
             "tech-grid-distribution", "tech-panel-efficiency", "tech-panel-bandwidth", "tech-panel-density", "tech-thermal-efficiency");
         Under("tech-industry-basics", "tech-academy-candidate-search", "tech-administration-level", "tech-academy-better-instruction",
-            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency",
+            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency", "tech-composite-materials",
             "tech-mining-production", "tech-shipyard-slip-max-size");
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
             "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
