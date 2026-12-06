@@ -14,7 +14,8 @@ namespace Pulsar4X.Client;
 /// </summary>
 public static class PriceIntelDisplay
 {
-    static readonly PriceIntelCache Cache = new();
+    /// <summary>Shared with the market head's card (<see cref="HeadCardWindow"/>), so both read once.</summary>
+    internal static readonly PriceIntelCache Cache = new();
     static readonly Vector4 Dim = new(0.65f, 0.65f, 0.70f, 1f);
     const float PanelHeight = 230f;
 

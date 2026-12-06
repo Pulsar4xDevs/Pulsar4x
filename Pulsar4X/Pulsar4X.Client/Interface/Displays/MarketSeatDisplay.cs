@@ -83,6 +83,7 @@ public static class MarketSeatDisplay
         if (!portrait.IsEmpty)
         {
             PortraitRenderer.For(uiState).Draw(portrait, PortraitRenderer.SmallSize);
+            HeadCardWindow.PortraitClick(colonyId, view.MarketHeadId, HeadSeat.MarketHead);
             ImGui.SameLine();
         }
         ImGui.BeginGroup();

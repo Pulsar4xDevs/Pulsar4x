@@ -543,6 +543,7 @@ namespace Pulsar4X.Client
             if (colonyView != null)
             {
                 PortraitRenderer.For(_uiState).Draw(PortraitIdentity.Administrator(colonyView), PortraitRenderer.SmallSize);
+                HeadCardWindow.PortraitClick(colonyId, colonyView.AdministratorId, HeadSeat.Administrator);
                 ImGui.SameLine();
             }
             if (!hasPost)
