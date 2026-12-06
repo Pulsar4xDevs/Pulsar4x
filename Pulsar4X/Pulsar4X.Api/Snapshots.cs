@@ -103,18 +103,43 @@ public sealed record SystemSummary(string SystemId, string Name);
 public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
 
 /// <summary>
-/// Backlog 23, assets valuation: what a faction owns, in credits at build cost (embodied energy x credits per kWh,
-/// no market markup). <see cref="Total"/> is the sum of the five categories. <see cref="PopulationHeadCount"/> is
-/// shown beside it and is not valued yet, so it is not in the total.
+/// One assets valuation figure, credits, two ways: <see cref="Build"/> is build cost (embodied energy x credits per
+/// kWh, no markup); <see cref="Market"/> is what the market asks for it. Where nothing has a market price (bank,
+/// tech, part-built jobs) the two are equal.
+/// </summary>
+public sealed record AssetsValue(decimal Build, decimal Market)
+{
+    public static readonly AssetsValue Zero = new(0m, 0m);
+
+    public static AssetsValue operator +(AssetsValue a, AssetsValue b) => new(a.Build + b.Build, a.Market + b.Market);
+}
+
+/// <summary>
+/// Backlog 23, assets valuation: what a faction owns, each category at build cost and at market price
+/// (docs/plans/assets-valuation.md). <see cref="Total"/> is the sum of the six categories, separately for build and
+/// market. <see cref="Bank"/> is accrual: <see cref="LedgerBalance"/> less <see cref="AccruedWages"/> and
+/// <see cref="AccruedLabCosts"/> (accrued this month, not billed yet). <see cref="PopulationHeadCount"/> is shown
+/// beside it and is not valued yet, so it is not in the total.
 /// </summary>
 public sealed record AssetsValuationView(
-    decimal Bank,
-    decimal Ships,
-    decimal InstallationsAndComponents,
-    decimal Stockpiles,
-    decimal Tech,
-    decimal Total,
-    long PopulationHeadCount);
+    AssetsValue Bank,
+    AssetsValue Ships,
+    AssetsValue InstallationsAndComponents,
+    AssetsValue Stockpiles,
+    AssetsValue InProduction,
+    AssetsValue Tech,
+    AssetsValue Total,
+    long PopulationHeadCount)
+{
+    /// <summary>The ledger balance (the Funds line), before the accrued liabilities.</summary>
+    public decimal LedgerBalance { get; init; }
+
+    /// <summary>Liability: crew and staff wages accrued this month and not billed yet.</summary>
+    public decimal AccruedWages { get; init; }
+
+    /// <summary>Liability: research lab costs accrued this month and not billed yet.</summary>
+    public decimal AccruedLabCosts { get; init; }
+}
 
 /// <summary>
 /// The player's faction/corporation: identity, current funds, and ledger rows newest first.

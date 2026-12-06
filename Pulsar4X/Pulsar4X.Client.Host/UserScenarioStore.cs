@@ -289,9 +289,15 @@ public sealed class UserScenarioStore : IScenarioStore
                 appraisal.Ships,
                 appraisal.InstallationsAndComponents,
                 appraisal.Stockpiles,
+                appraisal.InProduction,
                 appraisal.Tech,
                 appraisal.Total,
-                appraisal.PopulationHeadCount);
+                appraisal.PopulationHeadCount)
+            {
+                LedgerBalance = appraisal.LedgerBalance,
+                AccruedWages = appraisal.AccruedWages,
+                AccruedLabCosts = appraisal.AccruedLabCosts,
+            };
         }
         finally
         {

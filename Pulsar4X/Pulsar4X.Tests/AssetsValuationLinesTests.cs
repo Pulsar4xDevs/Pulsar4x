@@ -15,12 +15,14 @@ namespace Pulsar4X.Tests;
 public class AssetsValuationLinesTests
 {
     static readonly AssetsValuationView View = new(
-        Bank: 25_000_000m,
-        Ships: 15_636_853.64m,
-        InstallationsAndComponents: 26_966_043.50m,
-        Stockpiles: 81_951_103.92m,
-        Tech: 1_000m,
-        Total: 25_000_000m + 15_636_853.64m + 26_966_043.50m + 81_951_103.92m + 1_000m,
+        Bank: new(25_000_000m, 25_000_000m),
+        Ships: new(15_636_853.64m, 78_184_268.20m),
+        InstallationsAndComponents: new(26_966_043.50m, 134_830_217.50m),
+        Stockpiles: new(81_951_103.92m, 409_755_519.60m),
+        InProduction: AssetsValue.Zero,
+        Tech: new(1_000m, 1_000m),
+        Total: new(25_000_000m + 15_636_853.64m + 26_966_043.50m + 81_951_103.92m + 1_000m,
+            25_000_000m + 78_184_268.20m + 134_830_217.50m + 409_755_519.60m + 1_000m),
         PopulationHeadCount: 9_000);
 
     [Test]
@@ -49,6 +51,6 @@ public class AssetsValuationLinesTests
         var rows = AssetsValuationLines.Rows(crowded);
         Assert.That(rows.Any(r => r.Label.Contains("Population")), Is.False);
         Assert.That(rows.Single(r => r.Label == "Total").Amount, Is.EqualTo(AssetsValuationLines.Rows(View).Single(r => r.Label == "Total").Amount));
-        Assert.That(rows.Single(r => r.Label == "Total").Amount, Is.EqualTo(LedgerTree.Money(View.Bank + View.Ships + View.InstallationsAndComponents + View.Stockpiles + View.Tech)));
+        Assert.That(rows.Single(r => r.Label == "Total").Amount, Is.EqualTo(LedgerTree.Money((View.Bank + View.Ships + View.InstallationsAndComponents + View.Stockpiles + View.InProduction + View.Tech).Build)));
     }
 }

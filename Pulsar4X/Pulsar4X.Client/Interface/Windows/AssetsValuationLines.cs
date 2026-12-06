@@ -17,15 +17,16 @@ public static class AssetsValuationLines
     public const string Heading = "Assets valuation";
     public const string Unavailable = "Assets valuation is not available.";
 
-    /// <summary>Bank, Ships, Installations/components, Stockpiles, Tech, then Total (the view's total).</summary>
+    /// <summary>Bank, Ships, Installations/components, Stockpiles, Tech, then Total (the view's total), at build cost.
+    /// TODO (valuation v2 run 2): show market price in brackets, the In production line and the liabilities.</summary>
     public static IReadOnlyList<AssetsValuationRow> Rows(AssetsValuationView valuation) => new[]
     {
-        new AssetsValuationRow("Bank", LedgerTree.Money(valuation.Bank)),
-        new AssetsValuationRow("Ships", LedgerTree.Money(valuation.Ships)),
-        new AssetsValuationRow("Installations/components", LedgerTree.Money(valuation.InstallationsAndComponents)),
-        new AssetsValuationRow("Stockpiles", LedgerTree.Money(valuation.Stockpiles)),
-        new AssetsValuationRow("Tech", LedgerTree.Money(valuation.Tech)),
-        new AssetsValuationRow("Total", LedgerTree.Money(valuation.Total)),
+        new AssetsValuationRow("Bank", LedgerTree.Money(valuation.Bank.Build)),
+        new AssetsValuationRow("Ships", LedgerTree.Money(valuation.Ships.Build)),
+        new AssetsValuationRow("Installations/components", LedgerTree.Money(valuation.InstallationsAndComponents.Build)),
+        new AssetsValuationRow("Stockpiles", LedgerTree.Money(valuation.Stockpiles.Build)),
+        new AssetsValuationRow("Tech", LedgerTree.Money(valuation.Tech.Build)),
+        new AssetsValuationRow("Total", LedgerTree.Money(valuation.Total.Build)),
     };
 
     /// <summary>"Population: 9,000 (not valued yet)".</summary>
