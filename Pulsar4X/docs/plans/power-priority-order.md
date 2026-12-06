@@ -1,6 +1,10 @@
 # Colony power priority order (item 21)
 
-Status: plan. Engine + API only; the Power tab UI is Uxie's, later.
+Status: built. Engine + API, and the Power tab UI: the "Priority order" section
+lists all eight entries (the battery rows included) in the colony's order,
+drag a row onto another to move it (sends `SetPowerPriorityCommand`), "Reset
+order" when not the default. Logic in `ColonyPowerPriority` (client), tests in
+`PowerPriorityUiTests`.
 
 ## Goal
 

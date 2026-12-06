@@ -312,7 +312,8 @@ namespace Pulsar4X.Client
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Power)
                     && selectedColony.GetView<ColonyPowerView>() is { } power && ImGui.BeginTabItem("Power"))
                 {
-                    ColonyPowerDisplay.Display(power);
+                    ColonyPowerDisplay.Display(power, selectedColony.Id,
+                        ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
