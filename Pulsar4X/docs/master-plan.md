@@ -45,6 +45,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Crate-able vs site-only designs](plans/crate-vs-site-only-designs.md) | Open items carried from the out-of-repo bootstrap plan. |
 | [Scenario creator](plans/scenario-creator.md) | Slices 1–5 built 2026-12-05 (shell, save/load, listing, race builder, portrait picker, randomise, save and play); slice 6 (multiplayer) is later and needs its own plan. Plan written 2026-12-05 (backlog item 20). A separate window opened from New game: a race builder limited to the existing `SpeciesBlueprint` fields, a portrait-pack picker, seeded randomise, and save/load to `<app data>/Scenarios` so the scenario shows in the New game list. Six slices; slice 1 is the shell plus headless save/load tests. No engine changes needed. |
 | [Unexplored star label](plans/unexplored-star-label.md) | Plan only, waiting on design questions. "Leads to an unexplored star" for a surveyed stub jump point; a stub lasts one step today. |
+| [Obsolete designs](plans/obsolete-designs.md) | Backlog item 32. Slice 1 (engine flag, commands, saves, refusing new production) built 2026-12-06; slice 2 (UI toggles and hide-obsolete filters) built 2026-12-07. Automatic removal is not decided; do not build it until asked. |
 
 "Do not build until asked" also covers: "logistics plan 13" (any new logistics plan after the deleted 1–12), colony-administrator personality and bids, price finding, and the economy items in section 4.
 

@@ -59,6 +59,10 @@ public sealed class UserScenarioStore : IScenarioStore
         public string BaseScenario { get; set; } = "";
         public int RandomSeed { get; set; }
         public string Namespace { get; set; } = "";
+
+        /// <summary>The designs draft the design data files were written from. Missing in files
+        /// saved before designs existed, which load as no designs.</summary>
+        public ScenarioDesignsDraft? Designs { get; set; }
     }
 
     public (ScenarioDraft Draft, NewGameCatalog Catalog) NewDraft(IReadOnlyList<string> modManifestPaths, string baseScenarioId)
@@ -87,6 +91,9 @@ public sealed class UserScenarioStore : IScenarioStore
         return (draft, catalog);
     }
 
+    public ScenarioDesignCatalog DesignCatalog(IReadOnlyList<string> modManifestPaths, string baseScenarioId)
+        => ScenarioDesignWriter.CatalogFrom(GameSetup.LoadModStore(modManifestPaths, _availableModPaths(), baseScenarioId));
+
     public string Save(ScenarioDraft draft)
     {
         if (string.IsNullOrWhiteSpace(draft.Name))
@@ -100,9 +107,14 @@ public sealed class UserScenarioStore : IScenarioStore
 
         // The portrait pack is checked by the creator window against the loaded portrait packs,
         // not here: the store has no portrait folder, and an unknown pack shows human faces in game.
-        var problems = RaceDraftRules.Validate(draft.Race, BaseGasSymbols(baseScenario), null);
+        var baseStore = BaseStore(baseScenario);
+        var gasSymbols = baseStore.AtmosphericGas.Values.Select(g => g.ChemicalSymbol).ToHashSet();
+        var problems = RaceDraftRules.Validate(draft.Race, gasSymbols, null);
         if (problems.Count > 0)
             throw new InvalidOperationException("The race cannot be saved. " + string.Join(" ", problems));
+
+        // Checked before anything is written: a bad template or design id throws here, naming it.
+        var designFiles = ScenarioDesignWriter.Build(draft.Designs, baseStore);
 
         string folderName;
         string ns;
@@ -165,7 +177,7 @@ public sealed class UserScenarioStore : IScenarioStore
             DefaultEnabled = false,
             RequiredMods = new List<string>(baseScenario.RequiredMods ?? new List<string>()),
             RequiredScenarios = new List<string> { draft.BaseScenarioId },
-            DataFiles = new List<string> { SpeciesFile },
+            DataFiles = new List<string> { SpeciesFile }.Concat(designFiles.Select(f => f.File)).ToList(),
             DefaultStart = new ScenarioManifest.ScenarioStart
             {
                 Species = speciesId,
@@ -187,10 +199,16 @@ public sealed class UserScenarioStore : IScenarioStore
             BaseScenario = draft.BaseScenarioId,
             RandomSeed = draft.RandomSeed,
             Namespace = ns,
+            Designs = draft.Designs.IsEmpty ? null : draft.Designs,
         };
 
         WriteAtomic(Path.Combine(scenarioFolder, SpeciesFile), speciesInstructions.ToString(Formatting.Indented));
-        WriteAtomic(Path.Combine(scenarioFolder, CreatorFile), JsonConvert.SerializeObject(creator, Formatting.Indented));
+        foreach (var (file, json) in designFiles)
+            WriteAtomic(Path.Combine(scenarioFolder, file), json);
+        // A design file the draft no longer fills is not in DataFiles; remove the old copy.
+        foreach (var file in ScenarioDesignWriter.Files.Except(designFiles.Select(f => f.File)))
+            File.Delete(Path.Combine(scenarioFolder, file));
+        WriteAtomic(Path.Combine(scenarioFolder, CreatorFile), JsonConvert.SerializeObject(creator, Formatting.Indented, ScenarioManifest.SerializerSettings));
         string manifestPath = Path.Combine(scenarioFolder, ManifestFile);
         WriteAtomic(manifestPath, JsonConvert.SerializeObject(manifest, Formatting.Indented, ScenarioManifest.SerializerSettings));
 
@@ -233,6 +251,7 @@ public sealed class UserScenarioStore : IScenarioStore
             FactionAbbreviation = start.FactionAbbreviation ?? "",
             RandomSeed = creator.RandomSeed,
             Race = RaceFrom(species),
+            Designs = creator.Designs ?? new ScenarioDesignsDraft(),
         };
     }
 
@@ -292,17 +311,15 @@ public sealed class UserScenarioStore : IScenarioStore
         return result;
     }
 
-    /// <summary>The chemical symbols of the gases loaded by the mods the base scenario requires
-    /// and the base scenario itself.</summary>
-    private HashSet<string> BaseGasSymbols(ScenarioManifest baseScenario)
+    /// <summary>The store of the mods the base scenario requires and the base scenario itself.</summary>
+    private ModDataStore BaseStore(ScenarioManifest baseScenario)
     {
         var required = baseScenario.RequiredMods ?? new List<string>();
         var available = _availableModPaths().ToList();
         var requiredPaths = available
             .Where(p => required.Contains(JsonConvert.DeserializeObject<ModManifest>(File.ReadAllText(p))?.Namespace ?? ""))
             .ToList();
-        var store = GameSetup.LoadModStore(requiredPaths, available, baseScenario.Namespace);
-        return store.AtmosphericGas.Values.Select(g => g.ChemicalSymbol).ToHashSet();
+        return GameSetup.LoadModStore(requiredPaths, available, baseScenario.Namespace);
     }
 
     private Dictionary<string, ScenarioManifest> DiscoverShipped()

@@ -128,6 +128,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SaveShipDesignCommand)] = TranslateSaveShipDesign,
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
+                [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(SetOrderPauseCommand)] = TranslateSetOrderPause,
                 [typeof(Pulsar4X.Api.CancelOrderCommand)] = TranslateCancelOrder,
@@ -2715,7 +2716,8 @@ namespace Pulsar4X.Engine.Api
                 design.Tanker = save.Tanker;
                 // Recalculates the derived values and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                design.IsValid = !design.IsObsolete && IsShipDesignValid(design);
+                // Obsolete is its own flag now (production refuses it); IsValid is the build rule only.
+                design.IsValid = IsShipDesignValid(design);
             }
             catch (Exception e)
             {
@@ -2760,7 +2762,22 @@ namespace Pulsar4X.Engine.Api
                 || !factionInfo.ShipDesigns.TryGetValue(obsolete.DesignId, out var design))
                 return CommandResult.Reject($"Ship design {obsolete.DesignId} not found.");
 
-            design.IsObsolete = true;
+            design.IsObsolete = obsolete.Obsolete;
+            // A design saved obsolete by an older build had IsValid cleared with it; restore the build rule.
+            design.IsValid = IsShipDesignValid(design);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetComponentDesignObsolete(Entity faction, Entity commanded, GameCommand command)
+        {
+            var obsolete = (SetComponentDesignObsoleteCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A component design can only be marked obsolete by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                || !factionInfo.ComponentDesigns.TryGetValue(obsolete.DesignId, out var design))
+                return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
+
+            design.IsObsolete = obsolete.Obsolete;
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -2858,6 +2875,9 @@ namespace Pulsar4X.Engine.Api
                 ResearchProcessor.RegisterConstructableDesign(factionInfo, listed);
                 design = listed;
             }
+
+            if (ObsoleteDesigns.IsObsolete(design))
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
 
             if (queue.Quantity is < 1 or > ushort.MaxValue)
                 return CommandResult.Reject("Quantity must be between 1 and 65535.");
@@ -3083,6 +3103,10 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(colony
                     ? "That design is carried as cargo. Queue a crate from the warehouse."
                     : "That design is carried as cargo. Queue a crate from the hold.");
+
+            // Assembling a site-only design from resources is new production; mounting a crate above is not.
+            if (design.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
 
             if (colony)
             {

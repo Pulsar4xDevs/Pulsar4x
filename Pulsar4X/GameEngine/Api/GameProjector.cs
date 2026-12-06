@@ -2315,6 +2315,7 @@ namespace Pulsar4X.Engine.Api
                         ComponentType = componentType,
                         IsShipDesign = isShipDesign,
                         IsMaterial = isMaterial,
+                        IsObsolete = ObsoleteDesigns.IsObsolete(design),
                     });
                 }
 
@@ -2693,6 +2694,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     MissingResources = missing,
                     Refusal = isShip ? null : GeoSurveyLevels.InstallRefusal(design, entity),
+                    IsObsolete = design.IsObsolete,
                 });
             }
 
@@ -3083,6 +3085,7 @@ namespace Pulsar4X.Engine.Api
                     IndustryPoints = design.IndustryPointCosts,
                     EnergyCost = design.EnergyCost,
                     DisplayStats = design.DisplayProperties,
+                    IsObsolete = design.IsObsolete,
                 });
             }
 

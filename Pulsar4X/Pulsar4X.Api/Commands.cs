@@ -685,9 +685,15 @@ public sealed record SaveShipDesignCommand(
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
-/// <summary>Mark a ship design obsolete: it disappears from the designer's list and can no longer
-/// be produced, but ships already built from it are unaffected.</summary>
-public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+/// <summary>Mark a ship design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production, but ships already built from it
+/// and jobs already queued are unaffected.</summary>
+public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+/// <summary>Mark a component design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production; parts already built, stored or
+/// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
+public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
 
 #endregion
 

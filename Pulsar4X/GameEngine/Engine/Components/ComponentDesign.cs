@@ -32,6 +32,10 @@ namespace Pulsar4X.Components
         
         public bool IsValid {get; set; } = true;
 
+        /// <summary>Set by the owning faction: not started as new production. Existing parts and queued jobs keep working.</summary>
+        [JsonProperty]
+        public bool IsObsolete { get; set; }
+
         public string CargoTypeID { get; internal set; }
         public long MassPerUnit { get; internal set; }
 

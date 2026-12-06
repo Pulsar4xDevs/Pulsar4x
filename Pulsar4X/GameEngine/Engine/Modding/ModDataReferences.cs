@@ -7,7 +7,8 @@ namespace Pulsar4X.Modding
 {
     /// <summary>
     /// Checks the loaded blueprints for references to ids that are not loaded: the component and ship
-    /// design lists on a colony or faction start, and the component and armor ids on a ship design.
+    /// design lists on a colony or faction start, the template id of a component design a start names, and the
+    /// component and armor ids on a ship design.
     /// </summary>
     public static class ModDataReferences
     {
@@ -30,6 +31,28 @@ namespace Pulsar4X.Modding
                     nameof(FactionBlueprint.ComponentDesigns), id => data.ComponentDesigns.ContainsKey(id));
                 AddMissing(errors, faction, nameof(FactionBlueprint), faction.ShipDesigns,
                     nameof(FactionBlueprint.ShipDesigns), id => data.ShipDesigns.ContainsKey(id));
+            }
+
+            // The component designs a start builds must name a loaded template; otherwise the
+            // design factory fails later with a bare exception. Designs no start names are left
+            // alone: the shipped data keeps some whose templates are not loaded.
+            var startDesignIds = data.Colonies.Values.SelectMany(c => c.ComponentDesigns ?? new List<string>())
+                .Concat(data.Factions.Values.SelectMany(f => f.ComponentDesigns ?? new List<string>()))
+                .Distinct();
+            foreach (var id in startDesignIds)
+            {
+                if (!data.ComponentDesigns.TryGetValue(id, out var componentDesign))
+                    continue;
+                if (!data.ComponentTemplates.ContainsKey(componentDesign.TemplateId ?? ""))
+                {
+                    errors.Add(new ModLoadError(
+                        componentDesign.ModNamespace,
+                        componentDesign.JsonFileName,
+                        nameof(ComponentDesignBlueprint),
+                        componentDesign.UniqueID,
+                        nameof(ComponentDesignBlueprint.TemplateId),
+                        componentDesign.TemplateId ?? ""));
+                }
             }
 
             foreach (var shipDesign in data.ShipDesigns.Values)
