@@ -92,8 +92,10 @@ public class ProductionThroughputTests
         ("default-design-shipyard", "default-ship-design-freighter", 401, 2005),
         ("default-design-shipyard", "default-ship-design-colony-ship", 401, 2005),
         ("default-design-shipyard", "default-ship-design-tanker", 401, 2005),
-        ("default-design-shipyard", "default-ship-design-gunship", 400, 2000),
-        ("default-design-shipyard", "default-ship-design-dropship", 400, 2000)
+        // Measured as 400 / 2000 kWh while the stores were too full to hold all their parts; with every part stored
+        // they make the day's 401 points like the other ships.
+        ("default-design-shipyard", "default-ship-design-gunship", 401, 2005),
+        ("default-design-shipyard", "default-ship-design-dropship", 401, 2005)
     };
 
     [Test]
@@ -101,10 +103,21 @@ public class ProductionThroughputTests
     {
         var industry = _earth.GetDataBlob<IndustryAbilityDB>();
         var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        string? previous = null;
         foreach (var (designId, itemId, expectedPoints, expectedEnergy) in BeforePowerBalance)
         {
             var line = industry.ProductionLines.First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
             foreach (var l in industry.ProductionLines.Values) l.Jobs.Clear();
+            // The last item's unused inputs leave, so the stores have room for all of this one's (a job takes an
+            // item's inputs only when they are all there).
+            if (previous != null)
+                foreach (var (id, amount) in Info.IndustryDesigns[previous].ResourceCosts)
+                {
+                    var cargo = Info.Data.CargoGoods.GetAny(id)!;
+                    storage.RemoveUnitsByDesign(cargo, Math.Min(amount * 30, storage.GetUnitsStoredByDesign(cargo, false)));
+                }
+            previous = itemId;
             var job = new IndustryJob(Info, itemId);
             job.InitialiseJob(30, false);
             line.Jobs.Add(job);
