@@ -49,6 +49,8 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
 
     string _status = "";
     string _errorMessage = "";
+    /// <summary>The last start score; null until "Score the start" is pressed on this draft.</summary>
+    ScenarioScoreResult? _score;
 
     private ScenarioCreatorWindow()
     {
@@ -223,6 +225,10 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         bool designsValid = DisplayDesigns(draft.Designs);
 
         ImGui.NewLine();
+        DisplayHelpers.Header(ScenarioScore.Heading.ToUpperInvariant());
+        DisplayScore(draft);
+
+        ImGui.NewLine();
         bool canSave = raceValid && designsValid;
         if (!canSave)
             ImGui.BeginDisabled();
@@ -244,6 +250,27 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             else
                 ImGui.TextDisabled("Fix the designs to save.");
         }
+    }
+
+    /// <summary>Backlog 23: the "Score the start" button and the last score, or why it could not be
+    /// computed. A score only: it never disables Save.</summary>
+    private void DisplayScore(ScenarioDraft draft)
+    {
+        ImGui.TextDisabled(ScenarioScore.NotCapNote);
+        if (ImGui.Button("Score the start") && _uiState.Scenarios != null)
+        {
+            CopyBuffersTo(draft);
+            _score = ScenarioScore.Compute(_uiState.Scenarios, RequiredModPaths(draft.BaseScenarioId), draft);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Builds the starting game from this draft without saving it and appraises the player corporation. It takes a few seconds.");
+
+        if (_score == null)
+            ImGui.TextDisabled(ScenarioScore.NotScoredYet);
+        else if (_score.Valuation == null)
+            ImGui.TextWrapped(_score.Error ?? ScenarioScore.Fallback);
+        else
+            LedgerWindow.DrawAssetsValuation(_score.Valuation, "scenario-score");
     }
 
     /// <summary>Component designs, ship designs, and what each base colony and faction starts
@@ -952,6 +979,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         _catalog = catalog;
         _baseRace = baseRace;
         _rolls.Clear();
+        _score = null;
         _name = draft.Name;
         _description = draft.Description;
         _author = draft.Author;

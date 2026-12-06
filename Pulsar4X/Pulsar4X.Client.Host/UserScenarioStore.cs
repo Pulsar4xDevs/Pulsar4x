@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.Client.Host;
@@ -256,6 +258,47 @@ public sealed class UserScenarioStore : IScenarioStore
     }
 
     public IReadOnlyList<ScenarioOption> List() => List(DiscoverShipped().Keys);
+
+    /// <summary>The master seed the start score's game is built with, so the same draft always scores
+    /// the same. A random start system can land elsewhere in a real game.</summary>
+    internal const int ScoreSeed = 12345;
+
+    /// <summary>A copy of the draft is saved into a temporary folder by a store of its own, a game is
+    /// built from it the way New game builds one, and the player corporation is appraised. The folder
+    /// is deleted afterwards; this store's folder and the draft are not touched.</summary>
+    public AssetsValuationView Appraise(IReadOnlyList<string> modManifestPaths, ScenarioDraft draft)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "pulsar4x-scenario-score-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var copy = JsonConvert.DeserializeObject<ScenarioDraft>(JsonConvert.SerializeObject(draft))!;
+            copy.Name = "Start score";
+            copy.FolderName = "";
+            copy.Namespace = "";
+            string manifestPath = new UserScenarioStore(root, _availableModPaths).Save(copy);
+
+            var modStore = GameSetup.LoadModStore(modManifestPaths, _availableModPaths(), null, manifestPath);
+            var catalog = GameLifecycle.BuildCatalog(modStore);
+            var request = NewGameRequests.FromDefaultStart(catalog, modManifestPaths, draft.FactionName, draft.FactionAbbreviation, ScoreSeed, manifestPath);
+            var created = GameLifecycle.CreateGameCore(modStore, request)
+                ?? throw new InvalidOperationException("The starting system or body was not found.");
+            var appraisal = FactionAppraisal.Appraise(created.game, created.faction.Id)
+                ?? throw new InvalidOperationException("The starting corporation could not be appraised.");
+            return new AssetsValuationView(
+                appraisal.Bank,
+                appraisal.Ships,
+                appraisal.InstallationsAndComponents,
+                appraisal.Stockpiles,
+                appraisal.Tech,
+                appraisal.Total,
+                appraisal.PopulationHeadCount);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
 
     /// <summary>The user scenarios, by folder name. Each folder is read on its own: a broken one,
     /// or one whose namespace is already taken (by a shipped scenario or an earlier user folder),

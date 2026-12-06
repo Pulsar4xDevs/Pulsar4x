@@ -1,6 +1,6 @@
 # Assets valuation
 
-Status: Run 1 of 2 built 2026-12-07 (engine appraisal, Api view, projector fill, tests). Run 2 (ledger window section and the scenario creator score) is next. Backlog item 23.
+Status: Built 2026-12-07 in two runs. Run 1: engine appraisal, Api view, projector fill, tests. Run 2: the ledger window section and the scenario creator's start score. Open items are under "Open for Jon". Backlog item 23.
 
 Jon (6 Dec 2026): "how about we have a way to 'appraise' the whole faction? it's be the value of everything the faction owns, along with it's bank account. the start scenario could have a score of this too, so players could design a whole starting setup within a value."
 
@@ -44,12 +44,15 @@ The reference lab is the faction's research lab design (a component design with 
 
 ## Api
 
-`Pulsar4X.Api/Snapshots.cs`: `AssetsValuationView(Bank, Ships, InstallationsAndComponents, Stockpiles, Tech, Total, PopulationHeadCount)` and `FactionSnapshot.AssetsValuation`. `GameProjector.ProjectFaction` fills it from `FactionAppraisal.Appraise`. The scenario creator (run 2) calls `FactionAppraisal.Appraise` on the faction of the game it creates.
+`Pulsar4X.Api/Snapshots.cs`: `AssetsValuationView(Bank, Ships, InstallationsAndComponents, Stockpiles, Tech, Total, PopulationHeadCount)` and `FactionSnapshot.AssetsValuation`. `GameProjector.ProjectFaction` fills it from `FactionAppraisal.Appraise`.
 
-## Run 2 (next)
+## UI (run 2)
 
-- Ledger window: an "Assets valuation" section, the five lines and Total, then "Population: N (not valued yet)". Formatting in an ImGui-free class with tests.
-- Scenario creator: score the starting setup (create the game headless, appraise the player faction, show the Total and breakdown). Score only, no cap.
+- **Lines:** `Pulsar4X.Client/Interface/Windows/AssetsValuationLines.cs` (no ImGui). `Rows(view)` gives Bank, Ships, Installations/components, Stockpiles, Tech, Total (the view's Total, as money). `PopulationLine(n)` gives "Population: N (not valued yet)". Population is never a row and never in Total. Tests: `AssetsValuationLinesTests`.
+- **Ledger window:** a collapsing "Assets valuation" header under the finances, above the Statement and Flow tabs: the six rows in a table, then the population line. When the snapshot has no valuation it says "Assets valuation is not available." `LedgerWindow.DrawAssetsValuation` draws the table; the scenario creator uses it too.
+- **Scenario creator:** a "START SCORE" section above Save. "Score the start" builds the starting game from the draft as it is and shows the same rows and population line. The score is a display only: it never disables Save or Save and play.
+  - `IScenarioStore.Appraise(modPaths, draft)`; `UserScenarioStore` (Client.Host) saves a copy of the draft into a temporary folder with a store of its own, loads it and builds the game the way New game does (`NewGameRequests.FromDefaultStart`, `GameLifecycle.CreateGameCore`), appraises the player corporation with `FactionAppraisal.Appraise`, then deletes the folder. The draft and the user scenario folder are not touched.
+  - `Pulsar4X.Client/State/ScenarioScore.cs` (no ImGui) wraps it: on any failure the window shows "The start could not be scored: <reason>". Tests: `ScenarioScoreTests` (plain draft scores, total is the sum, nothing saved; a new component design and a starter ship score higher; a start that cannot be built shows the fallback and still saves).
 
 ## Example: Warp Tech start, player (seed 12345)
 
@@ -77,3 +80,6 @@ From `FactionAppraisalTests.EarthStart_HasAValueInEveryCategory_AndTotalIsTheirS
 7. **Tech starting levels count.** Techs a scenario starts researched are valued like researched ones, so a high-tech start scores higher.
 8. **Reference lab.** One lab-day at standard funding, no scientist or category bonus. A faction with no lab design values tech at 0.
 9. **Thread note.** `EmbodiedEnergy` keeps a cache per faction data with no lock. The projector now reads it on every faction snapshot; market pricing already reads it from processors.
+10. **The start score is on a button, not live.** Building the starting game takes a few seconds and runs on the UI thread, so the creator scores only when "Score the start" is pressed, and the shown score can be out of date after later edits (it clears when another draft or base is loaded). Should it rescore by itself, or run in the background?
+11. **The start score uses master seed 12345.** New game's seed is chosen there, not in the creator. A fixed seed gives the same draft the same score; with a random start system a real game can start elsewhere and score differently.
+12. **Tech dominates the start score too** (see 0): in the Warp Tech example above, tech is 10.2 of the 10.4 billion, so one extra starter ship barely moves the total. The breakdown shows Ships separately.
