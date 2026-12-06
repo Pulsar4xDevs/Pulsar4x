@@ -309,12 +309,13 @@ public class RunMarketPlan : IGoalPlanner
         sum += Pulsar4X.Colonies.ColonyNeeds.HoldUnits(colony, cargoId);
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
             return sum;
+        // Every item still to build, not only the current one: the feeders are sized the same way
+        // (IndustryTools.RemainingResourceDemand), so their output is not sold before the job uses it.
         foreach (var line in industry.ProductionLines.Values)
         {
             foreach (var job in line.Jobs)
             {
-                if (job.ResourcesRequiredRemaining != null
-                    && job.ResourcesRequiredRemaining.TryGetValue(cargoId, out var amount))
+                if (IndustryTools.RemainingResourceDemand(job).TryGetValue(cargoId, out var amount))
                     sum += amount;
             }
         }
