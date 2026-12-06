@@ -171,6 +171,10 @@ namespace Pulsar4X.Factions
                 }
                 return true;
             }
+            // An id merged into another template (e.g. an old fuel tank id in a start list) unlocks that template.
+            var merged = ComponentTemplateBlueprint.FindByFormerId(LockedComponentTemplates.Values, id);
+            if (merged != null)
+                return Unlock(merged.UniqueID);
             return false;
         }
 

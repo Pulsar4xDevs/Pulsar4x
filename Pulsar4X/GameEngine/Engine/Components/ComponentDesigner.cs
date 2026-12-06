@@ -176,7 +176,9 @@ namespace Pulsar4X.Components
                 {
                     case GuiHint.GuiSelectionMaxMin:
                     {
-                        _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
+                        // Of a linked pair only the input is kept; the other is derived from it on reload.
+                        if (!designAttribute.IsLinkDerived)
+                            _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
@@ -399,7 +401,9 @@ namespace Pulsar4X.Components
             foreach (var kvp in ResourceCostFormulas)
             {
                 kvp.Value.Evaluate();
-                dict.Add(kvp.Key, kvp.Value.LongResult);
+                // A line that comes to 0 (e.g. a material the design does not use) is left out.
+                if (kvp.Value.LongResult != 0)
+                    dict.Add(kvp.Key, kvp.Value.LongResult);
             }
             _design.ResourceCosts = dict;
         }
