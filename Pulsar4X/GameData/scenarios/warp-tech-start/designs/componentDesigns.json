@@ -24,6 +24,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-jump-drive-1k",
+      "Name": "Jump Drive 1k",
+      "TemplateId": "jump-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-auto-mine",
       "Name": "Prefab Auto Mine",
       "TemplateId": "automine"

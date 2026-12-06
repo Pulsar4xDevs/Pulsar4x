@@ -64,6 +64,9 @@ public class JumpOrder : EntityAction
 
         foreach (var ship in ships)
         {
+            // Warp only moves a ship; a ship with no jump drive cannot go through.
+            if (!ship.HasDataBlob<JumpDriveAbilityDB>()) continue;
+
             // Queue a warp command if the ship isn't already at the gate
             var shipParent = ship.GetDataBlob<PositionDB>().Parent;
             if (shipParent != gateEntity)
@@ -78,6 +81,13 @@ public class JumpOrder : EntityAction
             var jumpCmd = ShipJumpAction.Create(ship, JumpGate);
             ship.Manager.Game.OrderHandler.HandleOrder(jumpCmd);
             _shipJumpCommands.Add(jumpCmd);
+        }
+
+        // Nothing could go through: the fleet entity must not jump on its own.
+        if (_shipJumpCommands.Count == 0)
+        {
+            Fail("No ship in the fleet has a jump drive.");
+            return;
         }
 
         IsRunning = true;
@@ -156,11 +166,15 @@ public class ShipJumpAction : EntityAction
 
     public override string Name => "Transit jump gate";
 
-    public override string Details => "Transit through the jump gate";
+    public override string Details => _charging ? "Charging the jump drive" : "Transit through the jump gate";
 
     Entity _factionEntity;
     [JsonProperty]
     JumpPointDB _jumpGate;
+
+    /// <summary>The last try found the store short of the jump energy. Not saved: the next try asks again.</summary>
+    [JsonIgnore]
+    bool _charging;
 
     internal override Entity EntityCommanding => _entityCommanding;
 
@@ -233,6 +247,16 @@ public class ShipJumpAction : EntityAction
                 _isFinished = true;
                 return;
             }
+
+            // The jump drive: a ship that can never jump fails; one whose store is short waits and tries again.
+            if (!JumpDrive.CanJump(_entityCommanding, out var refusal))
+            {
+                Fail("Cannot jump: " + refusal + ".");
+                return;
+            }
+            _charging = !JumpDrive.TryPayEnergy(_entityCommanding, atDateTime);
+            if (_charging)
+                return;
 
             // Transfer this ship to the destination system. During a step the transfer and everything in the callback
             // wait for the main thread at the end of the step (Game.Transfers). The order finishes there too, so an agent

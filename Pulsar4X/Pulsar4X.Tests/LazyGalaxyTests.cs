@@ -187,6 +187,7 @@ public class LazyGalaxyTests
         var gate = JumpPoints(sol).First(j => j.TargetStarId >= 0);
         int target = gate.TargetStarId!.Value;
         Assert.That(game.Galaxy!.IsBuilt(target), Is.False);
+        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the galaxy is under test, not the drive
 
         game.OrderHandler.HandleOrder(ShipJumpAction.Create(ship, gate));
         RunDays(game, 2);
@@ -252,6 +253,7 @@ public class LazyGalaxyTests
             foreach (var system in game.Systems) system.IncrementExternalObserver();
             var sol = Sol(game);
             var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
+            ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the galaxy is under test, not the drive
             // The build request comes from inside a step, on a system thread when threaded.
             game.OrderHandler.HandleOrder(ShipJumpAction.Create(ship, JumpPoints(sol).Last()));
             RunDays(game, 3, threaded);

@@ -510,17 +510,17 @@ public class EarlyTechStartTests
     public void EarlyTechShip_CannotJump_AndAWarpTechStartShipCan()
     {
         var (early, earlyFaction) = StartGameLikeTheMenu(EarlyTech);
-        AssertJumpMatchesWarp(early, earlyFaction);
+        AssertJumpMatchesJumpDrive(early, earlyFaction);
         var earlyShips = ProjectedShips(early, earlyFaction.Id);
         Assert.That(earlyShips, Is.Not.Empty);
         Assert.That(earlyShips.All(s => !s.CanJump), Is.True);
 
         var (stock, stockFaction) = StartGameLikeTheMenu(WarpTechStart);
-        AssertJumpMatchesWarp(stock, stockFaction);
+        AssertJumpMatchesJumpDrive(stock, stockFaction);
         Assert.That(ProjectedShips(stock, stockFaction.Id).Any(s => s.CanJump), Is.True);
     }
 
-    static void AssertJumpMatchesWarp(Game game, Entity faction)
+    static void AssertJumpMatchesJumpDrive(Game game, Entity faction)
     {
         var hierarchy = new GameProjector(game).ProjectFleetHierarchy(faction.Id);
         var byId = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
@@ -529,7 +529,8 @@ public class EarlyTechStartTests
         foreach (var snap in EveryShip(hierarchy.Fleets).Concat(hierarchy.UnattachedShips))
         {
             Assert.That(byId.ContainsKey(snap.Id), Is.True, snap.Name);
-            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<WarpAbilityDB>()), snap.Name);
+            // Item 19: jumping needs the jump drive, not warp.
+            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<JumpDriveAbilityDB>()), snap.Name);
         }
         foreach (var fleet in hierarchy.Fleets)
             AssertFleetJump(fleet);

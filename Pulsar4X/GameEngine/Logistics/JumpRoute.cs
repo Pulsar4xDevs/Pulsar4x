@@ -55,6 +55,12 @@ static class JumpRoute
 
             hops = path.Count - 2;
             meters = cost;
+            // Warp alone never plans through a jump point.
+            if (hops > 0 && !JumpDrive.CanJump(ship, out _))
+            {
+                path = new Stack<Node>();
+                return false;
+            }
             return true;
         }
         catch (InvalidOperationException)

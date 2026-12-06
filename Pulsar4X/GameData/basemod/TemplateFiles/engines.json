@@ -265,8 +265,65 @@
         }
       ]
     }
-  }
-  ,
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "jump-drive",
+      "Name": "Jump Drive",
+      "Formulas": {
+        "Description": "Takes a ship through a jump point. Warp brings it to the gate; this takes it through. Energy hungry: each jump draws from the ship's batteries in proportion to its dry mass. All numbers are placeholders, Tweaker to tune.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] / 2)",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "[Mass] * 1 * Pow(PropertyValue('Mass') / 1000, 0.3)",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
+      },
+      "ResourceCost": {
+        "copper": "[Mass] * 0.3",
+        "tungsten": "[Mass] * 0.2",
+        "stainless-steel": "[Mass] * 0.5"
+      },
+      "ComponentType": "Engine",
+      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the drive. A bigger drive jumps a heavier hull. (Placeholder range, Tweaker to tune.)'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "50000",
+          "MinFormula": "100",
+          "StepFormula": "1",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Max Jump Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Heaviest ship (dry mass) the drive can jump: 100 kg per kg of drive. (Placeholder, Tweaker to tune.)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 100"
+        },
+        {
+          "Name": "Jump Energy",
+          "Units": "kJ/t",
+          "DescriptionFormula": "'Kilojoules a jump draws from the batteries per tonne of ship dry mass. (Placeholder, Tweaker to tune.)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "15000"
+        },
+        {
+          "Name": "db",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Jump Mass'), 'electricity', PropertyValue('Jump Energy'))",
+          "AttributeType": "Pulsar4X.JumpPoints.JumpDriveAtb"
+        }
+      ]
+    }
+  },
   {
     "Type": "ComponentTemplate",
     "Payload": {

@@ -422,6 +422,7 @@ public class ShipConstructionTests
             "default-design-crew-quarters-10",
             "default-design-crew-quarters-25",
             "default-design-alcubierre-2k",
+            "default-design-jump-drive-1k",
             "default-design-battery-2t",
             "default-design-reactor-2t",
             "default-design-reactor-5t", // freighter (crew plan phase 4)

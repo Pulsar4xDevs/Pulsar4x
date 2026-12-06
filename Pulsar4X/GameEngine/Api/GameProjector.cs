@@ -3244,9 +3244,8 @@ namespace Pulsar4X.Engine.Api
                 InheritOrders = fleetDB?.InheritOrders ?? false,
                 CanGeoSurvey = fleet.HasGeoSurveyAbility(),
                 CanGravSurvey = fleet.HasJPSurveyAbililty(),
-                // ShipJumpAction transfers whoever is already at the gate. Getting there is a warp,
-                // and JumpOrder skips a ship with no WarpAbilityDB. There is no separate jump drive.
-                CanJump = fleet.HasOrChildHasAbility<Pulsar4X.Movement.WarpAbilityDB>(),
+                // Warp takes a ship to the gate; going through needs a jump drive. JumpOrder skips a ship without one.
+                CanJump = fleet.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
                 CanMineAsteroids = fleet.HasAsteroidMineAbility(),
                 CommandSpan = SpanLabel(CommandSpan.Effective(fleet)),
                 SpanLine = CommandSpan.Describe(fleet),
@@ -3355,7 +3354,7 @@ namespace Pulsar4X.Engine.Api
                 Orders = ProjectOrders(ship),
                 CanGeoSurvey = ship.HasGeoSurveyAbility(),
                 CanGravSurvey = ship.HasJPSurveyAbililty(),
-                CanJump = ship.HasOrChildHasAbility<Pulsar4X.Movement.WarpAbilityDB>(),
+                CanJump = ship.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
                 CanMineAsteroids = ship.HasAsteroidMineAbility(),
                 CommanderId = commanderId,
                 HasConstructionBay = ship.TryGetDataBlob<LocalConstructionDB>(out var bay) && bay.PointsPerDay > 0,

@@ -583,23 +583,22 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void Translator_RejectsJumpFromAShipWithoutWarp()
+        public void Translator_RejectsJumpFromAWarpShipWithoutAJumpDrive()
         {
+            // Item 19: warp moves a ship, only a jump drive takes it through. These ships have warp and no jump drive.
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
-            scene.SurveyorA.RemoveDataBlob<WarpAbilityDB>();
+            Assert.That(scene.SurveyorA.HasDataBlob<WarpAbilityDB>(), Is.True);
 
             var ship = translator.Translate(scene.Faction, scene.SurveyorA,
                 new JumpCommand(scene.SurveyorA.Id, -1));
             Assert.IsFalse(ship.Accepted);
-            Assert.AreEqual("This ship has no warp drive, so it cannot jump.", ship.RejectionReason);
+            Assert.AreEqual("This ship has no jump drive, so it cannot jump.", ship.RejectionReason);
 
-            scene.SurveyorB.RemoveDataBlob<WarpAbilityDB>();
-            scene.Tanker.RemoveDataBlob<WarpAbilityDB>();
             var fleet = translator.Translate(scene.Faction, scene.Fleet,
                 new JumpCommand(scene.Fleet.Id, -1));
             Assert.IsFalse(fleet.Accepted);
-            Assert.AreEqual("No ship in this fleet has a warp drive, so it cannot jump.", fleet.RejectionReason);
+            Assert.AreEqual("No ship in this fleet has a jump drive, so it cannot jump.", fleet.RejectionReason);
         }
 
         [Test]

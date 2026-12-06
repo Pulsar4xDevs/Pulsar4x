@@ -287,6 +287,7 @@ public class CrossSystemTransferTests
             game.Galaxy.RunPendingBuilds();
         }
         Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var farSide), Is.True);
+        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the transit is under test, not the drive
         var jump = ShipJumpAction.Create(ship, gate);
         // Handed in (which binds it to the ship) but due later, so only the calls below run it.
         jump.ActionOnDate = game.TimePulse.GameGlobalDateTime + TimeSpan.FromHours(1);
@@ -322,6 +323,7 @@ public class CrossSystemTransferTests
         game.Settings.EnforceSingleThread = true;
         game.Settings.EnableMultiThreading = true;
 
+        ship.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0));   // the transit is under test, not the drive
         // Due an hour from now, so the jump runs inside a step rather than when the order is handed in.
         var jump = ShipJumpAction.Create(ship, gate);
         jump.ActionOnDate = game.TimePulse.GameGlobalDateTime + TimeSpan.FromHours(1);
