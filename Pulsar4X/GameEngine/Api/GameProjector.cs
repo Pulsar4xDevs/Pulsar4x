@@ -97,6 +97,7 @@ namespace Pulsar4X.Engine.Api
             decimal spendable = funds - owed;
             var lastWages = info.Money.GetAllTransactions().Where(t => t.Category == TransactionCategory.Wages)
                 .GroupBy(t => t.Date.Date).OrderByDescending(g => g.Key).FirstOrDefault();
+            var appraisal = Pulsar4X.Factions.FactionAppraisal.Appraise(_game, factionId);
             return new FactionSnapshot(name, info.Abbreviation, funds, transactions, halts,
                 ProjectPauseReason(factionId))
             {
@@ -130,6 +131,14 @@ namespace Pulsar4X.Engine.Api
                 FundsNegative = funds < 0,
                 SpendingBlocked = blocked,
                 BlockedSpending = blocked ? Pulsar4X.Factions.FactionSpending.BlockedWhileNegative : Array.Empty<string>(),
+                AssetsValuation = appraisal == null ? null : new AssetsValuationView(
+                    appraisal.Bank,
+                    appraisal.Ships,
+                    appraisal.InstallationsAndComponents,
+                    appraisal.Stockpiles,
+                    appraisal.Tech,
+                    appraisal.Total,
+                    appraisal.PopulationHeadCount),
             };
         }
 
