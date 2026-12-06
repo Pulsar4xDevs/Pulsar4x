@@ -168,6 +168,22 @@ public class MissingInputsPinTests
     }
 
     [Test]
+    public void StockText_ShowsTheStoreAndWhatIsFree_WhenOtherJobsReserveTheStock()
+    {
+        var reserved = Input("si", "Silicon", 200, 0, 200) with { Stored = 5000 };
+        Assert.That(MissingInputsPin.StockText(reserved), Is.EqualTo("200 short / 200 required (5,000 in stock, 0 free after other jobs)"));
+
+        var partly = Input("si", "Silicon", 200, 150, 50) with { Stored = 5000 };
+        Assert.That(MissingInputsPin.StockText(partly), Is.EqualTo("50 short / 200 required (5,000 in stock, 150 free after other jobs)"));
+
+        var nothingReserved = Input("si", "Silicon", 200, 150, 50) with { Stored = 150 };
+        Assert.That(MissingInputsPin.StockText(nothingReserved), Is.EqualTo("50 short / 200 required (150 in stock)"));
+
+        var empty = Input("si", "Silicon", 200, 0, 200);
+        Assert.That(MissingInputsPin.StockText(empty), Is.EqualTo("200 short / 200 required (0 in stock)"), "an empty store shows one number");
+    }
+
+    [Test]
     public void RefusalMessage_ShowsTheEngineReason_WhenTheCommandIsRejected()
     {
         Assert.That(MissingInputsPin.RefusalMessage(null), Is.Null);

@@ -2162,7 +2162,11 @@ namespace Pulsar4X.Engine.Api
                 var view = new MissingInputView(
                     shortfall.ResourceId,
                     string.IsNullOrEmpty(shortfall.Item.Name) ? ResolveItemName(factionInfo, shortfall.ResourceId) : shortfall.Item.Name,
-                    shortfall.Required, shortfall.InStock, shortfall.Short) { Queued = shortfall.Queued };
+                    shortfall.Required, shortfall.InStock, shortfall.Short)
+                {
+                    Queued = shortfall.Queued,
+                    Stored = storage?.GetUnitsStoredByDesign(shortfall.Item, false) ?? 0,
+                };
                 if (shortfall.Builder is { } builder
                     && IndustryTools.FastestLineId(industry, builder.IndustryTypeID) is { } lineId)
                 {
