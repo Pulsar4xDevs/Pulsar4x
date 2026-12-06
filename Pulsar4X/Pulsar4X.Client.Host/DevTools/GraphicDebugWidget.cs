@@ -92,8 +92,8 @@ namespace Pulsar4X.Client
             if(ImGui.CollapsingHeader("MatrixArrow test"))
             {
                 _debugWidget.SetArrowEnabled = true;
-                ImGui.SliderFloat("MatrixArrow Scale X", ref _debugWidget.MtxArwScaleX, -10, 10);
-                ImGui.SliderFloat("MatrixArrow Scale Y", ref _debugWidget.MtxArwScaleY, -10, 10);
+                DotSlider.SliderFloat("MatrixArrow Scale X", ref _debugWidget.MtxArwScaleX, -10, 10);
+                DotSlider.SliderFloat("MatrixArrow Scale Y", ref _debugWidget.MtxArwScaleY, -10, 10);
                 ImGui.SliderAngle("MatrixArrow Rotate", ref _debugWidget.MtxArwAngle);
                 ImGui.Checkbox("MatrixArrow Mirror X", ref _debugWidget.MtxArwMirrorX);
                 ImGui.Checkbox("MatrixArrow Mirror Y", ref _debugWidget.MtxArwMirrorY);
@@ -108,8 +108,8 @@ namespace Pulsar4X.Client
             {
                 _debugWidget.SetAngleArcEnabled = true;
                 ImGui.Checkbox("Scales With Zoom", ref _debugWidget.Scales);
-                ImGui.SliderFloat("X offset in AU", ref _debugWidget.XOffset, -2, 2);
-                ImGui.SliderFloat("Y offset in AU", ref _debugWidget.YOffset, -2, 2);
+                DotSlider.SliderFloat("X offset in AU", ref _debugWidget.XOffset, -2, 2);
+                DotSlider.SliderFloat("Y offset in AU", ref _debugWidget.YOffset, -2, 2);
                 ImGui.SliderAngle("Angle", ref _debugWidget.TestingAngle);
                 foreach (var item in _debugWidget.ElementItems)
                 {
@@ -135,22 +135,22 @@ namespace Pulsar4X.Client
 
             if (ImGui.CollapsingHeader("EllipseArc"))
             {
-                if (ImGui.SliderFloat("a", ref _ellipseA, _ellipseB, 200))
+                if (DotSlider.SliderFloat("a", ref _ellipseA, _ellipseB, 200))
                 {
                     _ellipseEccentricity = (float)EllipseMath.EccentricityFromAxies(_ellipseA, _ellipseB);
                 }
-                if(ImGui.SliderFloat("b", ref _ellipseB, 25, _ellipseA))
+                if(DotSlider.SliderFloat("b", ref _ellipseB, 25, _ellipseA))
                 {
                     _ellipseEccentricity = (float)EllipseMath.EccentricityFromAxies(_ellipseA, _ellipseB);
                 }
-                if(ImGui.SliderFloat("Eccentricity", ref _ellipseEccentricity, 0, 1f))
+                if(DotSlider.SliderFloat("Eccentricity", ref _ellipseEccentricity, 0, 1f))
                 {
                     _ellipseB = (float)(_ellipseA * Math.Sqrt(1 - _ellipseEccentricity * _ellipseEccentricity));
                 }
                 ImGui.SliderAngle("Angle", ref _ellipseLoP);
                 ImGui.SliderAngle("Angle Start", ref _ellipseArcStart);
                 ImGui.SliderAngle("Angle End", ref _ellipseArcEnd);
-                ImGui.SliderInt("resolution", ref _ellipseRes, 3, 512);
+                DotSlider.SliderInt("resolution", ref _ellipseRes, 3, 512);
                 Vector2 start = new Vector2(0, 0);
                 var points = CreatePrimitiveShapes.KeplerPoints(_ellipseLoP, _ellipseA, _ellipseB, _ellipseRes, _ellipseArcStart, _ellipseArcEnd);
                 _debugWidget.SetKeplerEllipsePoints = points;

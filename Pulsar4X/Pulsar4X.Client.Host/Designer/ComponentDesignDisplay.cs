@@ -671,23 +671,19 @@ namespace Pulsar4X.Client
             double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
             double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
             IntPtr valPtr;
-            IntPtr maxPtr;
-            IntPtr minPtr;
             IntPtr stepPtr;
             IntPtr fstepPtr;
 
             unsafe
             {
                 valPtr = new IntPtr(&val);
-                maxPtr = new IntPtr(&max);
-                minPtr = new IntPtr(&min);
                 stepPtr = new IntPtr(&step);
                 fstepPtr = new IntPtr(&fstep);
             }
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.SliderScalar("##scaler" + property.Name, ImGuiDataType.Double, valPtr, minPtr, maxPtr))
+            if (DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max))
             {
                 property.SetValueFromInput(val);
             }
@@ -717,7 +713,7 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if(ImGui.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max))
+            if(DotSlider.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max))
             {
                 property.SetValueFromInput(val);
             }

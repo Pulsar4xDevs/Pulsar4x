@@ -809,7 +809,7 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("A class of recruits graduates as ensigns; a command course raises one officer's cap.\nPick recruits or an officer, then press Run class / Run command course.");
             if (max == 0)
                 ImGui.BeginDisabled();
-            if (ImGui.SliderInt("Recruits###recruits-" + row.ComponentId, ref recruits, 0, Math.Max(max, 0)) && recruits > 0)
+            if (DotSlider.SliderInt("Recruits###recruits-" + row.ComponentId, ref recruits, 0, Math.Max(max, 0)) && recruits > 0)
                 selected = -1;
             if (max == 0)
             {

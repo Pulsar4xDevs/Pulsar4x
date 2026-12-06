@@ -265,7 +265,7 @@ namespace Pulsar4X.Client
                         //ImGuiSliderFlags.
                         ImGui.SetNextItemWidth(_dmWidth);
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + vsliderSize.X + 8);
-                        if (ImGui.SliderInt("###top", ref _dmProjectileSliderTop, 0, _dmWidth))
+                        if (DotSlider.SliderInt("###top", ref _dmProjectileSliderTop, 0, _dmWidth))
                         {
                             if (_dmProjectileSliderLhs > _dmHeight * 0.5)
                                 _dmProjectileSliderLhs = _dmHeight;
@@ -337,7 +337,7 @@ namespace Pulsar4X.Client
                         }
                         ImGui.SetNextItemWidth(_dmWidth);
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + vsliderSize.X + 8);
-                        if (ImGui.SliderInt("###bot", ref _dmProjectileSliderBot, 0, _dmWidth))
+                        if (DotSlider.SliderInt("###bot", ref _dmProjectileSliderBot, 0, _dmWidth))
                         {
                             if (_dmProjectileSliderRhs > _dmHeight * 0.5)
                                 _dmProjectileSliderRhs = _dmHeight;
@@ -412,7 +412,7 @@ namespace Pulsar4X.Client
                                 //ImGui.InputFloat("Mass", ref _projMass);
                                 //ImGui.InputFloat("Density", ref _projDensity);
                                 //ImGui.InputFloat("Length", ref _projLen);
-                                if (ImGui.SliderInt("Speed", ref _dmProjectileSpeed, 100, 100000))
+                                if (DotSlider.SliderInt("Speed", ref _dmProjectileSpeed, 100, 100000))
                                 {
 
                                 }
@@ -420,17 +420,17 @@ namespace Pulsar4X.Client
                             }
                             else
                             {
-                                if (ImGui.SliderInt("Energy", ref _beamEnergy, 1000, 100000))
+                                if (DotSlider.SliderInt("Energy", ref _beamEnergy, 1000, 100000))
                                 {
 
                                 }
-                                if (ImGui.SliderInt("Freqency", ref _beamFreq, 500, 10000))
+                                if (DotSlider.SliderInt("Freqency", ref _beamFreq, 500, 10000))
                                 {
                                     //_momentum = (float)(UniversalConstants.Science.PlankConstant * Beam.BeamFreq);
                                 }
-                                if(ImGui.SliderInt("Range Km", ref _beamRange, 1, 100000))
+                                if(DotSlider.SliderInt("Range Km", ref _beamRange, 1, 100000))
                                 {}
-                                if(ImGui.SliderFloat("Length in seconds", ref _beamlifetime, 1, 60))
+                                if(DotSlider.SliderFloat("Length in seconds", ref _beamlifetime, 1, 60))
                                 {}
                             }
 
@@ -514,7 +514,7 @@ namespace Pulsar4X.Client
 
                     if (_profile != null && _profile.DamageEvents.Count > 0)
                     {
-                        if (ImGui.SliderInt("Damage Events", ref _damageEventIndex, 1, _profile.DamageEvents.Count - 1))
+                        if (DotSlider.SliderInt("Damage Events", ref _damageEventIndex, 1, _profile.DamageEvents.Count - 1))
                         {
                             SetDamageEventFrames();
                         }

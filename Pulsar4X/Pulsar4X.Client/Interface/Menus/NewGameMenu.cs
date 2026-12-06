@@ -467,7 +467,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             ImGui.SetTooltip("1 allows dead-end systems.");
         if (ImGui.InputInt("Most Jump Points per System", ref maxLinks))
             _galaxy.MaxLinks = Math.Clamp(maxLinks, _galaxy.MinLinks, 12);
-        if (ImGui.SliderFloat("Average Jump Points per System", ref average, _galaxy.MinLinks, _galaxy.MaxLinks, "%.1f"))
+        if (DotSlider.SliderFloat("Average Jump Points per System", ref average, _galaxy.MinLinks, _galaxy.MaxLinks, "%.1f"))
             _galaxy.AverageLinks = average;
         _galaxy.AverageLinks = Math.Clamp(_galaxy.AverageLinks, _galaxy.MinLinks, _galaxy.MaxLinks);
 

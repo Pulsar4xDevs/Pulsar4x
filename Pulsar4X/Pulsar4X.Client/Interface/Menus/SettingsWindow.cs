@@ -210,21 +210,21 @@ namespace Pulsar4X.Client
             {
                 // Master Volume
                 float masterVolume = settings.MasterVolume;
-                if (ImGui.SliderFloat("Master Volume", ref masterVolume, 0.0f, 1.0f, "%.2f"))
+                if (DotSlider.SliderFloat("Master Volume", ref masterVolume, 0.0f, 1.0f, "%.2f"))
                 {
                     settings.MasterVolume = masterVolume;
                 }
 
                 // Music Volume
                 float musicVolume = settings.MusicVolume;
-                if (ImGui.SliderFloat("Music Volume", ref musicVolume, 0.0f, 1.0f, "%.2f"))
+                if (DotSlider.SliderFloat("Music Volume", ref musicVolume, 0.0f, 1.0f, "%.2f"))
                 {
                     settings.MusicVolume = musicVolume;
                 }
 
                 // Sound Effects Volume
                 float sfxVolume = settings.SoundEffectsVolume;
-                if (ImGui.SliderFloat("Sound Effects Volume", ref sfxVolume, 0.0f, 1.0f, "%.2f"))
+                if (DotSlider.SliderFloat("Sound Effects Volume", ref sfxVolume, 0.0f, 1.0f, "%.2f"))
                 {
                     settings.SoundEffectsVolume = sfxVolume;
                 }
@@ -421,11 +421,11 @@ namespace Pulsar4X.Client
                 if (ImGui.TreeNode($"{typeStr}##orbit-body-{i}"))
                 {
                     float _nameZoomLevel = _uiState.DrawNameZoomLvl[otype];
-                    ImGui.SliderFloat("Draw Names at Zoom: ", ref _nameZoomLevel, 0.01f, 10000f);
+                    DotSlider.SliderFloat("Draw Names at Zoom: ", ref _nameZoomLevel, 0.01f, 10000f);
                     _uiState.DrawNameZoomLvl[otype] = _nameZoomLevel;
 
                     float iconSize = _userOrbitSettingsMtx[i][0].IconMinPixels;
-                    if (ImGui.SliderFloat("Icon Size ##" + i, ref iconSize, 1f, 32f, "%.0f px"))
+                    if (DotSlider.SliderFloat("Icon Size ##" + i, ref iconSize, 1f, 32f, "%.0f px"))
                     {
                         foreach (var settings in _userOrbitSettingsMtx[i])
                             settings.IconMinPixels = iconSize;
@@ -451,7 +451,7 @@ namespace Pulsar4X.Client
                                 _uiState.SelectedSysMapRender?.UpdateUserOrbitSettings();
                             }
 
-                            if (ImGui.SliderInt("Number Of Segments ##" + i + j, ref _arcSegments, 1, 255, _userOrbitSettings.NumberOfArcSegments.ToString()))
+                            if (DotSlider.SliderInt("Number Of Segments ##" + i + j, ref _arcSegments, 1, 255, _userOrbitSettings.NumberOfArcSegments.ToString()))
                             {
                                 _userOrbitSettings.NumberOfArcSegments = (byte)_arcSegments;
                                 _uiState.SelectedSysMapRender?.UpdateUserOrbitSettings();
@@ -464,13 +464,13 @@ namespace Pulsar4X.Client
                                 _userOrbitSettings.Blu = Helpers.Color(_colour.Z);
                             }
                             
-                            if (ImGui.SliderInt("Max Alpha ##" + i + j, ref _maxAlpha, _minAlpha, 255, ""))
+                            if (DotSlider.SliderInt("Max Alpha ##" + i + j, ref _maxAlpha, _minAlpha, 255, ""))
                             {
                                 _userOrbitSettings.MaxAlpha = (byte)_maxAlpha;
                                 _uiState.SelectedSysMapRender?.UpdateUserOrbitSettings();
                             }
 
-                            if (ImGui.SliderInt("Min Alpha  ##" + i + j, ref _minAlpha, 0, _maxAlpha, ""))
+                            if (DotSlider.SliderInt("Min Alpha  ##" + i + j, ref _minAlpha, 0, _maxAlpha, ""))
                             {
                                 _userOrbitSettings.MinAlpha = (byte)_minAlpha;
                                 _uiState.SelectedSysMapRender?.UpdateUserOrbitSettings();

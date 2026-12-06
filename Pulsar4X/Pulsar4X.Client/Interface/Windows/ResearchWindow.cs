@@ -287,7 +287,7 @@ namespace Pulsar4X.Client
                     _ => ""
                 };
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-                if(ImGui.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
+                if(DotSlider.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
                 {
                     SubmitCommand(new SetResearchFundingCommand(lab.Id, funding));
                 }
