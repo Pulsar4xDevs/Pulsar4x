@@ -29,13 +29,16 @@ Properties (names kept from the old templates so the Client's upgrade helper and
 
 * `Tank Volume` (m^3, slider) and `Tank Radius` (m, slider): a linked pair, below.
 * `Shell Material` (dropdown), below.
+* Constants (`GuiTextDisplay`): `Tank Pressure` 0.3 MPa, `Safety Factor` 2.
 * Per-material values, each an `if()` chain on `Shell Material` (the dedicated-mine `Mineral Type` pattern):
-  `Shell Thickness` (m), `Shell Density` (kg/m^3), `Shell Areal Mass` (kg/m^2), `Build Points per kg`,
-  `Credits per kg` (all `GuiTextDisplay`, so the designer shows them), and the resource shares
-  `Stainless Steel Share`, `Aluminium Share`, `Carbon Fibre Share` (`GuiHint None`).
-* `Dry Weight = 1.333 * Pi * (Pow(r,3) - Pow(r - t, 3)) * density + (4 * Pi * r * r) * arealMass`.
-  The first term is the stainless tank's exact text with t and density as properties; the second is the fuel hold's
-  exact text with 23.5 as a property. A material uses one term and zeroes the other, and adding 0.0 is exact.
+  `Shell Strength` (MPa), `Minimum Gauge` (m), `Shell Density` (kg/m^3), `Shell Areal Mass` (kg/m^2),
+  `Fittings Mass` (kg), `Build Points per kg`, `Credits per kg` (all `GuiTextDisplay`, so the designer shows them), and
+  the resource shares `Stainless Steel Share`, `Aluminium Share`, `Carbon Fibre Share` (`GuiHint None`).
+* `Shell Thickness` (m, `GuiTextDisplay`) is derived from the radius, see "Shell model" below.
+* `Dry Weight = 1.333 * Pi * (Pow(r,3) - Pow(r - t, 3)) * density + (4 * Pi * r * r) * arealMass + fittings`.
+  The first term is the old stainless tank's exact text with t and density as properties; the second is the fuel
+  hold's exact text with 23.5 as a property. A material uses one term and zeroes the other, and the legacy options
+  have 0 fittings; adding 0.0 is exact.
 * `Mass = Dry Weight`, `Volume = Tank Volume`, `CreditCost = [Mass] * Credits per kg`,
   `BuildPointCost = [Mass] * Build Points per kg`, `ResourceCost` = `[Mass] * share` for each of stainless-steel,
   aluminium and carbon-fibre. `ResearchCost` stays `0`: sizes and materials stay free of research.
@@ -76,18 +79,62 @@ hold still loads. Only the designer slider clamps.
 `Shell Material` uses `GuiTextSelectionFormula` with a `DataDict` (label to material id), as the dedicated mine's
 `Mineral Type` does. The value is the material id string. Options:
 
-| label | id | thickness | density | areal mass | BP/kg | credits/kg | resources |
-|---|---|---|---|---|---|---|---|
-| Stainless steel | `stainless-steel` | 4 mm | 8000 | 0 | 0.1 | 1 | stainless 1.0 |
-| Aluminium | `aluminium` | 6 mm | 2700 | 0 | 0.15 | 1.5 | aluminium 1.0 |
-| Carbon fibre | `carbon-fibre` | 5 mm | 1600 | 0 | 0.5 | 4 | carbon-fibre 1.0 |
-| Mixed steel and aluminium (legacy fuel hold) | `legacy-fuel-hold` | 0 | 0 | 23.5 | 1 | 1 | stainless 0.75, aluminium 0.25 |
+| label | id | strength | min gauge | density | areal mass | fittings | BP/kg | credits/kg | resources |
+|---|---|---|---|---|---|---|---|---|---|
+| Stainless steel | `stainless-steel` | 300 MPa | 3 mm | 8000 | 0 | 50 kg | 0.1 | 1 | stainless 1.0 |
+| Aluminium | `aluminium` | 250 MPa | 4 mm | 2700 | 0 | 50 kg | 0.15 | 1.1 | aluminium 1.0 |
+| Carbon fibre | `carbon-fibre` | 600 MPa | 2 mm | 1600 | 0 | 50 kg | 1.5 | 12 | carbon-fibre 1.0 |
+| Mixed steel and aluminium (legacy fuel hold) | `legacy-fuel-hold` | 0 | 0 (t = 0) | 0 | 23.5 | 0 | 1 | 1 | stainless 0.75, aluminium 0.25 |
+| Stainless steel, flat 4 mm (legacy tank) | `legacy-stainless-tank` | 0 | 0 (t = 4 mm flat) | 8000 | 0 | 0 | 0.1 | 1 | stainless 1.0 |
 
 Default: stainless steel. An id that is not in the table (a typo, a label typed instead of an id) falls back to the
-stainless steel numbers in every chain, so the design still builds as the old default tank.
+stainless steel numbers in every chain, so the design still builds as a (new model) stainless tank.
 
-The legacy option exists only so old fuel-hold designs keep their numbers exactly. It is flagged: Jon may prefer to
-drop it from the dropdown later (it would still have to compute for old designs).
+The two legacy options exist only so old designs keep their numbers exactly: `legacy-fuel-hold` for the old Fuel
+Storage hold, `legacy-stainless-tank` for the old `stainless-steel-fuel-tank` (a flat 4 mm wall at 8000 kg/m^3, no
+fittings, the old text exactly). They are flagged: Jon may prefer to drop them from the dropdown later (they would
+still have to compute for old designs).
+
+### Shell model (Tweaker, 2026-12-07)
+
+The tank is a thin-walled sphere holding its propellant at a small pressure:
+
+    t = Max(Minimum Gauge, Tank Pressure * r / (2 * Shell Strength / Safety Factor))
+    Dry Weight = 1.333 * Pi * (r^3 - (r - t)^3) * Shell Density + Fittings Mass
+
+The shell-volume form (the template's existing text) is kept rather than 4 Pi r^2 t rho: the two agree to well under
+1 % for these walls (t/r is under 1 %, the most being a 4 mm aluminium wall at the 0.5 m minimum radius), and keeping it means the legacy stainless option is
+the old text exactly.
+
+* `Tank Pressure` 0.3 MPa: a 3 bar propellant tank (pump-fed, ullage pressure only).
+* `Safety Factor` 2, applied to the strength (design stress = strength / 2).
+* `Shell Strength`: design allowables, stainless 300 MPa, aluminium alloy 250 MPa, carbon fibre 600 MPa (a
+  conservative laminate allowable, not fibre strength).
+* `Minimum Gauge`: the thinnest wall that can be made, welded and handled: stainless 3 mm, aluminium 4 mm, carbon
+  fibre 2 mm. Small tanks sit on the gauge and are heavy for what they hold.
+* `Fittings Mass` 50 kg: valves, feed lines and sensors, the same for every material and size. It matters only for
+  small tanks (about 8 % of a 10 m^3 stainless tank's dry weight).
+
+The gauge holds until the pressure wall is thicker: stainless to r = 3 m (about 113 m^3), aluminium to r = 3.3 m
+(about 155 m^3), carbon fibre to r = 4 m (about 270 m^3). Above that the wall grows with r, so the dry fraction
+levels out at about 1.5 * P * SF * rho_shell / (strength * rho_fuel): bigger tanks are more efficient up to the
+crossover and then all equally efficient.
+
+Dry fraction, dry / (dry + methalox at 1197 kg/m^3):
+
+| volume | stainless old / new | aluminium old / new | carbon fibre old / new |
+|---|---|---|---|
+| 10 m^3 | 5.64 % / 4.68 % | 4.78 % / 2.38 % | 3.17 % / 1.01 % |
+| 1,000 m^3 | 1.28 % / 1.97 % | 1.08 % / 0.81 % | 0.70 % / 0.20 % |
+| 100,000 m^3 | 0.28 % / 1.96 % | 0.23 % / 0.80 % | 0.15 % / 0.20 % |
+
+(old: flat 4 mm, 10 mm and 11 mm walls, no fittings.)
+
+Carbon fibre is about a tenth of the stainless mass at large sizes (density/strength 2.7 against 26.7), so with the
+old 0.5 BP/kg and 4 credits/kg it would have been the lightest, cheapest and quickest to build. Its BP/kg went to 1.5
+and its credits/kg to 12 so a carbon tank still costs more build points and credits than a stainless one of the same
+volume (at 2500 m^3: 9,067 BP and 72,540 credits against 5,997 and 59,975). Aluminium stays cheaper than stainless in
+credits and build points at every size.
 
 Carbon fibre is new: a refined material in `materials.json`, made at the refinery from hydrocarbons like stainless
 steel is made from iron. It is not unlocked by any tech or start list yet, so a carbon fibre tank can be designed but
@@ -101,12 +148,12 @@ plant's Size to Output rename, and `TechIdMigration` for tech ids). Chosen: a `F
 
     "FormerIds": {
       "fuel-cargo-hold": [ { "Key": "Shell Material", "Value": "legacy-fuel-hold" }, { "Key": "Tank Radius", "Value": 8 } ],
-      "stainless-steel-fuel-tank": [ { "Key": "Shell Material", "Value": "stainless-steel" }, { "Key": "Tank Volume", "Value": 2500 } ]
+      "stainless-steel-fuel-tank": [ { "Key": "Shell Material", "Value": "legacy-stainless-tank" }, { "Key": "Tank Volume", "Value": 2500 } ]
     }
 
 The presets are the old template's defaults, applied before the design's own properties. So an old hold design keyed
 `Tank Radius` becomes a legacy-material tank with radius as its input, and an old stainless design keyed
-`Tank Volume` is a stainless tank with volume as its input.
+`Tank Volume` is a legacy flat 4 mm stainless tank with volume as its input.
 
 Where an old id is resolved:
 
@@ -132,8 +179,8 @@ old id. A new game saves and loads `fuel-tank` designs like any other.
 
 ## Reproducing both old tanks exactly
 
-* Old stainless design (volume input): material `stainless-steel` gives t 0.004, density 8000, areal mass 0, BP/kg
-  0.1, credits/kg 1, stainless share 1. The shell term is the old text, the area term is 0.0, `[Mass] * 0.1` and
+* Old stainless design (volume input): material `legacy-stainless-tank` gives t 0.004, density 8000, areal mass 0,
+  fittings 0, BP/kg 0.1, credits/kg 1, stainless share 1. The shell term is the old text, the area term is 0.0, `[Mass] * 0.1` and
   `[Mass] * 1` match `[Mass] * 0.1` and `[Mass]`, and ResourceCost `[Mass] * 1` matches `[Mass]`.
 * Old fuel hold design (radius input): material `legacy-fuel-hold` gives t 0 and density 0 (the shell term is
   exactly 0), areal mass 23.5, BP/kg 1, credits/kg 1, shares 0.75 and 0.25. The area term is the old text.
@@ -155,7 +202,8 @@ The designer stays the live `ComponentDesigner` on template `fuel-tank`. What th
   * `Shell Material`: `GuiTextSelectionFormula`. Options are `p.GuidDictionary.Keys` (labels, in table order); the
     chosen one is `p.SelectedDictionaryKey` (label) or `p.ResultAsString` (id). Pick with
     `p.SetValueFromDictionaryExpression(label)`. `p.SyncListSelectionFromFormula()` points `ListSelection` at it.
-  * Read-only stats (`GuiTextDisplay`): `Shell Thickness` (m), `Shell Density` (kg/m^3), `Shell Areal Mass`
+  * Read-only stats (`GuiTextDisplay`): `Tank Pressure` (MPa), `Safety Factor`, `Shell Strength` (MPa),
+    `Minimum Gauge` (m), `Shell Thickness` (m, follows the radius), `Fittings Mass` (kg), `Shell Density` (kg/m^3), `Shell Areal Mass`
     (kg/m^2), `Build Points per kg`, `Credits per kg`, `Dry Weight` (kg).
 * The linked rule: `p.LinkedPropertyName` names the partner. Set either one with `p.SetValueFromInput(value)` (it
   clamps to its own slider range); it becomes the input and the partner follows. `p.IsLinkDerived` is true on the one
@@ -177,7 +225,15 @@ The designer stays the live `ComponentDesigner` on template `fuel-tank`. What th
 
 ## Needs Tweaker
 
-* Aluminium tank: 6 mm at 2700 kg/m^3 (16.2 kg/m^2, half the stainless tank's 32), 0.15 BP/kg, 1.5 credits/kg.
-* Carbon fibre tank: 5 mm at 1600 kg/m^3 (8 kg/m^2), 0.5 BP/kg, 4 credits/kg.
-* Carbon fibre material: recipe, refinery points, energy, volume per kg.
+* Superseded by "Shell model" above (2026-12-07, Tweaker). Was: stainless stays 4 mm at 8000 (32 kg/m^2) for the old-design rule. Aluminium 10 mm at
+  2700 (27 kg/m^2, 0.84 of stainless; was 6 mm, 16.2), 0.15 BP/kg, 1.1 credits/kg (was 1.5, so the aluminium tank still
+  costs fewer credits than stainless). Carbon fibre 11 mm at 1600 (17.6 kg/m^2, 0.55 of stainless and 0.65 of
+  aluminium; was 5 mm, 8), 0.5 BP/kg, 4 credits/kg. Real aluminium-lithium and composite tanks save about 15 to 20 % and
+  35 to 40 % against steel, not 50 % and 75 %. The carbon fibre material (2 kg hydrocarbons per kg, 0.6 refinery BP/kg,
+  ten times stainless energy, 1600 kg/m^3) is unchanged.
+* Answered by "Shell model" above: a fixed wall thickness gave a dry mass fraction that falls with radius (3 t rho_shell / (r rho_fuel)).
+  Against methalox (1197 kg/m^3), dry / (dry + fuel) for stainless is 5.6 % at 10 m^3, 2.7 % at 100, 0.9 % at 2500
+  and 0.3 % at 100,000; no thickness puts every size in a 5 to 10 % band. A thickness proportional to radius (a pressure
+  vessel, t = k r) would give one fraction at every size, but changes stainless and so the old-design rule.
+* Carbon fibre unlock: not chosen yet.
 * The zero-resource-line change, the legacy material in the dropdown, the radius slider range.

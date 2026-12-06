@@ -23,7 +23,8 @@ public class FuelTankDesignerUiTests
     const string Template = "fuel-tank";
 
     static readonly string[] Labels =
-        { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)" };
+        { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)",
+          "Stainless steel, flat 4 mm (legacy tank)" };
 
     static (FactionDataStore Data, FactionTechDB Techs) Faction()
     {
@@ -118,12 +119,14 @@ public class FuelTankDesignerUiTests
 
         Assert.That(designer.MassValue, Is.EqualTo(massBefore), "the live designer is not changed");
         Assert.That(options.Select(o => o.Label), Is.EqualTo(Labels));
-        Assert.That(options.Select(o => o.Value), Is.EqualTo(new[] { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold" }));
+        Assert.That(options.Select(o => o.Value),
+            Is.EqualTo(new[] { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold", "legacy-stainless-tank" }));
         Assert.That(options.Select(o => o.Volume), Is.All.EqualTo(1000));
-        Assert.That(options.Select(o => o.Mass).Distinct().Count(), Is.EqualTo(4));
-        Assert.That(options.Select(o => o.BuildPoints).Distinct().Count(), Is.EqualTo(4));
-        Assert.That(options.Select(o => (o.DisplayStats["Shell Density"], o.DisplayStats["Shell Areal Mass"], o.DisplayStats["Build Points per kg"]))
-            .Distinct().Count(), Is.EqualTo(4), "each material has its own shell");
+        Assert.That(options.Select(o => o.Mass).Distinct().Count(), Is.EqualTo(5));
+        Assert.That(options.Select(o => o.BuildPoints).Distinct().Count(), Is.EqualTo(5));
+        Assert.That(options.Select(o => (o.DisplayStats["Shell Thickness"], o.DisplayStats["Shell Density"],
+                o.DisplayStats["Shell Areal Mass"], o.DisplayStats["Build Points per kg"]))
+            .Distinct().Count(), Is.EqualTo(5), "each material has its own shell");
         Assert.That(DesignerWidgetHelper.OptionsDiffer(options), Is.True);
 
         var rows = DesignerWidgetHelper.OptionRows(options, designer.ComponentDesignProperties["Shell Material"].SelectedDictionaryKey,

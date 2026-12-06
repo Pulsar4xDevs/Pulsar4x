@@ -46,6 +46,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-12-07. Found during backlog 32. `ComponentDesignDisplay.GuiHintOrdnanceSelection` filled its names and designs in a `foreach` that never advanced the index, so every missile design wrote row 0 and the rest stayed null; picking a blank row dereferenced null. The rows now come from `OrdnanceSelectionList.Build` (Client.Host, no ImGui), one per design in order. `OrdnanceSelectionListTests` passes.
 
+### Warp Tech ships two component designs whose templates are not loaded
+
+2026-12-07. Data fix (Tweaker). `default-design-missle-sensors` and `default-design-prox-frag-5kg` in `scenarios/warp-tech-start/designs/componentDesigns.json` named `missle-electronics-suite` and `missle-payload`; they now name `missile-electronics-suite` and `missile-payload` (design ids unchanged). The basemod ordnance templates named attribute classes that had moved: `Pulsar4X.Atb.*` is now `Pulsar4X.Weapons.*` (three payload kinds, `ElectronicsSuite`), and `ordnance-cargo-hold` used `VolumeStorageAtb` and `StorageTransferRateAtbDB`, now `Pulsar4X.Storage.CargoStorageAtb` and `CargoTransferAtb` (same argument shapes). `missile-payload`'s `Submunition Type` default was `0`, an int where the ordnance list holds a design id, so creating any payload design threw; it is now `''`. All five Warp Tech missile and ordnance designs now load, and `PrefabFacilitiesTests.EveryTemplate_OpensInTheDesigner_WithGoodsStillLocked` no longer skips the three ordnance templates. Still open, not done here: `ModDataReferences.FindMissing` checks TemplateId only for listed designs (engine; it could now cover every design); `missile-electronics-suite` costs `gallicite` and `ordnance-cargo-hold` costs `duranium` and `mercassium`, which are not loaded, so those parts cost no material (a cost choice); `OrdnanceSubmunitionsPayload` takes a `Guid`, but design ids are strings, so payload type 2 cannot build.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -75,10 +79,6 @@ Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on th
 ### Warehouse sector filter has no industry type to read
 
 2026-12-06. Backlog 33. The warehouse filter (`WarehouseSectors.Producers`, `Pulsar4X.Client/Interface/Displays/WarehouseSectors.cs`) finds a good's producing sector from which of the faction's production lines accept it (`IndustryView` constructibles), because no Api view carries `IndustryTypeID`. That works for refinery, farm, factory and shipyard. The factory split into ship components and colony facilities goes by mount type, not by component- or installation-construction, because those do not follow the mount in basemod (cargo holds and crew quarters are installation-construction; passive sensors are component-construction and planet-mountable). A good no faction line accepts yet (not researched, or no such facility) shows under "No producer", and a mineral that is only a market choice has no ItemKind and lands there too. An `IndustryTypeId` on `ConstructibleItemView` and `StockRuleView` (GameProjector) would remove the guesswork. Test: `WarehouseSectorTests`.
-
-### Warp Tech ships two component designs whose templates are not loaded
-
-2026-12-06. Backlog 22. In `GameData/scenarios/warp-tech-start/designs/componentDesigns.json`, `default-design-missle-sensors` has TemplateId `missle-electronics-suite` and `default-design-prox-frag-5kg` has `missle-payload`. Neither template is in the loaded store. No colony or faction start lists them, so nothing fails. `NpcCatalogDesigns.GrantForTemplate` never matches them either. That is why `ModDataReferences.FindMissing` checks TemplateId only for designs a start lists. Fix: remove the two designs or load the missile templates, then the check can cover every design. That is a scenario data change, so it waits until asked. Found by `ScenarioDesignValidationTests.EngineStartCheck_NamesAComponentDesignWithAnUnloadedTemplate`, which passed only after the check was narrowed.
 
 ### Head card chatter has no head-specific stream (for Progex)
 
