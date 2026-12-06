@@ -702,6 +702,11 @@ namespace Pulsar4X.Energy
                 Publish(colonyEntity, Pulsar4X.Events.EventType.PowerShortage,
                     $"{name}: power shortage. {tiers}.");
             }
+            else if (!isShort && power.Short)
+            {
+                Publish(colonyEntity, Pulsar4X.Events.EventType.PowerRestored,
+                    $"{name}: power restored.");
+            }
             power.Short = isShort;
 
             foreach (var g in groups.Where(g => g.Short))

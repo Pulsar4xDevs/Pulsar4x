@@ -70,6 +70,7 @@ public class ColonyPowerEnforcementTests
         _events.Clear();
         EventManager.Instance.Subscribe(EventType.PowerShortage, OnEvent);
         EventManager.Instance.Subscribe(EventType.PlantOutOfFuel, OnEvent);
+        EventManager.Instance.Subscribe(EventType.PowerRestored, OnEvent);
     }
 
     [TearDown]
@@ -77,6 +78,7 @@ public class ColonyPowerEnforcementTests
     {
         EventManager.Instance.Unsubscribe(EventType.PowerShortage, OnEvent);
         EventManager.Instance.Unsubscribe(EventType.PlantOutOfFuel, OnEvent);
+        EventManager.Instance.Unsubscribe(EventType.PowerRestored, OnEvent);
     }
 
     void OnEvent(Event e) => _events.Add(e);
@@ -294,6 +296,7 @@ public class ColonyPowerEnforcementTests
         ColonyPowerProcessor.RunDay(_earth);
         var shortages = _events.Where(e => e.EventType == EventType.PowerShortage).ToList();
         Assert.That(shortages, Has.Count.EqualTo(1));
+        Assert.That(_events.Count(e => e.EventType == EventType.PowerRestored), Is.EqualTo(0), "still short");
         foreach (var (tier, share) in Power.TierSatisfaction.Where(kv => kv.Value < 1))
             Assert.That(shortages[0].Message, Does.Contain($"{ColonyPowerProcessor.TierName(tier)} {share * 100:0}%"));
         Assert.That(shortages[0].Message, Does.Contain("Research"));
@@ -304,6 +307,12 @@ public class ColonyPowerEnforcementTests
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(Power.Short, Is.False);
         Assert.That(_events.Count(e => e.EventType == EventType.PowerShortage), Is.EqualTo(1));
+        var restored = _events.Where(e => e.EventType == EventType.PowerRestored).ToList();
+        Assert.That(restored, Has.Count.EqualTo(1), "the end of the shortage is reported once");
+        Assert.That(restored[0].Message, Does.EndWith("power restored."));
+        Assert.That(restored[0].EntityId, Is.EqualTo(_earth.Id));
+        ColonyPowerProcessor.RunDay(_earth);
+        Assert.That(_events.Count(e => e.EventType == EventType.PowerRestored), Is.EqualTo(1), "not again while powered");
 
         var info = _earth.GetDataBlob<ColonyInfoDB>();
         info.Population[_species.Id] = 1_000_000;
