@@ -97,6 +97,10 @@ namespace Pulsar4X.Colonies
         public const double ConsumerPer1000PerMonth = 2;
         public const double MedicalPer1000PerMonth = 1;
         public const double LuxuryPer1000PerMonth = 0.5;
+        /// <summary>Water a colony on a habitable ocean world draws free each day (about half a 1 km² ice mine), kg.</summary>
+        public const long LocalWaterPerDay = 10_000;
+        /// <summary>Stock the free local water fills to when the colony has no water Make rule, kg.</summary>
+        public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
         public const double ConsumerMetBonus = 10, ConsumerMissPenalty = -10;
@@ -269,6 +273,7 @@ namespace Pulsar4X.Colonies
                 return;
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
+            LocalWaterDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);
@@ -513,6 +518,38 @@ namespace Pulsar4X.Colonies
                 return 0;
             long used = storage.RemoveCargoByUnit(water, grow);
             return storage.AddCargoByUnit(food, used);
+        }
+
+        /// <summary>
+        /// True when the colony sits on open water (hydrosphere extent 30 or more) and its people need no life support:
+        /// Earth. A dry world, or an icy-moon sea (the Ocean flag without a hydrosphere), does not count.
+        /// </summary>
+        public static bool HasLocalWater(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null)
+                return false;
+            if (!info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || !atmo.Hydrosphere || atmo.HydrosphereExtent < 30)
+                return false;
+            return SelfSupplied(colony);
+        }
+
+        /// <summary>
+        /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to the water
+        /// rule's Make (IndustryMin), else <see cref="LocalWaterStock"/>. Earth's farms and refineries (Space-Crete) draw from
+        /// it; an Ice Mine is only needed for more. Returns kg added.
+        /// </summary>
+        public static long LocalWaterDays(Entity colony, int days)
+        {
+            if (days <= 0 || !HasLocalWater(colony))
+                return 0;
+            var water = Cargo(colony, WaterId);
+            if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+                return 0;
+            long cap = Pulsar4X.Logistics.StockRules.Get(colony, WaterId)?.Min is long make ? make : LocalWaterStock;
+            long add = Math.Min(LocalWaterPerDay * days, cap - storage.GetUnitsStored(water, false));
+            if (add <= 0)
+                return 0;
+            return storage.AddCargoByUnit(water, add);
         }
 
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>

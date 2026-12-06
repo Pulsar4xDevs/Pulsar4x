@@ -121,7 +121,8 @@ public class MultiFactionEarthPhase7aTests
         Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.Null);
         long water = ColonyNeeds.Stock(earth, "water");
         RunDays(earth, earth.StarSysDateTime, 5);
-        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(water));
+        // Nobody drinks from stock; the ocean only adds (item 34), up to its stock.
+        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(Math.Max(water, ColonyNeeds.LocalWaterStock)));
         Assert.That(Needs(earth).ShortSince, Is.Null);
     }
 
