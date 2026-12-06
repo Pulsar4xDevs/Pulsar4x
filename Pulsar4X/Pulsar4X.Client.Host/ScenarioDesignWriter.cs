@@ -38,6 +38,19 @@ public static class ScenarioDesignWriter
             ShipDesignComponents = store.ShipDesigns.ToDictionary(
                 s => s.Key,
                 s => (s.Value.Components ?? new List<ShipDesignBlueprint.ShipComponentBlueprint>()).Select(c => c.Id).ToList()),
+            BaseShipDesigns = store.ShipDesigns.ToDictionary(
+                s => s.Key,
+                s => new ShipDesignDraft
+                {
+                    Id = s.Key,
+                    Name = s.Value.Name ?? "",
+                    ArmorId = s.Value.Armor.Id ?? "",
+                    ArmorThickness = (int)s.Value.Armor.Thickness,
+                    Tanker = s.Value.Tanker,
+                    Components = (s.Value.Components ?? new List<ShipDesignBlueprint.ShipComponentBlueprint>())
+                        .Select(c => new DesignAmountDraft { Id = c.Id, Amount = (int)c.Amount })
+                        .ToList(),
+                }),
             ArmorIds = store.Armor.Keys.ToHashSet(),
         };
 

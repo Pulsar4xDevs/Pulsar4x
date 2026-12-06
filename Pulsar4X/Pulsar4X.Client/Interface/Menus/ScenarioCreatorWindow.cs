@@ -39,6 +39,14 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     ScenarioPortraitOptions? _portraits;
     int _portraitPreviewIndex;
 
+    private const uint DESIGN_ID_LENGTH = 64;
+    /// <summary>The base scenario's templates, designs, armor, colonies and factions; null when
+    /// they could not be loaded (designs are then checked only on save).</summary>
+    ScenarioDesignCatalog? _designCatalog;
+    string _designCatalogError = "";
+    string _newTemplateId = "";
+    string _copyBaseShipId = "";
+
     string _status = "";
     string _errorMessage = "";
 
@@ -211,7 +219,12 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         ImGui.InputText("Corporation Abbreviation", ref _factionAbbreviation, FACTION_ABBREVIATION_LENGTH);
 
         ImGui.NewLine();
-        if (!raceValid)
+        DisplayHelpers.Header("DESIGNS");
+        bool designsValid = DisplayDesigns(draft.Designs);
+
+        ImGui.NewLine();
+        bool canSave = raceValid && designsValid;
+        if (!canSave)
             ImGui.BeginDisabled();
         if (ImGui.Button("Save"))
             Save(draft, RefreshNewGame);
@@ -220,12 +233,352 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             Save(draft, OpenNewGameOn);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Save, close the creator and open New game with this scenario selected.");
-        if (!raceValid)
+        if (!canSave)
         {
             ImGui.EndDisabled();
             ImGui.SameLine();
-            ImGui.TextDisabled("Fix the race to save.");
+            if (!raceValid && !designsValid)
+                ImGui.TextDisabled("Fix the race and the designs to save.");
+            else if (!raceValid)
+                ImGui.TextDisabled("Fix the race to save.");
+            else
+                ImGui.TextDisabled("Fix the designs to save.");
         }
+    }
+
+    /// <summary>Component designs, ship designs, and what each base colony and faction starts
+    /// with, then every problem <see cref="ScenarioDesignRules.Validate"/> finds. True when the
+    /// designs can be saved (or cannot be checked here; the store checks them on save).</summary>
+    private bool DisplayDesigns(ScenarioDesignsDraft designs)
+    {
+        if (_designCatalog == null)
+        {
+            ImGui.TextWrapped("The base scenario's designs could not be loaded" +
+                (string.IsNullOrEmpty(_designCatalogError) ? "" : " (" + _designCatalogError + ")") +
+                ", so they cannot be edited here. Designs already in this scenario are kept and checked when it is saved.");
+            return true;
+        }
+
+        var catalog = _designCatalog;
+        ImGui.TextDisabled("Designs with a base id replace that base design. Unticked colonies and factions keep their base designs.");
+        if (ImGui.CollapsingHeader("Component designs (" + designs.ComponentDesigns.Count + ")###component-designs"))
+            DisplayComponentDesigns(designs, catalog);
+        if (ImGui.CollapsingHeader("Ship designs (" + designs.ShipDesigns.Count + ")###ship-designs"))
+            DisplayShipDesigns(designs, catalog);
+        if (ImGui.CollapsingHeader("Starting colonies and factions (" + designs.Owners.Count + " changed)###owners"))
+            DisplayOwners(designs, catalog);
+
+        var problems = ScenarioDesignRules.Validate(designs, catalog);
+        if (problems.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+            foreach (var problem in problems)
+                ImGui.TextWrapped(problem);
+            ImGui.PopStyleColor();
+        }
+        return problems.Count == 0;
+    }
+
+    private void DisplayComponentDesigns(ScenarioDesignsDraft designs, ScenarioDesignCatalog catalog)
+    {
+        if (ImGui.BeginCombo("Template###new-component-template", _newTemplateId == "" ? "Pick a template" : _newTemplateId))
+        {
+            foreach (var templateId in catalog.Templates.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            {
+                if (ImGui.Selectable(templateId + "###new-template-" + templateId, templateId == _newTemplateId))
+                    _newTemplateId = templateId;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        if (_newTemplateId == "")
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Add component design"))
+            ScenarioDesignEditor.AddComponentDesign(designs, catalog, _newTemplateId);
+        if (_newTemplateId == "")
+            ImGui.EndDisabled();
+
+        ComponentDesignDraft? removeDesign = null;
+        for (int i = 0; i < designs.ComponentDesigns.Count; i++)
+        {
+            var design = designs.ComponentDesigns[i];
+            ImGui.PushID("component-design-" + i);
+            ImGui.Separator();
+
+            string id = design.Id;
+            if (ImGui.InputText("Id", ref id, DESIGN_ID_LENGTH))
+                design.Id = id;
+            if (catalog.ComponentDesignIds.Contains(design.Id))
+                ImGui.TextDisabled("Replaces the base design '" + design.Id + "'.");
+            string name = design.Name;
+            if (ImGui.InputText("Name", ref name, DESIGN_ID_LENGTH))
+                design.Name = name;
+
+            string templatePreview = catalog.Templates.ContainsKey(design.TemplateId)
+                ? design.TemplateId
+                : "Unknown '" + design.TemplateId + "'";
+            if (ImGui.BeginCombo("Template", templatePreview))
+            {
+                foreach (var templateId in catalog.Templates.Keys.OrderBy(k => k, StringComparer.Ordinal))
+                {
+                    if (ImGui.Selectable(templateId + "###template-" + templateId, templateId == design.TemplateId))
+                        ScenarioDesignEditor.SetTemplate(design, templateId, catalog);
+                }
+                ImGui.EndCombo();
+            }
+
+            DesignPropertyDraft? removeProperty = null;
+            for (int j = 0; j < design.Properties.Count; j++)
+            {
+                var property = design.Properties[j];
+                ImGui.PushID("property-" + j);
+                double value = property.Value;
+                if (ImGui.InputDouble(property.Key, ref value))
+                    property.Value = value;
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Remove"))
+                    removeProperty = property;
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Use the template's default for this property.");
+                ImGui.PopID();
+            }
+            if (removeProperty != null)
+                design.Properties.Remove(removeProperty);
+
+            var unset = ScenarioDesignEditor.UnsetProperties(design, catalog);
+            if (unset.Count > 0 && ImGui.BeginCombo("Set property", "Pick a property"))
+            {
+                foreach (var key in unset)
+                {
+                    if (ImGui.Selectable(key + "###set-" + key))
+                        design.Properties.Add(new DesignPropertyDraft { Key = key });
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("A property that is not set keeps the template's default.");
+
+            if (ImGui.Button("Remove component design"))
+                removeDesign = design;
+            ImGui.PopID();
+        }
+        if (removeDesign != null)
+            designs.ComponentDesigns.Remove(removeDesign);
+    }
+
+    private void DisplayShipDesigns(ScenarioDesignsDraft designs, ScenarioDesignCatalog catalog)
+    {
+        if (ImGui.Button("New ship design"))
+            ScenarioDesignEditor.AddShipDesign(designs, catalog);
+
+        string copyPreview = catalog.BaseShipDesigns.TryGetValue(_copyBaseShipId, out var copySource)
+            ? copySource.Name + " (" + _copyBaseShipId + ")"
+            : "Pick a base design";
+        if (ImGui.BeginCombo("Base design###copy-base-ship", copyPreview))
+        {
+            foreach (var (baseId, baseShip) in catalog.BaseShipDesigns.OrderBy(s => s.Key, StringComparer.Ordinal))
+            {
+                if (ImGui.Selectable(baseShip.Name + " (" + baseId + ")###copy-" + baseId, baseId == _copyBaseShipId))
+                    _copyBaseShipId = baseId;
+            }
+            ImGui.EndCombo();
+        }
+        bool hasCopySource = copySource != null;
+        bool alreadyTweaked = designs.ShipDesigns.Any(s => s.Id == _copyBaseShipId);
+        if (!hasCopySource || alreadyTweaked)
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Tweak"))
+            ScenarioDesignEditor.CopyBaseShipDesign(designs, catalog, _copyBaseShipId, keepId: true);
+        if (!hasCopySource || alreadyTweaked)
+            ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Edit this base design in place: every colony, faction and ship using it gets the change.");
+        ImGui.SameLine();
+        if (!hasCopySource)
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Copy as a new design"))
+            ScenarioDesignEditor.CopyBaseShipDesign(designs, catalog, _copyBaseShipId, keepId: false);
+        if (!hasCopySource)
+            ImGui.EndDisabled();
+
+        var componentIds = ScenarioDesignEditor.ComponentDesignIds(designs, catalog);
+        var armorIds = catalog.ArmorIds.OrderBy(a => a, StringComparer.Ordinal).ToList();
+        ShipDesignDraft? removeShip = null;
+        for (int i = 0; i < designs.ShipDesigns.Count; i++)
+        {
+            var ship = designs.ShipDesigns[i];
+            ImGui.PushID("ship-design-" + i);
+            ImGui.Separator();
+
+            string id = ship.Id;
+            if (ImGui.InputText("Id", ref id, DESIGN_ID_LENGTH))
+                ship.Id = id;
+            if (catalog.ShipDesignIds.Contains(ship.Id))
+                ImGui.TextDisabled("Replaces the base design '" + ship.Id + "'.");
+            string name = ship.Name;
+            if (ImGui.InputText("Name", ref name, DESIGN_ID_LENGTH))
+                ship.Name = name;
+
+            if (ImGui.BeginCombo("Armor", catalog.ArmorIds.Contains(ship.ArmorId) ? ship.ArmorId : "Unknown '" + ship.ArmorId + "'"))
+            {
+                foreach (var armorId in armorIds)
+                {
+                    if (ImGui.Selectable(armorId + "###armor-" + armorId, armorId == ship.ArmorId))
+                        ship.ArmorId = armorId;
+                }
+                ImGui.EndCombo();
+            }
+            int thickness = ship.ArmorThickness;
+            if (ImGui.InputInt("Armor thickness", ref thickness))
+                ship.ArmorThickness = Math.Max(0, thickness);
+            bool tanker = ship.Tanker;
+            if (ImGui.Checkbox("Tanker", ref tanker))
+                ship.Tanker = tanker;
+
+            DesignAmountDraft? removeComponent = null;
+            for (int j = 0; j < ship.Components.Count; j++)
+            {
+                var component = ship.Components[j];
+                ImGui.PushID("component-" + j);
+                int amount = component.Amount;
+                ImGui.SetNextItemWidth(100f);
+                if (ImGui.InputInt(component.Id, ref amount))
+                    component.Amount = Math.Max(1, amount);
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Remove"))
+                    removeComponent = component;
+                ImGui.PopID();
+            }
+            if (removeComponent != null)
+                ship.Components.Remove(removeComponent);
+
+            if (ImGui.BeginCombo("Add component", "Pick a component design"))
+            {
+                foreach (var componentId in componentIds)
+                {
+                    if (ImGui.Selectable(componentId + "###add-" + componentId))
+                        ScenarioDesignEditor.AddComponent(ship, componentId);
+                }
+                ImGui.EndCombo();
+            }
+
+            if (ImGui.Button("Remove ship design"))
+                removeShip = ship;
+            ImGui.PopID();
+        }
+        if (removeShip != null)
+            designs.ShipDesigns.Remove(removeShip);
+    }
+
+    /// <summary>Each base colony and faction: ticked ones get the design lists and starting ships
+    /// set here, unticked ones keep the base. Owners the base no longer has can be removed.</summary>
+    private void DisplayOwners(ScenarioDesignsDraft designs, ScenarioDesignCatalog catalog)
+    {
+        foreach (var (kind, known) in new[] { (StartingOwnerKind.Colony, catalog.Colonies), (StartingOwnerKind.Faction, catalog.Factions) })
+        {
+            ImGui.Text(kind == StartingOwnerKind.Colony ? "Colonies" : "Factions");
+            foreach (var ownerId in known.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            {
+                ImGui.PushID(kind + "-" + ownerId);
+                var owner = ScenarioDesignEditor.FindOwner(designs, kind, ownerId);
+                bool customised = owner != null;
+                if (ImGui.Checkbox(ownerId, ref customised))
+                {
+                    if (customised)
+                        owner = ScenarioDesignEditor.CustomiseOwner(designs, catalog, kind, ownerId);
+                    else
+                    {
+                        designs.Owners.Remove(owner!);
+                        owner = null;
+                    }
+                }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Tick to choose the designs this one starts with and to add starting ships. Unticked keeps the base.");
+                if (owner != null && ImGui.TreeNode("Designs and starting ships"))
+                {
+                    DisplayOwner(owner, designs, catalog);
+                    ImGui.TreePop();
+                }
+                ImGui.PopID();
+            }
+        }
+
+        var stale = designs.Owners.Where(o => !(o.Kind == StartingOwnerKind.Colony ? catalog.Colonies : catalog.Factions).ContainsKey(o.Id)).ToList();
+        foreach (var owner in stale)
+        {
+            ImGui.PushID("stale-" + owner.Kind + "-" + owner.Id);
+            ImGui.TextDisabled(owner.Kind + " '" + owner.Id + "' is not in the base scenario.");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Remove"))
+                designs.Owners.Remove(owner);
+            ImGui.PopID();
+        }
+    }
+
+    private void DisplayOwner(StartingOwnerDraft owner, ScenarioDesignsDraft designs, ScenarioDesignCatalog catalog)
+    {
+        // An id the owner names that is no longer loaded still shows, so it can be unticked.
+        var componentIds = ScenarioDesignEditor.ComponentDesignIds(designs, catalog).Union(owner.ComponentDesigns).ToList();
+        var shipIds = ScenarioDesignEditor.ShipDesignIds(designs, catalog).Union(owner.ShipDesigns).ToList();
+
+        ImGui.Text("Component designs (" + owner.ComponentDesigns.Count + " known)");
+        if (ImGui.BeginChild("component-ticks", new Vector2(0, 150f), ImGuiChildFlags.Borders))
+        {
+            foreach (var componentId in componentIds)
+            {
+                bool knows = owner.ComponentDesigns.Contains(componentId);
+                if (ImGui.Checkbox(componentId + "###c-" + componentId, ref knows))
+                    ScenarioDesignEditor.SetKnown(owner.ComponentDesigns, componentId, knows);
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.Text("Ship designs (" + owner.ShipDesigns.Count + " known)");
+        if (ImGui.BeginChild("ship-ticks", new Vector2(0, 100f), ImGuiChildFlags.Borders))
+        {
+            foreach (var shipId in shipIds)
+            {
+                bool knows = owner.ShipDesigns.Contains(shipId);
+                if (ImGui.Checkbox(shipId + "###s-" + shipId, ref knows))
+                    ScenarioDesignEditor.SetShipDesignKnown(owner, designs, catalog, shipId, knows);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Ticking a ship design also ticks the component designs it uses.");
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.Text("Starting ships added to its fleets");
+        StartingShipDraft? removeShip = null;
+        for (int i = 0; i < owner.Ships.Count; i++)
+        {
+            var ship = owner.Ships[i];
+            ImGui.PushID("starting-ship-" + i);
+            string name = ship.Name;
+            if (ImGui.InputText("Ship name", ref name, DESIGN_ID_LENGTH))
+                ship.Name = name;
+            string fleet = ship.FleetName;
+            if (ImGui.InputText("Fleet", ref fleet, DESIGN_ID_LENGTH))
+                ship.FleetName = fleet;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The fleet with this name, made when there is none.");
+            if (ImGui.BeginCombo("Design", ship.DesignId == "" ? "Pick a known ship design" : ship.DesignId))
+            {
+                foreach (var shipId in owner.ShipDesigns)
+                {
+                    if (ImGui.Selectable(shipId + "###design-" + shipId, shipId == ship.DesignId))
+                        ship.DesignId = shipId;
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.SmallButton("Remove ship"))
+                removeShip = ship;
+            ImGui.Separator();
+            ImGui.PopID();
+        }
+        if (removeShip != null)
+            owner.Ships.Remove(removeShip);
+        if (ImGui.Button("Add starting ship"))
+            owner.Ships.Add(new StartingShipDraft { FleetName = "Starting Fleet", DesignId = owner.ShipDesigns.FirstOrDefault() ?? "", Name = "New ship" });
     }
 
     /// <summary>The race fields and their problems; true when the race can be saved.</summary>
@@ -525,8 +878,11 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
                 draft.FolderName = keep.FolderName;
                 draft.Namespace = keep.Namespace;
                 draft.RandomSeed = keep.RandomSeed;
+                // The designs carry over too; any the new base lacks show as problems.
+                draft.Designs = keep.Designs;
             }
             SetDraft(draft, catalog, draft.Race.Copy());
+            LoadDesignCatalog(baseScenarioId);
         }
         catch (Exception ex)
         {
@@ -566,6 +922,28 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
             _errorMessage = $"Could not load the base scenario '{draft.BaseScenarioId}': {ex.Message}";
         }
         SetDraft(draft, catalog, baseRace);
+        LoadDesignCatalog(draft.BaseScenarioId);
+    }
+
+    /// <summary>The base scenario's design catalog for the Designs section; on failure it is null
+    /// and the error is shown there.</summary>
+    private void LoadDesignCatalog(string baseScenarioId)
+    {
+        _designCatalog = null;
+        _designCatalogError = "";
+        _copyBaseShipId = "";
+        if (_uiState.Scenarios == null)
+            return;
+
+        try
+        {
+            _designCatalog = _uiState.Scenarios.DesignCatalog(RequiredModPaths(baseScenarioId), baseScenarioId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scenario creator: failed to load the designs of {baseScenarioId}: {ex}");
+            _designCatalogError = ex.Message;
+        }
     }
 
     private void SetDraft(ScenarioDraft draft, NewGameCatalog? catalog, RaceDraft baseRace)

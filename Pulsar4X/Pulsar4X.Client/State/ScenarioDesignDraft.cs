@@ -88,6 +88,9 @@ public sealed class ScenarioDesignCatalog
 
     /// <summary>Ship design id to the component design ids it uses.</summary>
     public Dictionary<string, List<string>> ShipDesignComponents { get; set; } = new ();
+
+    /// <summary>Ship design id to the base design as a draft, which the creator copies to tweak it.</summary>
+    public Dictionary<string, ShipDesignDraft> BaseShipDesigns { get; set; } = new ();
     public HashSet<string> ArmorIds { get; set; } = new ();
 
     /// <summary>Colony id to its design lists as the base has them.</summary>
