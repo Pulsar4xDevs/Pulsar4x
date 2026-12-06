@@ -49,12 +49,12 @@ public class ScenarioDesignWriterTests
 
     /// <summary>A Warp Tech draft with a 12-berth crew quarters, a starter ship with it in place of
     /// the Starship's 7-berth quarters, Earth knowing both and flying one, and Strata Survey knowing
-    /// the quarters.</summary>
-    private ScenarioDraft DraftWithBunkhouse(string name)
+    /// the quarters. Also used by <see cref="ScenarioScoreTests"/>.</summary>
+    internal static ScenarioDraft DraftWithBunkhouse(UserScenarioStore store, string name)
     {
-        var (draft, _) = _store.NewDraft(ModPaths, WarpTechStart);
+        var (draft, _) = store.NewDraft(ModPaths, WarpTechStart);
         draft.Name = name;
-        var catalog = _store.DesignCatalog(ModPaths, WarpTechStart);
+        var catalog = store.DesignCatalog(ModPaths, WarpTechStart);
 
         draft.Designs.ComponentDesigns.Add(new ComponentDesignDraft
         {
@@ -99,7 +99,7 @@ public class ScenarioDesignWriterTests
     [Test]
     public void BadTemplateId_IsRefused_AndNothingIsWritten()
     {
-        var draft = DraftWithBunkhouse("Typo");
+        var draft = DraftWithBunkhouse(_store, "Typo");
         draft.Designs.ComponentDesigns[0].TemplateId = "crew-quarters 7";
 
         var ex = Assert.Throws<InvalidOperationException>(() => _store.Save(draft));
@@ -112,7 +112,7 @@ public class ScenarioDesignWriterTests
     [Test]
     public void Save_WritesEveryDesignFileConsistently_AndLoadReadsTheDraftBack()
     {
-        var draft = DraftWithBunkhouse("Bunk Start");
+        var draft = DraftWithBunkhouse(_store, "Bunk Start");
 
         string manifestPath = _store.Save(draft);
         string folder = Path.GetDirectoryName(manifestPath)!;
@@ -161,7 +161,7 @@ public class ScenarioDesignWriterTests
     [Test]
     public void ReSaveWithoutDesigns_RemovesTheDesignFiles()
     {
-        var draft = DraftWithBunkhouse("Cleared");
+        var draft = DraftWithBunkhouse(_store, "Cleared");
         string manifestPath = _store.Save(draft);
         string folder = Path.GetDirectoryName(manifestPath)!;
 
@@ -178,7 +178,7 @@ public class ScenarioDesignWriterTests
     [Test]
     public void NewComponentDesignAndStarterShip_LoadInANewGame()
     {
-        var draft = DraftWithBunkhouse("Bunk Game");
+        var draft = DraftWithBunkhouse(_store, "Bunk Game");
         string manifestPath = _store.Save(draft);
 
         var modStore = GameSetup.LoadModStore(ModPaths, ModPaths, null, manifestPath);

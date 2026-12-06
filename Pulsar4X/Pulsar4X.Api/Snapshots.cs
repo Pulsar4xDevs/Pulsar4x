@@ -103,6 +103,20 @@ public sealed record SystemSummary(string SystemId, string Name);
 public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
 
 /// <summary>
+/// Backlog 23, assets valuation: what a faction owns, in credits at build cost (embodied energy x credits per kWh,
+/// no market markup). <see cref="Total"/> is the sum of the five categories. <see cref="PopulationHeadCount"/> is
+/// shown beside it and is not valued yet, so it is not in the total.
+/// </summary>
+public sealed record AssetsValuationView(
+    decimal Bank,
+    decimal Ships,
+    decimal InstallationsAndComponents,
+    decimal Stockpiles,
+    decimal Tech,
+    decimal Total,
+    long PopulationHeadCount);
+
+/// <summary>
 /// The player's faction/corporation: identity, current funds, and ledger rows newest first.
 /// </summary>
 public sealed record FactionSnapshot(
@@ -227,6 +241,9 @@ public sealed record FactionSnapshot(
     /// "Shipment buys", "Lot offers", "Construction", "Launches", "Academy courses". Empty when not blocked.
     /// </summary>
     public IReadOnlyList<string> BlockedSpending { get; init; } = Array.Empty<string>();
+
+    /// <summary>Backlog 23: the faction's assets valuation for the ledger window. Null when it could not be appraised.</summary>
+    public AssetsValuationView? AssetsValuation { get; init; }
 }
 
 /// <summary>Shared text for things held because the faction's funds are negative (crew plan phase 5).</summary>

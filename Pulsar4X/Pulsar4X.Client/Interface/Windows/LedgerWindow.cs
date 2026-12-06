@@ -53,6 +53,13 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.TextUnformatted("Balance " + faction.Funds.ToString("C2", CultureInfo.CurrentCulture));
             // The galaxy's faction is the player's own; NPC factions pay no wages and have no books here.
             Finances.Draw(faction);
+            if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation"))
+            {
+                if (faction.AssetsValuation == null)
+                    ImGui.TextDisabled(AssetsValuationLines.Unavailable);
+                else
+                    DrawAssetsValuation(faction.AssetsValuation, "ledger");
+            }
             ImGui.Separator();
 
             var years = LedgerTree.Build(faction.Transactions);
@@ -71,6 +78,24 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.EndTabBar();
             }
         }
+    }
+
+    /// <summary>The five categories and Total in a table, then the unscored population line.
+    /// Also used by the scenario creator's start score.</summary>
+    internal static void DrawAssetsValuation(AssetsValuationView valuation, string id)
+    {
+        if (ImGui.BeginTable("##assets-valuation-" + id, 2, ImGuiTableFlags.SizingFixedFit))
+        {
+            foreach (var row in AssetsValuationLines.Rows(valuation))
+            {
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(row.Label);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(row.Amount);
+            }
+            ImGui.EndTable();
+        }
+        ImGui.TextDisabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
     }
 
     static void DrawStatement(IReadOnlyList<LedgerYearStatement> years)
