@@ -1,6 +1,6 @@
 # Separate jump drive (backlog item 19)
 
-Status: plan, 2026-12-07. Being built on `progex/jump-drive-20261207` with placeholder numbers.
+Status: built 2026-12-07 on `progex/jump-drive-20261207` with placeholder numbers (tests: `JumpDriveTests`). Not played. Waiting on Jon for the defaults and open questions below, and on Tweaker for the numbers.
 
 Jon's decision (5 Dec 2026): the jump drive is its own component and research, alongside warp. A ship needs warp to move and the jump drive to jump. It is energy hungry. Jump gates and jump tenders are out of scope.
 
@@ -32,7 +32,7 @@ Jon's decision (5 Dec 2026): the jump drive is its own component and research, a
 ### Gates
 
 - `ShipJumpAction.Execute`: it fails with the `CanJump` reason when the drive is missing, the hull is too heavy, or the store can never hold the cost. When the store is only short, it waits ("Charging the jump drive"). The action stays queued, `Execute` runs again on the next pass (the same pattern as the lazy-galaxy stub wait), and the ship jumps once charged. The energy is taken in the same pass as the transfer request, so a cancelled jump that never transfers has already paid. That is accepted: the jump is committed from that instant.
-- `JumpOrder.Execute`: a ship with no `JumpDriveAbilityDB` is skipped (no warp to the gate, no `ShipJumpAction`), like the existing no-warp skip. Its `ShipJumpAction` would only fail.
+- `JumpOrder.Execute`: a ship with no `JumpDriveAbilityDB` is skipped (no warp to the gate, no `ShipJumpAction`), like the existing no-warp skip. Its `ShipJumpAction` would only fail. If no ship gets a jump queued, the order fails ("No ship in the fleet has a jump drive."). Without that, the fleet entity would jump on its own.
 - `CommandTranslator.TranslateJump`: refuses unless the ship, or some ship in the fleet, has a jump drive ("No ship in this fleet has a jump drive, so it cannot jump." / "This ship has no jump drive, so it cannot jump."). `PlotShipJump`: refuses a ship with no jump drive. The warp check for a ship away from the gate stays.
 - `GameProjector`: `CanJump = HasOrChildHasAbility<JumpDriveAbilityDB>()` for both the fleet and the ship. The fleet keeps today's "any ship" meaning.
 - `JumpRoute.TryConnect`: a path with one or more hops is refused when `JumpDrive.CanJump` is false. Every route planner and `TravelTime` go through it, so a warp-only ship is never planned through a jump point. Same-system paths are unchanged. Energy shortage is not checked at plan time, because it is temporary and `ShipJumpAction` waits it out.
@@ -106,6 +106,8 @@ The migration is idempotent: a second load finds nothing to do.
 | Tech cost | `techs.json` `tech-jump-drive` | `(1 + [Level]) * 6000` |
 | Start design | `warp-tech-start` `default-design-jump-drive-1k` | 1,000 kg (jumps 100 t) |
 | Migration energy per tonne | `JumpDriveMigration` | 15,000 kJ/t (template default) |
+
+Knock-on, not a new number: the stock miner is 1 t heavier (51,813 kg with armour), so `EnergyPricing.ReferenceHauler.DryMass_kg` follows it, and the Ceres depot delivery price rises from 0.013415 to 0.013665 kWh/kg (`EmbodiedEnergyTests`, `EnergyPriceOracle`). Every warp-tech warp design is about 1 t heavier and warps about 2 % slower.
 
 ## Files
 

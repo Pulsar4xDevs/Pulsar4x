@@ -465,6 +465,9 @@ namespace Pulsar4X.Engine
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
             Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
 
+            // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
+            Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
