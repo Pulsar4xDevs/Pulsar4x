@@ -716,7 +716,10 @@ namespace Pulsar4X.Industry
         /// Every input in <paramref name="required"/> (the current item's remaining resource needs, by id) that the
         /// stockpile holds less of. Inputs the faction has no cargo good or design for are skipped. Each carries how much
         /// the colony's queued jobs will still make of it (<see cref="QueuedOutput"/>), so feeding the same input twice
-        /// only queues what is still short. <paramref name="parent"/> is the job asking: it never counts as its own supply.
+        /// only queues what is still short. What the colony's other queued jobs still need of the input
+        /// (<see cref="RemainingResourceDemand"/>) is taken from the stock first, then from that queued output, so four jobs
+        /// needing 10,000 each are fed 40,000 in all. <paramref name="parent"/> is the job asking: it never counts as its
+        /// own supply or demand.
         /// </summary>
         /// <summary>Units one batch of the design makes: its <c>OutputAmount</c>, with 0 (or no design) counted as 1.</summary>
         internal static long OutputPerItem(IConstructableDesign? design)
@@ -726,6 +729,27 @@ namespace Pulsar4X.Industry
         {
             var found = new List<InputShortfall>();
             var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+            // What the colony's other queued jobs still need of these inputs. It claims the stock first, then what the
+            // queued jobs will make, so one feeder's output is not counted as supply for every job that needs it.
+            var otherDemand = new Dictionary<string, long>();
+            if (colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            {
+                foreach (var line in industry.ProductionLines.Values)
+                {
+                    foreach (var other in line.Jobs)
+                    {
+                        if (ReferenceEquals(other, parent) || other.Refit != null || other.Recycle != null)
+                            continue;
+                        if (other.StockThreshold != null && !other.StockBatchStarted)
+                            continue;
+                        foreach (var (id, units) in RemainingResourceDemand(other))
+                        {
+                            if (required.ContainsKey(id))
+                                otherDemand[id] = otherDemand.GetValueOrDefault(id) + units;
+                        }
+                    }
+                }
+            }
             foreach (var kvp in required)
             {
                 ICargoable? cargoItem = info.Data.CargoGoods.GetAny(kvp.Key);
@@ -736,10 +760,15 @@ namespace Pulsar4X.Industry
                     else
                         continue;
                 }
+                long others = otherDemand.GetValueOrDefault(kvp.Key);
                 long stored = stockpile?.GetUnitsStoredByDesign(cargoItem, false) ?? 0;
-                if (kvp.Value - stored > 0)
-                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, stored,
-                        cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0));
+                long inStock = Math.Max(0, stored - others);
+                if (kvp.Value - inStock > 0)
+                {
+                    long queued = cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0;
+                    long othersAfterStock = Math.Max(0, others - stored);
+                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, inStock, Math.Max(0, queued - othersAfterStock)));
+                }
             }
             return found;
         }

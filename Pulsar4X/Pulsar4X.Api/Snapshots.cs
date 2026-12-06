@@ -1853,7 +1853,7 @@ public static class IndustryLineKinds
 /// <param name="ItemId">The resource or design id the job's cost table uses for this input.</param>
 /// <param name="Name">Display name.</param>
 /// <param name="Required">Units the current item still needs.</param>
-/// <param name="InStock">Units the colony's stockpile holds now.</param>
+/// <param name="InStock">Units the colony's stockpile holds now, less what the colony's other queued jobs still need of it.</param>
 /// <param name="Short">Units still missing: <c>Required - InStock</c>, always above 0.</param>
 public sealed record MissingInputView(string ItemId, string Name, long Required, long InStock, long Short)
 {
@@ -1868,7 +1868,7 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     /// Units of this input that jobs already queued on this colony will still make, in item units like
     /// <see cref="Required"/>, <see cref="InStock"/> and <see cref="Short"/> (not jobs): each queued job's remaining batches
     /// (ordered less completed, current batch only) times the recipe's output per batch. An idle stock order counts 0.
-    /// 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
+    /// What the other queued jobs need beyond the stock is taken off it first. 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
     /// </summary>
     public long Queued { get; init; }
 
