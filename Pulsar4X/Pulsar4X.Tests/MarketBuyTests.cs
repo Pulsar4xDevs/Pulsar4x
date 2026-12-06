@@ -76,6 +76,17 @@ public class MarketBuyTests
     }
 
     [Test]
+    public void TheMarketMinStep_MakesTheColonyBuy()
+    {
+        var report = Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
+              {{ ""marketMin"": {{ ""colony"": ""Earth"", ""item"": ""Water"", ""units"": {WaterTarget} }} }},
+              {{ ""days"": 5 }}");
+        Assert.That(report.Steps[1].Accepted, Is.True, report.Steps[1].Detail);
+        Assert.That(report.Steps[1].Command, Does.StartWith("SetStockRangeCommand"));
+        Assert.That(Water, Is.EqualTo(WaterTarget), "bought from Americas Compact up to the Market Min");
+    }
+
+    [Test]
     public void MarketMin_WithNoSeller_OpensAtTheFullSeedAsk_NotHalfOfIt()
     {
         Run(StartMarketBuy("silicon", 20000, 3));
