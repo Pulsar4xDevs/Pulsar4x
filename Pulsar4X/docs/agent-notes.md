@@ -68,6 +68,22 @@ Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on th
 
 2026-10-10. Strata Survey and Lode Mining have a ship and no colony. A market order is stored on the colony that owns the logistics office. `EngineGameServer.SubmitCommand` rejects a command against an entity the faction does not own. `BuyIntelCommand` is the exception, and it buys a chart the owner already listed. A friendly ship can fill an existing listing with `MarketExchangeAction` when `FactionStanceRules.CanTrade` is true and the ship is in cargo-transfer range. It cannot add a bid or an ask. `MarketView.CanEdit` is true only for the owner. Do not build a visitor order book unless asked.
 
+### EarlyTech Earth cannot build its first mines: Regolith and Silicon loops
+
+2026-12-07. Playthrough `earlytech-crust-extend.json`, seed 12345678, 878 days. The 4 Space-Crete feeders (100 batches each) are stuck from 2050-01-04 to the end on "Regolith short 7000 (have 0)", so the 4 mines are stuck too. This is a design and data issue, not a chaining bug:
+- **No Regolith source.** Regolith is a raw mineral (`basemod/TemplateFiles/minerals.json`, `regolith`). No recipe makes it, the EarlyTech Earth start has none (`scenarios/early-tech/colonies.json`, Cargo), and no bloc buys or sells it. Only a Regolith Mine (`dedicated-mine`, 10,000 Space-Crete at the default area) or a RoboMiner (`automine`, not in the EarlyTech design list) can produce it. Earth's crust does have a deposit (`randomHW`).
+- **The chaining is correct.** `IndustryTools.AutoAddSubJobs` stops at a raw input (`shortfall.Builder` is null for a `Mineral`), so a Space-Crete feeder gets no Regolith job. Space-Crete is `regolith 70, silicon 10, aluminium 10, iron 5, water 5` → 100 per batch, so 100 batches need 7,000 Regolith. The quantities match.
+- **Silicon is a second loop.** Start silicon is 5,000. One mine needs 5,000 silicon plus 1,000 more for its 10,000 Space-Crete, so even one mine is 1,000 short. Silicon comes only from the Silicon Mine, and no bloc sells it. All four mines with their feeders need 24,000. Graphite is also short: 5,000 in stock against 2,500 per mine plus 200 for the battery, and nobody sells it.
+- **Snapshot "have 0".** The Space-Crete feeders show Silicon "have 0" while stock is 5,000, because the mines they feed claim the stock first (`InputShortfalls` nets out other jobs). The numbers are right, but the feeders are effectively starved by the jobs they serve.
+- **Stainless held for stuck jobs.** The market now holds 20,000 stainless (4 × 5,000) for the four mines for the whole run, even though they can never start.
+
+Options (none applied, and the numbers below are balance changes that Tweaker should review):
+1. Starting data. Add Regolith (≥ 7,000) and more Silicon (≥ 6,000 per mine) to the EarlyTech Earth cargo, or add some Space-Crete (10,000 per mine).
+2. Add the Prefab RoboMiner (`automine`) to the EarlyTech design list, so Regolith can be mined without Space-Crete.
+3. A bloc that sells Regolith, Silicon, Graphite and/or Space-Crete on Earth.
+4. Give the start a placed Regolith Mine, the way it already places the start iron, aluminium and copper mines (`colonies.json`, Installations).
+5. Do not hold market stock for jobs blocked on a raw input that has no source. Also, the missing-inputs view could flag "no source" for a raw input that nothing on the colony mines or the market lists.
+
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
