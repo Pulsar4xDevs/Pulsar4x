@@ -56,10 +56,10 @@ public class ScenarioScoreTests
         var v = score.Valuation!;
         TestContext.Progress.WriteLine($"Warp Tech draft start score: bank {v.Bank:N2}, ships {v.Ships:N2}, installations/components {v.InstallationsAndComponents:N2}, " +
                                        $"stockpiles {v.Stockpiles:N2}, tech {v.Tech:N2}, total {v.Total:N2}; population {v.PopulationHeadCount:N0}");
-        Assert.That(v.Ships, Is.GreaterThan(0m));
-        Assert.That(v.InstallationsAndComponents, Is.GreaterThan(0m));
+        Assert.That(v.Ships.Build, Is.GreaterThan(0m));
+        Assert.That(v.InstallationsAndComponents.Build, Is.GreaterThan(0m));
         Assert.That(v.PopulationHeadCount, Is.GreaterThan(0));
-        Assert.That(v.Total, Is.EqualTo(v.Bank + v.Ships + v.InstallationsAndComponents + v.Stockpiles + v.Tech));
+        Assert.That(v.Total, Is.EqualTo(v.Bank + v.Ships + v.InstallationsAndComponents + v.Stockpiles + v.InProduction + v.Tech));
 
         Assert.That(draft.Name, Is.Empty, "the draft is not changed");
         Assert.That(draft.FolderName, Is.Empty);
@@ -73,8 +73,8 @@ public class ScenarioScoreTests
         var plain = ScenarioScore.Compute(_store, ModPaths, NewDraft("Plain")).Valuation!;
         var bunk = ScenarioScore.Compute(_store, ModPaths, ScenarioDesignWriterTests.DraftWithBunkhouse(_store, "Bunk")).Valuation!;
 
-        Assert.That(bunk.Ships, Is.GreaterThan(plain.Ships), "the Bunkhouse I starter ship is valued");
-        Assert.That(bunk.Total, Is.GreaterThan(plain.Total));
+        Assert.That(bunk.Ships.Build, Is.GreaterThan(plain.Ships.Build), "the Bunkhouse I starter ship is valued");
+        Assert.That(bunk.Total.Build, Is.GreaterThan(plain.Total.Build));
         Assert.That(bunk.Bank, Is.EqualTo(plain.Bank));
     }
 

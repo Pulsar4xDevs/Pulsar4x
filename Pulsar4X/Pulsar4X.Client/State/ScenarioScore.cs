@@ -16,7 +16,11 @@ public static class ScenarioScore
 {
     public const string Heading = "Start score";
     public const string NotCapNote = "The assets valuation of the player corporation at the start. A score only, not a cap.";
-    public const string NotScoredYet = "Not scored yet. Press Score the start; press it again after changes.";
+    public const string NotScoredYet = "Not scored yet. Press Score the start.";
+    public const string Scoring = "Scoring the start in the background...";
+    public const string Rescoring = "Rescoring after your changes; the greyed score is the previous one.";
+    public const string GameLoadedNote = "The start is not scored while a game is loaded: building a start would disturb the running game.";
+    public const string ButtonTooltip = "Scores the start again now. It also rescores by itself a moment after each change, in the background, without saving.";
     public const string Fallback = "The start could not be scored";
 
     public static ScenarioScoreResult Compute(IScenarioStore store, IReadOnlyList<string> modManifestPaths, ScenarioDraft draft)

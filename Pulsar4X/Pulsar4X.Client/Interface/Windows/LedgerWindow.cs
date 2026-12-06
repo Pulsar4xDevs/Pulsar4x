@@ -80,15 +80,26 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
         }
     }
 
-    /// <summary>The five categories and Total in a table, then the unscored population line.
+    /// <summary>The categories and Total in a table (build cost, then market price in brackets; the bank's
+    /// ledger balance and liabilities indented and greyed under it), then the unscored population line.
     /// Also used by the scenario creator's start score.</summary>
     internal static void DrawAssetsValuation(AssetsValuationView valuation, string id)
     {
+        ImGui.TextDisabled(AssetsValuationLines.ValueNote);
         if (ImGui.BeginTable("##assets-valuation-" + id, 2, ImGuiTableFlags.SizingFixedFit))
         {
             foreach (var row in AssetsValuationLines.Rows(valuation))
             {
                 ImGui.TableNextColumn();
+                if (row.Detail)
+                {
+                    ImGui.Indent();
+                    ImGui.TextDisabled(row.Label);
+                    ImGui.Unindent();
+                    ImGui.TableNextColumn();
+                    ImGui.TextDisabled(row.Amount);
+                    continue;
+                }
                 ImGui.TextUnformatted(row.Label);
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(row.Amount);

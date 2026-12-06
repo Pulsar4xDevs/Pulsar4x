@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 
@@ -49,8 +50,8 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
 
     string _status = "";
     string _errorMessage = "";
-    /// <summary>The last start score; null until "Score the start" is pressed on this draft.</summary>
-    ScenarioScoreResult? _score;
+    /// <summary>The start score, rescored in the background a moment after each change to the draft.</summary>
+    readonly ScenarioScoreScheduler _scorer = new();
 
     private ScenarioCreatorWindow()
     {
@@ -252,25 +253,58 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         }
     }
 
-    /// <summary>Backlog 23: the "Score the start" button and the last score, or why it could not be
-    /// computed. A score only: it never disables Save.</summary>
+    /// <summary>Backlog 23: the start score, rescored on a background thread a moment after each change
+    /// (<see cref="ScenarioScoreScheduler"/>), with "Score the start" as a manual fallback. While it
+    /// rescores, the previous score shows greyed. Not while a game is loaded: building a start clears the
+    /// engine's process-wide event singletons the running game uses. A score only: it never disables Save.</summary>
     private void DisplayScore(ScenarioDraft draft)
     {
         ImGui.TextDisabled(ScenarioScore.NotCapNote);
-        if (ImGui.Button("Score the start") && _uiState.Scenarios != null)
+        var scenarios = _uiState.Scenarios;
+        bool gameLoaded = _uiState.IsGameLoaded;
+        double now = ImGui.GetTime();
+        // The draft as text: a change to it restarts the debounce, and the copy scored is made from it here,
+        // on the UI thread, so the background build never reads the draft while it is edited.
+        string draftText = JsonConvert.SerializeObject(draft);
+        _scorer.Observe(now, draftText, scenarios != null && !gameLoaded, () =>
         {
-            CopyBuffersTo(draft);
-            _score = ScenarioScore.Compute(_uiState.Scenarios, RequiredModPaths(draft.BaseScenarioId), draft);
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Builds the starting game from this draft without saving it and appraises the player corporation. It takes a few seconds.");
+            var copy = JsonConvert.DeserializeObject<ScenarioDraft>(draftText)!;
+            copy.FactionName = _factionName;
+            copy.FactionAbbreviation = _factionAbbreviation;
+            var modPaths = RequiredModPaths(copy.BaseScenarioId);
+            return () => ScenarioScore.Compute(scenarios!, modPaths, copy);
+        });
 
-        if (_score == null)
-            ImGui.TextDisabled(ScenarioScore.NotScoredYet);
-        else if (_score.Valuation == null)
-            ImGui.TextWrapped(_score.Error ?? ScenarioScore.Fallback);
+        if (gameLoaded)
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Score the start"))
+            _scorer.ScoreNow(now);
+        if (gameLoaded)
+            ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(gameLoaded ? ScenarioScore.GameLoadedNote : ScenarioScore.ButtonTooltip);
+
+        var score = _scorer.Score;
+        bool computing = _scorer.IsComputing;
+        if (gameLoaded)
+            ImGui.TextDisabled(ScenarioScore.GameLoadedNote);
+        else if (computing)
+            ImGui.TextDisabled(score == null ? ScenarioScore.Scoring : ScenarioScore.Rescoring);
+
+        if (score == null)
+        {
+            if (!gameLoaded && !computing)
+                ImGui.TextDisabled(ScenarioScore.NotScoredYet);
+            return;
+        }
+        if (computing)
+            ImGui.BeginDisabled();
+        if (score.Valuation == null)
+            ImGui.TextWrapped(score.Error ?? ScenarioScore.Fallback);
         else
-            LedgerWindow.DrawAssetsValuation(_score.Valuation, "scenario-score");
+            LedgerWindow.DrawAssetsValuation(score.Valuation, "scenario-score");
+        if (computing)
+            ImGui.EndDisabled();
     }
 
     /// <summary>Component designs, ship designs, and what each base colony and faction starts
@@ -979,7 +1013,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
         _catalog = catalog;
         _baseRace = baseRace;
         _rolls.Clear();
-        _score = null;
+        _scorer.Reset(ImGui.GetTime());
         _name = draft.Name;
         _description = draft.Description;
         _author = draft.Author;
