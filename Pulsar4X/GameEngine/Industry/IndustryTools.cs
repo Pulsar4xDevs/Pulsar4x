@@ -272,9 +272,17 @@ namespace Pulsar4X.Industry
                         industryPointsToUse >= 1)
                     {
                         //gather availible resorces for this job.
-                        //right now we take all the resources we can, for an individual item in the batch.
+                        //an item's inputs are taken together, once the stores hold all of them. Taking part of them
+                        //while waiting for the rest locked them away from other jobs: a Silicon Mine waiting on
+                        //Space-Crete held the Silicon its own Space-Crete feeder needed.
                         //even if we're taking more than we can use in this turn, we're using/storing it.
                         IDictionary<string, long> resourceCosts = batchJob.ResourcesRequiredRemaining;
+
+                        if (resourceCosts.Any(kv => kv.Value > 0 && stockpile.GetUnitsStoredByDesign(InputItem(stockpile, kv.Key), false) < kv.Value))
+                        {
+                            batchJob.Status = IndustryJobStatus.MissingResources;
+                            break;
+                        }
 
                         var totalResourceReq = resourceCosts.Sum(item => item.Value);
 
@@ -433,23 +441,30 @@ namespace Pulsar4X.Industry
             return nameplate.Value * 24 * Math.Clamp(powerShare, 0, 1);
         }
 
+        /// <summary>The cargo good or component design a job input id names.</summary>
+        static ICargoable InputItem(CargoStorageDB fromCargo, string id)
+        {
+            ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
+            if (cargoItem is null)
+            {
+                if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(id, out var design))
+                {
+                    if (design != null)
+                        cargoItem = (ICargoable)design;
+                }
+                else
+                {
+                    throw new Exception("Cant build from non ICargoable Items");
+                }
+            }
+            return cargoItem!;
+        }
+
         internal static void ConsumeResources(CargoStorageDB fromCargo, ref IDictionary<string, long> toUse)
         {
             foreach (var kvp in toUse.ToArray())
             {
-                ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
-                if (cargoItem is null)
-                {
-                    if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
-                    {
-                        if (design != null)
-                            cargoItem = (ICargoable)design;
-                    }
-                    else
-                    {
-                        throw new Exception("Cant build from non ICargoable Items");
-                    }
-                }
+                ICargoable cargoItem = InputItem(fromCargo, kvp.Key);
                 // A component design counts both stacked under its design ID and as individual instances
                 // (factory output is one entry per part); everything else is a plain stack.
                 long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem, false), kvp.Value);
@@ -701,7 +716,10 @@ namespace Pulsar4X.Industry
         /// Every input in <paramref name="required"/> (the current item's remaining resource needs, by id) that the
         /// stockpile holds less of. Inputs the faction has no cargo good or design for are skipped. Each carries how much
         /// the colony's queued jobs will still make of it (<see cref="QueuedOutput"/>), so feeding the same input twice
-        /// only queues what is still short. <paramref name="parent"/> is the job asking: it never counts as its own supply.
+        /// only queues what is still short. What the colony's other queued jobs still need of the input
+        /// (<see cref="RemainingResourceDemand"/>) is taken from the stock first, then from that queued output, so four jobs
+        /// needing 10,000 each are fed 40,000 in all. <paramref name="parent"/> is the job asking: it never counts as its
+        /// own supply or demand.
         /// </summary>
         /// <summary>Units one batch of the design makes: its <c>OutputAmount</c>, with 0 (or no design) counted as 1.</summary>
         internal static long OutputPerItem(IConstructableDesign? design)
@@ -711,6 +729,27 @@ namespace Pulsar4X.Industry
         {
             var found = new List<InputShortfall>();
             var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+            // What the colony's other queued jobs still need of these inputs. It claims the stock first, then what the
+            // queued jobs will make, so one feeder's output is not counted as supply for every job that needs it.
+            var otherDemand = new Dictionary<string, long>();
+            if (colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            {
+                foreach (var line in industry.ProductionLines.Values)
+                {
+                    foreach (var other in line.Jobs)
+                    {
+                        if (ReferenceEquals(other, parent) || other.Refit != null || other.Recycle != null)
+                            continue;
+                        if (other.StockThreshold != null && !other.StockBatchStarted)
+                            continue;
+                        foreach (var (id, units) in RemainingResourceDemand(other))
+                        {
+                            if (required.ContainsKey(id))
+                                otherDemand[id] = otherDemand.GetValueOrDefault(id) + units;
+                        }
+                    }
+                }
+            }
             foreach (var kvp in required)
             {
                 ICargoable? cargoItem = info.Data.CargoGoods.GetAny(kvp.Key);
@@ -721,10 +760,15 @@ namespace Pulsar4X.Industry
                     else
                         continue;
                 }
+                long others = otherDemand.GetValueOrDefault(kvp.Key);
                 long stored = stockpile?.GetUnitsStoredByDesign(cargoItem, false) ?? 0;
-                if (kvp.Value - stored > 0)
-                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, stored,
-                        cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0));
+                long inStock = Math.Max(0, stored - others);
+                if (kvp.Value - inStock > 0)
+                {
+                    long queued = cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0;
+                    long othersAfterStock = Math.Max(0, others - stored);
+                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, inStock, Math.Max(0, queued - othersAfterStock)));
+                }
             }
             return found;
         }

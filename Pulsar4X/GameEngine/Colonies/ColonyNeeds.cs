@@ -99,7 +99,7 @@ namespace Pulsar4X.Colonies
         public const double LuxuryPer1000PerMonth = 0.5;
         /// <summary>Water a colony on a habitable ocean world draws free each day (about half a 1 km² ice mine), kg.</summary>
         public const long LocalWaterPerDay = 10_000;
-        /// <summary>Stock the free local water fills to when the colony has no water Make rule, kg.</summary>
+        /// <summary>Stock the free local water fills to, kg. A water Make rule does not raise it.</summary>
         public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
@@ -534,8 +534,9 @@ namespace Pulsar4X.Colonies
         }
 
         /// <summary>
-        /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to the water
-        /// rule's Make (IndustryMin), else <see cref="LocalWaterStock"/>. Earth's farms and refineries (Space-Crete) draw from
+        /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to
+        /// <see cref="LocalWaterStock"/>. A water stock rule's Make is not filled for free; industry or the market fills
+        /// that. Earth's farms and refineries (Space-Crete) draw from
         /// it; an Ice Mine is only needed for more. Returns kg added.
         /// </summary>
         public static long LocalWaterDays(Entity colony, int days)
@@ -545,8 +546,7 @@ namespace Pulsar4X.Colonies
             var water = Cargo(colony, WaterId);
             if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
-            long cap = Pulsar4X.Logistics.StockRules.Get(colony, WaterId)?.Min is long make ? make : LocalWaterStock;
-            long add = Math.Min(LocalWaterPerDay * days, cap - storage.GetUnitsStored(water, false));
+            long add = Math.Min(LocalWaterPerDay * days, LocalWaterStock - storage.GetUnitsStored(water, false));
             if (add <= 0)
                 return 0;
             return storage.AddCargoByUnit(water, add);

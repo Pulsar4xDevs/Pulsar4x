@@ -38,6 +38,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-11-08. Escrow reserves units only. Delivery frees that volume once and subtracts the mass of the units that left. A sub-unit remainder no longer sticks in escrow. Passenger load and unload do not index a colony passenger store.
 
+### Only the first mine gets a Space-Crete input job
+
+2026-12-07. Four mines each needing 10,000 Space-Crete got one 10,000 feeder: `IndustryTools.InputShortfalls` counted the first feeder's output as supply for every later mine. It now takes what the colony's other queued jobs still need (`RemainingResourceDemand`, idle stock orders and refits left out) off the stock first, then off the queued output, so the feeders together cover all four. The missing-inputs view shares the numbers. `IndustryChainingTests.FourFactoryJobs_AreFedForAllFour` passes.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -78,4 +82,4 @@ Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on th
 
 ### Off-Earth water industry is a later step
 
-2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to the water Make or 30 t. Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
+2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.

@@ -1494,6 +1494,13 @@ namespace Pulsar4X.Engine.Api
 
             if (RejectGoalWithoutCaptain(commanded) is { } rejected)
                 return rejected;
+            // A single ship's planner marks an already-surveyed body done at once, so the order would
+            // vanish with nothing said. A fleet also surveys the body's moons, so it is left to plan.
+            if (!commanded.HasDataBlob<FleetDB>()
+                && TryResolve(cmd.BodyId, out var target)
+                && target.TryGetDataBlob<GeoSurveyableDB>(out var surveyable)
+                && RejectAlreadySurveyed(commanded, surveyable) is { } done)
+                return done;
             var goal = new Goal(GoalType.ServeyBodies)
             {
                 TargetEntityID = cmd.BodyId,
@@ -1862,17 +1869,23 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The ship has no geological survey gear.");
             if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
                 return CommandResult.Reject("Nothing to geo-survey here.");
-            int shipTier = GeoSurveyLevels.ShipSurveyTier(ship);
-            if (!surveyable.NeedsSurvey(ship.FactionOwnerID, shipTier))
-            {
-                int cap = GeoSurveyLevels.FactionSurveyTierCap(ship.Manager?.Game, ship.FactionOwnerID);
-                if (cap > shipTier && surveyable.NeedsSurvey(ship.FactionOwnerID, cap))
-                    return CommandResult.Reject("This ship needs a Crust Surveyor to survey this body further.");
-                return CommandResult.Reject("Nothing to geo-survey here.");
-            }
+            if (RejectAlreadySurveyed(ship, surveyable) is { } done)
+                return done;
             if (!IsAtGeoSite(ship, body))
                 return CommandResult.Reject("The ship is not at this body.");
             return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+        }
+
+        /// <summary>Null while the ship's survey tier can still raise the body's level, else the refusal.</summary>
+        static CommandResult? RejectAlreadySurveyed(Entity ship, GeoSurveyableDB surveyable)
+        {
+            int shipTier = GeoSurveyLevels.ShipSurveyTier(ship);
+            if (surveyable.NeedsSurvey(ship.FactionOwnerID, shipTier))
+                return null;
+            int cap = GeoSurveyLevels.FactionSurveyTierCap(ship.Manager?.Game, ship.FactionOwnerID);
+            if (cap > shipTier && surveyable.NeedsSurvey(ship.FactionOwnerID, cap))
+                return CommandResult.Reject("This ship needs a Crust Surveyor to survey this body further.");
+            return CommandResult.Reject("Nothing to geo-survey here.");
         }
 
         CommandResult PlotGravSurvey(Entity ship, Entity site)
