@@ -11,16 +11,17 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// A job takes an item's inputs only once the stores hold all of them. In the 2026-12-06 EarlyTech playthrough a
-/// Silicon Mine took Earth's 5000 Silicon on day 1, then waited for Space-Crete for the rest of the game, and the
-/// Space-Crete it waited for needs Silicon.
+/// A job starts at once and takes its inputs as they arrive (trickle); it does not wait until the stores hold all of an
+/// item's inputs together. (Jon, 7 Dec 2026: the wait-for-all rule of 3343b7511 is reverted. A Silicon Mine waiting on
+/// Space-Crete may hold Earth's Silicon; with a market head seated, the colony's sell listings hold back what its
+/// queued jobs still need.)
 /// </summary>
 [TestFixture]
 [NonParallelizable]
 public class JobInputsTogetherTests
 {
     [Test]
-    public void AJobShortOfOneInput_TakesNoneOfTheOthers_AndAJobWithAllItsInputsStillRuns()
+    public void AJobShortOfOneInput_StartsAtOnce_AndTakesTheInputsThatAreStored()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
         var info = created.Faction.GetDataBlob<FactionInfoDB>();
@@ -41,10 +42,10 @@ public class JobInputsTogetherTests
 
         IndustryTools.ConstructStuff(earth);
 
-        Assert.That(storage.GetUnitsStoredByDesign(silicon, false), Is.EqualTo(5000), "the mine left the Silicon in the stores");
-        Assert.That(mine.ResourcesRequiredRemaining, Is.EqualTo(mine.ResourcesCosts), "the mine took none of its inputs");
-        Assert.That(mine.ProductionPointsLeft, Is.EqualTo(mine.ProductionPointsCost));
-        Assert.That(mine.Status, Is.EqualTo(IndustryJobStatus.MissingResources));
+        Assert.That(mine.ResourcesRequiredRemaining["space-crete"], Is.EqualTo(mine.ResourcesCosts["space-crete"]), "no Space-Crete to take");
+        Assert.That(mine.ResourcesRequiredRemaining["silicon"], Is.LessThan(mine.ResourcesCosts["silicon"]), "the mine took the Silicon that was stored");
+        Assert.That(storage.GetUnitsStoredByDesign(silicon, false), Is.LessThan(5000));
+        Assert.That(mine.ProductionPointsLeft, Is.LessThan(mine.ProductionPointsCost), "and worked on what it took");
         Assert.That(plastic.NumberCompleted, Is.GreaterThan(0), "plastic has all its inputs, so it is made");
     }
 }

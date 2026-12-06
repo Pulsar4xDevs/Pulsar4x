@@ -109,8 +109,8 @@ public class ProductionThroughputTests
         {
             var line = industry.ProductionLines.First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
             foreach (var l in industry.ProductionLines.Values) l.Jobs.Clear();
-            // The last item's unused inputs leave, so the stores have room for all of this one's (a job takes an
-            // item's inputs only when they are all there).
+            // The last item's unused inputs leave, so the stores have room for all of this one's and each item is
+            // measured on a full set of inputs (the gunship and dropship once made 400 on a partial set).
             if (previous != null)
                 foreach (var (id, amount) in Info.IndustryDesigns[previous].ResourceCosts)
                 {
