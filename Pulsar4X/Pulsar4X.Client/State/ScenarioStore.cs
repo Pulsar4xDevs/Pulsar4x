@@ -14,6 +14,10 @@ public interface IScenarioStore
     /// mod set and scenario for the creator's pick-lists.</summary>
     (ScenarioDraft Draft, NewGameCatalog Catalog) NewDraft(IReadOnlyList<string> modManifestPaths, string baseScenarioId);
 
+    /// <summary>The templates, designs, armor, colonies and factions the shipped scenario
+    /// <paramref name="baseScenarioId"/> loads, for checking and filling a designs draft.</summary>
+    ScenarioDesignCatalog DesignCatalog(IReadOnlyList<string> modManifestPaths, string baseScenarioId);
+
     /// <summary>Writes the draft into its folder (choosing the folder and namespace on the first
     /// save) and returns the path of the saved scenarioInfo.json. Throws with a player-facing
     /// message when it cannot.</summary>

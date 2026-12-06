@@ -43,6 +43,9 @@ public sealed class ScenarioDraft
     public int RandomSeed { get; set; }
 
     public RaceDraft Race { get; set; } = new ();
+
+    /// <summary>Component designs, starting ship designs and per colony or faction design lists.</summary>
+    public ScenarioDesignsDraft Designs { get; set; } = new ();
 }
 
 /// <summary>The player race of a user scenario: the <c>SpeciesBlueprint</c> fields the creator
