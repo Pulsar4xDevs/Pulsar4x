@@ -172,6 +172,137 @@ Water:
 
 Recommended: C1 with cap (a)/(b), plus C3 as the useful sink. C4 stays as it is.
 
+## 5. Water shortage
+
+Flooding is one half of the water problem. The other half is that off-Earth colonies run short. One design has to cover both: each colony's water should sit in a **band**. Below the floor X it is bought or made. Above the ceiling Y, free and by-product sources stop (the C1 rule) and the market sells.
+
+Luna and Ceres exist only in the warp-tech start (`GameData/scenarios/warp-tech-start/colonies.json`). The early-tech start has Earth colonies only.
+
+### Water use per person and per facility
+
+- Off-world people drink 1 kg/person/day (`ColonyNeeds.WaterPerPersonPerDay`). A self-supplied world (every species has colony cost 0, so Earth) draws none.
+- Farms: 1 kg water per kg food (`materials.json` food). A standard Farm (`farm-site`, Size 5,000) grows 2,000 kg/day and uses 500 staff. The Prefab Farm (Size 2,500) grows 1,000 kg/day. Farms stop at `FoodCap`: the food Make if one is set, else the food row's Max, else 180 days of food use (at least 30 t).
+- Space-Crete: 5 water per 100 (`materials.json`). Only as much is made as queued jobs need.
+- Nothing else uses water. The only recipes that list it are food and Space-Crete.
+- Hold: an off-world colony keeps 180 days of water use back from sale (`HoldUnits`). This does not apply when a demand row with a Min sets the hold instead, as Luna's does.
+
+### Current flow per colony (warp-tech start)
+
+| Colony | People | Sources | Uses | Net, t/day | Start stock | Lasts |
+|---|---|---|---|---|---|---|
+| Player Earth | 8,000 (self-supplied) | free local water: 10 t/day, fills to 30 t | Space-Crete only (~0.1 t/day, Tweaker's figure); no farms | +9.9 spare, but stock is held at 30 t | 0 (fills in 3 days) | never runs out |
+| Americas Compact (Earth) | 1,000,000 (self-supplied) | free local water: 10 t/day, fills to 30 t | 2 Farms + 1 Prefab Farm = up to 5 t/day while food is under its Make; Space-Crete; **sells water** (`"Role": "Sell"`) | about +5 for sale while the farms run, up to +10 when they stop | 100 t | never runs out; it is the only Earth seller |
+| Sino-Pacific, Euro (Earth) | 1,000,000 each | free local water: 10 t/day each, fills to 30 t | Space-Crete only; no farms; **no water row**, so nothing is sold | about +10 each, unused | 0 | never runs out |
+| Luna Concord | 12,000 | the market only: a Buy row with `GapPerDay` 16,000, so Min = 180 × 16 t = 2,880 t | people 12 t + 2 Farms 4 t = **16 t/day** | −16 + whatever it buys | 2,880 t (exactly its Min, so it bids from day 1) | 180 days with no imports; about 260 days if it buys Americas' 5 t/day; about 480 days at 10 t/day |
+| Ceres Depot | 800 | none in data (see below) | people 0.8 t/day; Space-Crete from its 5 refineries when they build | −0.8 or more | 145 t | about 180 days, less if it builds |
+| Mars Outpost (not a bloc) | 1,000 | its own 1 km² Ice Mine: 22.5 t/day × accessibility 0.16 ≈ 3.6 t/day | people 1 t + Prefab Farm 1 t = 2 t/day | about +1.6 | 280 t | self-sufficient; the only off-Earth water source today |
+
+**Why Luna drains.** It uses 16 t/day and has no source of its own:
+- `systems/sol/luna.json` lists no water deposit, crust or mantle. Its two Prefab RoboMiners list water in `MiningAmountDict`, but they mine nothing there. An Ice Mine on Luna would also mine nothing.
+- The only water for sale is Americas Compact's. Americas gets 10 t/day free at most, the free water stops at 30 t, and up to 5 t/day of it goes to Americas' own farms. So Luna can buy 5 to 10 t/day at best, against a use of 16 t/day.
+- Sino-Pacific and Euro each top up 10 t/day to 30 t and use almost none of it. They list no water, so none of it reaches the market.
+- Even with every Earth colony selling, the 30 t cap per colony means a slow hauler empties each seller and then waits for the 10 t/day refill.
+
+**Why Ceres has no buy order.** Its blueprint `Market` list has food, consumer goods, medical supplies and luxuries, but no water row. Water is only in its starting cargo (145 t, about 180 days).
+
+From reading the code (not checked in a run), the market may still buy for it:
+- Ceres is an NPC colony, so its warehouse administrator is on by default (`StockRules.AdminManagesWarehouse`).
+- `ManageWarehousePlan` raises the water MarketMin to `HoldUnits`, which is 180 × 0.8 t = 144 t.
+- `StockRules.AddSellRows` then adds an auto-priced water row at the seed bid.
+- So Ceres probably bids once its stock falls below 144 t, which is within a few days.
+- That bid is a tier-1 row with no `GapPerDay`. Ceres is in the main belt, and the only seller is on Earth.
+
+What Ceres really lacks is a seller in reach and a hauler. Whether a hauler takes a 1 t/day job that far is untested.
+
+### Tweaker's balance notes (7 Dec 2026) against the code
+
+Matches:
+- 10 t/day free water on ocean worlds with hydrosphere ≥ 30 that are self-supplied.
+- A standard Farm uses about 2 t/day.
+- Space-Crete uses 5 water per 100.
+- Luna uses about 16 t/day and buys only Earth's water.
+- Ceres has no water row in its data.
+
+Differences:
+- **Free water cap.** The notes say it fills "up to the Make target or 30 t". Since `dea438983` it fills to 30 t only. A water Make rule does not raise it (`LocalWaterStock`).
+- **Who uses water.** The notes say "only Space-Crete and food". People also drink: off-world colonists use 1 kg/day each. That is 12 of Luna's 16 t/day.
+- **Why Luna buys only Earth's water.** It has no water deposit at all (`luna.json`), so neither its RoboMiners nor an Ice Mine could supply it.
+- **Ceres' bid.** Ceres probably still gets an automatic bid from its warehouse administrator (see above). This is from reading the code; it was not run.
+- **Space-Crete's ~100 kg/day** was not checked in a run.
+
+### Options
+
+The options can be combined. Each one says what it changes, and how it fits the band.
+
+**W1. Let Earth's free water reach the market (data only).**
+- Add `{ "CargoId": "water", "Role": "Sell" }` to the Sino-Pacific and Euro Consortium blueprints in warp-tech `colonies.json` (early-tech too, for consistency).
+- Earth's sellable free water rises from about 5–10 t/day (Americas only) to about 25–30 t/day across three sellers, which covers Luna's 16 t/day.
+- The free source, its 10 t/day rate and its 30 t cap do not change. Each Earth colony still stops at 30 t, so this adds no flooding.
+- Band: X = 0 on Earth (self-supplied people drink none), Y = 30 t.
+- Trade-offs: free water stays limited to self-supplied ocean worlds, as the agent-notes item asks. Earth stays the system's only water exporter, so Luna depends on haulers. It does nothing for a colony outside hauler range.
+- Changes: `GameData/scenarios/warp-tech-start/colonies.json` (and early-tech).
+
+**W2. Raise or scale Earth's free water so it can export (engine constants).**
+- **W2a:** `LocalWaterPerDay` 10 → 20 t/day and `LocalWaterStock` 30 → 60 t. Each Earth colony then has 20 t/day to spare and a 3-day buffer for a hauler to collect.
+- **W2b:** keep 10 t/day, and let the cap follow the colony's water Stock Max (Sell, `MarketMax`) when one is set, else 30 t. The cap is still hard. A player who wants to export sets Stock Max, which raises Y, and the market sells above it.
+  - This is not the Make rule that `dea438983` removed (free water never fills to a Make). It reads the Sell line instead. Jon should confirm this does not reopen that decision.
+- Band: Y = `LocalWaterStock` (W2a) or Stock Max (W2b). This is a C1 cap applied to a main product, so it is consistent with §4.
+- Trade-offs: more free water, made by fiat. It weakens any reason to build ice mining. It does not help Ceres unless haulers reach it. W2a is a balance change to a number Tweaker set on purpose.
+- Changes: `GameEngine/Colonies/ColonyNeeds.cs` (`LocalWaterPerDay`, `LocalWaterStock`, `LocalWaterDays`; for W2b, read `StockRules.Get(colony, "water")?.Max`). Update `EarthWaterTests`.
+
+**W3. An off-Earth water source.** This is the "later step" in agent-notes.
+- **W3a: Ice Mine where there is ice.** The existing 1 km² Ice Mine (`dedicated-mine`, water):
+  - output 22,500 kg/day × accessibility;
+  - 100 workers (the water rate is 0.0001 per m²);
+  - about 940 kW installed (1 kWh/kg);
+  - cost: 50 t mass, including 10 t Space-Crete (which needs 0.5 t water) and 22.5 t iron.
+
+  Luna needs a water deposit added for this to work, for example `{ "Id": "water", "Abundance": 0.05, "Accessibility": 0.3 }` (polar ice) in `systems/sol/luna.json`. That gives about 6.75 t/day per km², so about 2.5 km² covers 16 t/day.
+
+  Ceres uses `"MineralGeneration": "random"`. Dwarf-planet water abundance is 0.3, so it probably has ice, but this is not guaranteed.
+
+  Trade-off: it still needs Space-Crete, so Space-Crete needs water first. That is the closed loop agent-notes describes.
+- **W3b: a Prefab Ice Harvester.** An `automine`-style template that digs water only. It needs no Space-Crete, can be carried as freight, and has crew 0.
+  - Proposed: `MiningAmount` = Size × 500 kg/day × tech, which is 5× the RoboMiner's per-mineral rate, as the dedicated mine is.
+  - Size 5 gives 2.5 t/day at accessibility 1, with about 104 kW installed and a mass of 4 t (Size × 800, the RoboMiner's mass rule).
+  - Ceres needs one unit. Luna needs about 7 at accessibility 1, and still needs a water deposit.
+  - This breaks the Space-Crete loop.
+- Band: a mine is a main product, so it needs the C1 cap on main products (decision 11) with Y = max(X, Stock Max). Otherwise an ice mine floods exactly as regolith would.
+- Changes: `basemod/TemplateFiles/installations.json` (new template, W3b), `scenarios/*/designs/componentDesigns.json` (new design), the colonies' `ComponentDesigns` lists, `systems/sol/luna.json` (deposit, W3a), and `MineResourcesProcessor.cs` for the cap.
+
+**W4. Water as a by-product of regolith refining** (ties into §3).
+- Add water to the refining returns, for example 20 kg per 1,000 kg regolith (2%, "volatiles").
+- Earth's start refinery at F2 (~20 t regolith/day) would return about 0.4 t/day water. Ceres' 0.8 t/day would need about 40 t/day of regolith refined.
+- It cannot carry Luna: 16 t/day at 2% is 800 t/day of regolith. Also, `luna.json` lists no regolith deposit either, so with M1 Luna mines no regolith.
+- A water by-product on the mines themselves (`ByProducts` water on a crust mineral) has the same deposit problem, and adds a second flood source.
+- Band: the returned water counts toward the same C1 cap Y. Above Y, the refining job's water return is lost (it becomes tailings).
+- Trade-off: a small, thematic trickle that cannot be the fix on its own.
+- Changes: the refining recipe from §3 (`materials.json` returns), the C1 cap.
+
+**W5. Default water buy rows for colonies that use water (data, plus the playthrough runner).**
+- Give Ceres a Buy row like Luna's: `{ "CargoId": "water", "Role": "Buy", "HoldDays": 180, "BidFactor": 0.75, "GapPerDay": 800 }`. That gives Min = X = 144 t, as a demand row with a reorder lot, instead of relying on the admin's auto-priced row.
+- The player's off-world colonies get no admin rules. There the playthrough `marketMin` step, or the player, sets X.
+- Trade-offs: a bid is not a supply. W5 only helps together with W1 or W2 (a seller) and a hauler that reaches the belt. It is cheap and makes the demand visible.
+- Changes: warp-tech `colonies.json` (Ceres Market list).
+
+### The band, in one rule
+
+| Colony kind | Floor X (buy or make below) | Ceiling Y (free and by-product sources stop; sell above) |
+|---|---|---|
+| Earth (self-supplied ocean world) | 0 for people; Space-Crete jobs' needs | `LocalWaterStock` 30 t (W1), 60 t (W2a), or Stock Max (W2b) |
+| Off-world colony | 180 days of use (`HoldUnits`), or a demand row's Min (Luna 2,880 t, Ceres 144 t with W5) | max(X, Stock Max); without a Stock Max, X + 30 days of use (Luna 3,360 t, Ceres 168 t) |
+
+Rules for X and Y:
+- X < Y always, so no source fills while the market sells the same good.
+- Free water and by-products stop at Y (C1).
+- The market sells only above Y (C4).
+
+Recommended:
+- First pass: W1 + W5. These are data only, cover Luna's 16 t/day and give Ceres a visible bid.
+- Later: W3b, the real off-Earth industry, once the C1 cap covers main products.
+- W4 only as a small extra.
+- W2 only if W1's haulage proves too slow.
+
 ## Files and classes each option touches
 
 | Option | Files |
@@ -186,6 +317,12 @@ Recommended: C1 with cap (a)/(b), plus C3 as the useful sink. C4 stays as it is.
 | C1 / C2 | `MineResourcesProcessor.cs` (cap check per mined good), `StockRules` (cap lookup) |
 | C3 | `StockRules.RangeRefusal` and the job queueing that Recycle uses, `RunMarketPlan` (so the market does not buy back what refining burns) |
 | Water cap change | `GameEngine/Colonies/ColonyNeeds.cs` (`LocalWaterDays`, `LocalWaterStock`) |
+| W1 | `GameData/scenarios/warp-tech-start/colonies.json` (and early-tech): water Sell rows on Sino-Pacific and Euro |
+| W2 | `GameEngine/Colonies/ColonyNeeds.cs` (`LocalWaterPerDay`, `LocalWaterStock`, `LocalWaterDays`; W2b reads the water Stock Max via `StockRules`); `EarthWaterTests` |
+| W3a | `GameData/systems/sol/luna.json` (water deposit); C1 cap on main products in `MineResourcesProcessor.cs` |
+| W3b | `basemod/TemplateFiles/installations.json` (Prefab Ice Harvester template), `scenarios/*/designs/componentDesigns.json`, colonies' `ComponentDesigns`; C1 cap |
+| W4 | the §3 refining recipe (water return); C1 cap |
+| W5 | `GameData/scenarios/warp-tech-start/colonies.json` (Ceres water Buy row) |
 
 ## Decisions for Jon
 
@@ -200,6 +337,11 @@ Recommended: C1 with cap (a)/(b), plus C3 as the useful sink. C4 stays as it is.
 9. Flood guard: C1 stop the by-product at a cap (recommended), or C2 discard. Cap source: (a) Stock Max, (b) a fixed default (50/200/1,000 t), or (c) N days of output.
 10. Auto-refine (C3) above IndustryMax: yes or no.
 11. Water: leave Earth's local cap at 30,000 as it is, or tie it to the colony's Market Min / Stock Max. Should ice-mine water get a C1-style cap?
+12. Water supply for Luna: W1 let Sino-Pacific and Euro sell their free water (recommended, data only), W2a raise the free water to 20 t/day / 60 t, or W2b let the cap follow Stock Max. Does W2b reopen `dea438983` (free water never fills to a Make)?
+13. Off-Earth water source: W3a Ice Mines (needs a water deposit on Luna; which abundance and accessibility?), W3b a Prefab Ice Harvester with no Space-Crete (recommended later step), or neither for now.
+14. Water from regolith refining (W4): yes at 2% (20 kg per 1,000 kg), another rate, or no.
+15. Ceres water: W5 an explicit Buy row (GapPerDay 800, Min 144 t; recommended), or rely on the admin's automatic row.
+16. The water band: floor X = 180 days of use (or a demand row's Min); ceiling Y = max(X, Stock Max), else X + 30 days of use. Should free water and by-products stop at Y (C1)?
 
 ## Tweaker flags
 
@@ -213,3 +355,11 @@ Recommended: C1 with cap (a)/(b), plus C3 as the useful sink. C4 stays as it is.
 - Earth local water: `LocalWaterPerDay` 10,000, `LocalWaterStock` 30,000 (unchanged unless decision 11).
 - Space-Crete recipe: 70 regolith per 100 (unchanged; it is now the second sink).
 - Regolith VolumePerUnit 0.0004 m³ (unchanged; it sets how fast a store floods).
+- Water use: 1 kg/person/day off-world, 1 kg per kg of food, 5 per 100 Space-Crete (all unchanged).
+- Luna water: 16 t/day use (12 t people + 4 t farms), `GapPerDay` 16,000, Min and start stock 2,880 t (180 days). These are unchanged; they are listed because the shortage is sized from them.
+- Ceres water: 0.8 t/day, 145 t start stock; W5 adds `GapPerDay` 800, Min 144 t.
+- W2a: `LocalWaterPerDay` 10 → 20 t/day, `LocalWaterStock` 30 → 60 t.
+- W3a: a Luna water deposit of Abundance 0.05, Accessibility 0.3, giving about 6.75 t/day per km² of Ice Mine (about 2.5 km² for Luna's 16 t/day).
+- W3b: Prefab Ice Harvester at Size × 500 kg/day × tech; Size 5 gives 2.5 t/day, about 104 kW, 4 t mass, crew 0.
+- W4: water return of 20 kg per 1,000 kg regolith refined.
+- Water band: X = 180 days of use; Y = max(X, Stock Max), else X + 30 days of use.
