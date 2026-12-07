@@ -450,6 +450,20 @@ namespace Pulsar4X.Client
                     var panel = SolarAt1AU.LivePanel(_componentDesigner);
                     if (panel != null)
                         GuiSolarRows(panel, designInfo);
+                    // The template's rows give max jump mass and energy per tonne; this adds a jump at max hull.
+                    foreach (var row in JumpDriveStats.ForComponent(JumpDriveStats.LiveDrive(_componentDesigner)))
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text(row.Label);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(row.Tooltip);
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(row.Value);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(row.Tooltip);
+                    }
                     ImGui.EndTable();
                 }
 
