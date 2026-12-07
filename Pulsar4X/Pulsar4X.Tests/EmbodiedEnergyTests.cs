@@ -304,7 +304,7 @@ public class EmbodiedEnergyTests
             decimal bid = good == "iron" ? EnergyPriceOracle.Bid(game, kWh) : 0;
             decimal anchor = bid > 0 ? (bid + ask) / 2 : ask;
             var today = depot.StarSysDateTime.Date;
-            var days = book.History[good].Where(d => d.Day.Date < today).ToList(); // today's live bucket may already exist
+            var days = book.PriceHistory[good].Daily.Where(d => d.Day.Date < today).ToList(); // today's live bucket may already exist
             Assert.That(days, Has.Count.EqualTo(MarketHistory.SeedDays), good);
             Assert.That(days[^1].Close, Is.EqualTo(Math.Round(anchor, 2, MidpointRounding.AwayFromZero)), good);
             foreach (var day in days)

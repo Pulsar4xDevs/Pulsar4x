@@ -14,8 +14,26 @@ namespace Pulsar4X.Engine
         /// <summary>A colony's daily power samples (<see cref="Pulsar4X.Energy.ColonyPowerDB.History"/>) and their rollups.</summary>
         public HistoryRetention ColonyPowerHistory { get; set; } = new();
 
+        /// <summary>
+        /// Each office's price buckets per good (<see cref="Pulsar4X.Logistics.LogiBaseDB.PriceHistory"/>) and their rollups.
+        /// The daily tier counts buckets (days with a trade or quote), so it always covers at least that many calendar days.
+        /// Keep it at least <see cref="Pulsar4X.Logistics.MarketRotation.FillWindowDays"/>: NPC listing rotation reads recent fills from it.
+        /// </summary>
+        public HistoryRetention MarketPriceHistory { get; set; } = new();
+
         /// <summary>Every faction's event log, and the space master's.</summary>
         public EventLogRetention EventLog { get; set; } = new();
+
+        /// <summary>Every ship, fleet and colony log book (<see cref="GameEngine.Engine.Orders.ShipLogDB"/>).</summary>
+        public ShipLogRetention ShipLog { get; set; } = new();
+
+        public const int DefaultForgetDestroyedContactDays = 365;
+
+        /// <summary>
+        /// A faction forgets its sensor contact on an entity that no longer exists (destroyed, not moved to another system)
+        /// this many days after it last detected it (<see cref="Pulsar4X.Sensors.SensorContactRetention"/>). 0 never forgets.
+        /// </summary>
+        public int ForgetDestroyedContactDays { get; set; } = DefaultForgetDestroyedContactDays;
     }
 
     /// <summary>
@@ -40,6 +58,24 @@ namespace Pulsar4X.Engine
 
         /// <summary>Calendar years kept one sample per year after the monthly tier. Older years are dropped.</summary>
         public int YearlyYears { get; set; } = DefaultYearlyYears;
+    }
+
+    /// <summary>
+    /// What one log book keeps. Routine lines are the ones written even when they repeat the last line (a colony's
+    /// industry and market lines); they have their own, shorter limits. The count is held on every line added (the
+    /// oldest of that group goes); the age is checked on the first line of each new day. 0 is no limit.
+    /// </summary>
+    public class ShipLogRetention
+    {
+        public const int DefaultMaxLines = 500;
+        public const int DefaultMaxAgeDays = 730;
+        public const int DefaultRoutineMaxLines = 200;
+        public const int DefaultRoutineMaxAgeDays = 365;
+
+        public int MaxLines { get; set; } = DefaultMaxLines;
+        public int MaxAgeDays { get; set; } = DefaultMaxAgeDays;
+        public int RoutineMaxLines { get; set; } = DefaultRoutineMaxLines;
+        public int RoutineMaxAgeDays { get; set; } = DefaultRoutineMaxAgeDays;
     }
 
     /// <summary>The most a log keeps of one event type: a count, an age in days, or both. 0 is no limit.</summary>

@@ -176,9 +176,16 @@ namespace Pulsar4X.Factions
 
         /// <summary>
         /// stores sensor contacts for the entire faction, when a contact is created it gets added here.
+        /// A re-acquired entity's new contact replaces the old one. A contact on a destroyed entity is forgotten after
+        /// <see cref="Pulsar4X.Engine.DataRetentionSettings.ForgetDestroyedContactDays"/> (<see cref="SensorContactRetention"/>).
         /// </summary>
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
+
+        /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
+        [JsonIgnore]
+        internal DateTime LastContactForgetDay;
+
         public Dictionary<EventType, bool> HaltsOnEvent { get; } = new ();
 
         [JsonProperty]

@@ -159,11 +159,12 @@ public class MarketHistoryTests
     }
 
     [Test]
-    public void CapTrimming_DropsOldestBeyondMaxDays()
+    public void DaysPastTheDailyTier_RollUpIntoWeeks()
     {
         var scene = Scene.Build(list: false, marketStock: 10);
         var start = scene.Market.StarSysDateTime.Date;
-        int days = MarketHistory.MaxDays + 5;
+        int dailyDays = HistoryRetention.DefaultDailyDays;
+        int days = dailyDays + 5;
         for (int i = 0; i < days; i++)
         {
             if (i > 0)
@@ -177,9 +178,12 @@ public class MarketHistoryTests
         }
 
         var kept = Days(scene, "iron");
-        Assert.That(kept, Has.Count.EqualTo(MarketHistory.MaxDays));
+        Assert.That(kept, Has.Count.EqualTo(dailyDays));
         Assert.That(kept[0].Day, Is.EqualTo(start.AddDays(5)));
         Assert.That(kept[kept.Count - 1].Day, Is.EqualTo(start.AddDays(days - 1)));
+        var weekly = scene.Market.GetDataBlob<LogiBaseDB>().PriceHistory["iron"].Weekly;
+        Assert.That(weekly.Sum(w => w.Days), Is.EqualTo(5), "the 5 oldest days are rolled up, not dropped");
+        Assert.That(weekly[0].Value.Day, Is.EqualTo(start));
     }
 
     [Test]
@@ -188,24 +192,24 @@ public class MarketHistoryTests
         var scene = Scene.Build(marketStock: 40, sell: 30, ask: 10, bid: 7);
         scene.Run(scene.Exchange(MarketSide.BuyFromMarket, 12));
         var original = scene.Market.GetDataBlob<LogiBaseDB>();
-        Assert.That(original.History.ContainsKey("iron"), Is.True);
-        long volume = original.History["iron"][0].Volume;
-        decimal close = original.History["iron"][0].Close;
-        DateTime day = original.History["iron"][0].Day;
+        Assert.That(original.PriceHistory.ContainsKey("iron"), Is.True);
+        long volume = original.PriceHistory["iron"].Daily[0].Volume;
+        decimal close = original.PriceHistory["iron"].Daily[0].Close;
+        DateTime day = original.PriceHistory["iron"].Daily[0].Day;
 
         var clone = (LogiBaseDB)original.Clone();
-        Assert.That(clone.History.ContainsKey("iron"), Is.True);
-        Assert.That(clone.History["iron"], Has.Count.EqualTo(1));
-        Assert.That(clone.History["iron"][0].Volume, Is.EqualTo(volume));
-        clone.History["iron"][0].Volume = 0;
-        clone.History["iron"][0].Close = 0;
-        Assert.That(original.History["iron"][0].Volume, Is.EqualTo(volume));
-        Assert.That(original.History["iron"][0].Close, Is.EqualTo(close));
+        Assert.That(clone.PriceHistory.ContainsKey("iron"), Is.True);
+        Assert.That(clone.PriceHistory["iron"].Daily, Has.Count.EqualTo(1));
+        Assert.That(clone.PriceHistory["iron"].Daily[0].Volume, Is.EqualTo(volume));
+        clone.PriceHistory["iron"].Daily[0].Volume = 0;
+        clone.PriceHistory["iron"].Daily[0].Close = 0;
+        Assert.That(original.PriceHistory["iron"].Daily[0].Volume, Is.EqualTo(volume));
+        Assert.That(original.PriceHistory["iron"].Daily[0].Close, Is.EqualTo(close));
 
         MarketBook.RemoveListing(scene.Market, "iron");
         Assert.That(MarketBook.TryGet(scene.Market, "iron", out _), Is.False);
-        Assert.That(original.History.ContainsKey("iron"), Is.True);
-        Assert.That(original.History["iron"][0].Volume, Is.EqualTo(volume));
+        Assert.That(original.PriceHistory.ContainsKey("iron"), Is.True);
+        Assert.That(original.PriceHistory["iron"].Daily[0].Volume, Is.EqualTo(volume));
 
         var settings = new JsonSerializerSettings
         {
@@ -217,13 +221,13 @@ public class MarketHistoryTests
         string json = JsonConvert.SerializeObject(original, settings);
         var loaded = JsonConvert.DeserializeObject<LogiBaseDB>(json, settings);
         Assert.That(loaded, Is.Not.Null);
-        Assert.That(loaded!.History, Is.Not.Null);
-        Assert.That(loaded.History.ContainsKey("iron"), Is.True);
-        Assert.That(loaded.History["iron"], Has.Count.EqualTo(1));
-        Assert.That(loaded.History["iron"][0].Volume, Is.EqualTo(volume));
-        Assert.That(loaded.History["iron"][0].Close, Is.EqualTo(close));
-        Assert.That(loaded.History["iron"][0].Day, Is.EqualTo(day));
-        Assert.That(loaded.History["iron"][0].Stock, Is.EqualTo(28));
+        Assert.That(loaded!.PriceHistory, Is.Not.Null);
+        Assert.That(loaded.PriceHistory.ContainsKey("iron"), Is.True);
+        Assert.That(loaded.PriceHistory["iron"].Daily, Has.Count.EqualTo(1));
+        Assert.That(loaded.PriceHistory["iron"].Daily[0].Volume, Is.EqualTo(volume));
+        Assert.That(loaded.PriceHistory["iron"].Daily[0].Close, Is.EqualTo(close));
+        Assert.That(loaded.PriceHistory["iron"].Daily[0].Day, Is.EqualTo(day));
+        Assert.That(loaded.PriceHistory["iron"].Daily[0].Stock, Is.EqualTo(28));
     }
 
     [Test]
@@ -240,7 +244,7 @@ public class MarketHistoryTests
         scene.Run(scene.Exchange(MarketSide.BuyFromMarket, 5));
 
         var book = scene.Market.GetDataBlob<LogiBaseDB>();
-        Assert.That(book.History, Is.Empty);
+        Assert.That(book.PriceHistory, Is.Empty);
         Assert.That(MarketBook.Stock(scene.Ship, scene.ShipIron), Is.EqualTo(5));
     }
 
@@ -399,14 +403,14 @@ public class MarketHistoryTests
         MarketHistory.SeedPriorDays(scene.Market);
         var book = scene.Market.GetDataBlob<LogiBaseDB>();
         int version = book.HistoryVersion;
-        var snapshot = book.History["iron"].Select(b => b.Copy()).ToList();
+        var snapshot = book.PriceHistory["iron"].Daily.Select(b => b.Copy()).ToList();
 
         MarketHistory.SeedPriorDays(scene.Market);
 
-        Assert.That(book.History["iron"], Has.Count.EqualTo(snapshot.Count));
+        Assert.That(book.PriceHistory["iron"].Daily, Has.Count.EqualTo(snapshot.Count));
         Assert.That(book.HistoryVersion, Is.EqualTo(version));
         for (int i = 0; i < snapshot.Count; i++)
-            AssertBucketEquals(book.History["iron"][i], snapshot[i]);
+            AssertBucketEquals(book.PriceHistory["iron"].Daily[i], snapshot[i]);
     }
 
     [Test]
@@ -469,11 +473,11 @@ public class MarketHistoryTests
             Relocation = true,
         }), Is.True);
         MarketHistory.SeedPriorDays(reloc.Market);
-        Assert.That(reloc.Market.GetDataBlob<LogiBaseDB>().History, Is.Empty);
+        Assert.That(reloc.Market.GetDataBlob<LogiBaseDB>().PriceHistory, Is.Empty);
 
         var unpriced = Scene.Build(list: false);
         MarketHistory.SeedPriorDays(unpriced.Market);
-        Assert.That(unpriced.Market.GetDataBlob<LogiBaseDB>().History, Is.Empty);
+        Assert.That(unpriced.Market.GetDataBlob<LogiBaseDB>().PriceHistory, Is.Empty);
 
         var policyOnly = Scene.Build(list: false, marketStock: 20);
         var policy = new ColonyMarketPolicyDB();
@@ -496,12 +500,12 @@ public class MarketHistoryTests
         var scene = Scene.Build(marketStock: 40, sell: 30, ask: 10, bid: 8);
         MarketHistory.SeedPriorDays(scene.Market);
         var original = scene.Market.GetDataBlob<LogiBaseDB>();
-        Assert.That(original.History["iron"], Has.Count.EqualTo(31));
+        Assert.That(original.PriceHistory["iron"].Daily, Has.Count.EqualTo(31));
 
         var clone = (LogiBaseDB)original.Clone();
-        Assert.That(clone.History["iron"], Has.Count.EqualTo(31));
+        Assert.That(clone.PriceHistory["iron"].Daily, Has.Count.EqualTo(31));
         for (int i = 0; i < 31; i++)
-            AssertBucketEquals(clone.History["iron"][i], original.History["iron"][i]);
+            AssertBucketEquals(clone.PriceHistory["iron"].Daily[i], original.PriceHistory["iron"].Daily[i]);
 
         var settings = new JsonSerializerSettings
         {
@@ -513,10 +517,10 @@ public class MarketHistoryTests
         string json = JsonConvert.SerializeObject(original, settings);
         var loaded = JsonConvert.DeserializeObject<LogiBaseDB>(json, settings);
         Assert.That(loaded, Is.Not.Null);
-        Assert.That(loaded!.History, Is.Not.Null);
-        Assert.That(loaded.History["iron"], Has.Count.EqualTo(31));
+        Assert.That(loaded!.PriceHistory, Is.Not.Null);
+        Assert.That(loaded.PriceHistory["iron"].Daily, Has.Count.EqualTo(31));
         for (int i = 0; i < 31; i++)
-            AssertBucketEquals(loaded.History["iron"][i], original.History["iron"][i]);
+            AssertBucketEquals(loaded.PriceHistory["iron"].Daily[i], original.PriceHistory["iron"].Daily[i]);
     }
 
     [Test]
@@ -529,10 +533,11 @@ public class MarketHistoryTests
             {
                 DateTime start = office.StarSysDateTime.Date;
                 var book = office.GetDataBlob<LogiBaseDB>();
-                if (book.History == null)
+                if (book.PriceHistory == null)
                     continue;
-                foreach (var days in book.History.Values)
+                foreach (var history in book.PriceHistory.Values)
                 {
+                    var days = history?.Daily;
                     if (days == null)
                         continue;
                     Assert.That(days.Any(b => b.Day.Date < start), Is.False);
@@ -565,10 +570,10 @@ public class MarketHistoryTests
                     continue;
                 if (HasPricedPolicy(office, listing.CargoId))
                     continue;
-                bool hasPrior = officeBook.History != null
-                    && officeBook.History.TryGetValue(listing.CargoId, out var days)
-                    && days != null
-                    && days.Any(b => b.Day.Date < officeStart);
+                bool hasPrior = officeBook.PriceHistory != null
+                    && officeBook.PriceHistory.TryGetValue(listing.CargoId, out var history)
+                    && history?.Daily != null
+                    && history.Daily.Any(b => b.Day.Date < officeStart);
                 Assert.That(hasPrior, Is.False, listing.CargoId);
 
                 if (PlanetNamed(office, "Earth") || PlanetNamed(office, "Luna"))
@@ -606,8 +611,8 @@ public class MarketHistoryTests
 
     static void AssertPriorSeed(LogiBaseDB book, string cargoId, DateTime start, decimal lastClose)
     {
-        Assert.That(book.History.ContainsKey(cargoId), Is.True);
-        var prior = book.History[cargoId].Where(b => b.Day.Date < start).ToList();
+        Assert.That(book.PriceHistory.ContainsKey(cargoId), Is.True);
+        var prior = book.PriceHistory[cargoId].Daily.Where(b => b.Day.Date < start).ToList();
         Assert.That(prior, Has.Count.EqualTo(30));
         Assert.That(prior[0].Day.Date, Is.EqualTo(start.AddDays(-30)));
         Assert.That(prior[29].Day.Date, Is.EqualTo(start.AddDays(-1)));
@@ -662,9 +667,9 @@ public class MarketHistoryTests
     static List<PriceBucket> Days(Scene scene, string cargoId)
     {
         var book = scene.Market.GetDataBlob<LogiBaseDB>();
-        Assert.That(book.History, Is.Not.Null);
-        Assert.That(book.History.ContainsKey(cargoId), Is.True);
-        return book.History[cargoId];
+        Assert.That(book.PriceHistory, Is.Not.Null);
+        Assert.That(book.PriceHistory.ContainsKey(cargoId), Is.True);
+        return book.PriceHistory[cargoId].Daily;
     }
 
     static void AdvanceDays(Entity office, int days)
@@ -885,6 +890,45 @@ public class MarketHistoryApiTests : ApiTestBase
         FactionStanceRules.SetGrant(FactionOf(session.FactionId), other.Id, FactionGrants.Trade, true);
         var granted = _projector.ProjectEntity(colony, other.Id).GetView<MarketHistoryView>();
         Assert.That(granted, Is.SameAs(history));
+    }
+
+    [Test]
+    public void ProjectEntity_RolledWeeksComeBeforeTheUnchangedDailyTier()
+    {
+        var session = Connect();
+        var colony = MakeColony(session.FactionId);
+        OfficeWithIron(colony, session.FactionId, stock: 250);
+        var start = colony.StarSysDateTime.Date;
+        var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
+        for (int i = 0; i < 120; i++)
+        {
+            field!.SetValue(colony.Manager.ManagerSubpulses, start.AddDays(i));
+            var listing = new MarketListing { CargoId = "iron", Bid = 5 + i % 3, Ask = 9 + i % 4 };
+            MarketHistory.RecordQuote(colony, listing);
+            MarketHistory.RecordTrade(colony, listing, 7 + i % 5, 1 + i % 2);
+        }
+
+        var tiers = colony.GetDataBlob<LogiBaseDB>().PriceHistory["iron"];
+        Assert.That(tiers.Daily, Has.Count.EqualTo(HistoryRetention.DefaultDailyDays));
+        Assert.That(tiers.Weekly, Is.Not.Empty);
+
+        var view = _projector.ProjectEntity(colony, session.FactionId).GetView<MarketHistoryView>();
+        Assert.That(view, Is.Not.Null);
+        var points = view!.Goods.Single().Days;
+        Assert.That(points, Has.Count.EqualTo(tiers.Weekly.Count + tiers.Daily.Count));
+        for (int i = 0; i < tiers.Weekly.Count; i++)
+        {
+            Assert.That(points[i].Day, Is.EqualTo(tiers.Weekly[i].Value.Day));
+            Assert.That(points[i].Volume, Is.EqualTo(tiers.Weekly[i].Value.Volume));
+        }
+        Assert.That(points[0].Day, Is.EqualTo(start));
+        var daily = points.Skip(tiers.Weekly.Count).ToList();
+        for (int i = 0; i < daily.Count; i++)
+        {
+            var b = tiers.Daily[i];
+            Assert.That(daily[i], Is.EqualTo(new PricePointView(b.Day, b.Open, b.High, b.Low, b.Close, b.Volume, b.Bid, b.Ask, b.Stock)));
+        }
+        Assert.That(points.Sum(p => p.Volume), Is.EqualTo(Enumerable.Range(0, 120).Sum(i => (long)(1 + i % 2))), "every traded unit is still in the view");
     }
 
     void OfficeWithIron(Entity colony, int factionId, long stock)

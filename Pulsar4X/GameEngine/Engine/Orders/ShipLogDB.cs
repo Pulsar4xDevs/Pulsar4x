@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
@@ -26,14 +27,26 @@ public class ShipLogEntry
     public ShipLogKind Kind { get; set; }
     public int OtherEntityId { get; set; } = -1;
     public string Text { get; set; } = "";
+
+    /// <summary>
+    /// Written even when it repeats the last line (a colony's industry and market lines), and kept for less
+    /// (<see cref="ShipLogRetention.RoutineMaxLines"/>). Not written when false; a line from an older save is not routine.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool Routine { get; set; }
 }
 
 /// <summary>
-/// The book for one ship, fleet, or colony. Kept for the life of the game.
+/// The book for one ship, fleet, or colony, oldest line first. Kept to <see cref="DataRetentionSettings.ShipLog"/>:
+/// the newest lines, younger than a limit, with routine lines held to a shorter limit (<see cref="ShipLogBook.Trim"/>).
 /// </summary>
 public class ShipLogDB : BaseDataBlob
 {
     public List<ShipLogEntry> Entries { get; set; } = new();
+
+    /// <summary>The day the age limit was last applied. Not saved: after a load it is applied again.</summary>
+    [JsonIgnore]
+    internal DateTime LastAgeTrimDay;
 
     public override object Clone()
     {
@@ -46,6 +59,7 @@ public class ShipLogDB : BaseDataBlob
                 Kind = entry.Kind,
                 OtherEntityId = entry.OtherEntityId,
                 Text = entry.Text,
+                Routine = entry.Routine,
             });
         }
         return copy;
@@ -78,7 +92,71 @@ static class ShipLogBook
             Kind = kind,
             OtherEntityId = otherId,
             Text = text,
+            Routine = allowRepeat,
         });
+        Trim(book, at, entity.Manager?.Game?.Settings?.Retention?.ShipLog);
+    }
+
+    static readonly ShipLogRetention DefaultLimits = new();
+
+    /// <summary>
+    /// Holds the book to <paramref name="limits"/> (the defaults when null): the oldest routine lines past
+    /// <see cref="ShipLogRetention.RoutineMaxLines"/> and the oldest other lines past <see cref="ShipLogRetention.MaxLines"/> go;
+    /// on the first call of each day, lines older than their age limit go too.
+    /// </summary>
+    internal static void Trim(ShipLogDB book, DateTime now, ShipLogRetention? limits)
+    {
+        limits ??= DefaultLimits;
+        book.Entries ??= new List<ShipLogEntry>();
+        TrimCount(book.Entries, true, limits.RoutineMaxLines);
+        TrimCount(book.Entries, false, limits.MaxLines);
+
+        if (book.LastAgeTrimDay == now.Date)
+            return;
+        book.LastAgeTrimDay = now.Date;
+        book.Entries.RemoveAll(e => e == null || TooOld(e, now, e.Routine ? limits.RoutineMaxAgeDays : limits.MaxAgeDays));
+    }
+
+    static bool TooOld(ShipLogEntry entry, DateTime now, int maxAgeDays)
+        => maxAgeDays > 0 && (now - entry.At).TotalDays > maxAgeDays;
+
+    /// <summary>Removes the oldest lines of one group (routine or not) past <paramref name="max"/>. 0 is no limit.</summary>
+    static void TrimCount(List<ShipLogEntry> entries, bool routine, int max)
+    {
+        if (max <= 0)
+            return;
+        int count = 0;
+        foreach (var entry in entries)
+        {
+            if (entry != null && entry.Routine == routine)
+                count++;
+        }
+        int over = count - max;
+        for (int i = 0; i < entries.Count && over > 0;)
+        {
+            if (entries[i] != null && entries[i].Routine == routine)
+            {
+                entries.RemoveAt(i);
+                over--;
+            }
+            else
+                i++;
+        }
+    }
+
+    /// <summary>After a load: every book is held to the game's limits (a save from before kept every line).</summary>
+    internal static void AfterLoad(Game game)
+    {
+        var limits = game.Settings.Retention?.ShipLog;
+        var now = game.TimePulse.GameGlobalDateTime;
+        foreach (var manager in game.GlobalManagerDictionary.Values)
+        {
+            foreach (var entity in manager.GetAllEntitiesWithDataBlob<ShipLogDB>())
+            {
+                if (entity.TryGetDataBlob<ShipLogDB>(out var book))
+                    Trim(book, now, limits);
+            }
+        }
     }
 
     /// <summary>
