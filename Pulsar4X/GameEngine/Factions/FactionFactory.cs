@@ -88,7 +88,8 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
             factionInfo.EventLog.Subscribe();
 
             // Need to unlock the starting data in the game
@@ -148,7 +149,8 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
             factionInfo.EventLog.Subscribe();
 
             // Add this faction to the SM's access list.
@@ -179,7 +181,7 @@ namespace Pulsar4X.Factions
 
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
             factionInfo.EventLog.Unsubscribe();
-            factionInfo.EventLog = SpaceMasterEventLog.Create();
+            factionInfo.EventLog = SpaceMasterEventLog.Create(game.Settings.Retention?.EventLog);
             factionInfo.EventLog.Subscribe();
 
             return faction;

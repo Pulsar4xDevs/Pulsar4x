@@ -1,5 +1,7 @@
+using System;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Engine;
 
 namespace Pulsar4X.Events;
 
@@ -8,14 +10,25 @@ public class SpaceMasterEventLog : IEventLog
     [JsonProperty]
     private SafeList<Event> _events = new ();
 
+    [JsonProperty]
+    private long _trimmed;
+
+    private DateTime _lastAgeTrimDay;
+
     private SpaceMasterEventLog() { }
 
-    public static SpaceMasterEventLog Create()
+    public static SpaceMasterEventLog Create(EventLogRetention? retention = null)
     {
-        return new SpaceMasterEventLog();
+        return new SpaceMasterEventLog() { Retention = retention };
     }
 
     public SafeList<Event> GetEvents() => _events;
+
+    [JsonIgnore]
+    public long Trimmed => _trimmed;
+
+    [JsonIgnore]
+    public EventLogRetention? Retention { get; set; }
 
     public void Subscribe()
     {
@@ -45,5 +58,6 @@ public class SpaceMasterEventLog : IEventLog
     private void OnEvent(Event e)
     {
         _events.Add(e);
+        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
     }
 }

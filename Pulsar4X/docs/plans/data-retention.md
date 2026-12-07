@@ -1,6 +1,6 @@
 # Long-game data retention
 
-Status: plan and audit, 2026-12-07. Backlog item 10. The first step (shared tiered history buffer, event-log retention) is being built on `progex/data-retention-20261207`. Everything else here waits for Jon.
+Status: plan and audit, 2026-12-07. Backlog item 10. The first step (shared tiered history buffer, event-log retention) is built and tested (`DataRetentionTests`), 2026-12-07. Everything else here waits for Jon.
 
 Jon (13 Nov 2026): tiered downsampling for time series (daily for about 90 days, then weekly, then monthly or yearly), and per-category retention for event logs and old orders. The first step is a shared history buffer with rollup, an event-log retention option, and an audit of what grows.
 
@@ -59,7 +59,7 @@ Caches (#8, #10). Not saved, but they grow for a session. #10 is Kepler's: propo
 
 `AllScientists` (#11). Remove a scientist when the commander is destroyed, like `Commanders`.
 
-## First step (built on this branch)
+## First step (built 2026-12-07)
 
 1. `DataRetentionSettings` on `GameSettings.Retention` (`Engine/DataRetentionSettings.cs`). Saved with the settings; an old save loads the defaults. Every limit below is a property.
 2. `TieredHistory<T>` (`Engine/DataStructures/TieredHistory.cs`). Lists `Daily`, `Weekly`, `Monthly`, `Yearly`, oldest first, not overlapping. The owner appends to `Daily` and calls `Trim(HistoryRetention)`, which rolls everything past a tier's limit into the next tier (weeks start on Monday; a week goes into the month and a month into the year it starts in) and drops yearly samples past the yearly limit. A rolled sample is a `RolledSample<T>(Value, Days)`, so later rollups can weight by days.
