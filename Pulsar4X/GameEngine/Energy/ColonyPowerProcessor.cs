@@ -638,7 +638,7 @@ namespace Pulsar4X.Energy
             }
 
             power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, delivered,
-                power.Stored_kJ, chargeIn, dischargeOut));
+                power.Stored_kJ, chargeIn, dischargeOut), colonyEntity.Manager?.Game?.Settings?.Retention?.ColonyPowerHistory);
         }
 
         /// <summary>Fills the colony's grid batteries to their capacity (a scenario start). No grid or no batteries: nothing.</summary>
