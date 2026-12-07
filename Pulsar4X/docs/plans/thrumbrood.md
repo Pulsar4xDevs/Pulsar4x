@@ -73,6 +73,7 @@ Slice 2 maps `ion-drive` to the existing newtonian thruster template with a high
 - `ThrumbroodDB` and `ThrumbroodFactionDB` are plain datablobs (public fields and properties, `Clone`), saved with the entity like any other.
 - Every random draw (the organ to enlarge, and in later slices harvest rolls and spawn placement) uses the creature's system stream `entity.Manager.RNG`. That is the saved per-system PCG stream, so the same seed gives the same creatures, and a game that is saved and loaded goes on to the same result.
 - The processor is a hotloop on `ThrumbroodDB`. It is found by reflection (`ProcessorManager`), so `ManagerSubPulse` is not edited. It runs daily at a 12 h offset, the same instant as the obsolete-design sweep, so it adds no new step boundary to games with no Thrumbrood. With no creatures it runs once and stops.
+- Known gap, for slice 5 (more than one system with a queen): larva names use the faction-wide counter `ThrumbroodFactionDB.Born`. Two systems that spawn in the same step on separate threads would race on it, and names could then differ between threaded and single-threaded runs. The fix is a counter per system (or per queen).
 
 ## 10. Slices
 
