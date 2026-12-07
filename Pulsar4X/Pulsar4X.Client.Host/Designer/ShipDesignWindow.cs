@@ -111,6 +111,8 @@ namespace Pulsar4X.Client
         private double _trate = 0;
         private IReadOnlyList<CargoTypeCapacity> _cargoByType = Array.Empty<CargoTypeCapacity>();
         private bool _hasWarpDrive;
+        // Max hull mass, energy per tonne and energy per jump; empty with no jump drive fitted.
+        private IReadOnlyList<JumpDriveStatRow> _jumpRows = Array.Empty<JumpDriveStatRow>();
         private bool _hasNewtonianEngine;
         private bool _hasFuelStorage;
 
@@ -296,7 +298,8 @@ namespace Pulsar4X.Client
 
                     UpdateShipStats();
                     var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
-                        ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count);
+                        ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
+                        _jumpRows.Count > 0);
 
                     // Available Components runs the full height on the left. The Current Design and the
                     // Statistics + Details panels sit above a ship image band that spans both of them.
@@ -914,6 +917,7 @@ namespace Pulsar4X.Client
                     case StatSection.Crew: DisplayCrewStats(); break;
                     case StatSection.Propulsion: DisplayPropulsionStats(); break;
                     case StatSection.Warp: DisplayWarpStats(); break;
+                    case StatSection.Jump: DisplayJumpStats(); break;
                     case StatSection.Power: DisplayPowerStats(); break;
                     case StatSection.Cargo: DisplayCargoStats(); break;
                 }
@@ -1036,6 +1040,27 @@ namespace Pulsar4X.Client
             ImGui.Text(Stringify.Power(_wsc));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(bubbleTip);
+        }
+
+        void DisplayJumpStats()
+        {
+            StatSectionHeader("Jump");
+
+            foreach (var row in _jumpRows)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text(row.Label);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+                ImGui.TableNextColumn();
+                if (row.Short)
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                ImGui.Text(row.Value);
+                if (row.Short)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+            }
         }
 
         void DisplayPowerStats()
@@ -1419,6 +1444,7 @@ namespace Pulsar4X.Client
             }
 
             _hasWarpDrive = hasWarpDrive;
+            _jumpRows = JumpDriveStats.ForShipDesign(SelectedComponents, _massDry);
             _hasNewtonianEngine = hasEngine;
             _hasFuelStorage = _fuelStoreVolume > 0;
             // The fuel's store is the Propulsion fuel row, so it is not listed again under Cargo.

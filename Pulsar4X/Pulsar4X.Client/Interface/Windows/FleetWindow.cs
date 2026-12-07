@@ -780,8 +780,11 @@ namespace Pulsar4X.Client
                 GoalRow("Move to ...", IssueOrderType.MoveTo, OrderBand.Ship, manual);
                 GoalRow("Wait...", IssueOrderType.Wait, OrderBand.Ship, manual);
                 GoalRow("Refuel at ...", IssueOrderType.RefuelAt, OrderBand.Ship, manual);
-                if (jump)
-                    GoalRow("Jump...", IssueOrderType.Jump, OrderBand.Ship, manual);
+                // Greyed, not hidden, with no jump drive, so the tooltip says why.
+                string? jumpRefusal = JumpDriveGate.Refusal(jump, fleet: orderShip == null) ?? CrewRules.OrderRefusal(orderShip);
+                bool jumpSelected = !manual && selectedIssueOrderType == IssueOrderType.Jump && selectedBand == OrderBand.Ship;
+                if (CrewBars.GatedSelectable("Jump...###" + IssueOrderType.Jump + "-" + OrderBand.Ship, jumpSelected, jumpRefusal))
+                    Choose(IssueOrderType.Jump, plot: false, OrderBand.Ship);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Ship, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Ship, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Ship, manual);
@@ -943,7 +946,8 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.GravSurvey, plot: true);
             // Jump on a captained ship is the Goals row. The same command, so it is not listed again here.
             var ship = orderShip;
-            if (ship is { CanJump: true } && !ShipHasCaptain(ship) && CrewBars.GatedSelectable("Jump...", plotJump, CrewRules.OrderRefusal(orderShip)))
+            if (ship != null && !ShipHasCaptain(ship) && CrewBars.GatedSelectable("Jump...", plotJump,
+                    JumpDriveGate.Refusal(ship.CanJump, fleet: false) ?? CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.Jump, plot: true);
             if (CrewBars.GatedSelectable("Move goods (plot) ...", plotGoods, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.MoveGoods, plot: true);
@@ -3140,9 +3144,11 @@ namespace Pulsar4X.Client
             ImGui.Text(target == null ? "Trip" : "Trip to " + DisplayName(target));
 
             var thrust = system.GetEntity(shipId.Value)?.GetView<ThrustView>();
-            bool canWarp = orderShip?.CanJump ?? selectedFleet?.CanJump ?? false;
+            // The previewed ship's own warp drive. CanJump is the jump drive, not warp.
+            var warpDrive = system.GetEntity(shipId.Value)?.GetView<WarpAbilityView>();
+            bool canWarp = warpDrive != null;
             bool canNewton = thrust == null || thrust.ThrustNewtons != 0;
-            double warpSpeed = system.GetEntity(shipId.Value)?.GetView<WarpAbilityView>()?.MaxSpeedMps ?? 0;
+            double warpSpeed = warpDrive?.MaxSpeedMps ?? 0;
             ImGui.Text("Mode");
             ImGui.SameLine();
             Option("Auto###move-mode-auto", moveOptions.Mode == MoveDriveChoice.Auto, true, "",
