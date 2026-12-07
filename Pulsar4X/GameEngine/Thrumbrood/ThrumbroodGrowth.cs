@@ -43,6 +43,7 @@ public static class ThrumbroodGrowth
                 FireTrigger(db, settings, db.Stage);
             }
         }
+        ThrumbroodOrgans.Sync(creature, db, settings); // new organs get their components, enlarged ones are resized
         UpdateMass(creature, db, settings);
     }
 

@@ -52,6 +52,7 @@ public static class ThrumbroodFactory
         var db = new ThrumbroodDB { LastStepAt = larva.StarSysDateTime };
         larva.SetDataBlob(db);
         ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
+        ThrumbroodOrgans.Sync(larva, db, factionDB.Settings);
         ThrumbroodGrowth.UpdateMass(larva, db, factionDB.Settings);
         return larva;
     }
