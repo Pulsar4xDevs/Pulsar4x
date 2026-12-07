@@ -437,16 +437,26 @@ namespace Pulsar4X.Engine
             foreach (var mgr in loadedGame.GlobalManagerDictionary)
                 mgr.Value.Initialize(loadedGame, postLoad: true);
 
-            // Hook up the event logs. MasterTimePulse is not serialized on the log, so re-attach it.
+            // Hook up the event logs. MasterTimePulse and the retention limits are not serialized on the log, so re-attach them.
+            // A save from before the retention settings loads the defaults.
+            loadedGame.Settings.Retention ??= new DataRetentionSettings();
             foreach(var (id, faction) in loadedGame.Factions)
             {
                 var info = faction.GetDataBlob<FactionInfoDB>();
                 FactionStanceRules.MigrateGrants(info);
                 if (info.EventLog is FactionEventLog factionLog)
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
+                info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
                 info.EventLog.Subscribe();
             }
-            loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog.Subscribe();
+            // The space master faction is also in Factions (CreatePlayerFaction adds it), so the loop above already
+            // subscribed its log. Subscribing again would log every event twice.
+            if (!loadedGame.Factions.ContainsKey(loadedGame.GameMasterFaction.Id))
+            {
+                var masterLog = loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+                masterLog.Retention = loadedGame.Settings.Retention.EventLog;
+                masterLog.Subscribe();
+            }
 
             foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
                 RehydrateActions(loadedGame, manager);

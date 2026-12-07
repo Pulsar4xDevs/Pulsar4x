@@ -150,7 +150,7 @@ public static class PlaythroughRunner
         Prepare(game, faction, report);
         var pulse = game.TimePulse;
         var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
-        int eventsBefore = log.GetEvents().Count;
+        long eventsBefore = log.Trimmed + log.GetEvents().Count;
         report.StartDate = pulse.GameGlobalDateTime;
         report.DaysRequested = days;
         var clock = Stopwatch.StartNew();
@@ -163,7 +163,7 @@ public static class PlaythroughRunner
         }
 
         clock.Stop();
-        report.EventsLogged = log.GetEvents().Count - eventsBefore;
+        report.EventsLogged = (int)(log.Trimmed + log.GetEvents().Count - eventsBefore);
         Finish(game, report, clock.Elapsed);
         report.Completed = report.StoppedReason == null && report.DaysStepped == days;
     }
