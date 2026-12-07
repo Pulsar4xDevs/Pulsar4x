@@ -487,6 +487,9 @@ namespace Pulsar4X.Engine
             // Each faction forgets contacts on entities destroyed long ago (a save from before kept every one it ever saw).
             Pulsar4X.Sensors.SensorContactRetention.AfterLoad(loadedGame);
 
+            // Ship, fleet and colony log books are held to their limits (a save from before kept every line).
+            GameEngine.Engine.Orders.ShipLogBook.AfterLoad(loadedGame);
+
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 
