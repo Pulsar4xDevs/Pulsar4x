@@ -16,7 +16,7 @@ Why the stage and organs live in the datablob, not in a new design version for e
 - Growth happens often (every feed). A new `ShipDesign` per step would fill `FactionInfoDB.ShipDesigns` with thousands of one-off designs and make the save grow with every meal.
 - The 12 evolution triggers are rare. **Slice 2** gives each creature a new design version at each trigger: the organs become real component designs, installed with `ship.AddComponent`, and the creature takes the new design through `ShipInfoDB.SetDesign` (as a refit does). Enlarging between triggers changes the organ's mass and output in place, through the component's attribute (see 2).
 
-Slice 1 builds the hull only: every creature is born from one shared birth design, "Thrumbrood Larva", with no components and the faction's armour at thickness 0. The organs are records in `ThrumbroodDB`. Dry mass is the larva hull plus the organ masses (`MassVolumeDB.MassDry`), so a creature gets heavier as it grows.
+Slice 1 builds the hull only: every creature is born from one shared birth design, "Thrumbrood Larva", with no components and the faction's armour at thickness 0. The organs are records in `ThrumbroodDB`. Dry mass is the larva hull plus the organ masses (`MassVolumeDB.MassDry`), so a creature gets heavier as it grows. Volume comes from `Density_kgm3`.
 
 ## 2. Size stages and organs
 
@@ -109,6 +109,7 @@ None of these blocks slice 1. Each has the default that was built or planned.
 | `QueenReservePerDay_kg` | 20 |
 | `MaxPerSystem` | 30 |
 | `NewQueenGrowth_days` | 365 |
+| `Density_kgm3` (volume from mass) | 1 000 |
 | `ArmorId` (larva design armour) | `plastic-armor`, thickness 0 |
 | `FactionName` / `Abbreviation` / `LarvaDesignName` | "The Thrumbrood" / "THB" / "Thrumbrood Larva" |
 | Processor cadence (`ThrumbroodSettings.ProcessorRunFrequency`, static, because the processor exists before any faction) | 1 day, first run at 12 h |
@@ -121,4 +122,4 @@ None of these blocks slice 1. Each has the default that was built or planned.
 
 ## Files (slice 1)
 
-New: `GameEngine/Thrumbrood/ThrumbroodSettings.cs`, `ThrumbroodDB.cs`, `ThrumbroodFactionDB.cs`, `ThrumbroodFactory.cs`, `ThrumbroodGrowth.cs`, `ThrumbroodProcessor.cs`; `Pulsar4X.Tests/ThrumbroodTests.cs`. Changed: `docs/master-plan.md` (a row for this plan).
+New: `GameEngine/Thrumbrood/ThrumbroodSettings.cs`, `ThrumbroodDB.cs` (with `ThrumbroodOrgan` and `ThrumbroodFactionDB`), `ThrumbroodFactory.cs`, `ThrumbroodGrowth.cs`, `ThrumbroodProcessor.cs`; `Pulsar4X.Tests/ThrumbroodTests.cs`. Changed: `docs/master-plan.md` (a row for this plan).

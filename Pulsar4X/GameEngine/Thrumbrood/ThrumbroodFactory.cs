@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.JumpPoints;
+using Pulsar4X.Ships;
+
+namespace Pulsar4X.Thrumbrood;
+
+/// <summary>
+/// Makes the Thrumbrood faction, its larvae and its queens (docs/plans/thrumbrood.md). Nothing calls this from a
+/// scenario yet, so a normal game has no Thrumbrood.
+/// </summary>
+public static class ThrumbroodFactory
+{
+    /// <summary>
+    /// A basic NPC faction (no player, no funds) with <see cref="ThrumbroodFactionDB"/> and the larva design: no
+    /// components, the settings' armour.
+    /// </summary>
+    public static Entity CreateFaction(Game game, ThrumbroodSettings? settings = null)
+    {
+        settings ??= new ThrumbroodSettings();
+        var faction = FactionFactory.CreateBasicFaction(game, settings.FactionName, settings.Abbreviation, 0);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        info.Data.Unlock(settings.ArmorId);
+        var armor = info.Data.Armor[settings.ArmorId];
+        info.Data.Unlock(armor.ResourceID); // the design looks up the armour's material for its mass
+        var larva = new ShipDesign(info, settings.LarvaDesignName, new List<(ComponentDesign design, int count)>(),
+            (armor, settings.ArmorThickness));
+        larva.Initialise(info);
+        faction.SetDataBlob(new ThrumbroodFactionDB { Settings = settings, LarvaDesignId = larva.UniqueID });
+        return faction;
+    }
+
+    /// <summary>The faction blob of a creature's owner.</summary>
+    public static ThrumbroodFactionDB FactionDBOf(Entity creature)
+        => creature.Manager!.Game.Factions[creature.FactionOwnerID].GetDataBlob<ThrumbroodFactionDB>();
+
+    /// <summary>
+    /// A stage-1 larva in a circular orbit around <paramref name="parentBody"/>. Its stage-1 evolution trigger fires
+    /// at birth.
+    /// </summary>
+    public static Entity SpawnLarva(Entity faction, Entity parentBody)
+    {
+        var factionDB = faction.GetDataBlob<ThrumbroodFactionDB>();
+        var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns[factionDB.LarvaDesignId];
+        factionDB.Born++;
+        var larva = ShipFactory.CreateShip(design, faction, parentBody, factionDB.Settings.LarvaDesignName + " " + factionDB.Born);
+        var db = new ThrumbroodDB { LastStepAt = larva.StarSysDateTime };
+        larva.SetDataBlob(db);
+        ThrumbroodGrowth.FireTrigger(db, factionDB.Settings, 1);
+        ThrumbroodGrowth.UpdateMass(larva, db, factionDB.Settings);
+        return larva;
+    }
+
+    /// <summary>
+    /// A new queen around <paramref name="parentBody"/>. Refused (an exception) when the faction already has a queen in
+    /// that system.
+    /// </summary>
+    public static Entity SeedQueen(Entity faction, Entity parentBody)
+    {
+        if (QueenIn(parentBody.Manager!, faction.Id) != null)
+            throw new InvalidOperationException("This system already has a Thrumbrood queen.");
+        var queen = SpawnLarva(faction, parentBody);
+        TryMakeQueen(queen, queen.StarSysDateTime);
+        return queen;
+    }
+
+    /// <summary>The faction's living queen in this system, or null. A destroyed one stays in the manager until the step ends, so IsValid is checked.</summary>
+    public static Entity? QueenIn(EntityManager system, int factionId)
+        => system.GetAllEntitiesWithDataBlob<ThrumbroodDB>()
+            .Where(e => e.IsValid && e.FactionOwnerID == factionId && e.GetDataBlob<ThrumbroodDB>().IsQueen)
+            .OrderBy(e => e.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// Crowns the creature, unless its faction already has a queen in this system. A queen never jumps, so any jump
+    /// drive ability goes. Her first spawn is one interval away.
+    /// </summary>
+    public static bool TryMakeQueen(Entity creature, DateTime at)
+    {
+        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (db.IsQueen)
+            return true;
+        if (QueenIn(creature.Manager!, creature.FactionOwnerID) != null)
+            return false;
+        var settings = FactionDBOf(creature).Settings;
+        db.IsQueen = true;
+        db.QueenGrowthStartedAt = null;
+        db.LastStepAt = at;
+        db.NextSpawnAt = at + TimeSpan.FromDays(settings.SpawnInterval_days);
+        if (creature.HasDataBlob<JumpDriveAbilityDB>())
+            creature.RemoveDataBlob<JumpDriveAbilityDB>();
+        return true;
+    }
+}
