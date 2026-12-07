@@ -1021,6 +1021,39 @@ public sealed record ThrustView(
 
 public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
 
+/// <summary>
+/// A ship's jump drive (<see cref="ShipSnapshot.JumpDrive"/>): what the drives can take through a jump point and
+/// what one jump costs. Null on the snapshot when the ship has no jump drive.
+/// </summary>
+public sealed record JumpDriveView(
+    /// <summary>Heaviest hull (dry mass, kg) the drives can jump. <see cref="double.MaxValue"/> means no limit (a ship from an older save).</summary>
+    double MaxJumpMassKg,
+    /// <summary>kJ a jump takes per tonne of the ship's dry mass.</summary>
+    double EnergyPerTonneKJ,
+    /// <summary>Energy type (cargo id, e.g. "electricity") the jump draws from the ship's store.</summary>
+    string EnergyTypeId,
+    /// <summary>kJ one jump of this ship takes: <see cref="EnergyPerTonneKJ"/> × dry mass in tonnes. Cargo never changes it.</summary>
+    double EnergyForJumpKJ);
+
+/// <summary>
+/// Why a ship cannot jump now (<see cref="ShipSnapshot.JumpRefusal"/>). NoDrive, HullTooHeavy and BatteriesTooSmall
+/// are the cases where <see cref="ShipSnapshot.JumpRefusalText"/> says why a jump order would fail.
+/// StillCharging is only informational: the ship can jump, and a jump order waits until the store is full enough.
+/// </summary>
+public enum JumpRefusalReason
+{
+    /// <summary>The ship can jump now: it has a drive, the hull fits and the store holds the jump energy.</summary>
+    None,
+    /// <summary>No jump drive.</summary>
+    NoDrive,
+    /// <summary>The hull's dry mass is over <see cref="JumpDriveView.MaxJumpMassKg"/>.</summary>
+    HullTooHeavy,
+    /// <summary>The store can never hold <see cref="JumpDriveView.EnergyForJumpKJ"/>, or nothing aboard makes energy.</summary>
+    BatteriesTooSmall,
+    /// <summary>The store could hold the jump energy but holds less now. A jump order waits for the charge.</summary>
+    StillCharging,
+}
+
 /// <summary>Power generation/storage state (owner-only): the current load/output/demand and
 /// stored energy, plus a short chronological history for plotting.</summary>
 public sealed record EnergyView(
@@ -2400,8 +2433,23 @@ public sealed record ShipSnapshot(
     /// <summary>This hull's own grav-survey kit. A fleet flag is "any child can".</summary>
     public bool CanGravSurvey { get; init; }
 
-    /// <summary>This hull can warp to a jump gate. A fleet flag is "any child can".</summary>
+    /// <summary>
+    /// This hull has a jump drive. A fleet flag is "any child can". It does not look at hull mass or the store:
+    /// see <see cref="JumpRefusal"/> for whether the ship can actually jump.
+    /// </summary>
     public bool CanJump { get; init; }
+
+    /// <summary>This hull's jump drive, or null when it has none.</summary>
+    public JumpDriveView? JumpDrive { get; init; }
+
+    /// <summary>
+    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy and
+    /// BatteriesTooSmall make a jump order fail; StillCharging only makes it wait.
+    /// </summary>
+    public JumpRefusalReason JumpRefusal { get; init; }
+
+    /// <summary>One line on <see cref="JumpRefusal"/>, e.g. "the hull is too heavy for its jump drive". Empty for None.</summary>
+    public string JumpRefusalText { get; init; } = "";
 
     /// <summary>This hull's own asteroid miner. A fleet flag is "any child can".</summary>
     public bool CanMineAsteroids { get; init; }
@@ -2545,7 +2593,15 @@ public sealed class FleetSnapshot
     public bool InheritOrders { get; init; }
     public bool CanGeoSurvey { get; init; }
     public bool CanGravSurvey { get; init; }
+
+    /// <summary>Some ship in the fleet or its sub-fleets has a jump drive. See <see cref="AnyShipCanJump"/> for one that can jump.</summary>
     public bool CanJump { get; init; }
+
+    /// <summary>
+    /// Some ship in the fleet or its sub-fleets can jump: it has a drive, its hull fits and its store can hold the jump
+    /// energy (its <see cref="ShipSnapshot.JumpRefusal"/> is None or StillCharging).
+    /// </summary>
+    public bool AnyShipCanJump { get; init; }
     public bool CanMineAsteroids { get; init; }
 
     /// <summary>Effective span of the flagship. One of <see cref="CommandSpanLabels"/>.</summary>

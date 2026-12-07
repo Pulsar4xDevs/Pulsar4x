@@ -3246,6 +3246,9 @@ namespace Pulsar4X.Engine.Api
                 CanGravSurvey = fleet.HasJPSurveyAbililty(),
                 // Warp takes a ship to the gate; going through needs a jump drive. JumpOrder skips a ship without one.
                 CanJump = fleet.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
+                // JumpDrive.CanJump is true exactly for None and StillCharging.
+                AnyShipCanJump = ships.Any(s => s.JumpRefusal is JumpRefusalReason.None or JumpRefusalReason.StillCharging)
+                                 || subFleets.Any(f => f.AnyShipCanJump),
                 CanMineAsteroids = fleet.HasAsteroidMineAbility(),
                 CommandSpan = SpanLabel(CommandSpan.Effective(fleet)),
                 SpanLine = CommandSpan.Describe(fleet),
@@ -3355,6 +3358,12 @@ namespace Pulsar4X.Engine.Api
                 CanGeoSurvey = ship.HasGeoSurveyAbility(),
                 CanGravSurvey = ship.HasJPSurveyAbililty(),
                 CanJump = ship.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
+                JumpDrive = ship.TryGetDataBlob<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(out var jumpDrive)
+                    ? new JumpDriveView(jumpDrive.MaxJumpMass_kg, jumpDrive.EnergyPerTonne_kJ, jumpDrive.EnergyType,
+                                        Pulsar4X.JumpPoints.JumpDrive.EnergyNeeded(ship))
+                    : null,
+                JumpRefusal = Pulsar4X.JumpPoints.JumpDrive.Refusal(ship, out string jumpRefusalText),
+                JumpRefusalText = jumpRefusalText,
                 CanMineAsteroids = ship.HasAsteroidMineAbility(),
                 CommanderId = commanderId,
                 HasConstructionBay = ship.TryGetDataBlob<LocalConstructionDB>(out var bay) && bay.PointsPerDay > 0,
