@@ -14,6 +14,13 @@ namespace Pulsar4X.Engine
         /// <summary>A colony's daily power samples (<see cref="Pulsar4X.Energy.ColonyPowerDB.History"/>) and their rollups.</summary>
         public HistoryRetention ColonyPowerHistory { get; set; } = new();
 
+        /// <summary>
+        /// Each office's price buckets per good (<see cref="Pulsar4X.Logistics.LogiBaseDB.PriceHistory"/>) and their rollups.
+        /// The daily tier counts buckets (days with a trade or quote), so it always covers at least that many calendar days.
+        /// Keep it at least <see cref="Pulsar4X.Logistics.MarketRotation.FillWindowDays"/>: NPC listing rotation reads recent fills from it.
+        /// </summary>
+        public HistoryRetention MarketPriceHistory { get; set; } = new();
+
         /// <summary>Every faction's event log, and the space master's.</summary>
         public EventLogRetention EventLog { get; set; } = new();
     }

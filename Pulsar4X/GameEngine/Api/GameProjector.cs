@@ -1662,14 +1662,31 @@ namespace Pulsar4X.Engine.Api
             if (!owned && !theyGrantTrade)
                 return null;
 
-            book.History ??= new Dictionary<string, List<PriceBucket>>();
+            book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
             if (book.ProjectedHistory != null && book.ProjectedHistoryVersion == book.HistoryVersion)
                 return book.ProjectedHistory;
 
+            // The rolled tiers come first, oldest first, one point per year, month or week dated its first day,
+            // then the daily tier unchanged. The client's chart buckets points by date.
             var ranked = new List<(string CargoId, DateTime LastDay, List<PriceBucket> Days)>();
-            foreach (var (cargoId, days) in book.History)
+            foreach (var (cargoId, history) in book.PriceHistory)
             {
-                if (days == null || days.Count == 0)
+                if (history == null)
+                    continue;
+                var days = new List<PriceBucket>();
+                foreach (var tier in new[] { history.Yearly, history.Monthly, history.Weekly })
+                {
+                    if (tier == null)
+                        continue;
+                    foreach (var sample in tier)
+                    {
+                        if (sample?.Value != null)
+                            days.Add(sample.Value);
+                    }
+                }
+                if (history.Daily != null)
+                    days.AddRange(history.Daily);
+                if (days.Count == 0)
                     continue;
                 ranked.Add((cargoId, days[days.Count - 1].Day, days));
             }

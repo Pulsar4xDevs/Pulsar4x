@@ -481,6 +481,9 @@ namespace Pulsar4X.Engine
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
+            // Market price history past the daily tier rolls up (a save from before the tiers kept 730 daily buckets per good).
+            Pulsar4X.Logistics.MarketHistory.AfterLoad(loadedGame);
+
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 

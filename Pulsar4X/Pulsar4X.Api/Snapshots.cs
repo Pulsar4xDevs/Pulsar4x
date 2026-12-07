@@ -563,7 +563,8 @@ public sealed record MarketGoodHistoryView(string CargoId, IReadOnlyList<PricePo
 
 /// <summary>
 /// Daily buckets only for days with events, oldest first. The client carries values forward across gaps.
-/// At most MarketHistory.MaxDays points per good and at most MaxGoodsInView goods (the goods with the most recent activity).
+/// Before the daily buckets (90 by default) come the office's rolled-up yearly, monthly and weekly buckets, each dated
+/// its first day (GameSettings.Retention.MarketPriceHistory). At most MaxGoodsInView goods (the goods with the most recent activity).
 /// </summary>
 public sealed record MarketHistoryView(IReadOnlyList<MarketGoodHistoryView> Goods) : IComponentView;
 

@@ -1,6 +1,6 @@
 # Long-game data retention
 
-Status: plan and audit, 2026-12-07. Backlog item 10. The first step (shared tiered history buffer, event-log retention) is built and tested (`DataRetentionTests`), 2026-12-07. Everything else here waits for Jon.
+Status: plan and audit, 2026-12-07. Backlog item 10. The first step (shared tiered history buffer, event-log retention) is built and tested (`DataRetentionTests`), 2026-12-07. Market price history is on the tiers (`MarketHistoryRetentionTests`), 2026-12-07. Everything else here waits for Jon.
 
 Jon (13 Nov 2026): tiered downsampling for time series (daily for about 90 days, then weekly, then monthly or yearly), and per-category retention for event logs and old orders. The first step is a shared history buffer with rollup, an event-log retention option, and an audit of what grows.
 
@@ -20,7 +20,7 @@ Growth is for a mid-game with about 20 trading colonies, 3–5 factions and a fe
 | 2 | Faction event logs | `FactionEventLog._events` (`Factions/FactionEventLog.cs`) | time | The faction's share of #1: about 5–30 a day per faction, 2–10k a year. Events shared with #1 are `$ref`s. The whole log is also sent to the client on every connect (`Api/EngineGameServer.cs`, backlog). | yes | no (now yes, step 1) |
 | 3 | Ledger rows (Uxie's) | `Ledger._transactions` (`Factions/Ledger.cs`, `FactionInfoDB.Money`) | time | Monthly billing adds 3–6 rows per faction a month. Same-day Trade rows merge only when the description matches exactly, and most trade descriptions carry a shipment id or a quantity (`ShipmentBook.cs`, `MarketExchangeAction.cs`, `LotOfferAction.cs`), so they rarely merge. An NPC market with about 10 goods and 3 partners makes 20–60 rows a day, 7–20k a year per faction. `GameProjector` projects every row on each request. | yes | no |
 | 4 | Ship, fleet and colony logs | `ShipLogDB.Entries` (`Engine/Orders/ShipLogDB.cs`) | time | One line per changed decision. The industry and market lines pass `allowRepeat: true`, so a busy colony writes every queued feeder job and every market book change: about 5–20 lines a day per producing colony. A ship writes about 2–6 lines per order (ordered, route, actions, outcome, plus a `From` line on its fleet). "Kept for the life of the game." | yes | no |
-| 5 | Market price history | `LogiBaseDB.History` (`Logistics/LogiBaseDB.cs`, `MarketHistory.cs`) | time, then flat | 1 `PriceBucket` per office per traded or quoted good per day, plus 30 seeded days at start. Capped at 730 per good, so a mature game holds up to 730 × goods × offices (for example 730 × 20 × 20 = 292k buckets, about 40–60 MB of raw JSON). This is the largest single time series in a long save. Cargo keys stay after a listing is removed. | yes | 730 days |
+| 5 | Market price history | `LogiBaseDB.History` (`Logistics/LogiBaseDB.cs`, `MarketHistory.cs`) | time, then flat | 1 `PriceBucket` per office per traded or quoted good per day, plus 30 seeded days at start. Capped at 730 per good, so a mature game holds up to 730 × goods × offices (for example 730 × 20 × 20 = 292k buckets, about 40–60 MB of raw JSON). This is the largest single time series in a long save. Cargo keys stay after a listing is removed. | yes | 730 days (now tiered, next step 1) |
 | 6 | Sensor contacts | `FactionInfoDB.SensorContacts` (`Factions/FactionInfoDB.cs`), created in `Sensors/SensorContacts/SensorContact.cs` | entities | 1 per distinct entity a faction has ever detected, never removed. Losing a contact and destroying the entity only clear the per-system index. Each holds sensor and position blobs and an `Entity` reference, so destroyed entities stay in the save. Tens to hundreds a year per faction. | yes | no |
 | 7 | Sensor old contacts | `SensorReceiverAbility.OldContacts` (`Sensors/SensorRecever/SensorReceiverAbility.cs`) | entities | 1 per distinct entity that has left a sensor's detection, per sensor. Keyed by entity id, so it is bounded by entities seen. | yes | no |
 | 8 | Entity-removed subscriptions | `MessagePublisher.subscribers` (`Engine/Messaging/MessagePublisher.cs`), added by `new SensorContact` | time | Each re-acquisition of a lost contact adds a subscription that is never removed, and keeps the old contact alive. Can be many a day for moving fleets. `Publish` filters the whole list on every `EntityRemoved`. | no (memory, cleared on load) | no |
@@ -43,7 +43,7 @@ Time series (tiered downsampling, Jon's shape). One shared buffer, `TieredHistor
 | Series | Daily | Weekly | Monthly | Yearly | Aggregates |
 |--------|-------|--------|---------|--------|-----------|
 | Colony power (#13, built) | 90 days | 104 weeks | 120 months | 200 years | kW: mean; stored kJ: last |
-| Market price history (#5, next) | 90 days | 104 weeks | 120 months | 200 years | Open: first; Close, Bid, Ask, Stock: last; High: max; Low: min; Volume: sum |
+| Market price history (#5, built) | 90 days | 104 weeks | 120 months | 200 years | Open: first traded; Close: last traded; High: max; Low: min; Volume: sum; Bid, Ask: last non-zero quote; Stock: last |
 
 Event logs (per category). Per `EventType`: a max count (the oldest of that type goes when one more is added) and a max age in days (checked on the first append of each day). A type without its own row uses the default. The same limits apply to faction logs and the space master log.
 
@@ -75,6 +75,7 @@ Defaults (all settings):
 | `…WeeklyWeeks` | 104 (2 years) |
 | `…MonthlyMonths` | 120 (10 years) |
 | `…YearlyYears` | 200 |
+| `Retention.MarketPriceHistory` (daily, weekly, monthly, yearly) | 90, 104, 120, 200 (added with the market step) |
 | `Retention.EventLog.DefaultMaxCount` (per type) | 1000 |
 | `Retention.EventLog.DefaultMaxAgeDays` | 3650 (10 years) |
 | `PerType[MarketTradeSettled]` | 200, 90 days |
@@ -83,11 +84,22 @@ Defaults (all settings):
 
 A count or age of 0 means no limit for that type. A tier size of 0 keeps nothing in that tier.
 
-Not in step 1: no UI for the settings, the API views are unchanged (the client does not see the older power tiers yet), and the market history keeps its 730-day list.
+Not in step 1: no UI for the settings, the API views are unchanged (the client does not see the older power tiers yet), and the market history keeps its 730-day list (since moved to tiers, below).
+
+## Market price history (built 2026-12-07, Jon asked)
+
+1. `LogiBaseDB.PriceHistory` is a `Dictionary<string, TieredHistory<PriceBucket>>`, saved as `"PriceHistory"`; limits in `GameSettings.Retention.MarketPriceHistory` (defaults 90 / 104 / 120 / 200). `LogiBaseDB.History` (the plain daily lists) is gone; every reader goes through the daily tier.
+2. `PriceBucket` is an `IRollupSample`. `Rollup` (`Logistics/MarketHistory.cs`): Open from the first traded day, Close from the last traded day, High max and Low min over traded days, Volume summed, Bid/Ask the last non-zero quote (a 0/0 day does not wipe it, as within a day), Stock the last. A span with no trades keeps OHLC 0, as a quote-only day does. It returns a new bucket; the inputs are not changed.
+3. `MarketHistory.BucketForToday` appends today's bucket and calls `Trim`, in place of the old 730-day `RemoveAt(0)`. `SeedPriorDays` inserts the 30 seeded days into the daily tier and trims.
+4. The daily tier counts buckets (days with a trade or quote), not calendar days, so it always covers at least 90 calendar days. Readers: `MarketRotation.RecentFills` (30-day window, NPC listing rotation) reads the daily tier and sees what it saw before. The projector (`ToMarketHistoryView`) sends the yearly, monthly and weekly buckets first (oldest first, each dated its first day), then the daily tier unchanged. The client's `MarketChartData.Aggregate` already puts points into day/week/month buckets by date and carries values across gaps, so no client change was needed: the last 90 days chart exactly as before, older ranges show one candle per week or month (before: daily candles up to 730 days, nothing older).
+5. Old saves: the `"History"` lists load into the daily tier (`LogiBaseDB.LegacyHistory`), then `MarketHistory.AfterLoad` (from `Game.Rehydrate`) trims every office's history, so a 730-day list becomes 90 days plus about 92 weekly buckets. A save without `MarketPriceHistory` loads the defaults.
+6. Tests: `MarketHistoryRetentionTests` (13-year run: tier counts bounded, the daily tier equals the last 90 days of the old 730-day list, `RecentFills` unchanged, days, volume and extremes add up; the rollup rules; save/load of every tier and a saved lower limit; an old save's `"History"` lists and missing settings). `MarketHistoryApiTests.ProjectEntity_RolledWeeksComeBeforeTheUnchangedDailyTier`. `MarketHistoryTests.DaysPastTheDailyTier_RollUpIntoWeeks` replaces the 730-day cap test.
+
+Saving: per good about 90 + 104 + 120 + years buckets at most, instead of 730; history older than 2 years is kept (coarser) instead of lost. A mature game holds about 314 instead of 730 buckets per good, under half.
 
 ## Next steps (in order, each waits for Jon)
 
-1. Market price history (#5) onto `TieredHistory<PriceBucket>`, with the OHLC rollup above. `RecentFills` and the seeded 30 days read the daily tier, which is unchanged. The chart view gets the older tiers as wider candles. This is the biggest save saving: about 90 + 104 + 120 buckets per good instead of 730, and history older than 2 years is kept instead of lost.
+1. ~~Market price history (#5) onto `TieredHistory<PriceBucket>`~~ Done, see above.
 2. `ShipLogDB` retention per `ShipLogKind`.
 3. An API view of the older tiers (power and market) so the client can plot years.
 4. Sensor contact cleanup and the `EntityRemoved` subscription (#6–#8).
@@ -99,7 +111,9 @@ Not in step 1: no UI for the settings, the API views are unchanged (the client d
 1. Event-log defaults: 1000 per type and 10 years, with routine types (trade settled and summary, combat hits and misses, SOI changes, orders completed) kept shorter? Default if no answer: as built.
 2. Should the space master log use the same limits as a faction log, or keep more (it holds every faction's events)? Default: the same limits.
 3. Power history tiers: 90 days, 104 weeks, 120 months, 200 years? Default: as built.
-4. Market history: move to tiers with a 90-day daily tier (charts older than 90 days become weekly and monthly candles), or keep 730 daily days and add tiers after that (no visible change, but no save saving)? Default: 90 daily days, as Jon's shape says, built only when asked.
+4. Market history: move to tiers with a 90-day daily tier (charts older than 90 days become weekly and monthly candles), or keep 730 daily days and add tiers after that (no visible change, but no save saving)? Built 2026-12-07 with 90 daily days, as Jon's shape says. Setting `DailyDays` back to 730 gives the old charts back at the old save size.
+9. Market history, daily tier below 30: `MarketRotation.RecentFills` reads only the daily tier, so a `MarketPriceHistory.DailyDays` under `FillWindowDays` (30) would undercount an NPC's recent fills. Nothing clamps it (the setting's doc says so). Clamp it, or leave it to whoever edits settings? Default: leave it, no UI sets it.
+10. Market chart, day view of an old range: the projector sends a rolled week as one point on its Monday, so the client's day view of a range older than 90 days shows one wide candle per week, with the days between carried forward. The client's week and month views (spans over 92 days) are exact. Should the API mark rolled points (a `Days` field on `PricePointView`) so the client can draw them wider? Default: no API change now; this is next step 3.
 5. Ship and colony logs: how many lines, and for how long? Default proposal: last 500 lines per book and 2 years, colony industry and market lines 200 and 1 year.
 6. Should a faction forget a destroyed entity's sensor contact, and after how long? Default proposal: after 1 year, keep nothing.
 7. Should a trimmed event leave a mark (one "older events removed" line), or vanish quietly? Default: vanish quietly; `Trimmed` counts them.
