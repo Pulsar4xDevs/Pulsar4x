@@ -8,11 +8,9 @@ using Pulsar4X.JumpPoints;
 
 namespace Pulsar4X.Client
 {
-    /// <summary>One row of the designer's jump-drive figures. <see cref="Short"/> colours the value as a problem.</summary>
-    public readonly record struct JumpDriveStatRow(string Label, string Value, string Tooltip, bool Short);
-
     /// <summary>
     /// The jump drive's figures for the ship designer (the fitted drives) and the component designer (one drive).
+    /// A built ship's figures, from its snapshot, are <see cref="JumpDriveSnapshotStats"/>.
     /// A drive stores the heaviest dry mass it can jump and the energy per tonne of dry mass a jump draws, not a flat
     /// cost per jump, so the per-jump figure is worked out for a given hull. No ImGui, so it can be tested without a GUI.
     /// </summary>

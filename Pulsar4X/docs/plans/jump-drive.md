@@ -2,7 +2,7 @@
 
 Status: built 2026-12-07 on `progex/jump-drive-20261207` with placeholder numbers (tests: `JumpDriveTests`). Not played. Waiting on Jon for the defaults and open questions below, and on Tweaker for the numbers.
 
-Client (2026-12-07, `uxie/jump-drive-ui-20261207`): the fleet window's Warp mode reads `WarpAbilityView`; Jump is greyed with "no jump drive" when `CanJump` is false. The ship designer has a Jump section (max hull mass, energy per tonne, energy per jump at the design's dry mass, with too-heavy and store-too-small flags) and the component designer adds the energy of a jump at max hull (`JumpDriveStats`, `JumpDriveUiTests`). Hull and battery refusal reasons are not on the snapshot (agent-notes).
+Client (2026-12-07, `uxie/jump-drive-ui-20261207`): the fleet window's Warp mode reads `WarpAbilityView`; Jump is greyed with "no jump drive" when `CanJump` is false. The ship designer has a Jump section (max hull mass, energy per tonne, energy per jump at the design's dry mass, with too-heavy and store-too-small flags) and the component designer adds the energy of a jump at max hull (`JumpDriveStats`, `JumpDriveUiTests`). Since `uxie/jump-tooltips-20261207` the Jump tooltip gives the server's refusal (no drive, hull too heavy, store too small), charging is a note that leaves Jump enabled, the fleet row follows `AnyShipCanJump`, and the Jump panel shows the ship's `JumpDriveView` (`JumpDriveGate`, `JumpDriveSnapshotStats`).
 
 Jon's decision (5 Dec 2026): the jump drive is its own component and research, alongside warp. A ship needs warp to move and the jump drive to jump. It is energy hungry. Jump gates and jump tenders are out of scope.
 

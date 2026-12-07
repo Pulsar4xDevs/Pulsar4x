@@ -54,6 +54,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-12-07. The Trip panel's Warp mode now reads the previewed ship's `WarpAbilityView` (`FleetWindow.DisplayTrip`), not `CanJump`, so a warp ship with no jump drive keeps Warp. The Jump goal row and the uncaptained ship's Jump action are now greyed, not hidden, when `CanJump` is false, with the tooltip from `JumpDriveGate.Refusal`. `JumpDriveUiTests` passes.
 
+### Jump refusal reasons are not on the snapshot (for Progex)
+
+2026-12-07. The new Api fields are wired (`uxie/jump-tooltips-20261207`). `JumpDriveGate.Refusal(ShipSnapshot)` greys Jump from `JumpRefusal` with the server's `JumpRefusalText` (no drive, hull too heavy, store too small); StillCharging is not a refusal, and `JumpDriveGate.Note` gives the charging line as a hover tooltip and in the Jump panel. The fleet row greys from `AnyShipCanJump`, naming the first ship's reason. The Jump panel lists the ship's `JumpDriveView` (`JumpDriveSnapshotStats.ForShip`: max hull mass or "no limit", energy per tonne, energy for this jump). `JumpDriveUiTests` passes.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -108,7 +112,3 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
-
-### Jump refusal reasons are not on the snapshot (for Progex)
-
-2026-12-07. Backlog 19 ([plan](plans/jump-drive.md), open question 5). The fleet window greys Jump with "no jump drive" (`JumpDriveGate.Refusal`, from `CanJump`), but `ShipSnapshot` / `FleetSnapshot` carry only the bool, so it cannot tell the player the other reasons `JumpDrive.CanJump(ship, out reason)` gives: the hull is heavier than `MaxJumpMass_kg`, or the store can never hold the cost (or nothing generates). Those are refused or failed only when the order runs. Missing Api fields, if wanted: a `JumpRefusal` string (the `CanJump` reason) on the ship snapshot (and for the fleet, whether any ship can actually jump), or a `JumpDriveView(MaxJumpMass_kg, EnergyPerTonne_kJ, EnergyType)` plus the energy one jump of this ship takes (`JumpDrive.EnergyNeeded`). With either, the Jump tooltip and the Trip panel could show the jump cost and the hull/battery reasons. The designer does not need them: it reads `JumpDriveAtb` from the component designs (`JumpDriveStats`).
