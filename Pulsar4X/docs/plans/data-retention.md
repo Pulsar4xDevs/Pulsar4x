@@ -21,7 +21,7 @@ Growth is for a mid-game with about 20 trading colonies, 3–5 factions and a fe
 | 3 | Ledger rows (Uxie's) | `Ledger._transactions` (`Factions/Ledger.cs`, `FactionInfoDB.Money`) | time | Monthly billing adds 3–6 rows per faction a month. Same-day Trade rows merge only when the description matches exactly, and most trade descriptions carry a shipment id or a quantity (`ShipmentBook.cs`, `MarketExchangeAction.cs`, `LotOfferAction.cs`), so they rarely merge. An NPC market with about 10 goods and 3 partners makes 20–60 rows a day, 7–20k a year per faction. `GameProjector` projects every row on each request. | yes | no |
 | 4 | Ship, fleet and colony logs | `ShipLogDB.Entries` (`Engine/Orders/ShipLogDB.cs`) | time | One line per changed decision. The industry and market lines pass `allowRepeat: true`, so a busy colony writes every queued feeder job and every market book change: about 5–20 lines a day per producing colony. A ship writes about 2–6 lines per order (ordered, route, actions, outcome, plus a `From` line on its fleet). "Kept for the life of the game." | yes | no |
 | 5 | Market price history | `LogiBaseDB.History` (`Logistics/LogiBaseDB.cs`, `MarketHistory.cs`) | time, then flat | 1 `PriceBucket` per office per traded or quoted good per day, plus 30 seeded days at start. Capped at 730 per good, so a mature game holds up to 730 × goods × offices (for example 730 × 20 × 20 = 292k buckets, about 40–60 MB of raw JSON). This is the largest single time series in a long save. Cargo keys stay after a listing is removed. | yes | 730 days (now tiered, next step 1) |
-| 6 | Sensor contacts | `FactionInfoDB.SensorContacts` (`Factions/FactionInfoDB.cs`), created in `Sensors/SensorContacts/SensorContact.cs` | entities | 1 per distinct entity a faction has ever detected, never removed. Losing a contact and destroying the entity only clear the per-system index. Each holds sensor and position blobs and an `Entity` reference, so destroyed entities stay in the save. Tens to hundreds a year per faction. | yes | no |
+| 6 | Sensor contacts (destroyed ones now forgotten after a year) | `FactionInfoDB.SensorContacts` (`Factions/FactionInfoDB.cs`), created in `Sensors/SensorContacts/SensorContact.cs` | entities | 1 per distinct entity a faction has ever detected, never removed. Losing a contact and destroying the entity only clear the per-system index. Each holds sensor and position blobs and an `Entity` reference, so destroyed entities stay in the save. Tens to hundreds a year per faction. | yes | no |
 | 7 | Sensor old contacts | `SensorReceiverAbility.OldContacts` (`Sensors/SensorRecever/SensorReceiverAbility.cs`) | entities | 1 per distinct entity that has left a sensor's detection, per sensor. Keyed by entity id, so it is bounded by entities seen. | yes | no |
 | 8 | Entity-removed subscriptions | `MessagePublisher.subscribers` (`Engine/Messaging/MessagePublisher.cs`), added by `new SensorContact` | time | Each re-acquisition of a lost contact adds a subscription that is never removed, and keeps the old contact alive. Can be many a day for moving fleets. `Publish` filters the whole list on every `EntityRemoved`. | no (memory, cleared on load) | no |
 | 9 | Damage events | `EntityDamageProfileDB.DamageEvents` (`Damage/DamageComplex/EntityDamageProfileDB.cs`) | combat | 1 per hit on a ship, dropped with the ship. | yes | no |
@@ -97,12 +97,19 @@ Not in step 1: no UI for the settings, the API views are unchanged (the client d
 
 Saving: per good about 90 + 104 + 120 + years buckets at most, instead of 730; history older than 2 years is kept (coarser) instead of lost. A mature game holds about 314 instead of 730 buckets per good, under half.
 
+## Sensor contacts (built 2026-12-07, Jon asked)
+
+1. `FactionInfoDB.SensorContacts` (#6): a contact on an entity that no longer exists (`Entity.IsValid` false: destroyed, not moved to another system, since `Transfer` re-adds) is forgotten `Retention.ForgetDestroyedContactDays` (default 365, 0 never) after its last detection (`SensorInfo.LastDetection`). A contact on a live entity is kept, seen or not. `SensorContactRetention.ForgetDestroyed` runs at most once per game day per faction, when the faction makes a new contact, and once after load (`SensorContactRetention.AfterLoad`), which shrinks an old save.
+2. Re-acquisition (#8): a new contact for an entity the faction already has replaces the old one in `SensorContacts` (before, the first contact stayed and the new one only went into the system index), and the old one unsubscribes its `EntityRemoved` handler. So there is one contact and one subscription per entity per faction, and `LastDetection` on the kept contact is the live one. A forgotten contact also unsubscribes.
+3. Nothing reads `FactionInfoDB.SensorContacts` today (the system index `SystemSensorContacts` is what scans and views use, and it already drops a removed entity), so neither change alters what a player sees; they shrink the save and the publisher's subscriber list.
+4. Not done: `SensorReceiverAbility.OldContacts` (#7, keyed by entity id, bounded by entities seen). Tests: `SensorContactRetentionTests`.
+
 ## Next steps (in order, each waits for Jon)
 
 1. ~~Market price history (#5) onto `TieredHistory<PriceBucket>`~~ Done, see above.
 2. `ShipLogDB` retention per `ShipLogKind`.
 3. An API view of the older tiers (power and market) so the client can plot years.
-4. Sensor contact cleanup and the `EntityRemoved` subscription (#6–#8).
+4. ~~Sensor contact cleanup and the `EntityRemoved` subscription (#6–#8).~~ #6 and #8 done, see above; #7 open.
 5. Small items: `AllScientists`, damage events.
 6. A settings panel for `GameSettings.Retention` (client, the UI owner's).
 
@@ -115,7 +122,7 @@ Saving: per good about 90 + 104 + 120 + years buckets at most, instead of 730; h
 9. Market history, daily tier below 30: `MarketRotation.RecentFills` reads only the daily tier, so a `MarketPriceHistory.DailyDays` under `FillWindowDays` (30) would undercount an NPC's recent fills. Nothing clamps it (the setting's doc says so). Clamp it, or leave it to whoever edits settings? Default: leave it, no UI sets it.
 10. Market chart, day view of an old range: the projector sends a rolled week as one point on its Monday, so the client's day view of a range older than 90 days shows one wide candle per week, with the days between carried forward. The client's week and month views (spans over 92 days) are exact. Should the API mark rolled points (a `Days` field on `PricePointView`) so the client can draw them wider? Default: no API change now; this is next step 3.
 5. Ship and colony logs: how many lines, and for how long? Default proposal: last 500 lines per book and 2 years, colony industry and market lines 200 and 1 year.
-6. Should a faction forget a destroyed entity's sensor contact, and after how long? Default proposal: after 1 year, keep nothing.
+6. Should a faction forget a destroyed entity's sensor contact, and after how long? Built 2026-12-07 with the proposal: 1 year after it was last detected, keep nothing (`Retention.ForgetDestroyedContactDays`). Keep a last-known intel record instead?
 7. Should a trimmed event leave a mark (one "older events removed" line), or vanish quietly? Default: vanish quietly; `Trimmed` counts them.
 8. Week boundary: weeks start on Monday, and a week that straddles a month is counted in the month it starts in. Default: as built.
 

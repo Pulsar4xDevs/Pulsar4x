@@ -23,6 +23,14 @@ namespace Pulsar4X.Engine
 
         /// <summary>Every faction's event log, and the space master's.</summary>
         public EventLogRetention EventLog { get; set; } = new();
+
+        public const int DefaultForgetDestroyedContactDays = 365;
+
+        /// <summary>
+        /// A faction forgets its sensor contact on an entity that no longer exists (destroyed, not moved to another system)
+        /// this many days after it last detected it (<see cref="Pulsar4X.Sensors.SensorContactRetention"/>). 0 never forgets.
+        /// </summary>
+        public int ForgetDestroyedContactDays { get; set; } = DefaultForgetDestroyedContactDays;
     }
 
     /// <summary>

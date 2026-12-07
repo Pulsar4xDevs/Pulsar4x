@@ -484,6 +484,9 @@ namespace Pulsar4X.Engine
             // Market price history past the daily tier rolls up (a save from before the tiers kept 730 daily buckets per good).
             Pulsar4X.Logistics.MarketHistory.AfterLoad(loadedGame);
 
+            // Each faction forgets contacts on entities destroyed long ago (a save from before kept every one it ever saw).
+            Pulsar4X.Sensors.SensorContactRetention.AfterLoad(loadedGame);
+
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 
