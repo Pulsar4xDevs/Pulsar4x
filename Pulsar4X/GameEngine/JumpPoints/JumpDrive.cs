@@ -1,4 +1,5 @@
 using System;
+using Pulsar4X.Api;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
@@ -48,6 +49,37 @@ public static class JumpDrive
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// For the API: why <paramref name="ship"/> cannot jump now, with <paramref name="reason"/> in <see cref="CanJump"/>'s words.
+    /// NoDrive, HullTooHeavy and BatteriesTooSmall are exactly the cases where CanJump is false, in its order.
+    /// StillCharging is only reported when CanJump is true: the store could hold the jump energy but holds less now
+    /// (as of its last update; nothing is charged here), so a jump order would wait. None otherwise.
+    /// </summary>
+    public static JumpRefusalReason Refusal(Entity ship, out string reason)
+    {
+        if (!CanJump(ship, out reason))
+        {
+            if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive))
+                return JumpRefusalReason.NoDrive;
+            if (DryMass(ship) > drive.MaxJumpMass_kg)
+                return JumpRefusalReason.HullTooHeavy;
+            return JumpRefusalReason.BatteriesTooSmall;
+        }
+
+        double need = EnergyNeeded(ship);
+        if (need > 0)
+        {
+            var store = ship.GetDataBlob<EnergyGenAbilityDB>();
+            string energyType = ship.GetDataBlob<JumpDriveAbilityDB>().EnergyType;
+            if (!store.EnergyStored.TryGetValue(energyType, out double stored) || stored < need)
+            {
+                reason = "charging the jump drive";
+                return JumpRefusalReason.StillCharging;
+            }
+        }
+        return JumpRefusalReason.None;
     }
 
     /// <summary>

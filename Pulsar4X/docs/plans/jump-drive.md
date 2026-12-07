@@ -75,6 +75,7 @@ The migration is idempotent: a second load finds nothing to do.
 
 - No new command and no new snapshot field. `CanJump` keeps its name and now means "has a jump drive".
 - Rejection texts change as above.
+- Later (for the jump-drive UI): `ShipSnapshot.JumpDrive` (`JumpDriveView`: max jump mass, energy per tonne, energy type id, energy for one jump; null without a drive), `ShipSnapshot.JumpRefusal` (`JumpRefusalReason`: None, NoDrive, HullTooHeavy, BatteriesTooSmall, StillCharging) with `JumpRefusalText`, and `FleetSnapshot.AnyShipCanJump`. They come from `JumpDrive.Refusal`, which reads `CanJump` and adds StillCharging (store below one jump's energy now) only where `CanJump` is true. `CanJump` on both snapshots is unchanged; question 5 stays open.
 - Client follow-up (not in this branch; Client is off limits here): `FleetWindow.cs` ~3143 uses `CanJump` as "can warp" for the Warp mode button. After this change a warp-only ship would show Warp greyed out. It should read `WarpAbilityView != null` instead. This goes to agent-notes for the UI owner.
 
 ## Defaults for Jon
