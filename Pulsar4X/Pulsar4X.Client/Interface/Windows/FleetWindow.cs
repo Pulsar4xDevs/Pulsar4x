@@ -770,7 +770,6 @@ namespace Pulsar4X.Client
 
             bool geo = orderShip != null ? orderShip.CanGeoSurvey : selectedFleet?.CanGeoSurvey == true;
             bool grav = orderShip != null ? orderShip.CanGravSurvey : selectedFleet?.CanGravSurvey == true;
-            bool jump = orderShip != null ? orderShip.CanJump : selectedFleet?.CanJump == true;
             bool mine = orderShip != null ? orderShip.CanMineAsteroids : selectedFleet?.CanMineAsteroids == true;
             bool manual = orderShip != null && plotting;
 
@@ -780,11 +779,16 @@ namespace Pulsar4X.Client
                 GoalRow("Move to ...", IssueOrderType.MoveTo, OrderBand.Ship, manual);
                 GoalRow("Wait...", IssueOrderType.Wait, OrderBand.Ship, manual);
                 GoalRow("Refuel at ...", IssueOrderType.RefuelAt, OrderBand.Ship, manual);
-                // Greyed, not hidden, with no jump drive, so the tooltip says why.
-                string? jumpRefusal = JumpDriveGate.Refusal(jump, fleet: orderShip == null) ?? CrewRules.OrderRefusal(orderShip);
+                // Greyed, not hidden, when no ship can jump, so the tooltip says why. Charging is a note, not a refusal.
+                string? jumpRefusal = (orderShip != null ? JumpDriveGate.Refusal(orderShip)
+                    : selectedFleet != null ? JumpDriveGate.Refusal(selectedFleet)
+                    : JumpDriveGate.Refusal(false, fleet: true)) ?? CrewRules.OrderRefusal(orderShip);
+                string? jumpNote = orderShip != null ? JumpDriveGate.Note(orderShip) : selectedFleet != null ? JumpDriveGate.Note(selectedFleet) : null;
                 bool jumpSelected = !manual && selectedIssueOrderType == IssueOrderType.Jump && selectedBand == OrderBand.Ship;
                 if (CrewBars.GatedSelectable("Jump...###" + IssueOrderType.Jump + "-" + OrderBand.Ship, jumpSelected, jumpRefusal))
                     Choose(IssueOrderType.Jump, plot: false, OrderBand.Ship);
+                if (jumpRefusal == null && jumpNote != null && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(jumpNote);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Ship, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Ship, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Ship, manual);
@@ -946,9 +950,16 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.GravSurvey, plot: true);
             // Jump on a captained ship is the Goals row. The same command, so it is not listed again here.
             var ship = orderShip;
-            if (ship != null && !ShipHasCaptain(ship) && CrewBars.GatedSelectable("Jump...", plotJump,
-                    JumpDriveGate.Refusal(ship.CanJump, fleet: false) ?? CrewRules.OrderRefusal(orderShip)))
-                Choose(IssueOrderType.Jump, plot: true);
+            if (ship != null && !ShipHasCaptain(ship))
+            {
+                string? jumpRefusal = JumpDriveGate.Refusal(ship) ?? CrewRules.OrderRefusal(orderShip);
+                if (CrewBars.GatedSelectable("Jump...", plotJump, jumpRefusal))
+                    Choose(IssueOrderType.Jump, plot: true);
+                // Charging leaves Jump enabled; the note says the order will wait.
+                string? jumpNote = JumpDriveGate.Note(ship);
+                if (jumpRefusal == null && jumpNote != null && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(jumpNote);
+            }
             if (CrewBars.GatedSelectable("Move goods (plot) ...", plotGoods, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.MoveGoods, plot: true);
             if (CrewBars.GatedSelectable("Load at colony in range", selectedIssueOrderType == IssueOrderType.LoadGoods, CrewRules.OrderRefusal(orderShip)))
@@ -1118,7 +1129,7 @@ namespace Pulsar4X.Client
                         && !plot && BootstrapShip;
                     bool shipRun = !plot && (selectedIssueOrderType == IssueOrderType.Trade
                         || selectedIssueOrderType == IssueOrderType.Haul);
-                    bool shipJump = orderShip.CanJump && selectedIssueOrderType == IssueOrderType.Jump;
+                    bool shipJump = JumpDriveGate.Refusal(orderShip) == null && selectedIssueOrderType == IssueOrderType.Jump;
                     bool shipWait = selectedIssueOrderType == IssueOrderType.Wait;
                     bool shipGoal = selectedIssueOrderType == IssueOrderType.MoveTo
                         || shipJump
@@ -1133,7 +1144,7 @@ namespace Pulsar4X.Client
                 }
                 else if (plotting
                     || (selectedIssueOrderType == IssueOrderType.Bootstrap && !BootstrapFleet)
-                    || (selectedIssueOrderType == IssueOrderType.Jump && selectedFleet?.CanJump != true)
+                    || (selectedIssueOrderType == IssueOrderType.Jump && selectedFleet?.AnyShipCanJump != true)
                     || selectedIssueOrderType == IssueOrderType.LoadGoods
                     || selectedIssueOrderType == IssueOrderType.UnloadGoods
                     || selectedIssueOrderType == IssueOrderType.PlotWarpTo
@@ -1243,6 +1254,23 @@ namespace Pulsar4X.Client
                             SubmitFleetCommand(new MineAsteroidsCommand(commanded.Value));
                         break;
                     case IssueOrderType.Jump:
+                        if (orderShip != null)
+                        {
+                            foreach (var row in JumpDriveSnapshotStats.ForShip(orderShip))
+                            {
+                                if (row.Short)
+                                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                                ImGui.TextUnformatted(row.Label + ": " + row.Value);
+                                if (row.Short)
+                                    ImGui.PopStyleColor();
+                                if (ImGui.IsItemHovered())
+                                    ImGui.SetTooltip(row.Tooltip);
+                            }
+                        }
+                        string? chargingNote = orderShip != null ? JumpDriveGate.Note(orderShip)
+                            : selectedFleet != null ? JumpDriveGate.Note(selectedFleet) : null;
+                        if (chargingNote != null)
+                            ImGui.TextWrapped(chargingNote);
                         // The server only projects a JumpPointView once this faction has discovered it.
                         DisplayTargetTree(candidates,
                             e => e.HasView<JumpPointView>(),

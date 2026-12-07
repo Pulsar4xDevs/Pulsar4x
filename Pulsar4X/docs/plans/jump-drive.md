@@ -2,7 +2,7 @@
 
 Status: built 2026-12-07 on `progex/jump-drive-20261207` with placeholder numbers (tests: `JumpDriveTests`). Not played. Waiting on Jon for the defaults and open questions below, and on Tweaker for the numbers.
 
-Client (2026-12-07, `uxie/jump-drive-ui-20261207`): the fleet window's Warp mode reads `WarpAbilityView`; Jump is greyed with "no jump drive" when `CanJump` is false. The ship designer has a Jump section (max hull mass, energy per tonne, energy per jump at the design's dry mass, with too-heavy and store-too-small flags) and the component designer adds the energy of a jump at max hull (`JumpDriveStats`, `JumpDriveUiTests`). Hull and battery refusal reasons are not on the snapshot (agent-notes).
+Client (2026-12-07, `uxie/jump-drive-ui-20261207`): the fleet window's Warp mode reads `WarpAbilityView`; Jump is greyed with "no jump drive" when `CanJump` is false. The ship designer has a Jump section (max hull mass, energy per tonne, energy per jump at the design's dry mass, with too-heavy and store-too-small flags) and the component designer adds the energy of a jump at max hull (`JumpDriveStats`, `JumpDriveUiTests`). Since `uxie/jump-tooltips-20261207` the Jump tooltip gives the server's refusal (no drive, hull too heavy, store too small), charging is a note that leaves Jump enabled, the fleet row follows `AnyShipCanJump`, and the Jump panel shows the ship's `JumpDriveView` (`JumpDriveGate`, `JumpDriveSnapshotStats`).
 
 Jon's decision (5 Dec 2026): the jump drive is its own component and research, alongside warp. A ship needs warp to move and the jump drive to jump. It is energy hungry. Jump gates and jump tenders are out of scope.
 
@@ -75,6 +75,7 @@ The migration is idempotent: a second load finds nothing to do.
 
 - No new command and no new snapshot field. `CanJump` keeps its name and now means "has a jump drive".
 - Rejection texts change as above.
+- Later (for the jump-drive UI): `ShipSnapshot.JumpDrive` (`JumpDriveView`: max jump mass, energy per tonne, energy type id, energy for one jump; null without a drive), `ShipSnapshot.JumpRefusal` (`JumpRefusalReason`: None, NoDrive, HullTooHeavy, BatteriesTooSmall, StillCharging) with `JumpRefusalText`, and `FleetSnapshot.AnyShipCanJump`. They come from `JumpDrive.Refusal`, which reads `CanJump` and adds StillCharging (store below one jump's energy now) only where `CanJump` is true. `CanJump` on both snapshots is unchanged; question 5 stays open.
 - Client follow-up (not in this branch; Client is off limits here): `FleetWindow.cs` ~3143 uses `CanJump` as "can warp" for the Warp mode button. After this change a warp-only ship would show Warp greyed out. It should read `WarpAbilityView != null` instead. This goes to agent-notes for the UI owner.
 
 ## Defaults for Jon
