@@ -1,0 +1,101 @@
+# Canopus / Arrakis spice (backlog item 17)
+
+Status: plan 2026-12-07; slice 1 being built with placeholder numbers. A curiosity, not a game-changer.
+
+Jon's design (5 Dec 2026): a Canopus blueprint system with Arrakis. Spice is a deposit only Arrakis has, hidden until the
+planet is geo-surveyed. The survey unlocks a "Spice Harvesting" tech that is off the tech tree until then. A spice
+harvester facility (not a normal mine) collects it. Worms are a planet hazard that now and then wear harvesting down.
+Spice is a tradeable luxury that populations consume for a small satisfaction bonus, with no penalty when it is missing.
+
+## What the engine already has
+
+- **Blueprint systems.** A system pack is a folder under `GameData/systems/` with `systemInfo.json`; a scenario lists it
+  in `IncludedSystems`. `SystemBlueprint.JumpsFrom`/`Jumps` places it exactly N jumps from another anchored system
+  (`GameSetup.Create` builds the `AnchorRequest`, `GalaxyGraph.PlaceAnchors` places it: N-1 jumps out over the graph,
+  picked by seed hash, then one link). Alpha Centauri uses it at 1 jump. Pre-made systems are built at game start but a
+  faction only knows its start system (`FactionInfoDB.KnownSystems`) until it jumps in.
+- **Deposits.** `MineralsDB` crust/mantle/seabed; each amount is `Masked<long>` per faction. L1 (Surface) recon reveals
+  only deposits with accessibility >= `ReconSurveyMinAccessibility` (0.7); L2 (Crust) reveals the whole crust. Every
+  crust grant (ship survey, ground station, colony founding) goes through `GeoSurveyLevels.GrantCrustAccess`.
+- **Techs off the tree.** Every tech starts in `FactionDataStore.LockedTechs`; one moves to `Techs` (researchable) when
+  something unlocks it. A tech nothing unlocks stays off the tree. Minerals and materials are locked cargo until a tech
+  or a colony's `StartingItems` unlocks them.
+- **Mines.** A facility with `MineResourcesAtbDB` extracts exactly the minerals in its rate dictionary
+  (`MineResourcesProcessor`), scaled by accessibility, infrastructure, power, staffing and the satisfaction factor.
+- **Population stat.** There is one: colony **satisfaction** (0-100) in `ColonyNeedsDB`, with a monthly target built
+  from `ColonyNeeds.Breakdown` (base 50, consumer/medical/luxury goods met or short, wages, crowding). It already drives
+  growth, output (x0.9 below 20, x1.05 above 80) and people leaving. Luxury goods give +10 met / -5 short.
+- **Prices.** A mineral's market price comes from its `ExtractionEnergy` (embodied energy x credits per kWh). No new
+  price code is needed (price finding stays unbuilt).
+
+## Design
+
+1. **Canopus and Arrakis (data).** New pack `GameData/systems/canopus/` (`Pulsar4x.System.Canopus`): star Canopus, one
+   body Arrakis (a dry terrestrial, colonizable, `CanStartHere` false, fixed crust list so nothing is random).
+   `"JumpsFrom": "system-sol", "Jumps": 8`. No galaxy code changes: placement is the existing override. Deterministic
+   for a seed because the graph and the override pick are pure functions of the seed and the anchor names.
+2. **Spice (data + 4 small generation guards).** A mineral `spice` in basemod `minerals.json` with an empty `Abundance`,
+   so no body ever rolls it. The four random crust/homeworld generators index `Abundance[bodyType]`; they now skip a
+   mineral with no entry for the body type *before* drawing from the RNG, so every existing seed generates exactly what
+   it did. Arrakis lists spice in its blueprint crust with accessibility below the recon cut, so L1 does not show it
+   and L2 does.
+3. **Survey-gated tech.** `tech-spice-harvesting` (MaxLevel 1), unlocked by nothing in data. When
+   `GrantCrustAccess` grants L2 on a body whose crust has spice, the faction's `Unlock("tech-spice-harvesting")` puts it
+   on the tree (level 0). Researching it unlocks the `spice-harvester` template and the `spice` cargo good.
+4. **Spice harvester.** A `spice-harvester` facility template with a `MineResourcesAtbDB` that lists only spice, so it
+   reuses mining (rate, accessibility, depletion, storage, power, staffing) and normal mines never touch spice.
+5. **Worm hazard (engine, settings).** Once a day per planet, `Spice.WormFactor(body, date)` rolls a seeded stream
+   (`SeedTree` from the system seed node, the body name and the day number: no runtime stream, same result whatever the
+   query order). On a strike that day's spice harvest is cut by `SpiceWormOutputLoss`. Only spice is affected.
+   Facility damage is slice 2 (open question 3).
+6. **Consumption bonus (engine, settings).** Monthly, beside the three population goods, a colony whose faction has
+   unlocked spice draws `SpicePer1000PerMonth` per 1,000 people. Met: `ColonyNeedsDB.SpiceMet = true` and the
+   breakdown adds `("Spice", bonus)`; the bonus is a flat setting clamped to 0..10 (never more than luxury goods).
+   Short or absent: no line, no penalty. A faction without spice records nothing (`SpiceMet` stays null).
+7. **Nothing shows before discovery.** Canopus is not in `KnownSystems`; the spice deposit is `AccessLevel.None` until
+   L2; the tech is in `LockedTechs`; spice cargo and the harvester template are locked until the tech is researched;
+   the satisfaction line appears only when spice was consumed. Blueprint NPC factions that "unlock all" do get the
+   tech and cargo, like every other tech (they never reach Arrakis today).
+8. **Save/load.** New state is `ColonyNeedsDB.SpiceMet` (`[JsonProperty]`, null on old saves) and four `GameSettings`
+   values (defaults on old saves). The worm roll is a pure function of seed, body and date, so it needs no saved state.
+   Old saves have no Canopus (systems are fixed at creation) and no spice deposits; the new tech sits locked.
+
+## Slices
+
+1. **Engine and data (this run).** Pack, mineral, generation guards, tech, harvester template, survey hook, worm
+   factor wired into `MineResourcesProcessor`, satisfaction hook, settings, tests (`CanopusSpiceTests`). Canopus is
+   **not** added to any shipped scenario yet (open question 1); tests load the pack themselves.
+2. **Into the game.** Add the pack to Warp Tech Start (and so Early Tech) once Jon agrees; events for "spice found"
+   and "worms struck"; worm facility damage if wanted; NPC handling; market rows for spice.
+3. **UI (Uxie).** Spice line in the colony satisfaction breakdown and goods panels, harvester in the designer, worm
+   events. Nothing new is needed for the tech tree (the tech appears once unlocked).
+
+## Open questions for Jon
+
+1. Ship Canopus in Warp Tech Start (so every new game)? It shifts every seeded galaxy (one fewer procedural star, Sol's
+   anchor id moves), and a galaxy too small to have a star 7 jumps from Sol fails to create. **Default:** pack ships,
+   no scenario includes it until you say; slice 2 adds it with a guard (skip Canopus when the galaxy is too small).
+2. Jumps from Sol: 8 exactly? **Default:** 8 (data, `canopus.json`).
+3. Worms: output loss only, or also damage the harvester (it then needs repair)? **Default:** output loss only.
+4. Spice bonus: satisfaction only, or also a small growth or migration effect like luxuries? **Default:** satisfaction only.
+5. Should NPC factions ever harvest or buy spice? **Default:** no, until the market slice.
+6. Should sharing survey data (intel, sponsor hand-over) also reveal the tech to the receiver? **Default:** no; only a
+   faction's own L2 survey or colony founding on Arrakis does.
+
+## Tweaker flags (all placeholders)
+
+- `canopus.json` `Jumps`: **8**.
+- Arrakis `GeoSurveyPointsRequired`: **600**; crust spice abundance **0.4**, accessibility **0.3** (below the 0.7 recon cut).
+- `spice` mineral: `ExtractionEnergy` **25** kWh/kg (sets the price), `VolumePerUnit` **0.002**, `MassPerUnit` 1.
+- `tech-spice-harvesting`: `CostFormula` **(1 + [Level]) * 1500**, MaxLevel 1.
+- `spice-harvester`: **0.001 kg/day per m²** (1,000 kg/day at the default 1 km² area); mass, crew and cost as the dedicated mine.
+- `GameSettings.SpiceWormChancePerDay` **0.05**, `SpiceWormOutputLoss` **0.5**.
+- `GameSettings.SpicePer1000PerMonth` **0.1** kg, `SpiceSatisfactionBonus` **3** (clamped 0..10).
+
+## Kepler-area notes
+
+No Movement, orbit, SOI or jump-point creation code changes. Placement uses the existing `JumpsFrom`/`Jumps` data
+override only. Arrakis's orbit is data in `canopus.json`. The mineral generation guards are in
+`MineralDepositFactory.GenerateRandom`/`GenerateRandomHW` and `SystemBodyFactory.MineralGeneration`/
+`HomeworldMineralGeneration` (galaxy generation, not jump points or orbits). `ModLoader.ApplySystemPack` becomes
+`internal` so tests can add the pack to a store.
