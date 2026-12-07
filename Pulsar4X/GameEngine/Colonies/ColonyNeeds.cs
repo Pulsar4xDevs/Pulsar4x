@@ -54,6 +54,8 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public bool? ConsumerMet { get; internal set; }
         [JsonProperty] public bool? MedicalMet { get; internal set; }
         [JsonProperty] public bool? LuxuryMet { get; internal set; }
+        /// <summary>Spice (item 17): whether last month's spice want was met; null while the faction has no spice. Bonus only.</summary>
+        [JsonProperty] public bool? SpiceMet { get; internal set; }
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -66,6 +68,7 @@ namespace Pulsar4X.Colonies
             Satisfaction = db.Satisfaction; SatisfactionTarget = db.SatisfactionTarget;
             LastSatisfactionTick = db.LastSatisfactionTick;
             ConsumerMet = db.ConsumerMet; MedicalMet = db.MedicalMet; LuxuryMet = db.LuxuryMet;
+            SpiceMet = db.SpiceMet;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -365,6 +368,13 @@ namespace Pulsar4X.Colonies
                 else if (id == MedicalId) db.MedicalMet = met;
                 else db.LuxuryMet = met;
             }
+
+            // Spice: only once the owner has spice as cargo (researched Spice Harvesting); a bonus when met, nothing when short.
+            if (Cargo(colony, Spice.MineralId) != null)
+            {
+                double need = people / 1000.0 * Spice.WantPer1000(colony.Manager?.Game) * months;
+                db.SpiceMet = need > 0 && Draw(colony, Spice.MineralId, need) + 0.5 >= Math.Ceiling(need);
+            }
         }
 
         /// <summary>The satisfaction target, itemised (the base 50 first); the sum is clamped 0-100 by <see cref="Target"/>.</summary>
@@ -377,6 +387,8 @@ namespace Pulsar4X.Colonies
             if (db.MedicalMet is bool m) parts.Add(m ? ("Medical supplies", MedicalMetBonus) : ("Medical supplies short", MedicalMissPenalty));
             if (db.LuxuryMet is bool l) parts.Add(l ? ("Luxury goods", LuxuryMetBonus) : ("Luxury goods short", LuxuryMissPenalty));
             var game = colony.Manager?.Game;
+            // Spice is a bonus only: no line at all when short or unknown.
+            if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
@@ -388,7 +400,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, wages +5 / −15, overcrowded −15.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 

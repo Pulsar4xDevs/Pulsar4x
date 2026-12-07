@@ -1,6 +1,7 @@
 # Canopus / Arrakis spice (backlog item 17)
 
-Status: plan 2026-12-07; slice 1 being built with placeholder numbers. A curiosity, not a game-changer.
+Status: plan 2026-12-07; slice 1 built 2026-12-07 with placeholder numbers (tests: `CanopusSpiceTests`). Slices 2-3
+open. A curiosity, not a game-changer.
 
 Jon's design (5 Dec 2026): a Canopus blueprint system with Arrakis. Spice is a deposit only Arrakis has, hidden until the
 planet is geo-surveyed. The survey unlocks a "Spice Harvesting" tech that is off the tech tree until then. A spice
@@ -40,8 +41,10 @@ Spice is a tradeable luxury that populations consume for a small satisfaction bo
    it did. Arrakis lists spice in its blueprint crust with accessibility below the recon cut, so L1 does not show it
    and L2 does.
 3. **Survey-gated tech.** `tech-spice-harvesting` (MaxLevel 1), unlocked by nothing in data. When
-   `GrantCrustAccess` grants L2 on a body whose crust has spice, the faction's `Unlock("tech-spice-harvesting")` puts it
-   on the tree (level 0). Researching it unlocks the `spice-harvester` template and the `spice` cargo good.
+   `GrantCrustAccess` grants L2 on a body whose crust has spice (ship survey, ground station), or the faction founds a
+   colony there (`ColonyFactory.CreateColony`, which grants full crust directly), `Spice.RevealTech` calls the faction's
+   `Unlock("tech-spice-harvesting")` and puts it on the tree (level 0). `TechTreeFoundationTests` lists it as the one
+   survey-gated root. Researching it unlocks the `spice-harvester` template and the `spice` cargo good.
 4. **Spice harvester.** A `spice-harvester` facility template with a `MineResourcesAtbDB` that lists only spice, so it
    reuses mining (rate, accessibility, depletion, storage, power, staffing) and normal mines never touch spice.
 5. **Worm hazard (engine, settings).** Once a day per planet, `Spice.WormFactor(body, date)` rolls a seeded stream
