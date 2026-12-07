@@ -1505,11 +1505,14 @@ namespace Pulsar4X.Galaxy
             // this body has at least some minerals, lets generate them:
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): never rolled, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit();
 
                 // get a genChance:
-                double abundance = min.Abundance[bodyInfo.BodyType];
                 genChance = massRatio * system.RNGNextDouble() * abundance;
 
                 if (genChance >= genChanceThreshold)
@@ -1555,11 +1558,15 @@ namespace Pulsar4X.Galaxy
 
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): not on a homeworld either, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit
                 {
-                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType], 0, 1),
-                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType]), AccessLevel.None)
+                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * abundance, 0, 1),
+                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * abundance), AccessLevel.None)
                 };
                 mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
 

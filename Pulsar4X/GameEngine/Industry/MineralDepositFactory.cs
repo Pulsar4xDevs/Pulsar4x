@@ -33,11 +33,15 @@ public class MineralDepositFactory
         // this body has at least some minerals, lets generate them:
         foreach (var min in minerals)
         {
+            // A mineral with no abundance for this body type (spice) is never rolled; skipped before the RNG draw so
+            // every other deposit comes out as before.
+            if (!min.Abundance.TryGetValue(bodyInfoDB.BodyType, out var abundance))
+                continue;
+
             // create a MineralDepositInfo
             MineralDeposit mdi = new MineralDeposit();
 
             // get a genChance:
-            double abundance = min.Abundance[bodyInfoDB.BodyType];
             genChance = baseChance * massRatio * system.RNGNextDouble() * abundance;
 
             if (genChance >= genChanceThreshold)
@@ -61,10 +65,14 @@ public class MineralDepositFactory
         var mineralInfo = new MineralsDB();
         foreach (var min in minerals)
         {
+            // No abundance for this body type (spice): not on a homeworld either, and no RNG draw.
+            if (!min.Abundance.TryGetValue(bodyInfoDB.BodyType, out var abundance))
+                continue;
+
             // create a MineralDepositInfo
             MineralDeposit mdi = new MineralDeposit();
-            mdi.Accessibility = GeneralMath.Clamp(settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * min.Abundance[bodyInfoDB.BodyType], 0, 1);
-            mdi.Amount = new Masked<long>((long)Math.Round(settings.MinHomeworldMineralAmmount + settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfoDB.BodyType]), AccessLevel.None);
+            mdi.Accessibility = GeneralMath.Clamp(settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * abundance, 0, 1);
+            mdi.Amount = new Masked<long>((long)Math.Round(settings.MinHomeworldMineralAmmount + settings.HomeworldMineralAmmount * system.RNGNextDouble() * abundance), AccessLevel.None);
             mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
             if (!mineralInfo.Minerals.ContainsKey(min.ID))
             {
