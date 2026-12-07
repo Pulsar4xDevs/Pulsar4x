@@ -592,7 +592,7 @@ namespace Pulsar4X.Modding
 
         /// <summary>Applies one system pack's data files under the pack namespace.
         /// A pack already listed in <see cref="ModDataStore.LoadedSystems"/> is skipped.</summary>
-        private void ApplySystemPack(SystemManifest manifest, ModDataStore store)
+        internal void ApplySystemPack(SystemManifest manifest, ModDataStore store)
         {
             if (store.LoadedSystems.Contains(manifest.Namespace))
                 return;

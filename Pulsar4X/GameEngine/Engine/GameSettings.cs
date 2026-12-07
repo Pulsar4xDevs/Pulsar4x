@@ -174,6 +174,26 @@ namespace Pulsar4X.Engine
 
         #endregion
 
+        #region Spice (backlog item 17; placeholders for Tweaker)
+
+        /// <summary>Chance a day that worms strike a planet's spice harvest (0–1).</summary>
+        public const double DefaultSpiceWormChancePerDay = 0.05;
+        public double SpiceWormChancePerDay { get; set; } = DefaultSpiceWormChancePerDay;
+
+        /// <summary>Share of that day's spice harvest a worm strike loses (0–1).</summary>
+        public const double DefaultSpiceWormOutputLoss = 0.5;
+        public double SpiceWormOutputLoss { get; set; } = DefaultSpiceWormOutputLoss;
+
+        /// <summary>Spice a colony consumes a month, kg per 1,000 people, once its faction has spice.</summary>
+        public const double DefaultSpicePer1000PerMonth = 0.1;
+        public double SpicePer1000PerMonth { get; set; } = DefaultSpicePer1000PerMonth;
+
+        /// <summary>Satisfaction target bonus while a colony's spice want is met. Clamped to 0..the luxury goods bonus. No penalty when short.</summary>
+        public const double DefaultSpiceSatisfactionBonus = 3;
+        public double SpiceSatisfactionBonus { get; set; } = DefaultSpiceSatisfactionBonus;
+
+        #endregion
+
         #region Network Settings
 
         public int portNumber { get; set; }

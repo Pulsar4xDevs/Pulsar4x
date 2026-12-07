@@ -178,6 +178,77 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "spice-harvester",
+      "Name": "Spice Harvester",
+      "Formulas": {
+        "Description": "Crawls the open sand of Arrakis and gathers spice, the only thing it gathers. Normal mines do not touch spice. Worms now and then cost it a day's harvest.",
+        "Mass": "PropertyValue('Area') * 0.05",
+        "Volume": "PropertyValue('Area') * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Area') * 0.0008 * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
+        "copper": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg of spice. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('HarvestAmount') * 1.0 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area of sand this harvester works, in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "HarvestAmount",
+          "DescriptionFormula": "'Kilograms of spice per day, before accessibility.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area') * 0.001"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "spice": "PropertyValue('HarvestAmount')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "asteroid-miner",
       "Name": "Asteroid Miner",
       "Formulas": {

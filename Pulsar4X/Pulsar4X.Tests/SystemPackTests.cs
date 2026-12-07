@@ -27,11 +27,12 @@ public class SystemPackTests
         => names.Select(n => ModsState.AvailableMods.Single(m => m.Mod.ModName == n).Path).ToList();
 
     [Test]
-    public void DiscoverSystems_FindsSolAndAlphaCentauri()
+    public void DiscoverSystems_FindsSolAlphaCentauriAndCanopus()
     {
         ModsState.RefreshModsList("Data");
         var available = ModsState.AvailableMods.Select(m => m.Path).ToList();
-        var expected = new[] { SolPack, AlphaPack };
+        // Canopus (item 17) is a pack on disk but no shipped scenario includes it yet.
+        var expected = new[] { SolPack, AlphaPack, "Pulsar4x.System.Canopus" };
 
         var fromRoots = new ModLoader().DiscoverSystems(GameLifecycle.SystemRoots(available));
         var fromData = new ModLoader().DiscoverSystems(new[] { "Data/systems" });

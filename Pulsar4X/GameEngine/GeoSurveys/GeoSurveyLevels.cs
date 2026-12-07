@@ -502,14 +502,20 @@ public static class GeoSurveyLevels
 
     /// <summary>
     /// L2 and above grant full (exact) crust readings; L1 grants recon (partial, rich and accessible only).
-    /// Ship surveys, ground stations, founding, charts and the Earth start all use this.
+    /// Ship surveys, ground stations, founding, charts and the Earth start all use this. L2 of a body with spice also
+    /// unlocks the Spice Harvesting tech (<see cref="Spice.RevealTech"/>).
     /// </summary>
     public static void GrantCrustAccess(MineralsDB? minerals, Entity body, FactionInfoDB? info, Game? game, byte level)
     {
         if (info == null || minerals == null)
             return;
         if (level >= CrustLevel)
+        {
             minerals.GrantFactionAccess(info.FactionMask);
+            // Spice on Arrakis: the faction's own full crust reading puts Spice Harvesting on its tech tree.
+            if (game != null)
+                Spice.RevealTech(minerals, info, game);
+        }
         else if (level == ReconLevel)
             GrantReconAccess(minerals, body, info.FactionMask, game);
         MiningHelper.RefreshBodyMiningRates(body);

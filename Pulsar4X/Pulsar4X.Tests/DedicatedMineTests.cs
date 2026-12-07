@@ -100,7 +100,7 @@ public class DedicatedMineTests
     {
         var store = LoadWarp();
         Assert.That(store.Minerals.ContainsKey("cobalt"), Is.True);
-        Assert.That(store.Minerals.Count, Is.EqualTo(16), "the 15 original minerals plus cobalt");
+        Assert.That(store.Minerals.Count, Is.EqualTo(17), "the 15 original minerals plus cobalt and spice (Arrakis only)");
         var cobalt = store.Minerals["cobalt"];
         var nickel = store.Minerals["nickel"];
         foreach (var body in nickel.Abundance.Keys)

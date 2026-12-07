@@ -551,6 +551,9 @@ namespace Pulsar4X.Colonies
             if (planetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
                 mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
+                // As a crust survey does (GeoSurveyLevels.GrantCrustAccess): spice here puts Spice Harvesting on the tree.
+                if (planetEntity.Manager?.Game != null)
+                    Spice.RevealTech(mineralsDB, factionInfo, planetEntity.Manager.Game);
             }
             if (planetEntity.TryGetDataBlob<GeoSurveyableDB>(out var geo))
                 GeoSurveyLevels.MarkComplete(geo, factionEntity.Id, GeoSurveyLevels.CrustLevel);

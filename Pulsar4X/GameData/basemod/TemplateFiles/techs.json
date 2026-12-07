@@ -915,6 +915,24 @@
   {
     "Type": "Tech",
     "Payload": {
+      "UniqueID": "tech-spice-harvesting",
+      "Name": "Spice Harvesting",
+      "Description": "How to gather spice from the sands of Arrakis. No other tech leads here: it appears only once your own Crust survey finds spice on Arrakis. Unlocks the Spice Harvester and spice as cargo.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "spice-harvester",
+          "spice"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
       "UniqueID": "tech-seabed-survey",
       "Name": "Seabed Survey",
       "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station, the Seabed Mine and Seabed Mining; each level raises its maximum survey speed. An early, cheap survey tech. Needs Crust Survey.",

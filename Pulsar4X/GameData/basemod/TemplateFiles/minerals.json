@@ -425,5 +425,22 @@
         "Seabed": 1.8
       }
     }
+  },
+  {
+    "Type": "Mineral",
+    "Payload": {
+      "UniqueID": "spice",
+      "Name": "Spice",
+      "Description": "A rare luxury found only on Arrakis, in the Canopus system. Only a spice harvester gathers it. A colony that gets its spice is a little happier; one without it does not mind.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1.0,
+      "ExtractionEnergy": 25,
+      "VolumePerUnit": 0.002,
+      "Abundance": {},
+      "LayerAbundance": {
+        "Mantle": 0,
+        "Seabed": 0
+      }
+    }
   }
 ]

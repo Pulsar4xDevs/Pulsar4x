@@ -21,6 +21,8 @@ public class TechTreeFoundationTests
     };
     // Weapons techs wait on the damage model rework and are not re-parented.
     static readonly string[] WeaponRoots = { "tech-high-explosives", "tech-fission-warheads", "tech-triggers", "tech-guidance" };
+    // Off the tree on purpose: no tech unlocks it; a faction's own Crust survey of Arrakis does (item 17, Spice.RevealTech).
+    static readonly string[] SurveyGatedRoots = { "tech-spice-harvesting" };
 
     static ModDataStore Store()
     {
@@ -60,7 +62,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var children = Edges(store).Select(e => e.Child).ToHashSet();
         var roots = store.Techs.Keys.Where(id => !children.Contains(id)).OrderBy(id => id).ToList();
-        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).OrderBy(id => id)));
+        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots).OrderBy(id => id)));
 
         Assert.That(store.Techs["tech-conventional-engine"].Name, Is.EqualTo("Chemical Rocketry"));
         Assert.That(store.Techs["tech-electrical-engineering"].Name, Is.EqualTo("Electrical Engineering"));
@@ -88,7 +90,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var columns = Columns(store); // asserts there is no cycle
         var edges = Edges(store);
-        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots));
+        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots));
         var queue = new Queue<string>(reached);
         while (queue.Count > 0)
         {
