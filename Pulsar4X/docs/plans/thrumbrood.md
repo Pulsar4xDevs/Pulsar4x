@@ -26,7 +26,7 @@ Slice 1 built the hull only: every creature is born from one shared birth design
 
 - `ThrumbroodSettings.StageThresholds_kg`: 12 cumulative growth masses. Stage 1 is 0 (birth). A creature is at the highest stage whose threshold its `GrowthMass_kg` has reached.
 - `ThrumbroodSettings.EvolutionOrgans`: 12 organ ids, one per stage. **Evolution trigger** = reaching a stage. It fires once per stage, in order, and adds that stage's organ at `NewOrganMass_kg`. Stage 1's trigger fires at birth. A meal that crosses several thresholds fires each trigger in order, and `ThrumbroodDB.TriggersFired` records which ones have fired so that none fires twice.
-- Default organs, in stage order: `solar-skin`, `ion-drive`, `energy-store`, `mandibles`, `carapace`, `sensor-pits`, `gut`, `spine-launcher`, `solar-fins`, `heat-vents`, `brood-sac`, `resonance-crown`. These are placeholder names.
+- Default organs, in stage order: `solar-skin`, `ion-drive`, `energy-store`, `mandibles`, `carapace`, `sensor-pits`, `gut`, `spine-launcher`, `solar-fins`, `heat-vents`, `brood-sac`, `resonance-crown`. These are placeholder names. The organ looks in the portrait art (section 11) will change once the real names are set, and Bonestell's stage-contrast pass waits until all organs are in.
 - **Enlarging**: a meal is split into chunks of `EnlargeChunk_kg`. Each chunk is added to the growth mass and to one existing organ, chosen at random from the system's RNG stream. The stage threshold is checked after each chunk. Between triggers the number of organs never changes; organs only get bigger. Since slice 2 an organ's output scales with its mass (table below).
 
 ### Organ → component (slice 2, `ThrumbroodOrgans`)
@@ -60,7 +60,11 @@ The resize happens in place on the organ's own design. Solar and the battery fir
   - the faction has fewer than `MaxPerSystem` creatures in this system (the queen counts).
   
   She spawns at most one larva per processor pass.
-- **New-queen growth**: in a system that has Thrumbrood but no queen, the processor picks a candidate (the highest stage, then the most growth mass, then the lowest id) and stamps `QueenGrowthStartedAt`. After `NewQueenGrowth_days` (365 by default) she becomes queen. If the candidate dies first, the next pass picks a new one and the time starts over. A lost queen is regrown this way, and so is the first queen in a newly reached system.
+- **Queens are always full size, stage 12** (Jon, 9 Dec 2026; open question 2). Since everything a queen eats goes to her reserve, she does not grow after crowning, so she must be stage 12 when she is crowned. The built code does not do this yet: `SeedQueen` crowns a newly spawned stage-1 larva, and the timer below crowns the candidate at whatever stage she has reached. Making that match is part of the planned new-queen slice (open question 15).
+- **New-queen growth** (planned slice, not built; needs slice 5's AI and movement).
+  - Built today (slice 1, timer only): in a system that has Thrumbrood but no queen, `ThrumbroodProcessor.GrowQueen` picks a candidate (the highest stage, then the most growth mass, then the lowest id) and stamps `QueenGrowthStartedAt`. Once `NewQueenGrowth_days` (365 by default) have passed, it calls `ThrumbroodFactory.TryMakeQueen`, which crowns her at her current stage. Until then she is an ordinary creature and her meals go to her own growth. If the candidate dies first, the next pass picks a new one and the time starts over. A lost queen is regrown this way, and so is the first queen in a newly reached system.
+  - Planned (Jon, 9 Dec 2026): in a system with no queen, the other creatures fast-forward the candidate by bringing her the best resources until she reaches full size (stage 12). Then she becomes queen. If two or more similar-sized candidates are in a system, they seek each other out and fight, and the winner eats the dead.
+  - Needs: the AI (slice 5) to choose what to fetch and whom to fight, movement to carry food to her and to bring the candidates together (Kepler's area; see Kepler-area notes), and for the fight and the eating of the dead, slice 4's wrecks. Open questions 16–21.
 
 ## 4. Solar power and distance from the star
 
@@ -113,16 +117,17 @@ Slice 2 maps `ion-drive` to the ion-engine values (`NewtonionThrustAtb`, ve 40 k
 2. **Built 2026-12-07**: organs are real components, one design per organ resized in place (see section 1 for why that replaced a ship design per trigger). Solar, battery, ion drive, sensor and mandibles have working attributes; armour, weapon and the rest are markers. Output scales with organ mass. The queen's reserve comes from solar. Slice-1 saves get their components on the next pass. Tests: `ThrumbroodSlice2Tests`.
 3. **Built with slice 2**: asteroid grazing (mandibles, plus the orbited asteroid or one within `EatRange_km`; minerals really removed). Going *to* an asteroid is not built (Kepler-area notes).
 4. Wrecks (an engine wreck entity in `DamageProcessor.SpawnWreck`), eating wrecks and siblings, and jump-drive and reactor harvesting.
-5. AI and placement: aggression, defending the queen, migration through jump points, and the game setting that seeds them.
-6. Tech tree (Tweaker) and portraits (Bonestell). Portrait art and the client side done 9 Dec 2026; the engine hook is in section 11.
+5. AI and placement: aggression, defending the queen, migration through jump points, and the game setting that seeds them. The planned new-queen growth (section 3: creatures feed the candidate up to stage 12, rival candidates fight) belongs here.
+6. Tech tree (Tweaker) and portraits (Bonestell). Portrait art and the client side done 9 Dec 2026; the engine portrait hook built 9 Dec 2026 (section 11).
 
 ## 11. Portraits
 
 Added 9 Dec 2026 (Bonestell). A Thrumbrood ship has no commander: the creature is its own captain, so wherever a captain portrait shows, it shows the creature.
 
-- Art: the pack `Pulsar4X.Client/Resources/Portraits/species/thrumbrood/` has one picture per role: `stage-1` … `stage-12` and `queen`. Its species.json declares those roles, and each stage adds its organ in the section 2 order. A seed varies only the hide, plate and glow colours and the starfield (8 × 6 × 5 × 3 looks per stage). The stage art itself never changes with the seed.
+- Art: the pack `Pulsar4X.Client/Resources/Portraits/species/thrumbrood/` has one picture per role: `stage-1` … `stage-12` and `queen`. Its species.json declares those roles, and each stage adds its organ in the section 2 order. A seed varies only the hide, plate and glow colours and the starfield (8 × 6 × 5 × 3 looks per stage). The stage art itself never changes with the seed. The organ looks will change once the real organ names are set (section 2), and the stage-contrast pass waits until all organs are in.
+- Queens always being stage 12 (section 3) fits: the queen has her own `queen` picture, separate from `stage-12`, and the engine picks it from `IsQueen` whatever her stage. So the queen portrait is used whether or not her stage is 12, including today's queens crowned below 12.
 - Client (built): `PortraitIdentity.Thrumbrood(shipId, stage, isQueen)` gives `PortraitRef(shipId, "stage-N" | "queen", "thrumbrood")`. Packs may now declare their own `roles`, and for those packs an unknown role falls back to the first one (stage-1). The scenario race-pack list leaves out packs that declare their own roles.
-- Engine hook (not built; it is an engine change): in `GameProjector.ShipCaptainPortrait(ship, commanderId)`, before the commander lookup, a ship with a `ThrumbroodDB` returns `(ship.Id, db.IsQueen ? "queen" : $"stage-{db.Stage}", "thrumbrood")`. Every captain view uses that function: `ShipView`, the fleet flagship's `FleetSnapshot` and `ShipSnapshot`. The `FleetWindow` captain card and the other `PortraitIdentity.Commander(...)` callers then draw the creature with no UI change. The stage is re-read on every projection, so a creature's portrait changes when it evolves. The seed is the entity id, so the colours stay the same for life.
+- Engine hook (**built 9 Dec 2026**; tests: `PortraitThrumbroodEngineHookTests`): in `GameProjector.ShipCaptainPortrait(ship, commanderId)`, before the commander lookup, a ship with a `ThrumbroodDB` returns `(ship.Id, db.IsQueen ? "queen" : "stage-" + Math.Clamp(db.Stage, 1, 12), "thrumbrood")`. The stage is clamped to 1..12, as the client's `PortraitIdentity.ThrumbroodRole` does. Every captain view uses that function: `ShipView`, the fleet flagship's `FleetSnapshot` and `ShipSnapshot`. The `FleetWindow` captain card and the other `PortraitIdentity.Commander(...)` callers then draw the creature with no UI change. The stage is re-read on every projection, so a creature's portrait changes when it evolves. The seed is the entity id, so the colours stay the same for life.
 - Not covered: the debug Portrait Builder's role list shows the leader roles only, so in that window the thrumbrood pack shows stage 1 unless a body file is pinned.
 
 ## Open questions for Jon
@@ -130,7 +135,7 @@ Added 9 Dec 2026 (Bonestell). A Thrumbrood ship has no commander: the creature i
 None of these blocks slice 1. Each has the default that was built or planned.
 
 1. Does stage 1's trigger fire at birth, so a larva is born with `solar-skin`? Default: yes. That gives 12 triggers for 12 stages.
-2. Does a queen grow herself, or does everything she eats go to spawning? Default: everything goes to her spawn reserve, and she stays at the stage she had when crowned.
+2. **ANSWERED (Jon, 9 Dec 2026).** Does a queen grow herself, or does everything she eats go to spawning? Answer: queens are always full size, stage 12. A queen no longer stays at the stage she had when crowned (the old default, still what the code does); in a system with no queen, the other creatures bring the candidate the best resources until she reaches stage 12. Everything a queen eats still goes to her spawn reserve. Jon also answered for rival candidates: two or more similar-sized candidates in a system seek each other out and fight, and the winner eats the dead. See section 3, and questions 15–21.
 3. Is the new queen chosen from the biggest creature in the system (default), or does a new larva grow into one?
 4. Is the creature cap per system (default `MaxPerSystem` = 30, the queen included), or per faction?
 5. Is the jump/reactor trait faction-wide once one creature has eaten a drive (default), or only for that creature's descendants?
@@ -147,6 +152,16 @@ Added with slice 2 (each has the default that was built):
 13. Does the queen eat? Default: yes, if she has mandibles. What she eats goes to her spawn reserve, like any meal she is fed.
 14. Where does an ion-drive creature get propellant? Default: nowhere yet, so they cannot move. Choices for slice 5: the gut as a xenon store that is filled by eating, or a propellant-free drive (a Kepler request).
 
+Raised by Jon's answers of 9 Dec 2026 (new-queen growth, section 3; none of these is built):
+
+15. Does crowning set a queen's stage to 12, or must she reach 12 by growth first? Suggested default: a regrown queen must reach stage 12 by growth before she is crowned; a queen placed by `SeedQueen` (tests, and slice 5's start setting) is grown to stage 12 at once, firing all 12 triggers.
+16. How close in size counts as "similar-sized" candidates? Suggested default: the same stage.
+17. How is a fight between candidates resolved: the ordinary combat system, or an abstract roll? Suggested default: ordinary combat once creatures have a working weapon (the `spine-launcher` is a marker today; section 2).
+18. Does the winner eat all of the dead rival or a share? Suggested default: the whole wreck, at `SiblingGrowthYield`, like any dead sibling (slice 4; question 8).
+19. What are "the best resources", and are they taken from what the bringer eats? Suggested default: the richest food a bringer can reach (wrecks before asteroids); what it brings is fed to the candidate instead of to itself.
+20. What happens when the candidate is the only creature in the system, so no one can bring her food? Suggested default: she grows by eating on her own until stage 12. Whether the built 365-day timer stays as a fallback is part of this question.
+21. Does a creature that is not the candidate keep growing normally while it feeds her? Suggested default: yes, from whatever it eats and does not bring her.
+
 ## Tweaker flags (all placeholders, all in `ThrumbroodSettings`)
 
 | Setting | Default |
@@ -159,7 +174,7 @@ Added with slice 2 (each has the default that was built):
 | `SpawnMassCost_kg` | 400 |
 | `ReserveKgPerKWh` (replaced `QueenReservePerDay_kg` = 20 in slice 2) | 0.05 (about 19 kg a day for a new queen at 1 AU) |
 | `MaxPerSystem` | 30 |
-| `NewQueenGrowth_days` | 365 |
+| `NewQueenGrowth_days` (built timer; the planned rule crowns at stage 12 instead, section 3) | 365 |
 | `Density_kgm3` (volume from mass) | 1 000 |
 | `ArmorId` (larva design armour) | `plastic-armor`, thickness 0 |
 | `FactionName` / `Abbreviation` / `LarvaDesignName` | "The Thrumbrood" / "THB" / "Thrumbrood Larva" |
@@ -187,6 +202,7 @@ Added with slice 2 (each has the default that was built):
   1. **Travelling to an asteroid.** Today a creature eats only the body it was born orbiting, or one that happens to be within `EatRange_km`. A larva that a queen spawns around a planet starves unless a rock passes by. Slice 5 needs creatures to pick a rock and go to it (a move order to orbit a small body). Placing the queen around an asteroid works with no movement.
   2. **Resizing the ion drive.** `NewtonionThrustAtb.OnComponentUninstallation` is empty, and `NewtonThrustAbilityDB` sums thrust at install. Removing and re-installing a bigger drive therefore adds thrust twice, and changing the attribute in place changes nothing. A symmetric uninstall (subtracting burn, thrust and power), or a recompute of the ability from the installed parts, would let the drive grow with its organ. Until then it keeps the thrust it grew in with.
   3. **Propellant.** Creatures carry no xenon (open question 14).
+  4. **New-queen growth (Jon, 9 Dec 2026; section 3).** In a system with no queen, creatures must carry food to the candidate, and rival candidates of similar size must seek each other out to fight. Both need slice 5's AI to issue move orders to reach a moving target (another creature) and stay with it. If that needs a new move action, it is a request to Kepler, not a Thrumbrood edit.
 
 ## Files
 
