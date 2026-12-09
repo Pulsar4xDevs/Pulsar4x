@@ -1,7 +1,7 @@
 # Canopus / Arrakis spice (backlog item 17)
 
-Status: plan 2026-12-07; slice 1 built 2026-12-07 with placeholder numbers (tests: `CanopusSpiceTests`). Slices 2-3
-open. A curiosity, not a game-changer.
+Status: plan 2026-12-07; slice 1 built 2026-12-07 with placeholder numbers (tests: `CanopusSpiceTests`). Slice 3 (UI)
+built 2026-12-09 (tests: `CanopusSpiceUiTests`). Slice 2 open. A curiosity, not a game-changer.
 
 Jon's design (5 Dec 2026): a Canopus blueprint system with Arrakis. Spice is a deposit only Arrakis has, hidden until the
 planet is geo-surveyed. The survey unlocks a "Spice Harvesting" tech that is off the tech tree until then. A spice
@@ -70,8 +70,21 @@ Spice is a tradeable luxury that populations consume for a small satisfaction bo
    **not** added to any shipped scenario yet (open question 1); tests load the pack themselves.
 2. **Into the game.** Add the pack to Warp Tech Start (and so Early Tech) once Jon agrees; events for "spice found"
    and "worms struck"; worm facility damage if wanted; NPC handling; market rows for spice.
-3. **UI (Uxie).** Spice line in the colony satisfaction breakdown and goods panels, harvester in the designer, worm
-   events. Nothing new is needed for the tech tree (the tech appears once unlocked).
+3. **UI (Uxie). Done 2026-12-09**, except worm events, which wait for slice 2's events. Nothing new for the tech tree
+   (the tech appears once unlocked).
+   - *Deposits and mining.* The projector lists the spice deposit once the faction's own Crust survey (or colony
+     founding) grants it, also while spice is still locked cargo before the research. Before that it is hidden in the
+     body's deposit view and in the colony mining table (the mining table now hides an unknown spice row; other crust
+     rows still always list, masked, as before).
+   - *Warehouse.* Spice in storage is a `Mineral` row, sector Mining; no client change was needed (test only).
+   - *Designer.* The Spice Harvester template is listed (Colony / Facility, found by "spice") once Spice Harvesting is
+     researched; no client change was needed (test only).
+   - *Colony Workforce tab, Consumption.* A Spice row (use, stock, days, Met / "Short (no penalty)", never red) once
+     the faction has spice as cargo; a "Spice bonus" row (+3 satisfaction or "None (no penalty)"); a "Worms" row on a
+     planet where the faction knows a spice deposit (struck today in red with the harvest share lost, else the odds).
+     The satisfaction tooltip already showed the engine's "Spice" breakdown line.
+   - Api: `ColonyNeedsView` gains `SpiceKnown`, `SpicePerDay`, `SpiceStock`, `SpiceDaysOfStock`, `SpiceMet`,
+     `SpiceBonus`, `WormsHere`, `WormChancePerDay`, `WormOutputLoss`, `WormHarvestFactorToday` (read-only, additive).
 
 ## Open questions for Jon
 
@@ -84,6 +97,16 @@ Spice is a tradeable luxury that populations consume for a small satisfaction bo
 5. Should NPC factions ever harvest or buy spice? **Default:** no, until the market slice.
 6. Should sharing survey data (intel, sponsor hand-over) also reveal the tech to the receiver? **Default:** no; only a
    faction's own L2 survey or colony founding on Arrakis does.
+7. (Slice 3) The deposit and mining views list surveyed spice even before the research, as the only locked mineral
+   shown. Should every surveyed-but-locked mineral be listed the same way? **Default:** spice only, so no other
+   scenario's views change.
+8. (Slice 3) Where does the worm hazard belong? **Default:** a "Worms" row in the colony Consumption summary (beside
+   the spice bonus), shown only where the faction knows the spice deposit; the mining table and the body view show
+   nothing. Struck days are red with the share lost; calm days show the odds.
+9. (Slice 3) Spice short shows "Short (no penalty)" in normal colour rather than the red "Short" of the other goods.
+   **Default:** yes, because missing spice costs nothing.
+10. (Slice 3) The designer's "higher is better" upgrade list (`ComponentUpgradeHelper`, Client.Host) has `MiningAmount`
+    but not the harvester's `HarvestAmount`. No tech scales it today, so it is not added. **Default:** leave it.
 
 ## Tweaker flags (all placeholders)
 
