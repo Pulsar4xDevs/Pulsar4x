@@ -294,7 +294,7 @@ public class BatteryTests
         // Full: nothing more to charge, and the plants go back to the demand alone.
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(power.BatteryCharge_kW, Is.EqualTo(0));
-        Assert.That(power.Battery_kW, Is.EqualTo(0));
+        Assert.That(power.Battery_kW, Is.EqualTo(0).Within(1e-9), "a float residual of demand / efficiency x efficiency");
         Assert.That(power.Dispatched_kW, Is.EqualTo(power.Demand_kW / power.GridEfficiency).Within(1e-6));
     }
 
