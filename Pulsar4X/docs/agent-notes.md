@@ -108,6 +108,8 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 4. Give the start a placed Regolith Mine, the way it already places the start iron, aluminium and copper mines (`colonies.json`, Installations).
 5. Do not hold market stock for jobs blocked on a raw input that has no source. Also, the missing-inputs view could flag "no source" for a raw input that nothing on the colony mines or the market lists.
 
+2026-12-09 update: the Regolith loop is partly addressed. The Regolith Mine is retired, and in a new game the start iron, aluminium and copper mines bring up regolith at 0.25 as a by-product (`docs/plans/regolith-byproduct.md`, As built); saves made before that do not. The Silicon and Graphite loops are unchanged, so this item stays open.
+
 
 ### Off-Earth water industry is a later step
 
