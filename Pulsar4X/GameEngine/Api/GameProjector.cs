@@ -1160,8 +1160,12 @@ namespace Pulsar4X.Engine.Api
 
         // The seated captain of a ship: the captain's seed, and the role "captain" whatever their track. (0, "") when the chair is empty.
         // A captain id that points at an entity that is gone is an empty chair: (0, "", "").
+        // A Thrumbrood creature has no commander: it is its own captain, (ship id, "stage-N" or "queen", "thrumbrood").
+        // The stage is clamped to 1..12 as the client's PortraitIdentity.ThrumbroodRole does.
         private static (int seed, string role, string species) ShipCaptainPortrait(Entity ship, int commanderId)
         {
+            if (ship.TryGetDataBlob<Pulsar4X.Thrumbrood.ThrumbroodDB>(out var creature))
+                return (ship.Id, creature.IsQueen ? "queen" : "stage-" + Math.Clamp(creature.Stage, 1, 12), "thrumbrood");
             if (commanderId < 0 || ship.Manager == null || !ship.Manager.TryGetGlobalEntityById(commanderId, out var captain))
                 return (0, "", "");
             return (Pulsar4X.People.Portraits.SeedOf(captain), PortraitRoles.Captain,
