@@ -20,6 +20,13 @@ namespace Pulsar4X.Blueprints
         public ConstructableGuiHints GuiHints { get; set; }
         public ushort WealthCost { get; set;}
         public ushort OutputAmount { get; set; }
+
+        /// <summary>
+        /// Optional. Set on a sifting recipe (regolith): a finished batch adds nothing of itself; instead this fraction of
+        /// its input mass comes back as the colony body's crust minerals, shared by amount x accessibility of each
+        /// deposit, and the deposits are not touched (<see cref="Pulsar4X.Industry.Sifting"/>). Null for every other recipe.
+        /// </summary>
+        public double? SiftReturnFraction { get; set; }
         public string CargoTypeID { get; set; }
         public long MassPerUnit { get; set; }
         public double VolumePerUnit { get; set; }
