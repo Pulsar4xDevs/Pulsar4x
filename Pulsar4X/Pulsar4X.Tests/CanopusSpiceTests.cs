@@ -42,7 +42,7 @@ public class CanopusSpiceTests
         return store;
     }
 
-    static NewGameResult NewGame(int seed)
+    internal static NewGameResult NewGame(int seed)
     {
         var store = StoreWithCanopus();
         var options = GameSetup.OptionsFromDefaultStart(store, seed);
@@ -53,10 +53,10 @@ public class CanopusSpiceTests
     }
 
     static StarSystem Canopus(Game game) => game.Systems.Single(s => s.ManagerID == CanopusId);
-    static Entity Arrakis(Game game) => NameLookup.GetFirstEntityWithName(Canopus(game), "Arrakis");
-    static int SpiceId(Game game) => game.StartingGameData.Minerals[Spice.MineralId].ID;
+    internal static Entity Arrakis(Game game) => NameLookup.GetFirstEntityWithName(Canopus(game), "Arrakis");
+    internal static int SpiceId(Game game) => game.StartingGameData.Minerals[Spice.MineralId].ID;
 
-    static Entity EarthColony(NewGameResult created)
+    internal static Entity EarthColony(NewGameResult created)
         => created.Faction.GetDataBlob<FactionInfoDB>().Colonies
             .First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == created.Body);
 
