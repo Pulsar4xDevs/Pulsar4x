@@ -76,11 +76,12 @@ public static class StockRules
     public static bool IsRecyclable(Entity colony, string cargoId) => Recycling.ComponentDesignOf(colony, cargoId) != null;
 
     /// <summary>
-    /// True when the item may have an IndustryMax: a component or installation (recycled above it), or a good a refining
-    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>).
+    /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
+    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
-        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId);
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.WaterId;
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its

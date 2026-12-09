@@ -91,6 +91,36 @@ public class EarthWaterTests
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock));
     }
 
+    /// <summary>
+    /// Regolith answer 11 (interim, until the water industry is redesigned): the free water stops at the warehouse's water
+    /// IndustryMax when one is set, higher or lower than the 30,000 kg it stops at otherwise.
+    /// </summary>
+    [Test]
+    public void TheFreeWater_StopsAtTheWaterIndustryMax_Else30000()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        var t = earth.StarSysDateTime;
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "no rule: the fixed stock");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
+            "water may have an IndustryMax");
+        for (int i = 0; i <= 10; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000), "fills to the IndustryMax");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 12_000, null), Is.Null);
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        for (int i = 11; i <= 20; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
+            "a rule with no IndustryMax");
+        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "falls back to the fixed stock");
+    }
+
     [Test]
     public void OnlyHabitableOceanWorldsGetFreeWater()
     {
