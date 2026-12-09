@@ -257,6 +257,17 @@ namespace Pulsar4X.Industry
                     if (batchJob.StockThreshold != null && StockOrderIdles(industryEntity, batchJob, designInfo))
                         continue;
 
+                    // A sifting job on a body with nothing in its crust to return waits, and takes no regolith (regolith answer 7).
+                    if (Sifting.IsSifting(designInfo))
+                    {
+                        batchJob.WaitReason = Sifting.CanSift(industryEntity, (ProcessedMaterial)designInfo) ? "" : Sifting.NoDeposits;
+                        if (batchJob.WaitReason != "")
+                        {
+                            batchJob.Status = IndustryJobStatus.MissingResources;
+                            continue;
+                        }
+                    }
+
                     if(industryPointsToUse < 1) continue;
 
                     //total number of resources requred for a single job in this batch

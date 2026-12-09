@@ -98,7 +98,8 @@ public class MiningTechCurveTests
             var (faction, data) = FactionAtLevel(store, level);
             var mine = Make(faction, data, store, "default-design-iron-mine");
             Assert.That(mine.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick["iron"], Is.EqualTo((long)(22500 * multiplier)), "dedicated iron mine at level " + level);
-            Assert.That(mine.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * multiplier * 1.0 / 24).Within(1e-6), "power follows the baked rate at level " + level);
+            // Its regolith by-product (25%) counts in the draw too (regolith answer 6, 9 Dec 2026).
+            Assert.That(mine.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * multiplier * 1.25 * 1.0 / 24).Within(1e-6), "power follows the baked rate at level " + level);
 
             var robo = Make(faction, data, store, "default-design-auto-mine");
             Assert.That(robo.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick["iron"], Is.EqualTo((long)(500 * multiplier)), "robo-miner at level " + level);
@@ -186,12 +187,13 @@ public class MiningTechCurveTests
             var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
             Assert.That(rates["nickel"], Is.EqualTo(22500), "the main mineral never changes");
             Assert.That(rates["cobalt"], Is.EqualTo(rates["copper"]));
+            Assert.That(rates["regolith"], Is.EqualTo(rates["copper"]), "regolith scales with the other by-products");
             draw = design.GetAttribute<PowerConsumerAtb>().Draw_kW;
             return rates["copper"];
         }
 
         Assert.That(Copper(0, out double draw0), Is.EqualTo(5625), "level 0 is the 25% fraction");
-        Assert.That(draw0, Is.EqualTo((22500 + 2 * 5625) * 1.0 / 24).Within(1e-6));
+        Assert.That(draw0, Is.EqualTo((22500 + 3 * 5625) * 1.0 / 24).Within(1e-6));
         if (Copper(5, out _) == 5625)
             Assert.Ignore("Staged: the engine does not yet take MineRateDict's byProductMultiplier (see docs/plans/mining-tech-engine-spec.md).");
 
@@ -199,7 +201,7 @@ public class MiningTechCurveTests
         for (int level = 0; level <= 5; level++)
         {
             Assert.That(Copper(level, out double draw), Is.EqualTo(expected[level]).Within(1), "by-product at By-product Recovery " + level);
-            Assert.That(draw, Is.EqualTo((22500 + 2 * expected[level]) * 1.0 / 24).Within(1e-6), "power draw follows the summed rate at level " + level);
+            Assert.That(draw, Is.EqualTo((22500 + 3 * expected[level]) * 1.0 / 24).Within(1e-6), "power draw follows the summed rate at level " + level);
         }
     }
 }

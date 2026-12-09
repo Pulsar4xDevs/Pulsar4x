@@ -27,6 +27,8 @@ namespace Pulsar4X.Industry
             Pulsar4X.Logistics.StockRules.QueueTowardMin(entity);
             // And recycles components above the warehouse IndustryMax.
             Pulsar4X.Logistics.StockRules.RecycleAboveIndustryMax(entity);
+            // And sifts regolith above its warehouse IndustryMax (regolith answer 10).
+            Sifting.QueueAboveIndustryMax(entity);
             IndustryTools.ConstructStuff(entity);
         }
 

@@ -32,15 +32,25 @@ public class DedicatedMineTests
     static readonly string[] Minerals =
     {
         "hydrocarbons", "iron", "aluminium", "copper", "titanium", "lithium", "chromium",
-        "fissionables", "silicon", "graphite", "tungsten", "nickel", "water", "rare-earth-elements", "regolith"
+        "fissionables", "silicon", "graphite", "tungsten", "nickel", "water", "rare-earth-elements"
     };
 
-    // Main mineral id -> by-product ids at 25 % of the dedicated main rate.
+    // Main mineral id -> by-product ids at 25 % of the dedicated main rate. Every ore but hydrocarbons and water ice
+    // brings up regolith too (regolith by-product, Jon 9 Dec 2026).
     static readonly Dictionary<string, string[]> ByProducts = new()
     {
-        ["nickel"] = new[] { "copper", "cobalt" },
-        ["titanium"] = new[] { "iron" },
-        ["rare-earth-elements"] = new[] { "fissionables" },
+        ["iron"] = new[] { "regolith" },
+        ["aluminium"] = new[] { "regolith" },
+        ["copper"] = new[] { "regolith" },
+        ["titanium"] = new[] { "iron", "regolith" },
+        ["lithium"] = new[] { "regolith" },
+        ["chromium"] = new[] { "regolith" },
+        ["fissionables"] = new[] { "regolith" },
+        ["silicon"] = new[] { "regolith" },
+        ["graphite"] = new[] { "regolith" },
+        ["tungsten"] = new[] { "regolith" },
+        ["nickel"] = new[] { "copper", "cobalt", "regolith" },
+        ["rare-earth-elements"] = new[] { "fissionables", "regolith" },
     };
 
     static readonly string[] RemovedTemplates =
@@ -154,11 +164,13 @@ public class DedicatedMineTests
         {
             var design = designer.CreateDesign(faction);
             var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
-            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt" }));
+            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt", "regolith" }));
             Assert.That(rates["nickel"], Is.EqualTo(22500));
             Assert.That(rates["copper"], Is.EqualTo(5625));
             Assert.That(rates["cobalt"], Is.EqualTo(5625));
-            Assert.That(design.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * 1.5 * 1.0 / 24).Within(1e-6));
+            Assert.That(rates["regolith"], Is.EqualTo(5625));
+            Assert.That(design.GetAttribute<PowerConsumerAtb>().Draw_kW, Is.EqualTo(22500 * 1.75 * 1.0 / 24).Within(1e-6),
+                "regolith counts in the draw (Jon's answer 6)");
         }
         finally
         {
@@ -167,22 +179,26 @@ public class DedicatedMineTests
     }
 
     [Test]
-    public void DedicatedIronMine_DepletesOnlyIron()
+    public void DedicatedIronMine_DepletesOnlyIronAndItsRegolith()
     {
         var (game, earth, info) = EarthWithMine("default-design-iron-mine");
         int ironId = info.Data.CargoGoods["iron"].ID;
         int copperId = info.Data.CargoGoods["copper"].ID;
-        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId }));
+        int regolithId = info.Data.CargoGoods["regolith"].ID;
+        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId, regolithId }));
 
         var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
         long ironBefore = deposits[ironId].Amount.Actual;
         long copperBefore = deposits[copperId].Amount.Actual;
+        long regolithBefore = deposits[regolithId].Amount.Actual;
         Assert.That(ironBefore, Is.GreaterThan(0));
         Assert.That(copperBefore, Is.GreaterThan(0));
+        Assert.That(regolithBefore, Is.GreaterThan(0));
 
         TickMine(game, earth);
 
         Assert.That(deposits[ironId].Amount.Actual, Is.LessThan(ironBefore), "the iron deposit is depleted");
+        Assert.That(deposits[regolithId].Amount.Actual, Is.LessThan(regolithBefore), "regolith is the by-product, from the same crust");
         Assert.That(deposits[copperId].Amount.Actual, Is.EqualTo(copperBefore), "copper is left alone");
     }
 
@@ -194,7 +210,8 @@ public class DedicatedMineTests
         int copperId = info.Data.CargoGoods["copper"].ID;
         int cobaltId = info.Data.CargoGoods["cobalt"].ID;
         int ironId = info.Data.CargoGoods["iron"].ID;
-        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId, cobaltId }));
+        int regolithId = info.Data.CargoGoods["regolith"].ID;
+        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId, cobaltId, regolithId }));
 
         var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
         long nickelBefore = deposits[nickelId].Amount.Actual;
@@ -238,6 +255,26 @@ public class DedicatedMineTests
             var cobalt = store.NpcCompanyKits["npc-kit-mining-cobalt"];
             Assert.That(cobalt.Goods, Is.EquivalentTo(new[] { "cobalt" }));
             Assert.That(cobalt.Installations.Any(i => i.Id == "default-design-nickel-mine" && i.Amount == 1), Is.True, "cobalt comes from the nickel mine");
+        }
+    }
+
+    /// <summary>Regolith S1 (Jon, 9 Dec 2026): regolith is a by-product of the other mines, so its own mine, kit and dropdown entry are gone.</summary>
+    [Test]
+    public void TheRegolithMine_ItsKitAndItsDropdownEntry_AreGone_InBothScenarios()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            Assert.That(store.ComponentDesigns.ContainsKey("default-design-regolith-mine"), Is.False);
+            Assert.That(store.NpcCompanyKits.ContainsKey("npc-kit-mining-regolith"), Is.False);
+            foreach (var kit in store.NpcCompanyKits.Values)
+            {
+                Assert.That(kit.Installations.Any(i => i.Id == "default-design-regolith-mine"), Is.False, kit.UniqueID);
+                Assert.That(kit.Goods ?? new List<string>(), Does.Not.Contain("regolith"), kit.UniqueID);
+            }
+            foreach (var colony in store.Colonies.Values)
+                Assert.That(colony.ComponentDesigns ?? new List<string>(), Does.Not.Contain("default-design-regolith-mine"), colony.UniqueID);
+            var type = store.ComponentTemplates["dedicated-mine"].Properties.Single(p => p.Name == "Mineral Type");
+            Assert.That(type.DataDict.Values, Does.Not.Contain("'regolith'"));
         }
     }
 

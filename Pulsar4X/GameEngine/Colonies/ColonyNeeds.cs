@@ -102,7 +102,10 @@ namespace Pulsar4X.Colonies
         public const double LuxuryPer1000PerMonth = 0.5;
         /// <summary>Water a colony on a habitable ocean world draws free each day (about half a 1 km² ice mine), kg.</summary>
         public const long LocalWaterPerDay = 10_000;
-        /// <summary>Stock the free local water fills to, kg. A water Make rule does not raise it.</summary>
+        /// <summary>
+        /// Stock the free local water fills to, kg, when the colony's warehouse has no water IndustryMax (which sets it
+        /// instead: <see cref="LocalWaterCap"/>). A water Make rule does not raise it.
+        /// </summary>
         public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
@@ -547,7 +550,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to
-        /// <see cref="LocalWaterStock"/>. A water stock rule's Make is not filled for free; industry or the market fills
+        /// <see cref="LocalWaterCap"/>. A water stock rule's Make is not filled for free; industry or the market fills
         /// that. Earth's farms and refineries (Space-Crete) draw from
         /// it; an Ice Mine is only needed for more. Returns kg added.
         /// </summary>
@@ -558,11 +561,19 @@ namespace Pulsar4X.Colonies
             var water = Cargo(colony, WaterId);
             if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
-            long add = Math.Min(LocalWaterPerDay * days, LocalWaterStock - storage.GetUnitsStored(water, false));
+            long add = Math.Min(LocalWaterPerDay * days, LocalWaterCap(colony) - storage.GetUnitsStored(water, false));
             if (add <= 0)
                 return 0;
             return storage.AddCargoByUnit(water, add);
         }
+
+        /// <summary>
+        /// Where the free local water stops, kg: the warehouse's water IndustryMax when the colony has one, else
+        /// <see cref="LocalWaterStock"/>. Interim (regolith answer 11, Jon 9 Dec 2026): the whole water industry is to be
+        /// redesigned, so this is kept to one rule.
+        /// </summary>
+        public static long LocalWaterCap(Entity colony)
+            => Pulsar4X.Logistics.StockRules.Get(colony, WaterId)?.IndustryMax ?? LocalWaterStock;
 
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
         public static long FoodCap(Entity colony)

@@ -239,6 +239,26 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
+      "UniqueID": "regolith-sifting",
+      "Name": "Regolith Sifting",
+      "Description": "Sifts a tonne of regolith for the ore grains in it. 7% comes back as the minerals of the colony's crust, shared by how much of each its deposits hold and how easy they are to reach (regolith and water aside). The rest is tailings. The deposits are not touched. A colony with no such deposits cannot sift.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0004,
+      "ResourceCosts": {
+        "regolith": 1000
+      },
+      "IndustryPointCosts": 25,
+      "EnergyCost": 50,
+      "IndustryTypeID": "refining",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "SiftReturnFraction": 0.07
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
       "UniqueID": "food",
       "Name": "Food",
       "Description": "Grown in hydroponic farms from water and power. A person eats 0.5 kg a day.",

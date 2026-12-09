@@ -53,7 +53,7 @@
         },
         {
           "Name": "Mineral Type",
-          "DescriptionFormula": "'The mineral this mine digs. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery.'",
+          "DescriptionFormula": "'The mineral this mine digs. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery. Every ore but hydrocarbons and water ice also brings up regolith at that rate, where the crust has regolith.'",
           "GuiHint": "GuiTextSelectionFormula",
           "DataDict": {
             "Iron": "'iron'",
@@ -69,8 +69,7 @@
             "Tungsten": "'tungsten'",
             "Nickel (copper, cobalt by-products)": "'nickel'",
             "Water ice": "'water'",
-            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'",
-            "Regolith": "'regolith'"
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
           },
           "PropertyFormula": "'iron'"
         },

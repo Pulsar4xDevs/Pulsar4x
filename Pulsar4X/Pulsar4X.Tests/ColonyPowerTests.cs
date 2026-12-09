@@ -69,7 +69,8 @@ public class ColonyPowerTests
         // Nameplates (phase 3: production lines draw their jobs' energy up to this).
         double PerUnit(string id) { var l = Line(power, id); return (l.Nameplate_kW > 0 ? l.Nameplate_kW : l.Draw_kW) / l.Count; }
 
-        Assert.That(PerUnit("default-design-start-iron-mine"), Is.EqualTo(4500 * 1.0 / 24 * System.Math.Pow(0.2, -0.15)).Within(0.01), "starter iron mine is 1/5 area, including the area power term");
+        // 4,500 kg/day iron plus its 25 % regolith by-product, which counts in the draw (regolith answer 6, 9 Dec 2026).
+        Assert.That(PerUnit("default-design-start-iron-mine"), Is.EqualTo(4500 * 1.25 * 1.0 / 24 * System.Math.Pow(0.2, -0.15)).Within(0.01), "starter iron mine is 1/5 area, including the area power term");
         // Power balance (5 Dec 2026, second version): a lab, a factory, a shipyard and (twice the factory) a refinery
         // are sized as installed loads of about 1.5 MW, 1.5 MW, 1.5 MW and 3 MW at the Earth start. The energy a
         // line can turn into work (process capacity: 145.8, 125 and 133.3 kW) is separate and unchanged.

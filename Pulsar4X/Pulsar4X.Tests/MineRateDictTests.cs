@@ -165,7 +165,8 @@ public class MineRateDictTests
         Assert.That(rates["nickel"], Is.EqualTo(22500), "the main mineral never changes");
         Assert.That(rates["copper"], Is.EqualTo(6750));
         Assert.That(rates["cobalt"], Is.EqualTo(6750));
-        Assert.That(MineRates.Factor(data, "nickel", 1.2), Is.EqualTo(1.6).Within(1e-9));
+        Assert.That(rates["regolith"], Is.EqualTo(6750));
+        Assert.That(MineRates.Factor(data, "nickel", 1.2), Is.EqualTo(1.9).Within(1e-9));
     }
 
     [Test]
@@ -176,8 +177,9 @@ public class MineRateDictTests
         Assert.That(rates["nickel"], Is.EqualTo(22500));
         Assert.That(rates["copper"], Is.EqualTo(11250), "0.25 * 3 would be 0.75, capped at 0.5");
         Assert.That(rates["cobalt"], Is.EqualTo(11250));
+        Assert.That(rates["regolith"], Is.EqualTo(11250));
         Assert.That(MineRates.EffectiveFraction(0.25, 3), Is.EqualTo(0.5));
-        Assert.That(MineRates.Factor(data, "nickel", 3), Is.EqualTo(2.0).Within(1e-9));
+        Assert.That(MineRates.Factor(data, "nickel", 3), Is.EqualTo(2.5).Within(1e-9));
     }
 
     [Test]
@@ -244,11 +246,12 @@ public class MineRateDictTests
         {
             var design = designer.CreateDesign(faction);
             var rates = design.GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick;
-            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt" }));
+            Assert.That(rates.Keys, Is.EquivalentTo(new[] { "nickel", "copper", "cobalt", "regolith" }));
             Assert.That(rates["nickel"], Is.EqualTo(1000));
             Assert.That(rates["copper"], Is.EqualTo(300));
             Assert.That(rates["cobalt"], Is.EqualTo(300));
-            Assert.That(designer.ComponentDesignProperties["RateFactor"].Value, Is.EqualTo(1.6).Within(1e-9));
+            Assert.That(rates["regolith"], Is.EqualTo(300));
+            Assert.That(designer.ComponentDesignProperties["RateFactor"].Value, Is.EqualTo(1.9).Within(1e-9));
         }
         finally
         {
@@ -324,6 +327,7 @@ public class MineRateDictTests
     // Test-local by-product table. Tweaker owns minerals.json; do not bake these into data here.
     static void SetByProducts(FactionDataStore data)
     {
+        data.CargoGoods.GetMineral("iron").ByProducts = new Dictionary<string, double>();
         data.CargoGoods.GetMineral("titanium").ByProducts = new Dictionary<string, double> { ["iron"] = 0.25 };
         data.CargoGoods.GetMineral("nickel").ByProducts = new Dictionary<string, double>
         {
@@ -340,7 +344,7 @@ public class MineRateDictTests
         return data;
     }
 
-    /// <summary>Warp-Tech cargo with Tweaker's minerals.json by-product table (nickel: copper and cobalt at 0.25).</summary>
+    /// <summary>Warp-Tech cargo with Tweaker's minerals.json by-product table (nickel: copper, cobalt and regolith at 0.25).</summary>
     static FactionDataStore JsonMinerals()
     {
         var (_, data) = Faction(LoadWarp());

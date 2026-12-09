@@ -150,7 +150,11 @@ namespace Pulsar4X.Storage
             double totalVolume = volumePerUnit * count;
             TypeStore store = db.TypeStores[cargoItem.CargoTypeID];
 
-            long amountToAdd = (long)(Math.Min(totalVolume, store.FreeVolume) / cargoItem.VolumePerUnit);
+            // When it all fits, all of it goes in: dividing the volume back by the unit volume can land a hair under the
+            // count (3 x 0.0002202643 / 0.0002202643 is 2.999...) and the cast would drop a unit.
+            long amountToAdd = totalVolume <= store.FreeVolume
+                ? count
+                : (long)(store.FreeVolume / cargoItem.VolumePerUnit);
 
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {

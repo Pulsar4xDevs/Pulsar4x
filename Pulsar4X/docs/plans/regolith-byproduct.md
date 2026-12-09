@@ -1,12 +1,39 @@
 # Regolith as a mining by-product
 
-Status: plan only (Jon's decisions of 7 Dec 2026). Nothing here is built. Do not build the flooding part until Jon picks from "Decisions for Jon".
+Status: decisions 1–11 built 2026-12-09 (see "As built" and "Open questions from the build"). Decisions 12–16 (water supply) are parked and folded into a future water redesign; do not build them from this plan.
 
-Jon's decisions:
+Jon's decisions of 7 Dec 2026:
 - Remove the Regolith Mine.
 - Regolith becomes a by-product of the other mines.
 - A refining job takes Regolith and returns small amounts of other minerals.
 - Nothing may flood. Every by-product needs a sink or a cap: Regolith, and Earth's water too.
+
+## As built (2026-12-09)
+
+Jon's answers 1–11 (9 Dec 2026) are incorporated: S1, A2, delete the kit, M1, R2 0.25, power counts, 7% sifting split by the crust, the refinery line, C2 discard, C3 auto-sift above IndustryMax, and free water following the water IndustryMax. The sections below "Current stock flows" describe the game before this build and are kept for the reasoning.
+
+**Answers 1–3: the Regolith Mine is retired.**
+- Removed from basemod: `default-design-regolith-mine` (`scenarios/warp-tech-start/designs/componentDesigns.json`, which early-tech shares), every start colony's `ComponentDesigns` list (both `colonies.json`), the `"Regolith"` entry in the dedicated-mine Mineral Type DataDict (`installations.json`), and the `npc-kit-mining-regolith` kit (both `npc-company-kits.json`). The `earlytech-crust-extend` playthrough script no longer builds one.
+- Saves: `ObsoleteDesigns.RetiredDesignIds` and `ObsoleteDesigns.AfterLoad`, called from `Game.Rehydrate`, mark that design obsolete in every faction that has it (a missing design is fine). The daily obsolete sweep deletes it once nothing uses it. Built mines keep mining. Faction designs are saved with the game (`FactionInfoDB.InternalComponentDesigns`), not rebuilt from data on load.
+- RoboMiner: unchanged, it still mines regolith (A2). Its runtime focus setting is separate work and was not built here.
+
+**Answers 4–6: regolith as a data by-product.**
+- `minerals.json`: `"regolith": 0.25` in the `ByProducts` of iron, aluminium, copper, titanium, lithium, chromium, fissionables, silicon, graphite, tungsten, nickel and rare-earth-elements. Not on hydrocarbons, cobalt, water, spice or regolith itself.
+- No engine change: `MineRates.Dict`/`Factor` fold it into a new design's rates and power draw, and By-product Recovery scales it with the other by-products. A mine only digs it from a regolith deposit in its own layer (crust only).
+
+**Answers 7–8: Regolith Sifting.**
+- `materials.json`: ProcessedMaterial `regolith-sifting`: 1,000 regolith, 25 IP, 50 kWh, industry type `refining`, `OutputAmount` 0, `SiftReturnFraction` 0.07. Unlocked from the start in both scenarios (`StartingItems`, next to `space-crete`).
+- `GameEngine/Industry/Sifting.cs`: a finished batch returns floor(1,000 × 0.07) = 70 kg, split by amount × accessibility over the crust deposits of the colony's body that the faction knows, leaving out the input, water and spice (largest-remainder rounding, so the total is exact). Deposits are not depleted. `ProcessedMaterialBlueprint.SiftReturnFraction`; `ProcessedMaterial.OnConstructionComplete` calls `Sifting.AddReturns`.
+- `IndustryTools.ConstructStuff`: a sifting job with nothing to return waits (`Sifting.NoDeposits`) and takes no regolith.
+- `CargoMath.AddCargoByUnit`: when the whole amount fits it is stored whole (a float rounding stored 3 kg as 2).
+
+**Answer 9: C2, never stop mining.** `MineResourcesProcessor` mines each mine's main products first (`MainProducts`: a mineral at a mine design's top rate). A by-product depletes its full minable amount; what the store cannot take is thrown away.
+
+**Answer 10: C3, auto-sift.** `Sifting.QueueAboveIndustryMax`, run by `IndustryProcessor` after `RecycleAboveIndustryMax`: stock − (what sifting jobs still need) − IndustryMax, in whole batches, goes onto the warehouse's own tagged sifting job (`StockRuleCargoId`) or a new one on the fastest refining line. `StockRules.HasIndustryMax` lets regolith (and water) carry an IndustryMax; `GameProjector` reports it as `IsRecyclable`.
+
+**Answer 11 (interim): water.** `ColonyNeeds.LocalWaterCap`: Earth's free water stops at the colony's water IndustryMax when a rule sets one, else at `LocalWaterStock` 30,000.
+
+Tests: `RetiredDesignTests`, `DedicatedMineTests`, `LayerMiningTests`, `RegolithSiftingTests`, `EarthWaterTests`, plus the power and rate tests the 0.25 by-product moves (`MineRateDictTests`, `MiningTechCurveTests`, `MineDesignerDropdownTests`, `ColonyPowerTests`, `FacilityIdleStateTests`, `EarlyTechPowerSizingTests`, `MultiFactionEarthPhase4Tests`).
 
 ## Current stock flows
 
@@ -326,6 +353,8 @@ Recommended:
 
 ## Decisions for Jon
 
+Answered 9 Dec 2026 and incorporated (see "As built"): 1 S1; 2 A2; 3 delete the kit; 4 M1; 5 R2 0.25; 6 counts toward power; 7 7% per 1,000 kg split by crust deposits (amount × accessibility, no regolith or water, no depletion), 25 IP and 50 kWh; 8 the existing refinery line; 9 C2 discard; 10 yes; 11 free water follows the water IndustryMax, else 30,000. 12–16 are parked and folded into the future water redesign.
+
 1. Saves with a Regolith Mine: S1 keep and let it go obsolete (recommended), S2 convert to an iron mine, or S3 refund.
 2. RoboMiner: A1 remove regolith from it, or A2 keep it.
 3. NPC regolith kit: delete it and let by-products cover demand (recommended), or keep it pointing at a general mine.
@@ -342,6 +371,24 @@ Recommended:
 14. Water from regolith refining (W4): yes at 2% (20 kg per 1,000 kg), another rate, or no.
 15. Ceres water: W5 an explicit Buy row (GapPerDay 800, Min 144 t; recommended), or rely on the admin's automatic row.
 16. The water band: floor X = 180 days of use (or a demand row's Min); ceiling Y = max(X, Stock Max), else X + 30 days of use. Should free water and by-products stop at Y (C1)?
+
+## Open questions from the build
+
+Defaults picked during the 2026-12-09 build. Each is built as stated; change any on Jon's word.
+
+17. Which ores carry regolith: the twelve crust ores listed in "As built". Hydrocarbons, cobalt, water and spice carry none. Keep that list?
+18. A mantle or seabed mine designed from an ore with regolith pays power for regolith it can never dig (regolith is crust only). Accept, or leave by-products without a deposit in that layer out of the power draw (an engine change)?
+19. Answer 6's extra draw (×1.25 on the starter mines) drops the EarlyTech Earth brownout bank from about 8 to about 6.2 days and research during the brownout to about 50%. `EarlyTechPowerSizingTests` was widened to match. Is that acceptable, or should the start get more power?
+20. By-product test for discard: a mineral below its mine design's top rate is a by-product unless another mine on the colony digs it as a main product. Saved Regolith Mines and RoboMiners count as main, so their regolith is never thrown away before the main ores. Right rule?
+21. When the main ore has no room the mine idles on it, but its by-product is still dug and discarded, so the deposit depletes. Fine, or should a mine whose main product is blocked stop altogether?
+22. Sifting when there is nothing to return (no known crust deposit): the job waits and takes no regolith. Spice is never returned. Only unlocked minerals and known deposits count, weighted by raw accessibility (not the tech-boosted value). Agree?
+23. Auto-sift needs no industry head (auto-recycle does). Keep?
+24. With no IndustryMax rule there is no auto-sift and no default IndustryMax for regolith. If the market's Max is lower, the market sells the surplus first (as for recycling). Should regolith get a default IndustryMax?
+25. Sifting returns that do not fit the store are lost with no log line. Add a note or a wait?
+26. Existing saves: `regolith-sifting` is not unlocked, and existing mine designs gain regolith only when redesigned (designs are saved, not rebuilt). Add a load hook to unlock the recipe?
+27. Client (Uxie): a warehouse row with no rule cannot turn on IndustryMax for regolith or water yet (`WarehouseRangeUi.CanRecycle`, `GameProjector.AddableCargo`), and the refinery list shows the sifting recipe's output as 0.
+28. A water IndustryMax is allowed on any colony but only changes anything on a free-water ocean world. An IndustryMax of 0 stops free water entirely. Keep?
+29. `CargoMath.AddCargoByUnit` now stores the whole amount when it fits; before, a float truncation could store one unit fewer. This touches every cargo add. Keep?
 
 ## Tweaker flags
 
