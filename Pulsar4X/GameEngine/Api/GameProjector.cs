@@ -1331,7 +1331,8 @@ namespace Pulsar4X.Engine.Api
                     Queued = queued,
                     IndustryMax = rule.IndustryMax,
                     MarketMin = rule.MarketMin,
-                    IsRecyclable = Pulsar4X.Logistics.StockRules.IsRecyclable(colony, rule.CargoId),
+                    // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
                     StoreTypeId = item?.CargoTypeID ?? "",

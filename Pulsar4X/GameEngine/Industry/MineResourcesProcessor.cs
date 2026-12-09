@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Api;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
@@ -69,6 +70,7 @@ namespace Pulsar4X.Industry
                 * Pulsar4X.Colonies.Workforce.Share(colonyEntity, Pulsar4X.Colonies.StaffTier.Mining)
                 * Pulsar4X.Colonies.ColonyNeeds.OutputFactor(colonyEntity);
 
+            var mainProducts = MainProducts(colonyEntity);
             foreach (var layer in MiningHelper.Layers)
             {
                 var actualMiningRates = miningDB.ActualRate(layer);
@@ -76,7 +78,10 @@ namespace Pulsar4X.Industry
                 if (actualMiningRates == null || actualMiningRates.Count == 0)
                     continue;
 
-                foreach (var kvp in actualMiningRates)
+                // Main products go into the store first, so a by-product never takes the room a main product would have had.
+                bool IsByProduct(int mineralId)
+                    => _minerals.TryGetValue(mineralId, out var m) && !mainProducts.Contains((layer, m.UniqueID));
+                foreach (var kvp in actualMiningRates.OrderBy(r => IsByProduct(r.Key) ? 1 : 0))
                 {
                     // By-products stay in this layer: a crust copper deposit is not touched by a mantle nickel mine.
                     if (!planetMinerals.TryGetValue(kvp.Key, out var mineralDeposit))
@@ -97,13 +102,44 @@ namespace Pulsar4X.Industry
                     }
 
                     var unitsMinedThisTick = stockpile.AddCargoByUnit(mineral, unitsMinableThisTick);
-                    MiningHelper.Deplete(mineralDeposit, unitsMinedThisTick);
+                    // Regolith answer 9 (C2, Jon 9 Dec 2026): a full store never stops a mine because of its by-product.
+                    // The by-product is dug all the same and what the store cannot take is thrown away (no error, no log).
+                    // A main product stores and depletes what fits, as before.
+                    MiningHelper.Deplete(mineralDeposit, IsByProduct(kvp.Key) ? unitsMinableThisTick : unitsMinedThisTick);
                 }
             }
 
             // The stores filled up or a deposit ran out (or the reverse): refresh the mines' draw,
             // but only when their idle/working state flipped.
             Pulsar4X.Energy.ColonyPowerProcessor.RefreshIfIdleStateChanged(colonyEntity);
+        }
+
+        /// <summary>
+        /// The (layer, mineral id) pairs some mine on the colony digs as a main product: in each mine design, the minerals
+        /// at its top rate. Any other mineral a mine lists (a dedicated mine's by-products, at a fraction of the main rate)
+        /// is a by-product, unless another mine digs it as its main product. A Robo-Miner lists every mineral at one rate,
+        /// so all of them are main products.
+        /// </summary>
+        internal static HashSet<(DepositLayer Layer, string MineralId)> MainProducts(Entity colonyEntity)
+        {
+            var main = new HashSet<(DepositLayer, string)>();
+            if (!colonyEntity.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)
+                || !instancesDB.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var instances))
+                return main;
+            foreach (var instance in instances)
+            {
+                var atb = instance.Design.GetAttribute<MineResourcesAtbDB>();
+                if (atb.ResourcesPerEconTick == null || atb.ResourcesPerEconTick.Count == 0)
+                    continue;
+                var layer = GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) ? parsed : DepositLayer.Crust;
+                double top = atb.ResourcesPerEconTick.Values.Max();
+                foreach (var (mineralId, rate) in atb.ResourcesPerEconTick)
+                {
+                    if (rate >= top)
+                        main.Add((layer, mineralId));
+                }
+            }
+            return main;
         }
 
         /// <summary>

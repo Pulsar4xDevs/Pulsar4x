@@ -215,6 +215,61 @@ public class LayerMiningTests
         Assert.That(storage.GetUnitsStored(regolith, false), Is.GreaterThan(stock), "with the crust deposit it comes up");
     }
 
+    /// <summary>
+    /// Regolith answer 9 (C2): a by-product never stops a mine. The main ore takes the room first; the by-product is dug
+    /// all the same, and what does not fit is thrown away. The main ore still stops, as before, when it has no room.
+    /// </summary>
+    [Test]
+    public void AFullStore_DiscardsTheByProduct_AndLeavesTheMainOreAsBefore()
+    {
+        var (game, colony, info, body) = EarthClearedOfMines();
+        int ironId = Id(info, "iron");
+        int regolithId = Id(info, "regolith");
+        var iron = info.Data.CargoGoods.GetAny("iron")!;
+        var regolith = info.Data.CargoGoods.GetAny("regolith")!;
+        var filler = info.Data.CargoGoods.GetAny("tungsten")!;
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var store = storage.TypeStores[iron.CargoTypeID];
+        var minerals = body.GetDataBlob<MineralsDB>();
+        PutDeposit(minerals.Minerals, ironId, 1_000_000_000, 1, info.FactionMask);
+        PutDeposit(minerals.Minerals, regolithId, 1_000_000_000, 1, info.FactionMask);
+        colony.AddComponent(Mine("crust", new Dictionary<string, long> { ["iron"] = 10_000, ["regolith"] = 2_500 }, "test-iron-with-regolith"));
+        Assert.That(MineResourcesProcessor.MainProducts(colony), Is.EquivalentTo(new[] { (DepositLayer.Crust, "iron") }),
+            "regolith, below the mine's top rate, is its by-product");
+
+        // A day with room to spare: what one day digs.
+        long ironStock = storage.GetUnitsStored(iron, false), regolithStock = storage.GetUnitsStored(regolith, false);
+        Tick(game, colony);
+        long ironPerDay = storage.GetUnitsStored(iron, false) - ironStock;
+        long regolithPerDay = storage.GetUnitsStored(regolith, false) - regolithStock;
+        Assert.That(ironPerDay, Is.GreaterThan(0));
+        Assert.That(regolithPerDay, Is.GreaterThan(0));
+
+        // Room for the day's iron and half a unit of regolith: the iron goes in whole, the regolith is dug and thrown away.
+        double room = ironPerDay * iron.VolumePerUnit + 0.5 * regolith.VolumePerUnit;
+        storage.AddCargoByUnit(filler, (long)Math.Floor((store.FreeVolume - room) / filler.VolumePerUnit));
+        Assert.That(store.FreeVolume, Is.LessThan(ironPerDay * iron.VolumePerUnit + regolith.VolumePerUnit));
+        ironStock = storage.GetUnitsStored(iron, false);
+        regolithStock = storage.GetUnitsStored(regolith, false);
+        long ironDeposit = minerals.Minerals[ironId].Amount.Actual, regolithDeposit = minerals.Minerals[regolithId].Amount.Actual;
+        Tick(game, colony);
+        Assert.That(storage.GetUnitsStored(iron, false) - ironStock, Is.EqualTo(ironPerDay), "the main ore is stored whole");
+        Assert.That(storage.GetUnitsStored(regolith, false), Is.EqualTo(regolithStock), "no room for the by-product");
+        Assert.That(minerals.Minerals[ironId].Amount.Actual, Is.EqualTo(ironDeposit - ironPerDay));
+        Assert.That(minerals.Minerals[regolithId].Amount.Actual, Is.EqualTo(regolithDeposit - regolithPerDay), "it was dug and discarded");
+
+        // Quite full: the iron stops as it always has (nothing stored, its deposit untouched); the regolith is still dug and lost.
+        storage.AddCargoByUnit(filler, (long)Math.Floor(store.FreeVolume / filler.VolumePerUnit));
+        ironStock = storage.GetUnitsStored(iron, false);
+        ironDeposit = minerals.Minerals[ironId].Amount.Actual;
+        regolithDeposit = minerals.Minerals[regolithId].Amount.Actual;
+        Assert.DoesNotThrow(() => Tick(game, colony));
+        Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(ironStock));
+        Assert.That(minerals.Minerals[ironId].Amount.Actual, Is.EqualTo(ironDeposit), "a main ore with no room is not dug");
+        Assert.That(storage.GetUnitsStored(regolith, false), Is.EqualTo(regolithStock));
+        Assert.That(minerals.Minerals[regolithId].Amount.Actual, Is.EqualTo(regolithDeposit - regolithPerDay));
+    }
+
     [Test]
     public void EachLayerTech_HelpsOnlyItsOwnLayer()
     {

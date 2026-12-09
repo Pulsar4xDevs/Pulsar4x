@@ -4,7 +4,9 @@ using System.Linq;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry;
@@ -85,6 +87,81 @@ public static class Sifting
             if (info.Data.CargoGoods.GetAny(id) is { } mineral)
                 storage.AddCargoByUnit(mineral, kg);
         }
+    }
+
+    /// <summary>True when one of the faction's sifting recipes takes this good, so it may have a warehouse IndustryMax.</summary>
+    public static bool Sifts(Entity colony, string cargoId)
+        => Info(colony) is { } info
+           && info.IndustryDesigns.Values.Any(d => IsSifting(d) && d.ResourceCosts.ContainsKey(cargoId));
+
+    /// <summary>
+    /// Regolith answer 10 (C3, Jon 9 Dec 2026): the refinery sifts what is above the warehouse IndustryMax on its own.
+    /// For each sifting recipe (one input, in ordinal order) whose input has an IndustryMax rule: the surplus is the stock
+    /// less the IndustryMax less what the colony's sifting jobs (the player's too) still need, in whole batches. It goes
+    /// onto the warehouse's own open sifting job if there is one, else a new one on the fastest refining line, tagged
+    /// with the rule (clearing the rule cancels it while not started). Nothing is queued when the colony has no line
+    /// for it, or no crust minerals to sift for, or the market goes first on the surplus (as for recycling). The refinery
+    /// "cannot take" the rest when it is slow (busy, no power, no staff): the job waits on its line, the stock grows, and
+    /// only once the store is full is the new regolith thrown away by the mines (answer 9). No industry head is needed.
+    /// Returns the number of new jobs.
+    /// </summary>
+    public static int QueueAboveIndustryMax(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
+            || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
+            || !colony.TryGetDataBlob<CargoStorageDB>(out var storage)
+            || Info(colony) is not { } info)
+            return 0;
+        int queued = 0;
+        var recipes = info.IndustryDesigns.Values.OfType<ProcessedMaterial>().Where(IsSifting)
+            .OrderBy(r => r.UniqueID, StringComparer.Ordinal).ToList();
+        foreach (var recipe in recipes)
+        {
+            if (recipe.ResourceCosts.Count != 1)
+                continue; // a sifting recipe takes one good
+            var (inputId, batch) = recipe.ResourceCosts.First();
+            if (batch <= 0 || StockRules.Get(colony, inputId) is not { IndustryMax: long max } rule
+                || info.Data.CargoGoods.GetAny(inputId) is not { } input)
+                continue;
+
+            long pending = 0;
+            IndustryJob? own = null;
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                foreach (var job in line.Jobs)
+                {
+                    if (job.ItemGuid != recipe.UniqueID)
+                        continue;
+                    pending += IndustryTools.RemainingResourceDemand(job).GetValueOrDefault(inputId);
+                    if (job.StockRuleCargoId == inputId && job.NumberCompleted < job.NumberOrdered)
+                        own ??= job;
+                }
+            }
+            long batches = (storage.GetUnitsStored(input, false) - pending - max) / batch;
+            if (batches < 1)
+                continue;
+            if (StockRules.MarketSellsFirst(colony, rule))
+            {
+                rule.SellSince ??= colony.StarSysDateTime;
+                continue;
+            }
+            if (!CanSift(colony, recipe))
+                continue;
+            if (own != null)
+            {
+                own.NumberOrdered = (ushort)Math.Min(own.NumberOrdered + batches, ushort.MaxValue);
+                continue;
+            }
+            var lineId = IndustryTools.FastestLineId(industry, recipe.IndustryTypeID);
+            if (lineId == null)
+                continue;
+            var newJob = new IndustryJob(recipe) { StockRuleCargoId = inputId };
+            newJob.InitialiseJob((ushort)Math.Min(batches, ushort.MaxValue), false);
+            IndustryTools.AddJob(industry, lineId, newJob);
+            ShipLogBook.NoteIndustryChange(colony, $"queued {newJob.Name} x{newJob.NumberOrdered}: {input.Name} above its warehouse industry max");
+            queued++;
+        }
+        return queued;
     }
 
     /// <summary>

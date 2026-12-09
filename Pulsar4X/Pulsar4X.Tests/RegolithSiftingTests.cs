@@ -11,6 +11,7 @@ using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
+using Pulsar4X.Logistics;
 using Pulsar4X.Names;
 using Pulsar4X.Storage;
 
@@ -137,6 +138,93 @@ public class RegolithSiftingTests
             Assert.That(Stock(id) - before[id], Is.EqualTo(2 * kg), id);
         foreach (var (id, amount) in deposits)
             Assert.That(Crust[id].Amount.Actual, Is.EqualTo(amount), "sifting does not deplete " + Info.Data.CargoGoods.GetAny(id)!.UniqueID);
+    }
+
+    // ---- answer 10: auto-sifting above the warehouse IndustryMax ----
+
+    List<IndustryJob> SiftJobs() => Industry.ProductionLines.Values.SelectMany(l => l.Jobs).Where(j => j.ItemGuid == Sift).ToList();
+
+    [Test]
+    public void Regolith_MayHaveAnIndustryMax_OtherMineralsStillMayNot()
+    {
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 1_000, null), Is.Null);
+        Assert.That(StockRules.Get(_earth, Regolith)!.IndustryMax, Is.EqualTo(1_000));
+        Assert.That(StockRules.HasIndustryMax(_earth, Regolith), Is.True);
+        Assert.That(StockRules.SetRange(_earth, "iron", null, null, 1_000, null), Is.Not.Null);
+    }
+
+    [Test]
+    public void AboveIndustryMax_TheRefineryQueuesSifting_ForTheWholeBatchesOver_AndBurnsItDown()
+    {
+        SetStock(Regolith, 10_500);
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 1_000, null), Is.Null);
+
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(1));
+        var job = SiftJobs().Single();
+        Assert.That(Refinery.Jobs, Does.Contain(job), "on the refinery line");
+        Assert.That(job.NumberOrdered, Is.EqualTo(9), "9,500 kg over: nine whole batches");
+        Assert.That(job.StockRuleCargoId, Is.EqualTo(Regolith), "the warehouse's job");
+
+        RunDays(10);
+        Assert.That(Stock(Regolith), Is.EqualTo(1_500), "sifted down to the IndustryMax and the part batch over it");
+        Assert.That(SiftJobs(), Is.Empty);
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0), "under one batch over: nothing more");
+    }
+
+    [Test]
+    public void RunEveryDay_TheAutoJobDoesNotPileUp_ItGrowsWithTheStock()
+    {
+        SetStock(Regolith, 10_500);
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 1_000, null), Is.Null);
+        Sifting.QueueAboveIndustryMax(_earth);
+        for (int day = 0; day < 5; day++)
+            Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0), "day " + day);
+        Assert.That(SiftJobs().Single().NumberOrdered, Is.EqualTo(9), "the queued batches count as already handled");
+
+        SetStock(Regolith, 13_500);
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0), "no second job");
+        Assert.That(SiftJobs().Single().NumberOrdered, Is.EqualTo(12), "the new surplus joins the warehouse's own job");
+    }
+
+    [Test]
+    public void APlayersSiftingJob_CountsAsSupply_AndIsLeftAlone()
+    {
+        SetStock(Regolith, 10_500);
+        var mine = QueueSifting(2);
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 1_000, null), Is.Null);
+
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(1));
+        var auto = SiftJobs().Single(j => !ReferenceEquals(j, mine));
+        Assert.That(auto.NumberOrdered, Is.EqualTo(7), "10,500 - 2,000 for the player's job - 1,000 kept");
+        Assert.That(mine.NumberOrdered, Is.EqualTo(2), "the player's job is not enlarged");
+        Assert.That(mine.StockRuleCargoId, Is.Null);
+
+        RunDays(10);
+        Assert.That(Stock(Regolith), Is.EqualTo(1_500));
+        Assert.That(SiftJobs(), Is.Empty, "both ran");
+    }
+
+    [Test]
+    public void WithNoRefinery_NothingIsQueued()
+    {
+        foreach (var line in Industry.ProductionLines.Values)
+            line.IndustryTypeRates.Remove("refining");
+        SetStock(Regolith, 10_500);
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 1_000, null), Is.Null);
+
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0));
+        Assert.That(SiftJobs(), Is.Empty);
+        Assert.That(Stock(Regolith), Is.EqualTo(10_500), "it stays in the store until the mines find it full");
+    }
+
+    [Test]
+    public void WithNoRule_OrUnderTheMax_NothingIsQueued()
+    {
+        SetStock(Regolith, 10_500);
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0), "no rule");
+        Assert.That(StockRules.SetRange(_earth, Regolith, null, null, 20_000, null), Is.Null);
+        Assert.That(Sifting.QueueAboveIndustryMax(_earth), Is.EqualTo(0), "under the max");
+        Assert.That(SiftJobs(), Is.Empty);
     }
 
     [Test]
