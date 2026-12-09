@@ -1,6 +1,6 @@
 # The Thrumbrood (backlog item 18), engine plan
 
-Status: plan 2026-12-07. Slice 1 (queen, spawning, growth, the 12 evolution triggers, new-queen growth) is being built on `progex/thrumbrood-20261207` with placeholder numbers (tests: `ThrumbroodTests`). Later slices are not built. Not played. The defaults below wait on Jon, and the numbers wait on Tweaker.
+Status: plan 2026-12-07. Slice 1 (queen, spawning, growth, the 12 evolution triggers, new-queen growth) built 2026-12-07 (tests: `ThrumbroodTests`). Slice 2 (organs as real components, solar reserve) plus slow asteroid eating (planned as slice 3) built 2026-12-07 on `progex/thrumbrood-2-20261207` (tests: `ThrumbroodSlice2Tests`). Slices 4–6 are not built. Not played. Nothing seeds them in a scenario. The defaults below wait on Jon, and the numbers wait on Tweaker.
 
 Jon's design (5 Dec 2026, from the burn backlog): an NPC faction of space creatures that look a bit like cicada larvae. The ships are the creatures. They have 12 size stages: many small ones, fewer big ones. One queen per system, and she never jumps. She spawns the smallest size. Slow growth comes from eating asteroids, faster growth from eating ships and dead siblings. Each stage adds an organ, and between stages growth only enlarges existing organs. Power comes mostly from the star. They gain jump drives and reactors only by eating ships that carry them. They move with efficient ion drives and an energy store.
 
@@ -14,23 +14,47 @@ Why not a new entity type:
 
 Why the stage and organs live in the datablob, not in a new design version for every growth step:
 - Growth happens often (every feed). A new `ShipDesign` per step would fill `FactionInfoDB.ShipDesigns` with thousands of one-off designs and make the save grow with every meal.
-- The 12 evolution triggers are rare. **Slice 2** gives each creature a new design version at each trigger: the organs become real component designs, installed with `ship.AddComponent`, and the creature takes the new design through `ShipInfoDB.SetDesign` (as a refit does). Enlarging between triggers changes the organ's mass and output in place, through the component's attribute (see 2).
+- The 12 evolution triggers are rare. The plan was a new ship design version at each trigger. **As built in slice 2** (a change from that plan): each organ of each creature gets its own component design when its trigger fires. That design is installed with `Entity.AddComponent(ComponentInstance)`, the same install path a refit uses, so each attribute's install hook runs. The creature keeps the larva ship design. Why:
+  - Organ masses differ for every creature, so a ship design per trigger would still be one design per creature per trigger. With 30 creatures that is up to 360 designs in `FactionInfoDB.ShipDesigns`, in the save, and in the obsolete-design and design lists. None of them could ever be built.
+  - `ShipInfoDB.SetDesign` changes only the label. The installed components carry the abilities, so a new ship design adds nothing that the components do not already give.
+  - The organ component designs are not registered in `FactionInfoDB` either. They live on the component instance, which the save keeps by reference.
+- Enlarging between triggers resizes the organ's own design in place (attribute and `MassPerUnit`; see section 2). Growth therefore makes no new design.
 
-Slice 1 builds the hull only: every creature is born from one shared birth design, "Thrumbrood Larva", with no components and the faction's armour at thickness 0. The organs are records in `ThrumbroodDB`. Dry mass is the larva hull plus the organ masses (`MassVolumeDB.MassDry`), so a creature gets heavier as it grows. Volume comes from `Density_kgm3`.
+Slice 1 built the hull only: every creature is born from one shared birth design, "Thrumbrood Larva", with no components and the faction's armour at thickness 0. The organs are records in `ThrumbroodDB`. Slice 2 gives each record a `ComponentId`, the `ComponentInstance.UniqueID` of its component on the creature. Dry mass is still the larva hull plus the organ masses (`MassVolumeDB.MassDry`), so a creature gets heavier as it grows. The organ components are not counted twice. Volume comes from `Density_kgm3`.
 
 ## 2. Size stages and organs
 
 - `ThrumbroodSettings.StageThresholds_kg`: 12 cumulative growth masses. Stage 1 is 0 (birth). A creature is at the highest stage whose threshold its `GrowthMass_kg` has reached.
 - `ThrumbroodSettings.EvolutionOrgans`: 12 organ ids, one per stage. **Evolution trigger** = reaching a stage. It fires once per stage, in order, and adds that stage's organ at `NewOrganMass_kg`. Stage 1's trigger fires at birth. A meal that crosses several thresholds fires each trigger in order, and `ThrumbroodDB.TriggersFired` records which ones have fired so that none fires twice.
-- Default organs, in stage order: `solar-skin`, `ion-drive`, `energy-store`, `mandibles`, `carapace`, `sensor-pits`, `gut`, `spine-launcher`, `solar-fins`, `heat-vents`, `brood-sac`, `resonance-crown`. These are placeholder names. Slice 2 maps each id to a component template (solar panel, ion drive, battery, a mining/eating attribute, armour, sensor, a beam weapon, and so on).
-- **Enlarging**: a meal is split into chunks of `EnlargeChunk_kg`. Each chunk is added to the growth mass and to one existing organ, chosen at random from the system's RNG stream. The stage threshold is checked after each chunk. Between triggers the number of organs never changes; organs only get bigger. In slice 2 an organ's output scales with its mass (for example, solar area = mass × m² per kg).
+- Default organs, in stage order: `solar-skin`, `ion-drive`, `energy-store`, `mandibles`, `carapace`, `sensor-pits`, `gut`, `spine-launcher`, `solar-fins`, `heat-vents`, `brood-sac`, `resonance-crown`. These are placeholder names.
+- **Enlarging**: a meal is split into chunks of `EnlargeChunk_kg`. Each chunk is added to the growth mass and to one existing organ, chosen at random from the system's RNG stream. The stage threshold is checked after each chunk. Between triggers the number of organs never changes; organs only get bigger. Since slice 2 an organ's output scales with its mass (table below).
+
+### Organ → component (slice 2, `ThrumbroodOrgans`)
+
+`ThrumbroodSettings.OrganTemplates` maps an organ id to a basemod template id. The template id picks the attribute that the organ's component carries, built from the existing attribute class. The numbers come from settings, not from the template's formulas: the Thrumbrood faction has no research, and the formulas need tech levels. An organ missing from the map gets only the marker `ThrumbroodOrganAtb` (new, in `GameEngine/Thrumbrood/`), which does nothing on install. `Sync` runs after every feed, at birth, and in each daily pass. It installs a component for any organ that has none (a new organ, or a slice-1 save) and resizes every other organ's component to the organ's mass.
+
+| Organ | Template | Attribute (install effect) | Scales with organ mass m |
+|---|---|---|---|
+| `solar-skin`, `solar-fins` | `solarArray` | `EnergySolarGenerationAtb` (joins `EnergyGenAbilityDB.SolarPanels`) | area = m × `SolarArea_m2PerKg`; output from `SolarAt` |
+| `energy-store` | `battery-bank` | `EnergyStoreAtb` (adds to the store and its rates) | capacity = m × `StoreKJPerKg`; charge = discharge = capacity × `StoreCRate` / 3600 |
+| `ion-drive` | `ion-engine` | `NewtonionThrustAtb` (sets `NewtonThrustAbilityDB`) | **sized once, when it grows in**: burn = m × `IonFuelBurn_kgPerSPerKg`, thrust = ve × burn, power = thrust × ve / (2 × `IonEfficiency`). Enlarging does not change thrust (see Kepler-area notes). |
+| `sensor-pits` | `passive-sensor` | `SensorReceiverAtb` (joins `SensorAbilityDB`) | area = m × `SensorArea_m2PerKg`; best sensitivity = `SensorSensitivity_Wm4` / area², worst = 10 × best |
+| `mandibles` | `thrumbrood-mandibles` (no basemod template) | `ThrumbroodMandiblesAtb` (new; read by the daily pass) | bite = `AsteroidBite_kgPerDay` × m / `NewOrganMass_kg` |
+| `carapace`, `gut`, `spine-launcher`, `heat-vents`, `brood-sac`, `resonance-crown` | none | `ThrumbroodOrganAtb` marker only | mass only |
+
+Why the six are marker-only:
+- Armour is a ship-design property (`ShipDesign.Armor`), not a component, so the carapace cannot add armour without a new design.
+- A beam weapon needs a fire control and targeting, which belong with slice 5's AI.
+- The gut, heat vents, brood sac and resonance crown have no existing attribute that fits.
+
+The resize happens in place on the organ's own design. Solar and the battery first bank the plant's energy so far (`EnergyGenProcessor.CatchUp`). Solar output is then refreshed at once (`RefreshSolar`), and the store max and rates are adjusted by the difference. Stored energy is kept.
 - Data format: the settings object (C#, with defaults and JSON-serializable) is saved on the faction (`ThrumbroodFactionDB.Settings`). A test or a scenario can replace it. A later slice can load it from a basemod `thrumbrood.json`, and its id strings point to basemod component templates.
 
 ## 3. The queen and spawning
 
 - A queen is a creature with `IsQueen`. **One queen per system**: making a queen is refused while a living queen of the same faction is in that system.
 - She never jumps: making a queen removes any `JumpDriveAbilityDB`, and jump harvesting (6) skips queens. With no jump drive, `JumpOrder` skips her and `CommandTranslator` refuses her (item 19 gates).
-- Spawning (slice 1): each queen keeps a `SpawnReserve_kg`. It fills at `QueenReservePerDay_kg` (a stand-in for her solar intake), and every meal fed to her goes into it rather than into her own growth. She spawns one stage-1 larva into a circular orbit around the body she is near (`ShipFactory.CreateShip(design, faction, parent)`, which calls no Movement code) when all of these hold:
+- Spawning: each queen keeps a `SpawnReserve_kg`. Since slice 2 it fills from her solar organs (section 4); slice 1 used a flat `QueenReservePerDay_kg`. Every meal fed to her goes into the reserve rather than into her own growth. She spawns one stage-1 larva into a circular orbit around the body she is near (`ShipFactory.CreateShip(design, faction, parent)`, which calls no Movement code) when all of these hold:
   - the spawn interval has passed (`SpawnInterval_days`, timed from her last spawn or from her becoming queen),
   - her reserve holds the larva's cost (`SpawnMassCost_kg`),
   - the faction has fewer than `MaxPerSystem` creatures in this system (the queen counts).
@@ -41,12 +65,20 @@ Slice 1 builds the hull only: every creature is born from one shared birth desig
 ## 4. Solar power and distance from the star
 
 - The engine already has distance fall-off: `EnergyGenHotloopProcessor.SolarAt` attenuates every star's emission by distance (`SensorTools.AttenuatedForDistanceList`, inverse square) and multiplies by the panel's area and efficiency. It runs hourly from the ship's position. It is in `GameEngine/Energy/`, not Movement.
-- Slice 2: the `solar-skin` and `solar-fins` organs become `EnergySolarGenerationAtb` components, and their area grows with organ mass. A creature in the asteroid belt then gets about (1 AU / r)² of its power at 1 AU (around 0.1 at 3 AU) with no new formula. That is the "eating asteroids is slow" knob Jon described. The queen's reserve rate then follows her solar output instead of the slice-1 constant `QueenReservePerDay_kg`. The proposed formula is reserve per day = solar kWh per day × `ReserveKgPerKWh`.
+- **Built in slice 2.** The `solar-skin` and `solar-fins` organs are `EnergySolarGenerationAtb` components, and their area grows with organ mass. A creature in the asteroid belt gets about (1 AU / r)² of its power at 1 AU (around 0.1 at 3 AU) with no new formula. That is the "eating asteroids is slow" knob Jon described.
+- **Queen's reserve**: each daily pass adds `ThrumbroodProcessor.SolarKW(queen)` × 24 × days × `ReserveKgPerKWh`. `SolarKW` is `EnergyGenHotloopProcessor.SolarAt(system, her position now, her solar organs' attributes)`, taken at the moment of the pass, so a queen far from the star fills her reserve more slowly. The slice-1 setting `QueenReservePerDay_kg` is gone. An old save still names it, and the load ignores unknown members, so the default `ReserveKgPerKWh` applies.
+- Measured (EarlyTech Sol, test `SolarIntake_FallsOffWithDistance`): a new 100 kg solar skin takes in 16.2 kW at 1 AU and 1.8 kW at 3 AU. With `ReserveKgPerKWh` = 0.05, a stage-1 queen at Earth gains about 19.4 kg a day, close to slice 1's 20. At 3 AU she gains about 2.2 kg a day.
+- The same panels also feed the creature's ordinary energy plant (`EnergyGenAbilityDB`) hourly, which charges the energy-store organ. Nothing uses that store yet.
 
 ## 5. Eating
 
 - Slice 1 has only the API: `ThrumbroodGrowth.Feed(creature, kg)`. A queen's meal goes to her reserve. Any other creature grows.
-- Asteroids (slice 3): a creature with `mandibles` in orbit around an asteroid that has `MineralsDB` removes minerals at `AsteroidBite_kgPerDay × mandible scale`. Each kg removed feeds `AsteroidGrowthYield` kg (less than 1: most of the rock is waste). It uses the existing mineral removal (the same path mining uses), and the asteroid's minerals really go down.
+- **Asteroids (built in slice 2; the plan had it as slice 3).** Each daily pass, a creature with installed mandibles eats from its food. Its food is the body it orbits (`PositionDB.Parent`) when that body has a `MineralsDB` and its type is in `EdibleBodyTypes` (asteroid, comet). Failing that, it is the nearest such body within `EatRange_km` of the creature's current position (ties go to the lowest id). The rule reads positions only; nothing moves.
+  - Bite = the sum of the installed `ThrumbroodMandiblesAtb.Bite_kgPerDay` × the days since the creature's last pass (`ThrumbroodDB.LastStepAt`, now kept for every creature).
+  - The bite is taken from the crust deposits in mineral-id order, in whole units (kg = units × the mineral's `MassPerUnit`; every basemod mineral is 1 kg). Each deposit goes down through `MiningHelper.Deplete`, the same call as colony and asteroid mining, so its accessibility falls the same way.
+  - The creature is fed eaten kg × `AsteroidGrowthYield` through `ThrumbroodGrowth.Feed`. A queen's meal goes to her reserve.
+  - A bare rock gives nothing. A part of a unit not eaten that day is not carried over to the next.
+  - Not built (optional): an energy cost per kg eaten. The store organ charges but nothing draws on it.
 - Ships and dead siblings (slice 4): today `DamageProcessor.SpawnWreck` is an empty stub, so a destroyed ship leaves nothing. Slice 4 needs a wreck entity: a position, the dead ship's dry mass, and its component designs. A creature that stays on site for `WreckEatTime_hours` per tonne, with no hostile armed ship within `WreckSafeRange_km`, eats it, at `WreckGrowthYield` (more than the asteroid yield). A dead sibling's wreck yields `SiblingGrowthYield`. Winning the fight is implied: the wreck must be there and unguarded.
 
 ## 6. Harvesting jump drives and reactors
@@ -59,7 +91,7 @@ Slice 1 builds the hull only: every creature is born from one shared birth desig
 
 ## 7. Ion drives and the energy store
 
-Slice 2 maps `ion-drive` to the existing newtonian thruster template with a high-Isp, low-thrust setting (the low-thrust drive path already exists). It maps `energy-store` to the battery (`EnergyStoreAtb`). Both scale with organ mass. Movement orders are the ordinary ship orders; no Movement code changes. Creatures with no ion drive (stage 1) cannot move. They drift in the orbit they were born into.
+Slice 2 maps `ion-drive` to the ion-engine values (`NewtonionThrustAtb`, ve 40 km/s, xenon) and `energy-store` to the battery (`EnergyStoreAtb`). The store scales with organ mass. The drive is sized once, when it grows in (see the Kepler-area notes). No creature is ordered to move in this slice; no Movement code changes. Creatures cannot move yet in practice either: they carry no xenon and no fuel store.
 
 ## 8. Faction
 
@@ -77,9 +109,9 @@ Slice 2 maps `ion-drive` to the existing newtonian thruster template with a high
 
 ## 10. Slices
 
-1. **This run**: settings, `ThrumbroodDB`/`ThrumbroodFactionDB`, faction and queen setup, `Feed`, 12 triggers, enlarge-only growth, one queen per system, queen spawning (interval, reserve cost, cap), new-queen growth, and the queen's loss of jump. Tests.
-2. Organs become real components (solar, ion drive, battery, armour, sensors, weapon), with a new design version at each trigger and output scaled with organ mass. The queen's reserve comes from solar.
-3. Asteroid grazing (mandibles plus orbiting an asteroid, minerals really removed).
+1. **Built 2026-12-07**: settings, `ThrumbroodDB`/`ThrumbroodFactionDB`, faction and queen setup, `Feed`, 12 triggers, enlarge-only growth, one queen per system, queen spawning (interval, reserve cost, cap), new-queen growth, and the queen's loss of jump. Tests.
+2. **Built 2026-12-07**: organs are real components, one design per organ resized in place (see section 1 for why that replaced a ship design per trigger). Solar, battery, ion drive, sensor and mandibles have working attributes; armour, weapon and the rest are markers. Output scales with organ mass. The queen's reserve comes from solar. Slice-1 saves get their components on the next pass. Tests: `ThrumbroodSlice2Tests`.
+3. **Built with slice 2**: asteroid grazing (mandibles, plus the orbited asteroid or one within `EatRange_km`; minerals really removed). Going *to* an asteroid is not built (Kepler-area notes).
 4. Wrecks (an engine wreck entity in `DamageProcessor.SpawnWreck`), eating wrecks and siblings, and jump-drive and reactor harvesting.
 5. AI and placement: aggression, defending the queen, migration through jump points, and the game setting that seeds them.
 6. Tech tree (Tweaker) and portraits (Bonestell).
@@ -97,6 +129,15 @@ None of these blocks slice 1. Each has the default that was built or planned.
 7. Diplomacy: none (default). Do they ever ignore a faction that leaves them alone?
 8. Wrecks: is a wreck the whole dead ship's dry mass (default), or a share of it?
 
+Added with slice 2 (each has the default that was built):
+
+9. Does a creature take a new ship design at each trigger (the original plan), or keep the larva design with organ components installed and resized (default, built)? See section 1.
+10. Should the carapace be real armour? Default: a marker. Armour is a ship-design property, so real armour needs a design per creature or a component armour attribute.
+11. Which body types are food? Default: asteroids and comets. Dwarf planets and moons are not food.
+12. Should eating cost stored energy (kJ per kg)? Default: no cost. The energy-store organ charges, but nothing uses it yet.
+13. Does the queen eat? Default: yes, if she has mandibles. What she eats goes to her spawn reserve, like any meal she is fed.
+14. Where does an ion-drive creature get propellant? Default: nowhere yet, so they cannot move. Choices for slice 5: the gut as a xenon store that is filled by eating, or a propellant-free drive (a Kepler request).
+
 ## Tweaker flags (all placeholders, all in `ThrumbroodSettings`)
 
 | Setting | Default |
@@ -107,20 +148,39 @@ None of these blocks slice 1. Each has the default that was built or planned.
 | `EnlargeChunk_kg` | 100 |
 | `SpawnInterval_days` | 30 |
 | `SpawnMassCost_kg` | 400 |
-| `QueenReservePerDay_kg` | 20 |
+| `ReserveKgPerKWh` (replaced `QueenReservePerDay_kg` = 20 in slice 2) | 0.05 (about 19 kg a day for a new queen at 1 AU) |
 | `MaxPerSystem` | 30 |
 | `NewQueenGrowth_days` | 365 |
 | `Density_kgm3` (volume from mass) | 1 000 |
 | `ArmorId` (larva design armour) | `plastic-armor`, thickness 0 |
 | `FactionName` / `Abbreviation` / `LarvaDesignName` | "The Thrumbrood" / "THB" / "Thrumbrood Larva" |
 | Processor cadence (`ThrumbroodSettings.ProcessorRunFrequency`, static, because the processor exists before any faction) | 1 day, first run at 12 h |
-| Later slices (named, not built) | `AsteroidBite_kgPerDay`, `AsteroidGrowthYield`, `WreckEatTime_hours`, `WreckSafeRange_km`, `WreckGrowthYield`, `SiblingGrowthYield`, `HarvestChance_Jump`, `HarvestChance_Reactor`, `JumpOrganMinStage`, `ReactorOrganMinStage`, `ReserveKgPerKWh`, `MinStartJumps`, aggression |
+| `OrganTemplates` (slice 2) | the map in section 2 |
+| `SolarArea_m2PerKg` | 1 |
+| `SolarPeakWavelength_nm` / `SolarBandwidth_nm` | 550 / 300 |
+| `SolarBestEfficiency_pct` / `SolarWorstEfficiency_pct` | 12 / 6 (the solarArray template at tech level 0) |
+| `StoreKJPerKg` / `StoreCRate` / `StoreEfficiency` | 500 / 1 / 0.9 (the battery-bank template) |
+| `IonExhaustVelocity_ms` / `IonFuelBurn_kgPerSPerKg` / `IonFuelType` / `IonEfficiency` | 40 000 / 0.000004 / `xenon-propellant` / 0.7 (the ion-engine template) |
+| `SensorArea_m2PerKg` / `SensorSensitivity_Wm4` | 0.05 / 0.01 |
+| `SensorPeakWavelength_nm` / `SensorBandwidth_nm` | 600 / 250 |
+| `AsteroidBite_kgPerDay` (per `NewOrganMass_kg` of mandibles) | 50 |
+| `AsteroidGrowthYield` | 0.2 |
+| `EatRange_km` | 100 |
+| `EdibleBodyTypes` | Asteroid, Comet |
+| Later slices (named, not built) | `WreckEatTime_hours`, `WreckSafeRange_km`, `WreckGrowthYield`, `SiblingGrowthYield`, `HarvestChance_Jump`, `HarvestChance_Reactor`, `JumpOrganMinStage`, `ReactorOrganMinStage`, `MinStartJumps`, aggression, an energy cost per kg eaten |
 
 ## Kepler-area notes
 
 - No file in Kepler's area changes in slice 1. Spawning uses `ShipFactory.CreateShip(design, faction, parent)`, which builds the orbit with `OrbitDB.FromPosition` (called, not changed). The processor is registered by `ProcessorManager`'s reflection scan, so `ManagerSubPulse` is not touched.
 - Slice 2's ion drive uses the existing newtonian/low-thrust components and orders. Should creatures later need AI-driven moves (slice 5), they will issue the ordinary move orders through the order handler. If a "follow and orbit a target asteroid" behaviour turns out to need a new move action, that is a request to Kepler, not a Thrumbrood edit.
+- No file in Kepler's area changes in slice 2 either. The ion-drive organ installs a `NewtonionThrustAtb` (a Movement class, used as is), and eating reads `PositionDB` (parent and absolute position) only.
+- **Needs Kepler (not built):**
+  1. **Travelling to an asteroid.** Today a creature eats only the body it was born orbiting, or one that happens to be within `EatRange_km`. A larva that a queen spawns around a planet starves unless a rock passes by. Slice 5 needs creatures to pick a rock and go to it (a move order to orbit a small body). Placing the queen around an asteroid works with no movement.
+  2. **Resizing the ion drive.** `NewtonionThrustAtb.OnComponentUninstallation` is empty, and `NewtonThrustAbilityDB` sums thrust at install. Removing and re-installing a bigger drive therefore adds thrust twice, and changing the attribute in place changes nothing. A symmetric uninstall (subtracting burn, thrust and power), or a recompute of the ability from the installed parts, would let the drive grow with its organ. Until then it keeps the thrust it grew in with.
+  3. **Propellant.** Creatures carry no xenon (open question 14).
 
-## Files (slice 1)
+## Files
 
-New: `GameEngine/Thrumbrood/ThrumbroodSettings.cs`, `ThrumbroodDB.cs` (with `ThrumbroodOrgan` and `ThrumbroodFactionDB`), `ThrumbroodFactory.cs`, `ThrumbroodGrowth.cs`, `ThrumbroodProcessor.cs`; `Pulsar4X.Tests/ThrumbroodTests.cs`. Changed: `docs/master-plan.md` (a row for this plan).
+Slice 1. New: `GameEngine/Thrumbrood/ThrumbroodSettings.cs`, `ThrumbroodDB.cs` (with `ThrumbroodOrgan` and `ThrumbroodFactionDB`), `ThrumbroodFactory.cs`, `ThrumbroodGrowth.cs`, `ThrumbroodProcessor.cs`; `Pulsar4X.Tests/ThrumbroodTests.cs`. Changed: `docs/master-plan.md` (a row for this plan).
+
+Slice 2. New: `GameEngine/Thrumbrood/ThrumbroodOrgans.cs` (install, resize, the organ map), `ThrumbroodOrganAtb.cs` (`ThrumbroodOrganAtb` marker, `ThrumbroodMandiblesAtb`); `Pulsar4X.Tests/ThrumbroodSlice2Tests.cs`. Changed: `ThrumbroodSettings.cs` (organ map and scaling, solar reserve, eating; `QueenReservePerDay_kg` removed), `ThrumbroodDB.cs` (`ThrumbroodOrgan.ComponentId`), `ThrumbroodGrowth.cs` and `ThrumbroodFactory.cs` (call `ThrumbroodOrgans.Sync`), `ThrumbroodProcessor.cs` (per-creature pass: sync, solar reserve, eating), `ThrumbroodTests.cs` (reserve expectations from solar), this plan, and the master-plan row.

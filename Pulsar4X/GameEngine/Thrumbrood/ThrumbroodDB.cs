@@ -12,13 +12,20 @@ public class ThrumbroodOrgan
     public string Id = "";
     public double Mass_kg;
 
+    /// <summary>
+    /// The <see cref="Pulsar4X.Components.ComponentInstance.UniqueID"/> of the organ's component on the creature (slice 2).
+    /// Empty until it is installed; a slice-1 save has none, and the next pass installs it.
+    /// </summary>
+    public string ComponentId = "";
+
     [JsonConstructor]
     public ThrumbroodOrgan() { }
 
-    public ThrumbroodOrgan(string id, double mass_kg)
+    public ThrumbroodOrgan(string id, double mass_kg, string componentId = "")
     {
         Id = id;
         Mass_kg = mass_kg;
+        ComponentId = componentId;
     }
 }
 
@@ -64,7 +71,7 @@ public class ThrumbroodDB : BaseDataBlob
         Stage = db.Stage;
         GrowthMass_kg = db.GrowthMass_kg;
         TriggersFired = new List<int>(db.TriggersFired);
-        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg)).ToList();
+        Organs = db.Organs.Select(o => new ThrumbroodOrgan(o.Id, o.Mass_kg, o.ComponentId)).ToList();
         IsQueen = db.IsQueen;
         SpawnReserve_kg = db.SpawnReserve_kg;
         NextSpawnAt = db.NextSpawnAt;

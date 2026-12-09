@@ -181,7 +181,8 @@ public class ThrumbroodTests
         var larva = s.Creatures.Single(c => c != queen);
         Assert.That(Db(larva).Stage, Is.EqualTo(1));
         Assert.That(Db(larva).IsQueen, Is.False);
-        Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(30 * s.Settings.QueenReservePerDay_kg - s.Settings.SpawnMassCost_kg).Within(1e-9));
+        double perDay = ThrumbroodProcessor.SolarKW(queen) * 24 * s.Settings.ReserveKgPerKWh; // slice 2: from her solar skin
+        Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(30 * perDay - s.Settings.SpawnMassCost_kg).Within(1e-9));
 
         ThrumbroodProcessor.Step(s.System, s.Day(31));
         ThrumbroodProcessor.Step(s.System, s.Day(59));
@@ -193,8 +194,9 @@ public class ThrumbroodTests
     [Test]
     public void ASlowerReserve_DelaysTheSpawn()
     {
-        var s = Build(settings: new ThrumbroodSettings { QueenReservePerDay_kg = 5 }); // 400 kg takes 80 days
-        ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        s.Settings.ReserveKgPerKWh = 5.001 / (ThrumbroodProcessor.SolarKW(queen) * 24); // a little over 5 kg a day: 400 kg takes 80 days
         ThrumbroodProcessor.Step(s.System, s.Day(30));
         ThrumbroodProcessor.Step(s.System, s.Day(79));
         Assert.That(s.Creatures.Count, Is.EqualTo(1), "the reserve is short");
@@ -205,7 +207,7 @@ public class ThrumbroodTests
     [Test]
     public void FeedingTheQueen_FillsHerReserve_AndSheStopsAtTheCap()
     {
-        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, QueenReservePerDay_kg = 0, MaxPerSystem = 4 });
+        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0, MaxPerSystem = 4 });
         var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
         ThrumbroodGrowth.Feed(queen, 10 * s.Settings.SpawnMassCost_kg);
         Assert.That(Db(queen).Stage, Is.EqualTo(1), "a queen's meal goes to spawning, not her growth");

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Thrumbrood;
 
@@ -51,8 +52,13 @@ public class ThrumbroodSettings
     /// <summary>Reserve (kg) a queen spends on one larva.</summary>
     public double SpawnMassCost_kg = 400;
 
-    /// <summary>Reserve (kg) a queen gains per day without eating (stand-in for her solar intake).</summary>
-    public double QueenReservePerDay_kg = 20;
+    /// <summary>
+    /// Reserve (kg) a queen gains per kWh her solar organs take in (slice 2; it replaced the slice-1 flat
+    /// QueenReservePerDay_kg, which an old save still names and the load ignores). Reserve per day = solar kW × 24 × this.
+    /// A new queen's 100 kg solar skin takes in about 16 kW at 1 AU (388 kWh a day), so 0.05 gives about 19 kg a day,
+    /// near slice 1's flat 20, and about a ninth of that at 3 AU.
+    /// </summary>
+    public double ReserveKgPerKWh = 0.05;
 
     /// <summary>Most Thrumbrood of one faction in one system, the queen included.</summary>
     public int MaxPerSystem = 30;
@@ -62,6 +68,72 @@ public class ThrumbroodSettings
 
     /// <summary>Body density (kg/m³), for the creature's volume from its mass.</summary>
     public double Density_kgm3 = 1_000;
+
+    // ----- slice 2: organs as components -----
+
+    /// <summary>Template id that stands for the mandibles' eating ability (<see cref="ThrumbroodMandiblesAtb"/>); no basemod template has it.</summary>
+    public const string MandiblesTemplate = "thrumbrood-mandibles";
+
+    /// <summary>
+    /// The basemod component template each organ is built from. The template picks the attribute the organ's component
+    /// carries: solarArray → solar generation, battery-bank → energy store, ion-engine → newtonian thrust,
+    /// passive-sensor → sensor receiver, <see cref="MandiblesTemplate"/> → eating. An organ not listed here gets only
+    /// the marker <see cref="ThrumbroodOrganAtb"/> (no effect yet).
+    /// </summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public Dictionary<string, string> OrganTemplates = new()
+    {
+        { "solar-skin", "solarArray" },
+        { "solar-fins", "solarArray" },
+        { "ion-drive", "ion-engine" },
+        { "energy-store", "battery-bank" },
+        { "mandibles", MandiblesTemplate },
+        { "sensor-pits", "passive-sensor" },
+    };
+
+    /// <summary>Solar organ: panel area per kg of organ (m²/kg). Output scales with it.</summary>
+    public double SolarArea_m2PerKg = 1;
+    public double SolarPeakWavelength_nm = 550;
+    public double SolarBandwidth_nm = 300;
+    /// <summary>Absorption efficiency at the peak and at the band edges, percent (the solarArray template at tech level 0: 12 and 6).</summary>
+    public double SolarBestEfficiency_pct = 12;
+    public double SolarWorstEfficiency_pct = 6;
+
+    /// <summary>Energy store organ: capacity per kg (kJ/kg; the battery-bank template is 500), C-rate (per hour) and round-trip efficiency.</summary>
+    public double StoreKJPerKg = 500;
+    public double StoreCRate = 1;
+    public double StoreEfficiency = 0.9;
+
+    /// <summary>
+    /// Ion-drive organ, as the ion-engine template: exhaust velocity, propellant burn per kg of drive, the propellant and
+    /// the thruster efficiency for its power draw. Sized when the organ grows in; enlarging does not change its thrust
+    /// yet (see the plan's Kepler-area notes).
+    /// </summary>
+    public double IonExhaustVelocity_ms = 40_000;
+    public double IonFuelBurn_kgPerSPerKg = 0.000004;
+    public string IonFuelType = "xenon-propellant";
+    public double IonEfficiency = 0.7;
+
+    /// <summary>Sensor organ: antenna area per kg (m²/kg) and the sensitivity constant (W·m⁴; best = this / area², worst = 10 × best).</summary>
+    public double SensorArea_m2PerKg = 0.05;
+    public double SensorSensitivity_Wm4 = 0.01;
+    public double SensorPeakWavelength_nm = 600;
+    public double SensorBandwidth_nm = 250;
+
+    // ----- slice 2: eating asteroids -----
+
+    /// <summary>Rock (kg) a day that <see cref="NewOrganMass_kg"/> of mandibles bites off an asteroid; scales with mandible mass.</summary>
+    public double AsteroidBite_kgPerDay = 50;
+
+    /// <summary>Growth (kg) from each kg of rock eaten. Below 1: most of the rock is waste.</summary>
+    public double AsteroidGrowthYield = 0.2;
+
+    /// <summary>A creature eats the body it orbits, or failing that the nearest edible body within this range (km).</summary>
+    public double EatRange_km = 100;
+
+    /// <summary>Body types a creature can eat.</summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public List<BodyType> EdibleBodyTypes = new() { BodyType.Asteroid, BodyType.Comet };
 
     [JsonIgnore]
     public int StageCount => StageThresholds_kg.Count;

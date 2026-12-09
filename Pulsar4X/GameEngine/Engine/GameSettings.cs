@@ -193,6 +193,7 @@ namespace Pulsar4X.Engine
         public double SpiceSatisfactionBonus { get; set; } = DefaultSpiceSatisfactionBonus;
 
         #endregion
+
         /// <summary>How much history and event log a long game keeps (backlog item 10).</summary>
         public DataRetentionSettings Retention { get; set; } = new DataRetentionSettings();
 
