@@ -875,6 +875,13 @@ namespace Pulsar4X.Engine.Api
 
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
+            // Spice stays locked cargo until Spice Harvesting is researched, but the faction's own Crust survey
+            // found it: list it like any surveyed deposit. The None check below still hides it before that survey.
+            if (factionInfo.Data.LockedCargoGoods.IsMineral(Spice.MineralId))
+            {
+                var spice = factionInfo.Data.LockedCargoGoods.GetMineral(Spice.MineralId);
+                mineralsById[spice.ID] = spice;
+            }
 
             var rows = new List<MineralDepositRow>();
             foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
@@ -952,6 +959,23 @@ namespace Pulsar4X.Engine.Api
         private static ColonyNeedsView ToColonyNeedsView(ColonyNeedsDB db, Entity e)
         {
             int? day = ColonyNeeds.ShortageDay(e, e.StarSysDateTime);
+            var game = e.Manager?.Game;
+            FactionInfoDB? owner = null;
+            if (game != null && game.Factions.TryGetValue(e.FactionOwnerID, out var ownerEntity))
+                ownerEntity.TryGetDataBlob(out owner);
+            bool spiceKnown = owner != null && owner.Data.CargoGoods.Contains(Spice.MineralId);
+            double spicePerDay = spiceKnown ? ColonyNeeds.People(e) / 1000.0 * Spice.WantPer1000(game) / PopulationProcessor.TickDays : 0;
+            long spiceStock = ColonyNeeds.Stock(e, Spice.MineralId);
+
+            // Worms are shown only where the owner has found spice: the same survey that reveals the deposit.
+            bool wormsHere = false;
+            Entity? planet = e.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
+            if (owner != null && game != null && planet != null && planet.IsValid
+                && planet.TryGetDataBlob<MineralsDB>(out var planetMinerals)
+                && game.StartingGameData.Minerals.TryGetValue(Spice.MineralId, out var spiceMineral)
+                && planetMinerals.Minerals.TryGetValue(spiceMineral.ID, out var spiceDeposit))
+                wormsHere = MiningHelper.LayerIsKnown(spiceDeposit, owner.FactionMask);
+
             return new ColonyNeedsView
             {
                 FoodPerDay = ColonyNeeds.FoodPerDay(e),
@@ -996,6 +1020,16 @@ namespace Pulsar4X.Engine.Api
                 GoodsGrowthFactor = ColonyNeeds.GoodsGrowthFactor(e),
                 LuxuryMigrationPull = ColonyNeeds.MigrationPull(e),
                 SatisfactionParts = ColonyNeeds.Breakdown(e, db).Select(p => new SatisfactionPartView(p.Label, p.Delta)).ToList(),
+                SpiceKnown = spiceKnown,
+                SpicePerDay = spicePerDay,
+                SpiceStock = spiceStock,
+                SpiceDaysOfStock = spicePerDay > 0 ? spiceStock / spicePerDay : null,
+                SpiceMet = db.SpiceMet,
+                SpiceBonus = Spice.SatisfactionBonus(game),
+                WormsHere = wormsHere,
+                WormChancePerDay = Math.Clamp(game?.Settings?.SpiceWormChancePerDay ?? GameSettings.DefaultSpiceWormChancePerDay, 0, 1),
+                WormOutputLoss = Math.Clamp(game?.Settings?.SpiceWormOutputLoss ?? GameSettings.DefaultSpiceWormOutputLoss, 0, 1),
+                WormHarvestFactorToday = wormsHere && planet != null ? Spice.WormFactor(planet, e.StarSysDateTime) : 1,
             };
         }
 
@@ -2057,6 +2091,14 @@ namespace Pulsar4X.Engine.Api
 
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
+            // Spice is listed only once surveyed (unlike other crust rows), and also before the research, as in the
+            // deposit view. It is not mined until the research brings the harvester.
+            if (factionInfo.Data.LockedCargoGoods.IsMineral(Spice.MineralId))
+            {
+                var spice = factionInfo.Data.LockedCargoGoods.GetMineral(Spice.MineralId);
+                mineralsById[spice.ID] = spice;
+            }
+            int spiceId = game.StartingGameData.Minerals.TryGetValue(Spice.MineralId, out var spiceBlueprint) ? spiceBlueprint.ID : -1;
             colony.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             var rows = new List<MineralMiningRow>(deposits.Minerals.Count);
@@ -2070,6 +2112,7 @@ namespace Pulsar4X.Engine.Api
                     // Crust rows always list (amount masked); mantle and seabed rows only appear once
                     // the viewer's faction has surveyed that layer, so an unsurveyed layer is not leaked.
                     if (layer != DepositLayer.Crust && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
+                    if (mineralId == spiceId && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
 
                     long? stockpile = null;
                     if (storage != null)

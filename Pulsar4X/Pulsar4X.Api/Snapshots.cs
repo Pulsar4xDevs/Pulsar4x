@@ -812,6 +812,26 @@ public sealed record ColonyNeedsView : IComponentView
     public double LuxuryMigrationPull { get; init; } = 1;
     /// <summary>The satisfaction target itemised for a tooltip: Base 50, then each term (food/water short, goods, wages, overcrowding).</summary>
     public IReadOnlyList<SatisfactionPartView> SatisfactionParts { get; init; } = Array.Empty<SatisfactionPartView>();
+
+    // ---- Spice (backlog item 17, docs/plans/canopus-spice.md): a bonus when met, no penalty when short. ----
+    /// <summary>The owner has spice as cargo (Spice Harvesting researched). The spice want fields stay 0/null until then.</summary>
+    public bool SpiceKnown { get; init; }
+    /// <summary>Average kg a day wanted (monthly want / 30).</summary>
+    public double SpicePerDay { get; init; }
+    public long SpiceStock { get; init; }
+    public double? SpiceDaysOfStock { get; init; }
+    /// <summary>Last month's spice want met; null before the first draw or while the owner has no spice.</summary>
+    public bool? SpiceMet { get; init; }
+    /// <summary>Satisfaction target bonus while spice is met (the setting, clamped to 0..the luxury goods bonus).</summary>
+    public double SpiceBonus { get; init; }
+    /// <summary>The owner knows a spice deposit on this colony's planet, so worms are a hazard here.</summary>
+    public bool WormsHere { get; init; }
+    /// <summary>Chance a day that worms strike this planet, 0..1.</summary>
+    public double WormChancePerDay { get; init; }
+    /// <summary>Share of a struck day's spice harvest that is lost, 0..1.</summary>
+    public double WormOutputLoss { get; init; }
+    /// <summary>Share of today's spice harvest kept: 1 on a calm day, 1 - <see cref="WormOutputLoss"/> when the worms strike.</summary>
+    public double WormHarvestFactorToday { get; init; } = 1;
 }
 
 /// <summary>One line of the satisfaction target breakdown.</summary>
