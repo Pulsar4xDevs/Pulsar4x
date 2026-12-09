@@ -329,11 +329,11 @@ public class MultiFactionEarthPhase4Tests
         Assert.That(minersByName["Aluminium"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=4106250" }), string.Join("\n", report));
         // 60M min ÷ 3,431,000/y ≈ 17.5 years at the rolled iron accessibility; don't let a further rate increase slip under 6.5.
         Assert.That(worst, Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
-        // Starter mines only dig iron, aluminium and copper; regolith and water are no longer mined at start.
+        // Starter mines only dig iron, aluminium and copper, with regolith as their by-product; water is not mined at start.
         foreach (var shortMineral in new[] { "Aluminium", "Copper" })
             Assert.That(yearsByName[shortMineral], Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
-        foreach (var unmined in new[] { "Regolith", "Water" })
-            Assert.That(yearsByName.ContainsKey(unmined), Is.False, unmined);
+        Assert.That(yearsByName.ContainsKey("Regolith"), Is.True, "regolith comes up with the ores");
+        Assert.That(yearsByName.ContainsKey("Water"), Is.False);
     }
 
     [Test]

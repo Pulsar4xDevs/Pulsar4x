@@ -213,9 +213,11 @@ public class EarlyTechPowerSizingTests
         var (demand, delivered, bankDays, research, industry) = Case(Refinery);
         Assert.That(demand, Is.InRange(6_800, 7_200), "lab 1.5 + refinery 3 + factory idle 0.3 + yard idle 0.3 + base ~1.9 MW");
         Assert.That(demand, Is.GreaterThan(delivered), "intended brownout");
-        Assert.That(bankDays, Is.InRange(7.0, 10.0), "the 800 t bank carries the 0.57 MW deficit for about eight days");
+        // The starter mines' regolith by-product adds 25 % to their draw (regolith answer 6, 9 Dec 2026): the deficit grew
+        // from about 0.57 MW to about 0.75 MW, so the bank lasts about six days instead of eight and research gets about half.
+        Assert.That(bankDays, Is.InRange(5.5, 10.0), "the 800 t bank carries the 0.75 MW deficit for about six days");
         Assert.That(research, Is.EqualTo((1_500 - (demand - delivered)) / 1_500).Within(0.01), "the deficit comes off research alone");
-        Assert.That(research, Is.InRange(0.55, 0.70), "about 62 % research");
+        Assert.That(research, Is.InRange(0.45, 0.70), "about 50 % research");
         Assert.That(industry, Is.EqualTo(1).Within(1e-9), "industry is served in full while research is short");
     }
 
@@ -295,7 +297,7 @@ public class EarlyTechPowerSizingTests
         Assert.That(Working(Yard), Is.EqualTo(1_500).Within(1e-6), "in line with the factory");
         Assert.That(Working("default-design-spaceport"), Is.EqualTo(250).Within(1e-6));
         foreach (var id in new[] { "default-design-start-iron-mine", "default-design-start-aluminium-mine", "default-design-start-copper-mine" })
-            Assert.That(Working(id), Is.EqualTo(4500 * 1.0 / 24 * Math.Pow(0.2, -0.15)).Within(1e-6), id + " is 4,500 kg/day at 1 kWh/kg");
+            Assert.That(Working(id), Is.EqualTo(4500 * 1.25 * 1.0 / 24 * Math.Pow(0.2, -0.15)).Within(1e-6), id + " is 4,500 kg/day plus 1,125 kg/day regolith at 1 kWh/kg");
         Assert.That(Working("default-design-local-construction-site"), Is.EqualTo(5 * 120).Within(1e-6), "five level-1 site offices, 120 kW each");
         foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard, "default-design-local-construction-site" })
             Assert.That(Idle(id), Is.EqualTo(0.2 * Working(id)).Within(1e-6), id + " idles at 20 %");

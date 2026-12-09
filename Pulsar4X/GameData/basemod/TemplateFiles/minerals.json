@@ -35,6 +35,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.388,
       "VolumePerUnit": 0.0001270648,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.8,
         "GasGiant": 0.01,
@@ -62,6 +65,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.3,
       "VolumePerUnit": 0.0003703703,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.7,
         "GasGiant": 0.0,
@@ -88,6 +94,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 3.0,
       "VolumePerUnit": 0.0001118568,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.0001,
         "GasGiant": 0.0,
@@ -115,7 +124,8 @@
       "ExtractionEnergy": 1.5,
       "VolumePerUnit": 0.0002202643,
       "ByProducts": {
-        "iron": 0.25
+        "iron": 0.25,
+        "regolith": 0.25
       },
       "Abundance": {
         "Terrestrial": 0.005,
@@ -143,6 +153,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 5.0,
       "VolumePerUnit": 0.0018691589,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.00002,
         "GasGiant": 0.0,
@@ -169,6 +182,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.8,
       "VolumePerUnit": 0.0001388889,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.001,
         "GasGiant": 0.0,
@@ -195,6 +211,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 10.0,
       "VolumePerUnit": 0.0000531915,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.001,
         "GasGiant": 0.0,
@@ -221,6 +240,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.1,
       "VolumePerUnit": 0.000429185,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.9,
         "GasGiant": 0.0,
@@ -247,6 +269,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.5,
       "VolumePerUnit": 0.00044,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.01,
         "GasGiant": 0.0,
@@ -273,6 +298,9 @@
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 20.0,
       "VolumePerUnit": 0.000052,
+      "ByProducts": {
+        "regolith": 0.25
+      },
       "Abundance": {
         "Terrestrial": 0.00001,
         "GasGiant": 0.0,
@@ -301,7 +329,8 @@
       "VolumePerUnit": 0.000112259,
       "ByProducts": {
         "copper": 0.25,
-        "cobalt": 0.25
+        "cobalt": 0.25,
+        "regolith": 0.25
       },
       "Abundance": {
         "Terrestrial": 0.008,
@@ -356,7 +385,8 @@
       "ExtractionEnergy": 15.0,
       "VolumePerUnit": 0.00018,
       "ByProducts": {
-        "fissionables": 0.25
+        "fissionables": 0.25,
+        "regolith": 0.25
       },
       "Abundance": {
         "Terrestrial": 0.0002,

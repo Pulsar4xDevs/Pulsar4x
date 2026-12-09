@@ -23,11 +23,21 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class MineDesignerDropdownTests
 {
+    // Every ore but hydrocarbons and water ice also brings up regolith (regolith by-product, Jon 9 Dec 2026).
     static readonly Dictionary<string, string[]> ByProducts = new()
     {
-        ["nickel"] = new[] { "copper", "cobalt" },
-        ["titanium"] = new[] { "iron" },
-        ["rare-earth-elements"] = new[] { "fissionables" },
+        ["iron"] = new[] { "regolith" },
+        ["aluminium"] = new[] { "regolith" },
+        ["copper"] = new[] { "regolith" },
+        ["titanium"] = new[] { "iron", "regolith" },
+        ["lithium"] = new[] { "regolith" },
+        ["chromium"] = new[] { "regolith" },
+        ["fissionables"] = new[] { "regolith" },
+        ["silicon"] = new[] { "regolith" },
+        ["graphite"] = new[] { "regolith" },
+        ["tungsten"] = new[] { "regolith" },
+        ["nickel"] = new[] { "copper", "cobalt", "regolith" },
+        ["rare-earth-elements"] = new[] { "fissionables", "regolith" },
     };
 
     [Test]

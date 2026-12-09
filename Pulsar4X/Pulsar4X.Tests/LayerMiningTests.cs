@@ -20,6 +20,7 @@ using Pulsar4X.Industry;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
@@ -175,6 +176,43 @@ public class LayerMiningTests
         Assert.That(minerals.MantleMinerals[cobaltId].Amount.Actual, Is.LessThan(mantleCobalt));
         Assert.That(minerals.Minerals[copperId].Amount.Actual, Is.EqualTo(crustCopper),
             "crust copper is not a by-product of a mantle nickel mine");
+    }
+
+    /// <summary>
+    /// Regolith by-product (Jon's M1, 9 Dec 2026): an ore's regolith comes from the regolith deposit of the same layer.
+    /// Regolith is crust only, so a mantle mine gives none, and a crust mine on a body with no regolith gives none.
+    /// </summary>
+    [Test]
+    public void RegolithByProduct_ComesOnlyFromARegolithDepositInTheSameLayer()
+    {
+        var (game, colony, info, body) = EarthClearedOfMines();
+        int ironId = Id(info, "iron");
+        int regolithId = Id(info, "regolith");
+        var regolith = info.Data.CargoGoods.GetAny("regolith")!;
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var minerals = body.GetDataBlob<MineralsDB>();
+        var rates = MineRates.Dict(info.Data, "iron", 10_000).ToDictionary(kv => kv.Key, kv => (long)kv.Value);
+        Assert.That(rates["regolith"], Is.EqualTo(2_500), "iron brings up regolith at 25%");
+
+        Assert.That(!minerals.MantleMinerals.TryGetValue(regolithId, out var mantleRegolith) || mantleRegolith.Amount.Actual == 0,
+            Is.True, "regolith is crust only");
+        PutDeposit(minerals.MantleMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
+        colony.AddComponent(Mine("mantle", rates, "test-mantle-iron-regolith"));
+        long stock = storage.GetUnitsStored(regolith, false);
+        Tick(game, colony);
+        Assert.That(storage.GetUnitsStored(regolith, false), Is.EqualTo(stock), "a mantle mine gives no regolith");
+
+        RemoveMines(colony);
+        var crustRegolith = minerals.Minerals[regolithId];
+        minerals.Minerals.Remove(regolithId);
+        colony.AddComponent(Mine("crust", rates, "test-crust-iron-regolith"));
+        Tick(game, colony);
+        Assert.That(storage.GetUnitsStored(regolith, false), Is.EqualTo(stock), "no crust regolith deposit, no regolith");
+
+        minerals.Minerals[regolithId] = crustRegolith;
+        MineResourcesProcessor.CalcMaxRate(colony);
+        Tick(game, colony);
+        Assert.That(storage.GetUnitsStored(regolith, false), Is.GreaterThan(stock), "with the crust deposit it comes up");
     }
 
     [Test]
