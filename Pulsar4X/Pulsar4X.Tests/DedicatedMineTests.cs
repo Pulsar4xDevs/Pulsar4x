@@ -32,7 +32,7 @@ public class DedicatedMineTests
     static readonly string[] Minerals =
     {
         "hydrocarbons", "iron", "aluminium", "copper", "titanium", "lithium", "chromium",
-        "fissionables", "silicon", "graphite", "tungsten", "nickel", "water", "rare-earth-elements", "regolith"
+        "fissionables", "silicon", "graphite", "tungsten", "nickel", "water", "rare-earth-elements"
     };
 
     // Main mineral id -> by-product ids at 25 % of the dedicated main rate.
@@ -238,6 +238,26 @@ public class DedicatedMineTests
             var cobalt = store.NpcCompanyKits["npc-kit-mining-cobalt"];
             Assert.That(cobalt.Goods, Is.EquivalentTo(new[] { "cobalt" }));
             Assert.That(cobalt.Installations.Any(i => i.Id == "default-design-nickel-mine" && i.Amount == 1), Is.True, "cobalt comes from the nickel mine");
+        }
+    }
+
+    /// <summary>Regolith S1 (Jon, 9 Dec 2026): regolith is a by-product of the other mines, so its own mine, kit and dropdown entry are gone.</summary>
+    [Test]
+    public void TheRegolithMine_ItsKitAndItsDropdownEntry_AreGone_InBothScenarios()
+    {
+        foreach (var store in new[] { LoadWarp(), LoadEarly() })
+        {
+            Assert.That(store.ComponentDesigns.ContainsKey("default-design-regolith-mine"), Is.False);
+            Assert.That(store.NpcCompanyKits.ContainsKey("npc-kit-mining-regolith"), Is.False);
+            foreach (var kit in store.NpcCompanyKits.Values)
+            {
+                Assert.That(kit.Installations.Any(i => i.Id == "default-design-regolith-mine"), Is.False, kit.UniqueID);
+                Assert.That(kit.Goods ?? new List<string>(), Does.Not.Contain("regolith"), kit.UniqueID);
+            }
+            foreach (var colony in store.Colonies.Values)
+                Assert.That(colony.ComponentDesigns ?? new List<string>(), Does.Not.Contain("default-design-regolith-mine"), colony.UniqueID);
+            var type = store.ComponentTemplates["dedicated-mine"].Properties.Single(p => p.Name == "Mineral Type");
+            Assert.That(type.DataDict.Values, Does.Not.Contain("'regolith'"));
         }
     }
 

@@ -69,8 +69,7 @@
             "Tungsten": "'tungsten'",
             "Nickel (copper, cobalt by-products)": "'nickel'",
             "Water ice": "'water'",
-            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'",
-            "Regolith": "'regolith'"
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
           },
           "PropertyFormula": "'iron'"
         },

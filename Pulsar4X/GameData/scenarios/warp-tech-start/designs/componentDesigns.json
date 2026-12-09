@@ -1089,17 +1089,6 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-regolith-mine",
-      "Name": "Regolith Mine",
-      "TemplateId": "dedicated-mine",
-      "Properties": [
-        { "Key": "Mineral Type", "Value": "regolith" }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
       "UniqueId": "default-design-farm-small",
       "Name": "Prefab Farm",
       "TemplateId": "farm-site",

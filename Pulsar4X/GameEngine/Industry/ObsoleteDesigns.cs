@@ -88,6 +88,36 @@ namespace Pulsar4X.Industry
             return removed;
         }
 
+        /// <summary>
+        /// Designs the game data no longer ships. A save may still list them: <see cref="AfterLoad"/> marks them obsolete,
+        /// so they cannot be built again, while the copies already built keep working. The daily sweep then deletes each one
+        /// once nothing uses it. The Regolith Mine went when regolith became a by-product of the other mines
+        /// (docs/plans/regolith-byproduct.md, Jon's S1, 9 Dec 2026).
+        /// </summary>
+        public static readonly string[] RetiredDesignIds = { "default-design-regolith-mine" };
+
+        /// <summary>
+        /// Marks every <see cref="RetiredDesignIds"/> design a faction still lists obsolete. A faction that does not list
+        /// it (a new game, or the sweep already deleted it) is left alone. Returns the number of designs marked.
+        /// </summary>
+        internal static int AfterLoad(Game game)
+        {
+            int marked = 0;
+            foreach (var faction in game.Factions.Values.OrderBy(f => f.Id))
+            {
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                    continue;
+                foreach (var id in RetiredDesignIds)
+                {
+                    if (!info.InternalComponentDesigns.TryGetValue(id, out var design) || design.IsObsolete)
+                        continue;
+                    design.IsObsolete = true;
+                    marked++;
+                }
+            }
+            return marked;
+        }
+
         /// <summary>Runs <see cref="RemoveUnused"/> once a game day for every faction (the day is kept on the faction, so it is saved).</summary>
         internal static void DailySweep(Game game, DateTime at)
         {
