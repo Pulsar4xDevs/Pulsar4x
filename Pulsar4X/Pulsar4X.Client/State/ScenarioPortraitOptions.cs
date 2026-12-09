@@ -41,6 +41,8 @@ public sealed class ScenarioPortraitOptions
     {
         var packs = (catalog?.Packs ?? Array.Empty<PortraitSpeciesPack>())
             .Where(p => p.Layers.Count > 0)
+            // A pack with its own roles (the Thrumbrood creature pack) is not a race's leader portraits.
+            .Where(p => p.Roles.Count == 0)
             .Select(p => new PortraitPackOption(p.Id, p.Name, p.Author, p.License))
             .ToList();
         return new ScenarioPortraitOptions(packs);

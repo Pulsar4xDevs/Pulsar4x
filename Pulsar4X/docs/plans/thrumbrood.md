@@ -114,7 +114,16 @@ Slice 2 maps `ion-drive` to the ion-engine values (`NewtonionThrustAtb`, ve 40 k
 3. **Built with slice 2**: asteroid grazing (mandibles, plus the orbited asteroid or one within `EatRange_km`; minerals really removed). Going *to* an asteroid is not built (Kepler-area notes).
 4. Wrecks (an engine wreck entity in `DamageProcessor.SpawnWreck`), eating wrecks and siblings, and jump-drive and reactor harvesting.
 5. AI and placement: aggression, defending the queen, migration through jump points, and the game setting that seeds them.
-6. Tech tree (Tweaker) and portraits (Bonestell).
+6. Tech tree (Tweaker) and portraits (Bonestell). Portrait art and the client side done 9 Dec 2026; the engine hook is in section 11.
+
+## 11. Portraits
+
+Added 9 Dec 2026 (Bonestell). A Thrumbrood ship has no commander: the creature is its own captain, so wherever a captain portrait shows, it shows the creature.
+
+- Art: the pack `Pulsar4X.Client/Resources/Portraits/species/thrumbrood/` has one picture per role: `stage-1` … `stage-12` and `queen`. Its species.json declares those roles, and each stage adds its organ in the section 2 order. A seed varies only the hide, plate and glow colours and the starfield (8 × 6 × 5 × 3 looks per stage). The stage art itself never changes with the seed.
+- Client (built): `PortraitIdentity.Thrumbrood(shipId, stage, isQueen)` gives `PortraitRef(shipId, "stage-N" | "queen", "thrumbrood")`. Packs may now declare their own `roles`, and for those packs an unknown role falls back to the first one (stage-1). The scenario race-pack list leaves out packs that declare their own roles.
+- Engine hook (not built; it is an engine change): in `GameProjector.ShipCaptainPortrait(ship, commanderId)`, before the commander lookup, a ship with a `ThrumbroodDB` returns `(ship.Id, db.IsQueen ? "queen" : $"stage-{db.Stage}", "thrumbrood")`. Every captain view uses that function: `ShipView`, the fleet flagship's `FleetSnapshot` and `ShipSnapshot`. The `FleetWindow` captain card and the other `PortraitIdentity.Commander(...)` callers then draw the creature with no UI change. The stage is re-read on every projection, so a creature's portrait changes when it evolves. The seed is the entity id, so the colours stay the same for life.
+- Not covered: the debug Portrait Builder's role list shows the leader roles only, so in that window the thrumbrood pack shows stage 1 unless a body file is pinned.
 
 ## Open questions for Jon
 

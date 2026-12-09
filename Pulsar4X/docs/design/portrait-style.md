@@ -98,6 +98,18 @@ A scripted pass is applied on top of the flat fills so the layered packs still c
 - `Portraits.RoleOf` follows the current post: industry head, market head, navy/ground (captain), scientist, city-hall chair (administrator), otherwise civilian. Candidates and lab technicians carry those roles on their own objects, not via `RoleOf`. A ship's seated commander is forced to captain in the projector.
 - `PortraitPicker.Pick(catalog, seed, role, factionColour, species)` is pure and must stay in lockstep with `portrait-art/compose_preview.py`.
 
+## Thrumbrood creature pack (9 Dec 2026)
+
+`species/thrumbrood/` is a creature pack, not a leader pack. Its species.json has `"roles"`: `stage-1` … `stage-12` and `queen`. Every layer except the background is `byRole`, with one file per role:
+
+- `background/01-03.png`: starfields, not tinted, with the shared vignette.
+- `fins/<role>.png` (glow tint): the solar-fin membranes, behind the body.
+- `body/<role>.png` (hide tint): the segmented grub body, the gut bulge and the brood sac.
+- `plates/<role>.png` (plate tint): mandibles, carapace, spines, vents, crown and drive nozzle.
+- `glow/<role>.png` (glow tint): eyes, solar skin, drive plume, energy store, sensor pits, and the vent, crown and brood glow.
+
+The creature grows from about a quarter of the frame at stage 1 to bleeding off the edges at stage 12. Organs are added in the plan's order: solar-skin, ion-drive, energy-store, mandibles, carapace, sensor-pits, gut, spine-launcher, solar-fins, heat-vents, brood-sac, resonance-crown. The queen has a bloated pale abdomen, a seven-horn crown, a glowing brood sac and two larvae beside her. She has no spines or vents. Body and plates get the v3a form light and highlight. Glow layers are flat, with a soft halo. The generator is `portrait-art/work/thrumbrood20261209/make_thrumbrood.py`, and it rebuilds every file.
+
 ## Checklist for a new layer
 
 1. Draw or derive a 256×256 RGBA part, aligned to the pack template, with a clean alpha edge.

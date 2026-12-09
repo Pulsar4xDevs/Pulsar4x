@@ -57,7 +57,8 @@ public class ScenarioPortraitPickerTests
         Assert.That(options.Available, Is.True);
         Assert.That(options.Packs.Select(p => p.Id), Is.EquivalentTo(new[] { "human", "human-spacer", "kzari", "thalox" }));
         Assert.That(options.PackIds, Is.EquivalentTo(new[] { "human", "human-spacer", "kzari", "thalox" }));
-        foreach (var pack in catalog.Packs)
+        Assert.That(options.PackIds, Does.Not.Contain("thrumbrood"), "creature packs are not race portrait packs");
+        foreach (var pack in catalog.Packs.Where(p => p.Roles.Count == 0))
         {
             var option = options.Packs.Single(p => p.Id == pack.Id);
             Assert.That(option.Name, Is.EqualTo(pack.Name));
