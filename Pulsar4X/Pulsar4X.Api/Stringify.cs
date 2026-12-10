@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace Pulsar4X.Api
 {
@@ -50,6 +51,59 @@ namespace Pulsar4X.Api
 
             return stringCount;
         }
+
+        /// <summary>Amounts from this size up are shortened by <see cref="Money(decimal, int, CultureInfo?)"/>.</summary>
+        public const decimal MoneyShortFrom = 1_000_000m;
+
+        static readonly string[] MoneySuffixes = { "M", "B", "T", "Q" };
+
+        /// <summary>
+        /// Money in the culture's currency format. Under a million it is exact with <paramref name="decimals"/>
+        /// places ("$12,345.00", or "$12,345" with 0). From a million up it is shortened to two places and a
+        /// suffix after the number: "$1.25M", "-$3.40B", "$7.00T", "$2.50Q" (quadrillion; larger stays in Q).
+        /// The culture places the sign and symbol, so "1,25M €" or "($3.40B)" where that is its pattern.
+        /// </summary>
+        public static string Money(decimal amount, int decimals = 2, CultureInfo? culture = null)
+        {
+            culture ??= CultureInfo.CurrentCulture;
+            if (Math.Abs(amount) < MoneyShortFrom)
+                return amount.ToString("C" + decimals, culture);
+
+            decimal scaled = amount / MoneyShortFrom;
+            int suffix = 0;
+            // Move up while the rounded figure would read 1,000 or more ("$1,000.00M" is "$1.00B").
+            while (suffix < MoneySuffixes.Length - 1 && Math.Abs(Math.Round(scaled, 2)) >= 1000m)
+            {
+                scaled /= 1000m;
+                suffix++;
+            }
+
+            string text = scaled.ToString("C2", culture);
+            int lastDigit = -1;
+            for (int i = text.Length - 1; i >= 0; i--)
+            {
+                if (char.IsDigit(text[i]))
+                {
+                    lastDigit = i;
+                    break;
+                }
+            }
+            return text.Insert(lastDigit + 1, MoneySuffixes[suffix]);
+        }
+
+        /// <summary><see cref="Money(decimal, int, CultureInfo?)"/> for a double; NaN, infinity and amounts
+        /// beyond decimal's range use the culture's plain currency format.</summary>
+        public static string Money(double amount, int decimals = 2, CultureInfo? culture = null)
+        {
+            if (double.IsNaN(amount) || double.IsInfinity(amount) || Math.Abs(amount) >= 7.9e28)
+                return amount.ToString("C" + decimals, culture ?? CultureInfo.CurrentCulture);
+            return Money((decimal)amount, decimals, culture);
+        }
+
+        /// <summary>The exact amount for a tooltip under a shortened <see cref="Money(decimal, int, CultureInfo?)"/>,
+        /// or empty when the amount was not shortened.</summary>
+        public static string MoneyExactTip(decimal amount, int decimals = 2, CultureInfo? culture = null)
+            => Math.Abs(amount) < MoneyShortFrom ? "" : amount.ToString("C" + decimals, culture ?? CultureInfo.CurrentCulture);
 
 
         /// <summary>

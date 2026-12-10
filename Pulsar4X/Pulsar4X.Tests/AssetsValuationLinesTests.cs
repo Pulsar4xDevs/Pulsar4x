@@ -42,16 +42,16 @@ public class AssetsValuationLinesTests
         }));
         Assert.That(rows.Select(r => r.Amount), Is.EqualTo(new[]
         {
-            "$25,000,000.00 ($25,000,000.00)",
-            "$25,000,000.00",
+            "$25.00M ($25.00M)",
+            "$25.00M",
             "$0.00",
             "$0.00",
-            "$15,636,853.64 ($78,184,268.20)",
-            "$26,966,043.50 ($134,830,217.50)",
-            "$81,951,103.92 ($409,755,519.60)",
+            "$15.64M ($78.18M)",
+            "$26.97M ($134.83M)",
+            "$81.95M ($409.76M)",
             "$0.00 ($0.00)",
             "$1,000.00 ($1,000.00)",
-            "$149,555,001.06 ($647,771,005.30)",
+            "$149.56M ($647.77M)",
         }));
         Assert.That(rows.Where(r => r.Detail).Select(r => r.Label),
             Is.EqualTo(new[] { "Ledger balance", "Accrued wages", "Accrued lab costs" }));
@@ -77,8 +77,8 @@ public class AssetsValuationLinesTests
 
         Assert.That(rows.Take(4).Select(r => (r.Label, r.Amount)), Is.EqualTo(new[]
         {
-            ("Bank", "$24,998,165.50 ($24,998,165.50)"),
-            ("Ledger balance", "$25,000,000.00"),
+            ("Bank", "$25.00M ($25.00M)"),
+            ("Ledger balance", "$25.00M"),
             ("Accrued wages", "-$1,234.50"),
             ("Accrued lab costs", "-$600.00"),
         }));

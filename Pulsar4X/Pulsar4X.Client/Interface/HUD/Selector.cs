@@ -191,7 +191,7 @@ namespace Pulsar4X.Client
             if(faction == null) return;
 
             string label = "Funds";
-            string value = faction.Funds.ToString("C0", CultureInfo.CurrentCulture);
+            string value = Stringify.Money(faction.Funds, 0, CultureInfo.CurrentCulture);
 
             // Get available width in current line
             float availWidth = ImGui.GetContentRegionAvail().X;
@@ -226,6 +226,8 @@ namespace Pulsar4X.Client
                 ImGui.BeginTooltip();
                 if (Finances.BannerText(faction) is { Length: > 0 } banner)
                     Finances.ColouredText(Finances.BannerColour, banner);
+                if (Stringify.MoneyExactTip(faction.Funds, 0, CultureInfo.CurrentCulture) is { Length: > 0 } exact)
+                    ImGui.TextUnformatted("Funds " + exact);
                 ImGui.TextUnformatted("Running costs " + Finances.RunningCostsText(faction));
                 ImGui.TextUnformatted("Days until broke: " + Finances.DaysUntilBrokeText(faction.DaysUntilBroke));
                 ImGui.TextUnformatted("Transaction history");

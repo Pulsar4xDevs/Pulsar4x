@@ -198,8 +198,11 @@ namespace Pulsar4X.Client
 
             if (view.StaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
             {
-                ImGui.TextUnformatted("Staff wages " + view.StaffWagesPerMonth.ToString("C2", CultureInfo.CurrentCulture)
-                    + " a month (" + view.StaffWagePerDay.ToString("C2", CultureInfo.CurrentCulture) + " a day each).");
+                ImGui.TextUnformatted("Staff wages " + Stringify.Money(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture)
+                    + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
+                string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
+                if (exactWages.Length > 0 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(exactWages + " a month");
             }
 
             if (needs != null)

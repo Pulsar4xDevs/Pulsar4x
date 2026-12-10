@@ -1,4 +1,5 @@
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Components;
@@ -381,7 +382,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
         // Row 2
         DisplayPerformanceMetric("🔧", "Build Cost", $"{designer.IndustryPointCostsValue:F0} BP", new Vector4(0.9f, 0.6f, 0.1f, 1.0f));
         ImGui.NextColumn();
-        DisplayPerformanceMetric("💰", "Credit Cost", $"{designer.CreditCostValue:F0}", new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
+        DisplayPerformanceMetric("💰", "Credit Cost", Stringify.Money((decimal)designer.CreditCostValue, 0), new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
         ImGui.NextColumn();
         DisplayPerformanceMetric("🧪", "Research", $"{designer.ResearchCostValue:F0} RP", new Vector4(0.7f, 0.3f, 0.9f, 1.0f));
 
@@ -577,7 +578,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
         // Row 2 - Production
         DisplayPerformanceMetric("🔧", "Build Cost", $"{design.IndustryPointCosts:F0} BP", new Vector4(0.9f, 0.6f, 0.1f, 1.0f));
         ImGui.NextColumn();
-        DisplayPerformanceMetric("💰", "Credits", $"{design.CreditCost:F0}", new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
+        DisplayPerformanceMetric("💰", "Credits", Stringify.Money((decimal)design.CreditCost, 0), new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
         ImGui.NextColumn();
         DisplayPerformanceMetric("👥", "Crew", $"{design.CrewReq}", new Vector4(0.6f, 0.8f, 0.3f, 1.0f));
 

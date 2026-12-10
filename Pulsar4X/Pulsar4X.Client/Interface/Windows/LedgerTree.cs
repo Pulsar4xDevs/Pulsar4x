@@ -68,8 +68,9 @@ public static class LedgerTree
 
     public static string MonthLabel(DateTime monthStart) => DateDisplay.FormatMonthYear(monthStart);
 
+    /// <summary>"$12,345.00" under a million, "$1.25M" / "-$3.40B" from a million up (<see cref="Stringify.Money(decimal, int, CultureInfo?)"/>).</summary>
     public static string Money(decimal amount)
-        => amount.ToString("C2", CultureInfo.CurrentCulture);
+        => Stringify.Money(amount, 2, CultureInfo.CurrentCulture);
 
     public static string StatementLabel(string period, decimal income, decimal expense)
         => period + "    Income " + Money(income) + "    Expense " + Money(expense);

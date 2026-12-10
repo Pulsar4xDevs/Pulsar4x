@@ -48,9 +48,12 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
 
             ImGui.TextUnformatted(faction.Name);
             if (faction.Funds < 0)
-                Finances.ColouredText(Finances.BannerColour, "Balance " + faction.Funds.ToString("C2", CultureInfo.CurrentCulture));
+                Finances.ColouredText(Finances.BannerColour, "Balance " + LedgerTree.Money(faction.Funds));
             else
-                ImGui.TextUnformatted("Balance " + faction.Funds.ToString("C2", CultureInfo.CurrentCulture));
+                ImGui.TextUnformatted("Balance " + LedgerTree.Money(faction.Funds));
+            string exactBalance = Stringify.MoneyExactTip(faction.Funds, 2, CultureInfo.CurrentCulture);
+            if (exactBalance.Length > 0 && ImGui.IsItemHovered())
+                ImGui.SetTooltip(exactBalance);
             // The galaxy's faction is the player's own; NPC factions pay no wages and have no books here.
             Finances.Draw(faction);
             if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation"))
@@ -215,7 +218,8 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             if (hit != null)
             {
                 ImGui.BeginTooltip();
-                foreach (var tip in LedgerSankeyLayout.TooltipLines(hit, LedgerTree.Money))
+                // The node labels are shortened; the tooltip has the exact amounts.
+                foreach (var tip in LedgerSankeyLayout.TooltipLines(hit, a => a.ToString("C2", CultureInfo.CurrentCulture)))
                     ImGui.TextUnformatted(tip);
                 ImGui.EndTooltip();
             }
@@ -346,6 +350,9 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 }
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(LedgerTree.Money(row.Amount));
+                string exact = Stringify.MoneyExactTip(row.Amount, 2, CultureInfo.CurrentCulture);
+                if (exact.Length > 0 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(exact);
             }
             ImGui.EndTable();
         }
