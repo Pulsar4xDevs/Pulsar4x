@@ -10,8 +10,8 @@
         "Volume": "PropertyValue('Area') * 0.01",
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
-        "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "120 *Pow(PropertyValue('Area') / 1000000, 1.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
@@ -100,7 +100,7 @@
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
         "CrewReq": "0",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Size') / 5, 0.5))",
         "CreditCost": "120 * Pow(PropertyValue('Size') / 5, 1.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 5, 0.15)"
       },
@@ -256,7 +256,7 @@
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
         "CrewReq": "1",
-        "ResearchCost": "100 * Pow(PropertyValue('Mining Rate') / 1, 0.3)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Mining Rate') / 100, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mining Rate') / 1, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mining Rate') / 1, 0.15)"
       },
@@ -310,7 +310,7 @@
         "Volume": "1000",
         "HTK": "0.5",
         "CrewReq": "80",
-        "ResearchCost": "10",
+        "ResearchCost": "0",
         "CreditCost": "120",
         "BuildPointCost": "10000"
       },
@@ -954,7 +954,7 @@
         "Volume": "PropertyValue('Tank Volume')",
         "HTK": "0.5",
         "CrewReq": "0",
-        "ResearchCost": "0",
+        "ResearchCost": "if(PropertyValue('Shell Material') = 'carbon-fibre', Min(1000, 100 * Pow(PropertyValue('Tank Volume') / 2500, 0.5)), 0)",
         "CreditCost": "[Mass] * PropertyValue('Credits per kg')",
         "BuildPointCost": "[Mass] * PropertyValue('Build Points per kg')"
       },
@@ -1114,7 +1114,7 @@
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
         "CrewReq": "40 + PropertyValue('Class Size')",
-        "ResearchCost": "PropertyValue('Class Size') * 0.5",
+        "ResearchCost": "0",
         "CreditCost": "120",
         "BuildPointCost": "[Mass] * 0.5"
       },
@@ -1513,7 +1513,7 @@
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25)",
-        "ResearchCost": "PropertyValue('Office Space') * 0.5 * Pow(PropertyValue('Office Space') / 1000, 0.3)",
+        "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow(PropertyValue('Office Space') / 1000, 0.15)"
       },
@@ -1909,7 +1909,7 @@
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
         "CrewReq": "6 * Pow((PropertyValue('Survey Speed') / 2), 0.7)",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
         "CreditCost": "60 * Pow((PropertyValue('Survey Speed') / 2), 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 2), 0.15)"
       },
@@ -1972,7 +1972,7 @@
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
         "CrewReq": "30 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(2500, 250 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
         "CreditCost": "360 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
@@ -2035,7 +2035,7 @@
         "Volume": "[Mass] * 0.01",
         "HTK": "0.5",
         "CrewReq": "12 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
         "CreditCost": "150 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
@@ -2098,8 +2098,8 @@
         "Volume": "PropertyValue('Area') * 0.02",
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
-        "ResearchCost": "0",
-        "CreditCost": "240 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "ResearchCost": "Min(2500, 250 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "240 *Pow(PropertyValue('Area') / 1000000, 1.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
@@ -2189,8 +2189,8 @@
         "Volume": "PropertyValue('Area') * 0.03",
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
-        "ResearchCost": "0",
-        "CreditCost": "360 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "360 *Pow(PropertyValue('Area') / 1000000, 1.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {

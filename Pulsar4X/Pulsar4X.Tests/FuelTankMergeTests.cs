@@ -142,7 +142,8 @@ public class FuelTankMergeTests
         Assert.That(store.ComponentTemplates.ContainsKey("stainless-steel-fuel-tank"), Is.False);
         var template = store.ComponentTemplates[Template];
         Assert.That(template.FormerIds!.Keys, Is.EquivalentTo(new[] { "fuel-cargo-hold", "stainless-steel-fuel-tank" }));
-        Assert.That(template.Formulas["ResearchCost"], Is.EqualTo("0"), "sizes and materials stay free of research");
+        Assert.That(template.Formulas["ResearchCost"], Does.StartWith("if(PropertyValue('Shell Material') = 'carbon-fibre'"),
+            "only carbon fibre shells cost design research");
         Assert.That(store.ProcessedMaterials.ContainsKey("carbon-fibre"), Is.True);
 
         var errors = ModDataReferences.FindMissing(store);

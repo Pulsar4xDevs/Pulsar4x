@@ -10,7 +10,7 @@
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.05 * Pow([Mass], 0.75))",
-        "ResearchCost": "[Mass] * 2",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
       },
@@ -227,7 +227,7 @@
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
         "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
-        "ResearchCost": "PropertyValue('Survey Speed') * Pow(PropertyValue('Survey Speed') / 1, 0.3)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
       },
@@ -294,7 +294,7 @@
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
         "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
-        "ResearchCost": "2 * PropertyValue('Survey Speed') * Pow(PropertyValue('Survey Speed') / 1, 0.3)",
+        "ResearchCost": "Min(500, 100 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
         "CreditCost": "2 * [Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
       },
@@ -361,7 +361,7 @@
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
         "CrewReq": "Max(2, 20 * Pow(PropertyValue('Survey Speed') / 10.0, 0.7))",
-        "ResearchCost": "PropertyValue('Survey Speed') * Pow(PropertyValue('Survey Speed') / 1, 0.3)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
       },
