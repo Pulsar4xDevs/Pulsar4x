@@ -5,7 +5,7 @@
       "UniqueID": "tech-electrical-engineering",
       "Name": "Electrical Engineering",
       "Description": "Generation, storage and distribution of electricity. Opens the battery, capacitor, conductor, fuel cell, grid, solar panel and thermal plant techs.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 500",
@@ -205,11 +205,16 @@
       "UniqueID": "tech-mining-production",
       "Name": "Mining Production Efficiency",
       "Description": "Multiplies the kilograms per day of each mine and robo-miner. Level 0 is the installation's own rate; each level adds a quarter of it, up to three times at level 8. The multiplier is fixed into a mine when the design is made: a design made earlier keeps the rate it had, so redesign to use a new level. Accessibility still scales each deposit: half at 0.5, one tenth at 0.1. The installations read this tech's own multiplier. Needs Industrial Base.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 8,
       "DataFormula": "1 + [Level] * 0.25",
       "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
+        "1": [
+          "tech-bulk-ore",
+          "tech-base-metals",
+          "tech-strategic-minerals"
+        ],
         "2": [
           "tech-byproduct-recovery"
         ],
@@ -228,9 +233,45 @@
       "UniqueID": "tech-byproduct-recovery",
       "Name": "By-product Recovery",
       "Description": "Better separation of the minor metals that come out of the ore with the main mineral. Multiplies each by-product fraction of a dedicated mine, 25% at level 0 up to 50% at level 5 (nickel gives copper and cobalt, titanium gives iron, rare earths give fissionables); a fraction never goes above 50%. Fixed into a mine when the design is made: a design made earlier keeps its by-products. Needs Mining Production Efficiency level 2.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-bulk-ore",
+      "Name": "Bulk Ore",
+      "Description": "Better handling of the high-tonnage ores. Multiplies what your mines dig of iron, aluminium, silicon, graphite, hydrocarbons, water and regolith by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-base-metals",
+      "Name": "Base Metals",
+      "Description": "Better extraction of the industrial metals. Multiplies what your mines dig of copper, nickel, chromium, tungsten, titanium, lithium and cobalt by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-strategic-minerals",
+      "Name": "Strategic Minerals",
+      "Description": "Better recovery of the scarce minerals. Multiplies what your mines dig of fissionables and rare earth elements by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
       "CostFormula": "(1 + [Level]) * 600"
     }
   },
@@ -240,7 +281,7 @@
       "UniqueID": "tech-crust-mining",
       "Name": "Crust Mining",
       "Description": "Better access to crust deposits, which are today's surface deposits. Adds 0.05 to the accessibility of each crust deposit your mines work for each level, up to 0.25 at level 5, never above 1.0. A poor deposit gains the most in proportion: 0.1 becomes 0.35. Applies to every mine you have on crust deposits, not only new designs. Needs Mining Production Efficiency level 4.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
       "CostFormula": "(1 + [Level]) * 1000"
@@ -252,7 +293,7 @@
       "UniqueID": "tech-mantle-mining",
       "Name": "Mantle Mining",
       "Description": "Better access to mantle deposits. Adds 0.05 to the accessibility of each mantle deposit your Mantle Mines work for each level, up to 0.25 at level 5, never above 1.0. Mantle only: crust and seabed deposits are not affected. Applies to every Mantle Mine you have, not only new designs. Needs Mantle Survey.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
       "CostFormula": "(1 + [Level]) * 1000"
@@ -264,7 +305,7 @@
       "UniqueID": "tech-seabed-mining",
       "Name": "Seabed Mining",
       "Description": "Better access to seabed deposits. Adds 0.05 to the accessibility of each seabed deposit your Seabed Mines work for each level, up to 0.25 at level 5, never above 1.0. Seabed only: crust and mantle deposits are not affected. Applies to every Seabed Mine you have, not only new designs. Needs Seabed Survey.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "[Level] * 0.05",
       "CostFormula": "(1 + [Level]) * 1000"
@@ -278,7 +319,7 @@
       "Description": "Higher-energy capacitors. Raises the charge energy of the Missile Launcher (weapons work is deferred, so nothing else reads it yet).",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25 ",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "CostFormula": "(1 + [Level]) * 500"
     }
   },
@@ -288,7 +329,7 @@
       "UniqueID": "tech-battery-capacity",
       "Name": "Advanced Battery Technology",
       "Description": "Advanced materials and manufacturing raise battery energy density, up to threefold at the peak. Feeds the Battery Bank and the Grid Battery. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "1 + ([Level] / 5.0)",
       "CostFormula": "(1 + [Level]) * 200"
@@ -302,7 +343,7 @@
       "Description": "Better conductors and thermoelectrics. Raises the RTG's thermoelectric conversion by 0.5 points a level (6% at level 0) and adds to the Missile Launcher's power efficiency. Needs Electrical Engineering. Level 1 opens Electric Thrusters.",
       "MaxLevel": 10,
       "DataFormula": "1 * [Level]",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
         "1": [
@@ -530,7 +571,7 @@
       "UniqueID": "tech-nuclear-theory",
       "Name": "Nuclear Theory",
       "Description": "The physics behind fission: cross-sections, moderation and criticality. Opens Nuclear Power and Nuclear Engines.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
@@ -631,7 +672,7 @@
       "UniqueID": "tech-jumppoint-stabilization",
       "Name": "JumpPoint Stabilization",
       "Description": "A ship equipped with a stabiliser module could stabilise a jump point. The module is not in the game yet, so this has no effect for now. Needs Gravitational Surveyor.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-power-propulsion",
       "MaxLevel": 1,
       "DataFormula": "[Level]",
       "CostFormula": "1500",
@@ -649,7 +690,7 @@
       "UniqueID": "tech-jumppoint-stabilization-size-reduction",
       "Name": "JumpPoint Size Reduction",
       "Description": "Reduces the size of the component required for jump point stabilisation. No stabiliser module exists yet, so this has no effect for now. Needs JumpPoint Stabilization.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "100 - [Level] * 5",
       "CostFormula": "(1 + [Level]) * 2500"
@@ -661,7 +702,7 @@
       "UniqueID": "tech-jumppoint-stabilization-time-reduction",
       "Name": "JumpPoint Time Reduction",
       "Description": "Reduces the time it takes to stabilise a jump point. No stabiliser module exists yet, so this has no effect for now. Needs JumpPoint Stabilization.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-power-propulsion",
       "MaxLevel": 10,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 2500"
@@ -823,7 +864,7 @@
       "UniqueID": "tech-academy-larger-classes",
       "Name": "Larger Academy Classes",
       "Description": "A naval academy can take a larger class Needs Industrial Base.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-bureaucracy",
       "MaxLevel": 3,
       "DataFormula": "[Level] * 4",
       "CostFormula": "(1 + [Level]) * 2000"
@@ -835,7 +876,7 @@
       "UniqueID": "tech-academy-better-instruction",
       "Name": "Better Academy Instruction",
       "Description": "Graduates and command courses leave with a higher experience cap Needs Industrial Base.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-bureaucracy",
       "MaxLevel": 3,
       "DataFormula": "[Level] * 12",
       "CostFormula": "(1 + [Level]) * 2000"
@@ -847,7 +888,7 @@
       "UniqueID": "tech-academy-candidate-search",
       "Name": "Academy Candidate Search",
       "Description": "A class can be drawn from a smaller colony Needs Industrial Base.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-bureaucracy",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500"
@@ -859,7 +900,7 @@
       "UniqueID": "tech-geo-surveyor",
       "Name": "Surface Surveyor",
       "Description": "Geological surveys of system bodies from a ship. Unlocks the Surface Surveyor, the scanner that does the Surface survey a colony needs; further levels raise its maximum survey speed (and that of colony survey stations). Level 2 opens Crust Survey. Needs Electromagnetic Sensors.",
-      "Category": "tech-category-designs",
+      "Category": "tech-category-sensors",
       "MaxLevel": 5,
       "DataFormula": "Max(0.3, [Level])",
       "CostFormula": "Pow(1 + [Level], 2) * 100",
@@ -879,7 +920,7 @@
       "UniqueID": "tech-crust-survey",
       "Name": "Crust Survey",
       "Description": "Crust mineral surveys from a ship, including asteroids. Unlocks the Crust Surveyor, a separate scanner component that does the Surface and then the Crust survey, and the Crust Survey Station. A ship has to carry a Crust Surveyor: researching this tech does not upgrade Surface Surveyors already fitted. Needs Surface Surveyor level 2. Also opens Seabed Survey and Mantle Survey.",
-      "Category": "tech-category-designs",
+      "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 500",
@@ -899,7 +940,7 @@
       "UniqueID": "tech-mantle-survey",
       "Name": "Mantle Survey",
       "Description": "Deep surveys of the mantle beneath a colony. Unlocks the Mantle Survey Station, the Mantle Mine and Mantle Mining; each level raises its maximum survey speed. Costs five times as much as Seabed Survey to research and its survey station is much heavier and dearer. Needs Crust Survey.",
-      "Category": "tech-category-designs",
+      "Category": "tech-category-sensors",
       "MaxLevel": 3,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 2500",
@@ -936,7 +977,7 @@
       "UniqueID": "tech-seabed-survey",
       "Name": "Seabed Survey",
       "Description": "Surveys of the seabed beneath a colony's oceans. Unlocks the Seabed Survey Station, the Seabed Mine and Seabed Mining; each level raises its maximum survey speed. An early, cheap survey tech. Needs Crust Survey.",
-      "Category": "tech-category-designs",
+      "Category": "tech-category-sensors",
       "MaxLevel": 3,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 500",
@@ -955,7 +996,7 @@
       "UniqueID": "tech-asteroid-mining",
       "Name": "Asteroid Mining",
       "Description": "Mining asteroids from a ship. Unlocks the Asteroid Miner. Needs Mining Production Efficiency level 3.",
-      "Category": "tech-category-construction-production",
+      "Category": "tech-category-mining",
       "MaxLevel": 1,
       "DataFormula": "(1 + [Level]) * 5000",
       "CostFormula": "(1 + [Level]) * 500",
@@ -972,7 +1013,7 @@
       "UniqueID": "tech-gravitational-surveyor",
       "Name": "Gravitational Surveyor",
       "Description": "Surveying gravitational anomalies to find jump points. Unlocks the Gravitational Surveyor and opens JumpPoint Stabilization. Needs Gravitic Theory.",
-      "Category": "tech-category-designs",
+      "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "(1 + [Level]) * 5000",
       "CostFormula": "(1 + [Level]) * 500",
@@ -990,7 +1031,7 @@
       "UniqueID": "tech-panel-efficiency",
       "Name": "Solar Panel Efficiency",
       "Description": "Improves the base absorption efficiency of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 25,
       "DataFormula": "12.0 + [Level] * 3.0",
       "CostFormula": "(1 + [Level]) * 500"
@@ -1002,7 +1043,7 @@
       "UniqueID": "tech-panel-bandwidth",
       "Name": "Solar Panel Bandwidth",
       "Description": "Increases the maximum tunable bandwidth of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "200 + [Level] * 100",
       "CostFormula": "(1 + [Level]) * 500"
@@ -1014,7 +1055,7 @@
       "UniqueID": "tech-panel-density",
       "Name": "Solar Panel Density",
       "Description": "Reduces the mass per square metre of solar panels. Feeds the Solar Array and the Solar Farm. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "0.2 - [Level] * 0.01",
       "CostFormula": "(1 + [Level]) * 500"
@@ -1026,7 +1067,7 @@
       "UniqueID": "tech-early-nuclear-power",
       "Name": "Nuclear Power",
       "Description": "Fission reactors, steam turbine reactors and RTGs. Needs Nuclear Theory. Leads on to directed energy and to Reactor Power Conversion.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 2000",
@@ -1107,7 +1148,7 @@
       "UniqueID": "tech-thermal-efficiency",
       "Name": "Thermal Plant Efficiency",
       "Description": "Better boilers, turbines and heat recovery. The share of fuel heat a thermal plant, methalox turbine or fission plant turns into electricity: 33% at level 0, +3 points a level. Simple-cycle plants stop at 45% (fission plants always do); Combined Cycle lifts the cap to 60%. New plant designs pick up the level; built plants keep the efficiency they were designed with. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 9,
       "DataFormula": "0.33 + [Level] * 0.03",
       "CostFormula": "(1 + [Level]) * 500",
@@ -1124,7 +1165,7 @@
       "UniqueID": "tech-combined-cycle",
       "Name": "Combined Cycle",
       "Description": "A steam cycle on the gas turbine's exhaust. Raises the thermal plant efficiency cap from 45% to 60% (methalox turbines to 55%). Opened by Thermal Plant Efficiency level 4, where simple-cycle plants reach the 45% cap.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "4000"
@@ -1136,7 +1177,7 @@
       "UniqueID": "tech-fission-power-plant",
       "Name": "Fission Power Plant",
       "Description": "Grid-scale fission: a reactor and turbine hall for a colony. Unlocks the fission power plant. Needs Nuclear Power.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "3000",
@@ -1153,7 +1194,7 @@
       "UniqueID": "tech-reactor-power-density",
       "Name": "Reactor Power Density",
       "Description": "Hotter cores and better fuel. Multiplies a ship reactor's heat per kg of fuel (and so its output and fuel burn): x1 at level 0, +0.25 a level. New reactor designs pick up the level.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25",
       "CostFormula": "(1 + [Level]) * 1000"
@@ -1165,7 +1206,7 @@
       "UniqueID": "tech-power-conversion",
       "Name": "Reactor Power Conversion",
       "Description": "Brayton and Stirling conversion for ship reactors: the share of reactor heat turned into electricity, 30% at level 0, +1.5 points a level. The steam turbine reactor uses this value; its core runs hot enough that a 2 tonne plant still gives 15 kW at level 0.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "0.30 + [Level] * 0.015",
       "CostFormula": "(1 + [Level]) * 1000"
@@ -1177,7 +1218,7 @@
       "UniqueID": "tech-grid-distribution",
       "Name": "Grid Distribution",
       "Description": "Better transformers and lines. The share of generated power a colony grid delivers: 92% at level 0, +0.75 points a level, to 98%. Applies to every colony at once. Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 8,
       "DataFormula": "0.92 + [Level] * 0.0075",
       "CostFormula": "(1 + [Level]) * 500"
@@ -1252,7 +1293,7 @@
       "UniqueID": "tech-fuel-cells",
       "Name": "Fuel Cells",
       "Description": "Hydrogen and methane fuel cells: non-nuclear ship power from tank propellant. Unlocks the fuel cell generator (about 60 W/kg, half a kilogram of propellant per kWh). Needs Electrical Engineering.",
-      "Category": "tech-category-power-propulsion",
+      "Category": "tech-category-power",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "1500",

@@ -321,13 +321,14 @@ public class MultiFactionEarthPhase4Tests
         }
         TestContext.Out.WriteLine(string.Join("\n", report));
         Assert.That(report, Is.Not.Empty, "something mines Earth");
-        // Only the company (starter mines, no mining-production tech) and AMC (level 1, 1.25×) should mine.
+        // Only the company (starter mines, no mining-production tech) and AMC should mine. AMC starts with Base Metals
+        // level 1 in place of Mining Production (research categories plan): 1x on iron and aluminium, 1.1x on copper.
         // Rates follow Earth's rolled accessibility. Since the PCG32 streams and the pre-name mineral-layer keys (5 Dec 2026)
         // seed 12345678 rolls iron at about 0.6 of aluminium's accessibility; aluminium keeps the full starter rate.
-        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=980390", "Americas Compact=2450610" }), string.Join("\n", report));
-        Assert.That(annualByName["Iron"], Is.EqualTo(3_431_000L), string.Join("\n", report));
-        Assert.That(minersByName["Aluminium"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=4106250" }), string.Join("\n", report));
-        // 60M min ÷ 3,431,000/y ≈ 17.5 years at the rolled iron accessibility; don't let a further rate increase slip under 6.5.
+        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=980390", "Americas Compact=1960415" }), string.Join("\n", report));
+        Assert.That(annualByName["Iron"], Is.EqualTo(2_940_805L), string.Join("\n", report));
+        Assert.That(minersByName["Aluminium"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=3285000" }), string.Join("\n", report));
+        // 60M min ÷ 2,940,805/y ≈ 20 years at the rolled iron accessibility; don't let a further rate increase slip under 6.5.
         Assert.That(worst, Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
         // Starter mines only dig iron, aluminium and copper, with regolith as their by-product; water is not mined at start.
         foreach (var shortMineral in new[] { "Aluminium", "Copper" })

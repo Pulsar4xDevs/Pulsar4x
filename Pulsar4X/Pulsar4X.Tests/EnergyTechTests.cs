@@ -76,14 +76,14 @@ public class EnergyTechTests
 
     // ---- each tech's formulas ----
 
-    [TestCase("tech-thermal-efficiency", "tech-category-power-propulsion", 9, 0.33, 0.36, 0.60, 500, 1000)]
-    [TestCase("tech-combined-cycle", "tech-category-power-propulsion", 1, 1.0, 1.0, 1.0, 4000, 4000)]
-    [TestCase("tech-fission-power-plant", "tech-category-power-propulsion", 1, 1.0, 1.0, 1.0, 3000, 3000)]
-    [TestCase("tech-reactor-power-density", "tech-category-power-propulsion", 10, 1.0, 1.25, 3.5, 1000, 2000)]
-    [TestCase("tech-power-conversion", "tech-category-power-propulsion", 10, 0.30, 0.315, 0.45, 1000, 2000)]
-    [TestCase("tech-grid-distribution", "tech-category-power-propulsion", 8, 0.92, 0.9275, 0.98, 500, 1000)]
+    [TestCase("tech-thermal-efficiency", "tech-category-power", 9, 0.33, 0.36, 0.60, 500, 1000)]
+    [TestCase("tech-combined-cycle", "tech-category-power", 1, 1.0, 1.0, 1.0, 4000, 4000)]
+    [TestCase("tech-fission-power-plant", "tech-category-power", 1, 1.0, 1.0, 1.0, 3000, 3000)]
+    [TestCase("tech-reactor-power-density", "tech-category-power", 10, 1.0, 1.25, 3.5, 1000, 2000)]
+    [TestCase("tech-power-conversion", "tech-category-power", 10, 0.30, 0.315, 0.45, 1000, 2000)]
+    [TestCase("tech-grid-distribution", "tech-category-power", 8, 0.92, 0.9275, 0.98, 500, 1000)]
     [TestCase("tech-industrial-energy-efficiency", "tech-category-construction-production", 8, 1.0, 0.95, 0.60, 1000, 2000)]
-    [TestCase("tech-fuel-cells", "tech-category-power-propulsion", 1, 1.0, 1.0, 1.0, 1500, 1500)]
+    [TestCase("tech-fuel-cells", "tech-category-power", 1, 1.0, 1.0, 1.0, 1500, 1500)]
     public void TechData_EvaluatesAtEachLevel(string id, string category, int maxLevel,
         double level0, double level1, double levelMax, int cost0, int cost1)
     {

@@ -472,7 +472,7 @@
         "agriculture",
         "farm-site",
         "dedicated-mine",
-        "tech-mining-production",
+        "tech-base-metals",
         "tech-life-support-efficiency",
         "tech-solid-fuel",
         "tech-conventional-engine",
@@ -550,6 +550,7 @@
         "tech-electromagnetic-sensors"
       ],
       "StartingResearchable": [
+        "tech-mining-production",
         "tech-factory-max-size",
         "tech-shipyard-slip-max-size",
         "tech-asteroid-mining",
@@ -664,6 +665,7 @@
         "tech-industrial-energy-efficiency",
         "tech-factory-max-size",
         "tech-shipyard-slip-max-size",
+        "tech-bulk-ore",
         "tech-conventional-engine",
         "stainless-steel-armor",
         "plastic-armor",
@@ -852,6 +854,7 @@
         "tech-battery-capacity",
         "tech-academy-better-instruction",
         "tech-academy-larger-classes",
+        "tech-strategic-minerals",
         "tech-conventional-engine",
         "stainless-steel-armor",
         "plastic-armor",
