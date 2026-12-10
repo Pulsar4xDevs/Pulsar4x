@@ -15,7 +15,7 @@ native libraries, `Data/` (the mods), `Resources/`, `README.txt` for players, `L
 
 ## Locally
 
-Needs the .NET 8 SDK (`Pulsar4X/global.json`), python 3 and `git` (for `git describe`). Nothing is fetched at build time; OrbitalMath is the built library in `Pulsar4X/lib/OrbitalMath`. Any OS can build every RID.
+Needs the .NET 10 SDK (`Pulsar4X/global.json`), python 3 and `git` (for `git describe`). Nothing is fetched at build time; OrbitalMath is the built library in `Pulsar4X/lib/OrbitalMath`. Any OS can build every RID.
 
 ```
 python3 tools/release.py                           # all four, version from `git describe`
