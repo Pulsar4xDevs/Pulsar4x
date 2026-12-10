@@ -720,20 +720,13 @@ namespace Pulsar4X.Client
                         ImGui.Text(design.Name);
                         ImGui.EndDragDropSource();
                     }
-                    if (ImGui.BeginDragDropTarget())
+                    // A line in the gap shows where the row lands, instead of a box around this row.
+                    int dropTo = ReorderDrop.Target(ComponentRowPayload, _dragComponentRow, i);
+                    if (dropTo >= 0)
                     {
-                        bool dropped;
-                        unsafe
-                        {
-                            dropped = ImGui.AcceptDragDropPayload(ComponentRowPayload).NativePtr != null;
-                        }
-                        if (dropped)
-                        {
-                            if (ShipDesignUi.MoveItem(SelectedComponents, _dragComponentRow, i))
-                                MarkEdited();
-                            _dragComponentRow = -1;
-                        }
-                        ImGui.EndDragDropTarget();
+                        if (ShipDesignUi.MoveItem(SelectedComponents, _dragComponentRow, dropTo))
+                            MarkEdited();
+                        _dragComponentRow = -1;
                     }
 
                     ImGui.TableNextColumn();

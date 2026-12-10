@@ -366,7 +366,8 @@ public static class PowerBars
     /// <summary>
     /// The compact rows. Column widths fit the longest value, percent and note, and the name takes the
     /// rest. Hover a row for its detail; click it to expand the detail under it. With
-    /// <paramref name="reorder"/>, a row can be dragged onto another: reorder(from, to) gets the row indices.
+    /// <paramref name="reorder"/>, a row can be dragged; a line shows the gap it goes into, and reorder(from, to)
+    /// gets the row's index and the index it ends at (<see cref="ShipDesignUi.DropIndex"/>).
     /// </summary>
     public static void Rows(string id, IReadOnlyList<PowerRow> rows, float barWidth = 70f, Action<int, int>? reorder = null)
     {
@@ -466,19 +467,12 @@ public static class PowerBars
             ImGui.TextUnformatted(name);
             ImGui.EndDragDropSource();
         }
-        if (ImGui.BeginDragDropTarget())
+        // A line in the gap shows where the row lands; reorder gets the index it ends at.
+        int to = ReorderDrop.Target(RowPayload, _dragRow, index);
+        if (to >= 0)
         {
-            bool dropped;
-            unsafe
-            {
-                dropped = ImGui.AcceptDragDropPayload(RowPayload).NativePtr != null;
-            }
-            if (dropped && _dragRow >= 0)
-            {
-                reorder(_dragRow, index);
-                _dragRow = -1;
-            }
-            ImGui.EndDragDropTarget();
+            reorder(_dragRow, to);
+            _dragRow = -1;
         }
     }
 

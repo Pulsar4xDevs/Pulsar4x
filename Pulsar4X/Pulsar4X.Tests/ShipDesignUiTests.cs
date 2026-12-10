@@ -291,4 +291,40 @@ public class ShipDesignUiTests
         Assert.That(ShipDesignUi.MoveItem(list, 2, 1), Is.True);
         Assert.That(list, Is.EqualTo(new[] { ("engine-a", 2), ("engine-a", 1), ("tank-b", 1) }));
     }
+
+    // Playtest 10 Dec 2026: the drop shows a line in a gap; the row must land in that gap.
+    static List<string> Drop(int from, int target, bool below)
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+        ShipDesignUi.MoveItem(list, from, ShipDesignUi.DropIndex(from, target, below));
+        return list;
+    }
+
+    [Test]
+    public void DropIndex_MovingDown_LandsInTheGapTheLineShows()
+    {
+        Assert.That(Drop(0, 2, below: false), Is.EqualTo(new[] { "b", "a", "c", "d" }), "line above c: between b and c");
+        Assert.That(Drop(0, 2, below: true), Is.EqualTo(new[] { "b", "c", "a", "d" }), "line below c: between c and d");
+        Assert.That(Drop(1, 3, below: true), Is.EqualTo(new[] { "a", "c", "d", "b" }), "line below the last row: to the end");
+        Assert.That(ShipDesignUi.DropIndex(0, 2, below: false), Is.EqualTo(1));
+        Assert.That(ShipDesignUi.DropIndex(0, 2, below: true), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void DropIndex_MovingUp_LandsInTheGapTheLineShows()
+    {
+        Assert.That(Drop(3, 1, below: false), Is.EqualTo(new[] { "a", "d", "b", "c" }), "line above b: between a and b");
+        Assert.That(Drop(3, 1, below: true), Is.EqualTo(new[] { "a", "b", "d", "c" }), "line below b: between b and c");
+        Assert.That(Drop(2, 0, below: false), Is.EqualTo(new[] { "c", "a", "b", "d" }), "line above the first row: to the top");
+    }
+
+    [Test]
+    public void DropIndex_TheGapsEitherSideOfTheDraggedRow_MoveNothing()
+    {
+        Assert.That(ShipDesignUi.DropIndex(1, 1, below: false), Is.EqualTo(1), "line above itself");
+        Assert.That(ShipDesignUi.DropIndex(1, 1, below: true), Is.EqualTo(1), "line below itself");
+        Assert.That(ShipDesignUi.DropIndex(1, 0, below: true), Is.EqualTo(1), "line below the row above");
+        Assert.That(ShipDesignUi.DropIndex(1, 2, below: false), Is.EqualTo(1), "line above the row below");
+        Assert.That(Drop(1, 2, below: false), Is.EqualTo(new[] { "a", "b", "c", "d" }));
+    }
 }

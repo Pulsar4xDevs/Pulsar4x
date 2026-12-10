@@ -19,7 +19,7 @@ public static class ShipDesignUi
 {
     public const int NameBufferSize = 128;
 
-    public const string MoveRowTooltip = "Shift-click: move to top/bottom. Or drag the name onto another row.";
+    public const string MoveRowTooltip = "Shift-click: move to top/bottom. Or drag the name; the line shows where it goes.";
 
     public static string DirtyName(string name, bool dirty)
         => dirty ? name + " *" : name;
@@ -59,6 +59,19 @@ public static class ShipDesignUi
         list.RemoveAt(from);
         list.Insert(to, item);
         return true;
+    }
+
+    /// <summary>
+    /// Where a dragged row ends up when it is dropped on row <paramref name="target"/> with the insertion line
+    /// above that row, or below it when <paramref name="below"/>. The line marks a gap in the list as drawn; the
+    /// result is the index for <see cref="MoveItem{T}"/> once the row has left its old place, so a row moved
+    /// downwards lands one less than the gap. Equal to <paramref name="from"/> when the line is next to the
+    /// dragged row itself (nothing moves).
+    /// </summary>
+    public static int DropIndex(int from, int target, bool below)
+    {
+        int gap = below ? target + 1 : target;
+        return gap > from ? gap - 1 : gap;
     }
 
     /// <summary>
