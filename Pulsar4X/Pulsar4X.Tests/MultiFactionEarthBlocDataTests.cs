@@ -92,9 +92,9 @@ public class MultiFactionEarthBlocDataTests
     }
 
     [Test]
-    public void AsteroidMiningTech_IsInConstructionAndProduction()
+    public void AsteroidMiningTech_IsInMining()
     {
-        Assert.That(Info(_company).Data.Techs["tech-asteroid-mining"].Category, Is.EqualTo("tech-category-construction-production"));
+        Assert.That(Info(_company).Data.Techs["tech-asteroid-mining"].Category, Is.EqualTo("tech-category-mining"));
     }
 
     [Test]
