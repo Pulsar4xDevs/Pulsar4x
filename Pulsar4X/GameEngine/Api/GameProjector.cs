@@ -2953,7 +2953,9 @@ namespace Pulsar4X.Engine.Api
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) return null;
             var data = info.Data;
 
-            var categories = _game.TechCategories.Values
+            // Only categories that hold a tech, plus Designs: the same list the scientist roll uses.
+            var categories = Pulsar4X.People.CommanderFactory.TechCategoryRollWeights(_game)
+                .Select(w => _game.TechCategories[w.Id])
                 .Select(c => new TechCategorySnapshot(c.UniqueID, c.Name))
                 .OrderBy(c => c.Name)
                 .ToList();

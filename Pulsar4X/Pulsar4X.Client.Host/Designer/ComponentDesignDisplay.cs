@@ -1334,12 +1334,14 @@ namespace Pulsar4X.Client
 
         private void GuiHintTechCategorySelection(ComponentDesignProperty property, GlobalUIState uiState)
         {
-            _listNames = new string[GameLifecycle.Instance!.Game!.TechCategories.Count];
+            // Only categories that hold a tech, plus Designs (the scientist roll's list).
+            var categoryIds = Pulsar4X.People.CommanderFactory.TechCategoryRollWeights(GameLifecycle.Instance!.Game!);
+            _listNames = new string[categoryIds.Count];
 
             int i = 0;
-            foreach (var kvp in GameLifecycle.Instance!.Game!.TechCategories)
+            foreach (var (id, _) in categoryIds)
             {
-                _listNames[i] = (string)kvp.Value.Name;
+                _listNames[i] = GameLifecycle.Instance!.Game!.TechCategories[id].Name;
                 i++;
             }
 
