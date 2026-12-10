@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
@@ -202,6 +203,58 @@ public class FuelTankDesignerUiTests
             Is.EqualTo(info.Data.LockedCargoGoods.GetAny("carbon-fibre")!.Name));
         Assert.That(DesignerWidgetHelper.FindGood(info, "no-such-good"), Is.Null);
         Assert.That(DesignerWidgetHelper.GoodName(info, "no-such-good"), Is.EqualTo("no-such-good"));
+    }
+
+    // Playtest 10 Dec 2026: the shell material dropdown listed carbon fibre before Composite Materials, and the
+    // legacy shells for new designs.
+    [Test]
+    public void CarbonFibre_IsHiddenBeforeCompositeMaterials_AndShownAfter()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
+        Assert.That(created, Is.Not.Null);
+        var player = created!.Value.faction;
+        var data = player.GetDataBlob<FactionInfoDB>().Data;
+        var techs = player.GetDataBlob<FactionTechDB>();
+        var template = data.ComponentTemplates[Template];
+        Assume.That(data.LockedCargoGoods.Contains("carbon-fibre"), Is.True, "carbon fibre is locked at the start");
+
+        var shell = Designer(data, techs).ComponentDesignProperties["Shell Material"];
+        Assert.That(DesignerWidgetHelper.VisibleOptions(data, template, shell, null),
+            Is.EqualTo(new[] { "Stainless steel", "Aluminium" }), "no carbon fibre, no legacy shells");
+        Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, new[] { "Stainless steel", "Aluminium" }), Is.Null,
+            "the default is listed");
+
+        data.IncrementTechLevel("tech-composite-materials");
+        shell = Designer(data, techs).ComponentDesignProperties["Shell Material"];
+        Assert.That(DesignerWidgetHelper.VisibleOptions(data, template, shell, null),
+            Is.EqualTo(new[] { "Stainless steel", "Aluminium", "Carbon fibre" }));
+    }
+
+    [Test]
+    public void ALegacyShell_IsListedOnlyForTheDesignThatUsesIt_AndAHiddenSelectionFallsBackToTheDefault()
+    {
+        var (data, techs) = Faction();
+        data.Unlock("stainless-steel");
+        data.Unlock("aluminium");
+        var template = data.ComponentTemplates[Template];
+        var designer = Designer(data, techs);
+        var shell = designer.ComponentDesignProperties["Shell Material"];
+        shell.SetValueFromDictionaryExpression(Labels[3]);
+        Assume.That(shell.ResultAsString, Is.EqualTo("legacy-fuel-hold"));
+
+        var edited = DesignerWidgetHelper.VisibleOptions(data, template, shell, "legacy-fuel-hold");
+        Assert.That(edited, Is.EqualTo(new[] { "Stainless steel", "Aluminium", Labels[3] }),
+            "an old fuel hold keeps its own shell, not the other legacy one");
+        Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, edited), Is.Null);
+
+        var fresh = DesignerWidgetHelper.VisibleOptions(data, template, shell, null);
+        Assert.That(fresh, Is.EqualTo(new[] { "Stainless steel", "Aluminium" }));
+        Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, fresh), Is.EqualTo("Stainless steel"));
+        Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, new[] { "Aluminium" }), Is.EqualTo("Aluminium"),
+            "the first listed when the default is hidden too");
     }
 
     [Test]

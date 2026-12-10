@@ -65,6 +65,9 @@ namespace Pulsar4X.Client
         // Per-option stats of each dropdown, by property name, with the inputs they were built for. Rebuilt when the
         // inputs change, not every frame (each option builds its own designer).
         private readonly Dictionary<string, (List<DesignerInput> Inputs, List<DesignerOptionStats> Options)> _optionStats = new();
+        // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
+        // even when new designs hide it (a legacy fuel tank shell). Empty for a new design.
+        private readonly Dictionary<string, string> _keptOptionValues = new();
 
 
         private ComponentDesignDisplay() { }
@@ -102,6 +105,7 @@ namespace Pulsar4X.Client
             _baselineDesign = null;
             _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
             _optionStats.Clear();
+            _keptOptionValues.Clear();
 
             NoTemplateState = NoTemplateState.Created;
         }
@@ -117,6 +121,7 @@ namespace Pulsar4X.Client
             _baselineDesign = component;
             _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
             _optionStats.Clear();
+            _keptOptionValues.Clear();
 
             NoTemplateState = NoTemplateState.Created;
 
@@ -135,6 +140,7 @@ namespace Pulsar4X.Client
                 else if (property.GuiHint == GuiHint.GuiTextSelectionFormula)
                 {
                     property.SyncListSelectionFromFormula();
+                    _keptOptionValues[property.Name] = property.ResultAsString;
                 }
             }
         }
@@ -216,6 +222,7 @@ namespace Pulsar4X.Client
                         _componentDesigner = null;
                         _baselineDesign = null;
                         _optionStats.Clear();
+                        _keptOptionValues.Clear();
                         _nameInputBuffer = new byte[128];
                     }
                 }
@@ -1253,16 +1260,16 @@ namespace Pulsar4X.Client
 
         private void GuiHintTextSelectionFormula(ComponentDesignProperty property, FactionInfoDB designInfo, FactionTechDB designTechs)
         {
-            _listNames = new string[property.GuidDictionary.Count];
-
-            int i = 0;
-            foreach (var kvp in property.GuidDictionary)
-            {
-                _listNames[i] = (string)kvp.Key;
-                i++;
-            }
+            // Options the faction has not unlocked, and legacy ones the edited design does not use, are not listed.
+            _keptOptionValues.TryGetValue(property.Name, out var keepValue);
+            var visible = DesignerWidgetHelper.VisibleOptions(designInfo.Data, Template!, property, keepValue);
+            var fallback = DesignerWidgetHelper.FallbackOption(Template!, property, visible);
+            if (fallback != null)
+                property.SetValueFromDictionaryExpression(fallback);
+            _listNames = visible.ToArray();
 
             property.SyncListSelectionFromFormula();
+            int selection = visible.IndexOf(property.SelectedDictionaryKey ?? "");
 
             Title(property.Name, property.Description);
 
@@ -1270,14 +1277,15 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            if (ImGui.Combo("###Select", ref selection, _listNames, _listNames.Length))
             {
-                property.SetValueFromDictionaryExpression(_listNames[property.ListSelection]);
+                property.SetValueFromDictionaryExpression(_listNames[selection]);
+                property.SyncListSelectionFromFormula();
             }
 
             // A dropdown whose options change the cost (a fuel tank's shell material) gets a comparison table;
             // one whose options all cost the same (a mine's mineral) does not.
-            var options = OptionStatsFor(property, designInfo, designTechs);
+            var options = OptionStatsFor(property, designInfo, designTechs).Where(o => visible.Contains(o.Label)).ToList();
             if (DesignerWidgetHelper.OptionsDiffer(options))
                 GuiOptionComparison(property, options, designInfo);
         }

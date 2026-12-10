@@ -1,7 +1,7 @@
 # Playtest fixes, 10 Dec 2026
 
 Four client fixes from Jon's playtest of `test/non-mp-19` (10 Dec 2026, 6:04 PM; all four approved at 6:11 PM,
-including a "P" on prototypes). Branch `ada/playtest-fixes-20261210`. Client display only: no engine rule, data,
+including a "P" on prototypes), and a fifth asked at 6:14 PM (fix 5). Branch `ada/playtest-fixes-20261210`. Client display only: no engine rule, data,
 balance or multiplayer protocol change. Built, tests pass, **not played**. Delete once Jon has played it.
 
 ## 1. Crash: resource list of a carbon fibre fuel tank
@@ -87,6 +87,31 @@ balance or multiplayer protocol change. Built, tests pass, **not played**. Delet
   `FleetWindow`'s prioritized ship list reorders with up/down buttons, not drag.
 - Tests: `ShipDesignUiTests.DropIndex_*`.
 
+## 5. Fuel tank shell material: hide options not unlocked
+
+Jon, 6:14 PM: "fuel tank material selection should hide options not yet unlocked." Client display only, like 1 to 4.
+
+- `DesignerWidgetHelper.VisibleOptions(data, template, property, keepValue)` lists the labels of a
+  `GuiTextSelectionFormula` dropdown the player may pick, in table order. An option is hidden when:
+  - its value is still in the faction's `LockedCargoGoods` (the list `FactionDataStore.Unlock` moves goods out of
+    when a tech or starting item unlocks them; the same list fix 1 and `IsPrototype` read). `carbon-fibre` is
+    there until Composite Materials. Stainless steel and aluminium are starting items of every player colony in
+    both scenarios, so they show at the start; or
+  - its value is one the template's `FormerIds` give that property (`legacy-fuel-hold`, `legacy-stainless-tank`),
+    i.e. it only exists to load old designs.
+  - Except: the option whose value is `keepValue` is always listed. The designer window sets it from each
+    dropdown's value when a saved design is loaded for editing (`SetFromComponent`), and clears it for a new
+    design. So an old fuel hold shows its own legacy shell (but not the other one); a new tank shows neither.
+- `DesignerWidgetHelper.FallbackOption`: when the current selection is hidden, the window switches to the
+  template's default option (its `PropertyFormula`, `'stainless-steel'`), or to the first listed one if that is
+  hidden too.
+- `ComponentDesignDisplay.GuiHintTextSelectionFormula`: the combo lists only the visible labels (indexed by its own
+  position in that list, not `ListSelection`), and the shell material comparison table only their rows.
+- The rule is general, so a mine's mineral dropdown also hides a locked mineral (see question 10). Saved designs,
+  `DesignerInputs.OptionStats`, the server's design check and all balance numbers are unchanged.
+- Tests: `FuelTankDesignerUiTests.CarbonFibre_IsHiddenBeforeCompositeMaterials_AndShownAfter` (warp tech start,
+  then the tech researched) and `ALegacyShell_IsListedOnlyForTheDesignThatUsesIt_AndAHiddenSelectionFallsBackToTheDefault`.
+
 ## Open questions for Jon
 
 1. Short money keeps two places on every screen, including C0 screens (HUD funds reads `$25.00M`, not `$25M`). Do
@@ -108,3 +133,12 @@ balance or multiplayer protocol change. Built, tests pass, **not played**. Delet
 9. Fleet window: dropping a fleet onto a fleet re-parents it. Do you want the fleet tree (or the ships inside a
    fleet) to reorder by drag too, with the same line? That would need an order on fleets, which the engine does
    not keep, so it is a protocol change and was not started.
+10. Hiding locked options is a rule for every designer dropdown, so a mine's Mineral Type dropdown also hides a
+    mineral still in the faction's locked goods. The scenarios' starting items unlock the common minerals, so in
+    practice mines look the same. Should mines list every mineral instead, with only the fuel tank filtered?
+11. The two legacy shells are hidden for new designs, and only the shell an old design already uses is listed when
+    you edit it. Is that what you want, or should they be removed outright (old designs keep loading through
+    `FormerIds` either way), or shown to everyone, marked "legacy"?
+12. Hiding is display only: the server still accepts a carbon fibre tank submitted before Composite Materials (the
+    tank needs carbon fibre the faction cannot stock or make yet, as before). Should `CreateComponentDesignCommand`
+    refuse a locked shell material?
