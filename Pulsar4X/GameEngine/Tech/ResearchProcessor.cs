@@ -141,11 +141,13 @@ namespace Pulsar4X.Technology
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)
                     Pulsar4X.Ships.ShipCrew.RefreshFactionLifeSupport(entity.Manager.Game, entity.FactionOwnerID);
 
-                // Layer mining techs are runtime accessibility bonuses on their own layer;
-                // existing colonies pick the new bonus up on level-up without a redesign.
+                // Layer mining techs are runtime accessibility bonuses on their own layer, and the mineral group
+                // techs runtime rate multipliers on their minerals; existing colonies pick the new bonus up on
+                // level-up without a redesign.
                 if (tech.UniqueID == Pulsar4X.Industry.MiningHelper.CrustMiningTechId
                     || tech.UniqueID == Pulsar4X.Industry.MiningHelper.MantleMiningTechId
-                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.SeabedMiningTechId)
+                    || tech.UniqueID == Pulsar4X.Industry.MiningHelper.SeabedMiningTechId
+                    || Pulsar4X.Industry.MiningHelper.MineralGroups.ContainsKey(tech.UniqueID))
                     Pulsar4X.Industry.MiningHelper.RefreshFactionMiningRates(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
 
                 // if (cycleProject)

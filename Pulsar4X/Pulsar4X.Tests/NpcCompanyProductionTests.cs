@@ -186,12 +186,13 @@ public class NpcCompanyProductionTests
     [Test]
     public void CharterSizing_ReadsTheSponsorsBakedMineRate_AndTheCompanyMinesAtThatSameRate()
     {
-        // AMC starts at Mining Production Efficiency level 1 (1.25x of the 22,500 base). The kit's mine rate is read from
+        // AMC starts with Base Metals level 1 in place of Mining Production Efficiency (research categories plan), so
+        // its iron mine is baked at Mining Production level 0: the 22,500 base. The kit's mine rate is read from
         // the sponsor's baked design, and the chartered company's own copy of the design is baked from the same level.
         const string ironMine = "default-design-iron-mine";
         long sponsorRate = Info(_amc).ComponentDesigns[ironMine].GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[Iron];
-        Assert.That(Info(_amc).Data.Techs["tech-mining-production"].Level, Is.EqualTo(1));
-        Assert.That(sponsorRate, Is.EqualTo(28_125), "22,500 x (1 + 1 x 0.25)");
+        Assert.That(Info(_amc).Data.Techs["tech-mining-production"].Level, Is.EqualTo(0));
+        Assert.That(sponsorRate, Is.EqualTo(22_500), "22,500 x (1 + 0 x 0.25)");
 
         var iron = ForceSpawn(Iron);
         long companyRate = Info(iron).ComponentDesigns[ironMine].GetAttribute<MineResourcesAtbDB>().ResourcesPerEconTick[Iron];

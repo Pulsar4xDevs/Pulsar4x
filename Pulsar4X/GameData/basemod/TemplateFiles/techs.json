@@ -210,6 +210,11 @@
       "DataFormula": "1 + [Level] * 0.25",
       "CostFormula": "(1 + [Level]) * 500",
       "Unlocks": {
+        "1": [
+          "tech-bulk-ore",
+          "tech-base-metals",
+          "tech-strategic-minerals"
+        ],
         "2": [
           "tech-byproduct-recovery"
         ],
@@ -231,6 +236,42 @@
       "Category": "tech-category-mining",
       "MaxLevel": 5,
       "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-bulk-ore",
+      "Name": "Bulk Ore",
+      "Description": "Better handling of the high-tonnage ores. Multiplies what your mines dig of iron, aluminium, silicon, graphite, hydrocarbons, water and regolith by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-base-metals",
+      "Name": "Base Metals",
+      "Description": "Better extraction of the industrial metals. Multiplies what your mines dig of copper, nickel, chromium, tungsten, titanium, lithium and cobalt by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
+      "CostFormula": "(1 + [Level]) * 600"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-strategic-minerals",
+      "Name": "Strategic Minerals",
+      "Description": "Better recovery of the scarce minerals. Multiplies what your mines dig of fissionables and rare earth elements by 1 + 0.1 a level, up to 1.4 at level 4, on top of Mining Production Efficiency. Applies to every mine you have, not only new designs. Needs Mining Production Efficiency level 1.",
+      "Category": "tech-category-mining",
+      "MaxLevel": 4,
+      "DataFormula": "1 + [Level] * 0.1",
       "CostFormula": "(1 + [Level]) * 600"
     }
   },

@@ -142,7 +142,9 @@ public class MiningTechCurveTests
     {
         var store = Load(scenario);
         var mining = store.Techs[MiningTech];
-        Assert.That(mining.Unlocks.Keys.OrderBy(k => k), Is.EqualTo(new[] { 2, 3, 4 }));
+        Assert.That(mining.Unlocks.Keys.OrderBy(k => k), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+        Assert.That(mining.Unlocks[1], Is.EqualTo(new[] { "tech-bulk-ore", "tech-base-metals", "tech-strategic-minerals" }),
+            "the mineral group techs open at level 1");
         Assert.That(mining.Unlocks[2], Is.EqualTo(new[] { "tech-byproduct-recovery" }));
         Assert.That(mining.Unlocks[3], Is.EqualTo(new[] { "tech-asteroid-mining" }), "asteroid mining stays at level 3");
         Assert.That(mining.Unlocks[4], Is.EqualTo(new[] { "tech-crust-mining" }));

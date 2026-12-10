@@ -64,7 +64,12 @@ public class MultiFactionEarthBlocDataTests
         var amc = Named("Americas Compact");
         var spc = Named("Sino-Pacific Coalition");
         Assert.That(Knows(amc, "tech-life-support-efficiency"), "AMC: agriculture");
-        Assert.That(Knows(amc, "tech-mining-production"), "AMC: raw materials");
+        Assert.That(Knows(amc, "tech-base-metals"), "AMC: raw materials (Base Metals in place of Mining Production)");
+        Assert.That(Knows(amc, "tech-mining-production"), Is.False, "AMC: Base Metals replaces its Mining Production start");
+        Assert.That(Knows(spc, "tech-bulk-ore"), "SPC: Bulk Ore");
+        Assert.That(Knows(_ecn, "tech-strategic-minerals"), "ECN: Strategic Minerals");
+        foreach (var group in new[] { "tech-bulk-ore", "tech-base-metals", "tech-strategic-minerals" })
+            Assert.That(Info(_company).Data.Techs.TryGetValue(group, out var t) && t.Level > 0, Is.False, "the player starts with no group tech: " + group);
         Assert.That(Knows(spc, "tech-construction-automation"), "SPC: manufacturing");
         Assert.That(Knows(spc, "tech-factory-max-size"), "SPC: manufacturing");
         Assert.That(Knows(_ecn, "tech-fuel-cells"), "ECN: high tech");
