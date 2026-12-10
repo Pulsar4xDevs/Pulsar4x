@@ -94,7 +94,9 @@ namespace Pulsar4X.Technology
             // The day's points, including a brownout or short staffing (research is the last power tier, so labs
             // slow first in a shortage). The whole number is applied today; the fraction is kept on the lab and
             // added tomorrow, so a lab at 54% does not lose a point every few days to truncation.
-            double rawPoints = researcherDB.PointsPerDay.GetValue() * ResearchPowerEfficiency(entity, researcherDB);
+            // The lab and scientist percentages multiply here, as doubles, so +10% of 5 RP is 0.5 RP, not 0.
+            double rawPoints = researcherDB.PointsPerDay.GetValue() * researcherDB.PointBonusMultiplier()
+                * ResearchPowerEfficiency(entity, researcherDB);
             if (rawPoints <= 0)
                 return;
 
@@ -305,6 +307,9 @@ namespace Pulsar4X.Technology
                 );
             }
 
+            // Percentage bonuses are not int modifiers (at 5 RP, +10% rounded to nothing); DoResearch applies them.
+            researcherDB.PointBonuses.Clear();
+
             if(currentTech != null)
             {
                 // Apply any category bonuses
@@ -314,16 +319,10 @@ namespace Pulsar4X.Technology
                     if(!currentTech.Category.Equals(category))
                         continue;
 
-                    // Add in the modifier as a percentage increase
-                    researcherDB.PointsPerDay.AddModifier(
-                        new Modifier<int>(
-                            category,
-                            $"{bonus * 100}% {researcherDB.OwningEntity.Manager.Game.StartingGameData.TechCategories[category].Name} Category Bonus",
-                            (int)(bonus * 100),
-                            (current, multiplier) => current + (current * multiplier / 100),
-                            2.0f
-                        )
-                    );
+                    string categoryName = category;
+                    if (researcherDB.OwningEntity?.Manager?.Game?.StartingGameData.TechCategories.TryGetValue(category, out var blueprint) == true)
+                        categoryName = blueprint.Name;
+                    AddPointBonus(researcherDB, $"{bonus * 100}% {categoryName} Category Bonus", bonus);
                 }
             }
 
@@ -355,20 +354,19 @@ namespace Pulsar4X.Technology
                         }
                         else if(bonus.Type == BonusType.Perentage)
                         {
-                            // Add in the modifier as a percentage increase
-                            researcherDB.PointsPerDay.AddModifier(
-                                new Modifier<int>(
-                                    bonus.Name,
-                                    $"{bonus.Value * 100}% from {name}",
-                                    (int)(bonus.Value * 100),
-                                    (current, multiplier) => current + (current * multiplier / 100),
-                                    3.0f
-                                )
-                            );
+                            AddPointBonus(researcherDB, $"{bonus.Value * 100}% from {name}", bonus.Value);
                         }
                     }
                 }
             }
+        }
+
+        // Two bonuses with the same shown name compound into one entry.
+        static void AddPointBonus(ResearcherDB researcherDB, string name, double bonus)
+        {
+            if (researcherDB.PointBonuses.TryGetValue(name, out var existing))
+                bonus = (1 + existing) * (1 + bonus) - 1;
+            researcherDB.PointBonuses[name] = bonus;
         }
 
         /// <summary>

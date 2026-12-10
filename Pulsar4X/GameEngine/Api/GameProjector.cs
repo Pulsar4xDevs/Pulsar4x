@@ -2900,6 +2900,17 @@ namespace Pulsar4X.Engine.Api
                     Pulsar4X.People.Portraits.PackFor(scientist, lab.FactionOwnerID));
             }
 
+            // The lab's points with its percentage bonuses, which DoResearch applies as doubles after the int
+            // modifiers (funding), each compounding on the value before it.
+            var points = ToModifiedValue(r.PointsPerDay);
+            var pointModifiers = new List<ValueModifier>(points.Modifiers);
+            double pointsValue = points.Value;
+            foreach (var (bonusName, bonus) in r.PointBonuses)
+            {
+                pointModifiers.Add(new ValueModifier(bonusName, pointsValue * bonus));
+                pointsValue += pointsValue * bonus;
+            }
+
             return new ResearcherView(
                 r.Design.Name,
                 templateName,
@@ -2909,7 +2920,7 @@ namespace Pulsar4X.Engine.Api
                 r.ScientistId >= 0 ? r.ScientistId : null,
                 scientistName,
                 ToModifiedValue(r.CostPerDay),
-                ToModifiedValue(r.PointsPerDay),
+                new ModifiedValue(pointsValue, points.BaseValue, pointModifiers),
                 r.FundingLevel,
                 new List<string>(r.TechQueue))
             {

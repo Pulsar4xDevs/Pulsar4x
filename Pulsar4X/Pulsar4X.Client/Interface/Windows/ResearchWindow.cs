@@ -256,7 +256,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Styles.DescriptiveColor, "Progress per Day");
                 ImGui.TableNextColumn();
-                ImGui.Text(researcher.PointsPerDay.Value.ToString());
+                ImGui.Text(researcher.PointsPerDay.Value.ToString("0.##"));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
@@ -266,7 +266,7 @@ namespace Pulsar4X.Client
                         delegate {
                             foreach(var modifier in researcher.PointsPerDay.Modifiers)
                             {
-                                ImGui.TextUnformatted($"{modifier.Delta} {modifier.Name}");
+                                ImGui.TextUnformatted($"{modifier.Delta:0.##} {modifier.Name}");
                             }
                         });
                 }
