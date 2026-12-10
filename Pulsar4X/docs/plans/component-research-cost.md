@@ -1,7 +1,8 @@
 # Component design research cost (backlog item 27)
 
-Date: 7 Dec 2026. Status: proposal only. No data changes. Waiting for Jon's approval. Runner: Tweaker (data), and
-Progex only if a test needs engine help (none expected).
+Date: 7 Dec 2026. Status: **built 10 Dec 2026** with the defaults for all ten questions, plus carbon fibre tanks
+(Jon, 10 Dec 2026: "do your defaults on the research cost changes"). See [As built](#as-built) at the end. No
+engine change was needed.
 
 Jon, 6 Dec 2026: "many components don't require research for a new design that should. I think very basic things
 shouldn't but complicated things should." Fuel tanks (item 25) follow what is decided here.
@@ -346,4 +347,97 @@ To check when the data is applied:
 10. **Fuel tanks (item 25).** Fuel tanks stay basic at `0`, matching `FuelTankMergeTests`. Confirm.
 
 Not in scope, noted only: the `reactor` template is unlocked by no tech and no start list. There is no jump drive
-template.
+template. (By the build there was one; see open question 1 from the build.)
+
+**Answers used (10 Dec 2026, Jon: "do your defaults").** 1 yes, the shape and scale as written. 2 yes, the cuts,
+CAP stays the unlock tech. 3 yes, all free, battery bank too. 4 cap 500 (EM Sensors). 5 mines stay complicated,
+per-mineral designs each cost. 6 batteries basic, solar array and solar farm complicated, Construction Bay basic,
+automine complicated, other prefab crates basic. 7 `Antenna Size` only. 8 `Engine Power`. 9 shared REF 75 MW.
+10 fuel tanks basic at 0, except carbon fibre (11 below).
+
+11 (Jon, 10 Dec 2026 6:19 PM: "can we make the carbon fibre tanks cost design research without the other simpler
+ones costing design research?"). Yes: only a carbon fibre shell costs research.
+
+## As built
+
+10 Dec 2026, branch `ada/research-cost-build-20261210`. Data only (basemod `TemplateFiles`), plus tests. sol-trade
+and the other mods are unchanged.
+
+**Formulas.** Every complicated template in the tables above now has exactly the formula in its table. The engine
+truncates the result to a whole number (`ChainedExpression.LongResult`), so a proposal example that was rounded up
+is one lower in game (a 100 kg rocket is 31, not 32). The basic templates listed as `0` above are `0`: battery-bank,
+admin-complex, research-lab, naval-academy and ship-command changed; the rest already were.
+
+| template | before | after |
+|---|---|---|
+| conventional-engine | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)` | `Min(500, 50 * Pow([Mass] / 250, 0.5))` |
+| scntr-engine | `[Mass] * 0.7 * Pow(PropertyValue('Mass') / 2000, 0.3)` | `Min(2000, 200 * Pow([Mass] / 2000, 0.5))` |
+| ion-engine | `[Mass] * 0.8 * Pow(PropertyValue('Mass') / 1000, 0.3)` | `Min(4000, 400 * Pow([Mass] / 1000, 0.5))` |
+| plasma-engine | `[Mass] * 1.0 * Pow(PropertyValue('Mass') / 2000, 0.3)` | `Min(6000, 600 * Pow([Mass] / 2000, 0.5))` |
+| alcubierre-warp-drive | `[Mass] * 1 * Pow(PropertyValue('Mass') / 2500, 0.3)` | `Min(5000, 500 * Pow(PropertyValue('Engine Power') / 2500000, 0.5))` |
+| reactor | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)` | `Min(2000, 200 * Pow([Mass] / 1500, 0.5))` |
+| rtg | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000, 0.3)` | `Min(2000, 200 * Pow([Mass] / 1000, 0.5))` |
+| fuel-cell | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)` | `Min(1500, 150 * Pow([Mass] / 250, 0.5))` |
+| steam-turbine-reactor | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 2000, 0.3)` | `Min(2000, 200 * Pow([Mass] / 2000, 0.5))` |
+| solarArray | `[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)` | `Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))` |
+| thermal-plant | `0` | `Min(500, 50 * Pow(PropertyValue('Output') / 75, 0.5))` |
+| oxidiser-turbine | `0` | `Min(500, 50 * Pow(PropertyValue('Size') / 75, 0.5))` |
+| fission-plant | `0` | `Min(3000, 300 * Pow(PropertyValue('Size') / 75, 0.5))` |
+| solar-farm | `0` | `Min(500, 50 * Pow(PropertyValue('Area') / 100000, 0.5))` |
+| passive-sensor | `[Mass] * 2` | `Min(500, 50 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))` |
+| geo-surveyor, gravitational-surveyor | `PropertyValue('Survey Speed') * Pow(PropertyValue('Survey Speed') / 1, 0.3)` | `Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))` |
+| crust-surveyor | `2 * PropertyValue('Survey Speed') * Pow(…, 0.3)` | `Min(500, 100 * Pow(PropertyValue('Survey Speed') / 1, 0.5))` |
+| crust-survey-station, seabed-survey-station | `0` | `Min(500, 50 * Pow(PropertyValue('Survey Speed') / 10, 0.5))` |
+| mantle-survey-station | `0` | `Min(2500, 250 * Pow(PropertyValue('Survey Speed') / 10, 0.5))` |
+| dedicated-mine, seabed-mine | `0` | `Min(500, 50 * Pow(PropertyValue('Area') / 1000000, 0.5))` |
+| mantle-mine | `0` | `Min(2500, 250 * Pow(PropertyValue('Area') / 1000000, 0.5))` |
+| automine | `0` | `Min(500, 50 * Pow(PropertyValue('Size') / 5, 0.5))` |
+| asteroid-miner | `100 * Pow(PropertyValue('Mining Rate') / 1, 0.3)` | `Min(500, 50 * Pow(PropertyValue('Mining Rate') / 100, 0.5))` |
+| fuel-tank | `0` | `if(PropertyValue('Shell Material') = 'carbon-fibre', Min(1000, 100 * Pow(PropertyValue('Tank Volume') / 2500, 0.5)), 0)` |
+| battery-bank | `[Mass] * 0.25 * Pow(PropertyValue('Mass') / 1500, 0.3)` | `0` |
+| admin-complex | `PropertyValue('Office Space') * 0.5 * Pow(PropertyValue('Office Space') / 1000, 0.3)` | `0` |
+| research-lab | `10` | `0` |
+| naval-academy | `PropertyValue('Class Size') * 0.5` | `0` |
+| ship-command | `PropertyValue('Console Space') * 0.5 * Pow(PropertyValue('Console Space') / 5, 0.3)` | `0` |
+
+Unchanged: the six deferred weapon and ordnance templates (`beam-fire-control`, `laser-weapon`, `missile-launcher`,
+`missile-payload`, `missile-srb`, `missile-electronics-suite`), `jump-drive` and `spice-harvester` (questions 1 and 2
+below), and every template that was already `0` and is classed basic.
+
+**Carbon fibre tanks.** The unlock tech is Composite Materials (`tech-composite-materials`, 1,000 RP at level 1), so
+BASE 100 and CAP 1,000. STAT is `Tank Volume` (m³), REF the template default 2,500 m³. Volume is used rather than
+mass because it is the player's input (a radius input sets it through the link) and the mass already depends on the
+shell. A 250 m³ carbon tank is 31 RP, 2,500 m³ is 100, and from 250,000 m³ up it is the 1,000 cap. Stainless,
+aluminium and the two legacy shells stay 0.
+
+**Prototypes and start designs (checked).** A player's design comes through `CreateComponentDesignCommand` →
+`DesignerInputs.Build` → `CreateDesign` with `StartResearched` false, so a design with a cost above 0 goes into
+`LockedCargoGoods`, not `IndustryDesigns`, and its `tech-<id>` starts at level 0 until researched. A 0-cost design
+(a stainless tank, a farm) is buildable at once. Start colony, blueprint faction and NPC catalog designs
+(`ColonyFactory`, `FactionFactory`, `NpcCatalogDesigns.GrantForTemplate`) are all created inside
+`StartResearched = true` and stay researched. No other runtime design creation exists in GameEngine (NPCs never
+create designs of their own), so the engine and NPCs need no change. Old saves keep their stored costs; Jon is not
+keeping saves.
+
+**Tests.** New `ComponentResearchCostTests`: the proposal's small / medium / large examples for every complicated
+template (with a check that the input was not clamped), 0 for a set of basic templates, the fuel tank per shell, the
+player prototype path through `CommandTranslator`, and warp-start designs staying researched with a cost above 0.
+Changed: `GeoSurveyorCostTests` (research line follows `Min(500, 50 * sqrt(speed))`), `FuelTankMergeTests` (the
+template formula is now the carbon fibre `if`; every non-carbon tank there still asserts 0),
+`ResearchedComponentQueueTests` (the test lab gives 100 RP a day, so one day still finishes a 50 RP Surface Surveyor
+design), and `ApiComponentDesignTests` (the paused build-list test creates a farm, not a mine, because a new mine
+design is now a prototype).
+
+## Open questions from the build
+
+1. **Jump drive.** A `jump-drive` template now exists (engines.json; the proposal said there was none). It keeps
+   today's `[Mass] * 1 * Pow(PropertyValue('Mass') / 1000, 0.3)`, so a default 1,000 kg drive is 1,000 RP and a
+   50,000 kg one about 162,000. Should it get the shape too, and from which unlock tech?
+2. **Spice harvester.** `spice-harvester` (installations.json, an Arrakis mine) is not in the proposal and stays `0`.
+   Mines are complicated, so should it cost like `dedicated-mine` (`Min(500, 50 * Pow(PropertyValue('Area') /
+   1000000, 0.5))`)? Left alone because it is Arrakis content.
+3. **Asteroid miner REF.** REF is the proposal's 100, the warp-start design's rate, but the template default is 1, so
+   a new design at the default costs 5 RP. Keep REF 100?
+4. **Station sliders.** At tech level 0 the crust survey station slider runs 2 to 6, below its REF of 10, so a new
+   station design costs at most 38 RP until the survey tech rises. The start stations at 10 are pre-researched. Fine?
+5. **Rounding.** Costs are truncated, so a few proposal examples are 1 lower (31 not 32). Leave as is?

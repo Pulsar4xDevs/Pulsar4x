@@ -58,9 +58,10 @@ public class GeoSurveyorCostTests
         Assert.That(design.MassPerUnit, Is.EqualTo(100L * speed), "mass");
         Assert.That(design.VolumePerUnit, Is.EqualTo(10d * speed).Within(1e-9), "volume");
         Assert.That(design.CrewReq, Is.EqualTo(crew), "crew");
-        // The 2026-11-15 size pass: research x speed^0.3, credits x speed^0.1, build points x speed^0.15
-        // on top of linear (the template default is speed 1, so speed 1 keeps the old numbers).
-        Assert.That(design.ResearchCostValue, Is.EqualTo(speed * System.Math.Pow(speed, 0.3)).Within(1), "research");
+        // The 2026-11-15 size pass: credits x speed^0.1, build points x speed^0.15 on top of linear (the template
+        // default is speed 1, so speed 1 keeps the old numbers). Research is the backlog 27 shape:
+        // Min(500, 50 * sqrt(speed)), capped at EM Sensors' 500.
+        Assert.That(design.ResearchCostValue, Is.EqualTo(System.Math.Min(500, 50 * System.Math.Sqrt(speed))).Within(1), "research");
         Assert.That(design.CreditCost, Is.EqualTo(100 * speed * System.Math.Pow(speed, 0.1)).Within(1), "credits");
         Assert.That(design.IndustryPointCosts, Is.EqualTo(100 * speed * System.Math.Pow(speed, 0.15)).Within(1), "build points");
         Assert.That(design.ResourceCosts["stainless-steel"], Is.EqualTo(40L * speed));

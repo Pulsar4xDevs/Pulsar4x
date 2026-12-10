@@ -10,7 +10,7 @@
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1500, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
@@ -87,7 +87,7 @@
         "Volume": "[Mass] / 2896.6",
         "HTK": "0.5",
         "CrewReq": "0",
-        "ResearchCost": "[Mass] * 0.25 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "ResearchCost": "0",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
@@ -170,7 +170,7 @@
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
         "CrewReq": "1",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
       },
@@ -294,7 +294,7 @@
         "Volume": "PropertyValue('Mass') / 1000",
         "HTK": "0.5",
         "CrewReq": "1",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)",
+        "ResearchCost": "Min(1500, 150 * Pow([Mass] / 250, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.15)"
       },
@@ -392,7 +392,7 @@
         "Volume": "PropertyValue('Mass') / 1000",
         "HTK": "0.5",
         "CrewReq": "3",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 2000, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 2000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
@@ -524,7 +524,7 @@
         "Volume": "[Mass] / 2000",
         "HTK": "[Mass] * 0.5",
         "CrewReq": "0",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.15)"
       },
@@ -611,7 +611,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(10, PropertyValue('Output') * 0.5 * Pow(PropertyValue('Output') / 75, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Output') / 75, 0.5))",
         "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Output') / 75, 0.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Output') / 75, 0.15)"
       },
@@ -685,7 +685,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(5, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 5, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Size') / 75, 0.5))",
         "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 5, 0.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 5, 0.15)"
       },
@@ -751,7 +751,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(20, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(3000, 300 * Pow(PropertyValue('Size') / 75, 0.5))",
         "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
       },
@@ -817,7 +817,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(1, PropertyValue('Area') * 0.0001 * Pow(PropertyValue('Area') / 100000, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100000, 0.1)",
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
       },

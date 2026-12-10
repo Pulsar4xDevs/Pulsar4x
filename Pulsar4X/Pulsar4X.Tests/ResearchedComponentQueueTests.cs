@@ -121,7 +121,8 @@ public class ResearchedComponentQueueTests
 
             var researcher = new ResearcherDB(design)
             {
-                PointsPerDay = new ModifiableValue<int>(10),
+                // One day finishes the design: a speed-1 Surface Surveyor design is 50 RP (backlog 27).
+                PointsPerDay = new ModifiableValue<int>(100),
                 CostPerDay = new ModifiableValue<decimal>(0),
             };
             researcher.TechQueue.Enqueue(design.TechID);
