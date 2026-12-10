@@ -174,6 +174,36 @@ public class FuelTankDesignerUiTests
         Assert.That(DesignerWidgetHelper.OptionsDiffer(options.Take(1).ToList()), Is.False);
     }
 
+    // Playtest 10 Dec 2026: a carbon fibre tank's resource list threw KeyNotFoundException before Composite Materials.
+    [Test]
+    public void ALockedResourceCost_HasAName_AndAnUnknownIdShowsTheId()
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        info.Data.Unlock(Template);
+        Assume.That(info.Data.CargoGoods.GetAny("carbon-fibre"), Is.Null, "carbon-fibre is locked at the start");
+        Assume.That(info.Data.LockedCargoGoods.GetAny("carbon-fibre"), Is.Not.Null);
+
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates[Template], info.Data,
+            faction.GetDataBlob<FactionTechDB>());
+        var shell = designer.ComponentDesignProperties["Shell Material"];
+        shell.SetValueFromDictionaryExpression("Carbon fibre");
+        shell.SyncListSelectionFromFormula();
+        designer.EvalAll();
+        Assert.That(designer.ResourceCostValues.Keys, Has.Member("carbon-fibre"));
+
+        foreach (var id in designer.ResourceCostValues.Keys)
+            Assert.That(DesignerWidgetHelper.FindGood(info, id), Is.Not.Null, id);
+        Assert.That(DesignerWidgetHelper.GoodName(info, "carbon-fibre"),
+            Is.EqualTo(info.Data.LockedCargoGoods.GetAny("carbon-fibre")!.Name));
+        Assert.That(DesignerWidgetHelper.FindGood(info, "no-such-good"), Is.Null);
+        Assert.That(DesignerWidgetHelper.GoodName(info, "no-such-good"), Is.EqualTo("no-such-good"));
+    }
+
     [Test]
     public void FuelCapacity_IsTheTankVolume_FromAFreshDesigner()
     {

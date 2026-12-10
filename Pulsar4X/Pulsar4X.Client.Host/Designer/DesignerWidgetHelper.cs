@@ -6,6 +6,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Client;
@@ -19,6 +20,21 @@ public sealed record DesignerOptionRow(string Label, bool Selected, string Mass,
 /// </summary>
 public static class DesignerWidgetHelper
 {
+    /// <summary>
+    /// A good a design names (a resource cost, a fuel type), looked up in the faction's unlocked goods, then its locked
+    /// goods (a processed material such as carbon-fibre before its tech), then its industry designs. Null when none has it.
+    /// </summary>
+    public static ICargoable? FindGood(FactionInfoDB info, string id)
+    {
+        var good = info.Data.CargoGoods.GetAny(id) ?? info.Data.LockedCargoGoods.GetAny(id);
+        if (good == null && info.IndustryDesigns.TryGetValue(id, out var design))
+            good = design as ICargoable;
+        return good;
+    }
+
+    /// <summary>The name of <see cref="FindGood"/>, or the id itself when the faction does not know it.</summary>
+    public static string GoodName(FactionInfoDB info, string id) => FindGood(info, id)?.Name ?? id;
+
     /// <summary>
     /// The partner of a linked pair drawn as one widget, when both are plain sliders. Other linked pairs are left
     /// to the generic property loop.

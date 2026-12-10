@@ -1426,7 +1426,7 @@ namespace Pulsar4X.Client
             _fuelStoreMass = 0;
             if (thrusterFuel.IsNotNullOrEmpty())
             {
-                _fuelType = _factionInfoDB.Data.CargoGoods.GetAny(thrusterFuel);
+                _fuelType = DesignerWidgetHelper.FindGood(_factionInfoDB, thrusterFuel);
                 if (_fuelType != null && cstore.ContainsKey(_fuelType.CargoTypeID))
                 {
                     _fuelStoreVolume = cstore[_fuelType.CargoTypeID];

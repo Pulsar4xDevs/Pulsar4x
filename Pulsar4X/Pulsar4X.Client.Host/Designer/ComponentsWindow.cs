@@ -415,7 +415,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
             foreach(var kvp in designer.ResourceCostValues.OrderBy(kvp => kvp.Key))
             {
-                var resourceName = factionInfoDB.Data.CargoGoods[kvp.Key]?.Name ?? kvp.Key;
+                var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
                 DisplayKeyValue(resourceName, $"{kvp.Value:F0}");
             }
             ImGui.Spacing();
@@ -618,7 +618,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
             foreach(var kvp in design.ResourceCosts.OrderBy(kvp => kvp.Key))
             {
-                var resourceName = factionInfoDB.Data.CargoGoods[kvp.Key]?.Name ?? kvp.Key;
+                var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
 
                 ImGui.Text($"• {resourceName}");
                 ImGui.SameLine();

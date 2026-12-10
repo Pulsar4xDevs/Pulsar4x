@@ -435,15 +435,16 @@ namespace Pulsar4X.Client
                         }
                         else if(attribute.IsEnabled && attribute.GuiHint == GuiHint.GuiFuelTypeSelection)
                         {
-                            var cargo = (ProcessedMaterial)designInfo.Data.CargoGoods.GetMaterial(attribute.ValueString);
+                            // The fuel may still be locked; show its name, or the id when the faction does not know it.
+                            var cargo = DesignerWidgetHelper.FindGood(designInfo, attribute.ValueString);
                             ImGui.TableNextColumn();
                             ImGui.Text("");
                             ImGui.SameLine();
                             ImGui.Text(attribute.Name); // "Fuel Type" on engines, "Launch Fuel" on a launch complex
                             ImGui.TableNextColumn();
-                            ImGui.Text(cargo.Name);
-                            if(ImGui.IsItemHovered())
-                                ImGui.SetTooltip(cargo.Description);
+                            ImGui.Text(cargo?.Name ?? attribute.ValueString);
+                            if(cargo is ProcessedMaterial fuel && ImGui.IsItemHovered())
+                                ImGui.SetTooltip(fuel.Description);
                         }
                     }
 
@@ -540,14 +541,13 @@ namespace Pulsar4X.Client
 
                     foreach (var kvp in _componentDesigner.ResourceCostValues)
                     {
-                        var resource = designInfo.Data.CargoGoods.GetAny(kvp.Key);
-                        if (resource == null)
-                            resource = (ICargoable)designInfo.IndustryDesigns[kvp.Key];
+                        // A locked good (carbon-fibre before Composite Materials) or an unknown id still gets a row.
+                        string resourceName = DesignerWidgetHelper.GoodName(designInfo, kvp.Key);
 
                         ImGui.TableNextColumn();
                         ImGui.Text("");
                         ImGui.SameLine();
-                        ImGui.Text(resource.Name);
+                        ImGui.Text(resourceName);
                         ImGui.TableNextColumn();
 
                         double? oldAmount = null;
@@ -568,7 +568,7 @@ namespace Pulsar4X.Client
                             oldAmount,
                             kvp.Value,
                             null,
-                            resource.Name,
+                            resourceName,
                             isResourceCost: true);
                     }
                     ImGui.EndTable();
@@ -1296,7 +1296,7 @@ namespace Pulsar4X.Client
         {
             var rows = DesignerWidgetHelper.OptionRows(options, property.SelectedDictionaryKey,
                 ComponentUpgradeHelper.DisplayUnits(_componentDesigner!),
-                id => designInfo.Data.CargoGoods.GetAny(id)?.Name ?? id);
+                id => DesignerWidgetHelper.GoodName(designInfo, id));
 
             if (ImGui.BeginTable("OptionComparison", 4, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
