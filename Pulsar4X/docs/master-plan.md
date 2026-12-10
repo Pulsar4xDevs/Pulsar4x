@@ -28,6 +28,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 
 | Plan | Status |
 |---|---|
+| [Playtest fixes 10 Dec 2026](plans/playtest-fixes-20261210.md) | Built, tests pass, **not played**. Delete once played. Designer crash on a locked resource, short money ($1.25M), prototype (P) parts, drag insertion line. Open questions for Jon. |
 | [Movement: capture ellipse](plans/movement-capture-ellipse.md) | Built, tests pass, **playing** (unplayed). Delete once played. A short tank burns to a bound ellipse, or the captain refuses before the warp. |
 | [Movement: warp sustain](plans/movement-warp-sustain.md) | Built, **playing**. Delete once played. Uphill warp is a sustain draw on the same bubble, one speed per leg. |
 | [Movement: warp brake](plans/movement-warp-brake.md) | Built, **playing**. Delete once played. Nav quality 1.25 coasts in the destination well and warps back to low orbit, at most three bubbles. A game restart is needed (new class, commander snapshot skill list). |
