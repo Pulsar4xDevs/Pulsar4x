@@ -1,7 +1,8 @@
 # Research categories
 
-Date: 9 Dec 2026 NZDT. Status: proposal only. No data changes. Waiting for Jon. Runner: Tweaker (data and test rows).
-Engine items are for GrokBuildBot and UI items for Uxie. Both are marked where they come up.
+Date: 9 Dec 2026 NZDT. Status: **built 10 Dec 2026** from Jon's answers of 9 Dec (see "As built" and "Open questions
+from the build" at the end). The sections from "Today" to "Questions for Jon" are the proposal as written, describing
+the code before the build.
 
 Question: should the research categories change or grow? Short answer: yes, but only a little, and mostly in data.
 Five techs are in the wrong category, two categories are overloaded, and three categories are empty but still given
@@ -270,6 +271,24 @@ Nothing here depends on Jon's answers to the research-cost questions, and nothin
 
 ## Questions for Jon
 
+Jon's answers (answer log, 9 Dec 2026), all **incorporated** in the build of 10 Dec:
+
+| # | answer | built |
+|---|---|---|
+| 1 | Yes, fix the rounding first | incorporated |
+| 2 | Yes, Mining with all six mining techs (Asteroid Mining included) and the three group techs | incorporated |
+| 3 | Group techs open at Mining Production level 1 | incorporated |
+| 4 | Yes, split; Propulsion keeps the id; starting labs and the first scientist stay on Propulsion | incorporated |
+| 5 | Yes, the five survey techs to Sensors | incorporated |
+| 6 | Jump point stabilization to Propulsion | incorporated |
+| 7 | Academy techs to Bureaucracy, renamed "Administration & Training" (id kept) | incorporated |
+| 8 | Keep all design research in Designs for now; revisit after the research-cost questions | incorporated (no change) |
+| 9 | Roll only categories with techs plus Designs; Administration & Training stays in. Follow-up: weight by the square root of each category's tech count, Designs an average share | incorporated |
+| 10 | No new empty categories (taken as confirmed) | incorporated (none added) |
+| 11 | Leave the weapon categories until the damage rework | incorporated (no change) |
+
+Bloc start group techs (D8, approved 9 Dec): incorporated.
+
 1. **Bonus rounding.** Fix the integer rounding first (proposal 1), so a matching lab and scientist give a real
    +10% each at funding 1? Today they give nothing there.
 2. **Mining category.** Add "Mining" (proposal 2) with the six mining techs and the three group techs? Default:
@@ -299,4 +318,126 @@ Nothing here depends on Jon's answers to the research-cost questions, and nothin
 * `DisplayHelpers.cs:267` reads a `person.Bonuses`. I did not trace whether that is `Scientist.Bonuses` or a snapshot.
 * I did not check which `StartingItems` / `StartingResearchable` list each of the four `tech-mining-production` hits in
   the scenario colonies belongs to. The start-mines plan covers that.
-* This doc is not linked from `docs/master-plan.md`: this task could edit only this file.
+* This doc was not linked from `docs/master-plan.md` when written; the build added the link.
+
+## As built (10 Dec 2026)
+
+Branch `ada/research-categories-build-20261210`. Old saves are not migrated (Jon, 10 Dec: no saves to keep); an old
+save keeps its own category list, names and tech categories, as described under "How saves hold categories".
+
+**1. Bonus rounding (proposal 1).** `RefreshPointModifiers` no longer adds the lab specialty and scientist
+percentages as `Modifier<int>` on `PointsPerDay`. It fills `ResearcherDB.PointBonuses` (shown name → fraction, 0.1 is
++10%; two with the same name compound into one). `DoResearch` multiplies the day's points by
+`PointBonusMultiplier()` (the product of 1 + each bonus) as a double, before the power share and the existing
+`ResearchPointCarry`. `PointsPerDay` stays `ModifiableValue<int>` with only the funding multiplier (and a flat
+`BonusType.Number` scientist bonus, which nothing creates today). A matching lab and scientist give ×1.21 at every
+funding level: 5 → 6.05 RP/day at funding 1, 25 → 30.25 at funding 5. The research window's Progress per Day shows the
+bonuses as modifiers and the value to two decimals (`GameProjector.ToResearcherView`, `ResearchWindow`). Tests:
+`ResearchCategoryBonusTests` (funding 1, 2, 3, 5; a tech in another category gets nothing).
+
+**2. Categories (proposals 2–6), basemod only.** `techCategories.json`: `tech-category-power-propulsion` renamed
+"Propulsion" (id kept), new `tech-category-power` "Power & Energy" (the id this plan names in proposal 4), new
+`tech-category-mining` "Mining", `tech-category-bureaucracy` renamed "Administration & Training" (id kept). The 16
+electricity and plant techs moved to Power & Energy, the 6 mining techs to Mining, the 5 survey techs from Designs to
+Sensors, the 3 jump point stabilization techs from C&P to Propulsion, the 3 academy techs from C&P to Administration
+& Training. Design research stays in Designs; weapon categories unchanged. Starting labs (the `research-lab` default)
+and the player's first scientist (`GameSetup`) stay on `tech-category-power-propulsion`.
+
+Tech count per category (static techs, 88 in all; pinned by `ResearchCategoryRollTests`):
+
+| category | id | techs |
+|---|---|---:|
+| Propulsion | `power-propulsion` | 27 |
+| Power & Energy | `power` | 16 |
+| Mining | `mining` | 9 |
+| Sensors | `sensors` | 9 |
+| Construction & Production | `construction-production` | 8 |
+| Missiles & Kinetic Weapons | `missiles-kinetic-weapons` | 8 |
+| Biology & Genetics | `biology-genetics` | 7 |
+| Administration & Training | `bureaucracy` | 4 |
+| Designs | `designs` | 0 static, plus runtime design research |
+| Energy Weapons, Ground Combat, Defensive System | | 0 (defined, not rolled, not listed) |
+
+The plan's table said 26 / 6 because the data had three techs this plan did not list: Jump Drive (Propulsion), Spice
+Harvesting and Composite Materials (both left in C&P; see question 2 below).
+
+**3. Mineral group techs.** `techs.json`: `tech-bulk-ore` "Bulk Ore", `tech-base-metals` "Base Metals",
+`tech-strategic-minerals` "Strategic Minerals", all Mining, MaxLevel 4, `(1 + [Level]) * 600`, DataFormula
+`1 + [Level] * 0.1`, unlocked by Mining Production Efficiency level 1. The mineral table is in code,
+`MiningHelper.MineralGroups` (a mineral blueprint has no group field):
+
+| tech | minerals |
+|---|---|
+| Bulk Ore | iron, aluminium, silicon, graphite, hydrocarbons, water, regolith |
+| Base Metals | copper, nickel, chromium, tungsten, titanium, lithium, cobalt |
+| Strategic Minerals | fissionables, rare-earth-elements |
+
+Every id matches a basemod mineral (checked by `MineralGroupTechTests`); no mismatch. `MiningHelper.GroupMultipliers`
+turns the faction's researched levels into a per-mineral multiplier, and `CalculateActualMiningRates` multiplies each
+colony mine rate by it, after accessibility and with Mining Production already in the design's base rate (so the two
+multiply). `ResearchProcessor` refreshes the faction's mine rates when a group tech levels up, as it does for the layer
+techs, so existing mines change at once.
+
+Bloc starts (StartingItems, warp-tech-start and early-tech): Americas Compact `tech-base-metals` in place of
+`tech-mining-production`; Sino-Pacific Coalition `tech-bulk-ore`; Euro Consortium `tech-strategic-minerals`; the player
+none. Start mine sets unchanged. In early-tech, AMC also gets `tech-mining-production` in StartingResearchable, as SPC
+and ECN already have (in warp-tech it opens from Industrial Base, which every bloc has researched). Earth's iron at
+start rates (seed 12345678) goes from 3,431,000 to 2,940,805 a year (`MultiFactionEarthPhase4Tests`).
+
+**4. Scientist roll (proposal 7 and the weighting).** `CommanderFactory.TechCategoryRollWeights(game)` lists, in
+ordinal id order, every defined category named by at least one tech in `StartingGameData.Techs` (runtime design techs
+are not there), weight = √(tech count), plus `tech-category-designs` with weight = the arithmetic mean of the other
+listed categories' weights. `RandomTechCategory` draws one `NextDouble() × total` over that list (deterministic for a
+seeded `Random`; one draw, as before). If no category qualifies it falls back to the old uniform pick. Weights now:
+
+| category | weight | share |
+|---|---:|---:|
+| Propulsion | √27 = 5.196 | 18.1% |
+| Power & Energy | 4.000 | 13.9% |
+| Designs | mean = 3.187 | 11.1% |
+| Mining | 3.000 | 10.5% |
+| Sensors | 3.000 | 10.5% |
+| Construction & Production | 2.828 | 9.9% |
+| Missiles & Kinetic Weapons | 2.828 | 9.9% |
+| Biology & Genetics | 2.646 | 9.2% |
+| Administration & Training | 2.000 | 7.0% |
+
+No existing determinism test pinned a rolled category, so none changed (`CivilianRecruitmentTests` passes as is).
+
+**5. UI (proposal 8).** `GameProjector.ProjectResearch` lists only the `TechCategoryRollWeights` categories, so the
+research window filter hides the empty weapon categories. The lab specialty combo
+(`ComponentDesignDisplay.GuiHintTechCategorySelection`) uses the same list; a minimal edit to that file, which
+the playtest-fixes branch also touches.
+
+## Open questions from the build
+
+Defaults taken without asking; each is built as described and easy to change.
+
+1. **Power & Energy id.** Built as `tech-category-power` (the id in this plan's proposal 4), not
+   `tech-category-power-energy`. Keep?
+2. **Three techs this plan did not list.** Spice Harvesting and Composite Materials stay in Construction & Production;
+   Jump Drive stays in Propulsion. Should Spice Harvesting go to Mining?
+3. **Group techs stack multiplicatively** with Mining Production: rate × (1 + 0.25 MP) × (1 + 0.1 group), not
+   1 + 0.25 MP + 0.1 group. Right reading of "stacking with Mining Production"?
+4. **Where group techs apply.** Colony mines only (`CalculateActualMiningRates`), including a mineral that comes as a
+   by-product (iron from a titanium mine gets Bulk Ore). Not asteroid miners (the layer techs do not touch them either),
+   and charter sizing (`FactionSpawner.EstimateKitOutputPerDay`) does not include them, so a kit for a group mineral is
+   sized about 10% low. Extend to either?
+5. **AMC's start output falls.** Base Metals 1 replaces Mining Production 1, so its iron and aluminium mines go from
+   1.25× to 1×, and copper from 1.25× to 1.1×. That is the approved swap; confirm it is the intended size of cut.
+6. **Factions that open every tech** (`UnlockAll` then one level each: Luna Concord, Ceres Depot and any blueprint
+   faction without `TechFromStartingItems`) now get all three group techs at level 1, +10% on those minerals, as
+   they already get Mining Production 1. Intended?
+7. **AMC in early-tech** gets Mining Production in StartingResearchable so it is open at once, like SPC and ECN. Keep,
+   or make AMC research Industrial Base first?
+8. **Designs' weight** is the mean of the other rolled categories' √counts (3.187, 11.1%). Mean of √counts was taken
+   over "√ of the mean count" (√(88/8) = 3.317) or the median. Keep?
+9. **Counts come from the whole data**, not what a faction can see: hidden techs (Spice Harvesting) count, and so
+   does every scenario's data the same way.
+10. **The scenario lab design is still named "Power & Propulsion Lab"** (warp-tech `componentDesigns.json`), but it
+    specialises in Propulsion only. Rename to "Propulsion Lab"?
+11. **Research window shows decimals** now (Progress per Day 6.05). Round to whole points instead?
+12. **Scientist percentage bonuses compound** with the lab (1.1 × 1.1 = 1.21, the +21% in proposal 1) rather than add
+    (1.20).
+13. **The housed `Scientist.Bonuses` (1.1)** of colony start scientists is still not read by `ResearchProcessor`;
+    only a seated commander's `BonusesDB` counts. Unchanged by this build.
