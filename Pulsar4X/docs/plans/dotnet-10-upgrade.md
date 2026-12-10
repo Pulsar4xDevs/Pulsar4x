@@ -39,7 +39,7 @@ OrbitalMath builds with 8 warnings, all nullability or unused fields in its own 
 
 ## Not changed
 
-- `.vscode/launch.json` still points at `bin/Debug/net8.0/`. The tool environment would not let it be edited (protected file). It needs `net8.0` -> `net10.0` in its two paths.
+- `.vscode/launch.json` now points at `bin/Debug/net10.0/` in both paths.
 - `Pulsar4X/Dependancies/` (versions.sh, Build-Imgui.sh, Build-SDL3.sh): these rebuild the committed ImGui.NET and SDL3-CS binding dlls inside a container with the .NET 8 SDK, targeting net8.0. Those dlls load on .NET 10 as they are, so the scripts and dlls are untouched (question 3).
 - The historic test counts in `master-plan.md` section 5 still mention `DOTNET_ROLL_FORWARD=LatestMajor`. That is a record of how those counts were taken.
 - OrbitalMath README "Using it in Pulsar4X" still describes the submodule layout, which is outdated. That is unrelated to this change.
