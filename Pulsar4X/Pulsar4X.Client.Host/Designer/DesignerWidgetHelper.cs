@@ -36,6 +36,13 @@ public static class DesignerWidgetHelper
     public static string GoodName(FactionInfoDB info, string id) => FindGood(info, id)?.Name ?? id;
 
     /// <summary>
+    /// A prototype (<see cref="PrototypeDesignUi"/>): a component design still in the faction's locked goods, so
+    /// its design research is not done. Completing that research unlocks it into <c>CargoGoods</c>.
+    /// </summary>
+    public static bool IsPrototype(FactionDataStore data, ComponentDesign design)
+        => data.LockedCargoGoods.Contains(design.UniqueID);
+
+    /// <summary>
     /// The partner of a linked pair drawn as one widget, when both are plain sliders. Other linked pairs are left
     /// to the generic property loop.
     /// </summary>

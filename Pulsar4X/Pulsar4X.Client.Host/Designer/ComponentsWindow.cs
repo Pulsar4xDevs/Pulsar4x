@@ -85,18 +85,21 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1.0f, 1.0f, 0.6f, 1.0f));
 
                         // A read-only reference: an obsolete design shown with "Hide obsolete" off is dimmed but can still be viewed.
-                        bool dim = design.IsObsolete && !isSelected;
-                        if(dim)
-                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                        // A prototype (not researched yet) is in the prototype colour instead, also when obsolete.
+                        bool prototype = DesignerWidgetHelper.IsPrototype(factionInfoDB.Data, design);
+                        bool tint = !isSelected && (prototype || design.IsObsolete);
+                        if(tint)
+                            ImGui.PushStyleColor(ImGuiCol.Text, prototype ? PrototypeDesignUi.Colour : Styles.DescriptiveColor);
 
                         string statusIcon = design.IsValid ? "✅" : "❌";
-                        if(ImGui.Selectable($"  {statusIcon} {ObsoleteDesignUi.Label(design.Name, design.IsObsolete)}##design_{designId}", isSelected))
+                        string designLabel = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
+                        if(ImGui.Selectable($"  {statusIcon} {designLabel}##design_{designId}", isSelected))
                         {
                             _selectedItemId = designId;
                             _selectedItem = design;
                         }
 
-                        if(isSelected || dim)
+                        if(isSelected || tint)
                             ImGui.PopStyleColor();
 
                         if(ImGui.IsItemHovered())
@@ -105,6 +108,8 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                             ImGui.Text($"Status: {(design.IsValid ? "Valid" : "Invalid")}");
                             if(design.IsObsolete)
                                 ImGui.Text("Obsolete");
+                            if(prototype)
+                                ImGui.TextColored(PrototypeDesignUi.Colour, PrototypeDesignUi.Tooltip);
                             ImGui.Text($"Mass: {design.MassPerUnit} kg");
                             ImGui.Text($"Volume: {design.VolumePerUnit:F2} m³");
                             ImGui.EndTooltip();
@@ -521,6 +526,13 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
         // Header with status indicator
         ImGui.Text($"⚙️ {design.Name}");
+        if(DesignerWidgetHelper.IsPrototype(factionInfoDB.Data, design))
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(PrototypeDesignUi.Colour, PrototypeDesignUi.Tag.Trim());
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(PrototypeDesignUi.Tooltip);
+        }
 
         var drawList = ImGui.GetWindowDrawList();
         var cursor = ImGui.GetCursorScreenPos();

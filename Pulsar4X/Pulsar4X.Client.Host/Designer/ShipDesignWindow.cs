@@ -690,14 +690,27 @@ namespace Pulsar4X.Client
                     int number = SelectedComponents[i].count;
 
                     ImGui.TableNextColumn();
+                    bool prototype = DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, design);
                     // A selectable (not plain text) so the name has an id to drag from and drop onto.
-                    ImGui.Selectable(design.Name + "##componentRow" + i);
+                    if (prototype)
+                        ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                    ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i);
+                    if (prototype)
+                        ImGui.PopStyleColor();
 
                     bool hovered = ImGui.IsItemHovered();
                     if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;
-                        DisplayHelpers.DescriptiveTooltip(design.Name, design.TemplateName, design.Description);
+                        if (prototype)
+                            DisplayHelpers.DescriptiveTooltip(design.Name, design.TemplateName, design.Description, () =>
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                                ImGui.TextWrapped(PrototypeDesignUi.Tooltip);
+                                ImGui.PopStyleColor();
+                            });
+                        else
+                            DisplayHelpers.DescriptiveTooltip(design.Name, design.TemplateName, design.Description);
                     }
 
                     if (ImGui.BeginDragDropSource())
@@ -839,10 +852,14 @@ namespace Pulsar4X.Client
                     // Checked per frame: the flag can change without the component count changing.
                     if (_hideObsoleteComponents && design.IsObsolete)
                         continue;
-                    string name = ObsoleteDesignUi.Label(design.Name, design.IsObsolete);
+                    bool prototype = DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, design);
+                    string name = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
 
                     ImGui.TableNextColumn();
-                    if (design.IsObsolete)
+                    // A prototype keeps its colour when also obsolete: not being buildable matters more.
+                    if (prototype)
+                        ImGui.TextColored(PrototypeDesignUi.Colour, name);
+                    else if (design.IsObsolete)
                         ImGui.TextColored(Styles.DescriptiveColor, name);
                     else
                         ImGui.Text(name);
@@ -850,6 +867,12 @@ namespace Pulsar4X.Client
                     {
                         void TooltipExtension()
                         {
+                            if (prototype)
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                                ImGui.TextWrapped(PrototypeDesignUi.Tooltip);
+                                ImGui.PopStyleColor();
+                            }
                             ImGui.Text("Mass: " + Stringify.Mass(AvailableShipComponents[i].MassPerUnit));
                             ImGui.Text("Volume: " + Stringify.Volume(AvailableShipComponents[i].VolumePerUnit));
                             ImGui.Text("Crew Required: " + AvailableShipComponents[i].CrewReq);
@@ -1219,6 +1242,20 @@ namespace Pulsar4X.Client
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
                 ImGui.TextWrapped(obsoleteParts);
                 ImGui.PopStyleColor();
+            }
+
+            // Advisory only, like the obsolete line: prototypes save on a design but cannot be built until researched.
+            var prototypeParts = PrototypeDesignUi.PartsWarning(
+                SelectedComponents.Where(c => c.count > 0 && c.design != null),
+                c => c.design.UniqueID, c => DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, c.design));
+            if (prototypeParts != null)
+            {
+                ImGui.NewLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                ImGui.TextWrapped(prototypeParts);
+                ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(PrototypeDesignUi.Tooltip);
             }
 
             // Advisory only: a transfer sums both ends' handling (CargoTransferProcessor.CalcTransferRate),

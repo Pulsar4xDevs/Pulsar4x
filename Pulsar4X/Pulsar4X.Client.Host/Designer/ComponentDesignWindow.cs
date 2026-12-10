@@ -7,6 +7,7 @@ using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Client
 {
@@ -170,8 +171,14 @@ namespace Pulsar4X.Client
                 if (ObsoleteDesignUi.AnyObsolete(ofTemplate, d => d.IsObsolete))
                     ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-components", ref _hideObsolete);
 
+                // Prototypes are read from the local design data; the summary snapshot does not carry it.
+                FactionInfoDB? designInfo = null;
+                if (_uiState.Lifecycle is IDesignDataProvider provider && provider.TryGetDesignData(out var found, out _))
+                    designInfo = found;
+
                 foreach (var design in ObsoleteDesignUi.Visible(ofTemplate, d => d.IsObsolete, _hideObsolete))
                 {
+                    bool prototype = designInfo?.Data.LockedCargoGoods.Contains(design.Id) == true;
                     bool upgradeable = _upgradeDeltas.TryGetValue(design.Id, out var improved) && improved.Count > 0;
                     bool plusHovered = false;
                     if (upgradeable)
@@ -183,14 +190,18 @@ namespace Pulsar4X.Client
                         ImGui.SameLine();
                     }
 
-                    if (design.IsObsolete)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    if (ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###component-" + design.Id, false))
+                    bool tint = prototype || design.IsObsolete;
+                    if (tint)
+                        ImGui.PushStyleColor(ImGuiCol.Text, prototype ? PrototypeDesignUi.Colour : Styles.DescriptiveColor);
+                    string label = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
+                    if (ImGui.Selectable(label + "###component-" + design.Id, false))
                     {
                         ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
                     }
-                    if (design.IsObsolete)
+                    if (tint)
                         ImGui.PopStyleColor();
+                    if (prototype && !upgradeable && ImGui.IsItemHovered())
+                        ImGui.SetTooltip(PrototypeDesignUi.Tooltip);
 
                     // The server pushes a fresh ComponentDesignsSnapshot after the command, which redraws the list.
                     if (ImGui.BeginPopupContextItem())
@@ -207,6 +218,8 @@ namespace Pulsar4X.Client
                     {
                         var tooltip = FormatUpgradeTooltip(improved!);
                         ImGui.BeginTooltip();
+                        if (prototype)
+                            ImGui.TextColored(PrototypeDesignUi.Colour, PrototypeDesignUi.Tooltip);
                         ImGui.TextUnformatted(tooltip);
                         ImGui.EndTooltip();
                     }
