@@ -128,3 +128,6 @@ treated as the default when dispatching and reading (it is not rewritten).
 ## Not in scope
 
 UI (Uxie), per-facility priorities, AI use of the order.
+
+Ships have their own order, built 2026-12-11:
+[ship-power-priority-order.md](ship-power-priority-order.md).
