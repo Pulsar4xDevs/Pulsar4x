@@ -5,6 +5,7 @@ using System.Threading;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 
 namespace Pulsar4X.Damage;
 
@@ -23,6 +24,9 @@ public sealed class DamageService
     readonly Dictionary<string, IDamageEngine> _engines = new();
 
     public DamageEngineRegistry Registry { get; } = new();
+
+    /// <summary>Recent hits a player could see, for the Hit Replay viewer. Not saved.</summary>
+    public DamageReplayStore Replays { get; } = new();
 
     /// <summary>Engine messages (fallbacks, failures). Not saved.</summary>
     public event Action<string>? Log;
@@ -69,6 +73,23 @@ public sealed class DamageService
         return true;
     }
 
+    /// <summary>
+    /// True when a hit on <paramref name="target"/> goes into <see cref="Replays"/>: a player faction owns it or holds a sensor
+    /// contact on it, or <see cref="DamageReplayStore.CaptureAll"/> is on.
+    /// </summary>
+    public bool ShouldCaptureReplay(Entity target)
+    {
+        if (Replays.CaptureAll)
+            return true;
+        var players = PlayerFactionIds();
+        if (players.Contains(target.FactionOwnerID))
+            return true;
+        foreach (int faction in players)
+            if (target.Manager.HasSensorContact(faction, target.Id))
+                return true;
+        return false;
+    }
+
     /// <summary>Factions a player (not the space master) controls, plus the local human faction.</summary>
     HashSet<int> PlayerFactionIds()
     {
@@ -96,26 +117,51 @@ public sealed class DamageService
         ulong seed = unchecked((ulong)ship.Manager.RNG.NextInt64());
         var batch = new DamageBatch(ship.Id.ToString(), seed, events, ship.StarSysDateTime);
 
+        // A hit worth replaying asks the engine for its full replay; an engine without the Replay cap ignores it.
+        bool capture = ShouldCaptureReplay(ship);
+        var budget = capture ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
+        var before = capture ? instances.BySlot.ToDictionary(kv => kv.Key, kv => (kv.Value.GetName(), kv.Value.HealthPercent)) : null;
+        string targetName = capture ? ship.GetOwnersName() : "";
+        int targetFaction = ship.FactionOwnerID;
+
         var engine = EngineFor(EngineIdFor(ship, attacker));
         var needed = events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
         DamageResult? result = null;
         if (engine.Info.Has(needed))
-            result = TryResolve(engine, ship, scene, batch);
+            result = TryResolve(engine, ship, scene, batch, budget);
         else
             Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
 
-        if (result == null || result.Status == DamageStatus.Failed)
+        if (result == null || (result.Status == DamageStatus.Failed && engine.Info.Id != SimpleDamageEngine.EngineId))
         {
-            if (engine.Info.Id == SimpleDamageEngine.EngineId && result != null)
-                return DamageResultApplier.Apply(ship, result);
             engine = EngineFor(SimpleDamageEngine.EngineId);
-            result = TryResolve(engine, ship, scene, batch) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
+            result = TryResolve(engine, ship, scene, batch, budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
         }
-        return DamageResultApplier.Apply(ship, result);
+        var applied = DamageResultApplier.Apply(ship, result);
+        if (before != null)
+            Record(ship, targetName, targetFaction, scene, batch, applied, before);
+        return applied;
+    }
+
+    /// <summary>Adds the resolved hit to <see cref="Replays"/>. A slot the ship no longer has after the hit was destroyed.</summary>
+    void Record(Entity ship, string targetName, int targetFaction, ShipScene scene, DamageBatch batch, DamageApplication applied,
+        Dictionary<string, (string Name, float Health)> before)
+    {
+        var after = !applied.ShipDestroyed && ship.IsValid && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
+        var slots = before.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv =>
+        {
+            if (after != null && after.TryGetValue(kv.Key, out var now))
+                return new DamageReplaySlot(kv.Key, kv.Value.Name, kv.Value.Health, now.HealthPercent, false);
+            return new DamageReplaySlot(kv.Key, kv.Value.Name, kv.Value.Health, 0f, true);
+        }).ToList();
+        var result = applied.Result;
+        Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
+            DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
+            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed));
     }
 
     /// <summary>Resolves on <paramref name="engine"/>, saving its blob if it keeps one. Null when the engine threw or timed out.</summary>
-    DamageResult? TryResolve(IDamageEngine engine, Entity ship, ShipScene scene, DamageBatch batch)
+    DamageResult? TryResolve(IDamageEngine engine, Entity ship, ShipScene scene, DamageBatch batch, DamageBudget budget)
     {
         try
         {
@@ -126,7 +172,7 @@ public sealed class DamageService
                 // The game clock waits: this runs inside the tick, so the tick does not end until the engine answers.
                 var timeout = Context().WatchdogTimeout ?? DefaultWatchdog;
                 using var cancel = new CancellationTokenSource(timeout);
-                var task = engine.ResolveAsync(prepared, batch, DamageBudget.Unlimited, cancel.Token);
+                var task = engine.ResolveAsync(prepared, batch, budget, cancel.Token);
                 if (!task.Wait(timeout))
                 {
                     cancel.Cancel();
@@ -137,12 +183,12 @@ public sealed class DamageService
             }
             else if (engine.Info.Has(DamageCaps.ThreadSafe))
             {
-                result = engine.Resolve(prepared, batch, DamageBudget.Unlimited);
+                result = engine.Resolve(prepared, batch, budget);
             }
             else
             {
                 lock (engine)
-                    result = engine.Resolve(prepared, batch, DamageBudget.Unlimited);
+                    result = engine.Resolve(prepared, batch, budget);
             }
 
             if (result.Status is DamageStatus.Completed or DamageStatus.Partial)
