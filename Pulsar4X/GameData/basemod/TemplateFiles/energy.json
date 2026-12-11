@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "A non refuelable reactor, Generates power for a ship",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 400",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
         "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1500, 0.5))",
@@ -169,7 +169,7 @@
       "Formulas": {
         "Description": "A radioisotope thermoelectric generator: Pu-238 decay heat through thermocouples. No moving parts and no refuelling; output falls by half every 87.7 years as the isotope decays.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 250",
         "HTK": "0.5",
         "CrewReq": "1",
         "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1000, 0.5))",
@@ -392,7 +392,7 @@
       "Formulas": {
         "Description": "A more powerful reactor that heats water to steam and passes it through a turbine",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass') / 1000",
+        "Volume": "[Mass] / 400",
         "HTK": "0.5",
         "CrewReq": "3",
         "ResearchCost": "Min(2000, 200 * Pow([Mass] / 2000, 0.5))",
@@ -524,7 +524,7 @@
       "Formulas": {
         "Description": "'Generates power from sunlight, efficiency tuned to specific wavelengths'",
         "Mass": "PropertyValue('Area') * TechData('tech-panel-density')",
-        "Volume": "[Mass] / 2000",
+        "Volume": "PropertyValue('Area') * 0.02",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))",
@@ -672,7 +672,7 @@
       "Formulas": {
         "Description": "Burns hydrocarbons with oxygen from the air. Needs an oxygen atmosphere.",
         "Mass": "PropertyValue('Output') * 5000.0",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 400",
         "HTK": "0.5",
         "CrewReq": "Max(10, PropertyValue('Output') * 0.5 * Pow(PropertyValue('Output') / 75, -0.25))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Output') / 75, 0.5))",
@@ -747,7 +747,7 @@
       "Formulas": {
         "Description": "Burns methalox, which carries its own oxidiser, so it works anywhere. Expensive to run.",
         "Mass": "PropertyValue('Size') * 2000.0",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 400",
         "HTK": "0.5",
         "CrewReq": "Max(5, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 5, -0.25))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Size') / 75, 0.5))",
@@ -814,7 +814,7 @@
       "Formulas": {
         "Description": "A fission reactor and turbine hall. The fuel lasts a very long time.",
         "Mass": "PropertyValue('Size') * 20000.0",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 400",
         "HTK": "0.5",
         "CrewReq": "Max(20, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
         "ResearchCost": "Min(3000, 300 * Pow(PropertyValue('Size') / 75, 0.5))",
@@ -881,7 +881,7 @@
       "Formulas": {
         "Description": "Ground-mounted panels for a colony grid. Gives half a day of sun on average, less through an atmosphere.",
         "Mass": "PropertyValue('Area') * TechData('tech-panel-density') * 1.5",
-        "Volume": "[Mass]",
+        "Volume": "PropertyValue('Area') * 0.02",
         "HTK": "0.5",
         "CrewReq": "Max(1, PropertyValue('Area') * 0.0001 * Pow(PropertyValue('Area') / 100000, -0.25))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100000, 0.5))",

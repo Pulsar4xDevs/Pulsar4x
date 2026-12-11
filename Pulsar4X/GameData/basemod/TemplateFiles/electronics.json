@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "Detects emissions and reflections from other objects",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.05 * Pow([Mass], 0.75))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))",
@@ -204,7 +204,7 @@
       "Formulas": {
         "Description": "",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.16 * Pow([Mass], 0.65))",
         "ResearchCost": "[Mass]",
@@ -289,7 +289,7 @@
       "Formulas": {
         "Description": "A ship-mounted surveyor for the Surface survey (level 1): enough to found a colony on a body and to read its large, easily reached crust deposits. It cannot do the Crust survey; that needs a Crust Surveyor.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, [Mass] * 0.1)",
+        "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
@@ -356,7 +356,7 @@
       "Formulas": {
         "Description": "A ship-mounted surveyor that does the Surface survey and then the Crust survey (level 2), revealing the rest of a body's crust deposits, asteroids included. Heavier and dearer than a Surface Surveyor of the same speed. Unlocked by Crust Survey. Existing Surface Surveyors are not upgraded by the tech: fit a Crust Surveyor.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, [Mass] * 0.1)",
+        "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
         "ResearchCost": "Min(500, 100 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
@@ -423,7 +423,7 @@
       "Formulas": {
         "Description": "Surveys gravitational anomalies",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, [Mass] * 0.1)",
+        "Volume": "[Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(2, 20 * Pow(PropertyValue('Survey Speed') / 10.0, 0.7))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",

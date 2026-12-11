@@ -247,7 +247,7 @@
       "Formulas": {
         "Description": "Warps a ship through non-Newtonian space",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, PropertyValue('Mass'))",
+        "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
         "ResearchCost": "Min(5000, 500 * Pow(PropertyValue('Engine Power') / 2500000, 0.5))",
@@ -343,7 +343,7 @@
       "Formulas": {
         "Description": "Takes a ship through a jump point. Warp brings it to the gate; this takes it through. Energy hungry: each jump draws from the ship's batteries in proportion to its dry mass. All numbers are placeholders, Tweaker to tune.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "Max(1, [Mass] / 2)",
+        "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "[Mass] * 1 * Pow(PropertyValue('Mass') / 1000, 0.3)",

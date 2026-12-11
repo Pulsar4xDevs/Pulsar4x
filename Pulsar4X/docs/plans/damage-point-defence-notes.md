@@ -45,7 +45,7 @@ For each defender (by entity id), the missiles it may engage are sorted by urgen
 - Shots = `min(budget, rate × window)` with stochastic rounding. Budget per mount per pass = `rate × the longest interval among the missiles`.
 - Each shot kills one missile of the salvo with `HitChance`; fire stops when the salvo is gone. Salvo at 0: `Destroy()` at once (no detonation, no submunition release). Otherwise `ProjectileInfoDB.Count` is lowered (a partly killed bus releases fewer darts).
 
-Hit chance: `effectiveness × min(1, tracking / relative speed) × clamp((body radius / 1 m)^2, 0.05, 1) × bonus`, capped at 1.
+Hit chance: `effectiveness × min(1, tracking / relative speed) × clamp((body radius / 0.1 m)^2, 0.05, 1) × bonus`, capped at 1.
 
 Random draws: one `Pcg32Random` per defender per pass, seeded `SeedTree.Derive(MissileImpactBuilder.MakeSeed(defender.Id, now.Ticks), "point-defence", 0)`. The same state gives the same intercepts (tested with two separate games).
 
@@ -73,7 +73,7 @@ Accuracy is a fixed display value, not a designer slider.
 3. Final defensive fire as built: half range, ×1.25 hit chance. Is that the meaning you want, or should it mean "CIWS only"?
 4. Area defence covers same-faction, Friendly and Allied ships anywhere within the mount's range of the missile's path. Should it be limited to the defender's fleet?
 5. The budget is per mount per pass (`rate × longest missile interval`), not per overlapping moment, so two missiles whose windows overlap can both get a mount's full rate in a short window. Good enough, or model the mount's time line?
-6. Hit chance size term is body area against a 1 m radius reference, floor 5 %. Should it use a radar or optical cross-section instead?
+6. Hit chance size term is body area against a 0.1 m radius reference, floor 5 % (it was 1 m until the 2026-12-12 volume normalization made missile bodies realistic: a stock 20 kg dart is now about 0.075 m in radius). Should it use a radar or optical cross-section instead?
 7. There is no ammunition, power, heat or crew use. Should mounts use ammunition (kinetics branch) or power?
 8. The templates are not unlocked by any tech or the warp-tech scenario (scenario files were out of scope). Which tech should unlock them, and should the default designs carry one?
 9. No PD "fire control" component: each mount is self-directed. Should area defence need a separate PD fire control?

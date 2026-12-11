@@ -31,7 +31,7 @@ namespace Pulsar4X.Weapons
     public static class PointDefenceProcessor
     {
         /// <summary>A missile body of this radius or more is full size to a mount; smaller ones are hit less, by area.</summary>
-        public const double ReferenceRadius_m = 1;
+        public const double ReferenceRadius_m = 0.1;
         /// <summary>The smallest size factor: a very small missile is still not untouchable.</summary>
         public const double MinSizeFactor = 0.05;
 

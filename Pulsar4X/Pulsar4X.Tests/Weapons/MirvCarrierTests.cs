@@ -31,7 +31,7 @@ namespace Pulsar4X.Tests.Weapons
     [NonParallelizable]
     public class MirvCarrierTests
     {
-        // Template defaults: SRB 5 kg; explosive payload 10 kg + 10 x 0.1 kg = 11 kg. Volumes equal masses.
+        // Template defaults: SRB 5 kg; explosive payload 10 kg + 10 x 0.1 kg = 11 kg. Parts are 1500 kg/m^3; a bay is its capacity at 500 kg/m^3.
         const double SrbKg = 5;
         const double ExplosiveKg = 11;
 
@@ -52,7 +52,7 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(atb.BayCapacity_kg, Is.EqualTo(1200).Within(1e-9));
             Assert.That(atb.Mass, Is.EqualTo(120).Within(1e-9), "structure is a tenth of the capacity");
             Assert.That(bay.MassPerUnit, Is.EqualTo(120));
-            Assert.That(bay.VolumePerUnit, Is.EqualTo(1200).Within(1e-9), "the bay's volume is its capacity");
+            Assert.That(bay.VolumePerUnit, Is.EqualTo(1200 / 500.0).Within(1e-9), "the bay's volume is its capacity packed at 500 kg/m^3");
             Assert.That(atb.ReleaseRange_m, Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultReleaseRange_m));
             Assert.That(atb.EjectionSpeed_ms, Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultEjectionSpeed_ms));
             Assert.That(atb.EjectionCone_deg, Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultEjectionCone_deg));
@@ -124,15 +124,15 @@ namespace Pulsar4X.Tests.Weapons
         {
             var kit = OrdnanceTestKit.Bare();
             var dart = PlainMissile(kit);
-            // A bus with a 1000 kg bay is light (about 150 kg) but takes 1005 m^3: it does not fit a 500 m^3 bay.
+            // A bus with a 1000 kg bay is light (about 150 kg) but takes 2 m^3 (plus its booster): it does not fit a 500 kg bay's 1 m^3.
             var inner = kit.Missile("inner", 10, (kit.Srb(), 1), (kit.Bay(dart.UniqueID, 1, 1000), 1));
             Assert.That(inner.IsValid, Is.True);
             Assert.That(inner.WetMass, Is.LessThan(500));
-            Assert.That(MissileBody.ComputeVolume_m3(inner), Is.EqualTo(1005).Within(1e-9));
+            Assert.That(MissileBody.ComputeVolume_m3(inner), Is.EqualTo(1000 / 500.0 + 5 / 1500.0).Within(1e-9));
 
             var outer = kit.Missile("outer", 10, (kit.Srb(), 1), (kit.Bay(inner.UniqueID, 1, 500), 1));
             Assert.That(outer.IsValid, Is.False);
-            Assert.That(outer.ValidationErrors.Single(), Does.Contain("the bay holds 500 m^3"));
+            Assert.That(outer.ValidationErrors.Single(), Does.Contain("the bay holds 1 m^3"));
         }
 
         [Test]

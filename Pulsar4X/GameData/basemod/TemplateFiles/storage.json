@@ -303,7 +303,7 @@
       "Formulas": {
         "Description": "Berths for people in transit between colonies. One person takes about 0.065 m^3 and 100 kg. Holds no freight.",
         "Mass": "PropertyValue('Berths') * 0.1",
-        "Volume": "PropertyValue('Berths') * 0.065",
+        "Volume": "PropertyValue('Berths') * 4",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.06 * Pow(PropertyValue('Berths'), 0.7))",
         "ResearchCost": "0",

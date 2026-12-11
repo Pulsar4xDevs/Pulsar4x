@@ -114,14 +114,14 @@ namespace Pulsar4X.Tests.Weapons
         /// <summary>A 5 kg solid rocket booster (template default), 4 km/s exhaust.</summary>
         public ComponentDesign Srb() => Part("missile-srb", _ => { });
 
-        /// <summary>10 kg of explosive and ten 0.1 kg fragments: 11 kg, 11 m^3.</summary>
+        /// <summary>10 kg of explosive and ten 0.1 kg fragments: 11 kg, 11 / 1500 m^3.</summary>
         public ComponentDesign Explosive(TriggerTypes trigger = TriggerTypes.Contact) => Part("missile-payload", d =>
         {
             d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive);
             d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)trigger);
         });
 
-        /// <summary>A submunition bay: structure a tenth of the capacity, volume the capacity.</summary>
+        /// <summary>A submunition bay: structure a tenth of the capacity, volume the capacity at 500 kg/m^3.</summary>
         public ComponentDesign Bay(string childId, int count, double capacity_kg, double retargetRadius_m = 50_000) => Part("missile-payload", d =>
         {
             d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Submunitions);

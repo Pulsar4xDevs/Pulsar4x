@@ -84,10 +84,10 @@ namespace Pulsar4X.Tests.Weapons
         public void HitChance_FallsWithSpeedPastTracking_AndWithSmallBodies()
         {
             var mount = new PointDefenceAtb(10_000, 5_000, 10, 0.4, false);
-            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 2), Is.EqualTo(0.4).Within(1e-12));
-            Assert.That(PointDefenceProcessor.HitChance(mount, 10_000, 2), Is.EqualTo(0.2).Within(1e-12));
-            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 0.5), Is.EqualTo(0.1).Within(1e-12));
-            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 0.01), Is.EqualTo(0.4 * PointDefenceProcessor.MinSizeFactor).Within(1e-12));
+            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 0.2), Is.EqualTo(0.4).Within(1e-12));
+            Assert.That(PointDefenceProcessor.HitChance(mount, 10_000, 0.2), Is.EqualTo(0.2).Within(1e-12));
+            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 0.05), Is.EqualTo(0.1).Within(1e-12));
+            Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 0.001), Is.EqualTo(0.4 * PointDefenceProcessor.MinSizeFactor).Within(1e-12));
             Assert.That(PointDefenceProcessor.HitChance(mount, 4_000, 2, 5), Is.EqualTo(1));
         }
 
@@ -158,7 +158,7 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(record.Shots, Is.GreaterThanOrEqualTo(1));
             double r = missile.GetDataBlob<MissileGuidanceDB>().BodyRadius_m;
             Assert.That(r, Is.LessThan(PointDefenceProcessor.ReferenceRadius_m));
-            Assert.That(record.HitChance, Is.EqualTo(0.25 * r * r).Within(1e-9), "dart closes at 4 km/s, tracked fully, hit by its area");
+            Assert.That(record.HitChance, Is.EqualTo(0.25 * System.Math.Pow(r / PointDefenceProcessor.ReferenceRadius_m, 2)).Within(1e-9), "dart closes at 4 km/s, tracked fully, hit by its area");
             Assert.That(events.Count(e => e.EntityId == ship.Id), Is.EqualTo(1), "one log entry for the pass");
         }
 
