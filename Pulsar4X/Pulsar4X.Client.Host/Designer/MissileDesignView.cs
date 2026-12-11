@@ -1,0 +1,635 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Weapons;
+using OVector3 = Pulsar4X.Orbital.Vector3;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>The sections of the axial missile stack, in nose-to-tail order.</summary>
+    public enum MissileSectionKind
+    {
+        /// <summary>A warhead that goes off: explosive, shaped charge, laser.</summary>
+        Warhead,
+        /// <summary>A payload bay that carries other ordnance (submunitions, later MIRV). May hold child stacks.</summary>
+        PayloadBay,
+        Guidance,
+        Other,
+        Fuel,
+        Engine,
+    }
+
+    /// <summary>
+    /// One section of the missile stack. <see cref="Children"/> is the nested-payload slot: the stacks of the ordnance a
+    /// payload bay carries (one entry per child design, <see cref="ChildCount"/> copies of each). Empty for every other kind.
+    /// </summary>
+    public sealed record MissileStackSection(
+        MissileSectionKind Kind,
+        string Label,
+        double Mass_kg,
+        int Count,
+        string? ComponentDesignId,
+        IReadOnlyList<MissileStack> Children,
+        int ChildCount = 0);
+
+    /// <summary>A missile as the stack view sees it: its sections nose to tail.</summary>
+    public sealed record MissileStack(string Name, IReadOnlyList<MissileStackSection> Sections)
+    {
+        public double Mass_kg => Sections.Sum(s => s.Mass_kg);
+    }
+
+    /// <summary>A section placed along the body: x from the tail (0) to the nose tip (body length).</summary>
+    public sealed record PlacedSection(MissileStackSection Section, double TailX_m, double NoseX_m)
+    {
+        public double Length_m => NoseX_m - TailX_m;
+    }
+
+    /// <summary>The axial side view of a missile: +X nose, Y radial. Pure numbers, no ImGui.</summary>
+    public sealed record MissileStackGeometry(
+        double Length_m,
+        double Diameter_m,
+        double NoseLength_m,
+        double FinLength_m,
+        double FinSpan_m,
+        IReadOnlyList<PlacedSection> Sections)
+    {
+        public double Radius_m => Diameter_m / 2;
+
+        /// <summary>Half-width of the casing at <paramref name="x"/>: the body radius, tapering linearly to zero over the nose cone.</summary>
+        public double RadiusAt(double x)
+        {
+            if (x <= 0 || x >= Length_m)
+                return x == 0 ? Radius_m : 0;
+            double coneStart = Length_m - NoseLength_m;
+            if (x <= coneStart || NoseLength_m <= 0)
+                return Radius_m;
+            return Radius_m * (Length_m - x) / NoseLength_m;
+        }
+
+        /// <summary>Everything drawn: the body, the fins outside it.</summary>
+        public RectM Bounds => RectM.FromMinMax(0, -Radius_m - FinSpan_m, Length_m, Radius_m + FinSpan_m);
+
+        /// <summary>
+        /// The convex outline of the casing between <paramref name="tailX"/> and <paramref name="noseX"/>, clockwise from the
+        /// upper tail corner. A slice of the cylinder is a rectangle; a slice that reaches into the nose cone is tapered.
+        /// </summary>
+        public List<Vec2> SliceOutline(double tailX, double noseX)
+        {
+            tailX = Math.Clamp(tailX, 0, Length_m);
+            noseX = Math.Clamp(noseX, tailX, Length_m);
+            var top = new List<Vec2> { new(tailX, RadiusAt(tailX)) };
+            double coneStart = Length_m - NoseLength_m;
+            if (coneStart > tailX && coneStart < noseX)
+                top.Add(new Vec2(coneStart, Radius_m));
+            double noseR = noseX >= Length_m ? 0 : RadiusAt(noseX);
+            top.Add(new Vec2(noseX, noseR));
+
+            var outline = new List<Vec2>(top);
+            for (int i = top.Count - 1; i >= 0; i--)
+            {
+                if (top[i].Y == 0)
+                    continue; // the tip is one point, not two
+                outline.Add(new Vec2(top[i].X, -top[i].Y));
+            }
+            return outline;
+        }
+
+        /// <summary>The two tail fins as triangles (root along the body, tip outward), upper then lower.</summary>
+        public (Vec2 A, Vec2 B, Vec2 C)[] Fins()
+        {
+            if (FinLength_m <= 0 || FinSpan_m <= 0)
+                return Array.Empty<(Vec2, Vec2, Vec2)>();
+            double r = Radius_m;
+            return new[]
+            {
+                (new Vec2(0, r), new Vec2(FinLength_m, r), new Vec2(0, r + FinSpan_m)),
+                (new Vec2(0, -r), new Vec2(FinLength_m, -r), new Vec2(0, -r - FinSpan_m)),
+            };
+        }
+    }
+
+    /// <summary>
+    /// Builds the missile stack from component rows, lays it out along the body, and classifies parts. Body size follows
+    /// <see cref="MissileBody"/>, so the view shows the cylinder the engine flies and hits. No ImGui.
+    /// </summary>
+    public static class MissileStackView
+    {
+        /// <summary>Nested payloads deeper than this are not expanded (also stops a design that carries itself).</summary>
+        public const int MaxNestingDepth = 3;
+
+        /// <summary>Nose cone length over body diameter, capped by <see cref="MaxNoseFraction"/> of the body.</summary>
+        public const double NoseLengthToDiameter = 1.5;
+        public const double MaxNoseFraction = 0.3;
+
+        /// <summary>Fin root length and span as fractions of the body length and diameter.</summary>
+        public const double FinLengthFraction = 0.12;
+        public const double FinSpanToDiameter = 0.6;
+
+        /// <summary>Smallest share of the body length any section is drawn with, so a light part stays visible.</summary>
+        public const double MinSectionShare = 0.05;
+
+        public static bool IsMissilePart(ComponentDesign design)
+            => (design.ComponentMountType & ComponentMountType.Missile) == ComponentMountType.Missile;
+
+        public static OrdnancePayloadAtb? PayloadOf(ComponentDesign design)
+            => design.AttributesByType.Values.OfType<OrdnancePayloadAtb>().FirstOrDefault();
+
+        public static MissileSectionKind KindOf(ComponentDesign design)
+        {
+            var payload = PayloadOf(design);
+            if (payload is OrdnanceSubmunitionsPayload)
+                return MissileSectionKind.PayloadBay;
+            if (payload != null)
+                return MissileSectionKind.Warhead;
+            if (design.HasAttribute<NewtonionThrustAtb>())
+                return MissileSectionKind.Engine;
+            if (design.HasAttribute<ElectronicsSuite>() || design.HasAttribute<SensorReceiverAtb>())
+                return MissileSectionKind.Guidance;
+            return MissileSectionKind.Other;
+        }
+
+        /// <summary>Colours reuse the ship layout canvas groups, so the two designers read the same.</summary>
+        public static LayoutColourGroup ColourGroupOf(MissileSectionKind kind) => kind switch
+        {
+            MissileSectionKind.Warhead => LayoutColourGroup.Weapon,
+            MissileSectionKind.PayloadBay => LayoutColourGroup.Cargo,
+            MissileSectionKind.Guidance => LayoutColourGroup.Sensor,
+            MissileSectionKind.Fuel => LayoutColourGroup.FuelTank,
+            MissileSectionKind.Engine => LayoutColourGroup.Engine,
+            _ => LayoutColourGroup.Other,
+        };
+
+        public static string LabelOf(MissileSectionKind kind) => kind switch
+        {
+            MissileSectionKind.Warhead => "Warhead",
+            MissileSectionKind.PayloadBay => "Payload bay",
+            MissileSectionKind.Guidance => "Guidance / sensor",
+            MissileSectionKind.Fuel => "Fuel tank",
+            MissileSectionKind.Engine => "Engine",
+            _ => "Other",
+        };
+
+        /// <summary>
+        /// The stack of a missile made of <paramref name="components"/> and <paramref name="fuel_kg"/> of fuel: one section per
+        /// missile-mountable row (others are left out, as <see cref="OrdnanceDesign"/> leaves them out), plus a fuel tank,
+        /// sorted nose to tail by kind (rows of one kind keep their order). A payload bay's children are looked up through
+        /// <paramref name="findOrdnance"/> by the submunition design id.
+        /// </summary>
+        public static MissileStack Build(string name, IEnumerable<(ComponentDesign design, int count)> components, double fuel_kg,
+            Func<string, OrdnanceDesign?>? findOrdnance = null, int depth = 0)
+        {
+            var sections = new List<MissileStackSection>();
+            foreach (var (design, count) in components)
+            {
+                if (!IsMissilePart(design) || count <= 0)
+                    continue;
+                var kind = KindOf(design);
+                var children = new List<MissileStack>();
+                int childCount = 0;
+                if (PayloadOf(design) is OrdnanceSubmunitionsPayload sub)
+                {
+                    childCount = sub.Count;
+                    var child = findOrdnance != null && !string.IsNullOrEmpty(sub.DesignId) ? findOrdnance(sub.DesignId) : null;
+                    if (child != null && depth + 1 < MaxNestingDepth)
+                        children.Add(Build(child.Name, child.Components, child.WetMass - child.DryMass, findOrdnance, depth + 1));
+                }
+                sections.Add(new MissileStackSection(kind, design.Name, design.MassPerUnit * (double)count, count, design.UniqueID, children, childCount));
+            }
+            if (fuel_kg > 0)
+                sections.Add(new MissileStackSection(MissileSectionKind.Fuel, "Fuel", fuel_kg, 1, null, Array.Empty<MissileStack>()));
+
+            var ordered = sections.Select((s, i) => (s, i)).OrderBy(p => (int)p.s.Kind).ThenBy(p => p.i).Select(p => p.s).ToList();
+            return new MissileStack(name, ordered);
+        }
+
+        /// <summary>
+        /// Places the sections along a body of <paramref name="length_m"/> x <paramref name="diameter_m"/>, the first section
+        /// at the nose. Each section's length is its share of the stack's mass, raised to at least <see cref="MinSectionShare"/>
+        /// and scaled back so the shares fill the body exactly. A massless stack shares the body equally.
+        /// </summary>
+        public static MissileStackGeometry Layout(MissileStack stack, double length_m, double diameter_m)
+        {
+            length_m = double.IsFinite(length_m) && length_m > 0 ? length_m : 0;
+            diameter_m = double.IsFinite(diameter_m) && diameter_m > 0 ? diameter_m : 0;
+            double nose = Math.Min(NoseLengthToDiameter * diameter_m, MaxNoseFraction * length_m);
+            double finLength = FinLengthFraction * length_m;
+            double finSpan = FinSpanToDiameter * diameter_m;
+
+            var placed = new List<PlacedSection>();
+            int n = stack.Sections.Count;
+            if (n > 0 && length_m > 0)
+            {
+                double total = stack.Sections.Sum(s => Math.Max(0, s.Mass_kg));
+                var shares = stack.Sections.Select(s => total > 0 ? Math.Max(0, s.Mass_kg) / total : 1.0 / n).ToArray();
+                double floor = Math.Min(MinSectionShare, 1.0 / n);
+                for (int i = 0; i < n; i++)
+                    shares[i] = Math.Max(shares[i], floor);
+                double sum = shares.Sum();
+
+                double x = length_m;
+                for (int i = 0; i < n; i++)
+                {
+                    double len = length_m * shares[i] / sum;
+                    double tail = i == n - 1 ? 0 : Math.Max(0, x - len);
+                    placed.Add(new PlacedSection(stack.Sections[i], tail, x));
+                    x = tail;
+                }
+            }
+            return new MissileStackGeometry(length_m, diameter_m, nose, finLength, finSpan, placed);
+        }
+
+        /// <summary>Body length and diameter the engine uses for these components (<see cref="MissileBody"/>).</summary>
+        public static (double Volume_m3, double Length_m, double Diameter_m) BodyOf(IEnumerable<(ComponentDesign design, int count)> components, double wetMass_kg)
+        {
+            double volume = MissileBody.ComputeVolume_m3(components, wetMass_kg);
+            return (volume, MissileBody.BodyLength_m(volume), 2 * MissileBody.BodyRadius_m(volume));
+        }
+
+        /// <summary>The section whose x range holds <paramref name="x"/> (nose-most wins on a shared edge).</summary>
+        public static PlacedSection? SectionAt(MissileStackGeometry geometry, Vec2 point)
+        {
+            if (Math.Abs(point.Y) > geometry.RadiusAt(Math.Clamp(point.X, 0, geometry.Length_m)) || point.X < 0 || point.X > geometry.Length_m)
+                return null;
+            return geometry.Sections.FirstOrDefault(s => point.X >= s.TailX_m && point.X <= s.NoseX_m);
+        }
+    }
+
+    /// <summary>Mass and motor numbers of a missile, as <see cref="OrdnanceDesign"/> and its launch would have them.</summary>
+    public sealed record MissilePerformance(
+        double DryMass_kg,
+        double Fuel_kg,
+        double ExhaustVelocity_ms,
+        double BurnRate_kgs,
+        int EngineCount)
+    {
+        public double WetMass_kg => DryMass_kg + Fuel_kg;
+        public double Thrust_N => BurnRate_kgs * ExhaustVelocity_ms;
+        public double DeltaV_ms => DryMass_kg > 0 && ExhaustVelocity_ms > 0 ? ExhaustVelocity_ms * Math.Log(WetMass_kg / DryMass_kg) : 0;
+        public double AccelerationWet_ms2 => WetMass_kg > 0 ? Thrust_N / WetMass_kg : 0;
+        public double AccelerationDry_ms2 => DryMass_kg > 0 ? Thrust_N / DryMass_kg : 0;
+        /// <summary>Seconds of full burn; infinity with fuel and no engine, zero with no fuel.</summary>
+        public double BurnTime_s => Fuel_kg <= 0 ? 0 : BurnRate_kgs > 0 ? Fuel_kg / BurnRate_kgs : double.PositiveInfinity;
+        /// <summary>Kinetic energy of the dry body at the end of a full burn from rest, J: the contact-hit yardstick.</summary>
+        public double BodyKineticEnergy_J => 0.5 * DryMass_kg * DeltaV_ms * DeltaV_ms;
+
+        /// <summary>
+        /// Dry mass = missile-mountable parts only. Exhaust velocity is the last engine row's (the engine assumes one engine
+        /// type); burn rate counts every engine copy, as the launched missile installs each copy.
+        /// </summary>
+        public static MissilePerformance From(IEnumerable<(ComponentDesign design, int count)> components, double fuel_kg)
+        {
+            double dry = 0, ve = 0, burn = 0;
+            int engines = 0;
+            foreach (var (design, count) in components)
+            {
+                if (!MissileStackView.IsMissilePart(design) || count <= 0)
+                    continue;
+                dry += design.MassPerUnit * (double)count;
+                if (design.TryGetAttribute<NewtonionThrustAtb>(out var thrust))
+                {
+                    ve = thrust.ExhaustVelocity;
+                    burn += thrust.FuelBurnRate * count;
+                    engines += count;
+                }
+            }
+            return new MissilePerformance(dry, Math.Max(0, fuel_kg), ve, burn, engines);
+        }
+    }
+
+    public enum MissileFuzeMode
+    {
+        Contact,
+        Proximity,
+        Timer,
+    }
+
+    /// <summary>What the player asked of the fuze. Standoff is used by Proximity only, delay by Timer only.</summary>
+    public sealed record MissileFuzeSettings(MissileFuzeMode Mode, double StandoffRange_m, double Delay_s)
+    {
+        public static MissileFuzeSettings Default => new(MissileFuzeMode.Contact, MissileGuidanceDB.DefaultProximityRadius_m, 10);
+    }
+
+    public enum FuzeMessageLevel
+    {
+        Info,
+        Warning,
+        Error,
+    }
+
+    public sealed record FuzeMessage(FuzeMessageLevel Level, string Text);
+
+    /// <summary>The fuze settings after clamping, and every message about them. <see cref="HasError"/>: the input was unusable and was replaced.</summary>
+    public sealed record FuzeValidation(MissileFuzeSettings Settings, IReadOnlyList<FuzeMessage> Messages)
+    {
+        public bool HasError => Messages.Any(m => m.Level == FuzeMessageLevel.Error);
+        public bool HasWarning => Messages.Any(m => m.Level == FuzeMessageLevel.Warning);
+    }
+
+    /// <summary>
+    /// Checks fuze input. The engine fuzes a missile by its payload component's <see cref="TriggerTypes"/>: proximity at
+    /// <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>, timer at the predicted intercept time. The standoff and
+    /// delay asked for here are not stored on the design yet, so they are reported against what will fly.
+    /// </summary>
+    public static class MissileFuzeCheck
+    {
+        public const double MinStandoff_m = 1;
+        public const double MaxStandoff_m = 100_000;
+        public const double MinDelay_s = 0.1;
+        public const double MaxDelay_s = 86_400;
+
+        public static TriggerTypes ToTrigger(MissileFuzeMode mode) => mode switch
+        {
+            MissileFuzeMode.Proximity => TriggerTypes.Prox,
+            MissileFuzeMode.Timer => TriggerTypes.Timer,
+            _ => TriggerTypes.Contact,
+        };
+
+        /// <summary>The fuze mode a payload trigger flies as; null for a trigger with no flight behaviour (Depth).</summary>
+        public static MissileFuzeMode? FromTrigger(TriggerTypes trigger) => trigger switch
+        {
+            TriggerTypes.Contact => MissileFuzeMode.Contact,
+            TriggerTypes.Prox => MissileFuzeMode.Proximity,
+            TriggerTypes.Timer => MissileFuzeMode.Timer,
+            _ => null,
+        };
+
+        /// <param name="payloadTriggers">The triggers of the payloads on the missile (empty: no warhead).</param>
+        public static FuzeValidation Validate(MissileFuzeSettings input, IReadOnlyList<TriggerTypes> payloadTriggers)
+        {
+            var messages = new List<FuzeMessage>();
+            double standoff = input.StandoffRange_m;
+            double delay = input.Delay_s;
+            var mode = Enum.IsDefined(input.Mode) ? input.Mode : MissileFuzeMode.Contact;
+            if (mode != input.Mode)
+                messages.Add(new(FuzeMessageLevel.Error, "Unknown fuze mode; set to Contact."));
+
+            if (!double.IsFinite(standoff))
+            {
+                standoff = MissileGuidanceDB.DefaultProximityRadius_m;
+                if (mode == MissileFuzeMode.Proximity)
+                    messages.Add(new(FuzeMessageLevel.Error, $"Standoff range is not a number; reset to {standoff:0.#} m."));
+            }
+            else if (standoff < MinStandoff_m || standoff > MaxStandoff_m)
+            {
+                double clamped = Math.Clamp(standoff, MinStandoff_m, MaxStandoff_m);
+                if (mode == MissileFuzeMode.Proximity)
+                    messages.Add(new(FuzeMessageLevel.Warning, $"Standoff range {standoff:0.##} m is outside {MinStandoff_m:0}-{MaxStandoff_m:0} m; clamped to {clamped:0.##} m."));
+                standoff = clamped;
+            }
+
+            if (!double.IsFinite(delay))
+            {
+                delay = MissileFuzeSettings.Default.Delay_s;
+                if (mode == MissileFuzeMode.Timer)
+                    messages.Add(new(FuzeMessageLevel.Error, $"Timer delay is not a number; reset to {delay:0.#} s."));
+            }
+            else if (delay < MinDelay_s || delay > MaxDelay_s)
+            {
+                double clamped = Math.Clamp(delay, MinDelay_s, MaxDelay_s);
+                if (mode == MissileFuzeMode.Timer)
+                    messages.Add(new(FuzeMessageLevel.Warning, $"Timer delay {delay:0.##} s is outside {MinDelay_s:0.#}-{MaxDelay_s:0} s; clamped to {clamped:0.##} s."));
+                delay = clamped;
+            }
+
+            if (payloadTriggers.Count == 0)
+            {
+                messages.Add(new(FuzeMessageLevel.Warning, "No warhead: the fuze has nothing to set off (a contact hit still strikes with the body)."));
+            }
+            else
+            {
+                var wanted = ToTrigger(mode);
+                foreach (var trigger in payloadTriggers.Distinct())
+                {
+                    if (FromTrigger(trigger) == null)
+                        messages.Add(new(FuzeMessageLevel.Warning, $"A payload uses the {trigger} trigger, which does nothing in flight; it only goes off on contact."));
+                    else if (trigger != wanted)
+                        messages.Add(new(FuzeMessageLevel.Warning, $"A payload is built with the {trigger} trigger; the missile fuzes by the payload's trigger, not this setting. Pick a payload built for {mode}."));
+                }
+            }
+
+            if (mode == MissileFuzeMode.Proximity && Math.Abs(standoff - MissileGuidanceDB.DefaultProximityRadius_m) > 1e-9)
+                messages.Add(new(FuzeMessageLevel.Info, $"In flight the proximity fuze works at {MissileGuidanceDB.DefaultProximityRadius_m:0} m for now; this standoff is not stored on the design yet."));
+            if (mode == MissileFuzeMode.Timer)
+                messages.Add(new(FuzeMessageLevel.Info, "In flight the timer is set to the predicted intercept at launch for now; this delay is not stored on the design yet."));
+
+            return new FuzeValidation(new MissileFuzeSettings(mode, standoff, delay), messages);
+        }
+    }
+
+    /// <summary>
+    /// A launcher design's size limits. NaN for a limit the design does not record. Mass comes from
+    /// <see cref="MissileLauncherAtb.LauncherSize"/>; calibre and length are the template's "Max Calibre" / "Max Length" inputs.
+    /// </summary>
+    public sealed record MissileLauncherSpec(string Id, string Name, double MaxMass_kg, double MaxCalibre_mm, double MaxLength_m, bool IsObsolete)
+    {
+        public const string CalibreProperty = "Max Calibre";
+        public const string LengthProperty = "Max Length";
+
+        public static MissileLauncherSpec? FromDesign(ComponentDesign design)
+        {
+            if (!design.TryGetAttribute<MissileLauncherAtb>(out var launcher))
+                return null;
+            return new MissileLauncherSpec(design.UniqueID, design.Name, launcher.LauncherSize,
+                PropertyOf(design, CalibreProperty), PropertyOf(design, LengthProperty), design.IsObsolete);
+        }
+
+        static double PropertyOf(ComponentDesign design, string name)
+        {
+            foreach (var (propName, _, value) in design.TemplatePropertyValues)
+            {
+                if (propName != name)
+                    continue;
+                try
+                {
+                    return Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch
+                {
+                    return double.NaN;
+                }
+            }
+            return double.NaN;
+        }
+    }
+
+    public sealed record LauncherFitResult(MissileLauncherSpec Launcher, bool Fits, IReadOnlyList<string> Problems);
+
+    /// <summary>
+    /// Which launcher designs can take a missile. Advisory only: <see cref="MissileLauncherAtb.CanLoadOrdnance"/> accepts any
+    /// ordnance today.
+    /// </summary>
+    public static class MissileLauncherFit
+    {
+        public static LauncherFitResult Check(MissileLauncherSpec launcher, double wetMass_kg, double diameter_m, double length_m)
+        {
+            var problems = new List<string>();
+            if (double.IsFinite(launcher.MaxMass_kg) && wetMass_kg > launcher.MaxMass_kg)
+                problems.Add($"Too heavy: {wetMass_kg:0.#} kg > {launcher.MaxMass_kg:0.#} kg");
+            double calibre_mm = diameter_m * 1000;
+            if (double.IsFinite(launcher.MaxCalibre_mm) && calibre_mm > launcher.MaxCalibre_mm)
+                problems.Add($"Too wide: {calibre_mm:0} mm > {launcher.MaxCalibre_mm:0} mm calibre");
+            if (double.IsFinite(launcher.MaxLength_m) && length_m > launcher.MaxLength_m)
+                problems.Add($"Too long: {length_m:0.##} m > {launcher.MaxLength_m:0.##} m");
+            return new LauncherFitResult(launcher, problems.Count == 0, problems);
+        }
+
+        /// <summary>Every launcher checked; fitting ones first, then current before obsolete, then by name.</summary>
+        public static List<LauncherFitResult> CheckAll(IEnumerable<MissileLauncherSpec> launchers, double wetMass_kg, double diameter_m, double length_m)
+            => launchers.Select(l => Check(l, wetMass_kg, diameter_m, length_m))
+                .OrderByDescending(r => r.Fits)
+                .ThenBy(r => r.Launcher.IsObsolete)
+                .ThenBy(r => r.Launcher.Name, StringComparer.Ordinal)
+                .ThenBy(r => r.Launcher.Id, StringComparer.Ordinal)
+                .ToList();
+    }
+
+    /// <summary>A warhead as readable lines, using the same formulas <see cref="MissileImpactBuilder"/> applies at detonation.</summary>
+    public static class MissileWarheadSummary
+    {
+        /// <summary>Density of the armour the shaped-charge penetration estimate is against, kg/m^3 (steel).</summary>
+        public const double ReferenceArmourDensity_kgm3 = 7850;
+
+        public static string KindOf(OrdnancePayloadAtb payload) => payload switch
+        {
+            OrdnanceExplosivePayload => "High explosive / fragmentation",
+            OrdnanceShapedPayload => "Shaped charge",
+            OrdnanceLaserPayload => "Bomb-pumped laser",
+            OrdnanceSubmunitionsPayload => "Submunitions",
+            _ => "Unknown",
+        };
+
+        /// <summary>Hydrodynamic penetration estimate of a jet, m: jet length x sqrt(liner density / armour density).</summary>
+        public static double JetPenetration_m(double jetLength_m)
+            => jetLength_m * Math.Sqrt(MissileImpactBuilder.LinerDensity_kgm3 / ReferenceArmourDensity_kgm3);
+
+        public static List<(string Label, string Value)> Lines(OrdnancePayloadAtb payload, Func<string, OrdnanceDesign?>? findOrdnance = null)
+        {
+            var lines = new List<(string, string)>
+            {
+                ("Type", KindOf(payload)),
+                ("Trigger", payload.Trigger.ToString()),
+                ("Payload mass", $"{payload.Mass:0.##} kg"),
+            };
+            switch (payload)
+            {
+                case OrdnanceExplosivePayload he:
+                {
+                    var blast = MissileImpactBuilder.BuildBlast(he.TntEquivalentMass, OVector3.Zero);
+                    lines.Add(("TNT equivalent", $"{he.TntEquivalentMass:0.##} kg"));
+                    lines.Add(("Blast", $"{blast.Energy_J / 1e6:0.#} MJ, radius {blast.Radius_m:0.#} m"));
+                    double fragTotal = he.FragmentMass * he.FragmentCount;
+                    lines.Add(("Fragments", $"{he.FragmentCount:0} x {he.FragmentMass * 1000:0.#} g"));
+                    lines.Add(("Fragment speed", $"{MissileImpactBuilder.FragmentSpeed_ms(fragTotal, he.TntEquivalentMass):0} m/s (plus closing speed)"));
+                    lines.Add(("Fragment cone", $"{he.FragmentConeAngle:0}°"));
+                    break;
+                }
+                case OrdnanceShapedPayload shaped:
+                {
+                    lines.Add(("TNT equivalent", $"{shaped.TntEquivalentMass:0.##} kg"));
+                    lines.Add(("Liner", $"R {shaped.LinerRadius_mm:0.#} mm, H {shaped.LinerDepth_mm:0.#} mm, t {shaped.LinerThickness_mm:0.#} mm"));
+                    var spec = MissileWarheadSpec.FromPayload(shaped);
+                    var jet = MissileImpactBuilder.BuildShapedJet(spec, OVector3.Zero, OVector3.UnitX, OVector3.Zero);
+                    if (jet != null)
+                    {
+                        lines.Add(("Jet", $"{jet.Mass_kg * 1000:0.#} g at {jet.RelativeVelocity_ms.Length():0} m/s"));
+                        lines.Add(("Penetration (est.)", $"{JetPenetration_m(jet.Length_m) * 1000:0} mm steel"));
+                    }
+                    else
+                    {
+                        lines.Add(("Jet", "none (liner or charge is zero)"));
+                    }
+                    break;
+                }
+                case OrdnanceLaserPayload:
+                    lines.Add(("Status", "Not delivered yet: flies as no warhead"));
+                    break;
+                case OrdnanceSubmunitionsPayload sub:
+                {
+                    var child = findOrdnance != null && !string.IsNullOrEmpty(sub.DesignId) ? findOrdnance(sub.DesignId) : null;
+                    lines.Add(("Carries", child != null ? $"{sub.Count} x {child.Name} ({child.WetMass:0.#} kg each)" : $"{sub.Count} x (unknown design)"));
+                    lines.Add(("Status", "Not delivered yet: flies as no warhead"));
+                    break;
+                }
+            }
+            return lines;
+        }
+    }
+
+    /// <summary>
+    /// The missile being edited: one payload row, one guidance row, one engine row, fuel, and any other rows a loaded
+    /// design brings. Plain data, no ImGui.
+    /// </summary>
+    public sealed class MissileDraft
+    {
+        public string Name = "New Missile";
+        public ComponentDesign? Payload;
+        public int PayloadCount = 1;
+        public ComponentDesign? Guidance;
+        public ComponentDesign? Engine;
+        public int EngineCount = 1;
+        public double Fuel_kg = 20;
+        public List<(ComponentDesign design, int count)> Others = new();
+        public MissileFuzeSettings Fuze = MissileFuzeSettings.Default;
+
+        public const double MaxFuel_kg = 1_000_000;
+        public const int MaxCount = 1000;
+
+        /// <summary>The rows <see cref="OrdnanceDesign"/> would be made from, nose parts first.</summary>
+        public List<(ComponentDesign design, int count)> Components()
+        {
+            var rows = new List<(ComponentDesign, int)>();
+            if (Payload != null && PayloadCount > 0)
+                rows.Add((Payload, PayloadCount));
+            if (Guidance != null)
+                rows.Add((Guidance, 1));
+            rows.AddRange(Others.Where(o => o.count > 0));
+            if (Engine != null && EngineCount > 0)
+                rows.Add((Engine, EngineCount));
+            return rows;
+        }
+
+        /// <summary>Clamps counts and fuel to sane ranges; NaN fuel becomes zero.</summary>
+        public void Clamp()
+        {
+            PayloadCount = Math.Clamp(PayloadCount, 1, MaxCount);
+            EngineCount = Math.Clamp(EngineCount, 1, MaxCount);
+            Fuel_kg = double.IsFinite(Fuel_kg) ? Math.Clamp(Fuel_kg, 0, MaxFuel_kg) : 0;
+        }
+
+        /// <summary>A draft of an existing design: the first payload, guidance and engine rows fill the slots, the rest are kept as other rows.</summary>
+        public static MissileDraft FromDesign(OrdnanceDesign design)
+        {
+            var draft = new MissileDraft { Name = design.Name, Fuel_kg = Math.Max(0, design.WetMass - design.DryMass), Payload = null, Guidance = null, Engine = null };
+            foreach (var (part, count) in design.Components)
+            {
+                var kind = MissileStackView.KindOf(part);
+                if ((kind == MissileSectionKind.Warhead || kind == MissileSectionKind.PayloadBay) && draft.Payload == null)
+                {
+                    draft.Payload = part;
+                    draft.PayloadCount = count;
+                }
+                else if (kind == MissileSectionKind.Guidance && draft.Guidance == null && count == 1)
+                {
+                    draft.Guidance = part;
+                }
+                else if (kind == MissileSectionKind.Engine && draft.Engine == null)
+                {
+                    draft.Engine = part;
+                    draft.EngineCount = count;
+                }
+                else
+                {
+                    draft.Others.Add((part, count));
+                }
+            }
+            if (draft.Payload != null && MissileStackView.PayloadOf(draft.Payload) is { } payload && MissileFuzeCheck.FromTrigger(payload.Trigger) is { } mode)
+                draft.Fuze = draft.Fuze with { Mode = mode };
+            return draft;
+        }
+    }
+}

@@ -362,6 +362,7 @@ namespace Pulsar4X.Client
             }
 
             ScaleBar(draw, t, origin, size);
+            draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
             Legend(draw, origin, size);
             draw.PopClipRect();
 
@@ -448,7 +449,8 @@ namespace Pulsar4X.Client
             draw.AddText(tip + new Vector2(-26f, 8f), colour, "NOSE +X");
         }
 
-        static void ScaleBar(ImDrawListPtr draw, PlanTransform t, Vector2 origin, Vector2 size)
+        /// <summary>A 1/2/5 x 10^n metre bar in the canvas's lower left corner. Also drawn by the missile stack view.</summary>
+        internal static void ScaleBar(ImDrawListPtr draw, PlanTransform t, Vector2 origin, Vector2 size)
         {
             // The largest of 1, 2, 5 x 10^n metres that fits in a fifth of the canvas.
             double maxM = size.X / 5 / t.Scale;
@@ -463,7 +465,6 @@ namespace Pulsar4X.Client
             draw.AddLine(a + new Vector2(0, -4f), a + new Vector2(0, 2f), colour, 1f);
             draw.AddLine(a + new Vector2(px, -4f), a + new Vector2(px, 2f), colour, 1f);
             draw.AddText(a + new Vector2(px + 4f, -8f), colour, $"{m:0.###} m");
-            draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
         }
 
         static void Legend(ImDrawListPtr draw, Vector2 origin, Vector2 size)
