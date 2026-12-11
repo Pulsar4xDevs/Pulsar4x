@@ -57,6 +57,7 @@
           "MaxFormula": "500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -123,6 +124,7 @@
           "MaxFormula": "500",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -331,6 +333,7 @@
           "MaxFormula": "2500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "0.1"
         },
         {
@@ -350,6 +353,7 @@
           "MaxFormula": "1e12",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "470"
         },
         {
@@ -361,6 +365,7 @@
           "MaxFormula": "TechData('tech-antenna-bandwidth')",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -394,6 +399,7 @@
           "MaxFormula": "1000",
           "MinFormula": "0.1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -405,6 +411,7 @@
           "MaxFormula": "86400",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "3600"
         },
         {
@@ -464,6 +471,7 @@
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {
@@ -481,6 +489,7 @@
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {
@@ -491,6 +500,7 @@
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {

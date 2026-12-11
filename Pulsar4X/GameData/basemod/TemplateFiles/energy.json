@@ -56,6 +56,7 @@
           "MaxFormula": "87600",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "8760"
         },
         {
@@ -194,6 +195,7 @@
           "MaxFormula": "25000",
           "MinFormula": "25",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1000"
         },
         {
@@ -549,6 +551,7 @@
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "100"
         },
         {
@@ -635,6 +638,7 @@
           "MaxFormula": "2000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "75"
         },
         {
@@ -708,6 +712,7 @@
           "MaxFormula": "500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "5"
         },
         {
@@ -774,6 +779,7 @@
           "MaxFormula": "2000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "75"
         },
         {
@@ -841,6 +847,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "1000",
           "StepFormula": "1000",
+          "LogScale": true,
           "PropertyFormula": "100000"
         },
         {

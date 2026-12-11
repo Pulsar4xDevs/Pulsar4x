@@ -56,6 +56,7 @@
           "MaxFormula": "(PropertyValue('Chamber Volume') * PropertyValue('Target Wavelength') / PropertyValue('Conversion Efficency'))",
           "MinFormula": "1",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "100000"
         },
         {
@@ -66,6 +67,7 @@
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "5000"
         },
         {
@@ -76,6 +78,7 @@
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "5000"
         },
         {
@@ -106,6 +109,7 @@
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10000"
         },
 
@@ -117,6 +121,7 @@
           "MaxFormula": "100000000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -138,6 +143,7 @@
           "MaxFormula": "PropertyValue('Chamber Volume')",
           "MinFormula": "1",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "5000"
         },
         {
@@ -264,6 +270,7 @@
           "MaxFormula": "2500",
           "MinFormula": "10",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "250"
         },
         {
@@ -284,6 +291,7 @@
           "MaxFormula": "100000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "500"
         },
         {

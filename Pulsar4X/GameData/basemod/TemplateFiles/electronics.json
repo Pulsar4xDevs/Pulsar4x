@@ -47,6 +47,7 @@
           "MaxFormula": "50000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "5.5"
         },
         {
@@ -63,6 +64,7 @@
           "MaxFormula": "1e12",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "600"
         },
         {
@@ -73,6 +75,7 @@
           "MaxFormula": "TechData('tech-antenna-bandwidth')",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "250"
         },
         {
@@ -102,6 +105,7 @@
           "MaxFormula": "1000",
           "MinFormula": "0.1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -112,6 +116,7 @@
           "MaxFormula": "86400",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "3600"
         },
         {

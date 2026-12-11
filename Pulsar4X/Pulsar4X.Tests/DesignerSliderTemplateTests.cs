@@ -29,10 +29,45 @@ public class DesignerSliderTemplateTests
         "seabed-mine/Area",
         "spice-harvester/Area",
         "warehouse-site/Storage Volume",
+        // Decimal log candidates that became whole-number sliders.
+        "admin-complex/Office Space",
+        "automine/Size",
+        "laser-weapon/Chamber Volume",
+        "missile-launcher/Max Mass",
+        "missile-payload/Explosive Mass",
+        "ordnance-cargo-hold/Rack Size",
+        "rtg/Mass",
+        "solar-farm/Area",
+        "solarArray/Area",
     };
 
     static readonly string[] DecimalLogScale =
     {
+        "fission-plant/Size",
+        "fuel-tank/Tank Radius",
+        "fuel-tank/Tank Volume",
+        "laser-weapon/Focal Length",
+        "laser-weapon/Lens Diameter",
+        "laser-weapon/Power Input",
+        "laser-weapon/Radiator Volume",
+        "laser-weapon/Target Wavelength",
+        "missile-electronics-suite/Antenna Size",
+        "missile-electronics-suite/Detection Bandwidth",
+        "missile-electronics-suite/Ideal Detection Wavelength",
+        "missile-electronics-suite/Resolution",
+        "missile-electronics-suite/Scan Time",
+        "missile-launcher/Max Calibre",
+        "missile-payload/Liner Radius",
+        "ordnance-cargo-hold/Cargo Transfer Rate",
+        "ordnance-cargo-hold/Transfer Range",
+        "oxidiser-turbine/Size",
+        "passive-sensor/Antenna Size",
+        "passive-sensor/Detection Bandwidth",
+        "passive-sensor/Ideal Detection Wavelength",
+        "passive-sensor/Resolution",
+        "passive-sensor/Scan Time",
+        "reactor/Lifetime",
+        "thermal-plant/Output",
     };
 
     static readonly string[] ConvertedToWholeNumber =
