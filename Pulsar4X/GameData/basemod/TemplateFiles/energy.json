@@ -110,7 +110,7 @@
           "DescriptionFormula": "'Mass of the bank'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "25000",
-          "MinFormula": "1000",
+          "MinFormula": "25",
           "StepFormula": "250",
           "PropertyFormula": "1500"
         },
