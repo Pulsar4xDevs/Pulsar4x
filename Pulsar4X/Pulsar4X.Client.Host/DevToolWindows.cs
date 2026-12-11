@@ -106,6 +106,16 @@ public static class DevToolWindows
         });
 
         state.RegisterDevTool(new DevToolRegistration(
+            "missile-design", "Design a new Missile",
+            () => MissileDesignWindow.GetInstance().ToggleActive(),
+            () => MissileDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.Toolbar)
+        {
+            ToolbarIcon = () => state.Img_DesignOrdnance(),
+            Order = 120,
+        });
+
+        state.RegisterDevTool(new DevToolRegistration(
             "components-window", "Show Components Window",
             () => ComponentsWindow.GetInstance().ToggleActive(),
             () => ComponentsWindow.GetInstance().GetActive(),
