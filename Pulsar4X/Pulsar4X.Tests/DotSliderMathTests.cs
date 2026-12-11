@@ -106,6 +106,41 @@ public class DotSliderMathTests
         }
     }
 
+    [Test]
+    public void LinearDot_SitsAtTheValuesLinearPosition()
+    {
+        // Track 100..300 px, 25..5000 kg. 2500 kg is (2500 - 25) / 4975 of the way along.
+        Assert.That(DotSliderMath.DotPx(2500, 25, 5000, 100, 200, logDot: false), Is.EqualTo(100 + 200 * 2475 / 4975.0).Within(1e-3));
+        Assert.That(DotSliderMath.DotPx(25, 25, 5000, 100, 200, logDot: false), Is.EqualTo(100f));
+        Assert.That(DotSliderMath.DotPx(5000, 25, 5000, 100, 200, logDot: false), Is.EqualTo(300f));
+        Assert.That(DotSliderMath.DotPx(1, 25, 5000, 100, 200, logDot: false), Is.EqualTo(100f));
+        Assert.That(DotSliderMath.DotPx(9999, 25, 5000, 100, 200, logDot: false), Is.EqualTo(300f));
+        // The log dot for the same value is where the log slider puts it.
+        Assert.That(DotSliderMath.DotPx(2500, 25, 5000, 100, 200, logDot: true), Is.EqualTo(DotSliderMath.LogValueToPx(2500, 25, 5000, 100, 200)));
+    }
+
+    [Test]
+    public void LinearDot_DragGivesTheLogSlidersValue_ButTheDotIsNotUnderThePointer()
+    {
+        // Both sliders turn a pointer x into a value the same way: LogPxToValue, then SnapToStep.
+        // Halfway along gives 350 kg; the linear dot for 350 kg is near the left end.
+        double mid = DotSliderMath.SnapToStep(DotSliderMath.LogPxToValue(200, 25, 5000, 100, 200), 25, 25, 5000);
+        Assert.That(mid, Is.EqualTo(350));
+        Assert.That(DotSliderMath.DotPx(mid, 25, 5000, 100, 200, logDot: false), Is.EqualTo(100 + 200 * 325 / 4975.0).Within(1e-3));
+
+        float lastDot = float.MinValue;
+        for (float x = 100; x <= 300; x += 0.25f)
+        {
+            double value = DotSliderMath.SnapToStep(DotSliderMath.LogPxToValue(x, 25, 5000, 100, 200), 25, 25, 5000);
+            float dot = DotSliderMath.DotPx(value, 25, 5000, 100, 200, logDot: false);
+            Assert.That(dot, Is.EqualTo(DotSliderMath.ValueToPx(value, 25, 5000, 100, 200)));
+            Assert.That(dot, Is.LessThanOrEqualTo(x + 1e-3f), "the linear dot never runs ahead of the pointer");
+            Assert.That(dot, Is.GreaterThanOrEqualTo(lastDot));
+            lastDot = dot;
+        }
+        Assert.That(lastDot, Is.EqualTo(300f));
+    }
+
     [TestCase(37.4, 25, 25, 5000, 25)]
     [TestCase(37.5, 25, 25, 5000, 50)]
     [TestCase(353.55, 25, 25, 5000, 350)]

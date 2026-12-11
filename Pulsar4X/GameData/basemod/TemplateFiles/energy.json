@@ -113,6 +113,7 @@
           "MinFormula": "25",
           "StepFormula": "25",
           "LogScale": true,
+          "LogScaleCompareLinearDot": true,
           "PropertyFormula": "1500"
         },
         {

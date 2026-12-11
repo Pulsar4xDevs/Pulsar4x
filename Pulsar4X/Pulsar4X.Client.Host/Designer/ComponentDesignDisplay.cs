@@ -781,10 +781,20 @@ namespace Pulsar4X.Client
             double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
+            bool compare = property.LogScale && property.LogScaleCompareLinearDot;
+            if (compare)
+                ImGui.TextDisabled("Log (dot follows mouse)");
             ImGui.SetNextItemWidth(sizeAvailable.X);
             bool slid = property.LogScale
                 ? DotSlider.SliderIntLog("##scaler" + property.Name, ref val, (int)min, (int)max, property.StepValue)
                 : DotSlider.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max);
+            if (compare)
+            {
+                ImGui.TextDisabled("Log output, dot at linear position");
+                ImGui.SetNextItemWidth(sizeAvailable.X);
+                if (DotSlider.SliderIntLogLinearDot("##scalerLinearDot" + property.Name, ref val, (int)min, (int)max, property.StepValue))
+                    slid = true;
+            }
             if(slid)
             {
                 property.SetValueFromInput(val);

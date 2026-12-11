@@ -27,6 +27,31 @@ A flag was picked over a new `GuiHint` because `GuiSelectionMaxMinInt` is matche
 - `Pulsar4X.Client.Host/Designer/ComponentDesignDisplay.cs`: `GuiHintMaxMinInt` calls `SliderIntLog` when `property.LogScale` is set.
 - Tests: `DotSliderMathTests` (ends, monotonic drag, snap and clamp, min <= 0 fallback, zero-width range) and `BatteryTests` (only the Battery Bank Mass has the flag).
 
+## Comparison: second log slider, dot at the linear position (11 Dec 2026)
+
+Jon, 11 Dec 2026 5:48 PM NZDT: "can you give me one where the slider pip location is linear but the output is log? ... give me both in the battery so I can compare." At 5:52 PM he picked: "Draw the dot at the value's linear position, and keep the drag changing the value logarithmically".
+
+**This is for comparison only. Jon will pick one of the two afterwards; the other slider and its flag then come out.**
+
+On the ship Battery Bank Mass, the designer shows two sliders, one above the other. Both edit the same Mass value, and there is one number box (InputInt) below them, unchanged:
+
+1. "Log (dot follows mouse)": the existing log slider. The dot sits at the value's log position, under the pointer.
+2. "Log output, dot at linear position": a new slider. A drag or click maps the pointer x to value = min * (max/min)^t and snaps to the 25 kg step, exactly as slider 1 does. The dot is drawn at the value's linear position (`DotSliderMath.ValueToPx`), so 2500 kg sits near the middle. The dot does not stay under the pointer. Halfway along gives 350 kg, drawn about 6.5 % along the track. This is intended.
+
+Opted in by a second optional template field, `"LogScaleCompareLinearDot": true` (`ComponentTemplatePropertyBlueprint.LogScaleCompareLinearDot`, read through `ComponentDesignProperty.LogScaleCompareLinearDot`). It only has an effect together with `"LogScale": true`. Only `battery-bank` / `Mass` sets it; `BatteryTests.Templates_OnlyTheShipBatteryBankMassShowsTheLinearDotCompareSlider` checks that, and that the grid battery has neither flag.
+
+Code:
+- `DotSliderMath.DotPx(value, min, max, trackLeft, trackWidth, logDot)`: the dot x, log or linear position. `DotSlider.DrawTrack` uses it for every slider.
+- `DotSlider.SliderIntLogLinearDot(label, ref v, min, max, step)`: the same drag path as `SliderIntLog`, with the dot at the linear position.
+- `ComponentDesignDisplay.GuiHintMaxMinInt`: when both flags are set, draws the two labels and the second slider (id `##scalerLinearDot<Name>`).
+- Tests in `DotSliderMathTests`: `LinearDot_SitsAtTheValuesLinearPosition` and `LinearDot_DragGivesTheLogSlidersValue_ButTheDotIsNotUnderThePointer`.
+
+### Questions on the comparison
+
+6. The labels are drawn as dimmed text (`ImGui.TextDisabled`) at the normal font size, because the designer has no small font at hand. Is that fine for a temporary comparison?
+7. Once Jon picks: if he picks the linear-dot slider, should it replace the log slider under the same `"LogScale"` flag, with `LogScaleCompareLinearDot` and the labels removed? Or should both stay selectable per template?
+8. With the linear dot, the fill bar runs to the dot, so it shows the linear share of the range, not the share of the drag. Is that what he wants?
+
 ## Open questions for Jon
 
 1. Snapping goes to multiples of the step counted from 0, not from min. With min 25 and step 25 these are the same. Should a property whose min is not a multiple of its step count steps from min instead?

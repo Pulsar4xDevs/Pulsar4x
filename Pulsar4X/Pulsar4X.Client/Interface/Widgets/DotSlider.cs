@@ -67,6 +67,22 @@ public static class DotSlider
         return true;
     }
 
+    /// <summary>
+    /// As <see cref="SliderIntLog"/>: a drag or click maps the pointer to a value on the log scale
+    /// and snaps it to the step. But the dot is drawn at the value's linear position, so it does
+    /// not stay under the pointer. For comparing with <see cref="SliderIntLog"/>.
+    /// </summary>
+    public static bool SliderIntLogLinearDot(string label, ref int v, int min, int max, double step, string format = "%d", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
+    {
+        double value = v;
+        Draw(label, ref value, min, max, format, flags, isInt: true, logStep: step, linearDot: true);
+        int next = (int)value;
+        if (next == v)
+            return false;
+        v = next;
+        return true;
+    }
+
     /// <summary>The ImGui.SliderScalar(Double) form. ImGui's default double format is "%f".</summary>
     public static bool SliderDouble(string label, ref double v, double min, double max, string format = "%f", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
     {
@@ -78,8 +94,11 @@ public static class DotSlider
         return true;
     }
 
-    /// <summary>A null <paramref name="logStep"/> is the plain linear slider.</summary>
-    static void Draw(string label, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, double? logStep = null)
+    /// <summary>
+    /// A null <paramref name="logStep"/> is the plain linear slider. <paramref name="linearDot"/>
+    /// draws a log slider's dot at the value's linear position.
+    /// </summary>
+    static void Draw(string label, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, double? logStep = null, bool linearDot = false)
     {
         format ??= isInt ? "%d" : "%f";
         float width = MathF.Max(1f, ImGui.CalcItemWidth());
@@ -91,7 +110,7 @@ public static class DotSlider
         if (_editId != 0 && _editId == id)
             DrawEditor(label, ref value, min, max, flags, isInt, width);
         else
-            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep);
+            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep, linearDot);
 
         if (visible.Length > 0)
         {
@@ -101,7 +120,7 @@ public static class DotSlider
         ImGui.EndGroup();
     }
 
-    static void DrawTrack(string label, uint id, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, float width, float height, double? logStep)
+    static void DrawTrack(string label, uint id, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, float width, float height, double? logStep, bool linearDot)
     {
         var io = ImGui.GetIO();
         var origin = ImGui.GetCursorScreenPos();
@@ -149,9 +168,7 @@ public static class DotSlider
         // GetColorU32 applies the style alpha, so a slider inside BeginDisabled draws faded.
         var draw = ImGui.GetWindowDrawList();
         float trackY = origin.Y + height * 0.5f;
-        float dotX = logStep != null
-            ? DotSliderMath.LogValueToPx(value, min, max, trackLeft, trackWidth)
-            : DotSliderMath.ValueToPx(value, min, max, trackLeft, trackWidth);
+        float dotX = DotSliderMath.DotPx(value, min, max, trackLeft, trackWidth, logDot: logStep != null && !linearDot);
         draw.AddRectFilled(
             new Vector2(trackLeft, trackY - trackHeight * 0.5f),
             new Vector2(trackRight, trackY + trackHeight * 0.5f),
