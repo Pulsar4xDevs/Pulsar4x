@@ -30,6 +30,21 @@ namespace Pulsar4X.Ships.Shapes
             return new ComponentShapeSpec { Zones = { zone } };
         }
 
+        /// <summary>
+        /// Fallback for a storage template without a Shape block: a wall holding all of the ResourceCost round a hollow
+        /// that holds <paramref name="contents"/> ("fuel", "cargo"). The hollow has no structure of its own; what it holds
+        /// is the ship's stored goods, not part of the component.
+        /// </summary>
+        public static ComponentShapeSpec Tank(IReadOnlyDictionary<string, long> resourceCost, string contents)
+        {
+            var wall = Default(resourceCost).Zones[0];
+            wall.Id = "wall";
+            wall.Op = ZoneOp.Shell;
+            wall.Thickness = 0.05;
+            var hollow = new ShapeZone { Id = "contents", X = 0.05, W = 0.9, H = 0.9, Contents = contents };
+            return new ComponentShapeSpec { Zones = { wall, hollow } };
+        }
+
         /// <summary>Problems with a spec: empty or repeated zone ids, zones outside the envelope, bad shares. Empty when fine.</summary>
         public static List<string> Validate(ComponentShapeSpec spec)
         {

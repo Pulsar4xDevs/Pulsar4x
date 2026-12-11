@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 
 namespace Pulsar4X.Ships.Layout;
 
@@ -10,6 +11,8 @@ namespace Pulsar4X.Ships.Layout;
 //   +Y = port, -Y = starboard.
 // Ships are treated as roughly 4-way symmetric: there is no "up" in space, so the plan view is the only view.
 // With +X right and +Y up this is the usual right-handed frame, so counter-clockwise polygons have positive area.
+// A ShipLayout is saved with its ShipDesign, so the values below save only what they are built from: derived properties
+// are [JsonIgnore] (RectM.MirroredY would otherwise recurse for ever).
 
 /// <summary>
 /// A point or a direction in the plan view, in metres. +X is fore, +Y is port (see <see cref="ShipLayout"/>).
@@ -23,6 +26,7 @@ public readonly record struct Vec2(double X, double Y)
     /// <summary>Z of the 3D cross product: positive when <paramref name="b"/> lies counter-clockwise of <paramref name="a"/>.</summary>
     public static double Cross(Vec2 a, Vec2 b) => a.X * b.Y - a.Y * b.X;
 
+    [JsonIgnore]
     public double Length => Math.Sqrt(X * X + Y * Y);
 }
 
@@ -35,16 +39,17 @@ public readonly record struct RectM(Vec2 Centre, double Length, double Width)
     public RectM(double centreX, double centreY, double length, double width)
         : this(new Vec2(centreX, centreY), length, width) { }
 
-    public double MinX => Centre.X - Length / 2;
-    public double MaxX => Centre.X + Length / 2;
-    public double MinY => Centre.Y - Width / 2;
-    public double MaxY => Centre.Y + Width / 2;
-    public double Area => Length * Width;
+    [JsonIgnore] public double MinX => Centre.X - Length / 2;
+    [JsonIgnore] public double MaxX => Centre.X + Length / 2;
+    [JsonIgnore] public double MinY => Centre.Y - Width / 2;
+    [JsonIgnore] public double MaxY => Centre.Y + Width / 2;
+    [JsonIgnore] public double Area => Length * Width;
 
     public static RectM FromMinMax(double minX, double minY, double maxX, double maxY)
         => new(new Vec2((minX + maxX) / 2, (minY + maxY) / 2), maxX - minX, maxY - minY);
 
     /// <summary>The same rectangle reflected across the centreline (Y -> -Y): port becomes starboard.</summary>
+    [JsonIgnore]
     public RectM MirroredY => new(new Vec2(Centre.X, -Centre.Y), Length, Width);
 
     public RectM Union(RectM other)
@@ -85,6 +90,7 @@ public sealed class Polygon2 : IEquatable<Polygon2>
 {
     private readonly Vec2[] _vertices;
 
+    [JsonConstructor]
     public Polygon2(IEnumerable<Vec2> vertices)
     {
         var list = vertices.ToArray();
@@ -97,8 +103,10 @@ public sealed class Polygon2 : IEquatable<Polygon2>
 
     public IReadOnlyList<Vec2> Vertices => _vertices;
 
+    [JsonIgnore]
     public double Area => Math.Abs(SignedArea(_vertices));
 
+    [JsonIgnore]
     public RectM Bounds
         => RectM.FromMinMax(_vertices.Min(v => v.X), _vertices.Min(v => v.Y), _vertices.Max(v => v.X), _vertices.Max(v => v.Y));
 

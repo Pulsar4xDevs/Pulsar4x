@@ -12,7 +12,9 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
+using Pulsar4X.Modding;
 using Pulsar4X.Names;
+using Pulsar4X.Ships.Layout;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Ships
@@ -211,6 +213,44 @@ namespace Pulsar4X.Ships
         public int CreditCost;
         public EntityDamageProfileDB DamageProfileDB;
 
+        /// <summary>
+        /// The design's plan-view layout (see <see cref="ShipLayout"/>), saved with the design. Null until first needed:
+        /// designs from data, new designs and saves from before layouts get one from <see cref="GetOrCreateLayout"/>.
+        /// </summary>
+        public ShipLayout? Layout { get; set; }
+
+        /// <summary>The layout's version: 0 with no layout, 1 for the first, one more for each re-layout.</summary>
+        [JsonIgnore]
+        public int LayoutVersion => Layout?.LayoutVersion ?? 0;
+
+        /// <summary>The layout style (a <see cref="LayoutStylePresets"/> id). Null or unknown means the default style.</summary>
+        public string? LayoutStyleId { get; set; }
+
+        /// <summary>Hull diameter in metres. Null works it out from the volume and the style's aspect (see <see cref="ShipDesignLayout.HullFor"/>).</summary>
+        public double? HullDiameterM { get; set; }
+
+        /// <summary>
+        /// The saved layout while it still places exactly the design's slots; otherwise a new one, laid out with the old as
+        /// previous (pinned slots stay put), saved on the design and returned.
+        /// </summary>
+        public ShipLayout GetOrCreateLayout(ModDataStore? data)
+        {
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            var layout = Layout;
+            if (layout != null && ShipDesignLayout.Matches(layout, slots))
+                return layout;
+            layout = ShipDesignLayout.Solve(this, slots, layout);
+            Layout = layout;
+            return layout;
+        }
+
+        /// <summary>Lays the design out again (after a style or hull change), the current layout as previous. Returns the new layout.</summary>
+        public ShipLayout Relayout(ModDataStore? data)
+        {
+            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            return Layout;
+        }
+
         [JsonConstructor]
         internal ShipDesign()
         {
@@ -379,6 +419,10 @@ namespace Pulsar4X.Ships
             {
                 Tanker = Tanker,
                 IsObsolete = IsObsolete,
+                // Same components, so the same slot ids: the layout carries over.
+                Layout = Layout,
+                LayoutStyleId = LayoutStyleId,
+                HullDiameterM = HullDiameterM,
             };
 
             return newDesign;

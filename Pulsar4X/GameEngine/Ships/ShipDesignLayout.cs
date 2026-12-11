@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Components;
+using Pulsar4X.Energy;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Ships
+{
+    /// <summary>
+    /// Turns ship designs and component designs into the plain inputs of <see cref="AutoLayoutSolver"/>, so the layout
+    /// code does not need to know about designs. Slot ids are the ones live components carry
+    /// (<see cref="ShipFactory.SlotIdFor"/>), so a layout placement and a <see cref="ComponentInstance"/> share an id.
+    /// </summary>
+    public static class ShipDesignLayout
+    {
+        /// <summary>A component with no volume still gets a small footprint, so it can be hit and drawn.</summary>
+        public const double MinSlotVolumeM3 = 1e-3;
+
+        /// <summary>Smallest hull diameter worked out from the volume.</summary>
+        public const double MinHullDiameterM = 1.0;
+
+        /// <summary>The store type of fuel tanks (see cargoTypes.json).</summary>
+        public const string FuelStoreTypeId = "fuel-storage";
+
+        /// <summary>The style a design id names: a preset by id, else the defaults.</summary>
+        public static ResolvedLayoutStyle StyleFor(string? styleId)
+        {
+            var preset = LayoutStylePresets.All.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
+            return preset != null ? LayoutStyle.Resolve(preset) : ResolvedLayoutStyle.Defaults;
+        }
+
+        /// <summary>
+        /// Diameter of a cylinder of the given volume whose length is <paramref name="aspect"/> diameters:
+        /// V = PI D^2 / 4 x aspect D, so D = cbrt(4 V / (PI aspect)). At least <see cref="MinHullDiameterM"/>.
+        /// </summary>
+        public static double DiameterForVolume(double volumeM3, double aspect)
+        {
+            double a = aspect > 0 ? aspect : 1.0;
+            return Math.Max(MinHullDiameterM, Math.Cbrt(4 * Math.Max(volumeM3, 0) / (Math.PI * a)));
+        }
+
+        /// <summary>The hull a design is laid out on: its own diameter if set, else one from its volume and the style.</summary>
+        public static LayoutHullInput HullFor(ShipDesign design, ResolvedLayoutStyle style)
+        {
+            double diameter = design.HullDiameterM is > 0 ? design.HullDiameterM.Value
+                : DiameterForVolume(design.Components.Sum(c => Math.Max(c.design.VolumePerUnit, 0) * c.count), style.TargetAspect);
+            double armorM = design.Armor.type != null ? Math.Max(0, design.Armor.thickness) / 1000.0 : 0;
+            return new LayoutHullInput(diameter, null, armorM);
+        }
+
+        /// <summary>The template's own Shape block, or null when it has none (or the template is unknown).</summary>
+        public static ComponentShapeSpec? TemplateShapeOf(ComponentDesign design, ModDataStore? data)
+        {
+            if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
+                return null;
+            return template.Shape;
+        }
+
+        /// <summary>The shape of a component: its template's Shape block, a tank for storage without one, else one solid block.</summary>
+        public static ComponentShapeSpec ShapeOf(ComponentDesign design, ModDataStore? data)
+        {
+            var own = TemplateShapeOf(design, data);
+            if (own != null)
+                return own;
+            if (design.TryGetAttribute<CargoStorageAtb>(out var storage))
+                return ComponentShapes.Tank(design.ResourceCosts, storage.StoreTypeID == FuelStoreTypeId ? "fuel" : "cargo");
+            return ComponentShapes.Default(design.ResourceCosts);
+        }
+
+        /// <summary>What a component is for, from its attributes. The first match wins, in the order below.</summary>
+        public static CoreCategory CategoryOf(ComponentDesign design)
+        {
+            if (design.HasAttribute<NewtonionThrustAtb>() || design.HasAttribute<WarpDriveAtb>())
+                return CoreCategory.Engines;
+            if (design.HasAttribute<GenericBeamWeaponAtb>() || design.HasAttribute<GenericWeaponAtb>())
+                return CoreCategory.Weapons;
+            if (design.HasAttribute<SensorReceiverAtb>())
+                return CoreCategory.Sensors;
+            if (design.HasAttribute<EnergySolarGenerationAtb>())
+                return CoreCategory.Solar;
+            if (design.HasAttribute<PowerPlantAtb>() || design.HasAttribute<EnergyGenerationAtb>())
+                return CoreCategory.Reactor;
+            if (design.HasAttribute<OfficerSlotsAtb>())
+                return CoreCategory.Bridge;
+            if (design.HasAttribute<CrewQuartersAtb>())
+                return CoreCategory.Crew;
+            if (design.TryGetAttribute<CargoStorageAtb>(out var storage))
+                return storage.StoreTypeID == FuelStoreTypeId ? CoreCategory.Fuel : CoreCategory.Cargo;
+            return CoreCategory.Other;
+        }
+
+        /// <summary>
+        /// Where a component sits against the armour. Sensors are always <see cref="LayoutMountKind.Surface"/> (a dish flush on
+        /// the hull). Warp drives are internal machinery. Otherwise a template's Shape block says it (Internal; External, which
+        /// crosses the hull, is a straddler; Surface, mounted outside, is external); without one the category decides.
+        /// </summary>
+        public static LayoutMountKind MountKindOf(ComponentDesign design, CoreCategory category, ComponentShapeSpec? ownShape)
+        {
+            if (category == CoreCategory.Sensors)
+                return LayoutMountKind.Surface;
+            if (design.HasAttribute<WarpDriveAtb>() && !design.HasAttribute<NewtonionThrustAtb>())
+                return LayoutMountKind.Internal;
+            if (ownShape == null)
+                return LayoutMountKind.Auto;
+            return ownShape.Placement.Exposure switch
+            {
+                ShapeExposure.Internal => LayoutMountKind.Internal,
+                ShapeExposure.External => LayoutMountKind.Straddle,
+                ShapeExposure.Surface => LayoutMountKind.External,
+                _ => LayoutMountKind.Auto,
+            };
+        }
+
+        public static LayoutFace FacesOf(ShapeFaces faces)
+        {
+            var result = LayoutFace.None;
+            if (faces.HasFlag(ShapeFaces.Fore))
+                result |= LayoutFace.Fore;
+            if (faces.HasFlag(ShapeFaces.Aft))
+                result |= LayoutFace.Aft;
+            if (faces.HasFlag(ShapeFaces.Port))
+                result |= LayoutFace.Port;
+            if (faces.HasFlag(ShapeFaces.Starboard))
+                result |= LayoutFace.Starboard;
+            return result;
+        }
+
+        /// <summary>One layout slot for one component in slot <paramref name="slotId"/>.</summary>
+        public static LayoutSlotInput SlotInput(string slotId, ComponentDesign design, ModDataStore? data)
+        {
+            var own = TemplateShapeOf(design, data);
+            var category = CategoryOf(design);
+            double arc = own?.Placement.ClearArcDeg ?? 0;
+            return new LayoutSlotInput
+            {
+                SlotId = slotId,
+                ComponentDesignId = design.UniqueID,
+                VolumeM3 = Math.Max(MinSlotVolumeM3, design.VolumePerUnit),
+                Category = category,
+                MountKind = MountKindOf(design, category, own),
+                AspectHint = own != null ? own.Envelope.Aspect : design.AspectRatio > 0 ? design.AspectRatio : 1.0,
+                // ComponentShapeSpec has no length of its own: the envelope aspect sets the footprint.
+                PreferredLengthM = null,
+                AllowedFaces = own != null ? FacesOf(own.Placement.Faces) : LayoutFace.None,
+                ClearArc = arc > 0 ? new ClearArcRequirement(LayoutFace.None, arc / 2, 0) : null,
+            };
+        }
+
+        /// <summary>Every slot of the design, row by row, with the ids <see cref="ShipFactory.CreateShip"/> gives.</summary>
+        public static List<LayoutSlotInput> SlotInputs(ShipDesign design, ModDataStore? data)
+        {
+            var slots = new List<LayoutSlotInput>();
+            for (int row = 0; row < design.Components.Count; row++)
+            {
+                var (component, count) = design.Components[row];
+                for (int n = 0; n < count; n++)
+                    slots.Add(SlotInput(ShipFactory.SlotIdFor(row, n, component), component, data));
+            }
+            return slots;
+        }
+
+        /// <summary>
+        /// Lays out <paramref name="slots"/> for <paramref name="design"/>. A slot pinned in <paramref name="previous"/> is pinned
+        /// again, so it keeps its placement and the rest flow around it.
+        /// </summary>
+        public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
+        {
+            var style = StyleFor(design.LayoutStyleId);
+            var inputs = slots.Select(s => previous?.Find(s.SlotId) is { Pinned: true } ? s with { Pinned = true } : s).ToList();
+            return new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style, previous);
+        }
+
+        /// <summary>True when <paramref name="layout"/> places exactly these slots, each with the same component design.</summary>
+        public static bool Matches(ShipLayout layout, IReadOnlyList<LayoutSlotInput> slots)
+        {
+            if (layout.Slots.Count != slots.Count)
+                return false;
+            foreach (var slot in slots)
+            {
+                var placed = layout.Find(slot.SlotId);
+                if (placed == null || placed.ComponentDesignId != slot.ComponentDesignId)
+                    return false;
+            }
+            return true;
+        }
+    }
+}
