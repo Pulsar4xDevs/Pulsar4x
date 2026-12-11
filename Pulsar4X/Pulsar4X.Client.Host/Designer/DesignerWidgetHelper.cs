@@ -41,7 +41,7 @@ public static class DesignerWidgetHelper
     /// its design research is not done. Completing that research unlocks it into <c>CargoGoods</c>.
     /// </summary>
     public static bool IsPrototype(FactionDataStore data, ComponentDesign design)
-        => data.LockedCargoGoods.Contains(design.UniqueID);
+        => Pulsar4X.Ships.ShipDesignEdit.IsPrototypeComponent(data, design);
 
     /// <summary>
     /// The partner of a linked pair drawn as one widget, when both are plain sliders. Other linked pairs are left
