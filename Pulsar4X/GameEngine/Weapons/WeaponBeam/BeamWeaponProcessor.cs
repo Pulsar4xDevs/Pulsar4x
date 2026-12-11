@@ -5,6 +5,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Events;
 using Pulsar4X.Movement;
 
@@ -114,26 +115,20 @@ public class BeamWeaponProcessor : IHotloopProcessor
 
     private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime)
     {
-        // var posRelativeToTarget = futurePosTime.pos - state.AbsolutePosition;
-        // var shipFutureVel = beamInfo.TargetEntity.GetAbsoluteFutureVelocity(nowTime + TimeSpan.FromSeconds(futurePosTime.seconds));
-        // var relativeVelocity = shipFutureVel - beamInfo.VelocityVector;
-        // var freq = beamInfo.Frequency;
+        // The beam's travel direction, turned into the target's ship frame. Its whole energy arrives as one pulse.
+        var target = beamInfo.TargetEntity;
+        var facing = ShipFacing.GetFacing(target, nowTime);
+        var hit = new BeamHit(
+            facing.ImpactFrom(beamInfo.VelocityVector),
+            beamInfo.Energy,
+            DurationS: 1,
+            WavelengthNm: beamInfo.Frequency, // FireBeamWeapon stores the wavelength (nm) here
+            BeamRadiusM: 0,                    // the engine's smallest spot
+            SourceId: beamInfo.FiredBy.ToString());
+        var attacker = target.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) ? firedBy : null;
+        var damageResult = target.Manager.Game.Damage.ResolveAndApply(target, new DamageEvent[] { hit }, attacker);
 
-        // DamageFragment damage = new DamageFragment()
-        // {
-        //     Velocity = new Vector2(relativeVelocity.X, relativeVelocity.Y),
-        //     RelativePosition = ((int)posRelativeToTarget.X, (int)posRelativeToTarget.Y),
-        //     Mass = 0.000001f,
-        //     Density = 1000,
-        //     Momentum = (float)(UniversalConstants.Science.PlankConstant * freq),
-        //     Length = (float)(beamInfo.Positions[0] - beamInfo.Positions[1]).Length(),
-        //     Energy = beamInfo.Energy,
-        // };
-        // DamageProcessor.OnTakingDamage(beamInfo.TargetEntity, damage);
-
-        var damageResult = SimpleDamage.OnTakingDamage(beamInfo.TargetEntity, 100, 500);
-
-        if(damageResult.Destroyed)
+        if(damageResult.ShipDestroyed)
         {
             // Target was destroyed
             beamInfo.OwningEntity.Manager.Game.Events.Publish(
@@ -150,14 +145,14 @@ public class BeamWeaponProcessor : IHotloopProcessor
                         beamInfo.TargetEntity.FactionOwnerID
                     }));
         }
-        else if(damageResult.Damage > 0)
+        else if(damageResult.ComponentsDamaged > 0)
         {
             // Target took damage
             beamInfo.OwningEntity.Manager.Game.Events.Publish(
                 Event.Create(
                     EventType.TargetHit,
                     nowTime,
-                    $"Target hit for {damageResult.Damage} damage",
+                    $"Target hit: {damageResult.ComponentsDamaged} components damaged, {damageResult.ComponentsDestroyed} destroyed",
                     beamInfo.OwningEntity.FactionOwnerID,
                     beamInfo.OwningEntity.Manager.ManagerID,
                     beamInfo.TargetEntity.Id,

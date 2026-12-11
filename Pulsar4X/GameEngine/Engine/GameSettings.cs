@@ -194,6 +194,23 @@ namespace Pulsar4X.Engine
 
         #endregion
 
+        #region Damage
+
+        /// <summary>The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".</summary>
+        public string DamageEngineId { get; set; } = Pulsar4X.Damage.SimpleDamageEngine.EngineId;
+
+        /// <summary>Options handed to the damage engine when it is created. Keys are engine specific.</summary>
+        public Dictionary<string, string> DamageEngineOptions { get; set; } = new();
+
+        /// <summary>
+        /// When true, a fight no player faction can see (no player owns either side and no player has a sensor contact
+        /// on either) uses the "simple" engine whatever <see cref="DamageEngineId"/> is. Judged by game state, never by
+        /// the UI camera.
+        /// </summary>
+        public bool UseSimpleForOutOfViewNpcCombat { get; set; } = true;
+
+        #endregion
+
         /// <summary>How much history and event log a long game keeps (backlog item 10).</summary>
         public DataRetentionSettings Retention { get; set; } = new DataRetentionSettings();
 
