@@ -92,6 +92,19 @@ namespace Pulsar4X.Components
             get { return Design.DestructionPercent; }
         }
 
+        /// <summary>
+        /// True while health is above <see cref="StopWorkingAtPercent"/>. The threshold is clamped to 0..0.99, so a
+        /// design whose DestructionPercent is 1 or more (bad data) still works at full health.
+        /// </summary>
+        public bool IsWorking => HealthPercent > Math.Clamp(StopWorkingAtPercent, 0f, 0.99f);
+
+        /// <summary>
+        /// The component's place in its ship, stable across save and load: the id damage engines report against. Set
+        /// when the ship is built; an instance added without one gets "design id#n" from its ComponentInstancesDB.
+        /// </summary>
+        [JsonProperty]
+        public string? SlotId { get; internal set; }
+
         [JsonProperty]
         private Dictionary<Type, ComponentAbilityState> _instanceAbilities = new Dictionary<Type, ComponentAbilityState>();
 
@@ -170,6 +183,7 @@ namespace Pulsar4X.Components
             IsEnabled = instance.IsEnabled;
             ComponentLoadPercent = instance.ComponentLoadPercent;
             Name = instance.Name;
+            SlotId = instance.SlotId;
         }
 
     }

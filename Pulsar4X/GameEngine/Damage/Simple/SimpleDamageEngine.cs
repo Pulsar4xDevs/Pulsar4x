@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Engine;
+
+namespace Pulsar4X.Damage;
+
+/// <summary>Makes <see cref="SimpleDamageEngine"/>s. Always registered.</summary>
+public sealed class SimpleDamageEngineFactory : IDamageEngineFactory
+{
+    public DamageEngineInfo Info => SimpleDamageEngine.StaticInfo;
+
+    public IDamageEngine Create(DamageEngineContext context) => new SimpleDamageEngine(context);
+}
+
+/// <summary>
+/// The "simple" damage engine: one top-down slice, armour plates that soak a share of each hit, and the rest of the
+/// energy spent wrecking the components along the hit's line. Deterministic from the batch seed, whatever the thread
+/// count. The formula is written out in docs/plans/damage-core-contract-notes.md.
+/// </summary>
+public sealed class SimpleDamageEngine : IDamageEngine
+{
+    public const string EngineId = "simple";
+    public const string EngineVersion = "1";
+
+    public static readonly DamageEngineInfo StaticInfo = new(
+        EngineId,
+        EngineVersion,
+        "Simple",
+        DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Blast | DamageCaps.PriorHealth | DamageCaps.Deterministic | DamageCaps.ThreadSafe,
+        DamageCost.Instant);
+
+    /// <summary>Energy that wrecks one kilogram of component, J/kg (a tenth of what melting steel from cold takes).</summary>
+    public const double DefaultWreckEnergyJPerKg = 1e5;
+
+    /// <summary>Option key overriding <see cref="DefaultWreckEnergyJPerKg"/>.</summary>
+    public const string WreckEnergyOption = "simple.wreckEnergyJPerKg";
+
+    /// <summary>A projectile of unknown material is steel.</summary>
+    const double DefaultProjectileDensityKgM3 = 7850;
+
+    /// <summary>The armour a projectile punches out is a disc this many projectile radii across.</summary>
+    const double KineticCraterRadii = 3;
+
+    /// <summary>Smallest beam spot considered, metres.</summary>
+    const double MinBeamRadiusM = 0.01;
+
+    /// <summary>Armour and hull start at this temperature, K.</summary>
+    const double AmbientK = 300;
+
+    /// <summary>A contact burst still has the hull this far away, metres.</summary>
+    const double MinBlastStandoffM = 0.1;
+
+    readonly double _wreckJPerKg;
+    readonly int _threads;
+
+    public SimpleDamageEngine(DamageEngineContext context)
+    {
+        _threads = Math.Max(1, context.ThreadCount);
+        _wreckJPerKg = DefaultWreckEnergyJPerKg;
+        if (context.Options.TryGetValue(WreckEnergyOption, out var text)
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0)
+            _wreckJPerKg = value;
+    }
+
+    public DamageEngineInfo Info => StaticInfo;
+
+    public IDamageScene PrepareScene(ShipScene scene, ShipDamageState? prior)
+        => new Scene(scene, prior);
+
+    public ShipDamageState? CaptureState(IDamageScene scene) => null;
+
+    public DamageResult Resolve(IDamageScene scene, DamageBatch batch, DamageBudget budget)
+    {
+        if (scene is not Scene s)
+            throw new ArgumentException("The scene was not prepared by the simple engine.", nameof(scene));
+
+        var events = batch.Events;
+        var plans = new Plan[events.Count];
+        if (_threads > 1 && events.Count > 1)
+            Parallel.For(0, events.Count, new ParallelOptions { MaxDegreeOfParallelism = _threads }, i => plans[i] = PlanHit(s, events[i], batch.Seed, i));
+        else
+            for (int i = 0; i < events.Count; i++)
+                plans[i] = PlanHit(s, events[i], batch.Seed, i);
+
+        var before = new Dictionary<string, float>(s.Health);
+        foreach (var plan in plans)
+            Deposit(s, plan);
+
+        var changes = new List<ComponentDamage>();
+        foreach (var slot in s.Slots)
+        {
+            float prior = before[slot.Id];
+            float now = s.Health[slot.Id];
+            if (now != prior)
+                changes.Add(new ComponentDamage(slot.Id, prior, now, now <= 0));
+        }
+
+        return new DamageResult(DamageStatus.Completed, EngineId, changes, Array.Empty<Breach>(), Array.Empty<DebrisBody>());
+    }
+
+    /// <summary>What one hit does, worked out from geometry alone (so hits can be planned on several threads).</summary>
+    sealed class Plan
+    {
+        /// <summary>Energy past the armour, J.</summary>
+        public double ThroughJ;
+        /// <summary>Slots in the order the hit reaches them (kinetic and beam).</summary>
+        public List<Slot> Path = new();
+        /// <summary>Share of the through energy per slot (blast); null for a path hit.</summary>
+        public Dictionary<Slot, double>? Shares;
+    }
+
+    Plan PlanHit(Scene s, DamageEvent hit, ulong seed, int index)
+    {
+        var plan = new Plan();
+        if (s.Slots.Count == 0 && s.Armor.Count == 0)
+            return plan;
+
+        var rng = new Pcg32Random(SeedTree.Mix(seed ^ SeedTree.Mix((ulong)index + 1)));
+        var dir = new Vec2d(hit.Impact.Direction.X, hit.Impact.Direction.Y);
+        if (dir.Length <= 0)
+            dir = new Vec2d(-1, 0);
+        dir = dir * (1 / dir.Length);
+        var origin = new Vec2d(hit.Impact.EntryM.X, hit.Impact.EntryM.Y);
+
+        // A line that misses the whole ship is re-aimed at its centre: the weapon already rolled to hit.
+        if (!s.AllBounds().Any(b => RayEnters(b, origin, dir, out _)))
+            origin = dir * -(s.Slice.WidthM + s.Slice.HeightM);
+
+        SceneBlock? plate = null;
+        double plateT = double.MaxValue;
+        foreach (var armor in s.Armor)
+            if (RayEnters(armor.BoundsM, origin, dir, out double t) && t < plateT)
+                (plate, plateT) = (armor, t);
+
+        double incoming;
+        double footprintM2;
+        double strengthJm3; // energy the armour soaks per m³ it loses
+        MaterialProfile? armorMat = plate != null ? s.Materials[plate.MaterialKey] : null;
+
+        switch (hit)
+        {
+            case KineticHit k:
+                incoming = k.IncomingEnergyJ;
+                double rho = k.ProjectileMaterialKey != null && s.Materials.TryGetValue(k.ProjectileMaterialKey, out var pm) ? pm.DensityKgM3 : DefaultProjectileDensityKgM3;
+                double rp = k.ProjectileRadiusM > 0 ? k.ProjectileRadiusM : Math.Cbrt(3 * Math.Max(k.MassKg, 0) / (4 * Math.PI * rho));
+                footprintM2 = Math.PI * Math.Pow(KineticCraterRadii * rp, 2);
+                strengthJm3 = armorMat?.TensileStrengthPa ?? 0;
+                break;
+            case BeamHit b:
+                double reflected = armorMat != null ? b.EnergyJ * Math.Clamp(armorMat.Reflectivity, 0, 1) : 0;
+                incoming = Math.Max(0, b.EnergyJ - reflected);
+                footprintM2 = Math.PI * Math.Pow(Math.Max(b.BeamRadiusM, MinBeamRadiusM), 2);
+                strengthJm3 = armorMat == null ? 0 : armorMat.DensityKgM3 * armorMat.HeatCapacityJKgK * Math.Max(0, armorMat.MeltingPointK - AmbientK);
+                break;
+            case BlastHit x:
+                double r = Math.Max(x.StandoffM, MinBlastStandoffM);
+                double presentedM2 = (Math.Abs(dir.Y) * s.Slice.WidthM + Math.Abs(dir.X) * s.Slice.HeightM) * s.Slice.DepthM;
+                incoming = Math.Max(0, x.YieldJ) * Math.Min(0.5, presentedM2 / (4 * Math.PI * r * r));
+                footprintM2 = presentedM2;
+                strengthJm3 = armorMat?.TensileStrengthPa ?? 0;
+                break;
+            default:
+                return plan; // not a hit this engine knows
+        }
+
+        double thickness = plate == null ? 0 : plate.ThicknessM > 0 ? plate.ThicknessM : Math.Min(plate.BoundsM.Width, plate.BoundsM.Height);
+        double armorStopJ = thickness * footprintM2 * strengthJm3;
+        plan.ThroughJ = Math.Max(0, incoming - armorStopJ);
+
+        if (hit is BlastHit)
+        {
+            // Spread over every slot, more to the heavy ones and the ones nearer the burst, with some scatter.
+            double length = Math.Max(s.Slice.WidthM, 1e-3);
+            double enterAt = plate != null ? plateT : 0;
+            plan.Shares = new Dictionary<Slot, double>();
+            double total = 0;
+            foreach (var slot in s.Slots)
+            {
+                var c = slot.Center;
+                double depth = Math.Max(0, (c.X - origin.X) * dir.X + (c.Y - origin.Y) * dir.Y - enterAt);
+                double w = slot.MassKg * (0.5 + rng.NextDouble()) / (1 + depth / length);
+                plan.Shares[slot] = w;
+                total += w;
+            }
+            if (total > 0)
+                foreach (var slot in s.Slots)
+                    plan.Shares[slot] /= total;
+            return plan;
+        }
+
+        var hits = new List<(Slot slot, double t)>();
+        foreach (var slot in s.Slots)
+        {
+            double first = double.MaxValue;
+            foreach (var b in slot.Bounds)
+                if (RayEnters(b, origin, dir, out double t))
+                    first = Math.Min(first, t);
+            if (first < double.MaxValue)
+                hits.Add((slot, first));
+        }
+        // Ties (blocks entered at the same distance) keep scene order, so the order never depends on the sort.
+        plan.Path = hits.Select((h, i) => (h, i)).OrderBy(x => x.h.t).ThenBy(x => x.i).Select(x => x.h.slot).ToList();
+
+        // The line passed between components: the hit lands on one, picked by mass.
+        if (plan.Path.Count == 0 && s.Slots.Count > 0)
+            plan.Path.Add(PickByMass(s.Slots, rng));
+        return plan;
+    }
+
+    void Deposit(Scene s, Plan plan)
+    {
+        double remaining = plan.ThroughJ;
+        if (remaining <= 0)
+            return;
+        if (plan.Shares != null)
+        {
+            foreach (var slot in s.Slots)
+                Wreck(s, slot, remaining * plan.Shares[slot]);
+            return;
+        }
+        foreach (var slot in plan.Path)
+        {
+            remaining -= Wreck(s, slot, remaining);
+            if (remaining <= 0)
+                break;
+        }
+    }
+
+    /// <summary>Spends up to <paramref name="energyJ"/> wrecking a slot; returns the energy it took.</summary>
+    double Wreck(Scene s, Slot slot, double energyJ)
+    {
+        float health = s.Health[slot.Id];
+        if (health <= 0 || energyJ <= 0)
+            return 0;
+        double wholeJ = slot.MassKg * _wreckJPerKg;
+        double taken = Math.Min(energyJ, health * wholeJ);
+        float after = (float)(health - taken / wholeJ);
+        s.Health[slot.Id] = after <= 1e-6f ? 0f : Math.Clamp(after, 0f, 1f);
+        return taken;
+    }
+
+    static Slot PickByMass(List<Slot> slots, Pcg32Random rng)
+    {
+        double total = slots.Sum(x => x.MassKg);
+        double roll = rng.NextDouble() * total;
+        foreach (var slot in slots)
+        {
+            roll -= slot.MassKg;
+            if (roll < 0)
+                return slot;
+        }
+        return slots[^1];
+    }
+
+    /// <summary>Slab test: true when the ray from <paramref name="origin"/> along <paramref name="dir"/> enters the rectangle; <paramref name="t"/> is the distance (0 when it starts inside).</summary>
+    static bool RayEnters(Rect2d r, Vec2d origin, Vec2d dir, out double t)
+    {
+        double tMin = 0, tMax = double.MaxValue;
+        t = 0;
+        if (!Slab(origin.X, dir.X, r.X, r.MaxX, ref tMin, ref tMax) || !Slab(origin.Y, dir.Y, r.Y, r.MaxY, ref tMin, ref tMax))
+            return false;
+        t = tMin;
+        return true;
+    }
+
+    static bool Slab(double o, double d, double min, double max, ref double tMin, ref double tMax)
+    {
+        if (Math.Abs(d) < 1e-12)
+            return o >= min && o <= max;
+        double t1 = (min - o) / d, t2 = (max - o) / d;
+        if (t1 > t2)
+            (t1, t2) = (t2, t1);
+        tMin = Math.Max(tMin, t1);
+        tMax = Math.Min(tMax, t2);
+        return tMin <= tMax;
+    }
+
+    /// <summary>A component slot: its blocks combined (mass summed).</summary>
+    sealed class Slot
+    {
+        public required string Id;
+        public double MassKg;
+        public List<Rect2d> Bounds = new();
+
+        /// <summary>Mass-weighted centre of the slot's blocks.</summary>
+        public Vec2d Center;
+    }
+
+    sealed class Scene : IDamageScene
+    {
+        public SceneSlice Slice { get; }
+        public Dictionary<string, MaterialProfile> Materials { get; }
+        public List<Slot> Slots { get; } = new();
+        public List<SceneBlock> Armor { get; } = new();
+        public Dictionary<string, float> Health { get; } = new();
+        public string SceneHash { get; }
+
+        public Scene(ShipScene scene, ShipDamageState? prior)
+        {
+            SceneHash = scene.SceneHash;
+            Slice = scene.Slices[0];
+            Materials = scene.Materials.ToDictionary(m => m.Key);
+            var byId = new Dictionary<string, Slot>();
+            var weighted = new Dictionary<string, Vec2d>();
+            foreach (var block in Slice.Blocks)
+            {
+                if (block.Contents == BlockContents.Armor)
+                {
+                    Armor.Add(block);
+                    continue;
+                }
+                if (!byId.TryGetValue(block.SlotId, out var slot))
+                {
+                    slot = new Slot { Id = block.SlotId };
+                    byId[block.SlotId] = slot;
+                    Slots.Add(slot);
+                    weighted[block.SlotId] = Vec2d.Zero;
+                }
+                double mass = Math.Max(block.MassKg, 1);
+                slot.MassKg += mass;
+                slot.Bounds.Add(block.BoundsM);
+                weighted[block.SlotId] += block.BoundsM.Center * mass;
+            }
+            foreach (var slot in Slots)
+            {
+                slot.Center = weighted[slot.Id] * (1 / slot.MassKg);
+                float health = 1f;
+                if (prior != null && prior.HealthBySlot.TryGetValue(slot.Id, out var h))
+                    health = float.IsFinite(h) ? Math.Clamp(h, 0f, 1f) : 1f;
+                Health[slot.Id] = health;
+            }
+        }
+
+        public IEnumerable<Rect2d> AllBounds() => Armor.Select(a => a.BoundsM).Concat(Slots.SelectMany(x => x.Bounds));
+
+        public void Dispose() { }
+    }
+}

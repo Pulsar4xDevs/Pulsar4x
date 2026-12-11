@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The contract between Pulsar4X and its damage engines. It has no Pulsar4X references and no NuGet packages, so an
+       engine (or an adapter in its own repository) can build against it alone. -->
+  <PropertyGroup>
+    <Product>Pulsar4X.Damage.Abstractions</Product>
+    <Version>1.0.0</Version>
+    <PackageId>Pulsar4X.Damage.Abstractions</PackageId>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Pulsar4X.Damage.Abstractions</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
+</Project>

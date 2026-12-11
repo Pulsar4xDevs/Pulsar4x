@@ -30,6 +30,9 @@ namespace Pulsar4X.Datablobs
         public Dictionary<string, List<ComponentInstance>> ComponentsByDesign = new ();
         [JsonIgnore]
         public Dictionary<Type, List<ComponentInstance>> ComponentsByAttribute = new ();
+        /// <summary>Installed components by <see cref="ComponentInstance.SlotId"/>. Rebuilt on load.</summary>
+        [JsonIgnore]
+        public Dictionary<string, ComponentInstance> BySlot = new ();
 
 
         /* Maybe flat arrays would be better? need to test see the mem size difference and speed difference.
@@ -114,6 +117,9 @@ namespace Pulsar4X.Datablobs
                 AllComponents.Add(instance.UniqueID, instance);
 
             var design = instance.Design;
+            if (instance.SlotId == null || (BySlot.TryGetValue(instance.SlotId, out var holder) && holder != instance))
+                instance.SlotId = FreeSlotId(design);
+            BySlot[instance.SlotId] = instance;
             AllDesigns[design.UniqueID] = design;
             foreach (var attbkvp in design.AttributesByType)
             {
@@ -153,6 +159,8 @@ namespace Pulsar4X.Datablobs
 
             var design = instance.Design;
             AllComponents.Remove(instance.UniqueID);
+            if (instance.SlotId != null && BySlot.TryGetValue(instance.SlotId, out var holder) && holder == instance)
+                BySlot.Remove(instance.SlotId);
             ComponentsByDesign[design.UniqueID].Remove(instance);
 
             foreach (var atbkvp in design.AttributesByType)
@@ -175,6 +183,17 @@ namespace Pulsar4X.Datablobs
             {
                 ComponentsByAttribute[atbkvp.Key].Remove(instance);
 
+            }
+        }
+
+        /// <summary>The design-based slot id for a component that has none: "design id#n", n the lowest number free.</summary>
+        internal string FreeSlotId(ComponentDesign design)
+        {
+            for (int n = 0; ; n++)
+            {
+                string id = design.UniqueID + "#" + n;
+                if (!BySlot.ContainsKey(id))
+                    return id;
             }
         }
 
@@ -222,6 +241,7 @@ namespace Pulsar4X.Datablobs
             AllComponents = new Dictionary<string, ComponentInstance>(db.AllComponents);
             _designsByAtbType = new Dictionary<Type, List<ComponentDesign>>(db._designsByAtbType);
             ComponentsByDesign = new Dictionary<string, List<ComponentInstance>>(db.ComponentsByDesign);
+            BySlot = new Dictionary<string, ComponentInstance>(db.BySlot);
 
         }
 

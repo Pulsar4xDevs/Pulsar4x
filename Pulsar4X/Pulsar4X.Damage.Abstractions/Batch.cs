@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pulsar4X.Damage.Abstractions;
+
+/// <summary>The hits one ship takes in one resolve, in the order they arrive.</summary>
+/// <param name="ShipId">Pulsar's id for the ship (for logs and replays; engines do not look it up).</param>
+/// <param name="Seed">The only randomness an engine may use. Same seed, same result for a <see cref="DamageCaps.Deterministic"/> engine.</param>
+/// <param name="GameTime">Game time of the batch.</param>
+public sealed record DamageBatch(string ShipId, ulong Seed, IReadOnlyList<DamageEvent> Events, DateTime GameTime);
+
+/// <summary>One hit. All geometry is in the ship frame.</summary>
+/// <param name="SourceId">Who or what made the hit, for logs; may be null.</param>
+public abstract record DamageEvent(ImpactGeometry Impact, string? SourceId = null)
+{
+    /// <summary>The energy the hit brings to the ship before any armour, joules.</summary>
+    public abstract double IncomingEnergyJ { get; }
+
+    /// <summary>The <see cref="DamageCaps"/> flag an engine needs to resolve this event.</summary>
+    public abstract DamageCaps RequiredCap { get; }
+}
+
+/// <summary>A projectile or fragment.</summary>
+/// <param name="RelativeVelocityMs">Projectile velocity relative to the ship, ship frame, m/s.</param>
+/// <param name="ProjectileMaterialKey">A <see cref="MaterialProfile.Key"/> in the scene, or null for engine default.</param>
+/// <param name="ProjectileRadiusM">0 lets the engine derive it from the mass.</param>
+public sealed record KineticHit(
+    ImpactGeometry Impact,
+    double MassKg,
+    Vec3d RelativeVelocityMs,
+    string? ProjectileMaterialKey = null,
+    double ProjectileRadiusM = 0,
+    string? SourceId = null) : DamageEvent(Impact, SourceId)
+{
+    /// <summary>½mv².</summary>
+    public override double IncomingEnergyJ => 0.5 * MassKg * RelativeVelocityMs.Dot(RelativeVelocityMs);
+
+    public override DamageCaps RequiredCap => DamageCaps.Kinetic;
+}
+
+/// <summary>A beam pulse.</summary>
+/// <param name="EnergyJ">Energy arriving at the ship.</param>
+/// <param name="DurationS">How long the pulse lasts.</param>
+/// <param name="WavelengthNm">Wavelength, nanometres.</param>
+/// <param name="BeamRadiusM">Spot radius at the ship.</param>
+public sealed record BeamHit(
+    ImpactGeometry Impact,
+    double EnergyJ,
+    double DurationS,
+    double WavelengthNm,
+    double BeamRadiusM,
+    string? SourceId = null) : DamageEvent(Impact, SourceId)
+{
+    public override double IncomingEnergyJ => EnergyJ;
+
+    public override DamageCaps RequiredCap => DamageCaps.Beam;
+}
+
+/// <summary>An explosion near or on the ship.</summary>
+/// <param name="YieldJ">Total energy released.</param>
+/// <param name="StandoffM">Distance from the burst to the entry point; 0 is a contact burst.</param>
+public sealed record BlastHit(
+    ImpactGeometry Impact,
+    double YieldJ,
+    double StandoffM,
+    string? SourceId = null) : DamageEvent(Impact, SourceId)
+{
+    /// <summary>The whole yield; how much of it reaches the hull is the engine's business.</summary>
+    public override double IncomingEnergyJ => YieldJ;
+
+    public override DamageCaps RequiredCap => DamageCaps.Blast;
+}
+
+/// <summary>Limits on one resolve.</summary>
+/// <param name="MaxWallTime">Wall time an engine may spend; null for no limit. An engine that stops early returns <see cref="DamageStatus.Partial"/>.</param>
+/// <param name="Replay">What replay to record; null for none.</param>
+/// <param name="WantOverlays">Fill <see cref="DamageResult.Overlays"/> when the engine can.</param>
+public sealed record DamageBudget(TimeSpan? MaxWallTime = null, ReplayBudget? Replay = null, bool WantOverlays = false)
+{
+    public static DamageBudget Unlimited { get; } = new();
+}
+
+/// <summary>How much replay a resolve may record.</summary>
+public enum ReplayDetail
+{
+    None,
+    /// <summary><see cref="ReplayMoment"/>s only.</summary>
+    Moments,
+    /// <summary>Moments, tracks and sparse keyframes.</summary>
+    Keyframes,
+    /// <summary>Everything, every frame.</summary>
+    Full,
+}
+
+/// <param name="MaxFrames">Most frames to keep; 0 for engine default.</param>
+/// <param name="MaxBytes">Rough size cap of the replay; 0 for engine default.</param>
+public sealed record ReplayBudget(ReplayDetail Detail, int MaxFrames = 0, long MaxBytes = 0);
+
+/// <summary>A notable instant: a part destroyed, a breach opened.</summary>
+public sealed record ReplayMoment(double TimeS, string Label, string? SlotId = null);
+
+/// <summary>A full picture of one slice at one time. Cells are row-major, <see cref="Columns"/> × <see cref="Rows"/>.</summary>
+/// <param name="CellMaterial">Index into <see cref="ShipScene.Materials"/> per cell; 255 for empty.</param>
+/// <param name="CellIntegrity">0..1 per cell.</param>
+public sealed record ReplayKeyframe(double TimeS, string SliceId, Rect2d BoundsM, int Columns, int Rows, byte[] CellMaterial, float[] CellIntegrity);
+
+/// <summary>Changes since the last frame or keyframe.</summary>
+public sealed record ReplayFrame(double TimeS, IReadOnlyDictionary<string, float> HealthBySlot, IReadOnlyList<ReplayRay>? Rays = null);
+
+/// <summary>A straight path drawn in a frame (a beam, a fragment's step).</summary>
+public sealed record ReplayRay(Vec3d OriginM, Vec3d EndM, double EnergyJ);
+
+/// <summary>A body's path through the whole replay (a projectile, a piece of debris).</summary>
+public sealed record ReplayTrack(string TrackId, string Kind, IReadOnlyList<double> TimesS, IReadOnlyList<Vec3d> PositionsM);
+
+/// <summary>What an engine recorded of a resolve.</summary>
+public sealed record DamageReplay(
+    IReadOnlyList<ReplayMoment> Moments,
+    IReadOnlyList<ReplayKeyframe> Keyframes,
+    IReadOnlyList<ReplayFrame> Frames,
+    IReadOnlyList<ReplayTrack> Tracks);

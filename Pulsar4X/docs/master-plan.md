@@ -46,7 +46,8 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Saved data](plans/saved-data.md) | Open note. Do not build until asked. What the save file should and should not carry. |
 | [Office purses](plans/office-purses.md) | Idea. Do not build until asked. No `PurseDB` in code. |
 | [Faction grants, later](plans/faction-grants.md) | Stub. Do not build until asked. Colony locations as a separate grant from ships. |
-| [Damage system](plans/damage-system.md) | WIP, open. Three sims side by side; combat still uses the random-HP `SimpleDamage`. A 12-item problem list and a 14-item feature list. |
+| [Damage system](plans/damage-system.md) | WIP, open. Three sims side by side; beam hits now go through `game.Damage` and the "simple" engine (random-HP `SimpleDamage` removed). A 12-item problem list and a 14-item feature list. |
+| [Damage core contract](plans/damage-core-contract-notes.md) | Built on `damage/core-contract-simple`: engine abstractions, the "simple" engine, `game.Damage`; beam hits use it. 12 open questions. |
 | [Crate-able vs site-only designs](plans/crate-vs-site-only-designs.md) | Open items carried from the out-of-repo bootstrap plan. |
 | [Scenario creator](plans/scenario-creator.md) | Slices 1–5 built 2026-12-05 (shell, save/load, listing, race builder, portrait picker, randomise, save and play); slice 6 (multiplayer) is later and needs its own plan. Plan written 2026-12-05 (backlog item 20). A separate window opened from New game: a race builder limited to the existing `SpeciesBlueprint` fields, a portrait-pack picker, seeded randomise, and save/load to `<app data>/Scenarios` so the scenario shows in the New game list. Six slices; slice 1 is the shell plus headless save/load tests. No engine changes needed. |
 | [Unexplored star label](plans/unexplored-star-label.md) | Plan only, waiting on design questions. "Leads to an unexplored star" for a surveyed stub jump point; a stub lasts one step today. |

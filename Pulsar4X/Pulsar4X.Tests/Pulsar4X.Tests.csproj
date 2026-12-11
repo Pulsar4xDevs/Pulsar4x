@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
+    <ProjectReference Include="..\Pulsar4X.Damage.Abstractions\Pulsar4X.Damage.Abstractions.csproj" />
     <!-- The new game menu path (mod loading + CreateGameCore) lives in the host; tests drive it directly. -->
     <ProjectReference Include="..\Pulsar4X.Client.Host\Pulsar4X.Client.Host.csproj" />
     <!-- The headless playthrough script parser and runner. -->

@@ -997,6 +997,10 @@ namespace Pulsar4X.Engine
             return _entities[_datablobStores[type].Keys.First()];
         }
 
+        /// <summary>True when <paramref name="factionId"/> has a sensor contact on <paramref name="entityId"/> here. Unlike <see cref="GetSensorContacts"/>, adds nothing.</summary>
+        internal bool HasSensorContact(int factionId, int entityId)
+            => _factionSensorContacts.TryGetValue(factionId, out var contacts) && contacts.SensorContactExists(entityId);
+
         public SystemSensorContacts GetSensorContacts(int factionId)
         {
             if (!_factionSensorContacts.ContainsKey(factionId))

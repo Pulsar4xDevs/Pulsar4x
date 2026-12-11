@@ -75,6 +75,11 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         internal ProcessorManager ProcessorManager { get; private set; }
 
+        /// <summary>Resolves hits on ships through the configured damage engine. Not saved; engines are made on first use.</summary>
+        [JsonIgnore]
+        public Pulsar4X.Damage.DamageService Damage => System.Threading.LazyInitializer.EnsureInitialized(ref _damage, () => new Pulsar4X.Damage.DamageService(this));
+        Pulsar4X.Damage.DamageService? _damage;
+
         [JsonProperty]
         public Player SpaceMaster { get; internal set; } = new Player("Space Master", "");
 

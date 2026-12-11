@@ -1234,7 +1234,7 @@ namespace Pulsar4X.Engine.Api
                     {
                         totalHealth += instance.HealthPercent;
                         totalCount++;
-                        if (instance.HealthPercent > instance.StopWorkingAtPercent && instance.IsEnabled)
+                        if (instance.IsWorking && instance.IsEnabled)
                             operationalCount++;
                     }
                 }
