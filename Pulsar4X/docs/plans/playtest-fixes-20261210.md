@@ -93,6 +93,8 @@ balance or multiplayer protocol change. Built, tests pass, **not played**. Delet
 
 Jon, 6:14 PM: "fuel tank material selection should hide options not yet unlocked." Client display only, like 1 to 4.
 
+2026-12-11: the legacy shells were removed, and the `FormerIds` hiding with them, see [legacy fuel tank removal](legacy-fuel-tank-removal.md).
+
 - `DesignerWidgetHelper.VisibleOptions(data, template, property, keepValue)` lists the labels of a
   `GuiTextSelectionFormula` dropdown the player may pick, in table order. An option is hidden when:
   - its value is still in the faction's `LockedCargoGoods` (the list `FactionDataStore.Unlock` moves goods out of

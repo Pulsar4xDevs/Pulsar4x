@@ -42,7 +42,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-25",
       "Name": "Fuel Tank 25m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 25 }
       ]
@@ -53,7 +53,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-50",
       "Name": "Fuel Tank 50m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 50 }
       ]
@@ -75,7 +75,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-135",
       "Name": "Fuel Tank 135m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 135 }
       ]
@@ -86,7 +86,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-450",
       "Name": "Fuel Tank 450m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 450 }
       ]

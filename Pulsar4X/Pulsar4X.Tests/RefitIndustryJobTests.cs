@@ -230,7 +230,8 @@ public class RefitIndustryJobTests
         var holdDesign = what switch
         {
             "passengers" => PassengerQuarters(info),
-            "fuel" => info.ComponentDesigns.Values.First(d => d.TryGetAttribute<CargoStorageAtb>(out var atb)
+            // The smallest tank: the first one listed is the 1,000,000 m^3 fuel farm (24,000 t), not a ship's hold.
+            "fuel" => info.ComponentDesigns.Values.OrderBy(d => d.VolumePerUnit).First(d => d.TryGetAttribute<CargoStorageAtb>(out var atb)
                 && atb.StoreTypeID == "fuel-storage" && ShipRefitJob.IsShipPart(d)),
             _ => info.ComponentDesigns.Values.First(d => d.Name.StartsWith("Cargo Hold")
                 && d.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.StoreTypeID == "general-storage"

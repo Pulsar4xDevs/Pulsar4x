@@ -134,8 +134,6 @@ public class ComponentResearchCostTests
 
     [TestCase("stainless-steel", 2500, 0)]
     [TestCase("aluminium", 2500, 0)]
-    [TestCase("legacy-fuel-hold", 2500, 0)]
-    [TestCase("legacy-stainless-tank", 2500, 0)]
     [TestCase("carbon-fibre", 250, 31)]
     [TestCase("carbon-fibre", 2500, 100)]
     [TestCase("carbon-fibre", 1000000, 1000)]

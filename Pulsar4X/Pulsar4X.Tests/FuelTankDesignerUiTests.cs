@@ -23,9 +23,7 @@ public class FuelTankDesignerUiTests
 {
     const string Template = "fuel-tank";
 
-    static readonly string[] Labels =
-        { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)",
-          "Stainless steel, flat 4 mm (legacy tank)" };
+    static readonly string[] Labels = { "Stainless steel", "Aluminium", "Carbon fibre" };
 
     static (FactionDataStore Data, FactionTechDB Techs) Faction()
     {
@@ -121,13 +119,13 @@ public class FuelTankDesignerUiTests
         Assert.That(designer.MassValue, Is.EqualTo(massBefore), "the live designer is not changed");
         Assert.That(options.Select(o => o.Label), Is.EqualTo(Labels));
         Assert.That(options.Select(o => o.Value),
-            Is.EqualTo(new[] { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold", "legacy-stainless-tank" }));
+            Is.EqualTo(new[] { "stainless-steel", "aluminium", "carbon-fibre" }));
         Assert.That(options.Select(o => o.Volume), Is.All.EqualTo(1000));
-        Assert.That(options.Select(o => o.Mass).Distinct().Count(), Is.EqualTo(5));
-        Assert.That(options.Select(o => o.BuildPoints).Distinct().Count(), Is.EqualTo(5));
+        Assert.That(options.Select(o => o.Mass).Distinct().Count(), Is.EqualTo(3));
+        Assert.That(options.Select(o => o.BuildPoints).Distinct().Count(), Is.EqualTo(3));
         Assert.That(options.Select(o => (o.DisplayStats["Shell Thickness"], o.DisplayStats["Shell Density"],
-                o.DisplayStats["Shell Areal Mass"], o.DisplayStats["Build Points per kg"]))
-            .Distinct().Count(), Is.EqualTo(5), "each material has its own shell");
+                o.DisplayStats["Build Points per kg"]))
+            .Distinct().Count(), Is.EqualTo(3), "each material has its own shell");
         Assert.That(DesignerWidgetHelper.OptionsDiffer(options), Is.True);
 
         var rows = DesignerWidgetHelper.OptionRows(options, designer.ComponentDesignProperties["Shell Material"].SelectedDictionaryKey,
@@ -139,7 +137,7 @@ public class FuelTankDesignerUiTests
         Assert.That(rows[0].BuildPoints, Is.EqualTo(options[0].BuildPoints.ToString(Styles.IntFormat)));
         Assert.That(rows[0].Details, Does.Contain("Shell Density: ").And.Contain("kg/m^3"));
         Assert.That(rows[0].Details, Does.Contain("<stainless-steel>: ").And.Not.Contain("<aluminium>"));
-        Assert.That(rows[3].Details, Does.Contain("<stainless-steel>: ").And.Contain("<aluminium>: "));
+        Assert.That(rows[1].Details, Does.Contain("<aluminium>: ").And.Not.Contain("<stainless-steel>"));
     }
 
     [Test]
@@ -205,8 +203,7 @@ public class FuelTankDesignerUiTests
         Assert.That(DesignerWidgetHelper.GoodName(info, "no-such-good"), Is.EqualTo("no-such-good"));
     }
 
-    // Playtest 10 Dec 2026: the shell material dropdown listed carbon fibre before Composite Materials, and the
-    // legacy shells for new designs.
+    // Playtest 10 Dec 2026: the shell material dropdown listed carbon fibre before Composite Materials.
     [Test]
     public void CarbonFibre_IsHiddenBeforeCompositeMaterials_AndShownAfter()
     {
@@ -222,35 +219,33 @@ public class FuelTankDesignerUiTests
         Assume.That(data.LockedCargoGoods.Contains("carbon-fibre"), Is.True, "carbon fibre is locked at the start");
 
         var shell = Designer(data, techs).ComponentDesignProperties["Shell Material"];
-        Assert.That(DesignerWidgetHelper.VisibleOptions(data, template, shell, null),
-            Is.EqualTo(new[] { "Stainless steel", "Aluminium" }), "no carbon fibre, no legacy shells");
+        Assert.That(DesignerWidgetHelper.VisibleOptions(data, shell, null),
+            Is.EqualTo(new[] { "Stainless steel", "Aluminium" }), "no carbon fibre");
         Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, new[] { "Stainless steel", "Aluminium" }), Is.Null,
             "the default is listed");
 
         data.IncrementTechLevel("tech-composite-materials");
         shell = Designer(data, techs).ComponentDesignProperties["Shell Material"];
-        Assert.That(DesignerWidgetHelper.VisibleOptions(data, template, shell, null),
-            Is.EqualTo(new[] { "Stainless steel", "Aluminium", "Carbon fibre" }));
+        Assert.That(DesignerWidgetHelper.VisibleOptions(data, shell, null), Is.EqualTo(Labels));
     }
 
     [Test]
-    public void ALegacyShell_IsListedOnlyForTheDesignThatUsesIt_AndAHiddenSelectionFallsBackToTheDefault()
+    public void ALockedShell_IsListedOnlyForTheDesignThatUsesIt_AndAHiddenSelectionFallsBackToTheDefault()
     {
         var (data, techs) = Faction();
         data.Unlock("stainless-steel");
         data.Unlock("aluminium");
+        Assume.That(data.LockedCargoGoods.Contains("carbon-fibre"), Is.True);
         var template = data.ComponentTemplates[Template];
         var designer = Designer(data, techs);
         var shell = designer.ComponentDesignProperties["Shell Material"];
-        shell.SetValueFromDictionaryExpression(Labels[3]);
-        Assume.That(shell.ResultAsString, Is.EqualTo("legacy-fuel-hold"));
+        shell.SetValueFromDictionaryExpression("Carbon fibre");
 
-        var edited = DesignerWidgetHelper.VisibleOptions(data, template, shell, "legacy-fuel-hold");
-        Assert.That(edited, Is.EqualTo(new[] { "Stainless steel", "Aluminium", Labels[3] }),
-            "an old fuel hold keeps its own shell, not the other legacy one");
+        var edited = DesignerWidgetHelper.VisibleOptions(data, shell, "carbon-fibre");
+        Assert.That(edited, Is.EqualTo(Labels), "a carbon tank being edited keeps its own shell");
         Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, edited), Is.Null);
 
-        var fresh = DesignerWidgetHelper.VisibleOptions(data, template, shell, null);
+        var fresh = DesignerWidgetHelper.VisibleOptions(data, shell, null);
         Assert.That(fresh, Is.EqualTo(new[] { "Stainless steel", "Aluminium" }));
         Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, fresh), Is.EqualTo("Stainless steel"));
         Assert.That(DesignerWidgetHelper.FallbackOption(template, shell, new[] { "Aluminium" }), Is.EqualTo("Aluminium"),
