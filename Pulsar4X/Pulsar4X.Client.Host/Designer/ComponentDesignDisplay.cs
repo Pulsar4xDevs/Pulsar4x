@@ -66,7 +66,7 @@ namespace Pulsar4X.Client
         // inputs change, not every frame (each option builds its own designer).
         private readonly Dictionary<string, (List<DesignerInput> Inputs, List<DesignerOptionStats> Options)> _optionStats = new();
         // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
-        // even when new designs hide it (a legacy fuel tank shell). Empty for a new design.
+        // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
         private readonly Dictionary<string, string> _keptOptionValues = new();
 
 
@@ -1260,9 +1260,9 @@ namespace Pulsar4X.Client
 
         private void GuiHintTextSelectionFormula(ComponentDesignProperty property, FactionInfoDB designInfo, FactionTechDB designTechs)
         {
-            // Options the faction has not unlocked, and legacy ones the edited design does not use, are not listed.
+            // Options the faction has not unlocked are not listed, unless the edited design uses one.
             _keptOptionValues.TryGetValue(property.Name, out var keepValue);
-            var visible = DesignerWidgetHelper.VisibleOptions(designInfo.Data, Template!, property, keepValue);
+            var visible = DesignerWidgetHelper.VisibleOptions(designInfo.Data, property, keepValue);
             var fallback = DesignerWidgetHelper.FallbackOption(Template!, property, visible);
             if (fallback != null)
                 property.SetValueFromDictionaryExpression(fallback);

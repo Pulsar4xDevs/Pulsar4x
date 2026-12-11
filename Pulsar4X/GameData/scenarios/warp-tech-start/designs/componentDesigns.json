@@ -215,7 +215,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-farm-5000k",
       "Name": "Fuel Farm 1000000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000000 }
       ]
@@ -226,7 +226,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1000",
       "Name": "Fuel Tank 1000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000 }
       ]
@@ -237,7 +237,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1500",
       "Name": "Fuel Tank 1500m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1500 }
       ]
@@ -248,7 +248,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-3000",
       "Name": "Fuel Tank 3000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 3000 }
       ]

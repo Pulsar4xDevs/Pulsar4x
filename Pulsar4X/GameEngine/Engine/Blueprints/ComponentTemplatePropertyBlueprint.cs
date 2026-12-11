@@ -38,6 +38,12 @@ namespace Pulsar4X.Blueprints
         public List<string> FormerNames { get; set; }
 
         /// <summary>
+        /// Values this property no longer offers, each with the value it loads as (e.g. a fuel tank's removed legacy
+        /// shells load as stainless steel). Design JSON and saved inputs that still carry an old value get the new one.
+        /// </summary>
+        public Dictionary<string, string> FormerValues { get; set; }
+
+        /// <summary>
         /// A linked pair of inputs (e.g. a tank's volume and radius): the Name of the partner. Whichever of the two
         /// the player sets last is the input; the other follows its <see cref="LinkedFormula"/>.
         /// </summary>

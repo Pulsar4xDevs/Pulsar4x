@@ -11,7 +11,7 @@ namespace Pulsar4X.Engine.Api
     /// <summary>
     /// One option of a designer dropdown and the design it gives (see <see cref="DesignerInputs.OptionStats"/>):
     /// the label shown, the value it sets, and mass (kg), volume (m^3), credits, build points, resource costs and the
-    /// numeric display stats (for a fuel tank: Shell Thickness, Shell Density, Shell Areal Mass, Dry Weight, ...).
+    /// numeric display stats (for a fuel tank: Shell Thickness, Shell Density, Fittings Mass, Dry Weight, ...).
     /// </summary>
     public sealed record DesignerOptionStats(string Label, string Value, long Mass, double Volume, int CreditCost,
         long BuildPoints, IReadOnlyDictionary<string, long> ResourceCosts, IReadOnlyDictionary<string, double> DisplayStats);

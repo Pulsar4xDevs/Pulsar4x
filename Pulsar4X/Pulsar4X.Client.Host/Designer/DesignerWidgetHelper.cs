@@ -90,26 +90,11 @@ public static class DesignerWidgetHelper
     /// <summary>
     /// The labels of a dropdown (<see cref="GuiHint.GuiTextSelectionFormula"/>) the player may pick, in option order.
     /// An option is hidden when its value is a good the faction has not unlocked (still in its locked goods, e.g.
-    /// carbon-fibre before Composite Materials), or when it is a value only an old template id gives (the template's
-    /// <see cref="ComponentTemplateBlueprint.FormerIds"/>, e.g. a fuel tank's legacy shells). An option whose value is
-    /// <paramref name="keepValue"/> (the value of the design being edited) is always listed.
+    /// carbon-fibre before Composite Materials). An option whose value is <paramref name="keepValue"/> (the value of
+    /// the design being edited) is always listed.
     /// </summary>
-    public static List<string> VisibleOptions(FactionDataStore data, ComponentTemplateBlueprint template,
-        ComponentDesignProperty property, string? keepValue)
+    public static List<string> VisibleOptions(FactionDataStore data, ComponentDesignProperty property, string? keepValue)
     {
-        var legacy = new HashSet<string>();
-        if (template.FormerIds != null)
-        {
-            foreach (var inputs in template.FormerIds.Values)
-            {
-                foreach (var input in inputs)
-                {
-                    if (input.Key == property.Name && input.Value != null)
-                        legacy.Add(input.Value.ToString());
-                }
-            }
-        }
-
         var visible = new List<string>();
         if (property.GuidDictionary == null)
             return visible;
@@ -119,7 +104,7 @@ public static class DesignerWidgetHelper
             string value;
             try { value = expression.StrResult; }
             catch { value = expression.Result?.ToString() ?? ""; }
-            if (value != keepValue && (data.LockedCargoGoods.Contains(value) || legacy.Contains(value)))
+            if (value != keepValue && data.LockedCargoGoods.Contains(value))
                 continue;
             visible.Add(label);
         }

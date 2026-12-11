@@ -7,6 +7,8 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
@@ -19,13 +21,19 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The two fuel tank templates (fuel-cargo-hold, stainless-steel-fuel-tank) are one "fuel-tank" template with linked
-/// volume and radius inputs and a shell material dropdown. Designs that name an old id load with the numbers the old
-/// templates gave (captured from the old templates before the merge).
+/// volume and radius inputs and a shell material dropdown (stainless steel, aluminium, carbon fibre). Designs that name
+/// an old id, or one of the removed legacy shells (legacy-fuel-hold, legacy-stainless-tank), load as a stainless steel
+/// tank of the same size.
 /// </summary>
 [TestFixture]
 public class FuelTankMergeTests
 {
     const string Template = "fuel-tank";
+    static readonly string[] MaterialLabels = { "Stainless steel", "Aluminium", "Carbon fibre" };
+    static readonly string[] Materials = { "stainless-steel", "aluminium", "carbon-fibre" };
+
+    static string Shell(ComponentDesign design)
+        => (string)design.TemplatePropertyValues.Single(p => p.propName == "Shell Material").propValue;
 
     static ModDataStore WarpTechStore()
     {
@@ -66,56 +74,90 @@ public class FuelTankMergeTests
             .Select(t => t["Payload"]!.ToObject<ComponentDesignBlueprint>()!)
             .Single(d => d.UniqueID == id);
 
-    // Old stainless-steel-fuel-tank numbers: volume input, mass, build points. Credits = mass, stainless steel = mass.
-    [TestCase("warp-tech-start", "default-design-fuel-farm-5000k", 1000000, 1547025, 154702)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 15461, 1546)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 20261, 2026)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 32167, 3216)]
-    [TestCase("testing", "default-design-fuel-tank-25", 25, 1319, 131)]
-    [TestCase("testing", "default-design-fuel-tank-50", 50, 2096, 209)]
-    [TestCase("testing", "default-design-fuel-tank-135", 135, 4066, 406)]
-    [TestCase("testing", "default-design-fuel-tank-450", 450, 9077, 907)]
-    public void ScenarioStainlessTankDesigns_KeepTheirNumbers(string scenario, string designId, double volume, long mass, long buildPoints)
+    // The scenario starting tanks, now stainless steel shells: volume, mass, build points. Credits = mass, stainless
+    // steel = mass. Before the legacy shells were removed they were flat 4 mm tanks (1000000: 1547025 kg, 1000: 15461,
+    // 1500: 20261, 3000: 32167, 25: 1319, 50: 2096, 135: 4066, 450: 9077; see docs/plans/legacy-fuel-tank-removal.md).
+    [TestCase("warp-tech-start", "default-design-fuel-farm-5000k", 1000000, 23970063, 2397006)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 24020, 2402)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 36005, 3600)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 71960, 7196)]
+    [TestCase("testing", "default-design-fuel-tank-25", 25, 1040, 104)]
+    [TestCase("testing", "default-design-fuel-tank-50", 50, 1622, 162)]
+    [TestCase("testing", "default-design-fuel-tank-135", 135, 3285, 328)]
+    [TestCase("testing", "default-design-fuel-tank-450", 450, 10836, 1083)]
+    public void ScenarioTankDesigns_AreStainlessFuelTanks_WithTheirVolume(string scenario, string designId, double volume, long mass, long buildPoints)
     {
         var blueprint = scenario == "testing" ? TestingScenarioDesign(designId) : WarpTechStore().ComponentDesigns[designId];
-        Assert.That(blueprint.TemplateId, Is.EqualTo("stainless-steel-fuel-tank"), "the scenario JSON still names the old id");
+        Assert.That(blueprint.TemplateId, Is.EqualTo(Template), "the scenario JSON names the merged template");
 
         var (_, faction, data) = Faction();
         var design = Create(faction, data, blueprint);
 
+        Assert.That(design.UniqueID, Is.EqualTo(designId));
         Assert.That(design.TemplateID, Is.EqualTo(Template));
+        Assert.That(Shell(design), Is.EqualTo("stainless-steel"));
         AssertTank(design, mass, volume, (int)mass, buildPoints, new Dictionary<string, long> { ["stainless-steel"] = mass });
     }
 
-    [Test]
-    public void OldStainlessTankDesign_WithNoProperties_IsTheOldDefault()
+    // An old id with no size keeps its old default size (2500 m^3, or an 8 m radius), and a given size is kept, on the
+    // stainless steel shell: the same design as one made on fuel-tank with that input.
+    [TestCase("stainless-steel-fuel-tank", null, null)]
+    [TestCase("stainless-steel-fuel-tank", "Tank Volume", 1000.0)]
+    [TestCase("fuel-cargo-hold", null, null)]
+    [TestCase("fuel-cargo-hold", "Tank Radius", 12.5)]
+    [TestCase("fuel-cargo-hold", "Tank Radius", 62.0)]
+    public void OldIdDesigns_AreStainlessFuelTanks_OfTheSameSize(string oldId, string? sizeKey, double? size)
     {
         var (_, faction, data) = Faction();
-        var design = Create(faction, data, Blueprint("steel-default", "stainless-steel-fuel-tank"));
-        AssertTank(design, 28484, 2500, 28484, 2848, new Dictionary<string, long> { ["stainless-steel"] = 28484 });
+        var oldDesign = sizeKey == null
+            ? Create(faction, data, Blueprint("old", oldId))
+            : Create(faction, data, Blueprint("old", oldId, (sizeKey, new JValue(size!.Value))));
+
+        string expectedKey = sizeKey ?? (oldId == "fuel-cargo-hold" ? "Tank Radius" : "Tank Volume");
+        double expectedSize = size ?? (oldId == "fuel-cargo-hold" ? 8 : 2500);
+        var stainless = Create(faction, data, Blueprint("new", Template,
+            ("Shell Material", new JValue("stainless-steel")), (expectedKey, new JValue(expectedSize))));
+
+        Assert.That(oldDesign.TemplateID, Is.EqualTo(Template));
+        Assert.That(Shell(oldDesign), Is.EqualTo("stainless-steel"));
+        Assert.That(oldDesign.TemplatePropertyValues, Is.EquivalentTo(stainless.TemplatePropertyValues), "the size input is kept");
+        AssertTank(oldDesign, stainless.MassPerUnit, stainless.VolumePerUnit, stainless.CreditCost, stainless.IndustryPointCosts,
+            new Dictionary<string, long> { ["stainless-steel"] = stainless.MassPerUnit });
+        if (oldId == "stainless-steel-fuel-tank" && size == null)
+            Assert.That(oldDesign.MassPerUnit, Is.EqualTo(NewStainless2500));
     }
 
-    // Old fuel-cargo-hold numbers: radius input (null = the old default 8 m), mass (= credits = build points), volume,
-    // stainless steel, aluminium. No fuel hold design JSON exists in the repo data, so these name the old id directly.
-    [TestCase(null, 18899, 2144.660584850632, 14174, 4724)]
-    [TestCase(1.0, 295, 4.1887902047863905, 221, 73)]
-    [TestCase(3.0, 2657, 113.09733552923254, 1992, 664)]
-    [TestCase(12.5, 46142, 8181.230868723419, 34606, 11535)]
-    [TestCase(40.0, 472495, 268082.573106329, 354371, 118123)]
-    [TestCase(62.0, 1135170, 998305.9919263308, 851377, 283792)]
-    public void OldFuelHoldDesigns_KeepTheirNumbers(double? radius, long mass, double volume, long stainless, long aluminium)
+    // Design JSON or saved inputs written while the legacy shells existed (e.g. a save made with the merged template
+    // before 11 Dec 2026) load as stainless steel and keep their size input.
+    [TestCase(Template, "legacy-fuel-hold", "Tank Radius", 12.5)]
+    [TestCase(Template, "legacy-stainless-tank", "Tank Volume", 1000.0)]
+    [TestCase(Template, "legacy-fuel-hold", "Tank Volume", 1000.0)]
+    [TestCase("fuel-cargo-hold", "legacy-fuel-hold", "Tank Radius", 3.0)]
+    [TestCase("stainless-steel-fuel-tank", "legacy-stainless-tank", "Tank Volume", 3000.0)]
+    public void AnExplicitLegacyShell_LoadsAsStainlessSteel_KeepingTheSize(string templateId, string legacy, string sizeKey, double size)
     {
         var (_, faction, data) = Faction();
-        var blueprint = radius == null
-            ? Blueprint("hold", "fuel-cargo-hold")
-            : Blueprint("hold", "fuel-cargo-hold", ("Tank Radius", new JValue(radius.Value)));
-        var design = Create(faction, data, blueprint);
+        var techs = faction.GetDataBlob<FactionTechDB>();
+        var stainless = Create(faction, data, Blueprint("new", Template,
+            ("Shell Material", new JValue("stainless-steel")), (sizeKey, new JValue(size))));
 
-        Assert.That(design.TemplateID, Is.EqualTo(Template));
-        AssertTank(design, mass, volume, (int)mass, mass,
-            new Dictionary<string, long> { ["stainless-steel"] = stainless, ["aluminium"] = aluminium });
-        Assert.That(design.TemplatePropertyValues.Select(p => p.propName), Has.Member("Tank Radius").And.No.Member("Tank Volume"),
-            "the radius stays the input");
+        var fromJson = Create(faction, data, Blueprint("old", templateId,
+            ("Shell Material", new JValue(legacy)), (sizeKey, new JValue(size))));
+        Assert.That(fromJson.TemplateID, Is.EqualTo(Template));
+        Assert.That(Shell(fromJson), Is.EqualTo("stainless-steel"));
+        Assert.That(fromJson.TemplatePropertyValues, Is.EquivalentTo(stainless.TemplatePropertyValues));
+        AssertTank(fromJson, stainless.MassPerUnit, stainless.VolumePerUnit, stainless.CreditCost, stainless.IndustryPointCosts,
+            new Dictionary<string, long> { ["stainless-steel"] = stainless.MassPerUnit });
+
+        // The designer's replay of saved inputs (the Components window, the server's design check).
+        var replay = DesignerInputs.Build(data, techs, data.ComponentTemplates[Template],
+            new[] { new DesignerInput("Shell Material", StringValue: legacy), new DesignerInput(sizeKey, size) });
+        Assert.That(replay.ComponentDesignProperties["Shell Material"].ResultAsString, Is.EqualTo("stainless-steel"));
+        Assert.That(replay.ComponentDesignProperties["Shell Material"].SelectedDictionaryKey, Is.EqualTo("Stainless steel"));
+        Assert.That(replay.MassValue, Is.EqualTo(stainless.MassPerUnit));
+        Assert.That(replay.VolumeM3Value, Is.EqualTo(stainless.VolumePerUnit));
+        Assert.That(DesignerInputs.Extract(replay).Single(i => i.PropertyName == "Shell Material").StringValue,
+            Is.EqualTo("stainless-steel"));
     }
 
     static void AssertTank(ComponentDesign design, long mass, double volume, int credits, long buildPoints, Dictionary<string, long> resources)
@@ -142,6 +184,20 @@ public class FuelTankMergeTests
         Assert.That(store.ComponentTemplates.ContainsKey("stainless-steel-fuel-tank"), Is.False);
         var template = store.ComponentTemplates[Template];
         Assert.That(template.FormerIds!.Keys, Is.EquivalentTo(new[] { "fuel-cargo-hold", "stainless-steel-fuel-tank" }));
+        Assert.That(template.FormerIds["fuel-cargo-hold"].Select(p => (p.Key, p.Value.ToString())),
+            Is.EqualTo(new[] { ("Shell Material", "stainless-steel"), ("Tank Radius", "8") }));
+        Assert.That(template.FormerIds["stainless-steel-fuel-tank"].Select(p => (p.Key, p.Value.ToString())),
+            Is.EqualTo(new[] { ("Shell Material", "stainless-steel"), ("Tank Volume", "2500") }));
+
+        var shell = template.Properties.Single(p => p.Name == "Shell Material");
+        Assert.That(shell.DataDict.Keys, Is.EqualTo(MaterialLabels));
+        Assert.That(shell.DataDict.Values, Is.EqualTo(Materials.Select(m => "'" + m + "'")));
+        Assert.That(shell.FormerValues, Is.EquivalentTo(new Dictionary<string, string>
+            { ["legacy-fuel-hold"] = "stainless-steel", ["legacy-stainless-tank"] = "stainless-steel" }));
+        Assert.That(template.Properties.Select(p => p.Name), Has.No.Member("Shell Areal Mass"));
+        Assert.That(template.Properties.Where(p => p.Name != "Shell Material")
+                .SelectMany(p => new[] { p.PropertyFormula, p.DescriptionFormula }).Where(f => f != null),
+            Has.None.Contains("legacy"), "no formula or description is left for the legacy shells");
         Assert.That(template.Formulas["ResearchCost"], Does.StartWith("if(PropertyValue('Shell Material') = 'carbon-fibre'"),
             "only carbon fibre shells cost design research");
         Assert.That(store.ProcessedMaterials.ContainsKey("carbon-fibre"), Is.True);
@@ -212,14 +268,13 @@ public class FuelTankMergeTests
         var template = data.ComponentTemplates[Template];
         var designer = DesignerInputs.Build(data, techs, template, new[]
         {
-            new DesignerInput("Shell Material", StringValue: "Mixed steel and aluminium (legacy fuel hold)"),
+            new DesignerInput("Shell Material", StringValue: "Aluminium"),
             new DesignerInput("Tank Radius", 12.5),
         });
-        Assert.That(designer.MassValue, Is.EqualTo(46142), "the old 12.5 m fuel hold");
 
         var inputs = DesignerInputs.Extract(designer);
         Assert.That(inputs.Select(i => i.PropertyName), Is.EquivalentTo(new[] { "Shell Material", "Tank Radius" }));
-        Assert.That(inputs.Single(i => i.PropertyName == "Shell Material").StringValue, Is.EqualTo("legacy-fuel-hold"));
+        Assert.That(inputs.Single(i => i.PropertyName == "Shell Material").StringValue, Is.EqualTo("aluminium"));
 
         var rebuilt = DesignerInputs.Build(data, techs, template, inputs);
         Assert.That(rebuilt.MassValue, Is.EqualTo(designer.MassValue));
@@ -388,11 +443,8 @@ public class FuelTankMergeTests
         var template = data.ComponentTemplates[Template];
 
         var options = DesignerInputs.OptionStats(data, techs, template, new[] { new DesignerInput("Tank Volume", 1000) }, "Shell Material");
-        Assert.That(options.Select(o => o.Label), Is.EqualTo(new[]
-            { "Stainless steel", "Aluminium", "Carbon fibre", "Mixed steel and aluminium (legacy fuel hold)",
-              "Stainless steel, flat 4 mm (legacy tank)" }));
-        Assert.That(options.Select(o => o.Value), Is.EqualTo(new[]
-            { "stainless-steel", "aluminium", "carbon-fibre", "legacy-fuel-hold", "legacy-stainless-tank" }));
+        Assert.That(options.Select(o => o.Label), Is.EqualTo(MaterialLabels));
+        Assert.That(options.Select(o => o.Value), Is.EqualTo(Materials));
 
         // New stainless at 1000 m^3: r 6.20 m, t = 0.3 * r / (2 * 300 / 2) = 6.20 mm, shell + 50 kg fittings.
         var steel = options[0];
@@ -405,31 +457,107 @@ public class FuelTankMergeTests
         Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.3 * Math.Pow(3 * 1000 / (4 * Math.PI), 1.0 / 3) / 300).Within(1e-12));
         Assert.That(steel.DisplayStats["Fittings Mass"], Is.EqualTo(50));
         Assert.That(steel.DisplayStats["Dry Weight"], Is.EqualTo(NewStainless1000).Within(1));
-
-        // The old flat 4 mm stainless tank, kept for old designs: the old 1000 m^3 numbers.
-        var legacySteel = options[4];
-        Assert.That(legacySteel.Mass, Is.EqualTo(15461));
-        Assert.That(legacySteel.BuildPoints, Is.EqualTo(1546));
-        Assert.That(legacySteel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = 15461 }));
-        Assert.That(legacySteel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004));
-        Assert.That(legacySteel.DisplayStats["Fittings Mass"], Is.EqualTo(0));
+        Assert.That(steel.DisplayStats.Keys, Has.No.Member("Shell Areal Mass"));
 
         var aluminium = options[1];
         Assert.That(aluminium.ResourceCosts.Keys, Is.EquivalentTo(new[] { "aluminium" }));
         Assert.That(aluminium.DisplayStats["Shell Density"], Is.EqualTo(2700));
+        Assert.That(aluminium.DisplayStats["Fittings Mass"], Is.EqualTo(50));
         Assert.That(aluminium.Mass, Is.LessThan(steel.Mass));
         Assert.That(options[2].ResourceCosts.Keys, Is.EquivalentTo(new[] { "carbon-fibre" }));
-        Assert.That(options[3].ResourceCosts.Keys, Is.EquivalentTo(new[] { "stainless-steel", "aluminium" }));
-        Assert.That(options[3].DisplayStats["Shell Areal Mass"], Is.EqualTo(23.5));
+        Assert.That(options[2].DisplayStats["Fittings Mass"], Is.EqualTo(50));
 
-        // The legacy mapping, read from the template, reproduces the old 8 m fuel hold through the same API.
+        // The old fuel hold's preset, read from the template, is an 8 m stainless tank with the radius as its input.
         var holdPreset = template.FormerIds!["fuel-cargo-hold"]
             .Select(p => p.Value.Type == JTokenType.String
                 ? new DesignerInput(p.Key, StringValue: p.AsString)
                 : new DesignerInput(p.Key, p.AsDouble)).ToList();
         var hold = DesignerInputs.Build(data, techs, template, holdPreset);
-        Assert.That(hold.MassValue, Is.EqualTo(18899));
-        Assert.That(hold.IndustryPointCostsValue, Is.EqualTo(18899));
+        var eightMetres = DesignerInputs.Build(data, techs, template, new[] { new DesignerInput("Tank Radius", 8) });
+        Assert.That(hold.ComponentDesignProperties["Shell Material"].ResultAsString, Is.EqualTo("stainless-steel"));
+        Assert.That(hold.MassValue, Is.EqualTo(eightMetres.MassValue));
+        Assert.That(hold.IndustryPointCostsValue, Is.EqualTo(eightMetres.MassValue / 10));
         Assert.That(hold.ComponentDesignProperties["Tank Radius"].IsLinkDerived, Is.False);
+    }
+
+    // Each material's numbers at 2500 m^3 as they were before the legacy shells were removed (stainless and carbon
+    // fibre as given in docs/plans/fuel-tank-merge.md): removing them changes none of the three.
+    [TestCase("stainless-steel", 59975, 59975, 5997)]
+    [TestCase("carbon-fibre", 6045, 72540, 9067)]
+    public void TheThreeMaterials_KeepTheirNumbers(string material, long mass, int credits, long buildPoints)
+    {
+        var (_, faction, data) = Faction();
+        var design = Create(faction, data, Blueprint("tank-" + material, Template,
+            ("Shell Material", new JValue(material)), ("Tank Volume", new JValue(2500))));
+        Assert.That(design.MassPerUnit, Is.EqualTo(mass));
+        Assert.That(design.CreditCost, Is.EqualTo(credits));
+        Assert.That(design.IndustryPointCosts, Is.EqualTo(buildPoints));
+        Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { [material] = mass }));
+    }
+
+    [Test]
+    public void ASaveFromBeforeTheRemoval_LosesTheLegacyShells_AndItsLegacyInputsLoadAsStainless()
+    {
+        var (game, faction, data) = Faction();
+        var techs = faction.GetDataBlob<FactionTechDB>();
+
+        // The save's own copy of the template as it was before the removal: the two legacy options in the dropdown,
+        // no FormerValues, and old-id presets that name the legacy shells.
+        var old = JObject.FromObject(data.ComponentTemplates[Template]).ToObject<ComponentTemplateBlueprint>()!;
+        var oldShell = old.Properties.Single(p => p.Name == "Shell Material");
+        oldShell.DataDict["Mixed steel and aluminium (legacy fuel hold)"] = "'legacy-fuel-hold'";
+        oldShell.DataDict["Stainless steel, flat 4 mm (legacy tank)"] = "'legacy-stainless-tank'";
+        oldShell.FormerValues = null!;
+        old.FormerIds!["fuel-cargo-hold"][0] = new ComponentDesignBlueprint.Property { Key = "Shell Material", Value = new JValue("legacy-fuel-hold") };
+        old.FormerIds!["stainless-steel-fuel-tank"][0] = new ComponentDesignBlueprint.Property { Key = "Shell Material", Value = new JValue("legacy-stainless-tank") };
+        data.ComponentTemplates[Template] = old;
+
+        var loaded = Game.Load(Game.Save(game));
+        var loadedData = loaded.Factions[faction.Id].GetDataBlob<FactionInfoDB>().Data;
+        var template = loadedData.ComponentTemplates[Template];
+        var shell = template.Properties.Single(p => p.Name == "Shell Material");
+        Assert.That(shell.DataDict.Keys, Is.EqualTo(MaterialLabels));
+        Assert.That(shell.FormerValues, Is.EquivalentTo(new Dictionary<string, string>
+            { ["legacy-fuel-hold"] = "stainless-steel", ["legacy-stainless-tank"] = "stainless-steel" }));
+        Assert.That(template.FormerIds!.Values.Select(inputs => inputs[0].AsString), Is.All.EqualTo("stainless-steel"));
+
+        var replay = DesignerInputs.Build(loadedData, techs, template,
+            new[] { new DesignerInput("Shell Material", StringValue: "legacy-stainless-tank"), new DesignerInput("Tank Volume", 1000) });
+        Assert.That(replay.ComponentDesignProperties["Shell Material"].ResultAsString, Is.EqualTo("stainless-steel"));
+        Assert.That(replay.MassValue, Is.EqualTo(NewStainless1000));
+
+        // Running it again changes nothing.
+        FuelTankShellMigration.Patch(template);
+        Assert.That(shell.DataDict.Keys, Is.EqualTo(MaterialLabels));
+        Assert.That(shell.FormerValues.Count, Is.EqualTo(2));
+    }
+
+    // The starting ships of both player scenarios load and find their tanks, which are stainless fuel-tank designs.
+    [TestCase("Pulsar4x.Scenario.WarpTechStart")]
+    [TestCase("Pulsar4x.Scenario.EarlyTech")]
+    public void ScenarioStartingShips_FindTheirStainlessTanks(string scenario)
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), scenario);
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
+        Assert.That(created, Is.Not.Null);
+        var info = created!.Value.faction.GetDataBlob<FactionInfoDB>();
+        Assert.That(info.Data.ComponentTemplates.ContainsKey(Template), Is.True, "the start list unlocks fuel-tank");
+
+        var withTanks = info.ShipDesigns.Values
+            .Where(s => s.Components.Any(c => c.design.ComponentType == "Fuel Storage")).ToList();
+        Assert.That(withTanks, Is.Not.Empty);
+        foreach (var ship in withTanks)
+        {
+            foreach (var (tank, _) in ship.Components.Where(c => c.design.ComponentType == "Fuel Storage"))
+            {
+                Assert.That(tank.UniqueID, Does.StartWith("default-design-fuel-tank-"), ship.Name);
+                Assert.That(info.ComponentDesigns[tank.UniqueID], Is.SameAs(tank), ship.Name);
+                Assert.That(tank.TemplateID, Is.EqualTo(Template), ship.Name);
+                Assert.That(Shell(tank), Is.EqualTo("stainless-steel"), ship.Name);
+                Assert.That(tank.GetAttribute<CargoStorageAtb>().MaxVolume, Is.EqualTo(tank.VolumePerUnit), ship.Name);
+            }
+        }
     }
 }

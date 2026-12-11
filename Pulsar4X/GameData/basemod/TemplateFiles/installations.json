@@ -940,11 +940,11 @@
       "Name": "Fuel Tank",
       "FormerIds": {
         "fuel-cargo-hold": [
-          { "Key": "Shell Material", "Value": "legacy-fuel-hold" },
+          { "Key": "Shell Material", "Value": "stainless-steel" },
           { "Key": "Tank Radius", "Value": 8 }
         ],
         "stainless-steel-fuel-tank": [
-          { "Key": "Shell Material", "Value": "legacy-stainless-tank" },
+          { "Key": "Shell Material", "Value": "stainless-steel" },
           { "Key": "Tank Volume", "Value": 2500 }
         ]
       },
@@ -970,14 +970,16 @@
       "Properties": [
         {
           "Name": "Shell Material",
-          "DescriptionFormula": "'What the tank shell is made of. It sets the shell strength, minimum gauge and density, the build points and credits per kg, and the material the tank needs. The two legacy options are the old Fuel Storage hold and the old flat 4 mm stainless tank.'",
+          "DescriptionFormula": "'What the tank shell is made of. It sets the shell strength, minimum gauge and density, the build points and credits per kg, and the material the tank needs.'",
           "GuiHint": "GuiTextSelectionFormula",
           "DataDict": {
             "Stainless steel": "'stainless-steel'",
             "Aluminium": "'aluminium'",
-            "Carbon fibre": "'carbon-fibre'",
-            "Mixed steel and aluminium (legacy fuel hold)": "'legacy-fuel-hold'",
-            "Stainless steel, flat 4 mm (legacy tank)": "'legacy-stainless-tank'"
+            "Carbon fibre": "'carbon-fibre'"
+          },
+          "FormerValues": {
+            "legacy-fuel-hold": "stainless-steel",
+            "legacy-stainless-tank": "stainless-steel"
           },
           "PropertyFormula": "'stainless-steel'"
         },
@@ -1021,50 +1023,43 @@
         {
           "Name": "Shell Strength",
           "Units": "MPa",
-          "DescriptionFormula": "'Design allowable stress of the shell material, before the safety factor. Not used by the legacy options.'",
+          "DescriptionFormula": "'Design allowable stress of the shell material, before the safety factor.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 250, if(PropertyValue('Shell Material') = 'carbon-fibre', 600, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, if(PropertyValue('Shell Material') = 'legacy-stainless-tank', 0, 300))))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 250, if(PropertyValue('Shell Material') = 'carbon-fibre', 600, 300))"
         },
         {
           "Name": "Minimum Gauge",
           "Units": "m",
-          "DescriptionFormula": "'The thinnest wall that can be made and handled. Small tanks use this; large tanks are thicker to hold the pressure. Not used by the legacy options.'",
+          "DescriptionFormula": "'The thinnest wall that can be made and handled. Small tanks use this; large tanks are thicker to hold the pressure.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.004, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.002, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, if(PropertyValue('Shell Material') = 'legacy-stainless-tank', 0, 0.003))))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.004, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.002, 0.003))"
         },
         {
           "Name": "Shell Thickness",
           "Units": "m",
-          "DescriptionFormula": "'Wall thickness of the shell: the minimum gauge, or the thickness that holds the tank pressure (pressure * radius / (2 * strength / safety factor)), whichever is more. The legacy stainless tank is a flat 4 mm; the legacy mix uses a mass per square metre instead.'",
+          "DescriptionFormula": "'Wall thickness of the shell: the minimum gauge, or the thickness that holds the tank pressure (pressure * radius / (2 * strength / safety factor)), whichever is more.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, if(PropertyValue('Shell Material') = 'legacy-stainless-tank', 0.004, Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Tank Radius') / (2 * PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))))"
+          "PropertyFormula": "Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Tank Radius') / (2 * PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))"
         },
         {
           "Name": "Shell Density",
           "Units": "kg/m^3",
           "DescriptionFormula": "'Density of the shell material.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 2700, if(PropertyValue('Shell Material') = 'carbon-fibre', 1600, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, 8000)))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 2700, if(PropertyValue('Shell Material') = 'carbon-fibre', 1600, 8000))"
         },
         {
           "Name": "Fittings Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Valves, feed lines and sensors, the same for every tank. The legacy options have none.'",
+          "DescriptionFormula": "'Valves, feed lines and sensors, the same for every tank.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0, if(PropertyValue('Shell Material') = 'legacy-stainless-tank', 0, 50))"
-        },
-        {
-          "Name": "Shell Areal Mass",
-          "Units": "kg/m^2",
-          "DescriptionFormula": "'Mass per square metre of tank surface, used by the legacy mix only.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 23.5, 0)"
+          "PropertyFormula": "50"
         },
         {
           "Name": "Build Points per kg",
           "DescriptionFormula": "'Build points per kg of tank.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.15, if(PropertyValue('Shell Material') = 'carbon-fibre', 1.5, if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 1, 0.1)))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.15, if(PropertyValue('Shell Material') = 'carbon-fibre', 1.5, 0.1))"
         },
         {
           "Name": "Credits per kg",
@@ -1075,12 +1070,12 @@
         {
           "Name": "Stainless Steel Share",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0.75, if(PropertyValue('Shell Material') = 'aluminium', 0, if(PropertyValue('Shell Material') = 'carbon-fibre', 0, 1)))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0, if(PropertyValue('Shell Material') = 'carbon-fibre', 0, 1))"
         },
         {
           "Name": "Aluminium Share",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'legacy-fuel-hold', 0.25, if(PropertyValue('Shell Material') = 'aluminium', 1, 0))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 1, 0)"
         },
         {
           "Name": "Carbon Fibre Share",
@@ -1092,7 +1087,7 @@
           "Units": "kg",
           "DescriptionFormula": "'The weight of the empty tank: the shell plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius'),3) - Pow( PropertyValue('Tank Radius') - PropertyValue('Shell Thickness'), 3)  ) * PropertyValue('Shell Density')) + (4 * Pi * PropertyValue('Tank Radius') * PropertyValue('Tank Radius')) * PropertyValue('Shell Areal Mass') + PropertyValue('Fittings Mass')"
+          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius'),3) - Pow( PropertyValue('Tank Radius') - PropertyValue('Shell Thickness'), 3)  ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
         },
         {
           "Name": "DBargs",

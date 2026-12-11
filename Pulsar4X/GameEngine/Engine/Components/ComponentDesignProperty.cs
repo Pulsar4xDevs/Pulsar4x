@@ -204,6 +204,9 @@ namespace Pulsar4X.Components
 
         public void SetValueFromString(string id)
         {
+            // A value the template no longer offers loads as its replacement.
+            if (_templateSD.FormerValues != null && _templateSD.FormerValues.TryGetValue(id, out var replacement))
+                id = replacement;
             Formula.ReplaceExpression("'" + id + "'");
             Formula.Evaluate();
             ParentComponent.SetAttributes();

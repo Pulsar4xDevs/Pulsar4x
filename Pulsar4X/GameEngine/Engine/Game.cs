@@ -481,6 +481,10 @@ namespace Pulsar4X.Engine
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
 
+            // A save from before the fuel tank's legacy shells were removed: its template copies lose them, and a
+            // saved input that names one loads as stainless steel.
+            Pulsar4X.Components.FuelTankShellMigration.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
