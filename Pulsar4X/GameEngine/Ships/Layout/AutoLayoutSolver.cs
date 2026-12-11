@@ -11,10 +11,13 @@ namespace Pulsar4X.Ships.Layout;
 /// <item>Classify every slot (internal, surface, external, straddle), its allowed faces and clear arc (<see cref="LayoutRules"/>).</item>
 /// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. In each section the most
 /// protected slot sits on the centreline and the rest stack outward, alternating port and starboard.</item>
-/// <item>Wrap a convex armor outline round the internals with BulkheadGapM clearance plus the armor (and the spaced-armor skin).</item>
+/// <item>Size a working box round the internals with BulkheadGapM clearance plus the armor; the exposed slots are placed against it.</item>
 /// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides.</item>
-/// <item>Place surface and external slots outside the hull on their faces, clear of every arc; port/starboard pairs mirror when Symmetric.</item>
+/// <item>Place surface and external slots outside the hull on their faces, clear of every arc; port/starboard pairs mirror when Symmetric.
+/// Each then settles in toward the contoured armor until it sits on it (an external stands off the skin), unless something is in the way.</item>
 /// <item>Place mounted slots against their targets.</item>
+/// <item>Wrap the contoured armor outline (<see cref="HullContour"/>) round every internal slot, pinned ones too, and through every
+/// straddler at its armor line (and the spaced-armor skin round that).</item>
 /// </list>
 /// <para>Pinned slots keep their placement; the rest flow around them. Inputs are sorted by SlotId (ordinal) first and no randomness
 /// is used, so the same inputs in any order give the same layout.</para>
@@ -79,11 +82,12 @@ public sealed class AutoLayoutSolver
         private readonly List<RectM> _rects = new();
         private readonly List<Polygon2> _arcs = new();
 
-        // Outline parameters, set in stage 3.
+        // Working box, set in stage 3: the exposed slots are placed against it. The final outline is the contour.
         private double _aftX, _foreX, _halfY, _chamfer;
-        private Polygon2 _outline = null!;
-        private Polygon2? _skin;
+        private Polygon2 _box = null!;
         private RectM _skinBox;
+        // The contoured armor and skin round what is placed before the externals; they settle onto it.
+        private Polygon2? _armorContour, _skinContour;
 
         public Run(LayoutSettings settings, IReadOnlyList<LayoutSlotInput> slots, LayoutHullInput hull, ResolvedLayoutStyle style, ShipLayout? previous)
         {
@@ -123,16 +127,20 @@ public sealed class AutoLayoutSolver
             PlaceSideStraddlers(exposed);
             // Mounts on internals and straddlers go on before the externals, so the externals flow around them too.
             PlaceMounts(final: false);
+            _armorContour = Contour(0);
+            _skinContour = _style.SpacedArmor && _style.SpacedArmorGapM > 0 ? Contour(_style.SpacedArmorGapM) : null;
             PlaceExternals(exposed);
             PlaceMounts(final: true);
 
+            var outline = Contour(0);
+            Polygon2? skin = _style.SpacedArmor && _style.SpacedArmorGapM > 0 ? Contour(_style.SpacedArmorGapM) : null;
             var placements = _items.Select(i => new SlotPlacement
             {
                 SlotId = i.Id,
                 ComponentDesignId = i.Input.ComponentDesignId,
                 RectM = i.Rect!.Value,
                 RotationDeg = i.Rotation,
-                Side = LayoutRules.SideOf(i.Rect!.Value, _outline, _s.AreaToleranceM2),
+                Side = LayoutRules.SideOf(i.Rect!.Value, outline, _s.AreaToleranceM2),
                 MountedOnSlotId = i.Input.MountedOnSlotId,
                 Pinned = i.Input.Pinned,
             }).ToList();
@@ -142,8 +150,8 @@ public sealed class AutoLayoutSolver
                 LayoutVersion = (_previous?.LayoutVersion ?? 0) + 1,
                 StyleId = _style.Id,
                 Slots = placements,
-                ArmorOutlineM = _outline,
-                SpacedArmorOutlineM = _skin,
+                ArmorOutlineM = outline,
+                SpacedArmorOutlineM = skin,
                 SliceDepthM = _sliceDepth,
                 SliceAreaScale = _s.SliceAreaScale,
             };
@@ -426,25 +434,16 @@ public sealed class AutoLayoutSolver
             _halfY = halfInner + _gap + Math.Max(_armor, sideDepth);
             _halfY = Math.Max(_halfY, RowWidth(straddlers, LayoutFace.Aft) / 2 + _chamfer);
             _halfY = Math.Max(_halfY, RowWidth(straddlers, LayoutFace.Fore) / 2 + _chamfer);
-            _outline = LayoutRules.ChamferedOutline(_aftX, _foreX, _halfY, _chamfer);
+            _box = LayoutRules.ChamferedOutline(_aftX, _foreX, _halfY, _chamfer);
 
-            if (_style.SpacedArmor && _style.SpacedArmorGapM > 0)
-            {
-                double g = _style.SpacedArmorGapM;
-                _skin = LayoutRules.ChamferedOutline(_aftX - g, _foreX + g, _halfY + g, _chamfer + g * (2 - Math.Sqrt(2)));
-                _skinBox = RectM.FromMinMax(_aftX - g, -_halfY - g, _foreX + g, _halfY + g);
-            }
-            else
-            {
-                _skin = null;
-                _skinBox = RectM.FromMinMax(_aftX, -_halfY, _foreX, _halfY);
-            }
+            double g = _style.SpacedArmor && _style.SpacedArmorGapM > 0 ? _style.SpacedArmorGapM : 0;
+            _skinBox = RectM.FromMinMax(_aftX - g, -_halfY - g, _foreX + g, _halfY + g);
 
             // Pinned slots were placed before there was an outline to tell their face; now their arcs can be kept clear too.
             foreach (var item in _items.Where(i => i.IsPinned && i.Kind != LayoutMountKind.Internal))
             {
                 var rect = item.Rect!.Value;
-                var arc = LayoutRules.EffectiveArc(item.Input, item.Kind, rect, LayoutRules.FaceOf(rect, _outline), _s);
+                var arc = LayoutRules.EffectiveArc(item.Input, item.Kind, rect, LayoutRules.FaceOf(rect, _box), _s);
                 if (arc != null)
                     _arcs.Add(LayoutRules.ArcPolygon(rect, arc.Value));
             }
@@ -541,7 +540,7 @@ public sealed class AutoLayoutSolver
                     if (found == null)
                         PlaceAlongSide(item, sign * (baseY + item.Width / 2));
                     else
-                        Commit(item, found.Value);
+                        Commit(item, Settle(item, found.Value));
                 }
                 else
                 {
@@ -559,17 +558,118 @@ public sealed class AutoLayoutSolver
                             first = new RectM(centreX, 0, item.Length, item.Width);
                         found = Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false);
                     }
-                    item.Rect = found ?? first;
+                    item.Rect = found != null ? Settle(item, found.Value) : FreeForeAft(item, first.Centre.X, sign, lo, hi);
                     AddPlaced(item, item.Rect.Value, item.Face);
                 }
             }
         }
 
-        /// <summary>Place on a side at <paramref name="centreY"/>, scanning fore to aft; falls back to the fore-most spot.</summary>
+        /// <summary>
+        /// <paramref name="rect"/>, a free spot for a surface or external slot found against the working box, moved straight in
+        /// toward the hull as far as it can go: a surface slot until it sits on the contoured armor, an external until it stands
+        /// <see cref="LayoutSettings.ExternalStandoffM"/> off the skin (or the armor). It stops short where it would meet a slot or
+        /// an arc, or its own arc would cross the hull. A port slot with a starboard twin moves only as far as both can.
+        /// </summary>
+        private RectM Settle(Item item, RectM rect)
+        {
+            if (_armorContour == null || item.Face is not (LayoutFace.Port or LayoutFace.Starboard or LayoutFace.Fore or LayoutFace.Aft))
+                return rect;
+            bool surface = item.Kind == LayoutMountKind.Surface;
+            var hull = surface ? _armorContour : _skinContour ?? _armorContour;
+            double standoff = surface ? 0 : Math.Max(0, _s.ExternalStandoffM);
+            var inward = LayoutRules.Direction(item.Face) * -1;
+            var mirrorFace = item.Face == LayoutFace.Port ? LayoutFace.Starboard : LayoutFace.Port;
+
+            double Reach(RectM r, Vec2 dir)
+            {
+                var span = hull.Bounds.Union(r);
+                double far = span.Length + span.Width;
+                double t = LayoutSnap.HullContact(r, dir * far, hull);
+                return double.IsPositiveInfinity(t) ? 0 : t * far - standoff;
+            }
+            double reach = Reach(rect, inward);
+            if (item.Twin != null)
+                reach = Math.Min(reach, Reach(rect.MirroredY, inward with { Y = -inward.Y }));
+            if (!(reach > _s.DistanceToleranceM))
+                return rect;
+
+            bool Fits(RectM r, LayoutFace face)
+            {
+                if (hull.IntersectionArea(r) > _s.AreaToleranceM2 || Blockers(r, item, face, alongX: face is LayoutFace.Port or LayoutFace.Starboard).Count > 0)
+                    return false;
+                var arc = LayoutRules.EffectiveArc(item.Input, item.Kind, r, face, _s);
+                return arc == null || _armorContour.IntersectionArea(LayoutRules.ArcPolygon(r, arc.Value)) <= _s.AreaToleranceM2;
+            }
+            bool FitsAt(double d)
+            {
+                var r = rect with { Centre = rect.Centre + inward * d };
+                return Fits(r, item.Face) && (item.Twin == null || Fits(r.MirroredY, mirrorFace));
+            }
+            if (!FitsAt(0))
+                return rect;
+            if (FitsAt(reach))
+                return rect with { Centre = rect.Centre + inward * reach };
+            double lo = 0, hi = reach;
+            for (int i = 0; i < 40 && hi - lo > _s.DistanceToleranceM; i++)
+            {
+                double mid = (lo + hi) / 2;
+                if (FitsAt(mid))
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            return rect with { Centre = rect.Centre + inward * lo };
+        }
+
+        /// <summary>Place on a side at <paramref name="centreY"/>, scanning fore to aft; falls back to <see cref="FreeAlongSide"/>.</summary>
         private void PlaceAlongSide(Item item, double centreY)
         {
             var found = TryAlongSide(item, centreY);
-            Commit(item, found ?? new RectM(SideRange(item).Hi, centreY, item.Length, item.Width));
+            Commit(item, found ?? FreeAlongSide(item, centreY));
+        }
+
+        /// <summary>
+        /// The fallback when no spot on a side keeps every arc clear: the first spot that at least overlaps no placed slot,
+        /// moving out from the hull row by row past whatever is in the way.
+        /// </summary>
+        private RectM FreeAlongSide(Item item, double centreY)
+        {
+            var (lo, hi) = SideRange(item);
+            double sign = item.Face == LayoutFace.Starboard ? -1 : 1;
+            for (int guard = 0; guard <= _rects.Count; guard++)
+            {
+                double y = centreY;
+                var found = Scan(v => new RectM(v, y, item.Length, item.Width), hi, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null, slotsOnly: true);
+                if (found != null)
+                    return found.Value;
+                var band = RectM.FromMinMax(lo - item.Length / 2, y - item.Width / 2, hi + item.Length / 2, y + item.Width / 2);
+                var inBand = _rects.Where(r => r.OverlapArea(band) > _s.AreaToleranceM2).ToList();
+                if (inBand.Count == 0)
+                    break;
+                centreY = sign > 0 ? inBand.Max(r => r.MaxY) + _s.MountSpacingM + item.Width / 2 : inBand.Min(r => r.MinY) - _s.MountSpacingM - item.Width / 2;
+            }
+            return new RectM(hi, centreY, item.Length, item.Width);
+        }
+
+        /// <summary>
+        /// The fallback when no row on the fore or aft face keeps every arc clear: the first spot that at least overlaps no
+        /// placed slot, moving out from the hull (<paramref name="sign"/> +1 fore, -1 aft) row by row past whatever is in the way.
+        /// </summary>
+        private RectM FreeForeAft(Item item, double centreX, double sign, double lo, double hi)
+        {
+            for (int guard = 0; guard <= _rects.Count; guard++)
+            {
+                double x = centreX;
+                var found = Scan(v => new RectM(x, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false, slotsOnly: true);
+                if (found != null)
+                    return found.Value;
+                var band = RectM.FromMinMax(x - item.Length / 2, lo - item.Width / 2, x + item.Length / 2, hi + item.Width / 2);
+                var inBand = _rects.Where(r => r.OverlapArea(band) > _s.AreaToleranceM2).ToList();
+                if (inBand.Count == 0)
+                    break;
+                centreX = sign > 0 ? inBand.Max(r => r.MaxX) + _s.MountSpacingM + item.Length / 2 : inBand.Min(r => r.MinX) - _s.MountSpacingM - item.Length / 2;
+            }
+            return new RectM(centreX, 0, item.Length, item.Width);
         }
 
         private RectM? TryAlongSide(Item item, double centreY)
@@ -617,7 +717,7 @@ public sealed class AutoLayoutSolver
                     if (target.Rect == null)
                         continue;
                     var t = target.Rect.Value;
-                    var face = LayoutRules.FaceOf(t, _outline);
+                    var face = LayoutRules.FaceOf(t, _box);
                     var rect = face switch
                     {
                         LayoutFace.Port => new RectM(t.Centre.X, t.MaxY + item.Width / 2, item.Length, item.Width),
@@ -640,6 +740,20 @@ public sealed class AutoLayoutSolver
             }
         }
 
+        // ---- Stage 7: the contoured armor ----
+
+        /// <summary>
+        /// The armor outline round the placed slots, standing <paramref name="extra"/> metres off the armor's outer face
+        /// (the spaced-armor gap for the skin). A straddler crosses on the face it was placed on; a pinned one on the face of the
+        /// working box it is nearest.
+        /// </summary>
+        private Polygon2 Contour(double extra)
+        {
+            var parts = _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
+                i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box))).ToList();
+            return HullContour.Outline(parts, _gap, _armor, _s.StraddleInsideFraction, extra);
+        }
+
         // ---- Free-space search ----
 
         private void AddPlaced(Item item, RectM rect, LayoutFace face)
@@ -655,9 +769,10 @@ public sealed class AutoLayoutSolver
         /// <summary>
         /// What stops <paramref name="rect"/> going here, as boxes to jump past along the scan axis: placed slots it overlaps,
         /// the part of any arc it sits in, and placed slots that would sit in its own arc. Arcs are clipped to the band the rect
-        /// sweeps along the axis, so a widening cone blocks only as much as it really covers there.
+        /// sweeps along the axis, so a widening cone blocks only as much as it really covers there. With <paramref name="slotsOnly"/>
+        /// only the placed slots count.
         /// </summary>
-        private List<RectM> Blockers(RectM rect, Item item, LayoutFace face, bool alongX)
+        private List<RectM> Blockers(RectM rect, Item item, LayoutFace face, bool alongX, bool slotsOnly = false)
         {
             const double far = 1e6;
             RectM Band(RectM r) => alongX ? RectM.FromMinMax(-far, r.MinY, far, r.MaxY) : RectM.FromMinMax(r.MinX, -far, r.MaxX, far);
@@ -668,6 +783,8 @@ public sealed class AutoLayoutSolver
                 if (placed.OverlapArea(rect) > _s.AreaToleranceM2)
                     blockers.Add(placed);
             }
+            if (slotsOnly)
+                return blockers;
             foreach (var arc in _arcs)
             {
                 if (arc.IntersectionArea(rect) > _s.AreaToleranceM2)
@@ -697,7 +814,8 @@ public sealed class AutoLayoutSolver
         /// positions just past either end of it. Along X the fore-most candidate is tried first; along Y the one nearest the centreline
         /// (port before starboard). With <paramref name="mirrored"/> the mirror image across the centreline must be free too.
         /// </summary>
-        private RectM? Scan(Func<double, RectM> rectAt, double start, double lo, double hi, bool alongX, Item item, LayoutFace face, bool mirrored)
+        private RectM? Scan(Func<double, RectM> rectAt, double start, double lo, double hi, bool alongX, Item item, LayoutFace face, bool mirrored,
+            bool slotsOnly = false)
         {
             var candidates = new List<double> { Math.Clamp(start, lo, hi) };
             var seen = new List<double>(candidates);
@@ -708,11 +826,11 @@ public sealed class AutoLayoutSolver
                     : candidates.OrderBy(Math.Abs).ThenByDescending(c => c).First();
                 candidates.Remove(v);
                 var rect = rectAt(v);
-                var blockers = Blockers(rect, item, face, alongX);
+                var blockers = Blockers(rect, item, face, alongX, slotsOnly);
                 if (mirrored)
                 {
                     var mirrorFace = face == LayoutFace.Port ? LayoutFace.Starboard : face == LayoutFace.Starboard ? LayoutFace.Port : face;
-                    blockers.AddRange(Blockers(rect.MirroredY, item, mirrorFace, alongX).Select(b => b.MirroredY));
+                    blockers.AddRange(Blockers(rect.MirroredY, item, mirrorFace, alongX, slotsOnly).Select(b => b.MirroredY));
                 }
                 if (blockers.Count == 0)
                     return rect;

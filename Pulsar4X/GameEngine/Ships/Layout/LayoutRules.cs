@@ -142,10 +142,12 @@ public static class LayoutRules
     }
 
     /// <summary>
-    /// How deep the rect is: the distance from its centre to the (convex) outline. Measured at the centre so that a big slot
-    /// on the centreline does not count as shallower than a small one just for being big.
+    /// How deep the rect is: the distance from its centre to the edge of the outline's bounding box. Measured at the centre so
+    /// that a big slot on the centreline does not count as shallower than a small one just for being big, and against the box
+    /// (what the outline was before it was contoured) so that a narrow section's own close armour does not count against the
+    /// spine order the style asked for: depth is how far in the ship's envelope a slot sits.
     /// </summary>
-    public static double Depth(RectM rect, Polygon2 outline) => outline.SignedDistanceInside(rect.Centre);
+    public static double Depth(RectM rect, Polygon2 outline) => Polygon2.FromRect(outline.Bounds).SignedDistanceInside(rect.Centre);
 
     /// <summary>Index of the slot in the style's ProtectFirst list (by category name, slot id or design id), or int.MaxValue.</summary>
     public static int ProtectRank(LayoutSlotInput slot, ResolvedLayoutStyle style)

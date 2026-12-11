@@ -25,7 +25,9 @@ namespace Pulsar4X.Damage;
 /// placement, cut into the zones of its <see cref="ComponentShapeSpec"/>: each zone with structure is a block of its resources'
 /// blended material (<see cref="MaterialTable"/>, <see cref="CompositeMaterialBuilder"/>) carrying its share of the component's
 /// mass, and a tank or hold's contents zone is a separate block of what the ship stores there (its share by capacity).
-/// Four armour plates line the inside of the armour outline's bounding box.</para>
+/// The armour is a ring of plates lining the inside of the contoured armour outline (<see cref="ShipLayout.ArmorOutlineM"/>,
+/// see <see cref="HullContour"/>), as thick as the design's armour: one plate per straight edge, and a 45-degree edge cut into
+/// short pieces so their boxes stay close to it. A plate's mass is its own length of armour, so the ring weighs what the outline does.</para>
 /// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
 /// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
 /// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
@@ -35,8 +37,14 @@ public static class ShipSceneBuilder
 {
     public const string PlanSliceId = "plan";
 
-    /// <summary>Slot ids of the four armour plates. Pulsar does not map them to components.</summary>
-    public const string ArmorFore = "armor.fore", ArmorAft = "armor.aft", ArmorPort = "armor.port", ArmorStarboard = "armor.starboard";
+    /// <summary>Slot id prefix of the armour plates: "armor.&lt;edge&gt;" or "armor.&lt;edge&gt;.&lt;piece&gt;". Pulsar does not map them to components.</summary>
+    public const string ArmorPrefix = "armor.";
+
+    /// <summary>A slanted outline edge is cut into pieces no longer than this, metres...</summary>
+    const double SlantPieceM = 0.5;
+
+    /// <summary>...and into no more than this many.</summary>
+    const int MaxSlantPieces = 8;
 
     /// <summary>Smallest cell hint, metres.</summary>
     const double MinSideM = 0.1;
@@ -75,15 +83,7 @@ public static class ShipSceneBuilder
         {
             armor = DamageMaterials.ForArmor(armorType!);
             materials[armor.Key] = armor;
-            var box = outline.Bounds;
-            double minX = box.MinX, minY = box.MinY, length = box.Length, width = box.Width;
-            double side = Math.Max(0, length - 2 * t);
-            void plate(string id, Rect2d r) => blocks.Add(new SceneBlock(id, BlockShape.Rectangle, r, armor.Key, BondKind.Welded,
-                BlockContents.Armor, r.Area * depth * armor.DensityKgM3, t));
-            plate(ArmorFore, new Rect2d(box.MaxX - t, minY, t, width));
-            plate(ArmorAft, new Rect2d(minX, minY, t, width));
-            plate(ArmorPort, new Rect2d(minX + t, box.MaxY - t, side, t));
-            plate(ArmorStarboard, new Rect2d(minX + t, minY, side, t));
+            AddArmor(blocks, outline, t, depth, armor);
         }
 
         var outlineM = outline.Vertices.Select(v => new Vec2d(v.X, v.Y)).ToList();
@@ -124,6 +124,39 @@ public static class ShipSceneBuilder
         var style = ResolvedLayoutStyle.Defaults;
         var hull = new LayoutHullInput(ShipDesignLayout.DiameterForVolume(slots.Sum(s => s.VolumeM3), style.TargetAspect));
         return new AutoLayoutSolver().Solve(slots, hull, style);
+    }
+
+    /// <summary>
+    /// The armour plates: each edge of the (counter-clockwise) outline lined with a plate <paramref name="t"/> thick on its inside.
+    /// A slanted edge is cut into pieces; each piece is the box round its stretch of plate.
+    /// </summary>
+    static void AddArmor(List<SceneBlock> blocks, Polygon2 outline, double t, double depth, MaterialProfile armor)
+    {
+        var v = outline.Vertices;
+        for (int i = 0; i < v.Count; i++)
+        {
+            var p = v[i];
+            var q = v[(i + 1) % v.Count];
+            var edge = q - p;
+            double length = edge.Length;
+            if (!(length > 0))
+                continue;
+            // Inward is to the left of a counter-clockwise edge.
+            var inward = new Vec2(-edge.Y / length, edge.X / length);
+            bool slanted = edge.X != 0 && edge.Y != 0;
+            int pieces = slanted ? Math.Clamp((int)Math.Ceiling(length / SlantPieceM), 1, MaxSlantPieces) : 1;
+            for (int k = 0; k < pieces; k++)
+            {
+                var a = p + edge * ((double)k / pieces);
+                var b = p + edge * ((double)(k + 1) / pieces);
+                var corners = new[] { a, b, a + inward * t, b + inward * t };
+                double minX = corners.Min(c => c.X), minY = corners.Min(c => c.Y);
+                var bounds = new Rect2d(minX, minY, corners.Max(c => c.X) - minX, corners.Max(c => c.Y) - minY);
+                string id = pieces > 1 ? $"{ArmorPrefix}{i}.{k}" : $"{ArmorPrefix}{i}";
+                blocks.Add(new SceneBlock(id, BlockShape.Rectangle, bounds, armor.Key, BondKind.Welded, BlockContents.Armor,
+                    length / pieces * t * depth * armor.DensityKgM3, t));
+            }
+        }
     }
 
     /// <summary>The blocks of one component: a block per zone with structure, and one per contents zone holding stored goods.</summary>

@@ -23,16 +23,28 @@ namespace Pulsar4X.Client
         Other,
     }
 
-    /// <summary>Metres in the plan view (+X nose, +Y port) to pixels on screen (nose right, port up), and back.</summary>
-    public readonly record struct PlanTransform(Vector2 Origin, double MinX, double MaxY, float Scale)
+    /// <summary>
+    /// Metres in the plan view (+X nose, +Y port) to pixels on screen, and back. The plan is turned half a turn: the nose points
+    /// left and port is down (starboard up), still seen from above, so nothing is mirrored. <see cref="MaxX"/> (the nose end)
+    /// sits at <see cref="Origin"/>.X and <see cref="MinY"/> (the starboard edge) at <see cref="Origin"/>.Y.
+    /// </summary>
+    public readonly record struct PlanTransform(Vector2 Origin, double MaxX, double MinY, float Scale)
     {
         public Vector2 ToScreen(double x, double y)
-            => new(Origin.X + (float)((x - MinX) * Scale), Origin.Y + (float)((MaxY - y) * Scale));
+            => new(Origin.X + (float)((MaxX - x) * Scale), Origin.Y + (float)((y - MinY) * Scale));
 
         public Vector2 ToScreen(Vec2 p) => ToScreen(p.X, p.Y);
 
         public Vec2 ToPlan(Vector2 screen)
-            => new(MinX + (screen.X - Origin.X) / Scale, MaxY - (screen.Y - Origin.Y) / Scale);
+            => new(MaxX - (screen.X - Origin.X) / Scale, MinY + (screen.Y - Origin.Y) / Scale);
+
+        /// <summary>The screen box of <paramref name="rect"/>: top-left and bottom-right corners.</summary>
+        public (Vector2 Min, Vector2 Max) ToScreen(RectM rect)
+        {
+            var a = ToScreen(rect.MinX, rect.MinY);
+            var b = ToScreen(rect.MaxX, rect.MaxY);
+            return (Vector2.Min(a, b), Vector2.Max(a, b));
+        }
     }
 
     /// <summary>The pure parts of the ship layout canvas: colours, fitting the plan to the canvas, hit tests.</summary>
@@ -101,7 +113,7 @@ namespace Pulsar4X.Client
             float scale = (float)Math.Min(innerW / w, innerH / h);
             float padX = (size.X - (float)(w * scale)) / 2;
             float padY = (size.Y - (float)(h * scale)) / 2;
-            return new PlanTransform(origin + new Vector2(padX, padY), bounds.MinX, bounds.MaxY, scale);
+            return new PlanTransform(origin + new Vector2(padX, padY), bounds.MaxX, bounds.MinY, scale);
         }
 
         static bool Contains(RectM rect, Vec2 p)
@@ -115,8 +127,9 @@ namespace Pulsar4X.Client
     }
 
     /// <summary>
-    /// The Ship Designer's top-down layout editor: style choice, Auto-Layout, Reset Pins, the plan canvas (drag a slot to move
-    /// and pin it, right-click to pin, unpin or turn it) and the live layout check beside it. Edits the working
+    /// The Ship Designer's top-down layout editor: style choice, Auto-Layout, Reset Pins, the plan canvas (nose left; drag a slot
+    /// to move and pin it, and on release it snaps against the slot it is next to unless Shift is held; right-click to pin,
+    /// unpin or turn it) and the live layout check beside it. The contoured armour follows a dragged slot. Edits the working
     /// <see cref="ShipDesign"/> in place; the designer sends the style and pins with the save.
     /// </summary>
     public class ShipLayoutEditor
@@ -215,7 +228,9 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.TextDisabled("(?)");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Top-down plan, nose to the right, port up.\nDrag a slot to move it; a moved slot is pinned.\n" +
+                ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned.\n" +
+                                 "On release it snaps flush against the slot it is next to; hold Shift to place it freely.\n" +
+                                 "The armour follows the slots it holds.\n" +
                                  "Right-click a slot to pin, unpin or turn it.");
             return edited;
         }
@@ -294,6 +309,8 @@ namespace Pulsar4X.Client
                     if (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y)
                     {
                         design.PinSlot(dragged.SlotId, x, y, dragged.RotationDeg);
+                        // The armour follows the slot while it is dragged; the rest are laid out on release.
+                        design.Layout = ShipDesignLayout.Recontour(design, design.Layout!, data);
                         layout = design.Layout!;
                         _dragMoved = true;
                         edited = true;
@@ -301,10 +318,11 @@ namespace Pulsar4X.Client
                 }
                 else
                 {
-                    // Released: the rest flow around the slot where it was dropped.
+                    // Released: the rest flow around the slot where it was dropped, and it snaps against its neighbour
+                    // unless Shift is held.
                     if (_dragMoved)
                     {
-                        design.RefreshLayout(data);
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, snap: !ImGui.GetIO().KeyShift);
                         layout = design.Layout!;
                     }
                     _dragSlotId = null;
@@ -339,8 +357,7 @@ namespace Pulsar4X.Client
                 var component = ComponentOf(design, slot);
                 var group = ShipLayoutView.GroupOf(component != null ? ShipDesignLayout.CategoryOf(component) : CoreCategory.Other);
                 var colour = ShipLayoutView.ColourOf(group);
-                var a = t.ToScreen(slot.RectM.MinX, slot.RectM.MaxY);
-                var b = t.ToScreen(slot.RectM.MaxX, slot.RectM.MinY);
+                var (a, b) = t.ToScreen(slot.RectM);
                 if (b.X - a.X < 2f) b.X = a.X + 2f;
                 if (b.Y - a.Y < 2f) b.Y = a.Y + 2f;
                 bool isHover = slot.SlotId == hoverId;
@@ -362,7 +379,8 @@ namespace Pulsar4X.Client
             }
 
             ScaleBar(draw, t, origin, size);
-            draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
+            draw.AddText(origin + new Vector2(8f, 4f), ImGui.GetColorU32(Styles.DescriptiveColor), "STARBOARD -Y");
+            draw.AddText(origin + new Vector2(8f, size.Y - 2 * ImGui.GetTextLineHeight() - 14f), ImGui.GetColorU32(Styles.DescriptiveColor), "PORT +Y");
             Legend(draw, origin, size);
             draw.PopClipRect();
 
@@ -435,18 +453,20 @@ namespace Pulsar4X.Client
             var points = polygon.Vertices.Select(t.ToScreen).ToArray();
             if (points.Length < 3)
                 return;
+            // The contoured armour is concave, which AddConvexPolyFilled cannot fill.
             if (fill != 0)
-                draw.AddConvexPolyFilled(ref points[0], points.Length, fill);
+                draw.AddConcavePolyFilled(ref points[0], points.Length, fill);
             draw.AddPolyline(ref points[0], points.Length, colour, ImDrawFlags.Closed, thickness);
         }
 
         static void NoseMarker(ImDrawListPtr draw, PlanTransform t, RectM armour, RectM? skin)
         {
+            // The nose points left on screen.
             double noseX = Math.Max(armour.MaxX, skin?.MaxX ?? armour.MaxX);
-            var tip = t.ToScreen(noseX, 0) + new Vector2(22f, 0f);
+            var tip = t.ToScreen(noseX, 0) - new Vector2(22f, 0f);
             uint colour = ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f));
-            draw.AddTriangleFilled(tip, tip + new Vector2(-12f, -7f), tip + new Vector2(-12f, 7f), colour);
-            draw.AddText(tip + new Vector2(-26f, 8f), colour, "NOSE +X");
+            draw.AddTriangleFilled(tip, tip + new Vector2(12f, 7f), tip + new Vector2(12f, -7f), colour);
+            draw.AddText(tip + new Vector2(-4f, 8f), colour, "NOSE +X");
         }
 
         /// <summary>A 1/2/5 x 10^n metre bar in the canvas's lower left corner. Also drawn by the missile stack view.</summary>

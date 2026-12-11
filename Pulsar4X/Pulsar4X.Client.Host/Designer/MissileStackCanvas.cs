@@ -8,7 +8,7 @@ using Pulsar4X.Weapons;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The missile designer's axial side view: nose right, the casing with its nose cone and tail fins, every section
+    /// The missile designer's axial side view: nose left, like the ship layout canvas (<see cref="PlanTransform"/>), the casing with its nose cone and tail fins, every section
     /// coloured like the ship layout canvas, dimensions, a scale bar, a legend and a tooltip per section. A payload bay that
     /// carries other ordnance draws the child missile inside it. Read only.
     /// </summary>
@@ -44,7 +44,7 @@ namespace Pulsar4X.Client
             DrawStack(draw, t, geometry, hit, labels: true);
             Dimensions(draw, t, geometry);
             ShipLayoutEditor.ScaleBar(draw, t, origin, size);
-            var nose = t.ToScreen(geometry.Length_m, 0) + new Vector2(8f, -ImGui.GetTextLineHeight() / 2);
+            var nose = t.ToScreen(geometry.Length_m, 0) - new Vector2(ImGui.CalcTextSize("NOSE").X + 8f, ImGui.GetTextLineHeight() / 2);
             draw.AddText(nose, ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f)), "NOSE");
             Legend(draw, origin, size, geometry);
             draw.PopClipRect();
@@ -82,8 +82,7 @@ namespace Pulsar4X.Client
                 string label = placed.Section.Count > 1 ? $"{placed.Section.Label} x{placed.Section.Count}" : placed.Section.Label;
                 if (placed.Section.Children.Count > 0)
                     label = $"x{placed.Section.ChildCount}";
-                var a = t.ToScreen(placed.TailX_m, geometry.Radius_m);
-                var b = t.ToScreen(placed.NoseX_m, -geometry.Radius_m);
+                var (a, b) = t.ToScreen(RectM.FromMinMax(placed.TailX_m, -geometry.Radius_m, placed.NoseX_m, geometry.Radius_m));
                 var textSize = ImGui.CalcTextSize(label);
                 if (textSize.X + 6f < b.X - a.X && textSize.Y + 4f < b.Y - a.Y)
                 {
@@ -104,14 +103,15 @@ namespace Pulsar4X.Client
             double diameter = Math.Min(length / MissileBody.LengthToDiameter, parent.Diameter_m * 0.5);
             var childGeometry = MissileStackView.Layout(child, length, diameter);
             double offsetX = bay.TailX_m + bay.Length_m * 0.1;
-            var shifted = t with { MinX = t.MinX - offsetX };
+            var shifted = t with { MaxX = t.MaxX - offsetX };
             DrawStack(draw, shifted, childGeometry, null, labels: false);
         }
 
         static void Dimensions(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry geometry)
         {
             uint colour = ImGui.GetColorU32(Styles.NeutralColor);
-            double y = -geometry.Radius_m - geometry.FinSpan_m;
+            // Below the stack: +Y is down the screen (see PlanTransform).
+            double y = geometry.Radius_m + geometry.FinSpan_m;
             var a = t.ToScreen(0, y) + new Vector2(0, 8f);
             var b = t.ToScreen(geometry.Length_m, y) + new Vector2(0, 8f);
             draw.AddLine(a, b, colour, 1f);
@@ -121,8 +121,7 @@ namespace Pulsar4X.Client
             var lenSize = ImGui.CalcTextSize(len);
             draw.AddText(new Vector2((a.X + b.X) / 2 - lenSize.X / 2, a.Y + 2f), colour, len);
 
-            var top = t.ToScreen(geometry.Length_m * 0.5, geometry.Radius_m);
-            var bottom = t.ToScreen(geometry.Length_m * 0.5, -geometry.Radius_m);
+            var (top, bottom) = t.ToScreen(RectM.FromMinMax(geometry.Length_m * 0.5, -geometry.Radius_m, geometry.Length_m * 0.5, geometry.Radius_m));
             draw.AddLine(top, bottom, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.25f)), 1f);
             string dia = $"Ø {geometry.Diameter_m * 1000:0} mm";
             draw.AddText(top + new Vector2(4f, -ImGui.GetTextLineHeight() - 2f), colour, dia);

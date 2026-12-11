@@ -116,6 +116,38 @@ public class ShipSceneBuilderLayoutTests
     }
 
     [Test]
+    public void Armour_LinesTheContouredOutline_AndWeighsWhatItsPerimeterDoes()
+    {
+        var design = _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal)
+            .FirstOrDefault(d => d.Armor.type != null && d.Armor.thickness > 0);
+        if (design == null)
+            Assert.Ignore("the quickstart has no armoured design");
+        var scene = ShipSceneBuilder.Build(NewShip(design!));
+        var slice = scene.Slices[0];
+        var outline = design!.Layout!.ArmorOutlineM;
+        double t = design.Armor.thickness / 1000.0;
+        var armour = scene.Materials.Single(m => m.Key.StartsWith(DamageMaterials.ArmorKeyPrefix, StringComparison.Ordinal));
+
+        Assert.That(slice.ArmorOutlineM.Select(v => new Vec2(v.X, v.Y)), Is.EqualTo(outline.Vertices), "the scene's outline is the layout's contour");
+        var plates = slice.Blocks.Where(b => b.Contents == BlockContents.Armor).ToList();
+        Assert.That(plates.Select(p => p.SlotId), Is.Unique);
+        Assert.That(plates.All(p => p.SlotId.StartsWith(ShipSceneBuilder.ArmorPrefix, StringComparison.Ordinal)), Is.True);
+        Assert.That(plates.All(p => p.ThicknessM == t), Is.True);
+        foreach (var plate in plates)
+        {
+            var c = plate.BoundsM.Center;
+            double inside = outline.SignedDistanceInside(new Vec2(c.X, c.Y));
+            Assert.That(inside, Is.InRange(-1e-9, t + 1e-9), $"{plate.SlotId} sits in the armour band just inside the outline");
+        }
+
+        double perimeter = 0;
+        for (int i = 0; i < outline.Vertices.Count; i++)
+            perimeter += (outline.Vertices[(i + 1) % outline.Vertices.Count] - outline.Vertices[i]).Length;
+        Assert.That(plates.Sum(p => p.MassKg), Is.EqualTo(perimeter * t * slice.DepthM * armour.DensityKgM3).Within(1e-6 * perimeter));
+        Assert.That(scene.Geometry3D!.Plates, Has.Count.EqualTo(outline.Vertices.Count), "one 3D plate per outline edge");
+    }
+
+    [Test]
     public void Materials_ComeFromTheParticleMaterials_AndBlends()
     {
         var scene = ShipSceneBuilder.Build(NewShip(BiggestDesign()));

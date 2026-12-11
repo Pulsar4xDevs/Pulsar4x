@@ -205,6 +205,75 @@ public class ShipDesignLayoutEditTests
         Assert.That(lines.Any(l => l.Contains(names[a.SlotId])), Is.True);
     }
 
+    /// <summary>An internal slot of the design that is not mounted on anything.</summary>
+    string InternalSlot(ShipDesign design)
+        => ShipDesignLayout.SlotInputs(design, Data).Where(s => LayoutRules.ClassifyKind(s) == LayoutMountKind.Internal && s.MountedOnSlotId == null)
+            .OrderBy(s => s.SlotId, StringComparer.Ordinal).First().SlotId;
+
+    [Test]
+    public void Recontour_WrapsTheArmourRoundADraggedInternal_AtOnce()
+    {
+        var design = BigDesign();
+        string id = InternalSlot(design);
+        var slot = design.Layout!.Find(id)!;
+        double outY = design.Layout.ArmorOutlineM.Bounds.MaxY + 15;
+        design.PinSlot(id, slot.RectM.Centre.X, outY, slot.RotationDeg);
+        Assert.That(design.ValidateLayout(Data).Has(LayoutIssueCode.InternalOutsideHull, id), Is.True, "the old outline does not reach it");
+
+        var before = design.Layout!;
+        design.Layout = ShipDesignLayout.Recontour(design, before, Data);
+        Assert.That(design.Layout.Slots.Select(s => s.RectM), Is.EqualTo(before.Slots.Select(s => s.RectM)), "nothing moves");
+        Assert.That(design.Layout.Find(id)!.Side, Is.EqualTo(SlotSide.Inside));
+        Assert.That(design.ValidateLayout(Data).Has(LayoutIssueCode.InternalOutsideHull), Is.False, "the armour follows the slot");
+    }
+
+    [Test]
+    public void DropSlot_SnapsAgainstItsNeighbour_PinsIt_AndTheArmourWrapsIt()
+    {
+        var design = BigDesign();
+        string id = InternalSlot(design);
+        var slot = design.Layout!.Find(id)!;
+        double outY = ShipLayoutView.PlanBounds(design.Layout).MaxY + 20;
+        design.PinSlot(id, slot.RectM.Centre.X, outY, slot.RotationDeg);
+
+        Assert.That(ShipDesignLayout.DropSlot(design, id, Data, snap: true), Is.True);
+        var dropped = design.Layout!.Find(id)!;
+        Assert.That(dropped.Pinned, Is.True);
+        Assert.That(dropped.RectM.Centre.Y, Is.LessThan(outY), "pulled back in");
+        var others = design.Layout.Slots.Where(s => s.SlotId != id).ToList();
+        Assert.That(others.All(o => o.RectM.OverlapArea(dropped.RectM) <= 1e-9), Is.True, "overlaps nothing");
+        var style = ShipDesignLayout.StyleFor(design.LayoutStyleId);
+        double armour = ShipDesignLayout.HullFor(design, style).ArmorThicknessM;
+        Assert.That(others.Min(o => o.RectM.DistanceTo(dropped.RectM)), Is.LessThanOrEqualTo(style.BulkheadGapM + armour + 1e-9),
+            "flush, or a bulkhead gap (and the armour) off its neighbour");
+        Assert.That(LayoutSnap.SnapSlot(design.Layout, id, ShipDesignLayout.SlotInputs(design, Data), style, armour), Is.EqualTo(dropped.RectM),
+            "it has settled: snapping again would not move it");
+        var check = design.ValidateLayout(Data);
+        Assert.That(check.Has(LayoutIssueCode.InternalOutsideHull, id), Is.False);
+        Assert.That(check.Has(LayoutIssueCode.OverlappingSlots, id), Is.False);
+
+        // Dropping it again where it is changes nothing.
+        var settled = design.Layout;
+        ShipDesignLayout.DropSlot(design, id, Data, snap: true);
+        Assert.That(design.Layout!.Find(id)!.RectM, Is.EqualTo(dropped.RectM));
+        Assert.That(ShipDesignLayout.SamePlan(design.Layout, settled), Is.True);
+    }
+
+    [Test]
+    public void DropSlot_WithoutSnap_LeavesItWhereItWasDropped()
+    {
+        var design = BigDesign();
+        string id = InternalSlot(design);
+        var slot = design.Layout!.Find(id)!;
+        double outY = ShipLayoutView.PlanBounds(design.Layout).MaxY + 20;
+        design.PinSlot(id, slot.RectM.Centre.X, outY, slot.RotationDeg);
+
+        Assert.That(ShipDesignLayout.DropSlot(design, id, Data, snap: false), Is.True);
+        Assert.That(design.Layout!.Find(id)!.RectM.Centre, Is.EqualTo(new Vec2(slot.RectM.Centre.X, outY)));
+        Assert.That(design.ValidateLayout(Data).Has(LayoutIssueCode.InternalOutsideHull, id), Is.False, "the armour reaches out to it");
+        Assert.That(ShipDesignLayout.DropSlot(design, "no-such-slot", Data, snap: true), Is.False);
+    }
+
     [Test]
     public void Describe_PutsErrorsFirst_AndNamesSlots()
     {

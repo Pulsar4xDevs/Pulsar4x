@@ -74,6 +74,12 @@ public readonly record struct RectM(Vec2 Centre, double Length, double Width)
         return Math.Sqrt(gapX * gapX + gapY * gapY);
     }
 
+    /// <summary>
+    /// Centre and size only. The record's own ToString would print <see cref="MirroredY"/>, which is a RectM too, and so
+    /// on for ever.
+    /// </summary>
+    public override string ToString() => $"RectM {{ Centre = {Centre}, Length = {Length}, Width = {Width} }}";
+
     /// <summary>The four corners, counter-clockwise from aft-starboard.</summary>
     public Vec2[] Corners() => new[]
     {
@@ -84,7 +90,7 @@ public readonly record struct RectM(Vec2 Centre, double Length, double Width)
 /// <summary>
 /// A closed polygon in the plan view, as an ordered vertex list (the last vertex joins the first). Metres.
 /// The constructor stores the vertices counter-clockwise (positive area), reversing them if needed.
-/// The clipping and distance methods assume the polygon they are called on is convex; the solver only makes convex outlines.
+/// The polygon may be concave (the armour contour is) as long as it is simple (its edges do not cross).
 /// </summary>
 public sealed class Polygon2 : IEquatable<Polygon2>
 {
@@ -127,30 +133,39 @@ public sealed class Polygon2 : IEquatable<Polygon2>
     }
 
     /// <summary>
-    /// Distance from <paramref name="point"/> to the boundary of this convex polygon: positive inside, negative outside
-    /// (outside, the value is the largest edge-line distance, which is a lower bound on the true distance).
+    /// Distance from <paramref name="point"/> to the boundary of this polygon: positive inside, negative outside, zero on it.
     /// </summary>
     public double SignedDistanceInside(Vec2 point)
     {
         double best = double.PositiveInfinity;
+        bool inside = false;
         int n = _vertices.Length;
-        for (int i = 0; i < n; i++)
+        for (int i = 0, j = n - 1; i < n; j = i++)
         {
-            var a = _vertices[i];
-            var b = _vertices[(i + 1) % n];
-            double len = (b - a).Length;
-            if (len <= 0)
-                continue;
-            best = Math.Min(best, Vec2.Cross(b - a, point - a) / len);
+            var a = _vertices[j];
+            var b = _vertices[i];
+            best = Math.Min(best, DistanceToSegment(point, a, b));
+            // Even-odd crossing test along +X.
+            if ((a.Y > point.Y) != (b.Y > point.Y) && point.X < a.X + (point.Y - a.Y) / (b.Y - a.Y) * (b.X - a.X))
+                inside = !inside;
         }
-        return best;
+        return inside ? best : -best;
     }
 
-    /// <summary>Area of <paramref name="rect"/> that lies inside this convex polygon.</summary>
-    public double IntersectionArea(RectM rect) => Math.Abs(SignedArea(Clip(rect.Corners(), _vertices)));
+    static double DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)
+    {
+        var ab = b - a;
+        double len2 = ab.X * ab.X + ab.Y * ab.Y;
+        double t = len2 > 0 ? Math.Clamp(((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / len2, 0, 1) : 0;
+        return (p - (a + ab * t)).Length;
+    }
 
-    /// <summary>Area of <paramref name="subject"/> that lies inside this convex polygon.</summary>
-    public double IntersectionArea(Polygon2 subject) => Math.Abs(SignedArea(Clip(subject._vertices, _vertices)));
+    /// <summary>Area of <paramref name="rect"/> that lies inside this polygon.</summary>
+    public double IntersectionArea(RectM rect) => Math.Abs(SignedArea(Clip(_vertices, rect.Corners())));
+
+    /// <summary>Area shared with <paramref name="other"/>. At least one of the two must be convex.</summary>
+    public double IntersectionArea(Polygon2 other)
+        => Math.Abs(SignedArea(other.IsConvex() ? Clip(_vertices, other._vertices) : Clip(other._vertices, _vertices)));
 
     /// <summary>Bounding box of the part of this polygon inside <paramref name="rect"/>, or null when they do not overlap.</summary>
     public RectM? ClippedBounds(RectM rect)
@@ -174,7 +189,10 @@ public sealed class Polygon2 : IEquatable<Polygon2>
         return sum / 2;
     }
 
-    /// <summary>Sutherland-Hodgman: the part of <paramref name="subject"/> inside the convex, counter-clockwise <paramref name="clip"/>.</summary>
+    /// <summary>
+    /// Sutherland-Hodgman: the part of <paramref name="subject"/> inside the convex, counter-clockwise <paramref name="clip"/>.
+    /// The subject may be concave: where it leaves the clip and comes back the result has zero-width seams, which add no area.
+    /// </summary>
     private static List<Vec2> Clip(IReadOnlyList<Vec2> subject, IReadOnlyList<Vec2> clip)
     {
         var output = new List<Vec2>(subject);

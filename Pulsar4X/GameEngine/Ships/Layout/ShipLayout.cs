@@ -36,7 +36,7 @@ public sealed record ShipLayout
     public required string StyleId { get; init; }
     /// <summary>Placements ordered by SlotId (ordinal).</summary>
     public required IReadOnlyList<SlotPlacement> Slots { get; init; }
-    /// <summary>The closed, convex armor outline: the outer face of the armor belt.</summary>
+    /// <summary>The closed armor outline, the outer face of the armor belt: a contour round the slots it holds (see <see cref="HullContour"/>), usually concave.</summary>
     public required Polygon2 ArmorOutlineM { get; init; }
     /// <summary>The outer spaced-armor skin when the style asks for spaced armor, else null.
     /// The skin is a thin plate with openings: it does not bury slots or block arcs.</summary>
