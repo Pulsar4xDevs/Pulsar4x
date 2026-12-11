@@ -49,7 +49,7 @@ public class FundingChangedOrder : EntityAction
 
         researcherDB.FundingLevel = _fundingLevel;
 
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyFundingChanged,
                     atDateTime,

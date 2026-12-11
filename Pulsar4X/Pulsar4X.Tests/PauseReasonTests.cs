@@ -130,7 +130,7 @@ public class PauseReasonTests
         DateTime at = _game.TimePulse.GameGlobalDateTime;
 
         var ev = Event.Create(EventType.WarpExited, at, "Pathfinder arrived at Adeona", npc.Id);
-        EventManager.Instance.Publish(ev);
+        _game.Events.Publish(ev);
 
         Assert.That(_game.TimePulse.GetPauseReason(npc.Id), Is.Null);
         Assert.That(_game.TimePulse.PauseTime(npc.Id, ev), Is.False, "the NPC may not stop the clock");
@@ -198,7 +198,7 @@ public class PauseReasonTests
     Event Publish(EventType type, DateTime at, string message, Entity? entity)
     {
         var ev = Event.Create(type, at, message, _faction.Id, entity != null ? _system.ID : null, entity?.Id);
-        EventManager.Instance.Publish(ev);
+        _game.Events.Publish(ev);
         return ev;
     }
 

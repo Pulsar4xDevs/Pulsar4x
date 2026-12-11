@@ -53,7 +53,7 @@ public class CreateColonyOrder : EntityAction
     {
         var colony = ColonyFactory.CreateColony(_entityCommanding, Species, TargetSystemBody);
         var colonyName = colony.GetName(RequestingFactionGuid);
-        EventManager.Instance.Publish(
+        colony.Manager.Game.Events.Publish(
             Event.Create(
                 EventType.ColonyCreated,
                 // The commanding entity is the faction, whose global manager's clock stays at the game

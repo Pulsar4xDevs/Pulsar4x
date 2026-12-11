@@ -140,8 +140,6 @@ namespace Pulsar4X.Tests
             _server.SubmitCommand(session, new SetShipDesignObsoleteCommand(session.FactionId, shipId));
 
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
             var loaded = Game.Load(json);
 
             var info = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
@@ -444,8 +442,6 @@ namespace Pulsar4X.Tests
             Assert.That(Sweep(session), Is.EqualTo(new[] { shipId }), "the stored crate keeps the part");
 
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
             var loaded = Game.Load(json);
 
             var info = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
@@ -464,8 +460,6 @@ namespace Pulsar4X.Tests
                 Is.EqualTo(new[] { componentId }));
 
             string again = Game.Save(loaded);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
             var reloaded = Game.Load(again);
             var reloadedInfo = reloaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
             Assert.That(reloadedInfo.ComponentDesigns.ContainsKey(componentId), Is.False, "the removed part stays gone");

@@ -165,10 +165,7 @@ public class PortraitSeedTests : ApiTestBase
     static Game SaveAndLoad(Game game)
     {
         string json = Game.Save(game);
-        int next = EntityIDGenerator.NextId;
-        var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
-        return loaded;
+        return Game.Load(json);
     }
 
     static Entity Find(Game game, int id)
@@ -214,11 +211,8 @@ public class PortraitSeedTests : ApiTestBase
         candidate.PortraitSeed = 0;
         scientist.PortraitSeed = 0;
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
-
         var first = Game.Load(json);
         var second = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         foreach (var loaded in new[] { first, second })
         {

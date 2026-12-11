@@ -28,12 +28,12 @@ namespace Pulsar4X.Technology
         public void Init(Game game)
         {
             _game = game;
-            EventManager.Instance.Subscribe(EventType.TechnologyQueued, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyRemovedFromQueue, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyMovedInQueue, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyFundingChanged, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyLabScientistAssigned, OnTechnologyChanged);
-            EventManager.Instance.Subscribe(EventType.TechnologyLabScientistUnassigned, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyQueued, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyRemovedFromQueue, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyMovedInQueue, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyFundingChanged, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyLabScientistAssigned, OnTechnologyChanged);
+            game.Events.Subscribe(EventType.TechnologyLabScientistUnassigned, OnTechnologyChanged);
         }
 
         public void ProcessEntity(Entity entity, int deltaSeconds)
@@ -154,7 +154,7 @@ namespace Pulsar4X.Technology
                 //     scientist.ProjectQueue.Add((project.UniqueID, true));
 
                 // Publish an event for research completion
-                EventManager.Instance.Publish(
+                (entity.Manager.Game ?? _game).Events.Publish(
                     Event.Create(
                         EventType.ResearchCompleted,
                         entity.StarSysDateTime,
@@ -184,7 +184,7 @@ namespace Pulsar4X.Technology
         // explicitly for any observers (e.g. the API layer).
         private static void PublishQueueChanged(Entity lab)
         {
-            MessagePublisher.Instance.Publish(Message.Create(
+            lab.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: lab.Id,
                 systemId: lab.Manager.ManagerID,

@@ -24,12 +24,6 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class ShipLogRetentionTests
 {
-    [SetUp]
-    public void SetUp() => EventManager.Instance.Clear();
-
-    [TearDown]
-    public void TearDown() => EventManager.Instance.Clear();
-
     [Test]
     public void BusyColony_ThousandDays_CountsBounded_NewestLinesKept()
     {
@@ -166,8 +160,6 @@ public class ShipLogRetentionTests
 
     static Game Load(string json)
     {
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         return Game.Load(json);
     }
 

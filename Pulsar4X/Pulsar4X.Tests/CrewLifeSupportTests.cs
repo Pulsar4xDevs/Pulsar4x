@@ -275,7 +275,7 @@ public class CrewLifeSupportTests
 
         var events = new List<Event>();
         Action<Event> on = e => events.Add(e);
-        EventManager.Instance.Subscribe(EventType.LifeSupportFailing, on);
+        game.Events.Subscribe(EventType.LifeSupportFailing, on);
         try
         {
             var ship = ShipOfDesign(game, player, "default-ship-design-courier");
@@ -317,7 +317,7 @@ public class CrewLifeSupportTests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.LifeSupportFailing, on);
+            game.Events.Unsubscribe(EventType.LifeSupportFailing, on);
             game.TimePulse.PauseTime();
         }
     }

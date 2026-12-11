@@ -517,7 +517,7 @@ public static class NavalAcademyCourse
         ColonyCrewPoolDB.Of(colony).Add(cohort.SpeciesId, cohort.Count);
         if (colony.Manager == null)
             return;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.CrewGraduated,
             at,
             cohort.Count + " crew graduated into the pool",
@@ -545,7 +545,7 @@ public static class NavalAcademyCourse
         commander.Rank = rank;
         commander.RankedOn = at;
         string name = string.IsNullOrWhiteSpace(commander.Name) ? "An officer" : commander.Name;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.OfficerPromoted,
             at,
             name + " promoted to rank " + rank,
@@ -568,14 +568,14 @@ public static class NavalAcademyCourse
     {
         if (colony.Manager == null)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             colony.Id,
             colony.Manager.ManagerID,
             colony.FactionOwnerID));
         if (!personnel)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.PersonnelChanged,
             colony.Id,
             colony.Manager.ManagerID,

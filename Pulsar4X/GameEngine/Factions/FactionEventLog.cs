@@ -53,14 +53,20 @@ public class FactionEventLog : IEventLog
 
     public IReadOnlyDictionary<EventType, bool> HaltSettings => _haltsOn;
 
-    public void Subscribe()
+    // The bus this log listens on. Not saved: Game.Load subscribes it again.
+    private EventManager? _subscribedTo;
+
+    public void Subscribe(EventManager events)
     {
-        EventManager.Instance.SubscribeAll(OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = events;
+        events.SubscribeAll(OnEvent);
     }
 
     public void Unsubscribe()
     {
-        EventManager.Instance.UnsubscribeAll(OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = null;
     }
 
     public void OnEvent(Event e)

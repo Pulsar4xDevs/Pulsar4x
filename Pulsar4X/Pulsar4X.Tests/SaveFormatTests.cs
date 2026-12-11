@@ -108,17 +108,15 @@ public class SaveFormatTests
         string path = Path.Combine(_dir, "game.json");
 
         Game.SaveToFile(game, path);
-        int ids = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
+        int ids = game.EntityIDCounter;
+        int nextId = game.NextEntityID;
         var bytes = File.ReadAllBytes(path);
         Assert.That(Game.IsGzip(bytes), "gzip magic 1F 8B");
         Assert.That(File.Exists(path + ".tmp"), Is.False, "the temporary file was moved into place");
 
-        Game.EntityIDCounter = 0;
-        EntityIDGenerator.NextId = 0;
         var loaded = Game.LoadFromFile(path);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "the id counters come back as saved");
-        Assert.That(EntityIDGenerator.NextId, Is.EqualTo(nextId));
+        Assert.That(loaded.EntityIDCounter, Is.EqualTo(ids), "the id counters come back as saved");
+        Assert.That(loaded.NextEntityID, Is.EqualTo(nextId));
         Assert.That(loaded.TimePulse.GameGlobalDateTime, Is.EqualTo(date));
         Assert.That(EntityIds(loaded), Is.EqualTo(entities), "the same entities in each manager");
 
@@ -173,10 +171,10 @@ public class SaveFormatTests
         Assert.That(old, Does.Contain("\n"), "indented");
         string path = Path.Combine(_dir, "old.json");
         File.WriteAllText(path, old);
-        int ids = Game.EntityIDCounter;
+        int ids = game.EntityIDCounter;
 
         var fromFile = Game.LoadFromFile(path);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids));
+        Assert.That(fromFile.EntityIDCounter, Is.EqualTo(ids));
         AssertSameDamage(damage, Loaded(fromFile, ship));
 
         var fromString = Game.Load(old);
@@ -219,10 +217,11 @@ public class SaveFormatTests
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.False);
         string path = Path.Combine(_dir, "recheck.json");
         Game.SaveToFile(game, path);
-        int ids = Game.EntityIDCounter;
+        int ids = game.EntityIDCounter;
 
-        var (_, loadedFaction) = GameSetup.LoadSave(path);
+        var (loadedGame, loadedFaction) = GameSetup.LoadSave(path);
         Assert.That(loadedFaction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.IsResearchable("tech-construction-bay"), Is.True);
-        Assert.That(Game.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
+        Assert.That(loadedGame.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
+        Assert.That(game.EntityIDCounter, Is.EqualTo(ids), "nor any from the first game");
     }
 }

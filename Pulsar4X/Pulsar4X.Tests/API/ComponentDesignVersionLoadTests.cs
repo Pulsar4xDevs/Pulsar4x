@@ -50,8 +50,6 @@ namespace Pulsar4X.Tests
 
         Game Reload(string json)
         {
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
             return Game.Load(json);
         }
 

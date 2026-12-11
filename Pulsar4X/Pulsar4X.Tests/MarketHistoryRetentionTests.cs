@@ -28,12 +28,6 @@ public class MarketHistoryRetentionTests
 {
     static readonly string[] Goods = { "iron", "water" };
 
-    [SetUp]
-    public void SetUp() => EventManager.Instance.Clear();
-
-    [TearDown]
-    public void TearDown() => EventManager.Instance.Clear();
-
     [Test]
     public void ThirteenYears_GrowthIsBounded_RecentDaysAsBefore_NothingLost()
     {
@@ -266,8 +260,6 @@ public class MarketHistoryRetentionTests
 
     static Game Load(string json)
     {
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         return Game.Load(json);
     }
 

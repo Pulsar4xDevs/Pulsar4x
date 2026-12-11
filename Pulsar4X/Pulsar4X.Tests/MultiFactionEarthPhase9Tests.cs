@@ -77,7 +77,7 @@ public class MultiFactionEarthPhase9Tests
         decimal fundsBefore = Funds(_amc);
         var seen = new List<Event>();
         void OnEvent(Event e) => seen.Add(e);
-        EventManager.Instance.Subscribe(EventType.NpcCompanySpawned, OnEvent);
+        _game.Events.Subscribe(EventType.NpcCompanySpawned, OnEvent);
         try
         {
             var colony = ForceSpawn();
@@ -110,7 +110,7 @@ public class MultiFactionEarthPhase9Tests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.NpcCompanySpawned, OnEvent);
+            _game.Events.Unsubscribe(EventType.NpcCompanySpawned, OnEvent);
         }
     }
 
@@ -178,7 +178,7 @@ public class MultiFactionEarthPhase9Tests
 
         var seen = new List<Event>();
         void OnEvent(Event e) => seen.Add(e);
-        EventManager.Instance.Subscribe(EventType.NpcCompanyFolded, OnEvent);
+        _game.Events.Subscribe(EventType.NpcCompanyFolded, OnEvent);
         try
         {
             FactionSpawner.TickSystem(_game, _sol, Now);
@@ -194,7 +194,7 @@ public class MultiFactionEarthPhase9Tests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.NpcCompanyFolded, OnEvent);
+            _game.Events.Unsubscribe(EventType.NpcCompanyFolded, OnEvent);
         }
     }
 
@@ -259,9 +259,7 @@ public class MultiFactionEarthPhase9Tests
         var company = colony.GetFactionOwner;
         int id = company.Id;
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.Factions.ContainsKey(id), Is.True);
         var loadedCompany = loaded.Factions[id];

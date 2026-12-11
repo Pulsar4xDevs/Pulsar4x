@@ -204,7 +204,7 @@ namespace Pulsar4X.Engine.Api
         // (they have no engine order of their own), so unlike HandleOrder they must signal the
         // change themselves — otherwise the fleet UI wouldn't refresh while paused.
         private static void PublishOrdersChanged(Entity holder)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => holder.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.OrdersChanged,
                 entityId: holder.Id,
                 systemId: holder.Manager.ManagerID,
@@ -213,7 +213,7 @@ namespace Pulsar4X.Engine.Api
         // Captain changes are a direct write, same as standing orders: publish so the fleet tree
         // and the personnel roster refresh while the sim is paused.
         private static void PublishPersonnelChanged(Entity ship)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => ship.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.PersonnelChanged,
                 entityId: ship.Id,
                 systemId: ship.Manager.ManagerID,
@@ -221,7 +221,7 @@ namespace Pulsar4X.Engine.Api
 
         // Crew moves are a direct write: publish so the ship and colony views refresh while paused.
         private static void PublishEntityChanged(Entity entity)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => entity.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: entity.Id,
                 systemId: entity.Manager.ManagerID,
@@ -1301,7 +1301,7 @@ namespace Pulsar4X.Engine.Api
             if (!root.Children.Contains(commanded))
                 root.AddChild(commanded);
 
-            MessagePublisher.Instance.Publish(Message.Create(
+            _game.Messages.Publish(Message.Create(
                 MessageTypes.FleetReorganized, factionId: faction.Id));
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }

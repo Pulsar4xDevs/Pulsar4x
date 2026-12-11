@@ -7,6 +7,13 @@ namespace Pulsar4X.Modding
 {
     public class ModDataStore
     {
+        /// <summary>
+        /// The cargoable ids this store's minerals and materials took while <see cref="ModLoader"/> read them. Not a
+        /// game's: a game made from this store starts its own cargoable count after them. Not saved.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore]
+        internal Pulsar4X.Engine.IdCounters Ids { get; } = new();
+
         public List<ModManifest> ModManifests { get; set; } = new ();
         public Dictionary<string, ArmorBlueprint> Armor { get; set; } = new ();
         public Dictionary<string, GasBlueprint> AtmosphericGas { get; set; } = new ();

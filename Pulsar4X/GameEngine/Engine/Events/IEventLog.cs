@@ -4,7 +4,9 @@ namespace Pulsar4X.Events;
 
 public interface IEventLog
 {
-    public void Subscribe();
+    /// <summary>Starts logging what is published on <paramref name="events"/>, its game's bus (<see cref="Pulsar4X.Engine.Game.Events"/>).</summary>
+    public void Subscribe(EventManager events);
+    /// <summary>Stops logging; leaves the bus it subscribed to.</summary>
     public void Unsubscribe();
     public SafeList<Event> GetEvents();
 

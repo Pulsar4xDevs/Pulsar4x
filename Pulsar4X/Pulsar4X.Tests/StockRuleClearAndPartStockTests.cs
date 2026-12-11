@@ -166,9 +166,7 @@ public class StockRuleClearAndPartStockTests
     {
         var (id, job) = QueueMinJob();
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var jobs = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs);
         Assert.That(jobs.Single(j => j.JobID == job.JobID).StockRuleCargoId, Is.EqualTo(id));

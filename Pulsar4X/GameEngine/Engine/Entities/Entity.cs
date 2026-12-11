@@ -12,7 +12,21 @@ namespace Pulsar4X.Engine;
 [DebuggerDisplay("{DebuggerDisplay}")]
 public class Entity : IDataBlobContainer, IEquatable<Entity>
 {
-    public int Id { get; private set; }
+    // An entity made outside any game's scope has no id yet (see Create).
+    const int NoId = int.MinValue;
+    int _id;
+
+    public int Id
+    {
+        get
+        {
+            // Read before it was added: take one from the game current on this thread now.
+            if (_id == NoId)
+                _id = EntityIDGenerator.GenerateUniqueID();
+            return _id;
+        }
+        private set => _id = value;
+    }
 
     [JsonIgnore]
     public EntityManager? Manager { get; internal set; }
@@ -23,10 +37,26 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
         Id = id;
     }
 
+    /// <summary>
+    /// A new entity. On a system's processing thread, or inside a game's scope (<see cref="Game.EnterScope"/>, a step,
+    /// a command, a load), it takes its id now, as it always did. Anywhere else (setup code, tests) it takes its id when
+    /// it is added to a manager, from that manager's game, so it can never take an id from another game made on this thread.
+    /// </summary>
     public static Entity Create()
     {
+        if (!Game.HasScope)
+            return new Entity(NoId);
         int entityId = EntityIDGenerator.GenerateUniqueID();
         return new Entity(entityId);
+    }
+
+    /// <summary>Gives an entity made outside any scope its id, from <paramref name="game"/>. Called by <see cref="EntityManager.AddEntity"/>.</summary>
+    internal void TakeIdFrom(Game game)
+    {
+        if (_id != NoId)
+            return;
+        using (game.EnterScope())
+            _id = EntityIDGenerator.GenerateUniqueID();
     }
 
     public static Entity Create(int factionId)

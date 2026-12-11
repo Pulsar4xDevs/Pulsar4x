@@ -49,7 +49,7 @@ public class RemoveTechFromQueueOrder : EntityAction
 
         researcherDB.TechQueue.TryRemoveItem(_techId);
 
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyRemovedFromQueue,
                     atDateTime,

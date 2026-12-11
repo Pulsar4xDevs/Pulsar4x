@@ -198,9 +198,7 @@ public class CrewAcademyTests
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, Academy.ComponentId, 75), Is.Null);
         int earthId = _earth.Id;
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(earthId, out var earth), Is.True);
         Assert.That(earth.GetDataBlob<ColonyCrewPoolDB>().Total, Is.EqualTo(100));

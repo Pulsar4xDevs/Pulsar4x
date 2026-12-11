@@ -48,7 +48,7 @@ public static class MarketTradeDigest
     {
         if (day.Trades == 0)
             return;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.MarketTradesSummary,
             day.Date,
             $"{colony.GetName(colony.FactionOwnerID)}: {day.Trades:N0} routine market trades on {day.Date:d MMM yyyy} "

@@ -313,7 +313,7 @@ public class EnergyDemandRefreshTests
             if (e.EntityId == _earth.Id)
                 lock (events) events.Add(e);
         }
-        Pulsar4X.Events.EventManager.Instance.Subscribe(Pulsar4X.Events.EventType.PowerShortage, OnEvent);
+        _game.Events.Subscribe(Pulsar4X.Events.EventType.PowerShortage, OnEvent);
         try
         {
             // Switch most of the generation off so the grid is short.
@@ -335,7 +335,7 @@ public class EnergyDemandRefreshTests
         }
         finally
         {
-            Pulsar4X.Events.EventManager.Instance.Unsubscribe(Pulsar4X.Events.EventType.PowerShortage, OnEvent);
+            _game.Events.Unsubscribe(Pulsar4X.Events.EventType.PowerShortage, OnEvent);
         }
     }
 

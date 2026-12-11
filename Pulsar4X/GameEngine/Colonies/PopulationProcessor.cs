@@ -127,7 +127,7 @@ namespace Pulsar4X.Colonies
         {
             population[id] = newPopulation;
             
-            EventManager.Instance.Publish(
+            colony.OwningEntity.Manager.Game.Events.Publish(
                 Event.Create(
                     EventType.PopulationChanged,
                     colony.OwningEntity.StarSysDateTime,

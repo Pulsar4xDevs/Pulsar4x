@@ -68,17 +68,17 @@ public class ColonyPowerEnforcementTests
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
 
         _events.Clear();
-        EventManager.Instance.Subscribe(EventType.PowerShortage, OnEvent);
-        EventManager.Instance.Subscribe(EventType.PlantOutOfFuel, OnEvent);
-        EventManager.Instance.Subscribe(EventType.PowerRestored, OnEvent);
+        _game.Events.Subscribe(EventType.PowerShortage, OnEvent);
+        _game.Events.Subscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Subscribe(EventType.PowerRestored, OnEvent);
     }
 
     [TearDown]
     public void TearDown()
     {
-        EventManager.Instance.Unsubscribe(EventType.PowerShortage, OnEvent);
-        EventManager.Instance.Unsubscribe(EventType.PlantOutOfFuel, OnEvent);
-        EventManager.Instance.Unsubscribe(EventType.PowerRestored, OnEvent);
+        _game.Events.Unsubscribe(EventType.PowerShortage, OnEvent);
+        _game.Events.Unsubscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Unsubscribe(EventType.PowerRestored, OnEvent);
     }
 
     void OnEvent(Event e) => _events.Add(e);

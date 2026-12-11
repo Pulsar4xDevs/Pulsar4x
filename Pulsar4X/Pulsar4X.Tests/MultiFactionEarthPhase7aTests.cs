@@ -82,14 +82,14 @@ public class MultiFactionEarthPhase7aTests
     {
         var list = new List<Event>();
         foreach (var t in types)
-            EventManager.Instance.Subscribe(t, list.Add);
+            _game.Events.Subscribe(t, list.Add);
         return list;
     }
 
-    static void Release(List<Event> list, params EventType[] types)
+    void Release(List<Event> list, params EventType[] types)
     {
         foreach (var t in types)
-            EventManager.Instance.Unsubscribe(t, list.Add);
+            _game.Events.Unsubscribe(t, list.Add);
     }
 
     [Test]

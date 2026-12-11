@@ -722,9 +722,7 @@ public class StockOrderTests
         job.StockBatchStarted = true;
 
         string json = Game.Save(Game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         Assert.That(loaded.GlobalManagerDictionary.Values
             .Select(m => m.TryGetGlobalEntityById(colony.Id, out var e) ? e : null).First(e => e != null), Is.Not.Null);

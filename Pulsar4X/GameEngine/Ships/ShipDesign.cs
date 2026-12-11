@@ -152,7 +152,7 @@ namespace Pulsar4X.Ships
                 Mass = shipDesign.MassPerUnit,
             });
             if (industryEntity.Manager != null)
-                Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+                industryEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                     Pulsar4X.Events.EventType.ProductionCompleted,
                     industryEntity.StarSysDateTime,
                     $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",

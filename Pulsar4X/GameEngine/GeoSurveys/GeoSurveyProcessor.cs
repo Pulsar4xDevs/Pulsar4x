@@ -49,7 +49,7 @@ public class GeoSurveyProcessor : IInstanceProcessor
             foreach (var level in completed)
             {
                 GrantForLevel(info, game, level);
-                EventManager.Instance.Publish(
+                Target.Manager.Game.Events.Publish(
                     Event.Create(
                         EventType.GeoSurveyCompleted,
                         atDateTime,

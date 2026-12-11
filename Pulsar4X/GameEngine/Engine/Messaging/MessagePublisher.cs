@@ -5,13 +5,12 @@ using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Messaging;
 
+/// <summary>One game's message bus (<see cref="Pulsar4X.Engine.Game.Messages"/>). Each game has its own.</summary>
 public class MessagePublisher
 {
-    private static readonly MessagePublisher instance = new MessagePublisher();
-    private MessagePublisher() {}
-    public static MessagePublisher Instance => instance;
+    internal MessagePublisher() {}
     public delegate Task MessageHandler(Message message);
-    private static SafeDictionary<MessageTypes, SafeList<(MessageHandler Handler, Func<Message, bool>? Filter)>> subscribers = new ();
+    private readonly SafeDictionary<MessageTypes, SafeList<(MessageHandler Handler, Func<Message, bool>? Filter)>> subscribers = new ();
 
     public void Subscribe(MessageTypes messageType, MessageHandler handler, Func<Message, bool>? filter = null)
     {
