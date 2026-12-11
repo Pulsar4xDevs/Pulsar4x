@@ -1,0 +1,31 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Sol Flashpoint (Expanse Combat Test) - UNN",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.ExpanseFlashpoint",
+  "Description": "Combat test. Earth (UNN), Mars (MCRN) and the Belt (OPA) are at war. Three task forces start within weapons range of each other off Ceres with fire controls locked and firing: unpause to fight. Railguns, autocannons, lasers, torpedoes, MIRV buses, bomb-pumped lasers and point defence. You play the UN Navy; pick the MCRN or OPA entry to play another side.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.WarpTechStart"
+  ],
+  "DataFiles": [
+    "removeWarpTechStart.json",
+    "designs/componentDesigns.json",
+    "designs/shipDesigns.json",
+    "colonies.json"
+  ],
+  "DefaultStart": {
+    "Species": "species-human",
+    "Colony": "colony-flashpoint-unn-earth",
+    "System": "system-sol",
+    "Body": "planet-earth",
+    "StartingFunds": 25000000,
+    "MaxSystems": 20,
+    "EleStart": false,
+    "FactionName": "United Nations Navy",
+    "FactionAbbreviation": "UNN"
+  }
+}

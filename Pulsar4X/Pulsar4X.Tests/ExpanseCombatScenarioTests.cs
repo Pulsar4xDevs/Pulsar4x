@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The Sol Flashpoint (Expanse combat test) scenario: three hostile sides in Sol, warship designs with clean layouts,
+/// task forces off Ceres armed and firing, and a short fight that uses every new weapon and records hits.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ExpanseCombatScenarioTests
+{
+    const string Unn = "Pulsar4x.Scenario.ExpanseFlashpoint";
+    const string Mcrn = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
+    const string Opa = "Pulsar4x.Scenario.ExpanseFlashpoint.OPA";
+
+    static readonly string[] ShipClasses =
+    {
+        "flashpoint-ship-truman", "flashpoint-ship-leonidas", "flashpoint-ship-xerxes",
+        "flashpoint-ship-donnager", "flashpoint-ship-tachi", "flashpoint-ship-morrigan",
+        "flashpoint-ship-tynan", "flashpoint-ship-pella", "flashpoint-ship-skiff",
+    };
+
+    NewGameResult _created = null!;
+    Game Game => _created.Game;
+
+    [OneTimeSetUp]
+    public void CreateUnnGame()
+    {
+        _created = GameSetup.NewFromScenario("Data", Unn, 12345);
+        Game.Settings.EnforceSingleThread = true;
+    }
+
+    static Dictionary<string, Entity> SidesByAbbreviation(Game game)
+        => game.Factions.Values
+            .Where(f => f.TryGetDataBlob<FactionInfoDB>(out _) && f.TryGetDataBlob<NameDB>(out _))
+            .Where(f => ExpanseFlashpointStart.Sides.Any(s => s.Name == f.GetDataBlob<NameDB>().DefaultName))
+            .ToDictionary(f => ExpanseFlashpointStart.Sides.Single(s => s.Name == f.GetDataBlob<NameDB>().DefaultName).Abbreviation);
+
+    List<Entity> Ships(int factionId)
+        => _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == factionId).ToList();
+
+    List<Entity> TaskForceShips()
+    {
+        var names = ExpanseFlashpointStart.Sides.SelectMany(s => s.TaskForce.Select(t => t.Name)).ToHashSet();
+        return _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>()
+            .Where(s => names.Contains(s.GetDataBlob<NameDB>().DefaultName))
+            .ToList();
+    }
+
+    // ---- (a) the start ----
+
+    [TestCase(Unn, "UNN", "Earth")]
+    [TestCase(Mcrn, "MCRN", "Mars")]
+    [TestCase(Opa, "OPA", "Ceres")]
+    public void Scenario_StartsThreeMutuallyHostileSidesInSol_PlayableAsAnySide(string scenario, string player, string home)
+    {
+        var created = scenario == Unn ? _created : GameSetup.NewFromScenario("Data", scenario, 12345);
+        var game = created.Game;
+
+        var sides = SidesByAbbreviation(game);
+        Assert.That(sides.Keys, Is.EquivalentTo(new[] { "UNN", "MCRN", "OPA" }));
+        Assert.That(game.LocalHumanFactionId, Is.EqualTo(sides[player].Id), "the scenario entry picks the player's side");
+        Assert.That(created.Body.GetDataBlob<NameDB>().DefaultName, Is.EqualTo(home));
+
+        foreach (var side in ExpanseFlashpointStart.Sides)
+        {
+            var faction = sides[side.Abbreviation];
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            Assert.That(info.KnownSystems, Does.Contain(created.System.ID));
+            Assert.That(info.Colonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName),
+                Does.Contain(side.HomeBody), $"{side.Abbreviation} has its home colony");
+            foreach (var other in sides.Values.Where(o => o.Id != faction.Id))
+                Assert.That(info.Stances.TryGetValue(other.Id, out var stance) ? stance : (FactionStance?)null, Is.EqualTo(FactionStance.Hostile),
+                    $"{side.Abbreviation} is hostile to {other.GetDataBlob<NameDB>().DefaultName}");
+
+            // The new weapons are open to every side for the Ship and Missile Designers.
+            foreach (var template in new[] { "railgun", "autocannon", "ciws-turret", "point-defence-mount", "laser-weapon", "missile-launcher", "missile-payload", "missile-srb" })
+                Assert.That(info.Data.ComponentTemplates.ContainsKey(template), Is.True, $"{side.Abbreviation} can design with {template}");
+        }
+    }
+
+    // ---- (b) designs ----
+
+    [Test]
+    public void EveryWarshipDesign_HasACleanLayoutWeaponsFireControlSensorsFuelAndPower()
+    {
+        var problems = new List<string>();
+        foreach (var faction in SidesByAbbreviation(Game).Values)
+        {
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            foreach (var id in ShipClasses)
+            {
+                Assert.That(info.ShipDesigns.TryGetValue(id, out var design), Is.True, $"{id} missing");
+                var parts = design!.Components.Select(c => c.design).ToList();
+                Assert.That(design.Layout, Is.Not.Null, $"{design.Name} has a layout");
+                var lines = design.LayoutProblems(Game.StartingGameData);
+                TestContext.Out.WriteLine($"{design.Name}: {design.MassPerUnit / 1000.0:F0} t; {string.Join(" | ", lines)}");
+                problems.AddRange(lines.Select(l => $"{design.Name}: {l}"));
+
+                Assert.That(parts.Any(p => p.HasAttribute<KineticWeaponAtb>() || p.HasAttribute<GenericBeamWeaponAtb>() || p.HasAttribute<MissileLauncherAtb>()), Is.True, $"{design.Name} weapons");
+                Assert.That(parts.Any(p => p.HasAttribute<BeamFireControlAtbDB>()), Is.True, $"{design.Name} fire control");
+                Assert.That(parts.Any(p => p.HasAttribute<Pulsar4X.Sensors.SensorReceiverAtb>()), Is.True, $"{design.Name} sensor");
+                Assert.That(parts.Any(p => p.HasAttribute<NewtonionThrustAtb>()), Is.True, $"{design.Name} engine");
+                Assert.That(parts.Any(p => p.HasAttribute<Pulsar4X.Energy.EnergyGenerationAtb>()), Is.True, $"{design.Name} reactor");
+                Assert.That(parts.Any(p => p.HasAttribute<Pulsar4X.Weapons.PointDefenceAtb>()), Is.True, $"{design.Name} point defence");
+            }
+
+            foreach (var kind in new[] { ExpanseFlashpointStart.Dart, ExpanseFlashpointStart.Torpedo, ExpanseFlashpointStart.Mirv, ExpanseFlashpointStart.Bpl })
+            {
+                var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == faction.GetDataBlob<NameDB>().DefaultName);
+                var ordnance = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)];
+                Assert.That(ordnance.IsValid, Is.True, string.Join("; ", ordnance.ValidationErrors));
+                Assert.That(ordnance.DeltaV_ms, Is.GreaterThan(1000), $"{ordnance.Name} Δv");
+            }
+            Assert.That(info.MissileDesigns.Values.Single(d => d.Name == "Hydra MIRV").NestingDepth, Is.EqualTo(1));
+        }
+        Assert.That(problems.Where(p => p.Contains("Error")), Is.Empty);
+    }
+
+    // ---- (c) the fleets and the fight ----
+
+    [Test, Order(1)]
+    public void TaskForces_SpawnFuelledArmedAndInRange_WithFireControlsEngaged()
+    {
+        var ships = TaskForceShips();
+        Assert.That(ships, Has.Count.EqualTo(ExpanseFlashpointStart.Sides.Sum(s => s.TaskForce.Length)));
+        foreach (var ship in ships)
+        {
+            string name = ship.GetDataBlob<NameDB>().DefaultName;
+            var cargo = ship.GetDataBlob<CargoStorageDB>();
+            var info = Game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+            TestContext.Out.WriteLine($"{name}: methalox {cargo.GetUnitsStored(info.Data.CargoGoods["methalox"], false)}, missiles {info.MissileDesigns.Values.Sum(d => cargo.GetUnitsStored(d, false))}, accel {ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons / ship.GetDataBlob<MassVolumeDB>().MassTotal:F2} m/s2");
+
+            Assert.That(cargo.GetUnitsStored(info.Data.CargoGoods["methalox"], false), Is.GreaterThan(0), $"{name} fuelled");
+            var fireControls = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+                .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
+            Assert.That(fireControls.Any(fc => fc.GetChildrenInstances().Length > 0 && fc.IsEngaging && fc.Target != null), Is.True, $"{name} engaging");
+            Assert.That(ship.HasDataBlob<GenericFiringWeaponsDB>(), Is.True);
+            Assert.That(ship.HasDataBlob<PointDefenceDB>(), Is.True, $"{name} has point defence");
+
+            var position = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+            double nearestEnemy = ships.Where(o => o.FactionOwnerID != ship.FactionOwnerID)
+                .Min(o => (o.GetDataBlob<PositionDB>().AbsolutePosition - position).Length());
+            Assert.That(nearestEnemy, Is.LessThan(15_000), $"{name} is within weapons range of an enemy");
+        }
+    }
+
+    [Test, Order(2)]
+    public void AFewMinutesOfCombat_FiresEveryWeaponType_InterceptsMissiles_AndRecordsHits()
+    {
+        var ships = TaskForceShips();
+        var start = Game.TimePulse.GameGlobalDateTime;
+        Game.Damage.Replays.Capacity = 100_000; // keep every hit of the run, not only the last 50
+        var missileDesignsSeen = new HashSet<string>();
+        int submunitionsSeen = 0, beamsSeen = 0;
+        for (int s = 1; s <= 120; s++)
+        {
+            Game.TimePulse.TimeStep(start.AddSeconds(s));
+            Assert.That(Game.TimePulse.LastFault, Is.Null, () => Game.TimePulse.LastFault!.ExceptionText);
+            foreach (var missile in _created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())
+            {
+                missileDesignsSeen.Add(missile.OwningEntity!.GetDataBlob<NameDB>().GetName(missile.OwningEntity.FactionOwnerID).Split(" x")[0]);
+                if (missile.NestingLevel > 0)
+                    submunitionsSeen++;
+            }
+            beamsSeen += _created.System.GetAllDataBlobsOfType<BeamInfoDB>().Count;
+        }
+
+        var kinetic = ships.SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
+            .Where(c => c.HasAblity<KineticWeaponState>())
+            .Select(c => (c.Design.Name, c.GetAbilityState<KineticWeaponState>().RoundsFired)).ToList();
+        var engagements = ships.Where(s => s.HasDataBlob<PointDefenceDB>()).SelectMany(s => s.GetDataBlob<PointDefenceDB>().Engagements).ToList();
+        var replays = Game.Damage.Replays.Snapshot();
+        var impactKinds = replays.SelectMany(r => r.Impacts.Select(i => i.Kind.ToString())).ToHashSet();
+        TestContext.Out.WriteLine($"missile designs flown: {string.Join(", ", missileDesignsSeen)}; submunition samples {submunitionsSeen}; beam samples {beamsSeen}");
+        TestContext.Out.WriteLine($"PD engagements {engagements.Count} (kills {engagements.Sum(e => e.Kills)}); replays {replays.Count}, impact kinds {string.Join(", ", impactKinds)}; ships destroyed {ships.Count(s => !s.IsValid)}");
+        foreach (var k in kinetic.GroupBy(k => k.Name))
+            TestContext.Out.WriteLine($"  {k.Key}: {k.Sum(x => x.RoundsFired)} rounds");
+
+        Assert.That(kinetic.Where(k => k.Name.Contains("Railgun") || k.Name.Contains("Mass Driver")).Sum(k => k.RoundsFired), Is.GreaterThan(0), "railguns fired");
+        Assert.That(kinetic.Where(k => k.Name.Contains("Autocannon")).Sum(k => k.RoundsFired), Is.GreaterThan(0), "autocannons fired");
+        Assert.That(beamsSeen, Is.GreaterThan(0), "lasers fired");
+        Assert.That(missileDesignsSeen, Is.SupersetOf(new[] { "Torpedo", "Hydra MIRV", "Lance BPL", "Dart" }), "every missile design was launched");
+        Assert.That(submunitionsSeen, Is.GreaterThan(0), "a MIRV bus released its darts");
+        Assert.That(engagements, Is.Not.Empty, "point defence engaged missiles");
+        Assert.That(engagements.Sum(e => e.Kills), Is.GreaterThan(0), "point defence shot missiles down");
+        Assert.That(impactKinds, Is.SupersetOf(new[] { "Kinetic", "Beam" }), "kinetic and beam hits reached the Hit Replay Viewer");
+    }
+}

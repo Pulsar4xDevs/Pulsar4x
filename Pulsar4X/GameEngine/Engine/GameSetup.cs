@@ -357,6 +357,9 @@ public static class GameSetup
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
         FactionFactory.PlaceFactions(game, modDataStore);
+        // The Sol Flashpoint combat test builds its other two sides, fleets and opening engagement round the player's start.
+        if (ExpanseFlashpointStart.IsFlashpointStart(request.ColonyId))
+            ExpanseFlashpointStart.Apply(game, modDataStore, playerFaction, startingSystem, request.SpeciesId, request.ColonyId);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         if (request.EleStart && !request.SystemId.Equals("random"))

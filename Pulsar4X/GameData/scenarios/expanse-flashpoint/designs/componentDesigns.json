@@ -1,0 +1,500 @@
+[
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-railgun-heavy",
+      "Name": "Mk-IV Heavy Turret Railgun",
+      "TemplateId": "railgun",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Tungsten"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 25
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 3
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 6000
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 6
+        },
+        {
+          "Key": "Magazine",
+          "Value": 40
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 60
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-railgun-hv",
+      "Name": "Mk-7 High-Velocity Railgun",
+      "TemplateId": "railgun",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Tungsten"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 15
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 3
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 12000
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 4
+        },
+        {
+          "Key": "Magazine",
+          "Value": 60
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 45
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-railgun-keel",
+      "Name": "Keel Railgun",
+      "TemplateId": "railgun",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Tungsten"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 20
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 4
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 9000
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 8
+        },
+        {
+          "Key": "Magazine",
+          "Value": 20
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 90
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-railgun-salvaged",
+      "Name": "Salvaged Mass Driver",
+      "TemplateId": "railgun",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Stainless steel"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 20
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 3
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 5000
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 6
+        },
+        {
+          "Key": "Magazine",
+          "Value": 30
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 60
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-autocannon-heavy",
+      "Name": "Heavy Autocannon Battery",
+      "TemplateId": "autocannon",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Stainless steel"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 40
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 4
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 1200
+        },
+        {
+          "Key": "Burst",
+          "Value": 8
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 2
+        },
+        {
+          "Key": "Magazine",
+          "Value": 240
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 30
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-autocannon-light",
+      "Name": "Light Autocannon",
+      "TemplateId": "autocannon",
+      "Properties": [
+        {
+          "Key": "Slug Material",
+          "Value": "Tungsten"
+        },
+        {
+          "Key": "Calibre",
+          "Value": 20
+        },
+        {
+          "Key": "Slug Length",
+          "Value": 4
+        },
+        {
+          "Key": "Muzzle Velocity",
+          "Value": 1500
+        },
+        {
+          "Key": "Burst",
+          "Value": 10
+        },
+        {
+          "Key": "Cycle Time",
+          "Value": 1
+        },
+        {
+          "Key": "Magazine",
+          "Value": 400
+        },
+        {
+          "Key": "Reload Time",
+          "Value": 20
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-ciws",
+      "Name": "CIWS Turret",
+      "TemplateId": "ciws-turret",
+      "Properties": [
+        {
+          "Key": "Range",
+          "Value": 5
+        },
+        {
+          "Key": "Tracking Speed",
+          "Value": 20
+        },
+        {
+          "Key": "Rate of Fire",
+          "Value": 60
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-pd-mount",
+      "Name": "Point Defence Mount",
+      "TemplateId": "point-defence-mount",
+      "Properties": [
+        {
+          "Key": "Range",
+          "Value": 30
+        },
+        {
+          "Key": "Tracking Speed",
+          "Value": 12
+        },
+        {
+          "Key": "Rate of Fire",
+          "Value": 6
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-pd-improvised",
+      "Name": "Improvised PD Mount",
+      "TemplateId": "point-defence-mount",
+      "Properties": [
+        {
+          "Key": "Range",
+          "Value": 15
+        },
+        {
+          "Key": "Tracking Speed",
+          "Value": 6
+        },
+        {
+          "Key": "Rate of Fire",
+          "Value": 3
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-laser-ir",
+      "Name": "IR Beam Laser",
+      "TemplateId": "laser-weapon",
+      "Properties": [
+        {
+          "Key": "Lens Diameter",
+          "Value": 1.0
+        },
+        {
+          "Key": "Target Wavelength",
+          "Value": 10000
+        },
+        {
+          "Key": "Chamber Volume",
+          "Value": 200
+        },
+        {
+          "Key": "Radiator Volume",
+          "Value": 200
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-laser-precision",
+      "Name": "Precision Optics Laser",
+      "TemplateId": "laser-weapon",
+      "Properties": [
+        {
+          "Key": "Lens Diameter",
+          "Value": 2.0
+        },
+        {
+          "Key": "Target Wavelength",
+          "Value": 1000
+        },
+        {
+          "Key": "Chamber Volume",
+          "Value": 200
+        },
+        {
+          "Key": "Radiator Volume",
+          "Value": 200
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-torpedo-tube",
+      "Name": "Torpedo Tube",
+      "TemplateId": "missile-launcher",
+      "Properties": [
+        {
+          "Key": "Max Mass",
+          "Value": 2000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-mirv-launcher",
+      "Name": "Hydra MIRV Launcher",
+      "TemplateId": "missile-launcher",
+      "Properties": [
+        {
+          "Key": "Max Mass",
+          "Value": 2000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-bpl-launcher",
+      "Name": "Lance BPL Launcher",
+      "TemplateId": "missile-launcher",
+      "Properties": [
+        {
+          "Key": "Max Mass",
+          "Value": 2000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-missile-rack",
+      "Name": "Swarm Missile Rack",
+      "TemplateId": "missile-launcher",
+      "Properties": [
+        {
+          "Key": "Max Mass",
+          "Value": 500
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-magazine",
+      "Name": "Ordnance Magazine",
+      "TemplateId": "ordnance-cargo-hold",
+      "Properties": [
+        {
+          "Key": "Rack Size",
+          "Value": 20000
+        },
+        {
+          "Key": "Cargo Transfer Rate",
+          "Value": 1000
+        },
+        {
+          "Key": "Transfer Range",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-sensor",
+      "Name": "Military Sensor Suite",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        {
+          "Key": "Antenna Size",
+          "Value": 50
+        },
+        {
+          "Key": "Ideal Detection Wavelength",
+          "Value": 479
+        },
+        {
+          "Key": "Detection Bandwidth",
+          "Value": 200
+        },
+        {
+          "Key": "Resolution",
+          "Value": 10
+        },
+        {
+          "Key": "Scan Time",
+          "Value": 60
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-fusion-reactor",
+      "Name": "Fusion Reactor 2t",
+      "TemplateId": "reactor",
+      "Properties": [
+        {
+          "Key": "Mass",
+          "Value": 2000
+        },
+        {
+          "Key": "Lifetime",
+          "Value": 87600
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "flashpoint-design-fusion-reactor-small",
+      "Name": "Fusion Reactor 1t",
+      "TemplateId": "reactor",
+      "Properties": [
+        {
+          "Key": "Mass",
+          "Value": 1000
+        },
+        {
+          "Key": "Lifetime",
+          "Value": 87600
+        }
+      ]
+    }
+  }
+]

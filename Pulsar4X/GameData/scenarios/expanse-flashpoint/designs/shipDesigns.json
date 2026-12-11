@@ -1,0 +1,611 @@
+[
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-truman",
+      "Name": "Truman-class Dreadnought",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 6
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-system",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-25",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-railgun-heavy",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-mirv-launcher",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-pd-mount",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 6
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-leonidas",
+      "Name": "Leonidas-class Cruiser",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 4
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-25",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-laser-ir",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-torpedo-tube",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-pd-mount",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 4
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-xerxes",
+      "Name": "Xerxes-class Destroyer",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 3
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-10",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-torpedo-tube",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-autocannon-light",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-1500",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 2
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-donnager",
+      "Name": "Donnager-class Battleship",
+      "Armor": {
+        "Id": "aluminium-armor",
+        "Thickness": 5
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-system",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-25",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-railgun-hv",
+          "Amount": 4
+        },
+        {
+          "Id": "flashpoint-design-bpl-launcher",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-mirv-launcher",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-pd-mount",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 6
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 8
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-tachi",
+      "Name": "Tachi-class Corvette",
+      "Armor": {
+        "Id": "aluminium-armor",
+        "Thickness": 3
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-10",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-railgun-keel",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-autocannon-light",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-torpedo-tube",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-1500",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 3
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-morrigan",
+      "Name": "Morrigan-class Patrol Destroyer",
+      "Armor": {
+        "Id": "aluminium-armor",
+        "Thickness": 3
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-10",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-laser-precision",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-bpl-launcher",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-1500",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 3
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-tynan",
+      "Name": "Tynan-class Heavy Gunship",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 3
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-system",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-25",
+          "Amount": 3
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-autocannon-heavy",
+          "Amount": 6
+        },
+        {
+          "Id": "flashpoint-design-mirv-launcher",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-missile-rack",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-pd-improvised",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor-small",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 6
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-pella",
+      "Name": "Pella-class Raider",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 2
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-10",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-railgun-salvaged",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-torpedo-tube",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-pd-improvised",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-1500",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 4
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ShipDesign",
+    "Payload": {
+      "UniqueID": "flashpoint-ship-skiff",
+      "Name": "Skiff-class Gunboat",
+      "Armor": {
+        "Id": "stainless-steel-armor",
+        "Thickness": 2
+      },
+      "Components": [
+        {
+          "Id": "default-design-bridge-well",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-10",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-beam-fire-control",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-autocannon-heavy",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-missile-rack",
+          "Amount": 2
+        },
+        {
+          "Id": "flashpoint-design-ciws",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-magazine",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-cargo-hold-1t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-1000",
+          "Amount": 1
+        },
+        {
+          "Id": "flashpoint-design-fusion-reactor-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-raptor",
+          "Amount": 2
+        }
+      ]
+    }
+  }
+]

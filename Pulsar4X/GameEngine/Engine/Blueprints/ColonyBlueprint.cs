@@ -47,6 +47,11 @@ public class ColonyBlueprint : Blueprint
     /// every library and tech. Default false keeps the old open-everything placement.
     /// </summary>
     public bool TechFromStartingItems { get; set; }
+    /// <summary>
+    /// When true, the faction that gets this colony has every library opened and every tech researched once, before
+    /// the colony's designs are made (a test or sandbox start, e.g. the Sol Flashpoint combat test). Default false.
+    /// </summary>
+    public bool UnlockAllTech { get; set; }
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
 

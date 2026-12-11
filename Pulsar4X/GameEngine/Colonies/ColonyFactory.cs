@@ -37,6 +37,20 @@ namespace Pulsar4X.Colonies
             using var scope = game.EnterScope();
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
 
+            // A sandbox start opens everything, as PlaceOwnedColonies does for a placed faction.
+            if (colonyBlueprint.UnlockAllTech)
+            {
+                UnlockAll(factionInfo.Data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID), factionInfo);
+                UnlockAll(factionInfo.Data.LockedComponentTemplates.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedIndustryTypes.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedCargoTypes.Keys, factionInfo);
+                UnlockAll(factionInfo.Data.LockedArmor.Keys, factionInfo);
+                var lockedTechs = factionInfo.Data.LockedTechs.Keys.ToList();
+                UnlockAll(lockedTechs, factionInfo);
+                foreach (var id in lockedTechs)
+                    factionInfo.Data.IncrementTechLevel(id);
+            }
+
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
             foreach(var id in colonyBlueprint.StartingResearchable ?? new List<string>())
             {
