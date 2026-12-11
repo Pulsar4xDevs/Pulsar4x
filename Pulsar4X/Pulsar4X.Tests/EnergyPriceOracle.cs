@@ -68,8 +68,9 @@ static class EnergyPriceOracle
             return 0;
         // Crew rules: the miner's 6 crew bunks (+1,387 kg dry, 50,809 kg) slow its drive: int(2e6 / 50,809 x 1000) = 39,363 m/s
         // (40,467 at 49,422 kg). Item 19: its 1 t jump drive (+4 kg armour, 51,813 kg): int(2e6 / 51,813 x 1000) = 38,600 m/s.
+        // Fuel tanks (11 Dec 2026): 50 kg fittings on each of its two tanks (51,913 kg): int(2e6 / 51,913 x 1000) = 38,525 m/s.
         // Bleed-capped at half.
-        double speed = 38600 * 0.5;
+        double speed = 38525 * 0.5;
         double legKJ = 4e6 / 3 + 15 * (au * UniversalConstants.Units.MetersPerAu / speed);
         // Energy phase 6: the turbine's fissile fuel for that energy (50 kW of heat per 15 kW,
         // 40e9 kJ per kg) at its embodied energy.

@@ -260,8 +260,9 @@ public class EmbodiedEnergyTests
         // (0.012064 before); phase 4: its 4 t reactor (+2,000 kg) from 21,087 m/s (0.012570 before);
         // crew rules: its 6 crew bunks (+1,387 kg, 50,809 kg) from 20,233.5 m/s (0.013069 before): 0.013409 + 0.0000056.
         // Item 19: its 1 t jump drive (51,813 kg) slows it from 19,681.5 to 19,300 m/s (0.013415 before).
+        // Fuel tanks: the 50 kg fittings on its two tanks (51,913 kg) slow it to 19,262.5 m/s (0.013665 before).
         // Life support (17 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.013665).Within(1e-6));
+        Assert.That(hand, Is.EqualTo(0.013690).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));
