@@ -56,6 +56,15 @@ public class ShipDesignLayoutEditTests
     }
 
     [Test]
+    public void ADesignWithNoComponents_GetsAnEmptyLayout()
+    {
+        var design = new ShipDesign(_info, "bare", new List<(ComponentDesign design, int count)>(), BigDesign().Armor);
+        Assert.That(design.Layout, Is.Not.Null);
+        Assert.That(design.Layout!.Slots, Is.Empty);
+        Assert.That(design.LayoutProblems(Data), Is.Empty);
+    }
+
+    [Test]
     public void EveryDesignFromData_HasALayout()
     {
         Assert.That(_info.ShipDesigns.Values.Where(d => d.Layout == null).Select(d => d.Name), Is.Empty);
