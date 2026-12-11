@@ -37,6 +37,25 @@ public class DesignerSliderTemplateTests
 
     static readonly string[] ConvertedToWholeNumber =
     {
+        "admin-complex/Office Space",
+        "automine/Size",
+        "farm-site/Size",
+        "laser-weapon/Chamber Volume",
+        "logistics-office/Logistic Capacity",
+        "logistics-office-site/Logistic Capacity",
+        "missile-launcher/Max Mass",
+        "missile-payload/Explosive Mass",
+        "missile-payload/Frag Count",
+        "missile-payload/Submunition Count",
+        "missile-srb/Engine Mass",
+        "ordnance-cargo-hold/Rack Size",
+        "reactor/Mass",
+        "refinery/Size",
+        "refinery-site/Size",
+        "rtg/Mass",
+        "ship-command/Console Space",
+        "solar-farm/Area",
+        "solarArray/Area",
     };
 
     ModDataStore _store = null!;

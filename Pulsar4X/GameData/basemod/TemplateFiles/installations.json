@@ -136,7 +136,7 @@
         {
           "Name": "Size",
           "DescriptionFormula": "'Size (volume) of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "5000",
           "MinFormula": "5",
           "StepFormula": "1",
@@ -422,7 +422,7 @@
         {
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1000",
           "StepFormula": "50",
@@ -497,7 +497,7 @@
         {
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1000",
           "StepFormula": "50",
@@ -861,7 +861,7 @@
         {
           "Name": "Logistic Capacity",
           "DescriptionFormula": "'How many different items this office can handle'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "5",
           "MinFormula": "2",
@@ -920,7 +920,7 @@
         {
           "Name": "Logistic Capacity",
           "DescriptionFormula": "'How many different items this office can handle'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "80",
           "MinFormula": "10",
@@ -1554,7 +1554,7 @@
         {
           "Name": "Office Space",
           "DescriptionFormula": "'Provides desk space for workers'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "10",
           "StepFormula": "100",
@@ -1872,7 +1872,7 @@
         {
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1000",
           "StepFormula": "50",

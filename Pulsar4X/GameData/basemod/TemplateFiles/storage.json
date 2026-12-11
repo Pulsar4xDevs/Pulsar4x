@@ -484,7 +484,7 @@
         {
           "Name": "Console Space",
           "DescriptionFormula": "'Provides console space for bridge crew'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "20",
           "MinFormula": "1",
           "StepFormula": "1",
