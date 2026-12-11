@@ -59,5 +59,5 @@ Materials (`DamageMaterials`): handbook values for stainless steel, aluminium, t
 ## Leftovers
 
 - Missiles (`WeaponMissile`, not touched here) do not call `game.Damage` yet.
-- `DamageComplex` / `ComponentPlacement` and `DamageVeryComplex` are untouched (designer preview until layout step C). `ShipFactory` still adds the design's `EntityDamageProfileDB` to each new ship.
-- No UI for choosing the engine or its options.
+- `DamageComplex` and `DamageVeryComplex` were removed 2026-12-12 (`damage/ui-settings-cleanup`). `ComponentPlacement` and `EntityDamageProfileDB` stay in `GameEngine/Damage/` as the designer preview until layout step C. `ShipFactory` still adds the design's `EntityDamageProfileDB` to each new ship.
+- The settings window's Game tab has a Damage Engine section (2026-12-12): a combo of the registered engines (`DamageEngineId`) and "Use Simple for out-of-view NPC combat" (`UseSimpleForOutOfViewNpcCombat`), through `GameRules`. No UI for `DamageEngineOptions` yet.

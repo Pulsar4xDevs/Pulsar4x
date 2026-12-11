@@ -83,7 +83,7 @@ The resize happens in place on the organ's own design. Solar and the battery fir
   - The creature is fed eaten kg × `AsteroidGrowthYield` through `ThrumbroodGrowth.Feed`. A queen's meal goes to her reserve.
   - A bare rock gives nothing. A part of a unit not eaten that day is not carried over to the next.
   - Not built (optional): an energy cost per kg eaten. The store organ charges but nothing draws on it.
-- Ships and dead siblings (slice 4): today `DamageProcessor.SpawnWreck` is an empty stub, so a destroyed ship leaves nothing. Slice 4 needs a wreck entity: a position, the dead ship's dry mass, and its component designs. A creature that stays on site for `WreckEatTime_hours` per tonne, with no hostile armed ship within `WreckSafeRange_km`, eats it, at `WreckGrowthYield` (more than the asteroid yield). A dead sibling's wreck yields `SiblingGrowthYield`. Winning the fight is implied: the wreck must be there and unguarded.
+- Ships and dead siblings (slice 4): today nothing spawns a wreck (the empty `DamageProcessor.SpawnWreck` stub was removed with the legacy damage sim on 2026-12-12), so a destroyed ship leaves nothing. Slice 4 needs a wreck entity: a position, the dead ship's dry mass, and its component designs. A creature that stays on site for `WreckEatTime_hours` per tonne, with no hostile armed ship within `WreckSafeRange_km`, eats it, at `WreckGrowthYield` (more than the asteroid yield). A dead sibling's wreck yields `SiblingGrowthYield`. Winning the fight is implied: the wreck must be there and unguarded.
 
 ## 6. Harvesting jump drives and reactors
 
@@ -116,7 +116,7 @@ Slice 2 maps `ion-drive` to the ion-engine values (`NewtonionThrustAtb`, ve 40 k
 1. **Built 2026-12-07**: settings, `ThrumbroodDB`/`ThrumbroodFactionDB`, faction and queen setup, `Feed`, 12 triggers, enlarge-only growth, one queen per system, queen spawning (interval, reserve cost, cap), new-queen growth, and the queen's loss of jump. Tests.
 2. **Built 2026-12-07**: organs are real components, one design per organ resized in place (see section 1 for why that replaced a ship design per trigger). Solar, battery, ion drive, sensor and mandibles have working attributes; armour, weapon and the rest are markers. Output scales with organ mass. The queen's reserve comes from solar. Slice-1 saves get their components on the next pass. Tests: `ThrumbroodSlice2Tests`.
 3. **Built with slice 2**: asteroid grazing (mandibles, plus the orbited asteroid or one within `EatRange_km`; minerals really removed). Going *to* an asteroid is not built (Kepler-area notes).
-4. Wrecks (an engine wreck entity in `DamageProcessor.SpawnWreck`), eating wrecks and siblings, and jump-drive and reactor harvesting.
+4. Wrecks (an engine wreck entity spawned where a ship is destroyed), eating wrecks and siblings, and jump-drive and reactor harvesting.
 5. AI and placement: aggression, defending the queen, migration through jump points, and the game setting that seeds them. The planned new-queen growth (section 3: creatures feed the candidate up to stage 12, rival candidates fight) belongs here.
 6. Tech tree (Tweaker) and portraits (Bonestell). Portrait art and the client side done 9 Dec 2026; the engine portrait hook built 9 Dec 2026 (section 11).
 

@@ -55,7 +55,7 @@ public class SaveFormatTests
         return default;
     }
 
-    /// <summary>Damage: a hole punched through the ship's bitmap and the hit recorded, as DamageTools does.</summary>
+    /// <summary>Damage: a hole punched through the ship's bitmap.</summary>
     static void Damage(EntityDamageProfileDB profile)
     {
         var bmp = profile.DamageProfile;
@@ -64,7 +64,6 @@ public class SaveFormatTests
             for (int y = 0; y < Math.Min(bmp.Height, 5); y++)
                 bmp.SetPixel(x, y, 0, 0, 0, 0);
         bmp.SetPixel(bmp.Width / 2, bmp.Height / 2, 1, 2, 3, 4);
-        profile.DamageEvents.Add(new DamageFragment { Position = (3, 4), Energy = 1234.5, Mass = 2.5f, Momentum = 9f, Density = 7800f, Length = 0.5f });
     }
 
     static void AssertSameDamage(EntityDamageProfileDB expected, EntityDamageProfileDB actual)
@@ -74,9 +73,6 @@ public class SaveFormatTests
         Assert.That(actual.DamageProfile.Depth, Is.EqualTo(expected.DamageProfile.Depth));
         Assert.That(actual.DamageProfile.Stride, Is.EqualTo(expected.DamageProfile.Stride));
         Assert.That(actual.DamageProfile.ByteArray, Is.EqualTo(expected.DamageProfile.ByteArray), "the damaged bitmap, byte for byte");
-        Assert.That(actual.DamageEvents.Count, Is.EqualTo(expected.DamageEvents.Count));
-        Assert.That(actual.DamageEvents.Last().Energy, Is.EqualTo(expected.DamageEvents.Last().Energy));
-        Assert.That(actual.DamageEvents.Last().Position, Is.EqualTo(expected.DamageEvents.Last().Position));
         Assert.That(actual.IndividualComponentBitmaps.Count, Is.EqualTo(expected.IndividualComponentBitmaps.Count));
         for (int i = 0; i < expected.IndividualComponentBitmaps.Count; i++)
         {
