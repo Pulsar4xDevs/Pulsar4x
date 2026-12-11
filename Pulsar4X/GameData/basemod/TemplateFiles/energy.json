@@ -109,9 +109,9 @@
           "Units": "kg",
           "DescriptionFormula": "'Mass of the bank'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "25000",
+          "MaxFormula": "5000",
           "MinFormula": "25",
-          "StepFormula": "250",
+          "StepFormula": "25",
           "PropertyFormula": "1500"
         },
         {
