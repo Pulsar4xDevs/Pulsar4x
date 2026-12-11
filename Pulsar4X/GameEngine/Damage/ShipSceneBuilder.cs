@@ -31,7 +31,8 @@ public static class ShipSceneBuilder
     {
         // An entity that is not a ship (a colony's installations) has no design: its components are all "extra" rows.
         var design = ship.TryGetDataBlob<ShipInfoDB>(out var info) ? info.Design : null;
-        var instances = ship.GetDataBlob<ComponentInstancesDB>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+            throw new ArgumentException("The entity has no components to build a damage scene from.", nameof(ship));
         var rows = Rows(design, instances);
 
         double side(ComponentInstance c) => Math.Max(MinSideM, Math.Cbrt(Math.Max(c.Design.VolumePerUnit, 0)));

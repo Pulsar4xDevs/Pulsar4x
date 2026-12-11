@@ -159,7 +159,9 @@ public sealed class DamageService
     /// <summary>The ship's health by slot, with the engine's own blob when it wrote one for this scene.</summary>
     static ShipDamageState PriorState(Entity ship, ShipScene scene, DamageEngineInfo info)
     {
-        var health = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+        var health = ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
+            ? parts.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent)
+            : new Dictionary<string, float>();
         if (ship.TryGetDataBlob<ShipDamageStateDB>(out var saved))
         {
             var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema);
