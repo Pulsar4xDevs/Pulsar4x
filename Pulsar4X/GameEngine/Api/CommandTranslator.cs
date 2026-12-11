@@ -2725,6 +2725,24 @@ namespace Pulsar4X.Engine.Api
                 components.Add((componentDesign, entry.Count));
             }
 
+            // Pins name slots of the saved component list, so they are checked against it before anything changes.
+            if (save.LayoutPins != null)
+            {
+                var slotIds = new HashSet<string>(StringComparer.Ordinal);
+                for (int row = 0; row < components.Count; row++)
+                    for (int n = 0; n < components[row].count; n++)
+                        slotIds.Add(Pulsar4X.Ships.ShipFactory.SlotIdFor(row, n, components[row].design));
+                foreach (var pin in save.LayoutPins)
+                {
+                    if (pin == null || !slotIds.Contains(pin.SlotId))
+                        return CommandResult.Reject($"Layout pin names slot {pin?.SlotId} that the design does not have.");
+                    if (!Pulsar4X.Ships.Layout.LayoutRules.IsValidRotation(pin.RotationDeg))
+                        return CommandResult.Reject($"Layout pin {pin.SlotId} has rotation {pin.RotationDeg}; it must be 0, 90, 180 or 270.");
+                    if (!double.IsFinite(pin.CentreX) || !double.IsFinite(pin.CentreY))
+                        return CommandResult.Reject($"Layout pin {pin.SlotId} is not at a finite point.");
+                }
+            }
+
             try
             {
                 Pulsar4X.Ships.ShipDesign design;
@@ -2758,8 +2776,17 @@ namespace Pulsar4X.Engine.Api
 
                 design.IsObsolete = save.IsObsolete;
                 design.Tanker = save.Tanker;
-                // Recalculates the derived values and (re-)registers the design on the faction.
+                if (save.LayoutStyleId != null)
+                    design.LayoutStyleId = save.LayoutStyleId;
+                // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
+                if (save.LayoutPins != null)
+                {
+                    design.UnpinAllSlots();
+                    foreach (var pin in save.LayoutPins)
+                        design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg);
+                    design.RefreshLayout(Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
+                }
                 // Obsolete is its own flag now (production refuses it); IsValid is the build rule only.
                 design.IsValid = IsShipDesignValid(design);
             }

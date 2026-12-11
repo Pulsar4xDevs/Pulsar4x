@@ -681,7 +681,10 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// new design (server-generated id). With an id, a prototype design (never built: DesignVersion 0,
 /// shown "P" in the designer) is updated in place; a design that has been built is kept unchanged and
 /// a design change (name, components, armor, tanker) is saved as a new design (DesignVersion 0) with a
-/// unique name. An obsolete-only change, or no change, is applied in place.</summary>
+/// unique name. An obsolete-only change, or no change, is applied in place.
+/// <para>Layout: <see cref="LayoutStyleId"/> null keeps the design's style, else sets it (an unknown id is the default style).
+/// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
+/// lays the design out again around the pins. A layout-only change is applied in place.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -690,7 +693,13 @@ public sealed record SaveShipDesignCommand(
     string ArmorId,
     float ArmorThickness,
     bool IsObsolete,
-    bool Tanker = false) : GameCommand(TargetEntityId);
+    bool Tanker = false,
+    string? LayoutStyleId = null,
+    IReadOnlyList<ShipLayoutPin>? LayoutPins = null) : GameCommand(TargetEntityId);
+
+/// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
+/// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 

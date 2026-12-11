@@ -214,8 +214,8 @@ namespace Pulsar4X.Ships
         public EntityDamageProfileDB DamageProfileDB;
 
         /// <summary>
-        /// The design's plan-view layout (see <see cref="ShipLayout"/>), saved with the design. Null until first needed:
-        /// designs from data, new designs and saves from before layouts get one from <see cref="GetOrCreateLayout"/>.
+        /// The design's plan-view layout (see <see cref="ShipLayout"/>), saved with the design. Made when the design is created
+        /// or saved (<see cref="Recalculate"/>); null only for saves from before layouts, which get one from <see cref="GetOrCreateLayout"/>.
         /// </summary>
         public ShipLayout? Layout { get; set; }
 
@@ -250,6 +250,72 @@ namespace Pulsar4X.Ships
             Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
             return Layout;
         }
+
+        /// <summary>
+        /// Lays the design out again and keeps the result only when it differs from the saved layout's plan, so an unchanged
+        /// design keeps its layout (and version). Called by <see cref="Recalculate"/>: every created or saved design has a layout.
+        /// </summary>
+        public ShipLayout RefreshLayout(ModDataStore? data)
+        {
+            var fresh = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            if (Layout == null || !ShipDesignLayout.SamePlan(Layout, fresh))
+                Layout = fresh;
+            return Layout;
+        }
+
+        /// <summary>
+        /// Moves slot <paramref name="slotId"/> so its centre is at (<paramref name="x"/>, <paramref name="y"/>) metres in the plan view
+        /// (+X fore, +Y port), turns it to <paramref name="rotationDeg"/> (0, 90, 180 or 270) and pins it. Nothing else moves until the
+        /// next <see cref="Relayout"/>, which keeps it there. False when the design has no layout or the layout no such slot.
+        /// </summary>
+        public bool PinSlot(string slotId, double x, double y, int rotationDeg)
+        {
+            if (Layout == null)
+                return false;
+            var pinned = ShipDesignLayout.WithPinned(Layout, slotId, x, y, rotationDeg);
+            if (pinned == null)
+                return false;
+            Layout = pinned;
+            return true;
+        }
+
+        /// <summary>Unpins slot <paramref name="slotId"/>; it stays where it is until the next <see cref="Relayout"/>. False when it was not pinned.</summary>
+        public bool UnpinSlot(string slotId)
+        {
+            if (Layout?.Find(slotId) is not { Pinned: true })
+                return false;
+            Layout = ShipDesignLayout.WithUnpinned(Layout, new[] { slotId });
+            return true;
+        }
+
+        /// <summary>Unpins every slot; they stay where they are until the next <see cref="Relayout"/>. Returns how many were pinned.</summary>
+        public int UnpinAllSlots()
+        {
+            if (Layout == null)
+                return 0;
+            int count = Layout.Slots.Count(s => s.Pinned);
+            if (count > 0)
+                Layout = ShipDesignLayout.WithUnpinned(Layout, null);
+            return count;
+        }
+
+        /// <summary>Sets the layout style (a <see cref="LayoutStylePresets"/> id; null or unknown is the default style) and lays the design out again.</summary>
+        public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
+        {
+            LayoutStyleId = styleId;
+            return Relayout(data);
+        }
+
+        /// <summary>Checks the design's layout (made first if it has none) against its slots and style.</summary>
+        public LayoutValidationResult ValidateLayout(ModDataStore? data)
+        {
+            var layout = GetOrCreateLayout(data);
+            return new LayoutValidator().Validate(layout, ShipDesignLayout.SlotInputs(this, data), ShipDesignLayout.StyleFor(LayoutStyleId));
+        }
+
+        /// <summary><see cref="ValidateLayout"/> as readable lines, errors first, slots named by their components.</summary>
+        public List<string> LayoutProblems(ModDataStore? data)
+            => ShipDesignLayout.Describe(ValidateLayout(data), ShipDesignLayout.SlotNames(this));
 
         [JsonConstructor]
         internal ShipDesign()
@@ -309,6 +375,7 @@ namespace Pulsar4X.Ships
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             IndustryPointCosts = (long)(MassPerUnit * 0.1);
             EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID);
+            RefreshLayout(ShipDesignLayout.DataFor(faction));
         }
 
         /// <summary>
