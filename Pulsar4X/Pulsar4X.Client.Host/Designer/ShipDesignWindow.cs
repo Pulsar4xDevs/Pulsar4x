@@ -380,10 +380,18 @@ namespace Pulsar4X.Client
 
         internal void NewShipButton()
         {
-            if (ImGui.Button("Save Design"))
+            var name = Utils.StringFromBytes(SelectedDesignName);
+            // The server keeps a design that is not a prototype and saves an edit to it as a new design;
+            // the label previews that with the engine's own rule.
+            bool savesAsCopy = !_editingNewDesign && _armor != null
+                && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out var stored)
+                && ShipDesignEdit.SavesAsCopy(_factionInfoDB.Data, stored, name, SelectedComponents,
+                    _armor, _armorThickness, SelectedDesignTanker);
+            bool clicked = ImGui.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design");
+            if (savesAsCopy && ImGui.IsItemHovered())
+                ImGui.SetTooltip(ShipDesignSaveUi.CopyTooltip);
+            if (clicked)
             {
-                var name = Utils.StringFromBytes(SelectedDesignName);
-
                 if(name.IsNotNullOrEmpty() && _armor != null)
                 {
                     // The working design is a local edit buffer; the server resolves the referenced
@@ -394,6 +402,7 @@ namespace Pulsar4X.Client
                     var components = SelectedComponents
                         .Select(c => new ShipComponentCount(c.design.UniqueID, c.count))
                         .ToList();
+                    var idsBefore = _factionInfoDB.ShipDesigns.Keys.ToList();
 
                     SubmitCommand(new SaveShipDesignCommand(
                         _uiState.GameClient!.Session.FactionId,
@@ -414,15 +423,13 @@ namespace Pulsar4X.Client
 
                             _editingNewDesign = false;
                             _dirty = false;
+                            // A new design, or the copy of a design that is not a prototype, gets its id
+                            // server-side. Pick it up by id: the server may have renamed a copy.
+                            string? savedId = ShipDesignSaveUi.SelectAfterSave(designId, idsBefore, _factionInfoDB.ShipDesigns.Keys);
                             if (wasObsolete && _hideObsoleteDesigns)
                                 SelectedExistingDesignID = String.Empty;
-                            else if (designId == null)
-                            {
-                                // A new design gets its id server-side; pick it up by name.
-                                var saved = _factionInfoDB.ShipDesigns.Values.FirstOrDefault(d => d.Name.Equals(name));
-                                if (saved != null)
-                                    SelectedExistingDesignID = saved.UniqueID;
-                            }
+                            else if (savedId != designId && savedId != null)
+                                Select(_factionInfoDB.ShipDesigns[savedId]);
 
                             RefreshExistingClasses();
                         });
