@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using Pulsar4X.Engine;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Weapons
+{
+    /// <summary>The state of a missile at the moment it detonates: the input to <see cref="MissileImpactBuilder.Build"/>.</summary>
+    public sealed class MissileDetonationContext
+    {
+        public int MissileEntityId { get; init; }
+        public int TargetEntityId { get; init; }
+        public int LaunchedByEntityId { get; init; }
+        public int FactionId { get; init; }
+        public int TargetFactionId { get; init; }
+        public string? SystemId { get; init; }
+        public int MissileCount { get; init; } = 1;
+        public MissileDetonationTrigger Trigger { get; init; }
+        public DateTime DetonationTime { get; init; }
+        public double MissDistance_m { get; init; }
+        public Vector3 DetonationPoint_m { get; init; }
+        public Vector3 RelativeVelocity_ms { get; init; }
+        public Vector3 Facing { get; init; }
+        public double MissileMass_kg { get; init; }
+        public double MissileRadius_m { get; init; }
+        public double MissileLength_m { get; init; }
+        public IReadOnlyList<MissileWarheadSpec> Warheads { get; init; } = Array.Empty<MissileWarheadSpec>();
+        public ulong Seed { get; init; }
+    }
+
+    /// <summary>
+    /// Turns a detonating missile and its payloads into plain impact descriptors. Deterministic: the only randomness
+    /// is fragment directions, drawn from a <see cref="Pcg32Random"/> seeded from the detonation.
+    /// </summary>
+    public static class MissileImpactBuilder
+    {
+        public const double TntJoulesPerKg = 4.184e6;
+
+        /// <summary>Gurney velocity sqrt(2E) of TNT, m/s.</summary>
+        public const double TntGurneyVelocity_ms = 2440;
+
+        /// <summary>Blast radius = this * (TNT kg)^(1/3), m. Hopkinson-Cranz scaled distance, used as a game constant.</summary>
+        public const double BlastScaledDistance = 3.0;
+
+        /// <summary>Speed the detonation products spread at (TNT detonation velocity), m/s. Blast duration = radius / this.</summary>
+        public const double DetonationProductSpeed_ms = 6900;
+
+        public const double FragmentDensity_kgm3 = 7850;  // steel
+        public const double LinerDensity_kgm3 = 8940;     // copper, as in the ordnance template
+        public const double MaxShapedJetSpeed_ms = 12000;
+        /// <summary>Jet length over liner slant length.</summary>
+        public const double ShapedJetStretch = 2;
+        /// <summary>Liner thickness when the payload gives none, as a fraction of the liner radius.</summary>
+        public const double DefaultLinerThicknessFraction = 0.02;
+
+        /// <summary>More fragments than this are grouped: each entry then carries a Count.</summary>
+        public const int MaxFragmentEntries = 256;
+
+        /// <summary>Seed of a detonation, from the missile entity and the detonation tick. No clock, no Guid.</summary>
+        public static ulong MakeSeed(int missileEntityId, long tick)
+        {
+            return SeedTree.Mix(SeedTree.Mix(unchecked((ulong)(uint)missileEntityId) ^ 0x4D495353494C4521UL) ^ unchecked((ulong)tick));
+        }
+
+        public static MissileDetonationResult Build(MissileDetonationContext ctx)
+        {
+            var result = new MissileDetonationResult
+            {
+                MissileEntityId = ctx.MissileEntityId,
+                TargetEntityId = ctx.TargetEntityId,
+                LaunchedByEntityId = ctx.LaunchedByEntityId,
+                FactionId = ctx.FactionId,
+                TargetFactionId = ctx.TargetFactionId,
+                SystemId = ctx.SystemId,
+                MissileCount = ctx.MissileCount,
+                Trigger = ctx.Trigger,
+                DetonationTime = ctx.DetonationTime,
+                MissDistance_m = ctx.MissDistance_m,
+                DetonationPoint_m = ctx.DetonationPoint_m,
+                RelativeVelocity_ms = ctx.RelativeVelocity_ms,
+                Facing = ctx.Facing,
+                Seed = ctx.Seed,
+                Body = ctx.Trigger == MissileDetonationTrigger.Contact
+                    ? BuildBodyImpact(ctx.MissileMass_kg, ctx.MissileRadius_m, ctx.MissileLength_m,
+                        ctx.RelativeVelocity_ms, ctx.DetonationPoint_m, ctx.Facing)
+                    : null,
+            };
+
+            for (int i = 0; i < ctx.Warheads.Count; i++)
+            {
+                var spec = ctx.Warheads[i];
+                if (spec.Kind == MissileWarheadKind.None)
+                    continue;
+
+                if (spec.TntEquivalent_kg > 0)
+                    result.Blasts.Add(BuildBlast(spec.TntEquivalent_kg, ctx.DetonationPoint_m));
+
+                if (spec.Kind == MissileWarheadKind.Explosive)
+                {
+                    ulong seed = SeedTree.Derive(ctx.Seed, "missile-fragments", i);
+                    result.Fragments.AddRange(BuildFragments(spec, ctx.DetonationPoint_m, ctx.Facing, ctx.RelativeVelocity_ms, seed));
+                }
+                else if (spec.Kind == MissileWarheadKind.Shaped)
+                {
+                    var jet = BuildShapedJet(spec, ctx.DetonationPoint_m, ctx.Facing, ctx.RelativeVelocity_ms);
+                    if (jet != null)
+                        result.ShapedJets.Add(jet);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>The missile body itself striking the target.</summary>
+        public static MissileKineticImpact BuildBodyImpact(double mass_kg, double radius_m, double length_m,
+            Vector3 relativeVelocity_ms, Vector3 point_m, Vector3 facing)
+        {
+            return new MissileKineticImpact
+            {
+                Source = MissileKineticSource.Body,
+                Mass_kg = mass_kg,
+                Count = 1,
+                Radius_m = radius_m,
+                Length_m = length_m,
+                RelativeVelocity_ms = relativeVelocity_ms,
+                ImpactPoint_m = point_m,
+                Direction = MissileGuidance.Facing(Vector3.Zero, relativeVelocity_ms, facing),
+            };
+        }
+
+        public static MissileBlastImpact BuildBlast(double tntEquivalent_kg, Vector3 center_m)
+        {
+            double radius = BlastScaledDistance * Math.Cbrt(tntEquivalent_kg);
+            return new MissileBlastImpact
+            {
+                TntEquivalent_kg = tntEquivalent_kg,
+                Energy_J = tntEquivalent_kg * TntJoulesPerKg,
+                Radius_m = radius,
+                Duration_s = radius / DetonationProductSpeed_ms,
+                Center_m = center_m,
+            };
+        }
+
+        /// <summary>Gurney speed of a spherical charge with case mass M around charge mass C: G / sqrt(M/C + 3/5).</summary>
+        public static double FragmentSpeed_ms(double caseMass_kg, double tntEquivalent_kg)
+        {
+            if (tntEquivalent_kg <= 0)
+                return 0;
+            return TntGurneyVelocity_ms / Math.Sqrt(caseMass_kg / tntEquivalent_kg + 0.6);
+        }
+
+        /// <summary>
+        /// Fragments thrown uniformly over the spherical cap of the warhead cone (half-angle = FragmentConeAngle / 2)
+        /// around <paramref name="axis"/>. Total fragment mass is FragmentMass * FragmentCount exactly; above
+        /// <see cref="MaxFragmentEntries"/> fragments the entries are grouped and carry a Count.
+        /// </summary>
+        public static List<MissileKineticImpact> BuildFragments(MissileWarheadSpec spec, Vector3 point_m, Vector3 axis,
+            Vector3 relativeVelocity_ms, ulong seed)
+        {
+            var list = new List<MissileKineticImpact>();
+            if (spec.FragmentMass_kg <= 0 || spec.FragmentCount <= 0)
+                return list;
+
+            int n = Math.Max(1, (int)Math.Round(spec.FragmentCount));
+            double totalMass = spec.FragmentMass_kg * spec.FragmentCount;
+            double massEach = totalMass / n;
+            double speed = FragmentSpeed_ms(totalMass, spec.TntEquivalent_kg);
+            double radius = Math.Cbrt(3 * massEach / (4 * Math.PI * FragmentDensity_kgm3));
+
+            double halfAngle = Math.Clamp(spec.FragmentConeAngle_deg * 0.5, 0, 180) * Math.PI / 180;
+            double cosMax = Math.Cos(halfAngle);
+            var (ax, u, w) = Basis(axis);
+
+            int entries = Math.Min(n, MaxFragmentEntries);
+            int perEntry = n / entries;
+            int extra = n % entries;
+
+            var rng = new Pcg32Random(seed);
+            for (int i = 0; i < entries; i++)
+            {
+                double cosT = 1 - rng.NextDouble() * (1 - cosMax);
+                double sinT = Math.Sqrt(Math.Max(0, 1 - cosT * cosT));
+                double phi = 2 * Math.PI * rng.NextDouble();
+                Vector3 dir = ax * cosT + u * (sinT * Math.Cos(phi)) + w * (sinT * Math.Sin(phi));
+                Vector3 vel = relativeVelocity_ms + dir * speed;
+
+                list.Add(new MissileKineticImpact
+                {
+                    Source = MissileKineticSource.Fragment,
+                    Mass_kg = massEach,
+                    Count = perEntry + (i < extra ? 1 : 0),
+                    Radius_m = radius,
+                    Length_m = 2 * radius,
+                    RelativeVelocity_ms = vel,
+                    ImpactPoint_m = point_m,
+                    Direction = MissileGuidance.Facing(Vector3.Zero, vel, dir),
+                });
+            }
+
+            return list;
+        }
+
+        /// <summary>
+        /// The shaped-charge jet, from steady-state (Birkhoff) collapse with the collapse angle taken as the liner
+        /// half-angle a = atan(R/H): liner mass m = rho pi R s t (s = slant), collapse speed V0 = G / sqrt(m/C + 1/3),
+        /// jet speed V0 cot(a/2) (capped), jet mass m sin^2(a/2), jet length = s * stretch.
+        /// </summary>
+        public static MissileKineticImpact? BuildShapedJet(MissileWarheadSpec spec, Vector3 point_m, Vector3 axis, Vector3 relativeVelocity_ms)
+        {
+            double r = spec.LinerRadius_m;
+            double h = spec.LinerHeight_m;
+            double c = spec.TntEquivalent_kg;
+            if (r <= 0 || h <= 0 || c <= 0)
+                return null;
+
+            double t = spec.LinerThickness_m > 0 ? spec.LinerThickness_m : r * DefaultLinerThicknessFraction;
+            double alpha = Math.Atan(r / h);
+            double slant = Math.Sqrt(r * r + h * h);
+            double linerMass = LinerDensity_kgm3 * Math.PI * r * slant * t;
+
+            double v0 = TntGurneyVelocity_ms / Math.Sqrt(linerMass / c + 1.0 / 3.0);
+            double jetSpeed = Math.Min(v0 / Math.Tan(alpha / 2), MaxShapedJetSpeed_ms);
+            double sinHalf = Math.Sin(alpha / 2);
+            double jetMass = linerMass * sinHalf * sinHalf;
+            double jetLength = slant * ShapedJetStretch;
+            double jetRadius = Math.Sqrt(jetMass / (LinerDensity_kgm3 * Math.PI * jetLength));
+
+            var (ax, _, _) = Basis(axis);
+            Vector3 vel = relativeVelocity_ms + ax * jetSpeed;
+            return new MissileKineticImpact
+            {
+                Source = MissileKineticSource.ShapedJet,
+                Mass_kg = jetMass,
+                Count = 1,
+                Radius_m = jetRadius,
+                Length_m = jetLength,
+                RelativeVelocity_ms = vel,
+                ImpactPoint_m = point_m,
+                Direction = MissileGuidance.Facing(Vector3.Zero, vel, ax),
+            };
+        }
+
+        /// <summary>A right-handed orthonormal basis (axis, u, w), the same for the same axis.</summary>
+        static (Vector3 axis, Vector3 u, Vector3 w) Basis(Vector3 axis)
+        {
+            Vector3 a = MissileGuidance.Facing(axis, Vector3.Zero, Vector3.UnitX);
+            Vector3 helper = Math.Abs(a.X) < 0.9 ? Vector3.UnitX : Vector3.UnitY;
+            Vector3 u = Vector3.Normalise(Vector3.Cross(a, helper));
+            Vector3 w = Vector3.Cross(a, u);
+            return (a, u, w);
+        }
+    }
+}

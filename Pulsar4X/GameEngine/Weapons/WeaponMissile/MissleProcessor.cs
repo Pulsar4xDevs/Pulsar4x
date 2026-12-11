@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
-using Pulsar4X.Factions;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Names;
-using Pulsar4X.Orbits;
 using Pulsar4X.Storage;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
@@ -15,43 +14,30 @@ namespace Pulsar4X.Weapons
 {
     public class MissileProcessor
     {
+        /// <summary>
+        /// Launches a salvo of <paramref name="count"/> missiles as one entity. The launcher kicks it toward the lead
+        /// intercept point, the boost burn spends <see cref="MissileGuidanceDB.DefaultBoostFraction"/> of its Δv the same
+        /// way, and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
+        /// </summary>
         public static void LaunchMissile(Entity launchingEntity, Entity targetEntity, double launchForce, OrdnanceDesign missileDesign, int count)
         {
-
             var atDatetime = launchingEntity.Manager.StarSysDateTime;
             var parentPositionDB = launchingEntity.GetDataBlob<PositionDB>();
-            Vector3 parentPosition = parentPositionDB.AbsolutePosition;
-            var parentPosRal = parentPositionDB.RelativePosition;
-            var targetEntityOrbit = targetEntity.GetDataBlob<OrbitDB>();
-            if (targetEntity.HasDataBlob<OrbitUpdateOftenDB>())
-                targetEntityOrbit = targetEntity.GetDataBlob<OrbitUpdateOftenDB>();
 
-            //MissileLauncherAtb launcherAtb;
             CargoStorageDB cargo = launchingEntity.GetDataBlob<CargoStorageDB>();
-
             long numMis = cargo.TypeStores[missileDesign.CargoTypeID].CurrentStoreInUnits[missileDesign.ID];
-            if (numMis < 1)
+            if (numMis < 1 || count < 1)
                 return;
+            if (count > numMis)
+                count = (int)numMis;
 
+            double wetMass = missileDesign.WetMass;
+            double volume = MissileBody.ComputeVolume_m3(missileDesign);
+            double launchSpeed = launchForce / wetMass;
 
-
-            double launchSpeed = launchForce / missileDesign.MassPerUnit;
-
-            double burnTime = ((missileDesign.WetMass - missileDesign.DryMass) / missileDesign.BurnRate) * 0.8; //use 80% of fuel.
-            double drymass = (missileDesign.WetMass - missileDesign.DryMass) * 0.8;  //use 80% of fuel.
-            double launchManuverDv = OrbitMath.TsiolkovskyRocketEquation(missileDesign.WetMass, drymass, missileDesign.ExaustVelocity);
-            double totalDV = OrbitMath.TsiolkovskyRocketEquation(missileDesign.WetMass, missileDesign.DryMass, missileDesign.ExaustVelocity);
-            double speed = launchSpeed + launchManuverDv;
             var misslPositionDB = (PositionDB)parentPositionDB.Clone();
-            Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, launchingEntity.StarSysDateTime);
-
-
-
-            var orderabledb = new ActionQueueDB();
-
             if(misslPositionDB.Parent == null) throw new NullReferenceException("misslePositionDB.Parent cannot be null");
-
-            var newtmovedb = new NewtonMoveDB(misslPositionDB.Parent, parentVelocity);
+            Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, atDatetime);
 
             string defaultName = "Missile";
             string factionsName = missileDesign.Name;
@@ -61,14 +47,35 @@ namespace Pulsar4X.Weapons
                 factionsName += " x" + count;
             }
 
+            var newtmovedb = new NewtonMoveDB(misslPositionDB.Parent, parentVelocity);
+            var guidance = new MissileGuidanceDB
+            {
+                TargetId = targetEntity.Id,
+                LaunchedById = launchingEntity.Id,
+                LaunchTime = atDatetime,
+                Phase = MissileGuidancePhase.Boost,
+                BodyRadius_m = MissileBody.BodyRadius_m(volume),
+                BodyLength_m = MissileBody.BodyLength_m(volume),
+            };
+
+            foreach (var (design, _) in missileDesign.Components)
+            {
+                foreach (var atb in design.AttributesByType.Values)
+                {
+                    if (atb is OrdnancePayloadAtb payload)
+                        guidance.Warheads.Add(MissileWarheadSpec.FromPayload(payload));
+                }
+            }
+
             List<BaseDataBlob> dataBlobs = new List<BaseDataBlob>();
             dataBlobs.Add(new ProjectileInfoDB(launchingEntity.Id, count));
             dataBlobs.Add(new ComponentInstancesDB());
             dataBlobs.Add(misslPositionDB);
-            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(missileDesign.WetMass, missileDesign.WetMass));
+            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(wetMass, volume));
             dataBlobs.Add(new NameDB(defaultName, launchingEntity.FactionOwnerID,  factionsName));
             dataBlobs.Add(newtmovedb);
-            dataBlobs.Add(orderabledb);
+            dataBlobs.Add(new ActionQueueDB());
+            dataBlobs.Add(guidance);
             var newMissile = Entity.Create();
             newMissile.FactionOwnerID = launchingEntity.FactionOwnerID;
             launchingEntity.Manager.AddEntity(newMissile, dataBlobs);
@@ -78,61 +85,42 @@ namespace Pulsar4X.Weapons
                 newMissile.AddComponent(tuple.design, tuple.count);
             }
 
-            var newtdb = newMissile.GetDataBlob<NewtonThrustAbilityDB>();
-            //newtdb.DryMass_kg = missileDesign.MassPerUnit;
-            newtdb.SetFuel(missileDesign.WetMass - missileDesign.DryMass, missileDesign.WetMass);
-
-
-            bool directAttack = false;
-
-
-            if(directAttack)
+            double boostDv = 0;
+            if (newMissile.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtdb))
             {
-                /*
-                var tgtintercept = OrbitMath.GetInterceptPosition_m(parentPosition, speed, tgtEntityOrbit, atDatetime);
-                var tgtEstPos = tgtintercept.position + targetEntity.GetDataBlob<PositionDB>().RelativePosition_m;
-
-                var tgtCurPos = Entity.GetPosition(targetEntity, atDatetime);
-
-                var vectorToTgt = Vector3.Normalise(tgtCurPos - parentPosRal);
-
-                //var vectorToTgt = Vector3.Normalise(tgtEstPos - parentPosRal);
-                var launcherVector = vectorToTgt * launchSpeed;
-
-
-                var launchVelocity = parentVelocity + launcherVector;
-                var manuverDV = vectorToTgt * launchManuverDv;
-
-                launchVelocity = parentVelocity + launcherVector;
-                */
-                ThrustToTargetCmd.CreateCommand(launchingEntity.FactionOwnerID, newMissile, launchingEntity.StarSysDateTime, targetEntity);
-
+                newtdb.SetFuel(missileDesign.WetMass - missileDesign.DryMass, missileDesign.WetMass);
+                guidance.StartDeltaV_ms = newtdb.DeltaV;
+                boostDv = newtdb.DeltaV * MissileGuidanceDB.DefaultBoostFraction;
             }
-            else
+            guidance.BoostDeltaV_ms = boostDv;
+
+            // Aim: straight-line lead on the target from the launcher, at the speed the kick and the boost add.
+            Vector3 targetRelPos = targetEntity.GetDataBlob<PositionDB>().AbsolutePosition - parentPositionDB.AbsolutePosition;
+            Vector3 targetRelVel = RelativeVelocity(targetEntity, launchingEntity, atDatetime);
+            var (aim, interceptTime) = MissileGuidance.InterceptDirection(targetRelPos, targetRelVel, launchSpeed + boostDv);
+
+            newtmovedb.CurrentVector_ms = parentVelocity + aim * launchSpeed;
+            newtmovedb.ActionOnDateTime = atDatetime;
+            newtmovedb.ManuverDeltaV = aim * boostDv;
+            guidance.Facing = aim;
+
+            foreach (var spec in guidance.Warheads)
             {
-                var launchOrbit = launchingEntity.GetDataBlob<OrbitDB>();
-                if (launchingEntity.HasDataBlob<OrbitUpdateOftenDB>())
-                    launchOrbit = launchingEntity.GetDataBlob<OrbitUpdateOftenDB>();
-
-                var launchTrueAnomaly = launchOrbit.GetTrueAnomaly(atDatetime);
-                var targetTrueAnomaly = targetEntityOrbit.GetTrueAnomaly(atDatetime);
-                var phaseAngle = targetTrueAnomaly - launchTrueAnomaly;
-                var manuvers = InterceptCalcs.OrbitPhasingManuvers(launchOrbit, atDatetime, phaseAngle);
-
-
-                var manuverDV = manuvers[0].deltaV;
-                //newtmovedb.ActionOnDateTime = atDatetime;
-                //newtmovedb.DeltaVForManuver_FoRO_m = manuverDV;
-                //NewtonThrustAction.CreateCommand(launchingEntity.FactionOwner, newMissile, atDatetime, manuverDV);
-                //NewtonThrustAction.CreateCommand(newMissile, (manuver))
-                //DateTime futureDate = atDatetime + TimeSpan.FromSeconds(manuvers[1].timeInSeconds);
-                //Vector3 futureDV = manuvers[1].deltaV;
-                //NewtonThrustAction.CreateCommand(launchingEntity.FactionOwner, newMissile, futureDate, futureDV);
-                //ThrustToTargetCmd.CreateCommand(launchingEntity.FactionOwner, newMissile, futureDate + TimeSpan.FromSeconds(1), targetEntity);
-                var cargoLibrary = newMissile.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
-                NewtonThrustAction.CreateCommands(cargoLibrary, newMissile, manuvers);
+                if (spec.Trigger == TriggerTypes.Prox)
+                    guidance.ProximityRadius_m = MissileGuidanceDB.DefaultProximityRadius_m;
+                else if (spec.Trigger == TriggerTypes.Timer && !double.IsInfinity(interceptTime))
+                    guidance.FuzeTimer_s = interceptTime;
             }
-            CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, 1);//remove missile from parent.
+
+            CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
+        }
+
+        /// <summary>Velocity of a relative to b. Same SOI parent: parent-relative velocities, else absolute.</summary>
+        static Vector3 RelativeVelocity(Entity a, Entity b, DateTime at)
+        {
+            if (a.GetDataBlob<PositionDB>().Parent == b.GetDataBlob<PositionDB>().Parent)
+                return MoveMath.GetRelativeFutureVelocity(a, at) - MoveMath.GetRelativeFutureVelocity(b, at);
+            return MoveMath.GetAbsoluteFutureVelocity(a, at) - MoveMath.GetAbsoluteFutureVelocity(b, at);
         }
     }
 }
