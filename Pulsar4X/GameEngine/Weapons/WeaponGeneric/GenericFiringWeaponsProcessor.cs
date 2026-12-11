@@ -38,7 +38,7 @@ public class GenericFiringWeaponsProcessor : IHotloopProcessor
                 var tgt = db.FireControlStates[i].Target;
                 if(tgt.IsValid)
                 {
-                    db.FireInstructions[i].FireWeapon(db.OwningEntity, tgt, shots);
+                    db.FireInstructions[i].FireWeapon(db.OwningEntity, tgt, shots, db.WeaponStates[i]);
                     db.InternalMagQty[i] -= shots * db.AmountPerShot[i];
                     db.WeaponStates[i].InternalMagCurAmount = db.InternalMagQty[i];
                 }

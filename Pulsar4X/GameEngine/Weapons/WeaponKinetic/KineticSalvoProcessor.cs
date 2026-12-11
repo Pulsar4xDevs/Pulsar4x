@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Events;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Interfaces;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Weapons;
+
+/// <summary>
+/// Flies kinetic salvos (<see cref="KineticSalvoDB"/>) and lands them. At arrival each round's miss distance is rolled
+/// from one seed drawn from the target system's stream; the rounds that land on the target (a sphere of
+/// <see cref="TargetRadiusM"/>) become <see cref="KineticHit"/>s resolved through <see cref="Game.Damage"/>, as
+/// <see cref="BeamWeaponProcessor"/> does for a beam.
+/// </summary>
+public class KineticSalvoProcessor : IHotloopProcessor
+{
+    public void Init(Game game) { }
+
+    public void ProcessEntity(Entity entity, int deltaSeconds)
+    {
+        if (entity.IsValid && entity.TryGetDataBlob<KineticSalvoDB>(out var db))
+            UpdateSalvo(db, deltaSeconds);
+    }
+
+    public int ProcessManager(EntityManager manager, int deltaSeconds)
+    {
+        var dbs = manager.GetAllDataBlobsOfType<KineticSalvoDB>();
+        foreach (KineticSalvoDB db in dbs)
+        {
+            if (db.OwningEntity.IsValid)
+                UpdateSalvo(db, deltaSeconds);
+        }
+        return dbs.Count;
+    }
+
+    public TimeSpan RunFrequency { get; } = TimeSpan.FromSeconds(1);
+    public TimeSpan FirstRunOffset { get; } = TimeSpan.FromSeconds(0);
+    public Type GetParameterType { get; } = typeof(KineticSalvoDB);
+
+    /// <summary>Moves the salvo, or lands it when it arrives within the next <paramref name="seconds"/>.</summary>
+    public static void UpdateSalvo(KineticSalvoDB salvo, int seconds)
+    {
+        if (!salvo.TargetEntity.IsValid)
+        {
+            salvo.OwningEntity.Destroy();
+            return;
+        }
+
+        var now = salvo.OwningEntity.StarSysDateTime;
+        if (now + TimeSpan.FromSeconds(seconds) >= salvo.ArrivalTime)
+        {
+            Land(salvo, salvo.ArrivalTime > now ? salvo.ArrivalTime : now);
+            salvo.OwningEntity.Destroy();
+            return;
+        }
+        salvo.PosDB.AbsolutePosition += salvo.VelocityVector * seconds;
+    }
+
+    /// <summary>Puts a salvo in flight from <paramref name="shooter"/>.</summary>
+    public static Entity FireSalvo(Entity shooter, Entity target, KineticWeaponAtb gun, int rounds, Vector3 launchPosition,
+        Vector3 velocity, Vector3 impactVelocity, DateTime arrival, double spreadSigmaM, string weaponName)
+    {
+        var startPos = (PositionDB)shooter.GetDataBlob<PositionDB>().Clone();
+        var salvo = new KineticSalvoDB
+        {
+            FiredBy = shooter.Id,
+            TargetEntity = target,
+            Rounds = rounds,
+            SlugMassKg = gun.SlugMassKg,
+            ProjectileRadiusM = gun.ProjectileRadiusM,
+            MaterialId = gun.MaterialId,
+            ImpactVelocity = impactVelocity,
+            VelocityVector = velocity,
+            LaunchPosition = launchPosition,
+            FiredAt = shooter.StarSysDateTime,
+            ArrivalTime = arrival,
+            SpreadSigmaM = spreadSigmaM,
+            WeaponName = weaponName,
+        };
+        var entity = Entity.Create(shooter.FactionOwnerID);
+        shooter.Manager.AddEntity(entity, new List<BaseDataBlob> { salvo, startPos });
+        return entity;
+    }
+
+    /// <summary>Rolls the salvo's rounds at <paramref name="at"/>, resolves the hits on the target and logs the outcome.</summary>
+    static void Land(KineticSalvoDB salvo, DateTime at)
+    {
+        var target = salvo.TargetEntity;
+        var rng = new Pcg32Random(unchecked((ulong)target.Manager.RNG.NextInt64()));
+        var offsets = KineticBallistics.RollRounds(rng, salvo.Rounds, salvo.SpreadSigmaM);
+        double radius = TargetRadiusM(target);
+        var landed = offsets.FindAll(o => KineticBallistics.Hits(o, radius));
+
+        var game = target.Manager.Game;
+        var parties = new List<int> { salvo.OwningEntity.FactionOwnerID, target.FactionOwnerID };
+        if (landed.Count == 0)
+        {
+            game.Events.Publish(Event.Create(EventType.TargetMissed, at, $"{salvo.WeaponName}: {salvo.Rounds} rounds missed",
+                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
+            return;
+        }
+
+        var hits = ToDamageEvents(salvo, ShipFacing.GetFacing(target, at), landed);
+        var attacker = target.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
+        var applied = game.Damage.ResolveAndApply(target, hits, attacker);
+
+        if (applied.ShipDestroyed)
+            game.Events.Publish(Event.Create(EventType.TargetDestroyed, at, "Target has been destroyed",
+                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
+        else
+            game.Events.Publish(Event.Create(EventType.TargetHit, at,
+                $"{salvo.WeaponName}: {landed.Count} of {salvo.Rounds} rounds hit, {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed",
+                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
+    }
+
+    /// <summary>
+    /// One <see cref="KineticHit"/> per landed round, ship frame of <paramref name="facing"/>. Each comes in along the
+    /// salvo's relative velocity; its entry point is moved sideways by the round's in-plane miss distance, so a burst
+    /// spreads across the hull. Velocity keeps its Z so the energy is whole (the map is 2D).
+    /// </summary>
+    public static List<DamageEvent> ToDamageEvents(KineticSalvoDB salvo, ShipFacing facing, IReadOnlyList<(double InPlaneM, double OutOfPlaneM)> landed)
+    {
+        var v = salvo.ImpactVelocity;
+        var velocity = facing.ToShipFrame(v) with { Z = v.Z };
+        var centre = facing.ImpactFrom(v);
+        var across = new Vec3d(-centre.Direction.Y, centre.Direction.X, 0);
+        string source = salvo.FiredBy.ToString();
+
+        var hits = new List<DamageEvent>(landed.Count);
+        foreach (var offset in landed)
+        {
+            var impact = new ImpactGeometry(null, centre.EntryM + across * offset.InPlaneM, centre.Direction);
+            hits.Add(new KineticHit(impact, salvo.SlugMassKg, velocity, salvo.MaterialId, salvo.ProjectileRadiusM, source));
+        }
+        return hits;
+    }
+
+    /// <summary>The target's size as a sphere, m: its radius, else the sphere of its volume.</summary>
+    public static double TargetRadiusM(Entity target)
+    {
+        if (!target.TryGetDataBlob<MassVolumeDB>(out var mv))
+            return 0;
+        if (mv.RadiusInM > 0)
+            return mv.RadiusInM;
+        return Math.Cbrt(3 * Math.Max(0, mv.Volume_m3) / (4 * Math.PI));
+    }
+
+    /// <summary>The target's thrust acceleration while it burns, m/s²; 0 when it coasts or has no engines.</summary>
+    public static double TargetAccelerationMs2(Entity target)
+    {
+        if (!target.TryGetDataBlob<NewtonMoveDB>(out var move) || !(move.ManuverDeltaVLen > 0))
+            return 0;
+        if (!target.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) || !target.TryGetDataBlob<MassVolumeDB>(out var mv)
+            || !(mv.MassTotal > 0))
+            return 0;
+        return thrust.ThrustInNewtons / mv.MassTotal;
+    }
+}
