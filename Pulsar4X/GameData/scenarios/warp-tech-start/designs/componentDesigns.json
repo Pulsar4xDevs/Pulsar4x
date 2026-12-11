@@ -215,7 +215,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-farm-5000k",
       "Name": "Fuel Farm 1000000m^3",
-      "TemplateId": "fuel-tank",
+      "TemplateId": "fuel-farm",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000000 }
       ]

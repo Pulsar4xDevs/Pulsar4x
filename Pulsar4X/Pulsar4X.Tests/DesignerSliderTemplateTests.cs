@@ -44,6 +44,7 @@ public class DesignerSliderTemplateTests
     static readonly string[] DecimalLogScale =
     {
         "fission-plant/Size",
+        "fuel-farm/Tank Volume",
         "fuel-tank/Tank Radius",
         "fuel-tank/Tank Volume",
         "laser-weapon/Focal Length",
