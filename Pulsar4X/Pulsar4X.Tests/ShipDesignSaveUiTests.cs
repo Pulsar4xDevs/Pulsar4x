@@ -4,7 +4,7 @@ using Pulsar4X.Client;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Jon, 11 Dec 2026: editing a ship design that is not a prototype saves a copy. The designer's save button says so,
+/// Jon, 11 Dec 2026: editing a ship design that has been built (not a prototype, DesignVersion above 0) saves a copy. The designer's save button says so,
 /// and after the save the new design is selected by id, since the server may rename the copy.
 /// </summary>
 [TestFixture]
@@ -15,7 +15,8 @@ public class ShipDesignSaveUiTests
     {
         Assert.That(ShipDesignSaveUi.Label(true), Is.EqualTo("Save as Copy"));
         Assert.That(ShipDesignSaveUi.Label(false), Is.EqualTo("Save Design"));
-        Assert.That(ShipDesignSaveUi.CopyTooltip, Does.Contain("original design is kept").And.Contain("not a prototype"));
+        Assert.That(ShipDesignSaveUi.CopyTooltip(3), Does.Contain("original design is kept").And.Contain("has been built")
+            .And.Contain("not a prototype, version 3"));
     }
 
     [Test]
