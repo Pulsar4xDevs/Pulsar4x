@@ -154,14 +154,21 @@
         },
         {
           "Name": "Lens Diameter",
-          "Units": "M",
-          "DescriptionFormula": "'Diameter of a laser'",
+          "Units": "m",
+          "DescriptionFormula": "'Diameter of the output lens or mirror. A wider aperture diverges less, so the spot stays small and the fluence high at range'",
           "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "10000",
-          "MinFormula": "1",
-          "StepFormula": "10",
+          "MaxFormula": "10",
+          "MinFormula": "0.05",
+          "StepFormula": "0.01",
           "LogScale": true,
-          "PropertyFormula": "5000"
+          "PropertyFormula": "0.5"
+        },
+        {
+          "Name": "Beam Quality",
+          "Units": "M²",
+          "DescriptionFormula": "'Beam quality factor M² (1 is a perfect beam); the spot grows in proportion (tech)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1.5"
         },
         {
           "Name": "Charge Period",
@@ -198,7 +205,7 @@
         {
           "Name": "Focal Length",
           "Units": "M",
-          "DescriptionFormula": "'Distance to target (debug)'",
+          "DescriptionFormula": "'Range at which Spot Radius is shown (debug)'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "100000000",
           "MinFormula": "1",
@@ -292,11 +299,11 @@
           "PropertyFormula": "(PropertyValue('Power Input') * PropertyValue('Charge Period') - PropertyValue('Pulse Energy')) / PropertyValue('Charge Period')"
         },
         {
-          "Name": "Beam waist",
-          "Units": "M",
-          "DescriptionFormula": "'Width of beam at focal length (debug)'",
+          "Name": "Spot Radius",
+          "Units": "m",
+          "DescriptionFormula": "'Diffraction-limited spot radius at the Focal Length range: Sqrt(w0^2 + (theta R)^2), theta = 1.22 M2 lambda / D, w0 = 1.22 M2 lambda (debug)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": " PropertyValue('Operating Temperature') * PropertyValue('Operating Temperature') * PropertyValue('Focal Length') * 0.000000001 * PropertyValue('Target Wavelength') * ( 1 / PropertyValue('Lens Diameter') ) "
+          "PropertyFormula": "Sqrt( Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Target Wavelength') * 0.000000001, 2) + Pow(1.22 * PropertyValue('Beam Quality') * PropertyValue('Target Wavelength') * 0.000000001 * PropertyValue('Focal Length') / PropertyValue('Lens Diameter'), 2) )"
         },
         {
           "Name": "genericWpnAtbArgs",
@@ -307,9 +314,9 @@
         },
         {
           "Name": "genericBeamWpnAtbArgs",
-          "DescriptionFormula": "'int range, double wavelength, int wattage",
+          "DescriptionFormula": "'double range, double wavelength (nm), double pulse energy (J), double aperture diameter (m), double beam quality M2",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Target Wavelength'), PropertyValue('Pulse Energy'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Target Wavelength'), PropertyValue('Pulse Energy'), PropertyValue('Lens Diameter'), PropertyValue('Beam Quality'))",
           "AttributeType": "Pulsar4X.Weapons.GenericBeamWeaponAtb"
         }
       ]

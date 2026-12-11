@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Pulsar4X.Damage.Abstractions;
@@ -34,8 +35,13 @@ public sealed record ShipScene(
 /// <param name="YieldStrengthPa">Pa.</param>
 /// <param name="TensileStrengthPa">Ultimate tensile strength, Pa.</param>
 /// <param name="HardnessBrinell">Brinell hardness number.</param>
-/// <param name="Reflectivity">Share of beam energy reflected, 0..1.</param>
+/// <param name="Reflectivity">Share of beam energy reflected, 0..1: at every wavelength when the material has no
+/// reflectivity edge, at and above <paramref name="ReflectivityFullNm"/> when it has one. See <see cref="ReflectivityAt"/>.</param>
 /// <param name="Elasticity">0 (plastic) to 1 (elastic).</param>
+/// <param name="ReflectivityOnsetNm">Reflectivity edge: at and below this wavelength, nm, nothing is reflected. Used only with
+/// <paramref name="ReflectivityFullNm"/>.</param>
+/// <param name="ReflectivityFullNm">Reflectivity edge: at and above this wavelength, nm, the full <paramref name="Reflectivity"/>
+/// is reflected. 0 (the default) means no edge: <paramref name="Reflectivity"/> at every wavelength.</param>
 public sealed record MaterialProfile(
     string Key,
     double DensityKgM3,
@@ -46,7 +52,31 @@ public sealed record MaterialProfile(
     double TensileStrengthPa,
     double HardnessBrinell,
     double Reflectivity = 0,
-    double Elasticity = 0.5);
+    double Elasticity = 0.5,
+    double ReflectivityOnsetNm = 0,
+    double ReflectivityFullNm = 0)
+{
+    /// <summary>True when the material has a reflectivity edge (<see cref="ReflectivityFullNm"/> above 0).</summary>
+    public bool HasReflectivityEdge => ReflectivityFullNm > 0 && double.IsFinite(ReflectivityFullNm);
+
+    /// <summary>
+    /// Share of a beam of <paramref name="wavelengthNm"/> the material reflects, 0..1. A metal-like edge: nothing at and
+    /// below <see cref="ReflectivityOnsetNm"/> (X-rays and hard UV go in), rising linearly to the full
+    /// <see cref="Reflectivity"/> at <see cref="ReflectivityFullNm"/>, and the full value at every longer wavelength (polished
+    /// metal stays a mirror through the infrared). With no edge, or with no usable wavelength, it is <see cref="Reflectivity"/>
+    /// itself, so a material without edge data reflects as it always did.
+    /// </summary>
+    public double ReflectivityAt(double wavelengthNm)
+    {
+        double peak = double.IsNaN(Reflectivity) ? 0 : Math.Clamp(Reflectivity, 0, 1);
+        if (!HasReflectivityEdge || !(wavelengthNm > 0) || wavelengthNm >= ReflectivityFullNm)
+            return peak;
+        double onset = double.IsNaN(ReflectivityOnsetNm) ? 0 : Math.Clamp(ReflectivityOnsetNm, 0, ReflectivityFullNm);
+        if (wavelengthNm <= onset)
+            return 0;
+        return peak * (wavelengthNm - onset) / (ReflectivityFullNm - onset);
+    }
+}
 
 /// <summary>
 /// One 2D cut through the ship, ship frame. The first slice is the top-down plan view: <see cref="WidthM"/> runs

@@ -296,6 +296,7 @@ public static class ShipSceneBuilder
     /// <summary>
     /// FNV-1a 64 over the ship's structure, as hex: everything an engine sees except health and the <paramref name="stored"/>
     /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
+    /// A material's reflectivity edge is appended only when it has one.
     /// </summary>
     static string Hash(ShipDesign? design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
     {
@@ -307,7 +308,12 @@ public static class ShipSceneBuilder
         foreach (var v in slice.ArmorOutlineM)
             text.Append(inv, $"|{v.X:R},{v.Y:R}");
         foreach (var m in materials.Where(m => structuralKeys.Contains(m.Key)))
+        {
             text.Append(inv, $"|{m.Key},{m.DensityKgM3:R},{m.HeatCapacityJKgK:R},{m.ThermalConductivityWmK:R},{m.MeltingPointK:R},{m.YieldStrengthPa:R},{m.TensileStrengthPa:R},{m.HardnessBrinell:R},{m.Reflectivity:R},{m.Elasticity:R}");
+            // Appended only when set, so a material without a reflectivity edge hashes exactly as before the edge existed.
+            if (m.ReflectivityOnsetNm != 0 || m.ReflectivityFullNm != 0)
+                text.Append(inv, $",edge:{m.ReflectivityOnsetNm:R},{m.ReflectivityFullNm:R}");
+        }
         foreach (var b in structural)
             text.Append(inv, $"|{b.SlotId},{b.Shape},{b.BoundsM.X:R},{b.BoundsM.Y:R},{b.BoundsM.Width:R},{b.BoundsM.Height:R},{b.MaterialKey},{b.Bond},{b.Contents},{b.MassKg:R},{b.ThicknessM:R},{b.RadiusM:R}");
         ulong h = 14695981039346656037UL;
@@ -342,15 +348,29 @@ public static class DamageMaterials
     /// <summary>Armour keys are prefixed so a hull plate of a resource never shares a key with that resource inside a component.</summary>
     public const string ArmorKeyPrefix = "armor:";
 
+    /// <summary>
+    /// The armour's profile. Its reflectivity edge comes from the blueprint's <see cref="ArmorBlueprint.PhotonReflectivity"/>
+    /// band: nothing reflected at and below WavelengthMin_nm, the full reflectivity from WavelengthAverage_nm up
+    /// (<see cref="MaterialProfile.ReflectivityAt"/>; WavelengthMax_nm is not used). The four known armours keep their
+    /// handbook reflectivity as the full value.
+    /// </summary>
     public static MaterialProfile ForArmor(ArmorBlueprint armor)
     {
+        double onsetNm = armor.PhotonReflectivity?.WavelengthMin_nm ?? 0;
+        double fullNm = armor.PhotonReflectivity?.WavelengthAverage_nm ?? 0;
         if (KnownArmor.TryGetValue(armor.ResourceID, out var known))
-            return known with { Key = ArmorKeyPrefix + known.Key, DensityKgM3 = armor.Density > 0 ? armor.Density : known.DensityKgM3 };
+            return known with
+            {
+                Key = ArmorKeyPrefix + known.Key,
+                DensityKgM3 = armor.Density > 0 ? armor.Density : known.DensityKgM3,
+                ReflectivityOnsetNm = onsetNm,
+                ReflectivityFullNm = fullNm,
+            };
         // TensileStrength on the blueprint is MPa.
         double uts = armor.TensileStrength * 1e6;
         return new MaterialProfile(ArmorKeyPrefix + (string.IsNullOrEmpty(armor.ResourceID) ? armor.UniqueID : armor.ResourceID),
             armor.Density, armor.ThermalCapacity, armor.ThermalConductivity, armor.MeltingZeroPoint, 0.8 * uts, uts, uts / PaPerBrinell,
-            armor.PhotonReflectivityPeak, armor.Elasticity);
+            armor.PhotonReflectivityPeak, armor.Elasticity, onsetNm, fullNm);
     }
 
     /// <summary>A plain or blended resource profile (<see cref="MaterialTable"/>) as the engines' profile. Same key.</summary>

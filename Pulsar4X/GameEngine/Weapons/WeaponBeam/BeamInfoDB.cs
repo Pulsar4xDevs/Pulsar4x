@@ -17,7 +17,12 @@ public class BeamInfoDB : BaseDataBlob
     };
 
     public BeamStates BeamState;
-    public double Frequency;
+    /// <summary>Wavelength of the beam, nm.</summary>
+    public double WavelengthNm;
+    /// <summary>Diameter of the optic that fired it, metres (sets the spot size at the target, see <see cref="BeamOptics"/>).</summary>
+    public double ApertureM = BeamOptics.DefaultApertureM;
+    /// <summary>Beam quality factor M² of the laser that fired it.</summary>
+    public double BeamQualityM2 = BeamOptics.DefaultBeamQualityM2;
     public double Energy;
     public double StartingEnergy;
     public int FiredBy;
@@ -26,6 +31,10 @@ public class BeamInfoDB : BaseDataBlob
     public bool HitsTarget;
     public Entity TargetEntity;
     public Vector3 LaunchPosition;
+    /// <summary>Saves made before the rename called the wavelength "Frequency"; read only.</summary>
+    [JsonProperty("Frequency")]
+    private double LegacyFrequency { set => WavelengthNm = value; }
+
     private PositionDB _posDB;
     [JsonIgnore]
     public PositionDB PosDB {
