@@ -1,0 +1,21 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Sol Flashpoint (Expanse Combat Test) - OPA",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.ExpanseFlashpoint.OPA",
+  "Description": "The Sol Flashpoint combat test played as the Outer Planets Alliance (home: Ceres Station). Same factions, fleets and opening engagement off Ceres as the UNN entry.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.ExpanseFlashpoint"
+  ],
+  "DataFiles": [],
+  "DefaultStart": {
+    "Colony": "colony-flashpoint-opa-ceres",
+    "Body": "dwarf-ceres",
+    "FactionName": "Outer Planets Alliance",
+    "FactionAbbreviation": "OPA"
+  }
+}

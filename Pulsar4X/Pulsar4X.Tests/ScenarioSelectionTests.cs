@@ -34,7 +34,11 @@ public class ScenarioSelectionTests
         ModsState.RefreshModsList("Data");
         var discovered = new ModLoader().DiscoverScenarios(new[] { "Data/scenarios" });
 
-        Assert.That(discovered.Keys, Is.EquivalentTo(new[] { WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing" }));
+        Assert.That(discovered.Keys, Is.EquivalentTo(new[]
+        {
+            WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing",
+            "Pulsar4x.Scenario.ExpanseFlashpoint", "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN", "Pulsar4x.Scenario.ExpanseFlashpoint.OPA"
+        }));
         Assert.That(discovered["Pulsar4x.Scenario.Testing"].DefaultEnabled, Is.False);
         Assert.That(discovered[WarpTechStart].RequiredMods, Is.EqualTo(new[] { BaseMod }));
         Assert.That(discovered[EarlyTech].RequiredMods, Is.EqualTo(new[] { BaseMod }));

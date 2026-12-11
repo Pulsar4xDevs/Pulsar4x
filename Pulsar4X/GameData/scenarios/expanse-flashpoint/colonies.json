@@ -1,0 +1,503 @@
+[
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-flashpoint-unn-earth",
+      "Name": "UN Earth Command",
+      "UnlockAllTech": true,
+      "SeatIndustryHead": false,
+      "StartingPopulation": 8000,
+      "StartingCrewPool": 500,
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure",
+          "Amount": 10
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-planetary-spaceport-crate",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-passive-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-15",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "food",
+          "Amount": 100000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 500
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 200
+        },
+        {
+          "Id": "fissile-fuels",
+          "Amount": 100
+        },
+        {
+          "Id": "tungsten",
+          "Amount": 50000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "water",
+          "Amount": 100000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 4000,
+          "Type": "byVolume"
+        }
+      ],
+      "ComponentDesigns": [
+        "default-design-infrastructure",
+        "default-design-warehouse-prefab",
+        "default-design-planetary-spaceport-crate",
+        "default-design-logistics-office",
+        "default-design-passive-sensor",
+        "default-design-fission-plant-15",
+        "default-design-grid-battery-50t",
+        "default-design-fuel-tank-3000",
+        "flashpoint-design-railgun-heavy",
+        "flashpoint-design-railgun-hv",
+        "flashpoint-design-railgun-keel",
+        "flashpoint-design-railgun-salvaged",
+        "flashpoint-design-autocannon-heavy",
+        "flashpoint-design-autocannon-light",
+        "flashpoint-design-ciws",
+        "flashpoint-design-pd-mount",
+        "flashpoint-design-pd-improvised",
+        "flashpoint-design-laser-ir",
+        "flashpoint-design-laser-precision",
+        "flashpoint-design-torpedo-tube",
+        "flashpoint-design-mirv-launcher",
+        "flashpoint-design-bpl-launcher",
+        "flashpoint-design-missile-rack",
+        "flashpoint-design-magazine",
+        "flashpoint-design-sensor",
+        "flashpoint-design-fusion-reactor",
+        "flashpoint-design-fusion-reactor-small",
+        "default-design-bridge-system",
+        "default-design-crew-quarters-25",
+        "default-design-beam-fire-control",
+        "default-design-cargo-hold-1t",
+        "default-design-battery-2t",
+        "default-design-raptor",
+        "default-design-bridge-well",
+        "default-design-crew-quarters-10",
+        "default-design-fuel-tank-1500",
+        "default-design-fuel-tank-1000"
+      ],
+      "ShipDesigns": [
+        "flashpoint-ship-truman",
+        "flashpoint-ship-leonidas",
+        "flashpoint-ship-xerxes",
+        "flashpoint-ship-donnager",
+        "flashpoint-ship-tachi",
+        "flashpoint-ship-morrigan",
+        "flashpoint-ship-tynan",
+        "flashpoint-ship-pella",
+        "flashpoint-ship-skiff"
+      ],
+      "Fleets": [
+        {
+          "Name": "UNN Home Fleet",
+          "Ships": [
+            {
+              "DesignId": "flashpoint-ship-leonidas",
+              "Name": "UNS Seung Un",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "tungsten",
+                  "Amount": 2000
+                }
+              ]
+            },
+            {
+              "DesignId": "flashpoint-ship-xerxes",
+              "Name": "UNS Okimbo",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "tungsten",
+                  "Amount": 2000
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-flashpoint-mcrn-mars",
+      "Name": "MCRN Mars Command",
+      "UnlockAllTech": true,
+      "SeatIndustryHead": false,
+      "StartingPopulation": 4000,
+      "StartingCrewPool": 500,
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-planetary-spaceport-crate",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-passive-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-15",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "food",
+          "Amount": 100000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 500
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 200
+        },
+        {
+          "Id": "fissile-fuels",
+          "Amount": 100
+        },
+        {
+          "Id": "tungsten",
+          "Amount": 50000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "water",
+          "Amount": 100000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 4000,
+          "Type": "byVolume"
+        }
+      ],
+      "ComponentDesigns": [
+        "default-design-infrastructure-mars",
+        "default-design-warehouse-prefab",
+        "default-design-planetary-spaceport-crate",
+        "default-design-logistics-office",
+        "default-design-passive-sensor",
+        "default-design-fission-plant-15",
+        "default-design-grid-battery-50t",
+        "default-design-fuel-tank-3000",
+        "flashpoint-design-railgun-heavy",
+        "flashpoint-design-railgun-hv",
+        "flashpoint-design-railgun-keel",
+        "flashpoint-design-railgun-salvaged",
+        "flashpoint-design-autocannon-heavy",
+        "flashpoint-design-autocannon-light",
+        "flashpoint-design-ciws",
+        "flashpoint-design-pd-mount",
+        "flashpoint-design-pd-improvised",
+        "flashpoint-design-laser-ir",
+        "flashpoint-design-laser-precision",
+        "flashpoint-design-torpedo-tube",
+        "flashpoint-design-mirv-launcher",
+        "flashpoint-design-bpl-launcher",
+        "flashpoint-design-missile-rack",
+        "flashpoint-design-magazine",
+        "flashpoint-design-sensor",
+        "flashpoint-design-fusion-reactor",
+        "flashpoint-design-fusion-reactor-small",
+        "default-design-bridge-system",
+        "default-design-crew-quarters-25",
+        "default-design-beam-fire-control",
+        "default-design-cargo-hold-1t",
+        "default-design-battery-2t",
+        "default-design-raptor",
+        "default-design-bridge-well",
+        "default-design-crew-quarters-10",
+        "default-design-fuel-tank-1500",
+        "default-design-fuel-tank-1000"
+      ],
+      "ShipDesigns": [
+        "flashpoint-ship-truman",
+        "flashpoint-ship-leonidas",
+        "flashpoint-ship-xerxes",
+        "flashpoint-ship-donnager",
+        "flashpoint-ship-tachi",
+        "flashpoint-ship-morrigan",
+        "flashpoint-ship-tynan",
+        "flashpoint-ship-pella",
+        "flashpoint-ship-skiff"
+      ],
+      "Fleets": [
+        {
+          "Name": "MCRN Home Guard",
+          "Ships": [
+            {
+              "DesignId": "flashpoint-ship-morrigan",
+              "Name": "MCRN Hammurabi",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "tungsten",
+                  "Amount": 2000
+                }
+              ]
+            },
+            {
+              "DesignId": "flashpoint-ship-tachi",
+              "Name": "MCRN Raptor",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "tungsten",
+                  "Amount": 2000
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-flashpoint-opa-ceres",
+      "Name": "Ceres Station",
+      "UnlockAllTech": true,
+      "SeatIndustryHead": false,
+      "StartingPopulation": 2000,
+      "StartingCrewPool": 500,
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-ceres",
+          "Amount": 10
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-planetary-spaceport-crate",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-passive-sensor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-15",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "food",
+          "Amount": 100000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 500
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 200
+        },
+        {
+          "Id": "fissile-fuels",
+          "Amount": 100
+        },
+        {
+          "Id": "tungsten",
+          "Amount": 50000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "water",
+          "Amount": 100000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 4000,
+          "Type": "byVolume"
+        }
+      ],
+      "ComponentDesigns": [
+        "default-design-infrastructure-ceres",
+        "default-design-warehouse-prefab",
+        "default-design-planetary-spaceport-crate",
+        "default-design-logistics-office",
+        "default-design-passive-sensor",
+        "default-design-fission-plant-15",
+        "default-design-grid-battery-50t",
+        "default-design-fuel-tank-3000",
+        "flashpoint-design-railgun-heavy",
+        "flashpoint-design-railgun-hv",
+        "flashpoint-design-railgun-keel",
+        "flashpoint-design-railgun-salvaged",
+        "flashpoint-design-autocannon-heavy",
+        "flashpoint-design-autocannon-light",
+        "flashpoint-design-ciws",
+        "flashpoint-design-pd-mount",
+        "flashpoint-design-pd-improvised",
+        "flashpoint-design-laser-ir",
+        "flashpoint-design-laser-precision",
+        "flashpoint-design-torpedo-tube",
+        "flashpoint-design-mirv-launcher",
+        "flashpoint-design-bpl-launcher",
+        "flashpoint-design-missile-rack",
+        "flashpoint-design-magazine",
+        "flashpoint-design-sensor",
+        "flashpoint-design-fusion-reactor",
+        "flashpoint-design-fusion-reactor-small",
+        "default-design-bridge-system",
+        "default-design-crew-quarters-25",
+        "default-design-beam-fire-control",
+        "default-design-cargo-hold-1t",
+        "default-design-battery-2t",
+        "default-design-raptor",
+        "default-design-bridge-well",
+        "default-design-crew-quarters-10",
+        "default-design-fuel-tank-1500",
+        "default-design-fuel-tank-1000"
+      ],
+      "ShipDesigns": [
+        "flashpoint-ship-truman",
+        "flashpoint-ship-leonidas",
+        "flashpoint-ship-xerxes",
+        "flashpoint-ship-donnager",
+        "flashpoint-ship-tachi",
+        "flashpoint-ship-morrigan",
+        "flashpoint-ship-tynan",
+        "flashpoint-ship-pella",
+        "flashpoint-ship-skiff"
+      ],
+      "Fleets": [
+        {
+          "Name": "OPA Ceres Defence",
+          "Ships": [
+            {
+              "DesignId": "flashpoint-ship-skiff",
+              "Name": "Tsundoku",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "stainless-steel",
+                  "Amount": 2000
+                }
+              ]
+            },
+            {
+              "DesignId": "flashpoint-ship-pella",
+              "Name": "Marasmus",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "stainless-steel",
+                  "Amount": 2000
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
