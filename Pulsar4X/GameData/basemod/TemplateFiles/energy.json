@@ -525,7 +525,7 @@
         "Description": "'Generates power from sunlight, efficiency tuned to specific wavelengths'",
         "Mass": "PropertyValue('Area') * TechData('tech-panel-density')",
         "Volume": "[Mass] / 2000",
-        "HTK": "[Mass] * 0.5",
+        "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.1)",
@@ -537,6 +537,66 @@
         "aluminium": "[Mass] * 0.2",
         "silicon": "[Mass] * 0.4",
         "rare-earth-elements": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 0.25
+        },
+        "Placement": {
+          "Exposure": "Surface",
+          "Faces": "Port, Starboard",
+          "ClearArcDeg": 180
+        },
+        "Zones": [
+          {
+            "Id": "panels",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.9,
+            "Resources": {
+              "silicon": 1.0,
+              "plastic": 0.8,
+              "copper": 0.6,
+              "rare-earth-elements": 1.0,
+              "aluminium": 0.4
+            },
+            "Bond": "Loose",
+            "Stretch": "Width"
+          },
+          {
+            "Id": "gimbal",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.2,
+            "H": 0.1,
+            "Resources": {
+              "aluminium": 0.6,
+              "plastic": 0.2,
+              "copper": 0.4
+            },
+            "ArmorLineX": 0.5,
+            "Stretch": "None"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "mount",
+            "Kind": "mount",
+            "X": 0.5,
+            "Y": 0.0,
+            "Faces": "Port"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.5,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
       },
       "ComponentType": "Energy Generation",
       "MountType": "ShipComponent, ShipCargo",

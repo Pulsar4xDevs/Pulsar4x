@@ -26,6 +26,9 @@ namespace Pulsar4X.Blueprints
         public string CargoTypeID { get; set;}
         public List<ComponentTemplatePropertyBlueprint> Properties { get; set; }
 
+        /// <summary>Optional parametric shape for the damage engine; null uses <see cref="Pulsar4X.Ships.Shapes.ComponentShapes.Default"/>.</summary>
+        public Pulsar4X.Ships.Shapes.ComponentShapeSpec? Shape { get; set; }
+
         /// <summary>
         /// Template ids this template replaced, each with the inputs that make it reproduce a design of that old
         /// template (its defaults). Design JSON and start lists that name an old id get this template.

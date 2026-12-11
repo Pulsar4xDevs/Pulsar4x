@@ -967,6 +967,52 @@
         "aluminium": "[Mass] * PropertyValue('Aluminium Share')",
         "carbon-fibre": "[Mass] * PropertyValue('Carbon Fibre Share')"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.04,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 1.0,
+              "carbon-fibre": 1.0
+            }
+          },
+          {
+            "Id": "contents",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.92,
+            "H": 0.92,
+            "Resources": {},
+            "Contents": "fuel",
+            "Stretch": "Both"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "fuel-port",
+            "Kind": "fuel",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType":"Fuel Storage",
       "MountType": "ShipComponent, ShipCargo, PlanetInstallation, Fighter",
       "CargoTypeID": "general-storage",

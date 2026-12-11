@@ -23,6 +23,88 @@
         "titanium": "[Mass] * 0.1",
         "graphite": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 270
+        },
+        "Zones": [
+          {
+            "Id": "capacitors",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.2,
+            "H": 0.9,
+            "Resources": {
+              "copper": 0.3,
+              "plastic": 1.0,
+              "stainless-steel": 0.5
+            }
+          },
+          {
+            "Id": "heat-sink",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.2,
+            "W": 0.4,
+            "H": 0.9,
+            "Thickness": 0.15,
+            "Resources": {
+              "graphite": 1.0,
+              "aluminium": 0.4
+            }
+          },
+          {
+            "Id": "cavity",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.28,
+            "W": 0.24,
+            "H": 0.4,
+            "Resources": {
+              "copper": 0.7,
+              "stainless-steel": 0.5,
+              "tungsten": 0.4
+            }
+          },
+          {
+            "Id": "turret",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.9,
+            "Resources": {
+              "tungsten": 0.6,
+              "titanium": 1.0,
+              "aluminium": 0.6
+            },
+            "ArmorLineX": 0.7,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "beam",
+            "Kind": "beam",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType": "Weapon",
       "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",

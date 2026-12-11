@@ -204,6 +204,65 @@
         "aluminium": "[Mass] * 0.3",
         "plastic": "[Mass] * 0.3"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "pressure-hull",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "stainless-steel": 0.8,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "berths",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.68,
+            "H": 0.88,
+            "Resources": {
+              "plastic": 0.8,
+              "aluminium": 0.7
+            },
+            "Contents": "crew"
+          },
+          {
+            "Id": "life-support",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.2,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.2,
+              "plastic": 0.2
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Habitation",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",

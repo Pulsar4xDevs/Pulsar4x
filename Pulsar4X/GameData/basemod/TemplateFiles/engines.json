@@ -21,6 +21,75 @@
         "tungsten": "[Mass] * .05",
         "copper": "[Mass] * .25"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "disc",
+            "X": 0.0,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "tungsten": 1.0,
+              "titanium": 0.4
+            },
+            "ArmorLineX": 0.3,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.35,
+            "W": 0.25,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.6,
+              "stainless-steel": 0.3,
+              "titanium": 0.3
+            }
+          },
+          {
+            "Id": "turbopumps",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 0.7,
+              "copper": 0.4,
+              "titanium": 0.3
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
