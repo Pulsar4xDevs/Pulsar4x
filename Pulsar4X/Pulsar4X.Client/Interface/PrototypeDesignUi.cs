@@ -6,7 +6,8 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// Pure helpers for prototype component designs (Jon, playtest 10 Dec 2026): a part that is designed but whose
-/// design research is not done. It can go on a ship design, but cannot be built yet. The designers show its name
+/// design research is not done, so its DesignVersion is still 0 (DesignerWidgetHelper.IsPrototype; the same
+/// rule as a ship design). It can go on a ship design, but cannot be built yet. The designers show its name
 /// in <see cref="Colour"/> with <see cref="Tag"/> and <see cref="Tooltip"/>, and the ship designer adds
 /// <see cref="PartsWarning{T}"/>. Display only: it does not make a design invalid. No ImGui.
 /// </summary>

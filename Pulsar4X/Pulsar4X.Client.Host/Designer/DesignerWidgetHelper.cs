@@ -37,11 +37,12 @@ public static class DesignerWidgetHelper
     public static string GoodName(FactionInfoDB info, string id) => FindGood(info, id)?.Name ?? id;
 
     /// <summary>
-    /// A prototype (<see cref="PrototypeDesignUi"/>): a component design still in the faction's locked goods, so
-    /// its design research is not done. Completing that research unlocks it into <c>CargoGoods</c>.
+    /// A prototype (<see cref="PrototypeDesignUi"/>): a component design whose <see cref="ComponentDesign.DesignVersion"/>
+    /// is 0, the same rule as a ship design. It is 0 until its design research is done (the design is then unlocked into
+    /// <c>CargoGoods</c> and goes to 1). <paramref name="data"/> is no longer read; kept so the callers do not change.
     /// </summary>
     public static bool IsPrototype(FactionDataStore data, ComponentDesign design)
-        => data.LockedCargoGoods.Contains(design.UniqueID);
+        => design.DesignVersion == 0;
 
     /// <summary>
     /// The partner of a linked pair drawn as one widget, when both are plain sliders. Other linked pairs are left

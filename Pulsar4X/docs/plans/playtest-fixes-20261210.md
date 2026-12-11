@@ -56,6 +56,8 @@ balance or multiplayer protocol change. Built, tests pass, **not played**. Delet
   `LockedCargoGoods` (`DesignerWidgetHelper.IsPrototype`). `ComponentDesigner.CreateDesign` puts an unresearched
   design there, and finishing its `tech-<id>` research unlocks it into `CargoGoods`. Starting designs and
   zero-cost designs are never prototypes.
+  Since 11 Dec 2026 the check reads `ComponentDesign.DesignVersion == 0` (0 until that research is done, then 1),
+  the same rule as a ship design; see [ship-design-copy-on-save](ship-design-copy-on-save.md).
 - Shown as `Name (P)` in **soft violet `(0.78, 0.62, 1.0)`** (`PrototypeDesignUi.Colour`), with the tooltip
   "Prototype: designed but not researched yet. It can go on a ship design, but cannot be built until its design
   research is done." Obsolete rows stay grey with " (obsolete)"; a part that is both reads `Name (P) (obsolete)`

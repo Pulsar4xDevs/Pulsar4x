@@ -1,4 +1,4 @@
-# Ship design: copy on save
+# Ship design: copy on save, and one prototype rule (`DesignVersion == 0`) for ships and components
 
 Status: built 2026-12-11, focused tests pass, not played. Delete once played and the questions are answered.
 
@@ -12,9 +12,40 @@ Jon, 11 Dec 2026 4:58 PM, pointing at the "P" in the designer's Existing Designs
 - `ShipFactory.CreateShip` sets `DesignVersion` to 1 the first time a ship is made from the design. Nothing else changes it today, so a design built once stays at version 1 and is not a prototype again.
 - The stored design is judged, before the edit.
 
-A first version of this change (same day) used "a ship design that uses an unresearched part" instead. That was wrong and is gone. The component "(P)" mark (`DesignerWidgetHelper.IsPrototype`, a part still in `LockedCargoGoods`) is unchanged from before this work, and it plays no part in ship-design saves.
+A first version of this change (same day) used "a ship design that uses an unresearched part" instead. That was wrong and is gone. The component "(P)" mark plays no part in ship-design saves. It uses the same `DesignVersion == 0` rule; see the next section.
 
-The rule is in one place, `GameEngine/Ships/ShipDesignEdit.cs` (`IsPrototype`, `IsDesignChange`, `SavesAsCopy`, `CopyName`). The server applies it in `CommandTranslator.TranslateSaveShipDesign`. The designer calls the same methods only to label its button.
+The ship rule is in one place, `GameEngine/Ships/ShipDesignEdit.cs` (`IsPrototype`, `IsDesignChange`, `SavesAsCopy`, `CopyName`). The server applies it in `CommandTranslator.TranslateSaveShipDesign`. The designer calls the same methods only to label its button.
+
+## One rule for components and ships: `DesignVersion == 0` is a prototype
+
+Jon, 11 Dec 2026 5:05 PM: "yes do that". A component design is marked prototype the same way as a ship design.
+
+- `ComponentDesign.DesignVersion` (new, int, default 0), the same name and meaning as `ShipDesign.DesignVersion`.
+- A component design is 0 while its design research is not done (it sits in the faction's `LockedCargoGoods`). It goes to 1 when that research completes, at the point the design moves from `LockedCargoGoods` to `CargoGoods` (`FactionDataStore.Unlock`). Nothing takes it above 1 today. A ship design goes 0 to 1 on its first build instead.
+- The lock itself is unchanged: research still gates building, `IndustryDesigns` registration is unchanged, and the component designer still always creates a new design.
+- `DesignerWidgetHelper.IsPrototype(data, design)` is now `design.DesignVersion == 0` (the `data` argument is no longer read; kept so the five callers stay as they were). The component designer's list (`ComponentDesignWindow`) works from a summary snapshot with no version, so it looks the design up in the local design data by id and asks the same helper. `ComponentsWindow` and `ShipDesignWindow` (part rows, the parts warning) already called the helper. Other uses of `LockedCargoGoods` (cargo lookups, fuels, materials) are not prototype checks and are unchanged.
+
+Where a component design gets its version:
+
+| Path | Version |
+|---|---|
+| `ComponentDesigner.CreateDesign` with research cost above 0 (player designs through `CreateComponentDesignCommand`) | 0, added to `LockedCargoGoods` |
+| `ComponentDesigner.CreateDesign` with research cost 0, or `StartResearched` (faction and colony start designs in `FactionFactory` / `ColonyFactory`, NPC catalogue designs in `NpcCatalogDesigns`) | 1, added to `CargoGoods` |
+| `FactionDataStore.Unlock` of a locked design: research completion (`AddTechPoints` / `IncrementTechLevel` / `ApplyUnlocks`), `ComponentDesignFromJson.Create`'s own tech increment, `UnlockAll` at faction / colony creation, `FactionSpawner.CopyLibraries`, `TechUnlockRecheck` on load | raised to at least 1 |
+| `ThrumbroodOrgans` (an organ's design: grown, never in any faction's goods) | 1 |
+
+`OrdnanceDesign` (`GameEngine/Weapons/OrdnanceDesign.cs`) has its own public `DesignVersion` field, which the parked ordnance designer bumps when it saves a design of the same name. It is not a `ComponentDesign`, is not shown with a "(P)", and was left alone. See question 7.
+
+### Saves
+
+`ComponentDesign` is written by the game save (Newtonsoft, `Game.SaveSettings`: references preserved, type names on objects). `DesignVersion` is a `[JsonProperty]`, so new saves carry it. It is the only place component designs are read from JSON (mod data uses `ComponentDesignBlueprint`).
+
+A save from before the field has no `DesignVersion` on its component designs. A plain default would load every design at 0, so every researched part would show "(P)". Instead:
+- `[OnDeserializing]` sets the version to -1 before the saved values are read. A save that has the field overwrites it.
+- `[OnDeserialized]`: still -1 means the field was missing. The design loads at 1 and is flagged (`DesignVersionMissingInSave`, not saved).
+- `ComponentDesignVersions.AfterLoad`, run in `Game.Rehydrate` before `TechUnlockRecheck`, sets each flagged design still in a faction's `LockedCargoGoods` back to 0 (the game master faction too). A design no faction lists as locked (researched, or an orphan such as a Thrumbrood organ) stays at 1.
+
+So an old save keeps exactly the "(P)" marks it showed before, and a save with the field keeps its saved values, whatever they are. `docs/plans/saved-data.md` lists no fields, so it is unchanged.
 
 ## Save behaviour
 
@@ -66,11 +97,13 @@ Pure helper: `Pulsar4X.Client/Interface/ShipDesignSaveUi.cs` (`Label`, `CopyTool
 - `Pulsar4X.Api/Commands.cs`: `SaveShipDesignCommand` doc comment.
 - `Pulsar4X.Client.Host/Designer/ShipDesignWindow.cs`: button label, tooltip, selection after save.
 - `Pulsar4X.Client/Interface/ShipDesignSaveUi.cs` (new): pure UI helper.
+- Components: `GameEngine/Engine/Components/ComponentDesign.cs` (`DesignVersion`, load hooks), `ComponentDesignVersions.cs` (new, old-save fill), `ComponentDesigner.cs` (researched at creation: 1), `GameEngine/Factions/FactionDataStore.cs` (`Unlock`: 1), `GameEngine/Engine/Game.cs` (`Rehydrate` calls the fill), `GameEngine/Thrumbrood/ThrumbroodOrgans.cs` (1), `Pulsar4X.Client.Host/Designer/DesignerWidgetHelper.cs` and `ComponentDesignWindow.cs` (the check), `Pulsar4X.Client/Interface/PrototypeDesignUi.cs` (doc comment).
 
 ## Tests
 
 - `ApiShipDesignTests`: `SaveShipDesign_editing_a_built_design_makes_a_copy_and_keeps_the_original` (versions 1 and 3; the original's name, component list and object, armor, flags, validity, mass and version unchanged; the copy has the typed name, the edit and version 0), `SaveShipDesign_editing_a_never_built_design_stays_in_place_rename_included`, `SaveShipDesign_after_a_ship_is_built_from_the_design_an_edit_makes_a_copy` (end to end through `ShipFactory.CreateShip`), `SaveShipDesign_copy_names_are_unique` (rename to the typed name; unchanged name to "copy", "copy 2"; a taken name to "&lt;name&gt; copy"), `SaveShipDesign_obsolete_only_or_no_change_stays_in_place` (also tanker-only makes a copy), `SaveShipDesign_copy_path_still_rejects_bad_references`. `SaveShipDesign_creates_and_then_updates_in_place` asserts its design is at version 0. The tests set `DesignVersion` directly to stand for building.
 - `ShipDesignSaveUiTests`: the label, the tooltip with the version, and `SelectAfterSave`.
+- Components: `ComponentResearchCostTests` (a costly new design is 0; `FinishingADesignsResearch_UnlocksIt_AtDesignVersion1`: still 0 one point short, 1 and in `CargoGoods` once done; a free design and start designs are 1), `PrototypeDesignUiTests` (`IsPrototype` follows research, and reads `DesignVersion`, not the locked goods), `ComponentDesignVersionLoadTests` (an old save with the field stripped loads a locked design at 0 and an unlocked one at 1; saved values are kept; a new save round-trips).
 
 ## Questions for Jon
 
@@ -80,3 +113,6 @@ Pure helper: `Pulsar4X.Client/Interface/ShipDesignSaveUi.cs` (`Label`, `CopyTool
 4. Should the copy take the obsolete flag from the editor (built this way), or always start current?
 5. Should the original be marked obsolete automatically when a copy of it is saved? Not built.
 6. Should anything else bump `DesignVersion`? Today only the first build does (0 to 1), so a design built once stays at version 1 and frozen forever.
+7. Components: should a component design's `DesignVersion` ever go above 1 (for example a design revision, or the first part built from it, as a ship's first build does)? Today it is 0 until its research is done, then 1.
+8. Should `OrdnanceDesign` share the rule (0 = prototype until researched or first built)? Its own `DesignVersion` field is left as it was; the parked ordnance designer uses it as a revision number.
+9. Should a researched component design that is not a prototype (version 1) also be kept and copied on edit, as a built ship design is? Not built: the component designer still always creates a new design.

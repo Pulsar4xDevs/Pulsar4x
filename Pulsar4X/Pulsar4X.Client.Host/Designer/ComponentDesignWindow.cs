@@ -178,7 +178,8 @@ namespace Pulsar4X.Client
 
                 foreach (var design in ObsoleteDesignUi.Visible(ofTemplate, d => d.IsObsolete, _hideObsolete))
                 {
-                    bool prototype = designInfo?.Data.LockedCargoGoods.Contains(design.Id) == true;
+                    bool prototype = designInfo != null && designInfo.ComponentDesigns.TryGetValue(design.Id, out var local)
+                        && DesignerWidgetHelper.IsPrototype(designInfo.Data, local);
                     bool upgradeable = _upgradeDeltas.TryGetValue(design.Id, out var improved) && improved.Count > 0;
                     bool plusHovered = false;
                     if (upgradeable)
