@@ -389,6 +389,11 @@ namespace Pulsar4X.Ships
             faction.IndustryDesigns[UniqueID] = this;
         }
 
+        /// <summary>The armour mass of a design with these components and armour, as <see cref="Recalculate"/> works it out.</summary>
+        public static double ArmorMass(List<(ComponentDesign design, int count)> components, (ArmorBlueprint type, float thickness) armor,
+            CargoDefinitionsLibrary cargoLibrary)
+            => GetArmorMass(new EntityDamageProfileDB(components, armor), cargoLibrary);
+
         public static double GetArmorMass(EntityDamageProfileDB damageProfile, CargoDefinitionsLibrary cargoLibrary)
         {
             if (damageProfile.ArmorVertex.Count == 0)

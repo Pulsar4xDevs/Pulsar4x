@@ -33,7 +33,6 @@ namespace Pulsar4X.Client
         private ShipDesign _workingDesign;
         private bool SelectedDesignObsolete;
         private bool SelectedDesignTanker;
-        bool _imagecreated = false;
 
         private List<ComponentDesign> AvailableShipComponents = new();
         private List<ComponentDesign> AllShipComponents = new();
@@ -50,7 +49,8 @@ namespace Pulsar4X.Client
         private const string ComponentRowPayload = "SHIP_DESIGN_COMPONENT_ROW";
         private int _dragComponentRow = -1;
 
-        private IntPtr _shipImgPtr;
+        // The top-down ShipLayout editor in the band under the Current Design and Statistics panels.
+        private readonly ShipLayoutEditor _layoutEditor = new();
 
         //TODO: armor, temporary, maybe density should be an "equvelent" and have a different mass? (damage calcs use density for penetration)
         List<ArmorBlueprint> _armorSelection = new List<ArmorBlueprint>();
@@ -60,8 +60,6 @@ namespace Pulsar4X.Client
         private ArmorBlueprint? _armor;
         private double _armorMass = 0;
 
-        private int rawimagewidth;
-        private int rawimageheight;
 
 
 
@@ -117,8 +115,6 @@ namespace Pulsar4X.Client
         private bool _hasFuelStorage;
 
 
-        bool displayimage = true;
-        private EntityDamageProfileDB? _profile;
         private bool existingdesignsstatus = true;
         bool DesignChanged = false;
         // DesignChanged only means "recalculate stats this frame". Unsaved user edits
@@ -302,15 +298,11 @@ namespace Pulsar4X.Client
                         _jumpRows.Count > 0);
 
                     // Available Components runs the full height on the left. The Current Design and the
-                    // Statistics + Details panels sit above a ship image band that spans both of them.
+                    // Statistics + Details panels sit above the ship layout band that spans both of them.
                     Vector2 windowContentSize = ImGui.GetContentRegionAvail();
                     var style = ImGui.GetStyle();
                     var shares = DesignerColumnShares(windowContentSize.X);
-                    float bandWidth = windowContentSize.X * (shares.Y + shares.Z - 0.01f) + style.ItemSpacing.X;
-                    bool imageShown = displayimage && _shipImgPtr != IntPtr.Zero;
-                    float imageHeight = ShipDesignUi.ImageBandHeight(bandWidth - style.WindowPadding.X * 2f,
-                        imageShown ? rawimagewidth : 0, imageShown ? rawimageheight : 0,
-                        ImGui.GetFrameHeightWithSpacing() + style.WindowPadding.Y * 2f, windowContentSize.Y * 0.4f);
+                    float imageHeight = LayoutBandHeight(windowContentSize.Y);
                     float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
                     var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
                     var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
@@ -338,14 +330,13 @@ namespace Pulsar4X.Client
                     }
                     ImGui.EndChild();
                     ImGui.SetCursorPos(new Vector2(secondX, 27f + topHeight + style.ItemSpacing.Y));
-                    if(ImGui.BeginChild("ShipDesignImage", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
+                    if(ImGui.BeginChild("ShipDesignLayout", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
                     {
-                        // The image is only built on a recalculation, so turning it back on asks for one.
-                        if (ImGui.Checkbox("Show Pic", ref displayimage) && displayimage)
-                            DesignChanged = true;
                         var size = ImGui.GetContentRegionAvail();
-                        if (size.X > 0 && size.Y > 0)
-                            DisplayImage(size.X, size.Y);
+                        // A layout edit changes no statistics, so it only marks the design unsaved.
+                        if (size.X > 0 && size.Y > 0 && _workingDesign != null
+                            && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size))
+                            _dirty = true;
                     }
                     ImGui.EndChild();
 
@@ -353,6 +344,10 @@ namespace Pulsar4X.Client
                 }
             }
         }
+
+        /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small).</summary>
+        internal static float LayoutBandHeight(float contentHeight)
+            => Math.Min(contentHeight * 0.6f, Math.Max(180f, contentHeight * 0.45f));
 
         internal const float SelectorWidth = 256f;
         internal const float DesignerMargin = 8f;
@@ -404,6 +399,12 @@ namespace Pulsar4X.Client
                         .Select(c => new ShipComponentCount(c.design.UniqueID, c.count))
                         .ToList();
                     var idsBefore = _factionInfoDB.ShipDesigns.Keys.ToList();
+                    // The working layout is refreshed every recalculation, so its pins name the saved component rows.
+                    var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
+                        .Where(s => s.Pinned)
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg))
+                        .ToList();
+                    string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign?.LayoutStyleId).Id;
 
                     SubmitCommand(new SaveShipDesignCommand(
                         _uiState.GameClient!.Session.FactionId,
@@ -413,7 +414,9 @@ namespace Pulsar4X.Client
                         _armor.UniqueID,
                         _armorThickness,
                         SelectedDesignObsolete,
-                        SelectedDesignTanker),
+                        SelectedDesignTanker,
+                        layoutStyleId,
+                        pins),
                         result =>
                         {
                             if (!result.Accepted)
@@ -583,10 +586,15 @@ namespace Pulsar4X.Client
 
             // Fresh lists so edits to the draft never touch the source design.
             SelectedComponents = new List<(ComponentDesign design, int count)>(SelectedComponents);
+            var source = _workingDesign;
             _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness))
             {
                 Tanker = SelectedDesignTanker,
-                IsValid = false
+                IsValid = false,
+                // Same component rows, so the same slot ids: the copy keeps the layout, its pins and style.
+                Layout = source?.Layout,
+                LayoutStyleId = source?.LayoutStyleId,
+                HullDiameterM = source?.HullDiameterM,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
             SelectedDesignObsolete = false;
@@ -903,17 +911,6 @@ namespace Pulsar4X.Client
 
                 ImGui.EndTable();
             }
-        }
-
-        internal void GenImage()
-        {
-            if(_profile == null)
-                throw new NullReferenceException();
-
-            RawBmpTextures.CreateTexture(_uiState.ViewPort.Renderer, _profile.DamageProfile, ref _shipImgPtr, SDL.PixelFormat.ARGB8888);
-            rawimagewidth = _profile.DamageProfile.Width;
-            rawimageheight = _profile.DamageProfile.Height;
-            _imagecreated = true;
         }
 
         /// <summary>The statistics, one table of sections at the top of the right column.</summary>
@@ -1294,10 +1291,12 @@ namespace Pulsar4X.Client
             if(_armor == null)
                 throw new NullReferenceException();
 
-            _profile = new EntityDamageProfileDB(SelectedComponents, (_armor, _armorThickness));
-            if(displayimage)
+            // The working design shares SelectedComponents; keep its armour in step and lay it out again (pins stay).
+            if (_workingDesign != null)
             {
-                GenImage();
+                _workingDesign.Components = SelectedComponents;
+                _workingDesign.Armor = (_armor, _armorThickness);
+                _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
             }
 
             long mass = 0;
@@ -1384,7 +1383,7 @@ namespace Pulsar4X.Client
 
 
 
-            _armorMass = ShipDesign.GetArmorMass(_profile, _factionInfoDB.Data.CargoGoods);
+            _armorMass = ShipDesign.ArmorMass(SelectedComponents, (_armor, _armorThickness), _factionInfoDB.Data.CargoGoods);
             mass += (long)Math.Round(_armorMass);
 
             _volume = volume;
@@ -1578,49 +1577,6 @@ namespace Pulsar4X.Client
             if (!(energyStorage > 0))
                 reasons.Add("Energy storage must be greater than zero.");
             return reasons;
-        }
-
-        internal bool CheckDisplayImage(float maxwidth, float maxheight, float checkwidth)
-        {
-            if (_shipImgPtr != IntPtr.Zero && displayimage)
-            {
-
-                maxwidth = ImGui.GetWindowWidth();// ImGui.GetColumnWidth();;//
-                int maxheightint = (int)(maxheight / 4);
-                maxheight = maxheightint * 4;//ImGui.GetWindowHeight() * _imageratio;
-                float scalew = 1;
-                float scaleh = 1;
-                float scale;
-                scalew = maxwidth / rawimagewidth;
-                scaleh = maxheight / rawimageheight;
-
-                scale = Math.Min(scaleh, scalew);
-
-                if (rawimagewidth * scale < checkwidth)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        internal void DisplayImage(float maxwidth, float maxheight)
-        {
-            if (_shipImgPtr != IntPtr.Zero && displayimage)
-            {
-                int maxheightint = (int)(maxheight / 4);
-                maxheight = maxheightint*4;//ImGui.GetWindowHeight() * _imageratio;
-                float scalew = 1;
-                float scaleh = 1;
-                float scale;
-
-                scalew = maxwidth / rawimagewidth;
-                scaleh = maxheight / rawimageheight;
-
-                scale = Math.Min(scaleh, scalew);
-
-                ImGui.Image(_shipImgPtr.ToTextureRef(), new System.Numerics.Vector2(rawimagewidth * scale, rawimageheight * scale));
-            }
         }
     }
 }

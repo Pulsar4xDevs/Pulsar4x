@@ -162,6 +162,14 @@ public class ShipDesignLayoutEditTests
     }
 
     [Test]
+    public void ArmorMass_MatchesWhatRecalculateAdds()
+    {
+        var design = BigDesign();
+        Assert.That(ShipDesign.ArmorMass(design.Components, design.Armor, _info.Data.CargoGoods),
+            Is.EqualTo(ShipDesign.GetArmorMass(design.DamageProfileDB, _info.Data.CargoGoods)));
+    }
+
+    [Test]
     public void StyleChoices_StartWithTheDefault_ThenEveryPreset()
     {
         var choices = ShipDesignLayout.StyleChoices();
