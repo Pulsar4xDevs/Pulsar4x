@@ -61,12 +61,5 @@ namespace Pulsar4X.Blueprints
         /// The number box is unchanged. Off when omitted.
         /// </summary>
         public bool LogScale { get; set; }
-
-        /// <summary>
-        /// With <see cref="LogScale"/>: the designer also draws a second log slider under the first,
-        /// editing the same value, whose dot sits at the value's linear position. For comparing the
-        /// two; one will be dropped once picked. Off when omitted.
-        /// </summary>
-        public bool LogScaleCompareLinearDot { get; set; }
     }
 }

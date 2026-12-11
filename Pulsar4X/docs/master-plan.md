@@ -28,7 +28,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 
 | Plan | Status |
 |---|---|
-| [Battery Bank log slider](plans/battery-log-slider.md) | Built, tests pass, **not played**. Delete once played. Ship Battery Bank Mass slider is log scale and snaps to 25 kg, opted in by `"LogScale": true` on the template property. For comparison a second slider (log drag, dot at the linear position) sits under it, opted in by `"LogScaleCompareLinearDot": true`; Jon picks one afterwards. Open questions for Jon. |
+| [Battery Bank log slider](plans/battery-log-slider.md) | Built, tests pass, **not played**. Delete once played. Ship Battery Bank Mass slider is log scale and snaps to 25 kg, opted in by `"LogScale": true` on the template property. Open questions for Jon. |
 | [Playtest fixes 10 Dec 2026](plans/playtest-fixes-20261210.md) | Built, tests pass, **not played**. Delete once played. Designer crash on a locked resource, short money ($1.25M), prototype (P) parts, drag insertion line. Open questions for Jon. |
 | [Ship design: copy on save](plans/ship-design-copy-on-save.md) | Built 2026-12-11, tests pass, **not played**. A prototype ship design is one never built (`DesignVersion` 0, the list's "P"); only a prototype is edited in place, an edit to a built design saves as a copy ("Save as Copy"). Component designs use the same rule: `ComponentDesign.DesignVersion` 0 until its design research is done, then 1; old saves fill it from `LockedCargoGoods`. Open questions for Jon. |
 | [Movement: capture ellipse](plans/movement-capture-ellipse.md) | Built, tests pass, **playing** (unplayed). Delete once played. A short tank burns to a bound ellipse, or the captain refuses before the warp. |

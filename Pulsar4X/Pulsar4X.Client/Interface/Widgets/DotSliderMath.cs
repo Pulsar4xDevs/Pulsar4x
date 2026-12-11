@@ -69,18 +69,6 @@ public static class DotSliderMath
     }
 
     /// <summary>
-    /// The x of the dot centre: at the value's log position when <paramref name="logDot"/> is set,
-    /// else at its linear position. A log slider can draw its dot either way; the drag mapping
-    /// does not change.
-    /// </summary>
-    public static float DotPx(double value, double min, double max, float trackLeft, float trackWidth, bool logDot)
-    {
-        return logDot
-            ? LogValueToPx(value, min, max, trackLeft, trackWidth)
-            : ValueToPx(value, min, max, trackLeft, trackWidth);
-    }
-
-    /// <summary>
     /// The value under a pointer x on a log track, clamped to the track ends. When min is not above
     /// zero or max is not above min this is the linear <see cref="PxToValue"/>.
     /// </summary>

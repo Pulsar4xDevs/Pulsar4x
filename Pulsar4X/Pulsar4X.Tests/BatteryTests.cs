@@ -112,20 +112,6 @@ public class BatteryTests
     }
 
     [Test]
-    public void Templates_OnlyTheShipBatteryBankMassShowsTheLinearDotCompareSlider()
-    {
-        var compared = _store.ComponentTemplates.Values
-            .SelectMany(t => (t.Properties ?? new List<ComponentTemplatePropertyBlueprint>()).Where(p => p.LogScaleCompareLinearDot).Select(p => t.UniqueID + "/" + p.Name))
-            .ToList();
-        Assert.That(compared, Is.EqualTo(new[] { "battery-bank/Mass" }));
-        var mass = _store.ComponentTemplates["battery-bank"].Properties.Single(p => p.Name == "Mass");
-        Assert.That(mass.LogScale, Is.True, "the compare slider is drawn only beside a log slider");
-        var gridMass = _store.ComponentTemplates["grid-battery"].Properties.Single(p => p.Name == "Mass");
-        Assert.That(gridMass.LogScale, Is.False);
-        Assert.That(gridMass.LogScaleCompareLinearDot, Is.False);
-    }
-
-    [Test]
     public void OldTwoArgumentBattery_IsUnrated_NoLimitNoLoss()
     {
         var old = new EnergyStoreAtb("electricity", 1000);

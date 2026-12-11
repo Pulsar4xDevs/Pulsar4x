@@ -27,9 +27,6 @@ namespace Pulsar4X.Components
         /// <summary>The template asks for a log-scale slider that snaps to the step.</summary>
         public bool LogScale { get { return _templateSD.LogScale; } }
 
-        /// <summary>The template asks for a second log slider with its dot at the linear position, for comparison.</summary>
-        public bool LogScaleCompareLinearDot { get { return _templateSD.LogScaleCompareLinearDot; } }
-
         /// <summary>The partner of a linked pair of inputs (volume and radius), or null.</summary>
         public string LinkedPropertyName { get { return _templateSD.LinkedPropertyName; } }
 
