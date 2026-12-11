@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
@@ -266,6 +268,63 @@ public class ShipPowerPriorityTests
         var loadedDb = loaded.Systems.Single(s => s.ID == "system-sol")
             .GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>().Single(e => e.Id == ship.Id).GetDataBlob<EnergyGenAbilityDB>();
         Assert.That(loadedDb.PriorityOrder, Is.EqualTo(LoadsBeforeCharge));
+    }
+
+    // ---- API ----
+
+    ShipPowerView View(Entity ship) => new GameProjector(_game).ProjectEntity(ship, _player.Id).GetView<ShipPowerView>()!;
+
+    CommandResult Send(Entity target, GameCommand command) => new CommandTranslator(_game).Translate(_player, target, command);
+
+    [Test]
+    public void Api_ReadsTheOrder_AndTheCommandReordersIt_AndTheViewFollows()
+    {
+        var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0.002, fuel: 1000, stored: 0, storeMax: 1e6, charge: 300, discharge: 300, efficiency: 0.9);
+        ship.SetDataBlob(new Pulsar4X.Ships.ShipInfoDB());
+        ship.GetDataBlob<EnergyGenAbilityDB>().AuxDemand = 900;
+
+        var view = View(ship);
+        Assert.That(view.PriorityOrder, Is.EqualTo(new[]
+        {
+            ShipPowerPriorityEntry.MustRun, ShipPowerPriorityEntry.BatteryDischarge, ShipPowerPriorityEntry.BatteryCharge, ShipPowerPriorityEntry.Loads,
+        }));
+        Assert.That(view.Charging_kW, Is.EqualTo(300));
+        Assert.That(view.AuxServed_kW, Is.EqualTo(700));
+        Assert.That(view.LoadsWaitOnCharge, Is.True);
+
+        var reordered = new[]
+        {
+            ShipPowerPriorityEntry.MustRun, ShipPowerPriorityEntry.BatteryDischarge, ShipPowerPriorityEntry.Loads, ShipPowerPriorityEntry.BatteryCharge,
+        };
+        var result = Send(ship, new SetShipPowerPriorityCommand(ship.Id, reordered));
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
+        view = View(ship);
+        Assert.That(view.PriorityOrder, Is.EqualTo(reordered));
+        Assert.That(view.AuxServed_kW, Is.EqualTo(900), "sensors before charging");
+        Assert.That(view.Charging_kW, Is.EqualTo(100));
+        Assert.That(view.LoadsWaitOnCharge, Is.False);
+
+        // Reset is setting the default.
+        Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, ShipPowerPriorityOrder.Default.Select(e => (ShipPowerPriorityEntry)(int)e).ToList())).Accepted, Is.True);
+        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default));
+    }
+
+    [Test]
+    public void Api_RejectsABadOrder()
+    {
+        var ship = HandShip(reactorKw: 100, fuelKgPerS: 0, fuel: 0, stored: 0, storeMax: 100, charge: 10, discharge: 10, efficiency: 1);
+        var mustRunNotFirst = new[] { ShipPowerPriorityEntry.Loads, ShipPowerPriorityEntry.MustRun, ShipPowerPriorityEntry.BatteryDischarge, ShipPowerPriorityEntry.BatteryCharge };
+        var incomplete = new[] { ShipPowerPriorityEntry.MustRun, ShipPowerPriorityEntry.Loads, ShipPowerPriorityEntry.BatteryCharge };
+        var duplicate = new[] { ShipPowerPriorityEntry.MustRun, ShipPowerPriorityEntry.Loads, ShipPowerPriorityEntry.Loads, ShipPowerPriorityEntry.BatteryCharge };
+
+        var r = Send(ship, new SetShipPowerPriorityCommand(ship.Id, mustRunNotFirst));
+        Assert.That(r.Accepted, Is.False);
+        Assert.That(r.RejectionReason, Does.Contain("first"));
+        Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, incomplete)).RejectionReason, Does.Contain("missing BatteryDischarge"));
+        Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, duplicate)).Accepted, Is.False);
+        Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, Array.Empty<ShipPowerPriorityEntry>())).Accepted, Is.False);
+        Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, null!)).Accepted, Is.False);
+        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default), "a refused order changes nothing");
     }
 
     // ---- helpers ----

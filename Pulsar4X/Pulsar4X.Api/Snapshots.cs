@@ -707,6 +707,20 @@ public enum PowerPriorityEntry
     BatteryCharge = 11,
 }
 
+/// <summary>
+/// One entry in a ship's power priority order (<see cref="ShipPowerView.PriorityOrder"/>). MustRun (life support,
+/// warp and electric drives) is always first and always backed by the batteries; Loads are sensors and other
+/// consumers. BatteryDischarge lets the batteries cover the shortfall of entries below it and above BatteryCharge;
+/// BatteryCharge charges from what is left at its place. Default order: MustRun, BatteryDischarge, BatteryCharge, Loads.
+/// </summary>
+public enum ShipPowerPriorityEntry
+{
+    MustRun = 1,
+    Loads = 2,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
+}
+
 /// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
 /// <remarks>Charge_kW is the day's average power into the batteries (from the grid, before loss); Discharge_kW what they gave.</remarks>
 public sealed record ColonyPowerSampleView(DateTime Date, double Demand_kW, double Generation_kW, double Delivered_kW, double Stored_kJ,
@@ -1104,17 +1118,21 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
     public double Share => Demand_kW > 0 ? Math.Clamp(Generation_kW / Demand_kW, 0, 1) : 1;
 
     /// <summary>
-    /// Demand from the ship's other loads (sensors and other consumers), kW. These run on spare output
-    /// once the batteries are full, after warp and charging. Not part of <see cref="Demand_kW"/>.
+    /// Demand from the ship's other loads (sensors and other consumers), kW. With the default priority
+    /// order these run on spare output once the batteries are full, after warp and charging
+    /// (<see cref="PriorityOrder"/>). Not part of <see cref="Demand_kW"/>.
     /// </summary>
     public double AuxDemand_kW { get; init; }
 
-    /// <summary>The share of <see cref="AuxDemand_kW"/> the plant serves now, kW (0 while the batteries charge).</summary>
+    /// <summary>
+    /// The share of <see cref="AuxDemand_kW"/> served now, kW: by default only what charging leaves; with the loads
+    /// above Battery charge they come first, and between Battery discharge and Battery charge the batteries help.
+    /// </summary>
     public double AuxServed_kW { get; init; }
 
     /// <summary>
-    /// Output going into the batteries now, kW: the spare over warp demand while the store has room
-    /// (the engine charges first and serves other loads only once full). Not counted in Delivered_kW.
+    /// Output going into the batteries now, kW: what is left at Battery charge in the priority order while the
+    /// store has room (by default the spare over warp demand; other loads wait until full). Not counted in Delivered_kW.
     /// </summary>
     public double Charging_kW { get; init; }
 
@@ -1190,6 +1208,12 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
 
     /// <summary>The ship's loads grouped by kind: engines and warp, sensors, other loads, miners.</summary>
     public IReadOnlyList<ShipPowerLoadGroup> LoadGroups { get; init; } = Array.Empty<ShipPowerLoadGroup>();
+
+    /// <summary>
+    /// Who gets the plant's output first, top first (see <see cref="ShipPowerPriorityEntry"/>). Change it with
+    /// <see cref="SetShipPowerPriorityCommand"/>. Empty only on a view built without it (or a ship with no plant).
+    /// </summary>
+    public IReadOnlyList<ShipPowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<ShipPowerPriorityEntry>();
 
     /// <summary>
     /// The batteries' rate, kJ/s (kW): + charging (energy going into the store, after the charge

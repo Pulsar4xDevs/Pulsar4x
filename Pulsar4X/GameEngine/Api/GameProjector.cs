@@ -456,9 +456,12 @@ namespace Pulsar4X.Engine.Api
             double lifeSupportShare = mustRun > 0 ? Math.Clamp((generation + fromStore) / mustRun, 0, 1) : 1;
             double aux = Math.Max(0, energy.AuxDemand);
             double auxServed = Math.Clamp(energy.AuxServed, 0, aux);
-            // The engine's step model (EnergyGenProcessor.Phases): with room in the store and output to
-            // spare, the spare charges the batteries up to their charge limit; other loads get what is left.
-            double charging = storeMax - stored > 1e-9 ? Math.Min(Math.Max(0, generation - mustRun), energy.ChargeLimit_kW) : 0;
+            // The engine's step model (EnergyGenProcessor.Phases): with room in the store, Battery charge takes
+            // what is left at its place in the priority order, up to the charge limit (by default the spare over
+            // the must-run demand, before the other loads).
+            double charging = storeMax - stored > 1e-9 ? Pulsar4X.Energy.EnergyGenProcessor.StoreRates(energy).chargeIn : 0;
+            var order = energy.PriorityOrder ?? Pulsar4X.Energy.ShipPowerPriorityOrder.Default.ToList();
+            bool loadsBelowCharge = order.IndexOf(Pulsar4X.Energy.ShipPowerPriority.Loads) > order.IndexOf(Pulsar4X.Energy.ShipPowerPriority.BatteryCharge);
             double battery = Pulsar4X.Energy.EnergyGenProcessor.BatteryRate(energy);
             double? timeTo = storeMax > 0 && battery > 0 ? (storeMax - Math.Max(0, stored)) / battery
                 : storeMax > 0 && battery < 0 ? Math.Max(0, stored) / -battery
@@ -476,7 +479,8 @@ namespace Pulsar4X.Engine.Api
                 HasDispatched = true,
                 LastDispatch = null,
                 Sources = ShipPowerSources(ship, energy),
-                LoadGroups = ShipPowerLoadGroups(ship, mustRun, lifeSupport, lifeSupportShare, generation, aux, auxServed, charging),
+                LoadGroups = ShipPowerLoadGroups(ship, mustRun, lifeSupport, lifeSupportShare, generation, aux, auxServed, charging, loadsBelowCharge),
+                PriorityOrder = order.Select(e => (ShipPowerPriorityEntry)(int)e).ToList(),
                 // Crew plan phase 4: life support is booked into the plant's must-run demand.
                 HasLifeSupport = ship.HasDataBlob<ShipCrewDB>(),
                 LifeSupportCrew = ShipCrew.Aboard(ship),
@@ -601,7 +605,7 @@ namespace Pulsar4X.Engine.Api
                || design.HasAttribute<GravSurveyAtb>();
 
         private static IReadOnlyList<ShipPowerLoadGroup> ShipPowerLoadGroups(Entity ship, double demand, double lifeSupport, double lifeSupportShare,
-            double generation, double aux, double auxServed, double charging)
+            double generation, double aux, double auxServed, double charging, bool loadsBelowCharge)
         {
             var groups = new List<ShipPowerLoadGroup>();
 
@@ -652,11 +656,15 @@ namespace Pulsar4X.Engine.Api
             var consumers = DesignsWith<Pulsar4X.Energy.PowerConsumerAtb>(ship).Where(c => c.atb.Draw_kW > 0).ToList();
             double auxShare = aux > 0 ? Math.Clamp(auxServed / aux, 0, 1) : 1;
             // Waiting on a charge is not a shortage: the plant has output, it goes to the batteries first.
+            // (Above Battery charge the loads are served before it, so it gets nothing while they are short.)
             bool waitingOnCharge = aux > 0 && auxServed < aux && charging > 0;
             string? auxNote = waitingOnCharge
                 ? $"Waiting for the batteries: they charge first ({charging:0.###} kW spare), then these run"
                 : aux > 0 && auxServed < aux
-                    ? "Runs on spare output once the batteries are full, after warp and charging" : null;
+                    ? loadsBelowCharge
+                        ? "Runs on spare output once the batteries are full, after warp and charging"
+                        : "Short: generation (and the batteries, if Battery discharge is above these loads) cannot cover them"
+                    : null;
             foreach (var (kind, sensors) in new[] { ("Sensors", true), ("Other loads", false) })
             {
                 var mine = consumers.Where(c => IsSensorLoad(c.design) == sensors).ToList();

@@ -102,6 +102,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetStockRangeCommand)] = TranslateSetStockRange,
                 [typeof(SetAdminManagesWarehouse)] = TranslateSetAdminManagesWarehouse,
                 [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
+                [typeof(SetShipPowerPriorityCommand)] = TranslateSetShipPowerPriority,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -2293,6 +2294,20 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("No priority order given.");
             var order = set.Order.Select(e => (Pulsar4X.Energy.PowerPriority)(int)e).ToList();
             var refusal = Pulsar4X.Energy.ColonyPowerProcessor.SetPriorityOrder(commanded, order);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // The ship's twin of the colony order: a direct write that only changes who gets the plant's output.
+        private CommandResult TranslateSetShipPowerPriority(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetShipPowerPriorityCommand)command;
+            if (set.Order == null)
+                return CommandResult.Reject("No priority order given.");
+            var order = set.Order.Select(e => (Pulsar4X.Energy.ShipPowerPriority)(int)e).ToList();
+            var refusal = Pulsar4X.Energy.EnergyGenProcessor.SetPriorityOrder(commanded, order);
             if (refusal != null)
                 return CommandResult.Reject(refusal);
             PublishEntityChanged(commanded);
