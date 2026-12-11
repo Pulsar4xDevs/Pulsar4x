@@ -32,6 +32,9 @@ namespace Pulsar4X.Colonies
 
         public static Entity CreateFromBlueprint(Game game, Entity faction, Entity species, StarSystem startingSystem, Entity systemBody, ColonyBlueprint colonyBlueprint, bool exactMineralReadings = true)
         {
+            // The designs and ships made below take ids from the current game: make it this game, whichever thread
+            // or other game called.
+            using var scope = game.EnterScope();
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
 
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
