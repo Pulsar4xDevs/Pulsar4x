@@ -67,6 +67,22 @@ public static class DotSlider
         return true;
     }
 
+    /// <summary>
+    /// A double slider on a log scale, value = min * (max/min)^t, with the dot under the pointer.
+    /// A step above zero snaps a dragged value to its multiples, and the track ends give min and max
+    /// (see <see cref="DotSliderMath.LogDragDouble"/>). A min of 0 or less, or a max not above min,
+    /// gives a linear track. Ctrl-click typing is as in <see cref="SliderDouble"/>.
+    /// </summary>
+    public static bool SliderDoubleLog(string label, ref double v, double min, double max, double step, string format = "%f", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
+    {
+        double value = v;
+        Draw(label, ref value, min, max, format, flags, isInt: false, logStep: step);
+        if (value == v)
+            return false;
+        v = value;
+        return true;
+    }
+
     /// <summary>The ImGui.SliderScalar(Double) form. ImGui's default double format is "%f".</summary>
     public static bool SliderDouble(string label, ref double v, double min, double max, string format = "%f", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
     {
@@ -126,6 +142,10 @@ public static class DotSlider
             _editText = DotSliderMath.EditText(value, format, isInt);
             _editFocus = true;
             _editFrames = 0;
+        }
+        else if (active && _editId != id && logStep != null && !isInt)
+        {
+            value = DotSliderMath.LogDragDouble(io.MousePos.X, min, max, logStep.Value, trackLeft, trackWidth);
         }
         else if (active && _editId != id && logStep != null)
         {

@@ -753,7 +753,10 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max))
+            bool slid = property.LogScale
+                ? DotSlider.SliderDoubleLog("##scaler" + property.Name, ref val, min, max, property.StepValue)
+                : DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max);
+            if (slid)
             {
                 property.SetValueFromInput(val);
             }

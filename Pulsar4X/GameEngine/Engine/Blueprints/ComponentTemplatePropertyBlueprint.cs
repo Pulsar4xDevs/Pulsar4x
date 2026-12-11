@@ -56,9 +56,11 @@ namespace Pulsar4X.Blueprints
         public string LinkedFormula { get; set; }
 
         /// <summary>
-        /// For GuiSelectionMaxMinInt: the designer slider runs on a log scale (min * (max/min)^t) and a
-        /// dragged value snaps to the step. Needs a min above zero, else the slider stays linear.
-        /// The number box is unchanged. Off when omitted.
+        /// For GuiSelectionMaxMinInt and GuiSelectionMaxMin: the designer slider runs on a log scale
+        /// (min * (max/min)^t), the dot sits under the pointer, and a dragged value snaps to the step
+        /// (a whole-number slider with a step of 0 snaps to whole numbers; a decimal slider with a step
+        /// of 0 does not snap, and its track ends give min and max exactly). Needs a min above zero and
+        /// a max above min, else the slider stays linear. The number box is unchanged. Off when omitted.
         /// </summary>
         public bool LogScale { get; set; }
     }

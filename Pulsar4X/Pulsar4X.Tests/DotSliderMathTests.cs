@@ -140,6 +140,90 @@ public class DotSliderMathTests
         Assert.That(DotSliderMath.LogPxToValue(200, 25, 5000, 100, 0), Is.EqualTo(25));
     }
 
+    // ---- decimal log track (Ideal Detection Wavelength 0.01 to 1e12 nm step 1; Tank Radius 0.5 to 62 m step 0.1) ----
+
+    [Test]
+    public void DecimalLogDrag_WithoutAStep_IsTheLogValue_AndTheDotStaysUnderThePointer()
+    {
+        // 0.01 .. 1e12 is 14 decades over 200 px.
+        Assert.That(DotSliderMath.LogDragDouble(200, 0.01, 1e12, 0, 100, 200), Is.EqualTo(1e5).Within(1e-4));
+        Assert.That(DotSliderMath.LogDragDouble(100 + 200 / 14f * 2, 0.01, 1e12, 0, 100, 200), Is.EqualTo(1).Within(1e-4));
+        for (float x = 101; x < 300; x += 0.5f)
+        {
+            double v = DotSliderMath.LogDragDouble(x, 0.01, 1e12, 0, 100, 200);
+            Assert.That(DotSliderMath.LogValueToPx(v, 0.01, 1e12, 100, 200), Is.EqualTo(x).Within(1e-3));
+        }
+    }
+
+    [Test]
+    public void DecimalLogDrag_EndsGiveMinAndMaxExactly_EvenWhenNeitherIsOnTheStep()
+    {
+        // min 0.01 is not a multiple of step 1; max 61.97 is not a multiple of step 0.1.
+        Assert.That(DotSliderMath.LogDragDouble(100, 0.01, 1e12, 1, 100, 200), Is.EqualTo(0.01));
+        Assert.That(DotSliderMath.LogDragDouble(-50, 0.01, 1e12, 1, 100, 200), Is.EqualTo(0.01));
+        Assert.That(DotSliderMath.LogDragDouble(300, 0.01, 1e12, 1, 100, 200), Is.EqualTo(1e12));
+        Assert.That(DotSliderMath.LogDragDouble(100, 0.5, 61.97, 0.1, 100, 200), Is.EqualTo(0.5));
+        Assert.That(DotSliderMath.LogDragDouble(300, 0.5, 61.97, 0.1, 100, 200), Is.EqualTo(61.97));
+        Assert.That(DotSliderMath.LogDragDouble(999, 0.5, 61.97, 0.1, 100, 200), Is.EqualTo(61.97));
+        // Just inside the right end, the last multiple of the step below max (or max by the clamp).
+        Assert.That(DotSliderMath.LogDragDouble(299.99f, 0.5, 61.97, 0.1, 100, 200), Is.InRange(61.9, 61.97));
+    }
+
+    [Test]
+    public void DecimalLogDrag_SnapsToMultiplesOfTheStep_StaysInRange_AndRisesMonotonically()
+    {
+        double last = double.MinValue;
+        for (float x = 100; x <= 300; x += 0.25f)
+        {
+            double v = DotSliderMath.LogDragDouble(x, 0.01, 1e12, 1, 100, 200);
+            Assert.That(v, Is.InRange(0.01, 1e12));
+            Assert.That(v, Is.GreaterThanOrEqualTo(last));
+            if (x > 100 && x < 300)
+                Assert.That(v == 0.01 || v % 1 == 0, Is.True, "x " + x + " gave " + v);
+            last = v;
+        }
+
+        last = double.MinValue;
+        for (float x = 100; x <= 300; x += 0.25f)
+        {
+            double v = DotSliderMath.LogDragDouble(x, 0.5, 62, 0.1, 100, 200);
+            Assert.That(v, Is.InRange(0.5, 62));
+            Assert.That(v, Is.GreaterThanOrEqualTo(last));
+            Assert.That(Math.Abs(v * 10 - Math.Round(v * 10)), Is.LessThan(1e-9), "x " + x + " gave " + v);
+            last = v;
+        }
+    }
+
+    [Test]
+    public void DecimalLogDrag_BelowTheFirstStep_SnapsToMinOrTheStep()
+    {
+        // 0.01 .. 1e12 over 200 px: x 110 is about 0.05 (rounds to 0, clamped up to min),
+        // x 140 about 6.3.
+        Assert.That(DotSliderMath.LogDragDouble(110, 0.01, 1e12, 1, 100, 200), Is.EqualTo(0.01));
+        Assert.That(DotSliderMath.LogDragDouble(140, 0.01, 1e12, 1, 100, 200), Is.EqualTo(6));
+    }
+
+    [TestCase(0, 100, 5)]
+    [TestCase(-10, 10, 0.5)]
+    [TestCase(0, 1, 0)]
+    public void DecimalLogDrag_FallsBackToLinear_WhenMinIsNotAboveZero(double min, double max, double step)
+    {
+        for (float x = 90; x <= 310; x += 10)
+        {
+            double linear = DotSliderMath.PxToValue(x, min, max, 100, 200);
+            double expected = step > 0 ? DotSliderMath.SnapToStep(linear, step, min, max) : linear;
+            Assert.That(DotSliderMath.LogDragDouble(x, min, max, step, 100, 200), Is.EqualTo(expected).Within(1e-12), "x " + x);
+        }
+    }
+
+    [Test]
+    public void DecimalLogDrag_FallsBackToLinear_WhenMaxIsNotAboveMin_AndAZeroWidthTrackGivesMin()
+    {
+        Assert.That(DotSliderMath.LogDragDouble(200, 5, 5, 1, 100, 200), Is.EqualTo(5));
+        Assert.That(DotSliderMath.LogDragDouble(200, 10, 1, 0, 100, 200), Is.EqualTo(5.5).Within(1e-12));
+        Assert.That(DotSliderMath.LogDragDouble(200, 0.01, 1e12, 1, 100, 0), Is.EqualTo(0.01));
+    }
+
     [TestCase(0.756, "%.2f", 0.76)]
     [TestCase(12.4, "%.0f px", 12.0)]
     [TestCase(1234.5678, "%.0f m/s", 1235.0)]

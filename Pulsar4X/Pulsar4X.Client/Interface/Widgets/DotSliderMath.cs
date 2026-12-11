@@ -83,6 +83,30 @@ public static class DotSliderMath
     }
 
     /// <summary>
+    /// The value a drag on a decimal log track gives for a pointer x. The track ends give min and max
+    /// exactly. In between, a step above zero snaps to the nearest multiple of the step (multiples of
+    /// the step, not min plus steps), then the result is clamped into the range; a step of 0 or less
+    /// leaves the log value as it is. So with min 0.01 and step 1, the left end gives 0.01, the drag
+    /// then gives 1, 2, 3 ..., and values between min and the first step are typed in the number box.
+    /// When min is not above zero or max is not above min the track is linear, as in
+    /// <see cref="LogPxToValue"/>.
+    /// </summary>
+    public static double LogDragDouble(float x, double min, double max, double step, float trackLeft, float trackWidth)
+    {
+        if (trackWidth <= 0)
+            return min;
+        double t = (x - trackLeft) / (double)trackWidth;
+        if (t <= 0)
+            return min;
+        if (t >= 1)
+            return max;
+        double raw = LogPxToValue(x, min, max, trackLeft, trackWidth);
+        if (!(step > 0))
+            return ClampToRange(raw, min, max);
+        return ClampToRange(Math.Round(raw / step, MidpointRounding.AwayFromZero) * step, min, max);
+    }
+
+    /// <summary>
     /// The nearest multiple of the step (half rounds away from zero), kept inside the range. A step
     /// that is not above zero rounds to a whole number.
     /// </summary>
