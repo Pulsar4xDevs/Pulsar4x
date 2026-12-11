@@ -1,4 +1,3 @@
-using GameEngine.Damage;
 using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Blueprints

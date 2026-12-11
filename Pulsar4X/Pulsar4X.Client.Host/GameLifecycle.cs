@@ -348,7 +348,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.EnableMultiThreading,
                 _game.Settings.EnforceSingleThread,
                 _game.Settings.UseRelativeVelocity,
-                _game.Settings.StrictNewtonion);
+                _game.Settings.StrictNewtonion,
+                _game.Settings.DamageEngineId,
+                _game.Settings.UseSimpleForOutOfViewNpcCombat,
+                _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName)).ToList());
 
     public void ApplyGameRules(GameRules rules)
     {
@@ -358,6 +361,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _game.Settings.EnforceSingleThread = rules.EnforceSingleThread;
         _game.Settings.UseRelativeVelocity = rules.UseRelativeVelocity;
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
+        _game.Settings.DamageEngineId = rules.DamageEngineId;
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = rules.UseSimpleForOutOfViewNpcCombat;
     }
 
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)

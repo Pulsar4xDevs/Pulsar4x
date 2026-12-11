@@ -401,6 +401,37 @@ namespace Pulsar4X.Client
                 else
                     SetTooltipUnformatted("Ships exiting from a non newtonion translation will enter: \n a Simple circular orbit ignoring its origin newton vector");
             }
+
+            ImGui.Spacing();
+            ImGui.Text("Damage Engine");
+            ImGui.Separator();
+
+            var current = rules.DamageEngines.FirstOrDefault(e => e.Id == rules.DamageEngineId);
+            string preview = current != null
+                ? $"{current.DisplayName} ({current.Id})"
+                : $"{rules.DamageEngineId} (not registered, uses simple)";
+            if (ImGui.BeginCombo("Engine##damage-engine", preview))
+            {
+                foreach (var engine in rules.DamageEngines)
+                {
+                    bool selected = engine.Id == rules.DamageEngineId;
+                    if (ImGui.Selectable($"{engine.DisplayName} ({engine.Id})##{engine.Id}", selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineId = engine.Id });
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nAn engine that fails or cannot handle a hit falls back to Simple.");
+
+            bool useSimpleOutOfView = rules.UseSimpleForOutOfViewNpcCombat;
+            if (ImGui.Checkbox("Use Simple for out-of-view NPC combat", ref useSimpleOutOfView))
+            {
+                _uiState.Lifecycle.ApplyGameRules(rules with { UseSimpleForOutOfViewNpcCombat = useSimpleOutOfView });
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("A fight no player faction can see (no player owns either side and no player has a sensor contact on either) uses Simple whatever engine is chosen above.");
         }
 
         private void DisplayMapSettings()

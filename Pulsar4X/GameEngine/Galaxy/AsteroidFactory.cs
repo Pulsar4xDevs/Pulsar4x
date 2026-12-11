@@ -43,7 +43,6 @@ namespace Pulsar4X.Galaxy
             var planetInfo = new SystemBodyInfoDB();
             var name = new NameDB("Ellie");
             var AsteroidDmg = new AsteroidDamageDB{ FractureChance = new PercentValue(0.75f) };
-            var dmgPfl = EntityDamageProfileDB.AsteroidDamageProfile(massVolume.Volume_km3, massVolume.DensityDry_gcm, massVolume.RadiusInM, 50, starSys.RNG);
             var sensorPfil = new SensorProfileDB();
 
             planetInfo.SupportsPopulations = false;
@@ -71,7 +70,6 @@ namespace Pulsar4X.Galaxy
                 planetInfo,
                 orbit,
                 AsteroidDmg,
-                dmgPfl,
                 sensorPfil
             };
 
@@ -99,7 +97,6 @@ namespace Pulsar4X.Galaxy
             var planetInfo = new SystemBodyInfoDB();
             var name = new NameDB("Ellie");
             var AsteroidDmg = new AsteroidDamageDB{ FractureChance = new PercentValue(0.75f) };
-            var dmgPfl = EntityDamageProfileDB.AsteroidDamageProfile(massVolume.Volume_km3, massVolume.DensityDry_gcm, massVolume.RadiusInM, 50, rng);
             var sensorPfil = new SensorProfileDB();
 
             planetInfo.SupportsPopulations = false;
@@ -126,7 +123,6 @@ namespace Pulsar4X.Galaxy
                 planetInfo,
                 orbit,
                 AsteroidDmg,
-                dmgPfl,
                 sensorPfil
             };
 

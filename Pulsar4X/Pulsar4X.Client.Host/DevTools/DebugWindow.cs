@@ -54,7 +54,6 @@ namespace Pulsar4X.Client
                         _selectedEntityState = null;
                         _selectedEntityName = null;
                     }
-                    OnSelectedEntityChanged();
                 }
             }
         }
@@ -67,8 +66,6 @@ namespace Pulsar4X.Client
         bool _isRunningFrame = false;
         bool _drawSOI = false;
         bool _drawParentSOI = false;
-        private bool _showDamageWindow = false;
-        private IntPtr _dmgTxtr;
 
         List<(string name, Entity entity)> _factionOwnedEntites = new List<(string name, Entity entity)>();
         List<(string name, Entity entity, string faction)> _allEntites = new List<(string name, Entity entity, string faction)>();
@@ -118,30 +115,6 @@ namespace Pulsar4X.Client
             {
                 //_uiState.EntityClickedEvent += UIStateEntityClicked;
             }
-        }
-
-        private void OnSelectedEntityChanged()
-        {
-            if(SelectedEntity == null) return;
-
-            if (SelectedEntity.HasDataBlob<EntityDamageProfileDB>())
-            {
-                var dmgdb = SelectedEntity.GetDataBlob<EntityDamageProfileDB>();
-                RawBmpTextures.CreateTexture(_uiState.ViewPort.Renderer, dmgdb.DamageProfile, ref _dmgTxtr, SDL.PixelFormat.ARGB8888);
-            }
-            else if(SelectedEntity.HasDataBlob<SensorInfoDB>())
-            {
-
-                var actualEntity = SelectedEntity.GetDataBlob<SensorInfoDB>().DetectedEntity;
-                if (actualEntity.IsValid && actualEntity.HasDataBlob<EntityDamageProfileDB>())
-                {
-                    var dmgdb = SelectedEntity.GetDataBlob<EntityDamageProfileDB>();
-                    RawBmpTextures.CreateTexture(_uiState.ViewPort.Renderer, dmgdb.DamageProfile, ref _dmgTxtr, SDL.PixelFormat.ARGB8888);
-                }
-            }
-            else
-                _dmgTxtr = IntPtr.Zero;
-
         }
 
         private void UIStateEntityClicked(EntityState entityState, MouseButtons btn)
@@ -656,28 +629,6 @@ namespace Pulsar4X.Client
                             if (actualEntity.IsValid && actualEntity.TryGetDataBlob<AsteroidDamageDB>(out var dmgDB))
                             {
                                 ImGui.Text("Remaining HP: " + dmgDB.Health.ToString());
-                            }
-                        }
-                        if (_dmgTxtr != IntPtr.Zero)
-                        {
-                            if (ImGui.CollapsingHeader("DamageProfile"))
-                            {
-                                if (ImGui.ImageButton("damageprofileimg", _dmgTxtr.ToTextureRef(), new System.Numerics.Vector2(64, 64)))
-                                {
-                                    //show a full sized scrollable image.
-                                }
-                            }
-                        }
-
-                        if (SelectedEntity.HasDataBlob<EntityDamageProfileDB>())
-                        {
-                            if (ImGui.Checkbox("Show Damage", ref _showDamageWindow))
-                            {
-                                var dv = DamageViewerWindow.GetInstance();
-                                if (dv.CanActive)
-                                    dv.SetActive(_showDamageWindow);
-                                else
-                                    _showDamageWindow = false;
                             }
                         }
                     }

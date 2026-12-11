@@ -74,12 +74,6 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
-            "damage-viewer", "DamageWindow",
-            () => DamageViewerWindow.GetInstance().ToggleActive(),
-            () => DamageViewerWindow.GetInstance().GetActive(),
-            DevToolPlacement.SettingsList));
-
-        state.RegisterDevTool(new DevToolRegistration(
             "blueprints-window", "Show Blueprints Window",
             () => BlueprintsWindow.GetInstance().ToggleActive(),
             () => BlueprintsWindow.GetInstance().GetActive(),

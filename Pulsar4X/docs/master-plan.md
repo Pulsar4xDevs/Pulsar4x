@@ -46,7 +46,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Saved data](plans/saved-data.md) | Open note. Do not build until asked. What the save file should and should not carry. |
 | [Office purses](plans/office-purses.md) | Idea. Do not build until asked. No `PurseDB` in code. |
 | [Faction grants, later](plans/faction-grants.md) | Stub. Do not build until asked. Colony locations as a separate grant from ships. |
-| [Damage system](plans/damage-system.md) | WIP, open. Three sims side by side; beam hits now go through `game.Damage` and the "simple" engine (random-HP `SimpleDamage` removed). A 12-item problem list and a 14-item feature list. |
+| [Damage system](plans/damage-system.md) | WIP, open. The legacy Complex and VeryComplex sims were removed 2026-12-12 (`damage/ui-settings-cleanup`); beam hits go through `game.Damage` and the "simple" engine. The vision stays for a future engine; the problem list describes the removed code. |
 | [Damage core contract](plans/damage-core-contract-notes.md) | Built on `damage/core-contract-simple`: engine abstractions, the "simple" engine, `game.Damage`; beam hits use it. 12 open questions. |
 | [Crate-able vs site-only designs](plans/crate-vs-site-only-designs.md) | Open items carried from the out-of-repo bootstrap plan. |
 | [Scenario creator](plans/scenario-creator.md) | Slices 1–5 built 2026-12-05 (shell, save/load, listing, race builder, portrait picker, randomise, save and play); slice 6 (multiplayer) is later and needs its own plan. Plan written 2026-12-05 (backlog item 20). A separate window opened from New game: a race builder limited to the existing `SpeciesBlueprint` fields, a portrait-pack picker, seeded randomise, and save/load to `<app data>/Scenarios` so the scenario shows in the New game list. Six slices; slice 1 is the shell plus headless save/load tests. No engine changes needed. |
@@ -78,7 +78,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Balance](design/balance.md) | Costs, time and propulsion philosophy. Do not retune until asked. |
 | [API layer](design/api-layer.md) | `Pulsar4X.Api` design. Phases 1–6 built; phase 7 is open (section 4). |
 
-Code-adjacent notes left where they are: [`HowDamageWorks.txt`](../GameEngine/Damage/DamageComplex/HowDamageWorks.txt) (damage) and [`NewtonManuvers.txt`](../Pulsar4X.Client/Rendering/ManuverNodes/NewtonManuvers.txt) (Newton maneuvers). Not touched because they are `.txt` design notes next to the code they describe.
+Code-adjacent note left where it is: [`NewtonManuvers.txt`](../Pulsar4X.Client/Rendering/ManuverNodes/NewtonManuvers.txt) (Newton maneuvers). Not touched because it is a `.txt` design note next to the code it describes. (`HowDamageWorks.txt` went with the legacy damage sim on 2026-12-12.)
 
 ## 4. Not done, from deleted plans
 

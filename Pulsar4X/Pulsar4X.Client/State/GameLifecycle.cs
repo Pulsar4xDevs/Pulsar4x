@@ -56,12 +56,19 @@ public interface IGameLifecycle
     void ApplyGameRules(GameRules rules);
 }
 
-/// <summary>Engine processing rules a running game exposes for live tweaking.</summary>
+/// <summary>Engine processing rules a running game exposes for live tweaking.
+/// <see cref="DamageEngines"/> lists the registered damage engines for the picker; applying rules ignores it.</summary>
 public sealed record GameRules(
     bool EnableMultiThreading,
     bool EnforceSingleThread,
     bool UseRelativeVelocity,
-    bool StrictNewtonion);
+    bool StrictNewtonion,
+    string DamageEngineId,
+    bool UseSimpleForOutOfViewNpcCombat,
+    IReadOnlyList<DamageEngineOption> DamageEngines);
+
+/// <summary>A damage engine registered with the running game.</summary>
+public sealed record DamageEngineOption(string Id, string DisplayName);
 
 /// <summary>An installed mod, as listed on the new-game menu's mod-selection page.
 /// <see cref="Namespace"/> is the enable-state key.</summary>
