@@ -36,9 +36,9 @@
 1. **Hull diameter**: there is no hull object on `ShipDesign`. Should the designer set `HullDiameterM`, or should it come from a hull component / armour profile?
 2. **Stored goods change the hash**: fuel burnt between hits changes the contents mass, so the scene hash changes and an engine's saved blob is dropped. Quantise contents, leave contents out of the hash, or keep it?
 3. **Mixture and noble-gas data in code** (`ContentsMaterials`). Better in basemod: PartMat entries for xenon and argon, and a PartMat mix (parts by mass) on methalox and hydrolox. Not done: outside this task's files.
-4. **`GetOrCreateLayout` writes the design** during damage resolution. Two systems resolving at once give the same layout (deterministic) so the race is harmless, but a layout made at design save time would be cleaner. Where should the designer call `Relayout`?
+4. **`GetOrCreateLayout` writes the design** during damage resolution. Two systems resolving at once give the same layout (deterministic) so the race is harmless, but a layout made at design save time would be cleaner. Where should the designer call `Relayout`? Answered: see [damage-designer-layout-ui-notes.md](damage-designer-layout-ui-notes.md).
 5. **Spaced armour skin** (`SpacedArmorOutlineM`) has no blocks. Add a thin plate set, or leave it to 3D engines?
-6. **Pinning** has no API beyond editing `Layout.Slots[i].Pinned`; the designer UI will need one.
+6. **Pinning** has no API beyond editing `Layout.Slots[i].Pinned`; the designer UI will need one. Answered: see [damage-designer-layout-ui-notes.md](damage-designer-layout-ui-notes.md).
 7. **Clear arcs**: `ClearArcDeg` becomes a cone outward from the placed face with the default range. Is a 120° sensor arc meant as the full or the half angle? Taken as full.
 8. **Zone ellipses** (`Disc`) are blocks of shape Circle with radius half the smaller side, so a long disc zone is a circle, not an ellipse.
 9. **Refit ships** lay out their own parts on every hit (not cached), and their layout version is the design's + 1.
