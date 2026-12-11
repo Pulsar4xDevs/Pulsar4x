@@ -468,6 +468,10 @@ namespace Pulsar4X.Engine
             GameEngine.People.IndustrySeat.AfterLoad(loadedGame);
             GameEngine.People.MarketSeat.AfterLoad(loadedGame);
 
+            // A save from before component designs had a DesignVersion: a design still locked (research not done) is a
+            // prototype again (0), every other one loaded at 1. Before the unlock re-check, which may unlock some.
+            Pulsar4X.Components.ComponentDesignVersions.AfterLoad(loadedGame);
+
             // A save from before a tech id was renamed: the old ids in its tech trees and research queues become the new ones.
             Pulsar4X.Technology.TechIdMigration.AfterLoad(loadedGame);
 

@@ -672,7 +672,10 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// live stats) runs client-side; this is the single authoritative write: the server resolves the
 /// referenced component/armor ids against the faction's own designs, recalculates the derived
 /// values, computes validity, and registers the design. <see cref="DesignId"/> null/empty creates a
-/// new design (server-generated id); otherwise the existing design is updated in place.</summary>
+/// new design (server-generated id). With an id, a prototype design (never built: DesignVersion 0,
+/// shown "P" in the designer) is updated in place; a design that has been built is kept unchanged and
+/// a design change (name, components, armor, tanker) is saved as a new design (DesignVersion 0) with a
+/// unique name. An obsolete-only change, or no change, is applied in place.</summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,

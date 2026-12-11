@@ -231,7 +231,10 @@ live `Entity` references — bespoke view DTOs sidestep that entirely. Entities 
    `IDesignDataProvider` data (it also reads the component/ship-design and armor lists straight from
    the provider's `FactionInfoDB` — no new read snapshot). The writes — previously direct faction-data
    mutations — are now commands: `SaveShipDesignCommand` (create when `DesignId` is null, else
-   update **in place**, preserving the design id industry references; the server resolves
+   update **in place**, preserving the design id industry references — since 2026-12-11 only a
+   prototype design (never built, `DesignVersion` 0) is updated in place, a design change to a built
+   design saves as a new design, see
+   [ship-design-copy-on-save](../plans/ship-design-copy-on-save.md); the server resolves
    component/armor ids against the faction's own designs, recalculates via `Initialise`, and computes
    `IsValid` server-side — mass + thrust + energy gen/store; obsolete is a separate flag, see
    [obsolete-designs](../plans/obsolete-designs.md)),

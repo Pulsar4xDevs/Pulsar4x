@@ -166,6 +166,7 @@ public class ComponentResearchCostTests
         Assert.That(engine.ResearchCostValue, Is.EqualTo(100));
         Assert.That(info.IndustryDesigns.ContainsKey(engine.UniqueID), Is.False, "not buildable before research");
         Assert.That(info.Data.LockedCargoGoods.Contains(engine.UniqueID), Is.True);
+        Assert.That(engine.DesignVersion, Is.EqualTo(0), "a prototype is DesignVersion 0");
         var tech = info.Data.Techs[engine.TechID];
         Assert.That(tech.Level, Is.EqualTo(0));
         Assert.That(tech.ResearchCost, Is.EqualTo(100));
@@ -180,6 +181,27 @@ public class ComponentResearchCostTests
         Assert.That(steel.ResearchCostValue, Is.EqualTo(0));
         Assert.That(info.IndustryDesigns.ContainsKey(steel.UniqueID), Is.True, "a free design is buildable at once");
         Assert.That(info.Data.Techs[steel.TechID].Level, Is.EqualTo(1));
+        Assert.That(steel.DesignVersion, Is.EqualTo(1), "created researched: never a prototype");
+    }
+
+    [Test]
+    public void FinishingADesignsResearch_UnlocksIt_AtDesignVersion1()
+    {
+        var (game, faction, _) = Faction();
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var engine = PlayerDesign(game, faction, "conventional-engine", "Researched Rocket", new DesignerInput("Mass", 1000));
+        Assert.That(engine.DesignVersion, Is.EqualTo(0));
+
+        var tech = info.Data.Techs[engine.TechID];
+        info.Data.AddTechPoints(tech, tech.ResearchCost - 1);
+        Assert.That(engine.DesignVersion, Is.EqualTo(0), "research not done yet");
+        Assert.That(info.Data.LockedCargoGoods.Contains(engine.UniqueID), Is.True);
+
+        info.Data.AddTechPoints(tech, 1);
+        Assert.That(tech.Level, Is.EqualTo(1));
+        Assert.That(info.Data.CargoGoods.Contains(engine.UniqueID), Is.True);
+        Assert.That(info.Data.LockedCargoGoods.Contains(engine.UniqueID), Is.False);
+        Assert.That(engine.DesignVersion, Is.EqualTo(1), "research done: no longer a prototype");
     }
 
     [Test]
@@ -206,6 +228,7 @@ public class ComponentResearchCostTests
                 var design = ComponentDesignFromJson.Create(faction, data, blueprint);
                 Assert.That(design.ResearchCostValue, Is.GreaterThan(0), blueprint.UniqueID);
                 Assert.That(info.IndustryDesigns.ContainsKey(design.UniqueID), Is.True, blueprint.UniqueID);
+                Assert.That(design.DesignVersion, Is.EqualTo(1), blueprint.UniqueID + ": a start design is not a prototype");
             }
         }
         finally { ComponentDesigner.StartResearched = false; }

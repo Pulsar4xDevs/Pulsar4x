@@ -54,10 +54,25 @@ public class PrototypeDesignUiTests
         }.CreateDesign(faction);
         Assume.That(design.ResearchCostValue, Is.GreaterThan(0), "the design must need research");
 
+        Assert.That(design.DesignVersion, Is.EqualTo(0));
         Assert.That(DesignerWidgetHelper.IsPrototype(info.Data, design), Is.True);
 
         info.Data.IncrementTechLevel(design.TechID);
 
+        Assert.That(design.DesignVersion, Is.EqualTo(1));
         Assert.That(DesignerWidgetHelper.IsPrototype(info.Data, design), Is.False, "researched: no longer a prototype");
+    }
+
+    /// <summary>The mark reads DesignVersion == 0, the same rule as a ship design, not the locked goods.</summary>
+    [Test]
+    public void IsPrototype_ReadsDesignVersion()
+    {
+        var data = new FactionDataStore();
+        var design = new ComponentDesign { UniqueID = "version-only" };
+        Assert.That(design.DesignVersion, Is.EqualTo(0));
+        Assert.That(DesignerWidgetHelper.IsPrototype(data, design), Is.True, "version 0, though not in the locked goods");
+        design.DesignVersion = 1;
+        data.LockedCargoGoods.Add(design);
+        Assert.That(DesignerWidgetHelper.IsPrototype(data, design), Is.False, "version 1, though in the locked goods");
     }
 }
