@@ -119,7 +119,6 @@
           "MaxFormula": "100",
           "MinFormula": "5",
           "StepFormula": "1",
-          "LogScale": true,
           "PropertyFormula": "15"
         },
         {
@@ -147,7 +146,6 @@
           "MaxFormula": "20000",
           "MinFormula": "1000",
           "StepFormula": "100",
-          "LogScale": true,
           "PropertyFormula": "5000"
         },
         {
@@ -189,7 +187,6 @@
           "MaxFormula": "500",
           "MinFormula": "1",
           "StepFormula": "1",
-          "LogScale": true,
           "PropertyFormula": "50"
         },
         {
@@ -200,7 +197,6 @@
           "MaxFormula": "600",
           "MinFormula": "5",
           "StepFormula": "5",
-          "LogScale": true,
           "PropertyFormula": "60"
         },
         {
@@ -286,7 +282,8 @@
             "H": 0.6,
             "Resources": {
               "stainless-steel": 1.0,
-              "plastic": 0.1
+              "plastic": 0.1,
+              "copper": 0.2
             }
           },
           {
@@ -414,7 +411,6 @@
           "MaxFormula": "2000",
           "MinFormula": "10",
           "StepFormula": "10",
-          "LogScale": true,
           "PropertyFormula": "200"
         },
         {
@@ -425,7 +421,6 @@
           "MaxFormula": "300",
           "MinFormula": "5",
           "StepFormula": "5",
-          "LogScale": true,
           "PropertyFormula": "30"
         },
         {
