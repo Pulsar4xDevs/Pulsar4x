@@ -118,14 +118,18 @@ public class BeamWeaponProcessor : IHotloopProcessor
         // The beam's travel direction, turned into the target's ship frame. Its whole energy arrives as one pulse.
         var target = beamInfo.TargetEntity;
         var facing = ShipFacing.GetFacing(target, nowTime);
+        var attacker = target.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) ? firedBy : null;
+        // The spot has spread over the range from the firer to the target now; with no firer to measure from, the waist.
+        double rangeM = attacker != null && attacker.IsValid && attacker.TryGetDataBlob<PositionDB>(out var firerPos)
+            ? (firerPos.AbsolutePosition - futurePosTime.pos).Length()
+            : 0;
         var hit = new BeamHit(
             facing.ImpactFrom(beamInfo.VelocityVector),
             beamInfo.Energy,
             DurationS: 1,
-            WavelengthNm: beamInfo.Frequency, // FireBeamWeapon stores the wavelength (nm) here
-            BeamRadiusM: 0,                    // the engine's smallest spot
+            WavelengthNm: beamInfo.WavelengthNm,
+            BeamRadiusM: BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM),
             SourceId: beamInfo.FiredBy.ToString());
-        var attacker = target.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) ? firedBy : null;
         var damageResult = target.Manager.Game.Damage.ResolveAndApply(target, new DamageEvent[] { hit }, attacker);
 
         if(damageResult.ShipDestroyed)
@@ -191,7 +195,11 @@ public class BeamWeaponProcessor : IHotloopProcessor
         beamInfo.Positions.Item2 = beamInfo.PosDB.AbsolutePosition;
     }
 
-    public static void FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds)
+    /// <param name="wavelen">Wavelength, nm.</param>
+    /// <param name="apertureM">Diameter of the firing optic, metres.</param>
+    /// <param name="beamQualityM2">Beam quality factor M².</param>
+    public static void FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds,
+        double apertureM = BeamOptics.DefaultApertureM, double beamQualityM2 = BeamOptics.DefaultBeamQualityM2)
     {
         var nowTime = launchingEntity.StarSysDateTime;
         var ourAbsPos = launchingEntity.GetDataBlob<PositionDB>().AbsolutePosition;
@@ -208,7 +216,9 @@ public class BeamWeaponProcessor : IHotloopProcessor
             Positions = (startPos.AbsolutePosition, startPos.AbsolutePosition),
             LaunchPosition = startPos.AbsolutePosition,
             VelocityVector = absVector,
-            Frequency = wavelen
+            WavelengthNm = wavelen,
+            ApertureM = apertureM,
+            BeamQualityM2 = beamQualityM2
         };
 
         var dataBlobs = new List<BaseDataBlob>()
