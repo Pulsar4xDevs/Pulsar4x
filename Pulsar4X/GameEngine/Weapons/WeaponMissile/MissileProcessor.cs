@@ -27,7 +27,10 @@ namespace Pulsar4X.Weapons
             var parentPositionDB = launchingEntity.GetDataBlob<PositionDB>();
 
             CargoStorageDB cargo = launchingEntity.GetDataBlob<CargoStorageDB>();
-            long numMis = cargo.TypeStores[missileDesign.CargoTypeID].CurrentStoreInUnits[missileDesign.ID];
+            // No ordnance store, or none of this design left (an emptied entry is removed): nothing to launch.
+            if (!cargo.TypeStores.TryGetValue(missileDesign.CargoTypeID, out var store)
+                || !store.CurrentStoreInUnits.TryGetValue(missileDesign.ID, out long numMis))
+                return;
             if (numMis < 1 || count < 1 || !missileDesign.IsValid)
                 return;
             if (count > numMis)

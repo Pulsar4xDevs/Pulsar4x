@@ -107,7 +107,12 @@ namespace Pulsar4X.Movement
                 newtonMoveDB.CurrentVector_ms = result.Velocity;
                 newtonMoveDB.ManuverDeltaV = result.ManuverDeltaV;
 
-                if (result.FuelBurned > 0)
+                if (result.FuelBurned > 0 && !entity.HasDataBlob<CargoStorageDB>())
+                {
+                    // A launched missile has no cargo store: its propellant is held on the thrust ability.
+                    newtonThrust.SetFuel(Math.Max(0, newtonThrust.TotalFuel_kg - result.FuelBurned), massTotal_Kg);
+                }
+                else if (result.FuelBurned > 0)
                 {
                     var fuelTypeID = newtonThrust.FuelType;
                     var fuelType = entity.GetFactionCargoDefinitions().GetAny(fuelTypeID);
@@ -202,7 +207,10 @@ namespace Pulsar4X.Movement
                     }
                 }
 
-                if (newtonMoveDB.ManuverDeltaV.Length() <= 0) //if we've completed the manuver.
+                // A guided missile keeps coasting on its Newtonian state after the boost: its guidance reads positions and
+                // the terminal ThrustToTarget burn needs the NewtonMoveDB. (Handing it to an OrbitUpdateOftenDB faulted:
+                // that datablob looks for the same datablob on its parent body, which a planet does not have.)
+                if (newtonMoveDB.ManuverDeltaV.Length() <= 0 && !entity.HasDataBlob<MissileGuidanceDB>()) //if we've completed the manuver.
                 {
                     var dateTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
 
