@@ -38,7 +38,7 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
         var info = Engine().Info;
         Assert.That(info.Id, Is.EqualTo("simple"));
         Assert.That(info.Caps, Is.EqualTo(DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Blast | DamageCaps.PriorHealth
-                                          | DamageCaps.Deterministic | DamageCaps.ThreadSafe));
+                                          | DamageCaps.Deterministic | DamageCaps.ThreadSafe | DamageCaps.Replay));
         Assert.That(info.Cost, Is.EqualTo(DamageCost.Instant));
     }
 
@@ -135,6 +135,69 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
         var wide = new KineticHit(new ImpactGeometry(null, new Vec3d(100, 50, 0), new Vec3d(-1, 0, 0)), 1, new Vec3d(-20000, 0, 0));
         var result = Run(Engine(), new[] { wide });
         Assert.That(result.Components, Is.Not.Empty);
+    }
+
+    static DamageResult RunReplay(IReadOnlyList<DamageEvent> events, ShipScene scene, ReplayDetail detail = ReplayDetail.Full, int maxFrames = 0)
+    {
+        var engine = Engine();
+        using var prepared = engine.PrepareScene(scene, null);
+        return engine.Resolve(prepared, new DamageBatch("ship-1", 42, events, new DateTime(2050, 1, 1)),
+            new DamageBudget(Replay: new ReplayBudget(detail, maxFrames)));
+    }
+
+    [Test]
+    public void Replay_APathHit_DrawsTheArmourThenEachPartItReached_AlongItsLine()
+    {
+        var hit = new[] { Slug(1.5 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) };
+        var scene = WithArmor(0.01);
+        var result = RunReplay(hit, scene);
+        Assert.That(result.Components, Is.EqualTo(Run(Engine(), hit, scene: scene).Components), "recording does not change the outcome");
+        Assert.That(Run(Engine(), hit, scene: scene).Replay, Is.Null, "no replay unless the budget asks");
+
+        var frame = result.Replay!.Frames.Single();
+        Assert.That(frame.TimeS, Is.EqualTo(0));
+        var rays = frame.Rays!;
+        Assert.That(rays, Has.Count.EqualTo(3), "fore plate, nose, middle");
+        // The slug comes in along y = 0.1 from the bow: fore plate at x 4.99..5, nose at 2..4, middle at -1..1.
+        Assert.That(rays[0].OriginM.X, Is.EqualTo(5).Within(1e-9));
+        Assert.That(rays[0].EndM.X, Is.EqualTo(4.99).Within(1e-9));
+        Assert.That(rays[1].OriginM.X, Is.EqualTo(4).Within(1e-9));
+        Assert.That(rays[1].EndM.X, Is.EqualTo(2).Within(1e-9));
+        Assert.That(rays[2].OriginM.X, Is.EqualTo(1).Within(1e-9));
+        Assert.That(rays[2].EndM.X, Is.EqualTo(-1).Within(1e-9));
+        Assert.That(rays.All(r => Math.Abs(r.OriginM.Y - 0.1) < 1e-9 && Math.Abs(r.EndM.Y - 0.1) < 1e-9 && r.OriginM.Z == 0), Is.True);
+        Assert.That(rays[0].EnergyJ, Is.EqualTo(hit[0].IncomingEnergyJ).Within(1e-6));
+        Assert.That(rays[1].EnergyJ, Is.LessThan(rays[0].EnergyJ), "the plate soaked some");
+        Assert.That(rays[2].EnergyJ, Is.EqualTo(rays[1].EnergyJ - 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg).Within(1e-3), "the nose took its whole wreck energy");
+
+        Assert.That(frame.HealthBySlot.Keys, Is.EquivalentTo(new[] { "nose", "middle" }));
+        Assert.That(frame.HealthBySlot["nose"], Is.EqualTo(0f));
+        Assert.That(result.Replay.Moments, Is.EqualTo(new[] { new ReplayMoment(0, "destroyed", "nose") }));
+    }
+
+    [Test]
+    public void Replay_HasAFramePerHit_ABlastRaysToEveryPart_AndHonoursTheBudget()
+    {
+        var events = new DamageEvent[]
+        {
+            Slug(0.1 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg),
+            new BlastHit(FromPort, 1e10, 5),
+            new BeamHit(FromPort, 5e8, 1, 700, 0.05),
+        };
+        var scene = WithArmor(0);
+        var full = RunReplay(events, scene).Replay!;
+        Assert.That(full.Frames.Select(f => f.TimeS), Is.EqualTo(new[] { 0, SimpleDamageEngine.ReplayStepS, 2 * SimpleDamageEngine.ReplayStepS }));
+        var blast = full.Frames[1].Rays!;
+        Assert.That(blast, Has.Count.EqualTo(3), "one ray to each part");
+        Assert.That(blast.Select(r => r.OriginM).Distinct().Count(), Is.EqualTo(1), "all from the burst");
+        Assert.That(blast[0].OriginM.Y, Is.EqualTo(1 + 5).Within(1e-9), "5 m out from where the line meets the middle part (no armour)");
+        Assert.That(full.Keyframes, Is.Empty);
+        Assert.That(full.Tracks, Is.Empty);
+
+        Assert.That(RunReplay(events, scene, maxFrames: 2).Replay!.Frames, Has.Count.EqualTo(2));
+        var moments = RunReplay(events, scene, ReplayDetail.Moments).Replay!;
+        Assert.That(moments.Frames, Is.Empty);
+        Assert.That(moments.Moments, Is.EqualTo(full.Moments));
     }
 
     [Test]

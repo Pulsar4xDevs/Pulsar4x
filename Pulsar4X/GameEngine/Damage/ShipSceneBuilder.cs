@@ -26,8 +26,10 @@ namespace Pulsar4X.Damage;
 /// blended material (<see cref="MaterialTable"/>, <see cref="CompositeMaterialBuilder"/>) carrying its share of the component's
 /// mass, and a tank or hold's contents zone is a separate block of what the ship stores there (its share by capacity).
 /// Four armour plates line the inside of the armour outline's bounding box.</para>
-/// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates; the hash covers everything
-/// an engine sees except component health.</para>
+/// <para>Deterministic: blocks in slot id order (ordinal), zones in shape order, then the plates. The hash covers the
+/// structure only: layout, slot ids, structural blocks, armour and the structural and armour materials. Component health and
+/// what the tanks and holds hold right now (their contents blocks, mass and blended material) are left out, so burning fuel
+/// or moving cargo does not invalidate a saved engine blob; the scene itself still carries the live contents.</para>
 /// </summary>
 public static class ShipSceneBuilder
 {
@@ -52,13 +54,17 @@ public static class ShipSceneBuilder
         var table = new MaterialTable(data);
         var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal);
         var blocks = new List<SceneBlock>();
+        // Contents blocks: in the scene, not in the hash.
+        var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
+        var placed = new List<RectM>();
         double depth = layout.SliceDepthM;
 
         foreach (var placement in layout.Slots)
         {
             if (!instances.BySlot.TryGetValue(placement.SlotId, out var instance) || instance.Design.UniqueID != placement.ComponentDesignId)
                 continue; // lost or swapped since the layout was made
-            AddComponent(blocks, materials, table, data, cargo, placement, instance.Design);
+            placed.Add(placement.RectM);
+            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design);
         }
 
         var outline = layout.ArmorOutlineM;
@@ -82,14 +88,21 @@ public static class ShipSceneBuilder
 
         var outlineM = outline.Vertices.Select(v => new Vec2d(v.X, v.Y)).ToList();
         double hx = outlineM.Max(v => Math.Abs(v.X)), hy = outlineM.Max(v => Math.Abs(v.Y));
-        foreach (var b in blocks)
+        // The slice size comes from structure only (a contents block lies inside its component's placement), so the
+        // fill of a tank never changes it.
+        foreach (var b in blocks.Where(b => !stored.Contains(b)))
         {
             hx = Math.Max(hx, Math.Max(Math.Abs(b.BoundsM.X), Math.Abs(b.BoundsM.MaxX)));
             hy = Math.Max(hy, Math.Max(Math.Abs(b.BoundsM.Y), Math.Abs(b.BoundsM.MaxY)));
         }
+        foreach (var r in placed)
+        {
+            hx = Math.Max(hx, Math.Max(Math.Abs(r.MinX), Math.Abs(r.MaxX)));
+            hy = Math.Max(hy, Math.Max(Math.Abs(r.MinY), Math.Abs(r.MaxY)));
+        }
         var slice = new SceneSlice(PlanSliceId, 2 * hx, 2 * hy, depth, outlineM, blocks);
         var materialList = materials.Values.ToList();
-        string hash = Hash(design, layout, slice, materialList);
+        string hash = Hash(design, layout, slice, materialList, stored);
         return new ShipScene(design?.UniqueID ?? "entity:" + ship.Id, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), Geometry3D(slice, armor, t));
     }
@@ -114,7 +127,7 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>The blocks of one component: a block per zone with structure, and one per contents zone holding stored goods.</summary>
-    static void AddComponent(List<SceneBlock> blocks, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
+    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
         CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component)
     {
         var shape = ShipDesignLayout.ShapeOf(component, data);
@@ -143,7 +156,9 @@ public static class ShipSceneBuilder
             {
                 var (contentsKind, contentsMass, contentsMaterial) = goods.Value;
                 materials[contentsMaterial.Key] = contentsMaterial;
-                blocks.Add(new SceneBlock(placement.SlotId, BlockShape.Rectangle, bounds, contentsMaterial.Key, BondKind.Loose, contentsKind, contentsMass));
+                var contents = new SceneBlock(placement.SlotId, BlockShape.Rectangle, bounds, contentsMaterial.Key, BondKind.Loose, contentsKind, contentsMass);
+                blocks.Add(contents);
+                stored.Add(contents);
                 goods = null; // one contents block per component
             }
         }
@@ -278,17 +293,22 @@ public static class ShipSceneBuilder
         return new Scene3D(plates, modules);
     }
 
-    /// <summary>FNV-1a 64 over everything an engine sees, as hex.</summary>
-    static string Hash(ShipDesign? design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials)
+    /// <summary>
+    /// FNV-1a 64 over the ship's structure, as hex: everything an engine sees except health and the <paramref name="stored"/>
+    /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
+    /// </summary>
+    static string Hash(ShipDesign? design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
     {
+        var structural = slice.Blocks.Where(b => !stored.Contains(b)).ToList();
+        var structuralKeys = new HashSet<string>(structural.Select(b => b.MaterialKey), StringComparer.Ordinal);
         var inv = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
         text.Append(inv, $"{design?.UniqueID}|{design?.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
         foreach (var v in slice.ArmorOutlineM)
             text.Append(inv, $"|{v.X:R},{v.Y:R}");
-        foreach (var m in materials)
+        foreach (var m in materials.Where(m => structuralKeys.Contains(m.Key)))
             text.Append(inv, $"|{m.Key},{m.DensityKgM3:R},{m.HeatCapacityJKgK:R},{m.ThermalConductivityWmK:R},{m.MeltingPointK:R},{m.YieldStrengthPa:R},{m.TensileStrengthPa:R},{m.HardnessBrinell:R},{m.Reflectivity:R},{m.Elasticity:R}");
-        foreach (var b in slice.Blocks)
+        foreach (var b in structural)
             text.Append(inv, $"|{b.SlotId},{b.Shape},{b.BoundsM.X:R},{b.BoundsM.Y:R},{b.BoundsM.Width:R},{b.BoundsM.Height:R},{b.MaterialKey},{b.Bond},{b.Contents},{b.MassKg:R},{b.ThicknessM:R},{b.RadiusM:R}");
         ulong h = 14695981039346656037UL;
         foreach (char ch in text.ToString())

@@ -20,6 +20,11 @@ public sealed class SimpleDamageEngineFactory : IDamageEngineFactory
 /// The "simple" damage engine: one top-down slice, armour plates that soak a share of each hit, and the rest of the
 /// energy spent wrecking the components along the hit's line. Deterministic from the batch seed, whatever the thread
 /// count. The formula is written out in docs/plans/damage-core-contract-notes.md.
+/// <para>When the budget asks for a replay it records one <see cref="ReplayFrame"/> per hit, <see cref="ReplayStepS"/> apart:
+/// the slots that hit changed, and its path as <see cref="ReplayRay"/>s in the plan (Z = 0). A kinetic or beam hit draws one
+/// ray across the armour plate it crossed (the energy arriving there) and one across each component it reached while it
+/// still had energy (the energy arriving at that component). A blast draws one ray from the burst to each component's
+/// centre carrying that component's share. A destroyed component is also a <see cref="ReplayMoment"/>.</para>
 /// </summary>
 public sealed class SimpleDamageEngine : IDamageEngine
 {
@@ -30,7 +35,8 @@ public sealed class SimpleDamageEngine : IDamageEngine
         EngineId,
         EngineVersion,
         "Simple",
-        DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Blast | DamageCaps.PriorHealth | DamageCaps.Deterministic | DamageCaps.ThreadSafe,
+        DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Blast | DamageCaps.PriorHealth | DamageCaps.Deterministic | DamageCaps.ThreadSafe
+        | DamageCaps.Replay,
         DamageCost.Instant);
 
     /// <summary>Energy that wrecks one kilogram of component, J/kg (a tenth of what melting steel from cold takes).</summary>
@@ -53,6 +59,9 @@ public sealed class SimpleDamageEngine : IDamageEngine
 
     /// <summary>A contact burst still has the hull this far away, metres.</summary>
     const double MinBlastStandoffM = 0.1;
+
+    /// <summary>Replay time between one hit's frame and the next. Nominal: the engine has no clock.</summary>
+    public const double ReplayStepS = 0.001;
 
     readonly double _wreckJPerKg;
     readonly int _threads;
@@ -87,8 +96,35 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 plans[i] = PlanHit(s, events[i], batch.Seed, i);
 
         var before = new Dictionary<string, float>(s.Health);
-        foreach (var plan in plans)
-            Deposit(s, plan);
+        var detail = budget.Replay?.Detail ?? ReplayDetail.None;
+        var frames = new List<ReplayFrame>();
+        var moments = new List<ReplayMoment>();
+        for (int i = 0; i < plans.Length; i++)
+        {
+            if (detail == ReplayDetail.None)
+            {
+                Deposit(s, plans[i], null);
+                continue;
+            }
+            var hitBefore = new Dictionary<string, float>(s.Health);
+            var rays = new List<ReplayRay>();
+            Deposit(s, plans[i], rays);
+            double time = i * ReplayStepS;
+            var changed = new Dictionary<string, float>();
+            foreach (var slot in s.Slots)
+            {
+                float now = s.Health[slot.Id];
+                if (now == hitBefore[slot.Id])
+                    continue;
+                changed[slot.Id] = now;
+                if (now <= 0)
+                    moments.Add(new ReplayMoment(time, "destroyed", slot.Id));
+            }
+            if (detail != ReplayDetail.Moments && (budget.Replay!.MaxFrames <= 0 || frames.Count < budget.Replay.MaxFrames))
+                frames.Add(new ReplayFrame(time, changed, rays));
+        }
+        var replay = detail == ReplayDetail.None ? null
+            : new DamageReplay(moments, Array.Empty<ReplayKeyframe>(), frames, Array.Empty<ReplayTrack>());
 
         var changes = new List<ComponentDamage>();
         foreach (var slot in s.Slots)
@@ -99,7 +135,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 changes.Add(new ComponentDamage(slot.Id, prior, now, now <= 0));
         }
 
-        return new DamageResult(DamageStatus.Completed, EngineId, changes, Array.Empty<Breach>(), Array.Empty<DebrisBody>());
+        return new DamageResult(DamageStatus.Completed, EngineId, changes, Array.Empty<Breach>(), Array.Empty<DebrisBody>(), Replay: replay);
     }
 
     /// <summary>What one hit does, worked out from geometry alone (so hits can be planned on several threads).</summary>
@@ -111,6 +147,16 @@ public sealed class SimpleDamageEngine : IDamageEngine
         public List<Slot> Path = new();
         /// <summary>Share of the through energy per slot (blast); null for a path hit.</summary>
         public Dictionary<Slot, double>? Shares;
+
+        // For replay rays only.
+        /// <summary>Energy arriving at the armour, J (after reflection for a beam, the share reaching the hull for a blast).</summary>
+        public double IncomingJ;
+        /// <summary>Where the hit crosses the armour plate; null when it met none.</summary>
+        public (Vec2d From, Vec2d To)? ArmorSpan;
+        /// <summary>Where a path hit crosses each slot on its path.</summary>
+        public Dictionary<Slot, (Vec2d From, Vec2d To)> Spans = new();
+        /// <summary>The burst point of a blast.</summary>
+        public Vec2d Burst;
     }
 
     Plan PlanHit(Scene s, DamageEvent hit, ulong seed, int index)
@@ -131,10 +177,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
             origin = dir * -(s.Slice.WidthM + s.Slice.HeightM);
 
         SceneBlock? plate = null;
-        double plateT = double.MaxValue;
+        double plateT = double.MaxValue, plateExitT = 0;
         foreach (var armor in s.Armor)
-            if (RayEnters(armor.BoundsM, origin, dir, out double t) && t < plateT)
-                (plate, plateT) = (armor, t);
+            if (RaySpan(armor.BoundsM, origin, dir, out double t, out double exit) && t < plateT)
+                (plate, plateT, plateExitT) = (armor, t, exit);
+        if (plate != null)
+            plan.ArmorSpan = (origin + dir * plateT, origin + dir * plateExitT);
 
         double incoming;
         double footprintM2;
@@ -169,6 +217,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
 
         double thickness = plate == null ? 0 : plate.ThicknessM > 0 ? plate.ThicknessM : Math.Min(plate.BoundsM.Width, plate.BoundsM.Height);
         double armorStopJ = thickness * footprintM2 * strengthJm3;
+        plan.IncomingJ = incoming;
         plan.ThroughJ = Math.Max(0, incoming - armorStopJ);
 
         if (hit is BlastHit)
@@ -176,6 +225,10 @@ public sealed class SimpleDamageEngine : IDamageEngine
             // Spread over every slot, more to the heavy ones and the ones nearer the burst, with some scatter.
             double length = Math.Max(s.Slice.WidthM, 1e-3);
             double enterAt = plate != null ? plateT : 0;
+            // Replay only: the burst sits its standoff out from where the line meets the ship.
+            double hullT = plate != null ? plateT
+                : s.AllBounds().Select(r => RayEnters(r, origin, dir, out double e) ? e : double.MaxValue).DefaultIfEmpty(0).Min();
+            plan.Burst = origin + dir * ((hullT < double.MaxValue ? hullT : 0) - Math.Max(((BlastHit)hit).StandoffM, MinBlastStandoffM));
             plan.Shares = new Dictionary<Slot, double>();
             double total = 0;
             foreach (var slot in s.Slots)
@@ -195,40 +248,63 @@ public sealed class SimpleDamageEngine : IDamageEngine
         var hits = new List<(Slot slot, double t)>();
         foreach (var slot in s.Slots)
         {
-            double first = double.MaxValue;
+            double first = double.MaxValue, last = 0;
             foreach (var b in slot.Bounds)
-                if (RayEnters(b, origin, dir, out double t))
-                    first = Math.Min(first, t);
+                if (RaySpan(b, origin, dir, out double t, out double exit))
+                    (first, last) = (Math.Min(first, t), Math.Max(last, exit));
             if (first < double.MaxValue)
+            {
                 hits.Add((slot, first));
+                plan.Spans[slot] = (origin + dir * first, origin + dir * last);
+            }
         }
         // Ties (blocks entered at the same distance) keep scene order, so the order never depends on the sort.
         plan.Path = hits.Select((h, i) => (h, i)).OrderBy(x => x.h.t).ThenBy(x => x.i).Select(x => x.h.slot).ToList();
 
         // The line passed between components: the hit lands on one, picked by mass.
         if (plan.Path.Count == 0 && s.Slots.Count > 0)
-            plan.Path.Add(PickByMass(s.Slots, rng));
+        {
+            var picked = PickByMass(s.Slots, rng);
+            plan.Path.Add(picked);
+            var from = plan.ArmorSpan?.To ?? origin;
+            plan.Spans[picked] = (from, picked.Center);
+        }
         return plan;
     }
 
-    void Deposit(Scene s, Plan plan)
+    /// <summary>Spends the plan's energy on the slots; adds the hit's path to <paramref name="rays"/> when given.</summary>
+    void Deposit(Scene s, Plan plan, List<ReplayRay>? rays)
     {
+        if (rays != null && plan.ArmorSpan is { } armor && plan.Shares == null && plan.IncomingJ > 0)
+            rays.Add(Ray(armor.From, armor.To, plan.IncomingJ));
         double remaining = plan.ThroughJ;
         if (remaining <= 0)
             return;
         if (plan.Shares != null)
         {
             foreach (var slot in s.Slots)
-                Wreck(s, slot, remaining * plan.Shares[slot]);
+            {
+                double share = remaining * plan.Shares[slot];
+                if (rays != null && share > 0)
+                    rays.Add(Ray(plan.Burst, slot.Center, share));
+                Wreck(s, slot, share);
+            }
             return;
         }
         foreach (var slot in plan.Path)
         {
+            if (rays != null)
+            {
+                var (from, to) = plan.Spans[slot];
+                rays.Add(Ray(from, to, remaining));
+            }
             remaining -= Wreck(s, slot, remaining);
             if (remaining <= 0)
                 break;
         }
     }
+
+    static ReplayRay Ray(Vec2d from, Vec2d to, double energyJ) => new(new Vec3d(from.X, from.Y, 0), new Vec3d(to.X, to.Y, 0), energyJ);
 
     /// <summary>Spends up to <paramref name="energyJ"/> wrecking a slot; returns the energy it took.</summary>
     double Wreck(Scene s, Slot slot, double energyJ)
@@ -257,13 +333,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
     }
 
     /// <summary>Slab test: true when the ray from <paramref name="origin"/> along <paramref name="dir"/> enters the rectangle; <paramref name="t"/> is the distance (0 when it starts inside).</summary>
-    static bool RayEnters(Rect2d r, Vec2d origin, Vec2d dir, out double t)
+    static bool RayEnters(Rect2d r, Vec2d origin, Vec2d dir, out double t) => RaySpan(r, origin, dir, out t, out _);
+
+    /// <summary><see cref="RayEnters"/>, also giving the distance <paramref name="exit"/> where the ray leaves the rectangle.</summary>
+    static bool RaySpan(Rect2d r, Vec2d origin, Vec2d dir, out double t, out double exit)
     {
         double tMin = 0, tMax = double.MaxValue;
         t = 0;
+        exit = 0;
         if (!Slab(origin.X, dir.X, r.X, r.MaxX, ref tMin, ref tMax) || !Slab(origin.Y, dir.Y, r.Y, r.MaxY, ref tMin, ref tMax))
             return false;
         t = tMin;
+        exit = tMax;
         return true;
     }
 

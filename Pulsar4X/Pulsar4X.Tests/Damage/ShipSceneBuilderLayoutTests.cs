@@ -154,6 +154,40 @@ public class ShipSceneBuilderLayoutTests
     }
 
     [Test]
+    public void BurningFuel_KeepsTheSceneHash_ButTheSceneCarriesTheLiveFuel()
+    {
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var methalox = _game.StartingGameData.ProcessedMaterials["methalox"];
+        var xenon = _game.StartingGameData.ProcessedMaterials["xenon-propellant"];
+        var cargo = Blob<CargoStorageDB>(ship);
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).ToHashSet();
+        double fuelKg(ShipScene scene) => scene.Slices[0].Blocks
+            .Where(b => tankSlots.Contains(b.SlotId) && b.Contents == BlockContents.Fuel && b.Bond == BondKind.Loose).Sum(b => b.MassKg);
+
+        var empty = ShipSceneBuilder.Build(ship);
+        Assert.That(cargo.AddCargoByUnit(methalox, 1000), Is.EqualTo(1000));
+        var full = ShipSceneBuilder.Build(ship);
+        Assert.That(cargo.RemoveCargoByUnit(methalox, 600), Is.EqualTo(600));
+        var burnt = ShipSceneBuilder.Build(ship);
+        Assert.That(cargo.AddCargoByUnit(xenon, 50), Is.EqualTo(50)); // a second fuel changes the blended contents material
+        var mixed = ShipSceneBuilder.Build(ship);
+
+        Assert.That(fuelKg(full), Is.EqualTo(1000.0 * methalox.MassPerUnit).Within(1e-6));
+        Assert.That(fuelKg(burnt), Is.EqualTo(400.0 * methalox.MassPerUnit).Within(1e-6), "the engine still sees what is left in the tanks");
+        Assert.That(fuelKg(empty), Is.EqualTo(0));
+        Assert.That(mixed.Materials.Select(m => m.Key), Is.Not.EquivalentTo(burnt.Materials.Select(m => m.Key)));
+        Assert.That(new[] { full.SceneHash, burnt.SceneHash, mixed.SceneHash }, Is.All.EqualTo(empty.SceneHash),
+            "fuel level and mix are state, not structure");
+        Assert.That(burnt.Slices[0].WidthM, Is.EqualTo(empty.Slices[0].WidthM));
+        Assert.That(burnt.Slices[0].HeightM, Is.EqualTo(empty.Slices[0].HeightM));
+
+        ship.RemoveComponent(Blob<ComponentInstancesDB>(ship).BySlot[tankSlots.First()]);
+        Assert.That(ShipSceneBuilder.Build(ship).SceneHash, Is.Not.EqualTo(empty.SceneHash), "losing a tank is a structural change");
+    }
+
+    [Test]
     public void ContentsProfiles_NeverThrow_ForMixturesOrUnknownGoods()
     {
         var table = new MaterialTable(_game.StartingGameData);

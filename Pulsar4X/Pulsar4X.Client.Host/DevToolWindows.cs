@@ -50,6 +50,12 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "damage-replay", "Show Hit Replay Viewer",
+            () => DamageReplayWindow.GetInstance().ToggleActive(),
+            () => DamageReplayWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "debug-gui", "Show Pulsar GUI Debug Window",
             () => DebugGUIWindow.GetInstance().ToggleActive(),
             () => DebugGUIWindow.GetInstance().GetActive(),

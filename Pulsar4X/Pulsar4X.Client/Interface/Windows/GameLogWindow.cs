@@ -126,6 +126,15 @@ namespace Pulsar4X.Client
 
                 DisplayPauseSettings();
 
+                // The host registers the Hit Replay viewer (it reads the engine); the log only offers it.
+                if (_uiState.DevTools.Exists(t => t.Key == "damage-replay"))
+                {
+                    if (ImGui.SmallButton("Hit replays..."))
+                        _uiState.ToggleDevTool("damage-replay");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Recent hits on ships you own or can see, replayed top-down.");
+                }
+
                 var events = _uiState.GameClient?.Galaxy.EventLog;
                 if (events == null || events.Count == 0)
                 {

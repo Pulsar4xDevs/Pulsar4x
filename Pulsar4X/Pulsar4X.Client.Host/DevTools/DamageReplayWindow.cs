@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// Hit Replay viewer: the hits <see cref="DamageService.Replays"/> captured, each drawn top-down (ship frame, nose to the
+    /// right, port up) with its components coloured by health, the incoming hits as arrows and the engine's rays, stepped
+    /// one hit frame at a time. Reads the live game through the host; it changes nothing but the store's dev settings.
+    /// </summary>
+    public class DamageReplayWindow : UniquePulsarGuiWindow<DamageReplayWindow>
+    {
+        /// <summary>Real seconds one replay step stays on screen while playing.</summary>
+        const float PlayStepS = 0.6f;
+
+        IReadOnlyList<DamageReplayRecord> _records = Array.Empty<DamageReplayRecord>();
+        long _seenVersion = -1;
+        long _selectedSequence = -1;
+        int _step;
+        bool _playing;
+        float _playClock;
+        bool _changedOnly = true;
+
+        private DamageReplayWindow()
+        {
+        }
+
+        internal static DamageReplayWindow GetInstance()
+        {
+            if (_uiState.TryGetUniqueWindow<DamageReplayWindow>(out var window))
+                return window;
+            return _uiState.AddUniqueWindow(new DamageReplayWindow());
+        }
+
+        internal override void Display()
+        {
+            if (!IsActive)
+                return;
+
+            ImGui.SetNextWindowSize(new Vector2(1100, 700), ImGuiCond.FirstUseEver);
+            using (var w = Window.Scope("Hit Replay Viewer", ref IsActive))
+            {
+                if (!w.Visible)
+                    return;
+
+                var store = GameLifecycle.Instance?.Game?.Damage.Replays;
+                if (store == null)
+                {
+                    ImGui.Text("No game loaded.");
+                    return;
+                }
+                if (store.Version != _seenVersion)
+                {
+                    _records = store.Snapshot();
+                    _seenVersion = store.Version;
+                }
+
+                var avail = ImGui.GetContentRegionAvail();
+                if (ImGui.BeginChild("ReplayList", new Vector2(340, avail.Y), ImGuiChildFlags.Borders))
+                    DisplayList(store);
+                ImGui.EndChild();
+                ImGui.SameLine();
+                if (ImGui.BeginChild("ReplayDetail", new Vector2(0, avail.Y), ImGuiChildFlags.Borders))
+                {
+                    var record = _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
+                    if (record == null)
+                        ImGui.TextWrapped("Pick a hit on the left. Hits are captured when the target is a player's or a player has a sensor contact on it.");
+                    else
+                        DisplayRecord(record);
+                }
+                ImGui.EndChild();
+            }
+        }
+
+        void DisplayList(DamageReplayStore store)
+        {
+            bool all = store.CaptureAll;
+            if (ImGui.Checkbox("Capture every hit (dev)", ref all))
+                store.CaptureAll = all;
+            int cap = store.Capacity;
+            ImGui.SetNextItemWidth(100);
+            if (ImGui.InputInt("Keep last", ref cap))
+                store.Capacity = Math.Clamp(cap, 1, 1000);
+            ImGui.SameLine();
+            if (ImGui.Button("Clear"))
+                store.Clear();
+            ImGui.Text($"{_records.Count} hit(s) held");
+            ImGui.Separator();
+
+            // Newest first.
+            for (int i = _records.Count - 1; i >= 0; i--)
+            {
+                var r = _records[i];
+                string label = $"{r.GameTime:yyyy-MM-dd HH:mm:ss}  {r.TargetName}\n  {r.EngineId}, {r.Impacts.Count} hit(s): "
+                               + $"{r.ComponentsDamaged} damaged, {r.ComponentsDestroyed} destroyed{(r.ShipDestroyed ? ", SHIP LOST" : "")}"
+                               + $"##replay{r.Sequence}";
+                if (ImGui.Selectable(label, r.Sequence == _selectedSequence))
+                {
+                    _selectedSequence = r.Sequence;
+                    _step = StepCount(r);
+                    _playing = false;
+                }
+            }
+        }
+
+        /// <summary>Steps after "before": one per engine frame, or a single "after" when the engine recorded none.</summary>
+        static int StepCount(DamageReplayRecord r) => r.Replay?.Frames.Count is > 0 and var n ? n : 1;
+
+        void DisplayRecord(DamageReplayRecord r)
+        {
+            ImGui.Text($"{r.TargetName} (entity {r.TargetId}, faction {r.TargetFactionId})  at {r.GameTime:yyyy-MM-dd HH:mm:ss}");
+            ImGui.Text($"Engine: {r.EngineId}   Status: {r.Status}   Scene: {r.Scene.SceneHash}");
+            if (!string.IsNullOrEmpty(r.Message))
+                ImGui.TextWrapped(r.Message);
+            if (r.Replay == null)
+                ImGui.TextDisabled("The engine recorded no replay frames: showing before and after only.");
+
+            int steps = StepCount(r);
+            _step = Math.Clamp(_step, 0, steps);
+            if (ImGui.Button(_playing ? "Pause" : "Play"))
+            {
+                _playing = !_playing;
+                if (_playing && _step >= steps)
+                    _step = 0;
+                _playClock = 0;
+            }
+            if (_playing)
+            {
+                _playClock += ImGui.GetIO().DeltaTime;
+                if (_playClock >= PlayStepS)
+                {
+                    _playClock = 0;
+                    if (_step < steps)
+                        _step++;
+                    else
+                        _playing = false;
+                }
+            }
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X - 160));
+            string stepText = _step == 0 ? "before" : steps == 1 && r.Replay?.Frames.Count is not > 0 ? "after" : $"hit {_step} / {steps}";
+            if (ImGui.SliderInt("##replayStep", ref _step, 0, steps, stepText))
+                _playing = false;
+            ImGui.SameLine();
+            ImGui.Checkbox("Changed only", ref _changedOnly);
+
+            var health = HealthAt(r, _step);
+            float canvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
+            DrawCanvas(r, health, _step, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
+            DisplaySlotTable(r, health);
+        }
+
+        /// <summary>Health by slot after <paramref name="step"/> steps: the "before" values with the first frames laid over.</summary>
+        static Dictionary<string, float> HealthAt(DamageReplayRecord r, int step)
+        {
+            var health = r.Slots.ToDictionary(s => s.SlotId, s => s.HealthBefore);
+            if (step <= 0)
+                return health;
+            var frames = r.Replay?.Frames;
+            if (frames == null || frames.Count == 0)
+                return r.Slots.ToDictionary(s => s.SlotId, s => s.HealthAfter);
+            foreach (var frame in frames.Take(step))
+                foreach (var (slot, h) in frame.HealthBySlot)
+                    health[slot] = h;
+            return health;
+        }
+
+        void DrawCanvas(DamageReplayRecord r, Dictionary<string, float> health, int step, Vector2 size)
+        {
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##replayCanvas", size);
+            bool hovered = ImGui.IsItemHovered();
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(origin, origin + size, Colour(0.08f, 0.09f, 0.11f, 1));
+            draw.PushClipRect(origin, origin + size, true);
+
+            // The ship takes the middle 70% of the canvas; the arrows come in from the margin.
+            double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
+            float scale = (float)Math.Min(size.X * 0.7 / shipW, size.Y * 0.7 / shipH);
+            var centre = origin + size / 2;
+            Vector2 toScreen(double x, double y) => new(centre.X + (float)x * scale, centre.Y - (float)y * scale);
+
+            // Hull outline.
+            var outline = r.Scene.ArmorOutlineM;
+            for (int i = 0; i < outline.Count; i++)
+            {
+                var a = outline[i];
+                var b = outline[(i + 1) % outline.Count];
+                draw.AddLine(toScreen(a.X, a.Y), toScreen(b.X, b.Y), Colour(0.6f, 0.7f, 0.85f, 1), 2f);
+            }
+
+            string? hoverText = null;
+            var mouse = ImGui.GetIO().MousePos;
+            foreach (var zone in r.Scene.Zones)
+            {
+                var b = zone.BoundsM;
+                var p0 = toScreen(b.X, b.MaxY);
+                var p1 = toScreen(b.MaxX, b.Y);
+                uint fill, edge;
+                if (zone.Contents == BlockContents.Armor)
+                {
+                    fill = Colour(0.45f, 0.5f, 0.6f, 0.8f);
+                    edge = Colour(0.7f, 0.75f, 0.85f, 1);
+                }
+                else
+                {
+                    float h = health.TryGetValue(zone.SlotId, out var v) ? v : 1f;
+                    fill = HealthColour(h, zone.Contents is BlockContents.Fuel or BlockContents.Cargo ? 0.35f : 0.6f);
+                    edge = h <= 0 ? Colour(1, 0.2f, 0.2f, 1) : Colour(0.9f, 0.9f, 0.9f, 0.5f);
+                }
+                if (zone.Shape is BlockShape.Circle or BlockShape.CircleShell && zone.RadiusM > 0)
+                {
+                    var c = toScreen(b.Center.X, b.Center.Y);
+                    draw.AddCircleFilled(c, (float)zone.RadiusM * scale, fill);
+                    draw.AddCircle(c, (float)zone.RadiusM * scale, edge);
+                }
+                else
+                {
+                    draw.AddRectFilled(p0, p1, fill);
+                    draw.AddRect(p0, p1, edge);
+                }
+                if (hovered && mouse.X >= p0.X && mouse.X <= p1.X && mouse.Y >= p0.Y && mouse.Y <= p1.Y)
+                {
+                    var slot = r.Slots.FirstOrDefault(s => s.SlotId == zone.SlotId);
+                    hoverText = slot == null ? $"{zone.SlotId} ({zone.Contents})"
+                        : $"{slot.Name}\n{zone.SlotId} ({zone.Contents})\nhealth {health.GetValueOrDefault(zone.SlotId, 1f):P0} (was {slot.HealthBefore:P0})";
+                }
+            }
+
+            // Incoming hits: one arrow per hit up to this step (all of them when there are no frames).
+            var frames = r.Replay?.Frames;
+            bool framed = frames is { Count: > 0 };
+            float arrowLen = (float)Math.Max(shipW, shipH) * 0.3f;
+            for (int i = 0; i < r.Impacts.Count; i++)
+            {
+                if (framed && i >= step)
+                    break;
+                var hit = r.Impacts[i];
+                var (tip, dir) = HullPoint(hit, shipW, shipH);
+                var tail = new Vec2d(tip.X - dir.X * arrowLen, tip.Y - dir.Y * arrowLen);
+                bool current = !framed || i == step - 1;
+                uint col = hit.Kind switch
+                {
+                    "Beam" => Colour(0.3f, 0.8f, 1f, current ? 1 : 0.35f),
+                    "Blast" => Colour(1f, 0.5f, 0.1f, current ? 1 : 0.35f),
+                    _ => Colour(1f, 1f, 0.3f, current ? 1 : 0.35f),
+                };
+                Arrow(draw, toScreen(tail.X, tail.Y), toScreen(tip.X, tip.Y), col);
+            }
+
+            // Engine rays: this step's bright, earlier ones faint.
+            if (framed)
+            {
+                double maxJ = frames!.SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()).Select(x => x.EnergyJ).DefaultIfEmpty(1).Max();
+                for (int i = 0; i < Math.Min(step, frames.Count); i++)
+                {
+                    bool current = i == step - 1;
+                    foreach (var ray in frames[i].Rays ?? Array.Empty<ReplayRay>())
+                    {
+                        float weight = 1.5f + 3f * (float)(Math.Log10(1 + ray.EnergyJ) / Math.Log10(1 + Math.Max(maxJ, 1)));
+                        draw.AddLine(toScreen(ray.OriginM.X, ray.OriginM.Y), toScreen(ray.EndM.X, ray.EndM.Y),
+                            Colour(1f, 0.3f, 0.9f, current ? 0.95f : 0.25f), weight);
+                    }
+                }
+            }
+
+            draw.PopClipRect();
+            draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1), "nose ->   port ^   (arrows: hits, magenta: engine rays)");
+            if (hoverText != null)
+                ImGui.SetTooltip(hoverText);
+        }
+
+        /// <summary>Where a hit's line meets the ship's box, and its unit direction; a line that misses is aimed at the centre.</summary>
+        static (Vec2d Point, Vec2d Dir) HullPoint(DamageReplayImpact hit, double w, double h)
+        {
+            var dir = new Vec2d(hit.Direction.X, hit.Direction.Y);
+            dir = dir.Length > 0 ? dir * (1 / dir.Length) : new Vec2d(-1, 0);
+            var o = new Vec2d(hit.EntryM.X, hit.EntryM.Y);
+            if (!Enter(o, dir, w / 2, h / 2, out double t))
+            {
+                o = dir * -(w + h);
+                Enter(o, dir, w / 2, h / 2, out t);
+            }
+            return (o + dir * t, dir);
+        }
+
+        /// <summary>Slab test against the box ±hx, ±hy; <paramref name="t"/> is the entry distance (0 inside).</summary>
+        static bool Enter(Vec2d o, Vec2d d, double hx, double hy, out double t)
+        {
+            double tMin = 0, tMax = double.MaxValue;
+            t = 0;
+            foreach (var (p, v, half) in new[] { (o.X, d.X, hx), (o.Y, d.Y, hy) })
+            {
+                if (Math.Abs(v) < 1e-12)
+                {
+                    if (p < -half || p > half)
+                        return false;
+                    continue;
+                }
+                double t1 = (-half - p) / v, t2 = (half - p) / v;
+                if (t1 > t2)
+                    (t1, t2) = (t2, t1);
+                tMin = Math.Max(tMin, t1);
+                tMax = Math.Min(tMax, t2);
+                if (tMin > tMax)
+                    return false;
+            }
+            t = tMin;
+            return true;
+        }
+
+        static void Arrow(ImDrawListPtr draw, Vector2 from, Vector2 to, uint colour)
+        {
+            draw.AddLine(from, to, colour, 2.5f);
+            var d = to - from;
+            if (d.Length() < 1)
+                return;
+            d = Vector2.Normalize(d);
+            var n = new Vector2(-d.Y, d.X);
+            draw.AddTriangleFilled(to, to - d * 12 + n * 6, to - d * 12 - n * 6, colour);
+        }
+
+        void DisplaySlotTable(DamageReplayRecord r, Dictionary<string, float> health)
+        {
+            if (!ImGui.BeginTable("ReplaySlots", 6, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
+                return;
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableSetupColumn("Component");
+            ImGui.TableSetupColumn("Slot");
+            ImGui.TableSetupColumn("Before");
+            ImGui.TableSetupColumn("At step");
+            ImGui.TableSetupColumn("After");
+            ImGui.TableSetupColumn("Result");
+            ImGui.TableHeadersRow();
+            foreach (var slot in r.Slots)
+            {
+                bool changed = slot.Destroyed || slot.HealthAfter != slot.HealthBefore;
+                if (_changedOnly && !changed)
+                    continue;
+                float now = health.GetValueOrDefault(slot.SlotId, slot.HealthBefore);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.Text(slot.Name);
+                ImGui.TableNextColumn();
+                ImGui.Text(slot.SlotId);
+                ImGui.TableNextColumn();
+                ImGui.Text($"{slot.HealthBefore:P0}");
+                ImGui.TableNextColumn();
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(HealthColour(now, 1)), $"{now:P0}");
+                ImGui.TableNextColumn();
+                ImGui.Text($"{slot.HealthAfter:P0}");
+                ImGui.TableNextColumn();
+                ImGui.Text(slot.Destroyed ? "destroyed" : changed ? $"-{slot.HealthBefore - slot.HealthAfter:P0}" : "");
+            }
+            ImGui.EndTable();
+        }
+
+        /// <summary>Green at full health, through yellow, to red; dark grey when gone.</summary>
+        static uint HealthColour(float h, float alpha)
+        {
+            if (h <= 0)
+                return Colour(0.2f, 0.2f, 0.2f, alpha);
+            h = Math.Clamp(h, 0f, 1f);
+            return h > 0.5f ? Colour((1 - h) * 2, 0.85f, 0.2f, alpha) : Colour(1f, h * 2 * 0.85f, 0.2f, alpha);
+        }
+
+        static uint Colour(float r, float g, float b, float a) => ImGui.ColorConvertFloat4ToU32(new Vector4(r, g, b, a));
+    }
+}

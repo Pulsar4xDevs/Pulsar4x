@@ -13,6 +13,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 
 namespace Pulsar4X.Tests.Damage;
@@ -303,6 +304,80 @@ public class DamageGameTests
             _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
             Assert.That(_game.Damage.EngineIdFor(npcShip, null), Is.EqualTo("sand-sim"));
         }
+    }
+
+    [Test]
+    public void Replays_AreCapturedForPlayerShips_AndShipsAPlayerSees_OrEverythingInDevMode()
+    {
+        var store = _game.Damage.Replays;
+        store.Clear();
+        store.CaptureAll = false;
+        try
+        {
+            // A player's ship: captured, with the scene, the hit, the engine's rays and the per-slot summary.
+            var playerShip = NewShip();
+            var name = Pulsar4X.Extensions.EntityExtensions.GetOwnersName(playerShip);
+            var impact = ShipFacing.GetFacing(playerShip, playerShip.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+            var hit = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
+            var applied = _game.Damage.ResolveAndApply(playerShip, new DamageEvent[] { hit });
+            var record = store.Snapshot().Single();
+            Assert.That(record.TargetId, Is.EqualTo(playerShip.Id));
+            Assert.That(record.TargetName, Is.EqualTo(name));
+            Assert.That(record.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId));
+            Assert.That(record.GameTime, Is.EqualTo(playerShip.StarSysDateTime));
+            Assert.That(record.Impacts.Single(), Is.EqualTo(new DamageReplayImpact("Kinetic", impact.EntryM, impact.Direction, hit.IncomingEnergyJ, "test-gun")));
+            Assert.That(record.Scene.Zones.Select(z => z.SlotId).Distinct(), Is.SupersetOf(record.Slots.Select(s => s.SlotId)));
+            Assert.That(record.Scene.ArmorOutlineM, Is.Not.Empty);
+            Assert.That(record.Replay!.Frames.Single().Rays, Is.Not.Empty, "the simple engine records its path when a replay is wanted");
+            Assert.That(record.ComponentsDamaged, Is.EqualTo(applied.ComponentsDamaged).And.GreaterThan(0));
+            foreach (var change in applied.Result.Components)
+            {
+                var slot = record.Slots.Single(s => s.SlotId == change.SlotId);
+                Assert.That(slot.HealthBefore, Is.EqualTo(change.PriorHealth), slot.SlotId);
+                Assert.That(slot.HealthAfter, Is.EqualTo(change.Destroyed ? 0f : change.NewHealth), slot.SlotId);
+                Assert.That(slot.Destroyed, Is.EqualTo(change.Destroyed), slot.SlotId);
+            }
+
+            // A ship no player owns or sees: not captured until a player gains a contact, or dev mode is on.
+            // Built by the player's faction (the game master has no materials to build with), then handed to the game master.
+            Entity notAPlayers()
+            {
+                var ship = NewShip();
+                ship.FactionOwnerID = _game.GameMasterFaction.Id;
+                return ship;
+            }
+            var unseen = notAPlayers();
+            Assume.That(_game.Damage.ShouldCaptureReplay(unseen), Is.False, "the game master is not a player and has no contact yet");
+            _game.Damage.ResolveAndApply(unseen, new DamageEvent[] { hit });
+            Assert.That(store.Count, Is.EqualTo(1));
+
+            unseen.Manager.GetSensorContacts(_faction.Id).AddContact(new SensorContact(_faction, unseen, unseen.StarSysDateTime));
+            _game.Damage.ResolveAndApply(unseen, new DamageEvent[] { hit });
+            Assert.That(store.Count, Is.EqualTo(2));
+            Assert.That(store.Snapshot()[^1].TargetId, Is.EqualTo(unseen.Id));
+
+            var other = notAPlayers();
+            store.CaptureAll = true;
+            _game.Damage.ResolveAndApply(other, new DamageEvent[] { hit });
+            Assert.That(store.Snapshot()[^1].TargetId, Is.EqualTo(other.Id));
+        }
+        finally
+        {
+            store.CaptureAll = false;
+            store.Clear();
+        }
+    }
+
+    [Test]
+    public void Replays_AreNotSaved()
+    {
+        _game.Damage.Replays.Clear();
+        _game.Damage.ResolveAndApply(NewShip(), new DamageEvent[] { new KineticHit(new ImpactGeometry(null, new Vec3d(100, 0, 0), new Vec3d(-1, 0, 0)), 0.5, new Vec3d(-15000, 0, 0)) });
+        Assert.That(_game.Damage.Replays.Count, Is.EqualTo(1));
+        var json = Game.Save(_game);
+        Assert.That(json, Does.Not.Contain("DamageReplay").And.Not.Contain("\"Replays\""));
+        Assert.That(Game.Load(json).Damage.Replays.Count, Is.EqualTo(0));
+        _game.Damage.Replays.Clear();
     }
 
     /// <summary>Within 1e-6: the warp heading is a float.</summary>

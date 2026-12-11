@@ -8,7 +8,8 @@ namespace Pulsar4X.Damage.Abstractions;
 /// </summary>
 /// <param name="DesignId">The ship design's id.</param>
 /// <param name="LayoutVersion">Bumped whenever the design's layout changes.</param>
-/// <param name="SceneHash">Changes whenever anything in the scene changes; engines key saved blobs on it.</param>
+/// <param name="SceneHash">Changes whenever the ship's structure changes (layout, slots, structural blocks, armour, their materials); engines
+/// key saved blobs on it. Component health and the current fill of tanks and holds (contents blocks) do not change it.</param>
 /// <param name="Materials">Only the materials the scene uses. Each block's <see cref="SceneBlock.MaterialKey"/> is in here.</param>
 /// <param name="Slices">At least one. The first is the top-down plan (fore-aft × port-starboard).</param>
 /// <param name="CellHintM">Suggested cell size for grid engines.</param>
