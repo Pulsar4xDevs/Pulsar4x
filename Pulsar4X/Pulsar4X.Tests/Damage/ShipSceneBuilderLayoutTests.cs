@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Sensors;
+using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests.Damage;
+
+/// <summary>The damage scene built from the design's ShipLayout, component shapes and materials.</summary>
+[TestFixture]
+[NonParallelizable]
+public class ShipSceneBuilderLayoutTests
+{
+    Game _game = null!;
+    Entity _faction = null!;
+    Entity _planet = null!;
+    FactionInfoDB _info = null!;
+
+    [OneTimeSetUp]
+    public void QuickstartGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
+        Assert.That(created, Is.Not.Null);
+        (_game, _faction) = (created!.Value.game, created.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+        _info = Blob<FactionInfoDB>(_faction);
+        _planet = Blob<ColonyInfoDB>(_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id)).PlanetEntity;
+    }
+
+    static bool IsFuelTank(ComponentDesign d) => d.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.StoreTypeID == ShipDesignLayout.FuelStoreTypeId;
+
+    ShipDesign BiggestDesign() => _info.ShipDesigns.Values.OrderByDescending(d => d.Components.Sum(c => c.count)).ThenBy(d => d.UniqueID, StringComparer.Ordinal).First();
+
+    ShipDesign DesignWith(Func<ComponentDesign, bool> has)
+    {
+        var design = _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).FirstOrDefault(d => d.Components.Any(c => has(c.design)));
+        if (design == null)
+            Assert.Ignore("the quickstart has no such design");
+        return design!;
+    }
+
+    static T Blob<T>(Entity entity) where T : BaseDataBlob
+    {
+        Assert.That(entity.TryGetDataBlob<T>(out var blob), Is.True, typeof(T).Name);
+        return blob!;
+    }
+
+    Entity NewShip(ShipDesign design) => ShipFactory.CreateShip(design, _faction, _planet, "Scene Test");
+
+    [Test]
+    public void SameShip_AndTwoShipsOfOneDesign_GiveTheSameScene()
+    {
+        var design = BiggestDesign();
+        var a = ShipSceneBuilder.Build(NewShip(design));
+        var again = ShipSceneBuilder.Build(NewShip(design));
+        Assert.That(again.SceneHash, Is.EqualTo(a.SceneHash));
+        Assert.That(again.Slices[0].Blocks, Is.EqualTo(a.Slices[0].Blocks));
+        Assert.That(again.Materials, Is.EqualTo(a.Materials));
+        Assert.That(a.LayoutVersion, Is.EqualTo(design.LayoutVersion).And.GreaterThan(0));
+    }
+
+    [Test]
+    public void Layout_UsesTheShipFactorySlotIds_AndBlocksSitInTheirPlacement()
+    {
+        var design = BiggestDesign();
+        var ship = NewShip(design);
+        var scene = ShipSceneBuilder.Build(ship);
+        var layout = design.Layout!;
+        var expected = new List<string>();
+        for (int row = 0; row < design.Components.Count; row++)
+            for (int n = 0; n < design.Components[row].count; n++)
+                expected.Add(ShipFactory.SlotIdFor(row, n, design.Components[row].design));
+        Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(expected));
+        Assert.That(layout.Slots.Select(s => s.SlotId), Is.EquivalentTo(Blob<ComponentInstancesDB>(ship).BySlot.Keys));
+
+        foreach (var block in scene.Slices[0].Blocks.Where(b => b.Contents != BlockContents.Armor))
+        {
+            var r = layout.Find(block.SlotId)!.RectM;
+            Assert.That(block.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-9), block.SlotId);
+            Assert.That(block.BoundsM.MaxX, Is.LessThanOrEqualTo(r.MaxX + 1e-9), block.SlotId);
+            Assert.That(block.BoundsM.Y, Is.GreaterThanOrEqualTo(r.MinY - 1e-9), block.SlotId);
+            Assert.That(block.BoundsM.MaxY, Is.LessThanOrEqualTo(r.MaxY + 1e-9), block.SlotId);
+        }
+    }
+
+    [Test]
+    public void Scene_IsThePlanSlice_PiDOver4Deep_WithItsGeometryIn3D()
+    {
+        var design = BiggestDesign();
+        var scene = ShipSceneBuilder.Build(NewShip(design));
+        var hull = ShipDesignLayout.HullFor(design, ShipDesignLayout.StyleFor(design.LayoutStyleId));
+        var slice = scene.Slices.Single();
+        Assert.That(slice.DepthM, Is.EqualTo(Math.PI * hull.DiameterM / 4).Within(1e-12));
+        Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));
+        Assert.That(scene.Geometry3D, Is.Not.Null);
+        Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(slice.Blocks.Count(b => b.Contents != BlockContents.Armor)));
+        Assert.That(scene.Geometry3D.Modules.All(m => Math.Abs(m.HalfExtentsM.Z - slice.DepthM / 2) < 1e-12), Is.True);
+    }
+
+    [Test]
+    public void Materials_ComeFromTheParticleMaterials_AndBlends()
+    {
+        var scene = ShipSceneBuilder.Build(NewShip(BiggestDesign()));
+        var keys = scene.Materials.Select(m => m.Key).ToList();
+        Assert.That(keys, Is.Unique);
+        Assert.That(scene.Slices[0].Blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(keys));
+        Assert.That(keys.Any(k => k.StartsWith("composite:", StringComparison.Ordinal)), Is.True, "zones mixing resources are blended");
+        Assert.That(keys.Any(k => _game.StartingGameData.ParticleMaterials.ContainsKey(
+            MaterialTable.PartMatIdOf(_game.StartingGameData, k) ?? "")), Is.True, "plain resources keep their own profile");
+        Assert.That(scene.Materials.All(m => m.DensityKgM3 > 0), Is.True);
+    }
+
+    [TestCase("methalox", "composite:lox=0.769|methane=0.231")]
+    [TestCase("hydrolox", "composite:lh2=0.144|lox=0.856")]
+    [TestCase("xenon-propellant", "xenon-propellant")]
+    [TestCase("argon-propellant", "argon-propellant")]
+    public void AFuelTank_SplitsItsShellFromItsContents(string fuelId, string contentsKey)
+    {
+        var design = DesignWith(IsFuelTank);
+        var ship = NewShip(design);
+        var fuel = _game.StartingGameData.ProcessedMaterials[fuelId];
+        var cargo = Blob<CargoStorageDB>(ship);
+        // An empty fuel store of the same size, then only this fuel in it.
+        cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId] = new TypeStore(cargo.TypeStores[ShipDesignLayout.FuelStoreTypeId].MaxVolume);
+        Assert.That(cargo.AddCargoByUnit(fuel, 1000), Is.EqualTo(1000));
+
+        var scene = ShipSceneBuilder.Build(ship);
+        var tankSlots = Blob<ComponentInstancesDB>(ship).BySlot.Where(kv => IsFuelTank(kv.Value.Design)).Select(kv => kv.Key).ToList();
+        var fuelBlocks = scene.Slices[0].Blocks.Where(b => tankSlots.Contains(b.SlotId) && b.Contents == BlockContents.Fuel && b.Bond == BondKind.Loose).ToList();
+        Assert.That(fuelBlocks, Is.Not.Empty);
+        Assert.That(fuelBlocks.Select(b => b.MaterialKey).Distinct(), Is.EqualTo(new[] { contentsKey }));
+        Assert.That(fuelBlocks.Sum(b => b.MassKg), Is.EqualTo(1000.0 * fuel.MassPerUnit).Within(1e-6), "the tanks hold the whole store between them");
+        var shells = scene.Slices[0].Blocks.Where(b => tankSlots.Contains(b.SlotId) && b.Shape == BlockShape.RectangleShell).ToList();
+        Assert.That(shells, Is.Not.Empty, "the tank wall is its own block");
+        Assert.That(shells.Select(b => b.MaterialKey), Has.None.EqualTo(contentsKey));
+    }
+
+    [Test]
+    public void ContentsProfiles_NeverThrow_ForMixturesOrUnknownGoods()
+    {
+        var table = new MaterialTable(_game.StartingGameData);
+        Assert.That(table.ContentsProfileOf("methalox", 1197).Density, Is.GreaterThan(422.6).And.LessThan(1141));
+        Assert.That(table.ContentsProfileOf("rp-1", 810).Key, Is.EqualTo("rp-1"));
+        Assert.That(table.ContentsProfileOf("xenon-propellant", 2000).Density, Is.EqualTo(2000));
+        var unknown = table.ContentsProfileOf("no-such-good", 0);
+        Assert.That(unknown.Key, Is.EqualTo("contents:no-such-good"));
+        Assert.That(unknown.Density, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void SensorDishes_AreSurfaceMounts_OutsideTheArmor()
+    {
+        var design = DesignWith(d => d.HasAttribute<SensorReceiverAtb>());
+        var data = _game.StartingGameData;
+        var sensors = ShipDesignLayout.SlotInputs(design, data).Where(s => s.Category == CoreCategory.Sensors).ToList();
+        Assert.That(sensors, Is.Not.Empty);
+        Assert.That(sensors.Select(s => s.MountKind), Is.All.EqualTo(LayoutMountKind.Surface));
+        var layout = design.GetOrCreateLayout(data);
+        foreach (var sensor in sensors)
+            Assert.That(layout.Find(sensor.SlotId)!.Side, Is.Not.EqualTo(SlotSide.Inside), sensor.SlotId);
+    }
+
+    [Test]
+    public void Relayout_KeepsAPinnedSlotWhereItWas_AndBumpsTheVersion()
+    {
+        var design = BiggestDesign().Clone(_info);
+        var data = _game.StartingGameData;
+        var first = design.GetOrCreateLayout(data);
+        var moved = first.Slots[0] with { Pinned = true, RectM = first.Slots[0].RectM with { Centre = new Vec2(first.Slots[0].RectM.Centre.X + 100, 0) } };
+        design.Layout = first with { Slots = first.Slots.Select(s => s.SlotId == moved.SlotId ? moved : s).ToList() };
+
+        var second = design.Relayout(data);
+        Assert.That(second.LayoutVersion, Is.EqualTo(first.LayoutVersion + 1));
+        Assert.That(second.Find(moved.SlotId)!.RectM, Is.EqualTo(moved.RectM));
+        Assert.That(second.Find(moved.SlotId)!.Pinned, Is.True);
+        Assert.That(design.GetOrCreateLayout(data), Is.SameAs(second), "a layout that still fits the design is kept");
+    }
+
+    [Test]
+    public void ADesignWithoutALayout_LoadsAndGetsOneWhenHit_AndALayoutSurvivesTheSave()
+    {
+        var withLayout = BiggestDesign();
+        var saved = withLayout.GetOrCreateLayout(_game.StartingGameData);
+        var without = _info.ShipDesigns.Values.First(d => d != withLayout);
+        without.Layout = null;
+
+        var loaded = Game.Load(Game.Save(_game));
+        var loadedInfo = Blob<FactionInfoDB>(loaded.Factions[_faction.Id]);
+        var loadedWithout = loadedInfo.ShipDesigns[without.UniqueID];
+        Assert.That(loadedWithout.Layout, Is.Null);
+        Assert.That(loadedWithout.LayoutVersion, Is.EqualTo(0));
+
+        var back = loadedInfo.ShipDesigns[withLayout.UniqueID].Layout;
+        Assert.That(back, Is.Not.Null);
+        Assert.That(back!.Slots, Is.EqualTo(saved.Slots));
+        Assert.That(back.ArmorOutlineM, Is.EqualTo(saved.ArmorOutlineM));
+        Assert.That(back.SliceDepthM, Is.EqualTo(saved.SliceDepthM));
+        Assert.That(back.LayoutVersion, Is.EqualTo(saved.LayoutVersion));
+
+        var planet = Blob<ColonyInfoDB>(loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id)).PlanetEntity;
+        var ship = ShipFactory.CreateShip(loadedWithout, loaded.Factions[_faction.Id], planet, "Loaded");
+        var scene = ShipSceneBuilder.Build(ship);
+        Assert.That(scene.Slices[0].Blocks, Is.Not.Empty);
+        Assert.That(loadedWithout.Layout, Is.Not.Null);
+    }
+
+    [Test]
+    public void AShipWithAPartTheDesignDoesNotPlace_GetsItsOwnLayout()
+    {
+        var design = BiggestDesign();
+        var ship = NewShip(design);
+        var extra = new ComponentInstance(design.Components[0].design);
+        ship.AddComponent(extra);
+        var scene = ShipSceneBuilder.Build(ship);
+        Assert.That(scene.Slices[0].Blocks.Select(b => b.SlotId), Has.Member(extra.SlotId));
+        Assert.That(scene.LayoutVersion, Is.EqualTo(design.LayoutVersion + 1));
+        Assert.That(ShipSceneBuilder.Build(ship).SceneHash, Is.EqualTo(scene.SceneHash));
+    }
+}

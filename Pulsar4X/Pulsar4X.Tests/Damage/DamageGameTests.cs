@@ -268,7 +268,8 @@ public class DamageGameTests
         var ship = NewShip();
         var scene = ShipSceneBuilder.Build(ship);
         var blocks = scene.Slices.Single().Blocks;
-        Assert.That(blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId), Is.EquivalentTo(Parts(ship).BySlot.Keys));
+        // A component cut into zones has several blocks: compare the slots, not the blocks.
+        Assert.That(blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId).Distinct(), Is.EquivalentTo(Parts(ship).BySlot.Keys));
         Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
         if (_design.Armor.type != null && _design.Armor.thickness > 0)
             Assert.That(blocks.Count(b => b.Contents == BlockContents.Armor), Is.EqualTo(4));
