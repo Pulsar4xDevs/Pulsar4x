@@ -75,16 +75,17 @@ public class FuelTankMergeTests
             .Single(d => d.UniqueID == id);
 
     // The scenario starting tanks, now stainless steel shells: volume, mass, build points. Credits = mass, stainless
-    // steel = mass. Before the legacy shells were removed they were flat 4 mm tanks (1000000: 1547025 kg, 1000: 15461,
-    // 1500: 20261, 3000: 32167, 25: 1319, 50: 2096, 135: 4066, 450: 9077; see docs/plans/legacy-fuel-tank-removal.md).
-    [TestCase("warp-tech-start", "default-design-fuel-farm-5000k", 1000000, 23970063, 2397006)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 24020, 2402)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 36005, 3600)]
-    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 71960, 7196)]
-    [TestCase("testing", "default-design-fuel-tank-25", 25, 1040, 104)]
-    [TestCase("testing", "default-design-fuel-tank-50", 50, 1622, 162)]
-    [TestCase("testing", "default-design-fuel-tank-135", 135, 3285, 328)]
-    [TestCase("testing", "default-design-fuel-tank-450", 450, 10836, 1083)]
+    // steel = mass. Before the legacy shells were removed they were flat 4 mm tanks (1000: 15461, 1500: 20261,
+    // 3000: 32167, 25: 1319, 50: 2096, 135: 4066, 450: 9077; see docs/plans/legacy-fuel-tank-removal.md). With
+    // stainless at 900 MPa and a 4 mm minimum gauge (Jon, 11 Dec 2026) all of them sit on the 4 mm floor again, so
+    // each is that mass plus the 50 kg fittings. The colony fuel farm is a fuel-farm design (FuelFarmTests).
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1000", 1000, 15511, 1551)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-1500", 1500, 20311, 2031)]
+    [TestCase("warp-tech-start", "default-design-fuel-tank-3000", 3000, 32217, 3221)]
+    [TestCase("testing", "default-design-fuel-tank-25", 25, 1369, 136)]
+    [TestCase("testing", "default-design-fuel-tank-50", 50, 2146, 214)]
+    [TestCase("testing", "default-design-fuel-tank-135", 135, 4116, 411)]
+    [TestCase("testing", "default-design-fuel-tank-450", 450, 9127, 912)]
     public void ScenarioTankDesigns_AreStainlessFuelTanks_WithTheirVolume(string scenario, string designId, double volume, long mass, long buildPoints)
     {
         var blueprint = scenario == "testing" ? TestingScenarioDesign(designId) : WarpTechStore().ComponentDesigns[designId];
@@ -239,8 +240,8 @@ public class FuelTankMergeTests
         Assert.That(designer.VolumeM3Value, Is.EqualTo(volume.Value));
         long massAtTenMetres = designer.MassValue;
         Assert.That(massAtTenMetres, Is.GreaterThan(NewStainless2500));
-        Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.01).Within(1e-12),
-            "pressure-limited: 0.3 MPa * 10 m / (2 * 300 MPa / 2)");
+        Assert.That(designer.ComponentDesignProperties["Shell Thickness"].Value, Is.EqualTo(0.004).Within(1e-12),
+            "gauge-limited: 0.3 MPa * 10 m / (2 * 900 MPa / 2) = 3.3 mm, under the 4 mm minimum gauge");
 
         volume.SetValueFromInput(500);
         Assert.That(volume.IsLinkDerived, Is.False);
@@ -284,12 +285,13 @@ public class FuelTankMergeTests
 
     // The pressure-vessel shell: wall t = Max(minimum gauge, P * r / (2 * strength / SF)), P 0.3 MPa, SF 2,
     // dry weight = 1.333 * Pi * (r^3 - (r - t)^3) * density + 50 kg fittings.
-    const long NewStainless2500 = 59975; // t 8.42 mm (pressure-limited)
-    const long NewStainless1000 = 24020; // t 6.20 mm (pressure-limited)
+    // Stainless steel: 900 MPa, 4 mm minimum gauge, so tanks up to r 12 m (about 7,200 m^3) sit on the gauge.
+    const long NewStainless2500 = 28534; // t 4 mm (gauge-limited; pressure would need 2.8 mm)
+    const long NewStainless1000 = 15511; // t 4 mm (gauge-limited; pressure would need 2.1 mm)
 
     // Material, strength (MPa), minimum gauge, density, build points and credits per kg, resource.
-    // At 2500 m^3 (r 8.42 m) every material is pressure-limited.
-    [TestCase("stainless-steel", 300, 0.003, 8000, 0.1, 1.0, "stainless-steel")]
+    // At 10,000 m^3 (r 13.37 m) every material is pressure-limited.
+    [TestCase("stainless-steel", 900, 0.004, 8000, 0.1, 1.0, "stainless-steel")]
     [TestCase("aluminium", 250, 0.004, 2700, 0.15, 1.1, "aluminium")]
     [TestCase("carbon-fibre", 600, 0.002, 1600, 1.5, 12.0, "carbon-fibre")]
     public void EachMaterial_SetsMassCostAndBuildPoints(string material, double strength, double minGauge, double density,
@@ -297,9 +299,9 @@ public class FuelTankMergeTests
     {
         var (_, faction, data) = Faction();
         var design = Create(faction, data, Blueprint("tank-" + material, Template,
-            ("Shell Material", new JValue(material)), ("Tank Volume", new JValue(2500))));
+            ("Shell Material", new JValue(material)), ("Tank Volume", new JValue(10000))));
 
-        double r = Math.Pow(3 * (2500 / (4 * Math.PI)), 1.0 / 3);
+        double r = Math.Pow(3 * (10000 / (4 * Math.PI)), 1.0 / 3);
         double thickness = Math.Max(minGauge, 0.3 * r / (2 * strength / 2));
         Assert.That(thickness, Is.GreaterThan(minGauge));
         double shell = 1.333 * Math.PI * (Math.Pow(r, 3) - Math.Pow(r - thickness, 3)) * density + 50;
@@ -308,7 +310,7 @@ public class FuelTankMergeTests
         Assert.That(design.IndustryPointCosts, Is.EqualTo((long)(design.MassPerUnit * buildPointsPerKg)));
         Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { [resource] = design.MassPerUnit }),
             "only the chosen material is a cost line");
-        Assert.That(design.VolumePerUnit, Is.EqualTo(2500));
+        Assert.That(design.VolumePerUnit, Is.EqualTo(10000));
         Assert.That(design.DisplayProperties["Shell Density"], Is.EqualTo(density));
         Assert.That(design.DisplayProperties["Shell Thickness"], Is.EqualTo(thickness).Within(1e-12));
         Assert.That(design.DisplayProperties["Shell Strength"], Is.EqualTo(strength));
@@ -446,7 +448,8 @@ public class FuelTankMergeTests
         Assert.That(options.Select(o => o.Label), Is.EqualTo(MaterialLabels));
         Assert.That(options.Select(o => o.Value), Is.EqualTo(Materials));
 
-        // New stainless at 1000 m^3: r 6.20 m, t = 0.3 * r / (2 * 300 / 2) = 6.20 mm, shell + 50 kg fittings.
+        // New stainless at 1000 m^3: r 6.20 m, pressure needs 0.3 * r / (2 * 900 / 2) = 2.07 mm, so t is the 4 mm
+        // minimum gauge; shell + 50 kg fittings.
         var steel = options[0];
         Assert.That(steel.Mass, Is.EqualTo(NewStainless1000));
         Assert.That(steel.CreditCost, Is.EqualTo(NewStainless1000));
@@ -454,7 +457,7 @@ public class FuelTankMergeTests
         Assert.That(steel.Volume, Is.EqualTo(1000));
         Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 }));
         Assert.That(steel.DisplayStats["Shell Density"], Is.EqualTo(8000));
-        Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.3 * Math.Pow(3 * 1000 / (4 * Math.PI), 1.0 / 3) / 300).Within(1e-12));
+        Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004).Within(1e-12));
         Assert.That(steel.DisplayStats["Fittings Mass"], Is.EqualTo(50));
         Assert.That(steel.DisplayStats["Dry Weight"], Is.EqualTo(NewStainless1000).Within(1));
         Assert.That(steel.DisplayStats.Keys, Has.No.Member("Shell Areal Mass"));
@@ -481,8 +484,10 @@ public class FuelTankMergeTests
     }
 
     // Each material's numbers at 2500 m^3 as they were before the legacy shells were removed (stainless and carbon
-    // fibre as given in docs/plans/fuel-tank-merge.md): removing them changes none of the three.
-    [TestCase("stainless-steel", 59975, 59975, 5997)]
+    // fibre as given in docs/plans/fuel-tank-merge.md): removing them changes none of the three. Stainless steel then
+    // moved from 300 MPa / 3 mm (59975 kg) to 900 MPa / 4 mm (Jon, 11 Dec 2026): gauge-limited, the old flat 4 mm
+    // tank plus the 50 kg fittings.
+    [TestCase("stainless-steel", 28534, 28534, 2853)]
     [TestCase("carbon-fibre", 6045, 72540, 9067)]
     public void TheThreeMaterials_KeepTheirNumbers(string material, long mass, int credits, long buildPoints)
     {

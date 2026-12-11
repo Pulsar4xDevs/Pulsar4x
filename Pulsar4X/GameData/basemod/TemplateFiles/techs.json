@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, cryogenic steel alloys, academy and administration techs.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -42,6 +42,7 @@
           "tech-construction-automation",
           "tech-industrial-energy-efficiency",
           "tech-composite-materials",
+          "tech-cryogenic-steel-alloys",
           "tech-academy-larger-classes",
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
@@ -1251,6 +1252,18 @@
           "carbon-fibre"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-cryogenic-steel-alloys",
+      "Name": "Cryogenic Steel Alloys",
+      "Description": "Cold-worked austenitic stainless steels that stay tough at cryogenic temperatures. Stainless steel fuel tank shells: strength 900 MPa at level 0, +100 MPa a level, to 1,300 MPa; minimum gauge 4.0 mm at level 0, then 3.8, 3.6, 3.3 and 3.0 mm. Applies to tanks designed after the research. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 4,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1000"
     }
   },
   {

@@ -30,7 +30,7 @@ public class ResearchCategoryRollTests
         ["tech-category-power"] = 16,
         ["tech-category-mining"] = 9,
         ["tech-category-sensors"] = 9,
-        ["tech-category-construction-production"] = 8,
+        ["tech-category-construction-production"] = 9, // + Cryogenic Steel Alloys, 11 Dec 2026
         ["tech-category-missiles-kinetic-weapons"] = 8,
         ["tech-category-biology-genetics"] = 7,
         ["tech-category-bureaucracy"] = 4,

@@ -1029,16 +1029,16 @@
         {
           "Name": "Shell Strength",
           "Units": "MPa",
-          "DescriptionFormula": "'Design allowable stress of the shell material, before the safety factor.'",
+          "DescriptionFormula": "'Design allowable stress of the shell material, before the safety factor. Stainless steel is cold-worked cryogenic steel: 900 MPa, and 100 MPa more a level of Cryogenic Steel Alloys.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 250, if(PropertyValue('Shell Material') = 'carbon-fibre', 600, 300))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 250, if(PropertyValue('Shell Material') = 'carbon-fibre', 600, 900 + 100 * TechData('tech-cryogenic-steel-alloys')))"
         },
         {
           "Name": "Minimum Gauge",
           "Units": "m",
-          "DescriptionFormula": "'The thinnest wall that can be made and handled. Small tanks use this; large tanks are thicker to hold the pressure.'",
+          "DescriptionFormula": "'The thinnest wall that can be made and handled. Small tanks use this; large tanks are thicker to hold the pressure. Stainless steel: 4 mm, down to 3 mm with Cryogenic Steel Alloys.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.004, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.002, 0.003))"
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.004, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.002, if(TechData('tech-cryogenic-steel-alloys') = 4, 0.003, if(TechData('tech-cryogenic-steel-alloys') = 3, 0.0033, if(TechData('tech-cryogenic-steel-alloys') = 2, 0.0036, if(TechData('tech-cryogenic-steel-alloys') = 1, 0.0038, 0.004))))))"
         },
         {
           "Name": "Shell Thickness",
