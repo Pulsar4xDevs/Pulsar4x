@@ -421,7 +421,7 @@ namespace Pulsar4X.Factions
             });
 
             string message = $"{sponsor.GetDataBlob<NameDB>().DefaultName} has chartered {companyName} to supply {goodName}.";
-            EventManager.Instance.Publish(Event.Create(
+            game.Events.Publish(Event.Create(
                 EventType.NpcCompanySpawned, now, message, company.Id, system.ID, colony.Id,
                 game.Factions.Keys.ToList()));
             return colony;
@@ -487,7 +487,7 @@ namespace Pulsar4X.Factions
             }
 
             string message = $"{company.GetDataBlob<NameDB>().DefaultName} has folded back into {sponsor.GetDataBlob<NameDB>().DefaultName}.";
-            EventManager.Instance.Publish(Event.Create(
+            game.Events.Publish(Event.Create(
                 EventType.NpcCompanyFolded, now, message, sponsor.Id, record.SystemId, colony?.Id,
                 game.Factions.Keys.ToList()));
 

@@ -204,7 +204,7 @@ namespace Pulsar4X.People
                 factionInfoDB.Commanders.Remove(commanderToDestroy);
             }
 
-            EventManager.Instance.Publish(
+            game.Events.Publish(
                 Event.Create(
                     EventType.CrewLosses,
                     commanderToDestroy.Manager.StarSysDateTime,

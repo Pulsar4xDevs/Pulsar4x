@@ -252,7 +252,7 @@ namespace Pulsar4X.Fleets
 
             // Fleet operations reshape the faction's fleet tree via TreeHierarchyDB (no entity add/
             // remove), so signal the change explicitly for any observers (e.g. the API layer).
-            MessagePublisher.Instance.Publish(Message.Create(MessageTypes.FleetReorganized, factionId: RequestingFactionGuid));
+            _factionEntity.Manager.Game.Messages.Publish(Message.Create(MessageTypes.FleetReorganized, factionId: RequestingFactionGuid));
 
             _isFinished = true;
         }

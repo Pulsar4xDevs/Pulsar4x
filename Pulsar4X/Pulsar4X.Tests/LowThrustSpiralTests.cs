@@ -251,21 +251,21 @@ public class LowThrustSpiralTests
         Assert.That(leg.Status, Is.EqualTo(LowThrustSpiralStatus.Burning));
 
         int shipId = ship.Id;
-        var nextId = EntityIDGenerator.NextId;
-        var counter = Game.EntityIDCounter;
+        var nextId = scene.Game.NextEntityID;
+        var counter = scene.Game.EntityIDCounter;
         Game loaded;
         try
         {
             string json = Game.Save(scene.Game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
+            scene.Game.NextEntityID = 0;
+            scene.Game.EntityIDCounter = 0;
             loaded = Game.Load(json);
             loaded.Settings.EnforceSingleThread = true;
         }
         finally
         {
-            if (Game.EntityIDCounter < counter) Game.EntityIDCounter = counter;
-            if (EntityIDGenerator.NextId < nextId) EntityIDGenerator.NextId = nextId;
+            if (scene.Game.EntityIDCounter < counter) scene.Game.EntityIDCounter = counter;
+            if (scene.Game.NextEntityID < nextId) scene.Game.NextEntityID = nextId;
         }
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var copy), Is.True);

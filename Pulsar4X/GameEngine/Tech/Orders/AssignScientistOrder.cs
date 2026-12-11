@@ -82,7 +82,7 @@ public class AssignScientistOrder : EntityAction
         }
 
         // From the lab perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyLabScientistAssigned,
                     atDateTime,
@@ -92,7 +92,7 @@ public class AssignScientistOrder : EntityAction
                     _labEntity.Id));
 
         // From the scientist perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.ScientistAssignedToLab,
                     atDateTime,

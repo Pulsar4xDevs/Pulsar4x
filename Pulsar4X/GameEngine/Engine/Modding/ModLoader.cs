@@ -647,6 +647,8 @@ namespace Pulsar4X.Modding
 
         private void ApplyDataFiles(string directory, List<string> dataFiles, string modNamespace, ModDataStore baseData)
         {
+            // The minerals and materials read here take their cargoable ids from the store, never from a game in play.
+            using var ids = Pulsar4X.Engine.EntityIDGenerator.EnterModStore(baseData.Ids);
             // One corrupt file still stops the load, but the message names the mod and file first.
             foreach (var modDataFile in dataFiles)
             {

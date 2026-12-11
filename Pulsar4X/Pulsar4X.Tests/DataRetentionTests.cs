@@ -36,12 +36,6 @@ public class DataRetentionTests
 
     static double ValueOf(int dayIndex) => Math.Sin(dayIndex * 0.37) * 100 + dayIndex % 11;
 
-    [SetUp]
-    public void SetUp() => EventManager.Instance.Clear();
-
-    [TearDown]
-    public void TearDown() => EventManager.Instance.Clear();
-
     // ---- tiered history ----
 
     [Test]
@@ -183,14 +177,15 @@ public class DataRetentionTests
     public void EventLog_CountLimit_DropsTheOldestOfThatTypeOnly()
     {
         var retention = new EventLogRetention { DefaultMaxCount = 3, DefaultMaxAgeDays = 0, PerType = new() };
+        var bus = new EventManager();
         var log = FactionEventLog.Create(1, null!, null, retention);
-        log.Subscribe();
+        log.Subscribe(bus);
         var day = new DateTime(2100, 1, 1);
         for (int i = 0; i < 5; i++)
         {
-            EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, day, "research " + i, 1));
+            bus.Publish(Event.Create(EventType.ResearchCompleted, day, "research " + i, 1));
             if (i < 2)
-                EventManager.Instance.Publish(Event.Create(EventType.GeoSurveyCompleted, day, "survey " + i, 1));
+                bus.Publish(Event.Create(EventType.GeoSurveyCompleted, day, "survey " + i, 1));
         }
 
         var events = log.GetEvents().ToList();
@@ -212,15 +207,16 @@ public class DataRetentionTests
             DefaultMaxAgeDays = 0,
             PerType = new() { { EventType.MarketTradeSettled, new EventLogLimit(0, 10) } },
         };
+        var events = new EventManager();
         var log = SpaceMasterEventLog.Create(retention);
-        log.Subscribe();
+        log.Subscribe(events);
         var day0 = new DateTime(2100, 1, 1);
-        EventManager.Instance.Publish(Event.Create(EventType.MarketTradeSettled, day0, "trade A", 1));
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, day0, "research R", 1));
-        EventManager.Instance.Publish(Event.Create(EventType.MarketTradeSettled, day0.AddDays(5), "trade B", 1));
+        events.Publish(Event.Create(EventType.MarketTradeSettled, day0, "trade A", 1));
+        events.Publish(Event.Create(EventType.ResearchCompleted, day0, "research R", 1));
+        events.Publish(Event.Create(EventType.MarketTradeSettled, day0.AddDays(5), "trade B", 1));
         Assert.That(log.GetEvents().Count, Is.EqualTo(3));
 
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, day0.AddDays(12), "research S", 1));
+        events.Publish(Event.Create(EventType.ResearchCompleted, day0.AddDays(12), "research S", 1));
 
         Assert.That(log.GetEvents().Select(e => e.Message), Is.EqualTo(new[] { "research R", "trade B", "research S" }),
             "trade A is past 10 days; research has no age limit; trade B is 7 days old");
@@ -232,20 +228,21 @@ public class DataRetentionTests
     public void EventLog_SettingsOverride_ChangesWhatIsKept()
     {
         var retention = new EventLogRetention { DefaultMaxCount = 0, DefaultMaxAgeDays = 0, PerType = new() };
+        var events = new EventManager();
         var log = FactionEventLog.Create(1, null!, null, retention);
-        log.Subscribe();
+        log.Subscribe(events);
         var day = new DateTime(2100, 1, 1);
         for (int i = 0; i < 6; i++)
-            EventManager.Instance.Publish(Event.Create(EventType.ProductionCompleted, day, "built " + i, 1));
+            events.Publish(Event.Create(EventType.ProductionCompleted, day, "built " + i, 1));
         Assert.That(log.GetEvents().Count, Is.EqualTo(6), "no limit keeps everything");
 
         // The log reads the live settings object, so a change applies from the next event.
         retention.PerType[EventType.ProductionCompleted] = new EventLogLimit(2, 0);
-        EventManager.Instance.Publish(Event.Create(EventType.ProductionCompleted, day, "built 6", 1));
+        events.Publish(Event.Create(EventType.ProductionCompleted, day, "built 6", 1));
         Assert.That(log.GetEvents().Select(e => e.Message), Is.EqualTo(new[] { "built 5", "built 6" }));
 
         log.Retention = null;
-        EventManager.Instance.Publish(Event.Create(EventType.ProductionCompleted, day, "built 7", 1));
+        events.Publish(Event.Create(EventType.ProductionCompleted, day, "built 7", 1));
         Assert.That(log.GetEvents().Count, Is.EqualTo(3), "no retention keeps everything again");
         log.Unsubscribe();
     }
@@ -294,7 +291,7 @@ public class DataRetentionTests
         var playerId = game.LocalHumanFactionId;
         var log = game.Factions[playerId].GetDataBlob<FactionInfoDB>().EventLog;
         for (int i = 0; i < 4; i++)
-            EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, now, "r" + i, playerId));
+            game.Events.Publish(Event.Create(EventType.ResearchCompleted, now, "r" + i, playerId));
         Assert.That(log.Trimmed, Is.EqualTo(2));
 
         var daily = power.History.ToList();
@@ -319,7 +316,7 @@ public class DataRetentionTests
         var loadedLog = loaded.Factions[playerId].GetDataBlob<FactionInfoDB>().EventLog;
         Assert.That(loadedLog.Trimmed, Is.EqualTo(2));
         Assert.That(loadedLog.Retention, Is.SameAs(settings.EventLog), "the limits are attached again after load");
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, now, "r4", playerId));
+        loaded.Events.Publish(Event.Create(EventType.ResearchCompleted, now, "r4", playerId));
         Assert.That(loadedLog.GetEvents().Where(e => e.EventType == EventType.ResearchCompleted).Select(e => e.Message),
             Is.EqualTo(new[] { "r3", "r4" }));
         Assert.That(loadedLog.Trimmed, Is.EqualTo(3));
@@ -333,7 +330,7 @@ public class DataRetentionTests
         var masterLog = loaded.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
         int before = masterLog.GetEvents().Count;
 
-        EventManager.Instance.Publish(Event.Create(EventType.ResearchCompleted, loaded.TimePulse.GameGlobalDateTime, "once", loaded.LocalHumanFactionId));
+        loaded.Events.Publish(Event.Create(EventType.ResearchCompleted, loaded.TimePulse.GameGlobalDateTime, "once", loaded.LocalHumanFactionId));
 
         Assert.That(masterLog.GetEvents().Count, Is.EqualTo(before + 1));
     }
@@ -383,8 +380,6 @@ public class DataRetentionTests
 
     static Game Load(string json)
     {
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         return Game.Load(json);
     }
 

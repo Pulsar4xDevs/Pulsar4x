@@ -129,7 +129,8 @@ namespace Pulsar4X.Engine
         private void InvokeDateChange(object state)
         {
             Event e = Event.Create(EventType.GlobalDateChange, GameGlobalDateTime, "Game Global Date Change");
-            EventManager.Instance.Publish(e);
+            // Null while the save is read (the setter runs before Initialize); nobody listens yet then.
+            _game?.Events.Publish(e);
 
             GameGlobalDateChangedEvent?.Invoke(GameGlobalDateTime);
         }
@@ -406,6 +407,8 @@ namespace Pulsar4X.Engine
         private bool AdvanceOneStep(DateTime targetDateTime)
         {
             StarSystem? current = null;
+            // The step runs on a pool thread: the static id and event paths on this thread work for this game.
+            using var gameScope = _game.EnterScope();
             try
             {
                 // From here to ApplyPending, a transfer between systems from any thread is queued.

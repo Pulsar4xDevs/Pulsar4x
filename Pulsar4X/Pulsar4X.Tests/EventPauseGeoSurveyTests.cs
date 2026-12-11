@@ -60,7 +60,7 @@ public class EventPauseGeoSurveyTests
 
         var exits = new List<Event>();
         Action<Event> onExit = e => exits.Add(e);
-        EventManager.Instance.Subscribe(EventType.WarpExited, onExit);
+        game.Events.Subscribe(EventType.WarpExited, onExit);
         try
         {
             var order = translator.Translate(player, fleet, new GeoSurveyCommand(fleet.Id, venus.Id));
@@ -143,7 +143,7 @@ public class EventPauseGeoSurveyTests
         }
         finally
         {
-            EventManager.Instance.Unsubscribe(EventType.WarpExited, onExit);
+            game.Events.Unsubscribe(EventType.WarpExited, onExit);
         }
     }
 

@@ -147,7 +147,7 @@ public class GeoSurveyOrder : EntityAction
     {
         if (entity?.Manager == null)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        entity.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             entityId: entity.Id,
             systemId: entity.Manager.ManagerID,

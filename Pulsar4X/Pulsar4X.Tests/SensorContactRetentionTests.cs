@@ -27,12 +27,6 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class SensorContactRetentionTests
 {
-    [SetUp]
-    public void SetUp() => EventManager.Instance.Clear();
-
-    [TearDown]
-    public void TearDown() => EventManager.Instance.Clear();
-
     [Test]
     public void ReacquiredEntity_NewContactReplacesTheOld_OldStopsListening()
     {
@@ -42,13 +36,13 @@ public class SensorContactRetentionTests
         var info = faction.GetDataBlob<FactionInfoDB>();
 
         var first = new SensorContact(faction, target, now);
-        Assert.That(Subscriptions(first), Is.EqualTo(1));
+        Assert.That(Subscriptions(game, first), Is.EqualTo(1));
         var second = new SensorContact(faction, target, now.AddDays(1));
 
         Assert.That(info.SensorContacts[target.Id], Is.SameAs(second));
         Assert.That(info.SensorContacts.Count(kv => kv.Key == target.Id), Is.EqualTo(1));
-        Assert.That(Subscriptions(first), Is.EqualTo(0), "the replaced contact no longer listens for the entity's removal");
-        Assert.That(Subscriptions(second), Is.EqualTo(1));
+        Assert.That(Subscriptions(game, first), Is.EqualTo(0), "the replaced contact no longer listens for the entity's removal");
+        Assert.That(Subscriptions(game, second), Is.EqualTo(1));
         second.Unsubscribe();
     }
 
@@ -73,7 +67,7 @@ public class SensorContactRetentionTests
 
         Assert.That(SensorContactRetention.ForgetDestroyed(info, now.AddDays(days), game.Settings.Retention), Is.EqualTo(1));
         Assert.That(info.SensorContacts.ContainsKey(doomed.Id), Is.False);
-        Assert.That(Subscriptions(doomedContact), Is.EqualTo(0));
+        Assert.That(Subscriptions(game, doomedContact), Is.EqualTo(0));
 
         Assert.That(SensorContactRetention.ForgetDestroyed(info, now.AddDays(10 * days), game.Settings.Retention), Is.EqualTo(0));
         Assert.That(info.SensorContacts[live.Id], Is.SameAs(liveContact), "a live entity is never forgotten, seen or not");
@@ -114,8 +108,6 @@ public class SensorContactRetentionTests
         var info = faction.GetDataBlob<FactionInfoDB>();
         Assert.That(info.SensorContacts.Keys, Is.SupersetOf(new[] { live.Id, longGone.Id, justGone.Id }));
 
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
         var loaded = Game.Load(Game.Save(game));
 
         Assert.That(loaded.Settings.Retention.ForgetDestroyedContactDays, Is.EqualTo(300));
@@ -127,12 +119,12 @@ public class SensorContactRetentionTests
 
     // ---- helpers ----
 
-    /// <summary>EntityRemoved subscriptions held by this contact.</summary>
-    static int Subscriptions(SensorContact contact)
+    /// <summary>EntityRemoved subscriptions held by this contact on <paramref name="game"/>'s message bus.</summary>
+    static int Subscriptions(Game game, SensorContact contact)
     {
-        var field = typeof(MessagePublisher).GetField("subscribers", BindingFlags.Static | BindingFlags.NonPublic);
+        var field = typeof(MessagePublisher).GetField("subscribers", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(field, Is.Not.Null);
-        var all = field!.GetValue(null)!;
+        var all = field!.GetValue(game.Messages)!;
         var tryGet = all.GetType().GetMethod("TryGetValue")!;
         var args = new object?[] { MessageTypes.EntityRemoved, null };
         if (!(bool)tryGet.Invoke(all, args)!)

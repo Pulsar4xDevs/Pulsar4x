@@ -256,21 +256,22 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
-        /// Tops up both id blocks from the game-wide counters. Called on the main thread for every active system, in
-        /// system order, before a step runs, in threaded and single-threaded mode alike, so both modes hand out the same ids.
+        /// Tops up both id blocks from this system's game's counters (<see cref="Game.Ids"/>). Called on the main thread
+        /// for every active system, in system order, before a step runs, in threaded and single-threaded mode alike, so
+        /// both modes hand out the same ids.
         /// </summary>
         internal void TopUpIdBlocks()
         {
             if (_entityIdEnd - _entityIdNext < IdBlockLowWater)
             {
-                int start = EntityIDGenerator.ReserveBlock(IdBlockSize);
+                int start = Game.Ids.ReserveEntityBlock(IdBlockSize);
                 _entityIdNext = start;
                 _entityIdEnd = start + IdBlockSize;
                 _reservedEntityIdBlocks.Add((start, _entityIdEnd));
             }
             if (_cargoIdEnd - _cargoIdNext < IdBlockLowWater)
             {
-                _cargoIdNext = Game.ReserveCargoIdBlock(IdBlockSize);
+                _cargoIdNext = Game.Ids.ReserveCargoBlock(IdBlockSize);
                 _cargoIdEnd = _cargoIdNext + IdBlockSize;
             }
         }
@@ -469,7 +470,10 @@ namespace Pulsar4X.Engine
         /// </summary>
         private void PublishObserved(Message message)
         {
-            Task task = MessagePublisher.Instance.Publish(message);
+            // A manager not yet initialized into a game has nobody listening.
+            if (Game == null)
+                return;
+            Task task = Game.Messages.Publish(message);
             if (task.IsCompletedSuccessfully)
                 return;
             if (task.IsFaulted)
@@ -485,6 +489,9 @@ namespace Pulsar4X.Engine
 
         public void AddEntity(Entity entity, IEnumerable<BaseDataBlob>? dataBlobs = null)
         {
+            // An entity made outside any scope takes its id from this manager's game.
+            if (Game != null)
+                entity.TakeIdFrom(Game);
             if (_entities.ContainsKey(entity.Id))
                 throw new ArgumentException($"Entity with ID {entity.Id} already exists");
             // An id used by another entity anywhere in this game is a duplicate too (two id counters out of step). The

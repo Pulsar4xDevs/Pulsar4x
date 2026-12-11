@@ -213,9 +213,9 @@ public class MultiFactionEarthPhase4Tests
         decimal companyFunds = Info(_company).Money.GetCurrentFunds(), spcFunds = Info(spc).Money.GetCurrentFunds();
         var events = new List<Pulsar4X.Events.Event>();
         Action<Pulsar4X.Events.Event> onTrade = events.Add;
-        Pulsar4X.Events.EventManager.Instance.Subscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade);
+        _game.Events.Subscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade);
         try { Plan(spc, t0); MarketTradeDigest.Flush(_company); }
-        finally { Pulsar4X.Events.EventManager.Instance.Unsubscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade); }
+        finally { _game.Events.Unsubscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade); }
 
         // Listing is consent, but every auto-cleared sale shows in the player's ledger, and in the company's daily
         // market summary in the event log (routine trades are summed per colony per day, not logged one by one).

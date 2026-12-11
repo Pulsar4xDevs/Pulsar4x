@@ -160,9 +160,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         ManageWarehousePlan.Run(_earth, _earth.StarSysDateTime, force: true);
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", null, null, null, 0)).Accepted, Is.True);
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var rules = earth.GetDataBlob<ColonyStockRulesDB>();
         Assert.That((rules.AdminManages, rules.LastAdminPass), Is.EqualTo(((bool?)true, (DateTime?)_earth.StarSysDateTime)));

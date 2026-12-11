@@ -49,7 +49,7 @@ public class MoveDownInQueueOrder : EntityAction
 
         researcherDB.TechQueue.TryMoveDown(_techId);
 
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyMovedInQueue,
                     atDateTime,

@@ -136,8 +136,20 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public int LocalHumanFactionId { get; set; } = -1;
 
-        // This is horribly named, it generates the ID's for the ICargoables NOT Entities.
-        // Setters restore the statics. Field initializers call GetEntityID while the graph is built,
+        /// <summary>This game's own event bus. Not saved: subscribers attach again after a load.</summary>
+        [JsonIgnore]
+        public EventManager Events { get; } = new();
+
+        /// <summary>This game's own message bus. Not saved.</summary>
+        [JsonIgnore]
+        public MessagePublisher Messages { get; } = new();
+
+        /// <summary>This game's entity and cargoable id counters. Saved as <see cref="NextEntityID"/> and <see cref="EntityIDCounter"/>.</summary>
+        [JsonIgnore]
+        internal IdCounters Ids { get; } = new();
+
+        // This is horribly named, it is the next id for the ICargoables NOT Entities. The save name stays.
+        // Field initializers call GetEntityID while the graph is built (and draw from this game, see OnDeserializing),
         // so OnDeserialized writes the saved values again after that walk.
         [JsonProperty]
         private int EntityIDCounterValue
@@ -153,25 +165,88 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         internal int NextEntityID
         {
-            get => EntityIDGenerator.NextId;
+            get => Ids.NextEntity;
             set
             {
                 _restoredNextEntityId = value;
-                EntityIDGenerator.NextId = value;
+                Ids.NextEntity = value;
             }
         }
 
         private int _restoredEntityIdCounter;
         private int _restoredNextEntityId;
 
-        internal static int EntityIDCounter = 0;
+        /// <summary>The next cargoable id of this game.</summary>
+        internal int EntityIDCounter
+        {
+            get => Ids.NextCargo;
+            set => Ids.NextCargo = value;
+        }
+
+        [OnDeserializing]
+        private void ScopeIdsWhileLoading(StreamingContext context)
+        {
+            // Game.Load opened a load on this thread: what the save's constructors draw comes from this game, never from
+            // another game current on this thread. The draws are thrown away by RestoreIdCounters.
+            if (t_loading)
+                t_scope = this;
+        }
 
         [OnDeserialized]
         private void RestoreIdCounters(StreamingContext context)
         {
             EntityIDCounter = _restoredEntityIdCounter;
-            EntityIDGenerator.NextId = _restoredNextEntityId;
+            Ids.NextEntity = _restoredNextEntityId;
         }
+
+        #region Current game on this thread
+
+        [ThreadStatic] static Game? t_scope;
+        [ThreadStatic] static bool t_loading;
+        [ThreadStatic] static WeakReference<Game>? t_lastMade;
+
+        /// <summary>
+        /// The game code on this thread works for, for the static paths that have no game in reach (entity and cargoable
+        /// ids, <see cref="EventManager.Instance"/>): the system being processed on this thread
+        /// (<see cref="EntityManager.Current"/>), else the game whose <see cref="EnterScope"/> is open, else the last game
+        /// made or loaded on this thread (held weakly). Null when there is none. Never a process-wide game.
+        /// </summary>
+        internal static Game? Current
+        {
+            get
+            {
+                if (EntityManager.Current?.Game is { } processing)
+                    return processing;
+                if (t_scope != null)
+                    return t_scope;
+                if (t_lastMade != null && t_lastMade.TryGetTarget(out var last))
+                    return last;
+                return null;
+            }
+        }
+
+        /// <summary>True on a system's processing thread or inside an open <see cref="EnterScope"/> (not the last-made fallback).</summary>
+        internal static bool HasScope => EntityManager.Current?.Game != null || t_scope != null;
+
+        internal static Game RequireCurrent(string what)
+            => Current ?? throw new InvalidOperationException(
+                $"No game is current on this thread to take {what} from. Make or load the game on this thread, or open game.EnterScope().");
+
+        /// <summary>Makes this game <see cref="Current"/> on this thread until the returned scope is disposed.</summary>
+        public Scope EnterScope() => new(this);
+
+        public readonly struct Scope : IDisposable
+        {
+            readonly Game? _previous;
+            internal Scope(Game game)
+            {
+                _previous = t_scope;
+                t_scope = game;
+            }
+            public void Dispose() => t_scope = _previous;
+        }
+
+        #endregion
 
         internal event EventHandler PostLoad;
 
@@ -188,16 +263,9 @@ namespace Pulsar4X.Engine
         public Game() { }
 
         /// <summary>
-        /// Clears all static/singleton state to prepare for a new game session.
-        /// This must be called before creating a new game to prevent state leakage
-        /// from a previous game session.
+        /// A new game, with its own event and message buses and id counters: another game in this process is not
+        /// touched. Becomes <see cref="Current"/> for this thread (see <see cref="Current"/>).
         /// </summary>
-        internal static void ClearGlobalState()
-        {
-            EventManager.Instance.Clear();
-            MessagePublisher.Instance.Clear();
-        }
-
         public Game(NewGameSettings settings, ModDataStore modDataStore)
         {
             // A start list that names an id which is not loaded fails here, before a game exists, and
@@ -207,21 +275,27 @@ namespace Pulsar4X.Engine
             if (missingReferences.Count > 0)
                 throw new ModLoadException(missingReferences);
 
-            ClearGlobalState();
-            ApplyModData(modDataStore);
-            ApplySettings(settings);
+            // The store's minerals and materials took cargoable ids while it loaded; this game's count after them.
+            EntityIDCounter = modDataStore.Ids.NextCargo;
 
-            if(SystemGenSettings == null) throw new ArgumentNullException("SystemGenSettings cannot be null");
-            if(Settings == null) throw new ArgumentNullException("Settings cannot be null");
+            using (EnterScope())
+            {
+                ApplyModData(modDataStore);
+                ApplySettings(settings);
 
-            TimePulse = new (this);
-            TimePulse.Initialize(this);
-            ProcessorManager = new ProcessorManager(this);
-            OrderHandler = new StandAloneOrderHandler(this);
-            GlobalManager = new EntityManager();
-            GlobalManager.Initialize(this, settings.MasterSeed);
-            GameMasterFaction = FactionFactory.CreateSpaceMasterFaction(this, SpaceMaster, "SpaceMaster Faction");
-            GalaxyGen = new GalaxyFactory(SystemGenSettings);
+                if(SystemGenSettings == null) throw new ArgumentNullException("SystemGenSettings cannot be null");
+                if(Settings == null) throw new ArgumentNullException("Settings cannot be null");
+
+                TimePulse = new (this);
+                TimePulse.Initialize(this);
+                ProcessorManager = new ProcessorManager(this);
+                OrderHandler = new StandAloneOrderHandler(this);
+                GlobalManager = new EntityManager();
+                GlobalManager.Initialize(this, settings.MasterSeed);
+                GameMasterFaction = FactionFactory.CreateSpaceMasterFaction(this, SpaceMaster, "SpaceMaster Faction");
+                GalaxyGen = new GalaxyFactory(SystemGenSettings);
+            }
+            t_lastMade = new WeakReference<Game>(this);
         }
 
         public void ApplySettings(NewGameSettings settings)
@@ -255,37 +329,18 @@ namespace Pulsar4X.Engine
             return AtmosphericGases.Values.Where(g => g.ChemicalSymbol.Equals(symbol)).First();
         }
 
-        static readonly object s_cargoIdLock = new();
-
         /// <summary>
-        /// The next cargoable id. On a system's processing thread it comes from that system's block (see
-        /// <see cref="EntityManager.TopUpIdBlocks"/>), elsewhere from the game-wide counter under a lock.
+        /// The next cargoable id. While a mod store loads on this thread it comes from the store's counter. On a
+        /// system's processing thread it comes from that system's block (see <see cref="EntityManager.TopUpIdBlocks"/>),
+        /// elsewhere from the counter of the game current on this thread (<see cref="Current"/>), under a lock.
         /// </summary>
         public static int GetEntityID()
         {
+            if (EntityIDGenerator.ModStoreIds is { } store)
+                return store.TakeCargoId();
             if (EntityManager.Current is { } system && system.TryTakeCargoId(out int id))
                 return id;
-            lock (s_cargoIdLock)
-            {
-                if (EntityIDCounter == int.MaxValue)
-                    throw new OverflowException("The cargoable id counter overflowed.");
-                return EntityIDCounter++;
-            }
-        }
-
-        /// <summary>Reserves <paramref name="count"/> consecutive cargoable ids and returns the first.</summary>
-        internal static int ReserveCargoIdBlock(int count)
-        {
-            if (count < 0)
-                throw new ArgumentOutOfRangeException(nameof(count));
-            lock (s_cargoIdLock)
-            {
-                if (count > 0 && EntityIDCounter > int.MaxValue - count)
-                    throw new OverflowException($"The cargoable id counter would overflow (next={EntityIDCounter}, count={count}).");
-                int first = EntityIDCounter;
-                EntityIDCounter += count;
-                return first;
-            }
+            return RequireCurrent("a cargoable id").Ids.TakeCargoId();
         }
 
         /// <summary>
@@ -378,30 +433,27 @@ namespace Pulsar4X.Engine
 
         public static Game Load(string json, Action<Game>? accept = null) => LoadWith(() => ReadGame(json), accept);
 
+        /// <summary>
+        /// Reads a save into a new game with its own buses and counters (restored from the save). Another game in this
+        /// process, current on this thread or not, is not touched, and a load that fails leaves nothing behind. The
+        /// loaded game becomes <see cref="Current"/> for this thread.
+        /// </summary>
         static Game LoadWith(Func<Game> read, Action<Game>? accept)
         {
-            int previousCargoId = EntityIDCounter;
-            int previousEntityId = EntityIDGenerator.NextId;
-
-            // Restores the id counters from before this load. Returns false when a
-            // debugger is attached so the catch below does not run, and the debugger
-            // stops on the line that threw.
-            bool RestoreIds(int cargoId, int entityId)
-            {
-                EntityIDCounter = cargoId;
-                EntityIDGenerator.NextId = entityId;
-                return !Debugger.IsAttached;
-            }
-
+            var previousScope = t_scope;
+            bool previousLoading = t_loading;
             Game loadedGame;
             try
             {
+                // The game being read makes itself current as soon as it exists (ScopeIdsWhileLoading).
+                t_loading = true;
                 loadedGame = read();
+                t_loading = previousLoading;
+                t_scope = loadedGame;
+
                 // Manager is null until SetEntities. The host reads FactionInfoDB
                 // through Entity.TryGetDataBlob, so entities are attached before
-                // accept. Processor setup stays in Rehydrate: those processors
-                // subscribe on the event bus, and that bus is cleared only after
-                // accept succeeds.
+                // accept. Processor setup stays in Rehydrate, after accept succeeds.
                 foreach (var mgr in loadedGame.GlobalManagerDictionary)
                     mgr.Value.SetEntities();
 
@@ -409,13 +461,15 @@ namespace Pulsar4X.Engine
                 loadedGame.Galaxy?.AfterLoad(loadedGame);
 
                 accept?.Invoke(loadedGame);
-            }
-            catch (Exception) when (RestoreIds(previousCargoId, previousEntityId))
-            {
-                throw;
-            }
 
-            Rehydrate(loadedGame);
+                Rehydrate(loadedGame);
+            }
+            finally
+            {
+                t_loading = previousLoading;
+                t_scope = previousScope;
+            }
+            t_lastMade = new WeakReference<Game>(loadedGame);
             return loadedGame;
         }
 
@@ -429,7 +483,9 @@ namespace Pulsar4X.Engine
 
         static void Rehydrate(Game loadedGame)
         {
-            ClearGlobalState();
+            // Only this game's own buses: whatever subscribed while the save was read starts over, as before.
+            loadedGame.Events.Clear();
+            loadedGame.Messages.Clear();
             loadedGame.TimePulse.Initialize(loadedGame);
             loadedGame.ProcessorManager = new ProcessorManager(loadedGame);
             loadedGame.OrderHandler = new StandAloneOrderHandler(loadedGame);
@@ -447,7 +503,7 @@ namespace Pulsar4X.Engine
                 if (info.EventLog is FactionEventLog factionLog)
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
                 info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
-                info.EventLog.Subscribe();
+                info.EventLog.Subscribe(loadedGame.Events);
             }
             // The space master faction is also in Factions (CreatePlayerFaction adds it), so the loop above already
             // subscribed its log. Subscribing again would log every event twice.
@@ -455,7 +511,7 @@ namespace Pulsar4X.Engine
             {
                 var masterLog = loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
                 masterLog.Retention = loadedGame.Settings.Retention.EventLog;
-                masterLog.Subscribe();
+                masterLog.Subscribe(loadedGame.Events);
             }
 
             foreach (var manager in loadedGame.GlobalManagerDictionary.Values)

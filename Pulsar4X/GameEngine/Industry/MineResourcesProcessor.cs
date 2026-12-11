@@ -29,7 +29,7 @@ namespace Pulsar4X.Industry
         {
             _minerals = new ();
 
-            EventManager.Instance.Subscribe(EventType.ColonyAdministratorAssigned, OnAdminAssigned);
+            game.Events.Subscribe(EventType.ColonyAdministratorAssigned, OnAdminAssigned);
 
             foreach(var (uniqueID, mineral) in game.StartingGameData.Minerals)
             {

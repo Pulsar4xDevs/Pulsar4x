@@ -723,7 +723,7 @@ namespace Pulsar4X.Energy
 
         static void Publish(Entity colonyEntity, Pulsar4X.Events.EventType type, string message)
         {
-            Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+            colonyEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                 type,
                 colonyEntity.StarSysDateTime,
                 message,

@@ -99,8 +99,8 @@ public class PatchedConicActionTests
         bool savedCruise = false;
         bool savedApproach = false;
         DateTime leftEarth = default;
-        int cargoIds = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
+        int cargoIds = _game.EntityIDCounter;
+        int nextId = _game.NextEntityID;
 
         try
         {
@@ -183,10 +183,10 @@ public class PatchedConicActionTests
         }
         finally
         {
-            if (Game.EntityIDCounter < cargoIds)
-                Game.EntityIDCounter = cargoIds;
-            if (EntityIDGenerator.NextId < nextId)
-                EntityIDGenerator.NextId = nextId;
+            if (_game.EntityIDCounter < cargoIds)
+                _game.EntityIDCounter = cargoIds;
+            if (_game.NextEntityID < nextId)
+                _game.NextEntityID = nextId;
         }
     }
 
@@ -242,11 +242,11 @@ public class PatchedConicActionTests
 
     Entity Reload(int shipId, string managerId, int factionId, ref int cargoIds, ref int nextId)
     {
-        nextId = EntityIDGenerator.NextId;
-        cargoIds = Game.EntityIDCounter;
+        nextId = _game.NextEntityID;
+        cargoIds = _game.EntityIDCounter;
         string json = Game.Save(_game);
-        EntityIDGenerator.NextId = 0;
-        Game.EntityIDCounter = 0;
+        _game.NextEntityID = 0;
+        _game.EntityIDCounter = 0;
         var loaded = Game.Load(json);
         loaded.Settings.EnforceSingleThread = true;
         _game = loaded;

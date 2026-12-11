@@ -147,7 +147,7 @@ public class SmGalaxyPreviewTests
         var game = NewGame(616);
         var (near, far) = TwoUnbuiltStars(game);
         string before = Game.Save(game);
-        int nextIdBefore = EntityIDGenerator.NextId;
+        int nextIdBefore = game.NextEntityID;
         var builtBefore = game.Galaxy!.BuiltIds.ToList();
         int systemsBefore = game.Systems.Count;
 
@@ -155,7 +155,7 @@ public class SmGalaxyPreviewTests
         source.BeginPreview(near, out _)!.GetAwaiter().GetResult();
         source.BeginPreview(far, out _)!.GetAwaiter().GetResult();
 
-        Assert.That(EntityIDGenerator.NextId, Is.EqualTo(nextIdBefore), "no ids were taken from this process's counter");
+        Assert.That(game.NextEntityID, Is.EqualTo(nextIdBefore), "no ids were taken from the live game's counter");
         Assert.That(game.Galaxy.BuiltIds, Is.EqualTo(builtBefore));
         Assert.That(game.Galaxy.PendingBuildIds, Is.Empty, "nothing was queued");
         Assert.That(game.Systems.Count, Is.EqualTo(systemsBefore), "no system was added to the live game");
@@ -233,17 +233,29 @@ public class SmGalaxyPreviewTests
     }
 
     [Test]
-    public void GeneratingInThisLoadContext_WouldShiftTheLiveGamesIds()
+    public void GeneratingInThisLoadContext_NoLongerShiftsTheLiveGamesIds()
     {
-        // Why the preview needs its own load context: the same generation done with this process's engine takes ids
-        // from the process-wide counter the live game uses next.
+        // The id counters belong to each game (docs/plans/per-game-state.md), so the preview's work can be done on a
+        // copy of the save in this load context: the copy takes ids from its own counters, the live game's stay put.
         var live = NewGame(620);
         var (near, _) = TwoUnbuiltStars(live);
-        int nextId = EntityIDGenerator.NextId;
-        var copy = Game.Load(Game.Save(live));
-        copy.Galaxy!.RequestBuild(near);
-        copy.Galaxy.RunPendingBuilds();
-        Assert.That(EntityIDGenerator.NextId, Is.GreaterThan(nextId));
+        string before = Game.Save(live);
+        int nextId = live.NextEntityID;
+        int cargoId = live.EntityIDCounter;
+
+        var copyIds = System.Threading.Tasks.Task.Run(() =>
+        {
+            var copy = Game.Load(before);
+            copy.Galaxy!.RequestBuild(near);
+            copy.Galaxy.RunPendingBuilds();
+            Assert.That(copy.Galaxy.IsBuilt(near), Is.True);
+            return copy.NextEntityID;
+        }).GetAwaiter().GetResult();
+
+        Assert.That(copyIds, Is.GreaterThan(nextId), "the copy took ids to build the system");
+        Assert.That(live.NextEntityID, Is.EqualTo(nextId), "none of them came from the live game's entity counter");
+        Assert.That(live.EntityIDCounter, Is.EqualTo(cargoId), "nor its cargo counter");
+        Assert.That(Game.Save(live), Is.EqualTo(before), "the live game's save is unchanged");
     }
 
     [Test]

@@ -136,7 +136,7 @@ public class BeamWeaponProcessor : IHotloopProcessor
         if(damageResult.Destroyed)
         {
             // Target was destroyed
-            EventManager.Instance.Publish(
+            beamInfo.OwningEntity.Manager.Game.Events.Publish(
                 Event.Create(
                     EventType.TargetDestroyed,
                     nowTime,
@@ -153,7 +153,7 @@ public class BeamWeaponProcessor : IHotloopProcessor
         else if(damageResult.Damage > 0)
         {
             // Target took damage
-            EventManager.Instance.Publish(
+            beamInfo.OwningEntity.Manager.Game.Events.Publish(
                 Event.Create(
                     EventType.TargetHit,
                     nowTime,
@@ -174,7 +174,7 @@ public class BeamWeaponProcessor : IHotloopProcessor
 
     private static void OnMiss(BeamInfoDB beamInfoDB, DateTime nowTime)
     {
-        EventManager.Instance.Publish(
+        beamInfoDB.OwningEntity.Manager.Game.Events.Publish(
             Event.Create(
                 EventType.TargetMissed,
                 nowTime,

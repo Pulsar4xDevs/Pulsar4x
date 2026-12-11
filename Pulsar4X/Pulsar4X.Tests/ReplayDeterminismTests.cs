@@ -41,7 +41,7 @@ public class ReplayDeterminismTests
     {
         var lines = new List<string>
         {
-            $"date={game.TimePulse.GameGlobalDateTime:O} nextEntity={EntityIDGenerator.NextId} nextCargo={Game.EntityIDCounter}",
+            $"date={game.TimePulse.GameGlobalDateTime:O} nextEntity={game.NextEntityID} nextCargo={game.EntityIDCounter}",
         };
         var managers = new List<EntityManager> { game.GlobalManager };
         managers.AddRange(game.Systems.OrderBy(s => s.ID, StringComparer.Ordinal));
@@ -214,13 +214,16 @@ public class ReplayDeterminismTests
         var a = GameSetup.NewFromScenario("Data", Scenario, 4242).Game;
         for (int i = 0; i < 4; i++)
             a.GalaxyGen.StarSystemFactory.CreateSystem(a, "extra " + i, 1000 + i);
+        int aNext = a.NextEntityID;
         var b = GameSetup.NewFromScenario("Data", Scenario, 4242).Game;
         Assert.That(b, Is.Not.Null);
+        Assert.That(a.NextEntityID, Is.EqualTo(aNext), "making B leaves A's counter alone");
 
+        // Made on this thread after B, but added to A: it takes A's next id.
         var system = a.Systems.First();
         var entity = Entity.Create();
-        Assert.That(a.GlobalManager.TryGetGlobalEntityById(entity.Id, out _), Is.False, "the new id is unused in A");
         system.AddEntity(entity, new BaseDataBlob[] { new NameDB("probe") });
+        Assert.That(entity.Id, Is.EqualTo(aNext));
 
         // And a real duplicate is refused rather than accepted silently.
         var someone = a.Systems.Last().GetAllEntites().First();
@@ -402,22 +405,16 @@ public class ReplayDeterminismTests
     [Test]
     public void IdCounters_ThrowInsteadOfWrappingToNegative()
     {
-        int savedEntity = EntityIDGenerator.NextId;
-        int savedCargo = Game.EntityIDCounter;
-        try
-        {
-            EntityIDGenerator.NextId = int.MaxValue - 10;
-            Assert.Throws<OverflowException>(() => EntityIDGenerator.ReserveBlock(EntityManager.IdBlockSize));
-            EntityIDGenerator.NextId = int.MaxValue;
-            Assert.Throws<OverflowException>(() => EntityIDGenerator.GenerateUniqueID());
-            Game.EntityIDCounter = int.MaxValue - 10;
-            Assert.Throws<OverflowException>(() => Game.ReserveCargoIdBlock(EntityManager.IdBlockSize));
-        }
-        finally
-        {
-            EntityIDGenerator.NextId = savedEntity;
-            Game.EntityIDCounter = savedCargo;
-        }
+        // A game's own counters (Game.Ids); no other game is touched.
+        var ids = new IdCounters();
+        ids.NextEntity = int.MaxValue - 10;
+        Assert.Throws<OverflowException>(() => ids.ReserveEntityBlock(EntityManager.IdBlockSize));
+        ids.NextEntity = int.MaxValue;
+        Assert.Throws<OverflowException>(() => ids.TakeEntityId());
+        ids.NextCargo = int.MaxValue - 10;
+        Assert.Throws<OverflowException>(() => ids.ReserveCargoBlock(EntityManager.IdBlockSize));
+        ids.NextCargo = int.MaxValue;
+        Assert.Throws<OverflowException>(() => ids.TakeCargoId());
     }
 
     [Test]

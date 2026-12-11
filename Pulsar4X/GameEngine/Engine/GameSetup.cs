@@ -249,6 +249,8 @@ public static class GameSetup
             gameSettings.CurrentTheme = request.ThemeId;
 
         Game game = GameFactory.CreateGame(modDataStore, gameSettings);
+        // Every id the setup below takes comes from this game, whichever game was made last on this thread.
+        using var scope = game.EnterScope();
         game.CreatedOnGitHash = request.GitHash;
         game.LastSaveGitHash = request.GitHash;
 

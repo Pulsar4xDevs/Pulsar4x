@@ -133,7 +133,7 @@ namespace Pulsar4X.Industry
         }
 
         static void Publish(Entity faction, DateTime at, string name)
-            => EventManager.Instance.Publish(Event.Create(EventType.ObsoleteDesignRemoved, at,
+            => faction.Manager.Game.Events.Publish(Event.Create(EventType.ObsoleteDesignRemoved, at,
                 $"Obsolete design {name} removed: nothing uses it any more.", faction.Id));
 
         /// <summary>One thing that uses a design: the entity holding it, the design object when there is one, and the id it names.</summary>

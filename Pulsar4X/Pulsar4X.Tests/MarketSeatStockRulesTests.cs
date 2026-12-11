@@ -318,9 +318,7 @@ public class MarketSeatStockRulesTests
         Assert.That(Policy.Rows["water"].AutoPriced, Is.True);
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var rules = earth.GetDataBlob<ColonyStockRulesDB>().Rules;

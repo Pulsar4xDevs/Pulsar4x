@@ -589,7 +589,7 @@ namespace Pulsar4X.Colonies
         static string Name(Entity colony) => colony.GetName(colony.FactionOwnerID);
 
         static void Publish(Entity colony, EventType type, DateTime now, string message)
-            => EventManager.Instance.Publish(Event.Create(type, now, message, colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id));
+            => colony.Manager.Game.Events.Publish(Event.Create(type, now, message, colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id));
     }
 
     /// <summary>Daily food and water (multi-faction phase 7a). Keyed on the needs record.</summary>

@@ -45,8 +45,14 @@ namespace Pulsar4X.Sensors
             factionInfoDB.SensorContacts[actualEntity.Id] = this;
             Name = actualEntity.GetDataBlob<NameDB>().GetName(factionEntity);
 
-            MessagePublisher.Instance.Subscribe(MessageTypes.EntityRemoved, EntityRemoved, msg => msg.EntityId != null && msg.EntityId.Value == actualEntity.Id);
+            // The faction's game's bus, so a contact in one game never hears another game's removals.
+            _subscribedTo = (factionEntity.Manager?.Game ?? actualEntity.Manager?.Game)?.Messages;
+            _subscribedTo?.Subscribe(MessageTypes.EntityRemoved, EntityRemoved, msg => msg.EntityId != null && msg.EntityId.Value == actualEntity.Id);
         }
+
+        // The bus this contact listens on. Not saved (a loaded contact does not listen, as before).
+        [Newtonsoft.Json.JsonIgnore]
+        private MessagePublisher? _subscribedTo;
 
         async Task EntityRemoved(Message message)
         {
@@ -56,7 +62,8 @@ namespace Pulsar4X.Sensors
         /// <summary>Stops listening for the entity's removal (the contact was replaced or forgotten).</summary>
         internal void Unsubscribe()
         {
-            MessagePublisher.Instance.Unsubscribe(MessageTypes.EntityRemoved, EntityRemoved);
+            _subscribedTo?.Unsubscribe(MessageTypes.EntityRemoved, EntityRemoved);
+            _subscribedTo = null;
         }
 
     }

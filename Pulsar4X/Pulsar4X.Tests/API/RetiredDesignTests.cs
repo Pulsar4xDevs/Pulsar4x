@@ -41,8 +41,6 @@ namespace Pulsar4X.Tests
             Assert.That(design.IsObsolete, Is.False);
 
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
             var loaded = Game.Load(json);
 
             var after = Info(loaded, session).ComponentDesigns[RegolithMine];

@@ -1,51 +1,42 @@
-using Newtonsoft.Json;
+using System;
 
 namespace Pulsar4X.Engine;
 
 /// <summary>
 /// Entity ids. On a system's processing thread (<see cref="EntityManager.Current"/>) an id comes from that system's own
 /// block, so systems running in parallel never race on the counter and a threaded run hands out the same ids as a
-/// single-threaded one. Anywhere else it comes from the game-wide counter, under a lock. The counter is saved with the
-/// game (<see cref="Game.NextEntityID"/>) and the blocks with each system.
+/// single-threaded one. Anywhere else it comes from the counter of the game current on this thread
+/// (<see cref="Game.Current"/>, <see cref="Game.Ids"/>). There is no process-wide counter: two games in one process
+/// count apart. The counter is saved with its game (<see cref="Game.NextEntityID"/>) and the blocks with each system.
 /// </summary>
 public static class EntityIDGenerator
 {
-    static readonly object s_lock = new();
-    static int s_nextId;
+    /// <summary>The counters of a mod store being loaded on this thread (see <see cref="EnterModStore"/>), else null.</summary>
+    [ThreadStatic] static IdCounters? t_modStore;
 
-    internal static int NextId
-    {
-        get { lock (s_lock) return s_nextId; }
-        set { lock (s_lock) s_nextId = value; }
-    }
+    internal static IdCounters? ModStoreIds => t_modStore;
 
     public static int GenerateUniqueID()
     {
         if (EntityManager.Current is { } system && system.TryTakeEntityId(out int id))
             return id;
-        lock (s_lock)
-            return NextLocked();
+        return Game.RequireCurrent("an entity id").Ids.TakeEntityId();
     }
 
-    /// <summary>Reserves <paramref name="count"/> consecutive ids and returns the first.</summary>
-    internal static int ReserveBlock(int count)
+    /// <summary>
+    /// While the returned scope is open, cargoable ids drawn on this thread (the minerals and materials a mod store
+    /// reads) come from <paramref name="ids"/>, the store's own counters, and not from any game.
+    /// </summary>
+    internal static ModStoreScope EnterModStore(IdCounters ids) => new(ids);
+
+    internal readonly struct ModStoreScope : IDisposable
     {
-        if (count < 0)
-            throw new System.ArgumentOutOfRangeException(nameof(count));
-        lock (s_lock)
+        readonly IdCounters? _previous;
+        public ModStoreScope(IdCounters ids)
         {
-            if (count > 0 && s_nextId > int.MaxValue - count)
-                throw new System.OverflowException($"The entity id counter would overflow (next={s_nextId}, count={count}).");
-            int first = s_nextId;
-            s_nextId += count;
-            return first;
+            _previous = t_modStore;
+            t_modStore = ids;
         }
-    }
-
-    static int NextLocked()
-    {
-        if (s_nextId == int.MaxValue)
-            throw new System.OverflowException("The entity id counter overflowed.");
-        return s_nextId++;
+        public void Dispose() => t_modStore = _previous;
     }
 }
