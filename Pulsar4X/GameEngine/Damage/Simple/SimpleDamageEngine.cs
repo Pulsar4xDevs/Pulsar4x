@@ -51,7 +51,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>The armour a projectile punches out is a disc this many projectile radii across.</summary>
     const double KineticCraterRadii = 3;
 
-    /// <summary>Smallest beam spot considered, metres.</summary>
+    /// <summary>Smallest beam spot considered, metres (also used for a NaN spot).</summary>
     const double MinBeamRadiusM = 0.01;
 
     /// <summary>Armour and hull start at this temperature, K.</summary>
@@ -199,9 +199,13 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 strengthJm3 = armorMat?.TensileStrengthPa ?? 0;
                 break;
             case BeamHit b:
-                double reflected = armorMat != null ? b.EnergyJ * Math.Clamp(armorMat.Reflectivity, 0, 1) : 0;
+                // The armour reflects its share at this wavelength; the rest is absorbed over the spot. Fluence
+                // F = incoming / footprint (J/m²) melts through U = ρ c_p (T_melt − T_ambient) J/m³, so the plate stops
+                // thickness × footprint × U and a wider spot (longer range, worse optics) spends more on the armour.
+                double reflected = armorMat != null ? b.EnergyJ * armorMat.ReflectivityAt(b.WavelengthNm) : 0;
                 incoming = Math.Max(0, b.EnergyJ - reflected);
-                footprintM2 = Math.PI * Math.Pow(Math.Max(b.BeamRadiusM, MinBeamRadiusM), 2);
+                double spotM = double.IsNaN(b.BeamRadiusM) ? MinBeamRadiusM : Math.Max(b.BeamRadiusM, MinBeamRadiusM);
+                footprintM2 = Math.PI * Math.Pow(spotM, 2);
                 strengthJm3 = armorMat == null ? 0 : armorMat.DensityKgM3 * armorMat.HeatCapacityJKgK * Math.Max(0, armorMat.MeltingPointK - AmbientK);
                 break;
             case BlastHit x:
