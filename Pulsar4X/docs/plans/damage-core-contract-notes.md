@@ -37,6 +37,8 @@ Id `simple`, version 1, caps Kinetic | Beam | Blast | PriorHealth | Deterministi
 
 ## Scene builder (interim, until layout step C)
 
+Superseded: the scene is now built from the ship layout and component shapes, see [damage-wire-layout-scene-notes.md](damage-wire-layout-scene-notes.md). The interim description below is kept for history.
+
 `ShipSceneBuilder.Build`: the design's rows, nose first; each live component a square of side ∛volume (at least 0.1 m), rows centred port–starboard; slice depth = the largest side. Extra components (not on a design row slot) go behind, one row per design. Four armour plates (`armor.fore`, `armor.aft`, `armor.port`, `armor.starboard`) of the design's armour, thickness mm / 1000, around the lot. Scene hash: FNV-1a 64 over design id, version, slice size, every material and every block (invariant culture). Health is not in the hash; losing a part changes it.
 
 Materials (`DamageMaterials`): handbook values for stainless steel, aluminium, titanium and plastic armour (keyed by the armour's resource id, density from the blueprint); any other armour from its blueprint (TensileStrength read as MPa). Every component design gets its own blend `component:<design id>` at the design's density with generic structure-and-machinery properties.
@@ -46,7 +48,7 @@ Materials (`DamageMaterials`): handbook values for stainless steel, aluminium, t
 1. **Wreck energy 1e5 J/kg** is a guess (about a tenth of melting steel from cold). Laser pulse energies and railgun masses in basemod have not been checked against it; balance needs a pass.
 2. **Reflectivity is one number per material**, not per wavelength. Steel armour is 0.6, aluminium 0.9, so lasers lose most of their energy on bright armour. The blueprint defaults (`PhotonReflectivityPeak` 0.95) are not used for the four known armours. Should `MaterialProfile` carry a reflectivity band, or should the scene builder pick the value for the hit's wavelength?
 3. **Armour does not wear** in the simple engine. Wear needs armour health somewhere: a slot Pulsar keeps (in `ShipDamageState.HealthBySlot` and a datablob) or the engine blob. Which?
-4. **Interim layout**: square components by ∛volume. Replace with the layout work (step C), which should also own the slot ids (keep `r<row>.<n>:<design id>` or switch to layout cell ids?).
+4. **Interim layout** (done, see [damage-wire-layout-scene-notes.md](damage-wire-layout-scene-notes.md); slot ids kept as `r<row>.<n>:<design id>`): square components by ∛volume. Replace with the layout work (step C), which should also own the slot ids (keep `r<row>.<n>:<design id>` or switch to layout cell ids?).
 5. **Component material blend** is generic. The design's resource costs could weight real material profiles once minerals and materials carry physical properties.
 6. **Engine choice when an engine lacks a cap**: the whole batch goes to simple. Alternative: split the batch by event type.
 7. **Seed source**: the target system's runtime RNG stream (one draw per batch). This keeps saves deterministic but means a damage roll shifts every later roll on that system. A seed derived from (master seed, ship id, game time) would not.

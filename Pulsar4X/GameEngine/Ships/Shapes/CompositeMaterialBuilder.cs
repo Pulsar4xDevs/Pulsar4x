@@ -13,18 +13,29 @@ namespace Pulsar4X.Ships.Shapes
     /// <param name="ThermalConductivity">W/(m K)</param>
     /// <param name="MeltingPoint">K</param>
     /// <param name="YieldStrength">Pa, 0 for a fluid</param>
+    /// <param name="TensileStrength">Ultimate tensile strength, Pa, 0 for a fluid</param>
+    /// <param name="Reflectivity">Share of beam energy reflected, 0..1</param>
+    /// <param name="Elasticity">0 (plastic) to 1 (elastic)</param>
     public sealed record MaterialProfile(
         string Key,
         double Density,
         double SpecificHeat,
         double ThermalConductivity,
         double MeltingPoint,
-        double YieldStrength)
+        double YieldStrength,
+        double TensileStrength = 0,
+        double Reflectivity = 0,
+        double Elasticity = 0.5)
     {
+        /// <summary>
+        /// The PartMat values. TensileStrength on the blueprint is MPa and defaults to 110 when the data leaves it out, so a
+        /// fluid (yield 0) gets 0 and a solid never less than its yield.
+        /// </summary>
         public static MaterialProfile FromBlueprint(string key, ParticleMaterialBlueprint blueprint)
         {
+            double tensile = blueprint.YieldStrength > 0 ? Math.Max(blueprint.TensileStrength * 1e6, blueprint.YieldStrength) : 0;
             return new MaterialProfile(key, blueprint.Density, blueprint.ThermalCapacity, blueprint.ThermalConductivity,
-                blueprint.MeltingPoint, blueprint.YieldStrength);
+                blueprint.MeltingPoint, blueprint.YieldStrength, tensile, blueprint.PhotonReflectivityPeak, blueprint.Elasticity);
         }
     }
 
@@ -35,7 +46,8 @@ namespace Pulsar4X.Ships.Shapes
     /// density = 1 / sum(w / density) (the volumes add up);
     /// specific heat = sum(w x c) (heat capacity is per kg);
     /// thermal conductivity = sum(v x k) (parallel rule of mixtures, the upper bound: heat runs along the stiffest path);
-    /// yield strength = sum(v x yield) (rule of mixtures under equal strain);
+    /// yield strength, tensile strength, reflectivity and elasticity = sum(v x value) (rule of mixtures under equal strain;
+    /// for reflectivity, the share of the surface each part shows);
     /// melting point = the lowest of the constituents (the blend loses its shape when the first part melts).
     /// Fractions are rounded to 3 places first and the profile is built from the rounded values, so one key always
     /// means one profile.
@@ -102,6 +114,9 @@ namespace Pulsar4X.Ships.Shapes
             double specificHeat = 0;
             double conductivity = 0;
             double yield = 0;
+            double tensile = 0;
+            double reflectivity = 0;
+            double elasticity = 0;
             double melting = double.MaxValue;
             foreach (var (fraction, profile) in parts)
             {
@@ -109,9 +124,12 @@ namespace Pulsar4X.Ships.Shapes
                 specificHeat += fraction * profile.SpecificHeat;
                 conductivity += volumeFraction * profile.ThermalConductivity;
                 yield += volumeFraction * profile.YieldStrength;
+                tensile += volumeFraction * profile.TensileStrength;
+                reflectivity += volumeFraction * profile.Reflectivity;
+                elasticity += volumeFraction * profile.Elasticity;
                 melting = Math.Min(melting, profile.MeltingPoint);
             }
-            return new MaterialProfile(KeyOf(fractions), density, specificHeat, conductivity, melting, yield);
+            return new MaterialProfile(KeyOf(fractions), density, specificHeat, conductivity, melting, yield, tensile, reflectivity, elasticity);
         }
     }
 }
