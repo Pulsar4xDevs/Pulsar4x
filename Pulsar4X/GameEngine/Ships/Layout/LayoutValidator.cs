@@ -65,7 +65,7 @@ public sealed record LayoutValidationResult(IReadOnlyList<LayoutIssue> Errors, I
 
 /// <summary>
 /// Checks a <see cref="ShipLayout"/> against its input slots and style. Hard errors make a layout unusable; soft warnings
-/// say it goes against the style. Expects a convex armor outline (the solver only makes convex ones).
+/// say it goes against the style. The armor outline may be concave (the solver makes a contour, see <see cref="HullContour"/>).
 /// Plan view: +X fore, +Y port (see <see cref="ShipLayout"/>).
 /// </summary>
 public sealed class LayoutValidator

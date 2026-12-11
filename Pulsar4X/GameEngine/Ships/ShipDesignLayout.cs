@@ -218,6 +218,69 @@ namespace Pulsar4X.Ships
             return layout with { Slots = layout.Slots.Select(s => ReferenceEquals(s, slot) ? moved : s).ToList() };
         }
 
+        /// <summary>
+        /// <paramref name="layout"/> with its armour outline (and spaced-armour skin) wrapped again round its slots where they are
+        /// now, and every slot's side worked out against it. Nothing moves. The designer calls it while a slot is dragged, so the
+        /// armour follows the slot before the drop lays the rest out again. A straddler crosses on the face of the old outline it is nearest.
+        /// </summary>
+        public static ShipLayout Recontour(ShipDesign design, ShipLayout layout, ModDataStore? data)
+        {
+            var style = StyleFor(design.LayoutStyleId);
+            var hull = HullFor(design, style);
+            var settings = LayoutSettings.Default;
+            var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
+            foreach (var input in SlotInputs(design, data))
+                kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
+            var parts = layout.Slots.Select(s =>
+            {
+                // A slot the design no longer has is left out of the armour.
+                var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
+                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+            }).ToList();
+            double gap = Math.Max(0, style.BulkheadGapM);
+            var outline = HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction);
+            var skin = style.SpacedArmor && style.SpacedArmorGapM > 0
+                ? HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, style.SpacedArmorGapM)
+                : null;
+            return layout with
+            {
+                ArmorOutlineM = outline,
+                SpacedArmorOutlineM = skin,
+                Slots = layout.Slots.Select(s => s with { Side = LayoutRules.SideOf(s.RectM, outline, settings.AreaToleranceM2) }).ToList(),
+            };
+        }
+
+        /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>
+        public const int MaxSnapRounds = 3;
+
+        /// <summary>
+        /// What the designer does when a dragged slot is let go: the rest are laid out around it where it was dropped, then, with
+        /// <paramref name="snap"/>, it snaps against the slot it is next to (<see cref="LayoutSnap.SnapSlot"/>), is pinned there and
+        /// the rest are laid out again, until it stays put (at most <see cref="MaxSnapRounds"/> times). False when the design has
+        /// no layout or no such slot.
+        /// </summary>
+        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap)
+        {
+            if (design.Layout?.Find(slotId) == null)
+                return false;
+            design.RefreshLayout(data);
+            if (!snap)
+                return true;
+            var inputs = SlotInputs(design, data);
+            var style = StyleFor(design.LayoutStyleId);
+            double armorM = HullFor(design, style).ArmorThicknessM;
+            for (int round = 0; round < MaxSnapRounds; round++)
+            {
+                var slot = design.Layout!.Find(slotId);
+                var to = slot != null ? LayoutSnap.SnapSlot(design.Layout, slotId, inputs, style, armorM) : null;
+                if (slot == null || to == null || to.Value.Centre == slot.RectM.Centre)
+                    break;
+                design.PinSlot(slotId, to.Value.Centre.X, to.Value.Centre.Y, slot.RotationDeg);
+                design.RefreshLayout(data);
+            }
+            return true;
+        }
+
         /// <summary><paramref name="layout"/> with the named slots unpinned (left where they are), or every slot when <paramref name="slotIds"/> is null.</summary>
         public static ShipLayout WithUnpinned(ShipLayout layout, IReadOnlyCollection<string>? slotIds)
             => layout with { Slots = layout.Slots.Select(s => s.Pinned && (slotIds == null || slotIds.Contains(s.SlotId)) ? s with { Pinned = false } : s).ToList() };
