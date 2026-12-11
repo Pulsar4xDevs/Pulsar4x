@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
-using Pulsar4X.Factions;
 
 namespace Pulsar4X.Ships
 {
@@ -14,18 +13,10 @@ namespace Pulsar4X.Ships
     public static class ShipDesignEdit
     {
         /// <summary>
-        /// A prototype component: designed, but its design research is not done, so it is still in the faction's
-        /// locked goods. Completing that research moves it into <c>CargoGoods</c>.
+        /// A prototype ship design is one no ship has been built from yet: <see cref="ShipDesign.DesignVersion"/> is 0
+        /// (the designer list shows "P"). <c>ShipFactory.CreateShip</c> sets the version to 1 on the first build.
         /// </summary>
-        public static bool IsPrototypeComponent(FactionDataStore data, ComponentDesign component)
-            => data.LockedCargoGoods.Contains(component.UniqueID);
-
-        /// <summary>
-        /// A ship design is a prototype while at least one of its components (count above 0) is a prototype component.
-        /// This is the assumption in the plan doc: Jon defined prototype for component designs only.
-        /// </summary>
-        public static bool IsPrototype(FactionDataStore data, ShipDesign design)
-            => design.Components.Any(c => c.count > 0 && IsPrototypeComponent(data, c.design));
+        public static bool IsPrototype(ShipDesign design) => design.DesignVersion == 0;
 
         /// <summary>
         /// True when the edit changes the design itself: name, the ordered component list, armor type or thickness, or
@@ -50,9 +41,9 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>True when saving this edit over <paramref name="stored"/> must make a new design and keep the original.</summary>
-        public static bool SavesAsCopy(FactionDataStore data, ShipDesign stored, string name,
+        public static bool SavesAsCopy(ShipDesign stored, string name,
             IReadOnlyList<(ComponentDesign design, int count)> components, ArmorBlueprint armor, float armorThickness, bool tanker)
-            => !IsPrototype(data, stored) && IsDesignChange(stored, name, components, armor, armorThickness, tanker);
+            => !IsPrototype(stored) && IsDesignChange(stored, name, components, armor, armorThickness, tanker);
 
         /// <summary>
         /// The name of the copy: the typed name when it differs from the original's and no design of the faction has

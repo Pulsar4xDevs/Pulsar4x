@@ -2718,13 +2718,15 @@ namespace Pulsar4X.Engine.Api
                     if (!factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var stored))
                         return CommandResult.Reject($"Ship design {save.DesignId} not found.");
 
-                    // Only a prototype design is edited in place. Any other design is kept as it is and the edit
-                    // becomes a new design. An obsolete-only change, or no change, stays in place.
-                    if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(factionInfo.Data, stored, save.Name, components,
+                    // Only a prototype design (never built, DesignVersion 0) is edited in place. A design that has
+                    // been built is kept as it is and the edit becomes a new design, which starts at version 0.
+                    // An obsolete-only change, or no change, stays in place.
+                    if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(stored, save.Name, components,
                             armor, save.ArmorThickness, save.Tanker))
                     {
                         string copyName = Pulsar4X.Ships.ShipDesignEdit.CopyName(factionInfo.ShipDesigns.Values, stored, save.Name);
                         design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness));
+                        design.DesignVersion = 0;
                     }
                     else
                     {

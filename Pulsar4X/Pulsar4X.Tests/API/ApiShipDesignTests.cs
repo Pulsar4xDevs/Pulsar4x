@@ -80,8 +80,9 @@ namespace Pulsar4X.Tests
             Assert.That(design.IsValid, Is.False, "a single non-propulsion component can't make a valid ship");
             Assert.That(info.IndustryDesigns.ContainsKey(design.UniqueID), Is.True,
                 "a registered design is constructible by industry");
-            Assert.That(ShipDesignEdit.IsPrototype(info.Data, design), Is.True,
-                "its part is not researched, so the design is a prototype and is edited in place");
+            Assert.That(design.DesignVersion, Is.EqualTo(0));
+            Assert.That(ShipDesignEdit.IsPrototype(design), Is.True,
+                "never built (DesignVersion 0), so the design is a prototype and is edited in place");
 
             var update = _server.SubmitCommand(session, new SaveShipDesignCommand(
                 session.FactionId, design.UniqueID, "Test Class II",
@@ -407,25 +408,20 @@ namespace Pulsar4X.Tests
                 Is.EqualTo(expected), "reopening the design in the designer shows the same order");
         }
 
-        // ----- copy on save (Jon, 11 Dec 2026): a design that is not a prototype is kept, and an edit becomes a new design -----
-
-        /// <summary>A component design whose design research is done, so it is not a prototype.</summary>
-        private string CreateResearchedPart(PlayerSession session, string templateId, string name)
-        {
-            string id = CreatePart(session, templateId, name);
-            var info = Info(session);
-            info.Data.IncrementTechLevel(info.ComponentDesigns[id].TechID);
-            Assert.That(ShipDesignEdit.IsPrototypeComponent(info.Data, info.ComponentDesigns[id]), Is.False);
-            return id;
-        }
+        // ----- copy on save (Jon, 11 Dec 2026): a prototype design is one never built (DesignVersion 0, the
+        // designer's "P"). A design that has been built is kept, and an edit becomes a new design. -----
 
         private ShipDesign SaveNew(PlayerSession session, string name, IReadOnlyList<ShipComponentCount> parts, string armorId,
-            float thickness = 1, bool tanker = false)
+            float thickness = 1, bool tanker = false, int builtVersion = 0)
         {
             var result = _server.SubmitCommand(session, new SaveShipDesignCommand(
                 session.FactionId, null, name, parts, armorId, thickness, IsObsolete: false, Tanker: tanker));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
-            return Info(session).ShipDesigns.Values.Single(d => d.Name == name);
+            var design = Info(session).ShipDesigns.Values.Single(d => d.Name == name);
+            Assert.That(design.DesignVersion, Is.EqualTo(0), "a new design starts as a prototype");
+            // What building ships from it does (ShipFactory sets 1 on the first build).
+            design.DesignVersion = builtVersion;
+            return design;
         }
 
         private CommandResult SaveOver(PlayerSession session, ShipDesign design, string name, IReadOnlyList<ShipComponentCount> parts,
@@ -434,13 +430,14 @@ namespace Pulsar4X.Tests
                 session.FactionId, design.UniqueID, name, parts, armorId, thickness, obsolete, tanker));
 
         private static (string Name, (string, int)[] Parts, List<(ComponentDesign, int)> List, string Armor, float Thickness,
-            bool Obsolete, bool Tanker, bool Valid, long Mass) Snapshot(ShipDesign d)
+            bool Obsolete, bool Tanker, bool Valid, long Mass, int Version) Snapshot(ShipDesign d)
             => (d.Name, d.Components.Select(c => (c.design.UniqueID, c.count)).ToArray(), d.Components,
-                d.Armor.type.UniqueID, d.Armor.thickness, d.IsObsolete, d.Tanker, d.IsValid, d.MassPerUnit);
+                d.Armor.type.UniqueID, d.Armor.thickness, d.IsObsolete, d.Tanker, d.IsValid, d.MassPerUnit, d.DesignVersion);
 
         private static void AssertUnchanged(ShipDesign d, (string Name, (string, int)[] Parts, List<(ComponentDesign, int)> List,
-            string Armor, float Thickness, bool Obsolete, bool Tanker, bool Valid, long Mass) before)
+            string Armor, float Thickness, bool Obsolete, bool Tanker, bool Valid, long Mass, int Version) before)
         {
+            Assert.That(d.DesignVersion, Is.EqualTo(before.Version));
             Assert.That(d.Name, Is.EqualTo(before.Name));
             Assert.That(d.Components.Select(c => (c.design.UniqueID, c.count)), Is.EqualTo(before.Parts));
             Assert.That(d.Components, Is.SameAs(before.List), "the original keeps its own component list");
@@ -452,19 +449,20 @@ namespace Pulsar4X.Tests
             Assert.That(d.MassPerUnit, Is.EqualTo(before.Mass));
         }
 
-        [Test]
-        public void SaveShipDesign_editing_a_non_prototype_makes_a_copy_and_keeps_the_original()
+        [TestCase(1)]
+        [TestCase(3)]
+        public void SaveShipDesign_editing_a_built_design_makes_a_copy_and_keeps_the_original(int version)
         {
             var session = Connect();
             var (_, armorId) = SetUpDesignData(session);
             var info = Info(session);
-            string engineId = CreateResearchedPart(session, "conventional-engine", "Kept Engine");
-            string reactorId = CreateResearchedPart(session, "reactor", "Kept Reactor");
-            string batteryId = CreateResearchedPart(session, "battery-bank", "Kept Battery");
+            string engineId = CreatePart(session, "conventional-engine", "Kept Engine");
+            string reactorId = CreatePart(session, "reactor", "Kept Reactor");
+            string batteryId = CreatePart(session, "battery-bank", "Kept Battery");
             var original = SaveNew(session, "Kept Hull",
                 new[] { new ShipComponentCount(engineId, 1), new ShipComponentCount(reactorId, 1), new ShipComponentCount(batteryId, 1) },
-                armorId);
-            Assert.That(ShipDesignEdit.IsPrototype(info.Data, original), Is.False);
+                armorId, builtVersion: version);
+            Assert.That(ShipDesignEdit.IsPrototype(original), Is.False);
             Assert.That(original.IsValid, Is.True);
             var before = Snapshot(original);
             int count = info.ShipDesigns.Count;
@@ -478,6 +476,8 @@ namespace Pulsar4X.Tests
             AssertUnchanged(original, before);
             var copy = info.ShipDesigns.Values.Single(d => d.Name == "Kept Hull Mk2");
             Assert.That(copy.UniqueID, Is.Not.EqualTo(original.UniqueID));
+            Assert.That(copy.DesignVersion, Is.EqualTo(0), "the copy is a new prototype, not built");
+            Assert.That(original.DesignVersion, Is.EqualTo(version));
             Assert.That(copy.Components.Select(c => (c.design.UniqueID, c.count)), Is.EqualTo(new[] { (reactorId, 1), (engineId, 2) }));
             Assert.That(copy.Armor.thickness, Is.EqualTo(2f));
             Assert.That(copy.Tanker, Is.True);
@@ -487,31 +487,52 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void SaveShipDesign_editing_a_prototype_stays_in_place_until_its_parts_are_researched()
+        public void SaveShipDesign_editing_a_never_built_design_stays_in_place_rename_included()
         {
             var session = Connect();
             var (_, armorId) = SetUpDesignData(session);
             var info = Info(session);
             string engineId = CreatePart(session, "conventional-engine", "Proto Engine");
-            var engine = info.ComponentDesigns[engineId];
-            Assume.That(ShipDesignEdit.IsPrototypeComponent(info.Data, engine), Is.True, "a new part needs research");
             var design = SaveNew(session, "Proto Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId);
-            Assert.That(ShipDesignEdit.IsPrototype(info.Data, design), Is.True);
+            Assert.That(ShipDesignEdit.IsPrototype(design), Is.True);
             int count = info.ShipDesigns.Count;
 
-            var rename = SaveOver(session, design, "Proto Hull B", new[] { new ShipComponentCount(engineId, 3) }, armorId, 2);
+            var rename = SaveOver(session, design, "Proto Hull B", new[] { new ShipComponentCount(engineId, 3) }, armorId, 2, tanker: true);
             Assert.That(rename.Accepted, Is.True, rename.RejectionReason);
             Assert.That(info.ShipDesigns.Count, Is.EqualTo(count), "a prototype is edited in place, rename included");
-            Assert.That(info.ShipDesigns[design.UniqueID].Name, Is.EqualTo("Proto Hull B"));
-            Assert.That(info.ShipDesigns[design.UniqueID].Components.Single().count, Is.EqualTo(3));
+            Assert.That(info.ShipDesigns[design.UniqueID], Is.SameAs(design));
+            Assert.That(design.Name, Is.EqualTo("Proto Hull B"));
+            Assert.That(design.Components.Single().count, Is.EqualTo(3));
+            Assert.That(design.Armor.thickness, Is.EqualTo(2f));
+            Assert.That(design.Tanker, Is.True);
+            Assert.That(design.DesignVersion, Is.EqualTo(0));
+        }
 
-            info.Data.IncrementTechLevel(engine.TechID);
-            Assert.That(ShipDesignEdit.IsPrototype(info.Data, design), Is.False, "researched: no longer a prototype");
-            var after = SaveOver(session, design, "Proto Hull B", new[] { new ShipComponentCount(engineId, 4) }, armorId, 2);
-            Assert.That(after.Accepted, Is.True, after.RejectionReason);
+        /// <summary>End to end: building a ship from a prototype design sets its version to 1, and a later edit of
+        /// that design saves a copy.</summary>
+        [Test]
+        public void SaveShipDesign_after_a_ship_is_built_from_the_design_an_edit_makes_a_copy()
+        {
+            var session = Connect();
+            var (_, armorId) = SetUpDesignData(session);
+            var info = Info(session);
+            string engineId = CreatePart(session, "conventional-engine", "Built Engine");
+            var design = SaveNew(session, "Built Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId);
+            int count = info.ShipDesigns.Count;
+
+            var planet = _game.Systems[0].GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
+                .First(b => b.HasDataBlob<MassVolumeDB>());
+            ShipFactory.CreateShip(design, _game.Factions[session.FactionId], planet, "Built Hull I");
+            Assert.That(design.DesignVersion, Is.EqualTo(1), "the first build sets version 1");
+            Assert.That(ShipDesignEdit.IsPrototype(design), Is.False);
+
+            var save = SaveOver(session, design, "Built Hull", new[] { new ShipComponentCount(engineId, 2) }, armorId, 1);
+            Assert.That(save.Accepted, Is.True, save.RejectionReason);
             Assert.That(info.ShipDesigns.Count, Is.EqualTo(count + 1));
-            Assert.That(info.ShipDesigns[design.UniqueID].Components.Single().count, Is.EqualTo(3));
-            Assert.That(info.ShipDesigns.Values.Single(d => d.Name == "Proto Hull B copy").Components.Single().count, Is.EqualTo(4));
+            Assert.That(design.Components.Single().count, Is.EqualTo(1), "the built design is kept");
+            var copy = info.ShipDesigns.Values.Single(d => d.Name == "Built Hull copy");
+            Assert.That(copy.Components.Single().count, Is.EqualTo(2));
+            Assert.That(copy.DesignVersion, Is.EqualTo(0));
         }
 
         [Test]
@@ -520,9 +541,15 @@ namespace Pulsar4X.Tests
             var session = Connect();
             var (_, armorId) = SetUpDesignData(session);
             var info = Info(session);
-            string engineId = CreateResearchedPart(session, "conventional-engine", "Name Engine");
-            var original = SaveNew(session, "Named Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId);
+            string engineId = CreatePart(session, "conventional-engine", "Name Engine");
+            var original = SaveNew(session, "Named Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId, builtVersion: 1);
             SaveNew(session, "Other Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId);
+            int count = info.ShipDesigns.Count;
+
+            Assert.That(SaveOver(session, original, "Named Hull Mk2", new[] { new ShipComponentCount(engineId, 1) }, armorId, 1).Accepted);
+            Assert.That(info.ShipDesigns.Count, Is.EqualTo(count + 1), "a rename of a built design is a copy");
+            Assert.That(info.ShipDesigns.Values.Single(d => d.Name == "Named Hull Mk2").UniqueID, Is.Not.EqualTo(original.UniqueID),
+                "the copy takes the typed name");
 
             Assert.That(SaveOver(session, original, "Named Hull", new[] { new ShipComponentCount(engineId, 2) }, armorId, 1).Accepted);
             Assert.That(SaveOver(session, original, "Named Hull", new[] { new ShipComponentCount(engineId, 3) }, armorId, 1).Accepted);
@@ -542,14 +569,15 @@ namespace Pulsar4X.Tests
             var session = Connect();
             var (_, armorId) = SetUpDesignData(session);
             var info = Info(session);
-            string engineId = CreateResearchedPart(session, "conventional-engine", "Flag Engine");
+            string engineId = CreatePart(session, "conventional-engine", "Flag Engine");
             var parts = new[] { new ShipComponentCount(engineId, 1) };
-            var design = SaveNew(session, "Flag Hull", parts, armorId, 1, tanker: true);
+            var design = SaveNew(session, "Flag Hull", parts, armorId, 1, tanker: true, builtVersion: 2);
             int count = info.ShipDesigns.Count;
 
             var same = SaveOver(session, design, "Flag Hull", parts, armorId, 1, tanker: true);
             Assert.That(same.Accepted, Is.True, same.RejectionReason);
             Assert.That(info.ShipDesigns.Count, Is.EqualTo(count), "no change: no duplicate");
+            Assert.That(design.DesignVersion, Is.EqualTo(2));
 
             var obsolete = SaveOver(session, design, "Flag Hull", parts, armorId, 1, obsolete: true, tanker: true);
             Assert.That(obsolete.Accepted, Is.True, obsolete.RejectionReason);
@@ -571,8 +599,8 @@ namespace Pulsar4X.Tests
             var session = Connect();
             var (_, armorId) = SetUpDesignData(session);
             var info = Info(session);
-            string engineId = CreateResearchedPart(session, "conventional-engine", "Ref Engine");
-            var design = SaveNew(session, "Ref Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId);
+            string engineId = CreatePart(session, "conventional-engine", "Ref Engine");
+            var design = SaveNew(session, "Ref Hull", new[] { new ShipComponentCount(engineId, 1) }, armorId, builtVersion: 1);
             int count = info.ShipDesigns.Count;
 
             Assert.That(SaveOver(session, design, "Ref Hull", new[] { new ShipComponentCount("no-such-component", 1) }, armorId, 1).Accepted, Is.False);
