@@ -69,6 +69,7 @@ public static class ThrumbroodOrgans
             ComponentMountType = ComponentMountType.ShipComponent,
             IndustryTypeID = "",
             Description = "A Thrumbrood organ, grown, not built",
+            DesignVersion = 1, // grown, never researched: not a prototype
         };
         double mass = organ.Mass_kg;
         IComponentDesignAttribute attribute = templateId switch

@@ -6,6 +6,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Industry;
 using Pulsar4X.DataStructures;
 using System.Diagnostics;
+using System.Runtime.Serialization;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Components
@@ -35,6 +36,35 @@ namespace Pulsar4X.Components
         /// <summary>Set by the owning faction: not started as new production. Existing parts and queued jobs keep working.</summary>
         [JsonProperty]
         public bool IsObsolete { get; set; }
+
+        /// <summary>
+        /// 0 while the design is a prototype: designed, its design research not done, so it sits in the faction's
+        /// LockedCargoGoods. 1 once that research completes (<see cref="Factions.FactionDataStore.Unlock"/>) or when
+        /// it is created already researched. The same rule as <see cref="Ships.ShipDesign.DesignVersion"/>: 0 is a
+        /// prototype. See docs/plans/ship-design-copy-on-save.md.
+        /// </summary>
+        [JsonProperty]
+        public int DesignVersion { get; set; } = 0;
+
+        /// <summary>
+        /// Set on load when the save has no DesignVersion for this design (a save from before it). The design then
+        /// loads at 1, and <see cref="ComponentDesignVersions.AfterLoad"/> puts the ones still locked back to 0.
+        /// </summary>
+        [JsonIgnore]
+        internal bool DesignVersionMissingInSave;
+
+        [OnDeserializing]
+        void BeforeLoad(StreamingContext context) => DesignVersion = -1;
+
+        [OnDeserialized]
+        void AfterDeserialize(StreamingContext context)
+        {
+            if (DesignVersion == -1)
+            {
+                DesignVersion = 1;
+                DesignVersionMissingInSave = true;
+            }
+        }
 
         public string CargoTypeID { get; internal set; }
         public long MassPerUnit { get; internal set; }

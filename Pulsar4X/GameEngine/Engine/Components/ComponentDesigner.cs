@@ -251,6 +251,7 @@ namespace Pulsar4X.Components
             if(_design.ResearchCostValue == 0 || StartResearched)
             {
                 tech.Level = tech.MaxLevel;
+                _design.DesignVersion = 1; // researched already: never a prototype
                 faction.IndustryDesigns[_design.UniqueID] = _design;
                 faction.Data.CargoGoods.Add(_design);
             }
