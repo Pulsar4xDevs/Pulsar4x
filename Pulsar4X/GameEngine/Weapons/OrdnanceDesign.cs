@@ -38,6 +38,23 @@ namespace Pulsar4X.Weapons
         public double ExaustVelocity { get; }
         public double BurnRate { get; }
 
+        /// <summary>Wet mass of the missiles carried in submunition bays, kg. Part of both <see cref="WetMass"/> and <see cref="DryMass"/>.</summary>
+        [JsonProperty]
+        public double SubmunitionMass { get; private set; }
+
+        /// <summary>Carrier levels: 0 with no submunition bay, 1 for a bus of plain missiles, and so on.</summary>
+        [JsonProperty]
+        public int NestingDepth { get; private set; }
+
+        /// <summary>Why the design is not valid (<see cref="IsValid"/> false); empty when it is.</summary>
+        [JsonProperty]
+        public List<string> ValidationErrors { get; private set; } = new();
+
+        /// <summary>Δv of one missile from full tanks, m/s: exhaust velocity x ln(wet / dry). Carried missiles count as dry mass.</summary>
+        public double DeltaV_ms => ExaustVelocity > 0 && DryMass > 0 && WetMass > DryMass
+            ? ExaustVelocity * Math.Log(WetMass / DryMass)
+            : 0;
+
         public double Volume;
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;
@@ -124,8 +141,27 @@ namespace Pulsar4X.Weapons
             }
 
 
-            WetMass = mass + fuelMass;
-            DryMass = mass;
+            // Submunition bays: the carried missiles are built first and go in whole. A bad bay (missing design, a
+            // loop, too deep, does not fit) makes the design invalid and adds no mass.
+            OrdnanceDesign? Lookup(string id) => faction.MissileDesigns.TryGetValue(id, out var d) ? d : null;
+            ValidationErrors = OrdnanceSubmunitionRules.Validate(this, Lookup);
+            IsValid = ValidationErrors.Count == 0;
+            if (IsValid)
+            {
+                NestingDepth = OrdnanceSubmunitionRules.NestingDepth(this, Lookup);
+                foreach (var (_, bay, bays) in OrdnanceSubmunitionRules.Bays(components))
+                {
+                    var child = Lookup(bay.DesignId)!;
+                    SubmunitionMass += child.WetMass * bay.Count * bays;
+                    if (ComponentCosts.ContainsKey(child.UniqueID))
+                        ComponentCosts[child.UniqueID] += bay.Count * bays;
+                    else
+                        ComponentCosts.Add(child.UniqueID, bay.Count * bays);
+                }
+            }
+
+            WetMass = mass + SubmunitionMass + fuelMass;
+            DryMass = mass + SubmunitionMass;
             Density = WetMass / 1000;
 
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);

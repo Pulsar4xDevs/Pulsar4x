@@ -285,11 +285,11 @@ namespace Pulsar4X.Tests.Weapons
         [Test]
         public void SubmunitionTemplate_BuildsWithAStringDesignId()
         {
-            var design = PayloadDesign(2);
+            var design = PayloadDesign((int)PayloadTypes.Submunitions);
             var sub = (OrdnanceSubmunitionsPayload)design.AttributesByType[typeof(OrdnanceSubmunitionsPayload)];
             Assert.That(sub.DesignId, Is.EqualTo(""));
-            Assert.That(sub.Count, Is.EqualTo(10));
-            Assert.That(MissileWarheadSpec.FromPayload(sub).Kind, Is.EqualTo(MissileWarheadKind.None));
+            Assert.That(sub.Count, Is.EqualTo(4));
+            Assert.That(MissileWarheadSpec.FromPayload(sub).Kind, Is.EqualTo(MissileWarheadKind.Submunitions));
         }
 
         static JsonSerializerSettings SaveSettings() => new()

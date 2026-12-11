@@ -41,6 +41,9 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double BodyLength_m { get; internal set; }
         [JsonProperty] public List<MissileWarheadSpec> Warheads { get; internal set; } = new();
 
+        /// <summary>0 for a missile fired by a launcher, 1 for one released by a bus, and so on.</summary>
+        [JsonProperty] public int NestingLevel { get; internal set; }
+
         /// <summary>Unit facing: burn vector while thrusting, velocity relative to the target while coasting.</summary>
         [JsonProperty] public Vector3 Facing { get; internal set; } = Vector3.UnitX;
 
@@ -70,6 +73,7 @@ namespace Pulsar4X.Weapons
             BodyRadius_m = db.BodyRadius_m;
             BodyLength_m = db.BodyLength_m;
             Warheads = new List<MissileWarheadSpec>(db.Warheads);
+            NestingLevel = db.NestingLevel;
             Facing = db.Facing;
             HasSample = db.HasSample;
             LastSampleTime = db.LastSampleTime;
