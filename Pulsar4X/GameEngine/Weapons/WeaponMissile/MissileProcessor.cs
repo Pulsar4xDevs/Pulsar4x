@@ -35,8 +35,8 @@ namespace Pulsar4X.Weapons
             double volume = MissileBody.ComputeVolume_m3(missileDesign);
             double launchSpeed = launchForce / wetMass;
 
-            var misslPositionDB = (PositionDB)parentPositionDB.Clone();
-            if(misslPositionDB.Parent == null) throw new NullReferenceException("misslePositionDB.Parent cannot be null");
+            var missilePositionDB = (PositionDB)parentPositionDB.Clone();
+            if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");
             Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, atDatetime);
 
             string defaultName = "Missile";
@@ -47,7 +47,7 @@ namespace Pulsar4X.Weapons
                 factionsName += " x" + count;
             }
 
-            var newtmovedb = new NewtonMoveDB(misslPositionDB.Parent, parentVelocity);
+            var newtmovedb = new NewtonMoveDB(missilePositionDB.Parent, parentVelocity);
             var guidance = new MissileGuidanceDB
             {
                 TargetId = targetEntity.Id,
@@ -70,7 +70,7 @@ namespace Pulsar4X.Weapons
             List<BaseDataBlob> dataBlobs = new List<BaseDataBlob>();
             dataBlobs.Add(new ProjectileInfoDB(launchingEntity.Id, count));
             dataBlobs.Add(new ComponentInstancesDB());
-            dataBlobs.Add(misslPositionDB);
+            dataBlobs.Add(missilePositionDB);
             dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(wetMass, volume));
             dataBlobs.Add(new NameDB(defaultName, launchingEntity.FactionOwnerID,  factionsName));
             dataBlobs.Add(newtmovedb);

@@ -75,12 +75,6 @@ namespace Pulsar4X.Weapons
                 SetWeaponState(wpnState);
                 componentInstance.SetAbilityState<WeaponState>(wpnState);
             }
-            /*
-            if(!parentEntity.HasDataBlob<MissileLaunchersAbilityDB>())
-            {
-                var mla = new MissileLaunchersAbilityDB();
-                parentEntity.SetDataBlob(mla);
-            }*/
         }
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
@@ -90,7 +84,7 @@ namespace Pulsar4X.Weapons
 
         public string AtbName()
         {
-            return "Missle Launcher";
+            return "Missile Launcher";
         }
 
         public string AtbDescription()

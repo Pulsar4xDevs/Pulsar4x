@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Orbital;
@@ -62,6 +61,8 @@ namespace Pulsar4X.Weapons
         public DateTime DetonationTime { get; init; }
         public double MissDistance_m { get; init; }
         public Vector3 DetonationPoint_m { get; init; }
+        /// <summary>Missile position minus target position at detonation, m. Its length is <see cref="MissDistance_m"/>.</summary>
+        public Vector3 DetonationOffset_m { get; init; }
         /// <summary>Missile velocity minus target velocity at detonation, m/s.</summary>
         public Vector3 RelativeVelocity_ms { get; init; }
         /// <summary>Unit facing of the missile at detonation; warhead cones point along it.</summary>
@@ -115,31 +116,21 @@ namespace Pulsar4X.Weapons
             if (payload is OrdnanceExplosivePayload explosive)
             {
                 spec.Kind = MissileWarheadKind.Explosive;
-                spec.TntEquivalent_kg = explosive.ExposiveTnTEQMass;
-                spec.FragmentMass_kg = explosive.FragMass;
-                spec.FragmentCount = explosive.FragCount;
-                spec.FragmentConeAngle_deg = explosive.FragCone;
+                spec.TntEquivalent_kg = explosive.TntEquivalentMass;
+                spec.FragmentMass_kg = explosive.FragmentMass;
+                spec.FragmentCount = explosive.FragmentCount;
+                spec.FragmentConeAngle_deg = explosive.FragmentConeAngle;
             }
             else if (payload is OrdnanceShapedPayload shaped)
             {
-                // OrdnanceShapedPayload keeps its numbers in private fields (and lives outside this folder), so they
-                // are read by name. The template gives liner sizes in mm.
                 spec.Kind = MissileWarheadKind.Shaped;
-                spec.TntEquivalent_kg = ReadShaped(shaped, "ExposiveTnTEQMass");
-                spec.LinerRadius_m = ReadShaped(shaped, "LinerRadius") / 1000;
-                spec.LinerHeight_m = ReadShaped(shaped, "LinerDepth") / 1000;
-                spec.LinerThickness_m = ReadShaped(shaped, "LinerThickness") / 1000;
+                spec.TntEquivalent_kg = shaped.TntEquivalentMass;
+                spec.LinerRadius_m = shaped.LinerRadius_mm / 1000;
+                spec.LinerHeight_m = shaped.LinerDepth_mm / 1000;
+                spec.LinerThickness_m = shaped.LinerThickness_mm / 1000;
             }
 
             return spec;
-        }
-
-        static double ReadShaped(OrdnanceShapedPayload payload, string field)
-        {
-            var info = typeof(OrdnanceShapedPayload).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            if (info == null)
-                throw new MissingFieldException(nameof(OrdnanceShapedPayload), field);
-            return (double)info.GetValue(payload)!;
         }
     }
 }

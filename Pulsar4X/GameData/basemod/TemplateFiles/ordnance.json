@@ -159,23 +159,23 @@
         {
           "Name": "LinerVolume",
           "Units": "mm^3",
-          "DescriptionFormula": "'volume of the cone liner'",
+          "DescriptionFormula": "'Volume of the cone liner: thickness times the cone side area'",
           "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Liner Thickness') * 3.14159265359 * PropertyValue('Liner Radius') * PropertyValue('Liner Radius') + Sqrt( Pow(PropertyValue('Liner Cone Height'),2) + Pow(PropertyValue('Liner Radius'),2) ) "
+          "PropertyFormula": "PropertyValue('Liner Thickness') * 3.14159265359 * PropertyValue('Liner Radius') * Sqrt( Pow(PropertyValue('Liner Cone Height'),2) + Pow(PropertyValue('Liner Radius'),2) )"
         },
         {
           "Name": "Mass1",
           "Units": "kg",
           "DescriptionFormula": "'Total Mass of the payload'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 1, PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * 1000 / PropertyValue('LinerDensity') , 0)"
+          "PropertyFormula": "if(PropertyValue('Payload Type') = 1, PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * PropertyValue('LinerDensity') / 1000000000, 0)"
         },
         {
           "Name": "ShapeDataBlob",
           "DescriptionFormula": "''",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
         },
         {

@@ -137,6 +137,7 @@ namespace Pulsar4X.Weapons
                 DetonationTime = when,
                 MissDistance_m = ca.DetonationDistance_m,
                 DetonationPoint_m = point,
+                DetonationOffset_m = r0 + v * ca.DetonationTime_s,
                 RelativeVelocity_ms = v,
                 Facing = db.Facing,
                 MissileMass_kg = mass,

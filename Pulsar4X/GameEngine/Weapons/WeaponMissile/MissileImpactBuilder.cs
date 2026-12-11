@@ -19,6 +19,8 @@ namespace Pulsar4X.Weapons
         public DateTime DetonationTime { get; init; }
         public double MissDistance_m { get; init; }
         public Vector3 DetonationPoint_m { get; init; }
+        /// <summary>Missile position minus target position at detonation, m.</summary>
+        public Vector3 DetonationOffset_m { get; init; }
         public Vector3 RelativeVelocity_ms { get; init; }
         public Vector3 Facing { get; init; }
         public double MissileMass_kg { get; init; }
@@ -77,6 +79,7 @@ namespace Pulsar4X.Weapons
                 DetonationTime = ctx.DetonationTime,
                 MissDistance_m = ctx.MissDistance_m,
                 DetonationPoint_m = ctx.DetonationPoint_m,
+                DetonationOffset_m = ctx.DetonationOffset_m,
                 RelativeVelocity_ms = ctx.RelativeVelocity_ms,
                 Facing = ctx.Facing,
                 Seed = ctx.Seed,
