@@ -25,18 +25,39 @@ namespace Pulsar4X.Weapons
 
         public void OnMissileDetonation(MissileDetonationResult result)
         {
-            if (!_game.GlobalManager.TryGetGlobalEntityById(result.TargetEntityId, out var target) || !target.IsValid)
-                return;
-
-            double targetRadius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
-            var facing = ShipFacing.GetFacing(target, result.DetonationTime);
-            var events = ToDamageEvents(result, facing, targetRadius);
-
             Entity? attacker = _game.GlobalManager.TryGetGlobalEntityById(result.LaunchedByEntityId, out var launcher) && launcher.IsValid
                 ? launcher
                 : null;
-            var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(target, events, attacker) : null;
 
+            if (_game.GlobalManager.TryGetGlobalEntityById(result.TargetEntityId, out var target) && target.IsValid)
+            {
+                double targetRadius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
+                var facing = ShipFacing.GetFacing(target, result.DetonationTime);
+                var events = ToDamageEvents(result, facing, targetRadius);
+                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(target, events, attacker) : null;
+                Publish(result, target, applied, true);
+            }
+
+            // Laser rods aimed at other ships near the burst.
+            var others = new List<int>();
+            foreach (var rod in result.LaserRods)
+            {
+                if (rod.TargetEntityId != result.TargetEntityId && !others.Contains(rod.TargetEntityId))
+                    others.Add(rod.TargetEntityId);
+            }
+            foreach (int id in others)
+            {
+                if (!_game.GlobalManager.TryGetGlobalEntityById(id, out var other) || !other.IsValid)
+                    continue;
+                var facing = ShipFacing.GetFacing(other, result.DetonationTime);
+                var events = LaserEvents(result, id, facing);
+                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(other, events, attacker) : null;
+                Publish(result, other, applied, false);
+            }
+        }
+
+        void Publish(MissileDetonationResult result, Entity target, DamageApplication? applied, bool isTheTarget)
+        {
             EventType type;
             string message;
             if (applied != null && applied.ShipDestroyed)
@@ -49,10 +70,14 @@ namespace Pulsar4X.Weapons
                 type = EventType.TargetHit;
                 message = $"Missile hit ({result.Trigger}): {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed";
             }
-            else
+            else if (isTheTarget)
             {
                 type = EventType.TargetMissed;
                 message = $"Missile detonated ({result.Trigger}) {result.MissDistance_m:0.#} m from target, no damage";
+            }
+            else
+            {
+                return; // a bystander that took nothing is not news
             }
 
             _game.Events.Publish(
@@ -62,8 +87,8 @@ namespace Pulsar4X.Weapons
                     message,
                     result.FactionId,
                     result.SystemId,
-                    result.TargetEntityId,
-                    new List<int> { result.FactionId, result.TargetFactionId }));
+                    target.Id,
+                    new List<int> { result.FactionId, target.FactionOwnerID }));
         }
 
         /// <summary>
@@ -96,11 +121,49 @@ namespace Pulsar4X.Weapons
                 AddIfItHits(one, projectile, facing, offset, targetRadius_m, source);
             foreach (var jet in result.ShapedJets)
                 AddIfItHits(one, jet, facing, offset, targetRadius_m, source);
+            AddLaserRods(one, result, result.TargetEntityId, facing);
 
             var all = new List<DamageEvent>(one.Count * Math.Max(1, result.MissileCount));
             for (int i = 0; i < Math.Max(1, result.MissileCount); i++)
                 all.AddRange(one);
             return all;
+        }
+
+        /// <summary>
+        /// The laser rods of a detonation aimed at ship <paramref name="targetEntityId"/>, as one <see cref="BeamHit"/>
+        /// each in that ship's frame, for every missile in the salvo. Used for ships other than the target; the
+        /// target's rods are part of <see cref="ToDamageEvents"/>.
+        /// </summary>
+        public static List<DamageEvent> LaserEvents(MissileDetonationResult result, int targetEntityId, ShipFacing facing)
+        {
+            var one = new List<DamageEvent>();
+            AddLaserRods(one, result, targetEntityId, facing);
+            var all = new List<DamageEvent>(one.Count * Math.Max(1, result.MissileCount));
+            for (int i = 0; i < Math.Max(1, result.MissileCount); i++)
+                all.AddRange(one);
+            return all;
+        }
+
+        /// <summary>
+        /// A rod is a beam along the line from the burst to the ship's centre, like a <see cref="BeamWeaponProcessor"/>
+        /// hit, with the energy that lands and the spot cut to the ship's size.
+        /// </summary>
+        static void AddLaserRods(List<DamageEvent> events, MissileDetonationResult result, int targetEntityId, ShipFacing facing)
+        {
+            string source = result.LaunchedByEntityId.ToString();
+            foreach (var rod in result.LaserRods)
+            {
+                if (rod.TargetEntityId != targetEntityId || rod.Energy_J <= 0)
+                    continue;
+                double radius = Math.Max(0, rod.Offset_m.Length() - rod.Standoff_m);
+                events.Add(new BeamHit(
+                    facing.ImpactFrom(rod.Direction),
+                    rod.Energy_J,
+                    rod.Duration_s,
+                    rod.Wavelength_nm,
+                    Math.Min(rod.SpotRadius_m, radius > 0 ? radius : rod.SpotRadius_m),
+                    source));
+            }
         }
 
         /// <summary>

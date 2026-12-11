@@ -4,6 +4,7 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Factions;
 using Pulsar4X.Names;
 using Pulsar4X.Storage;
 using Pulsar4X.Engine;
@@ -18,6 +19,7 @@ namespace Pulsar4X.Weapons
         /// Launches a salvo of <paramref name="count"/> missiles as one entity. The launcher kicks it toward the lead
         /// intercept point, the boost burn spends <see cref="MissileGuidanceDB.DefaultBoostFraction"/> of its Δv the same
         /// way, and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
+        /// An invalid design (see <see cref="OrdnanceDesign.ValidationErrors"/>) is not launched.
         /// </summary>
         public static void LaunchMissile(Entity launchingEntity, Entity targetEntity, double launchForce, OrdnanceDesign missileDesign, int count)
         {
@@ -26,72 +28,21 @@ namespace Pulsar4X.Weapons
 
             CargoStorageDB cargo = launchingEntity.GetDataBlob<CargoStorageDB>();
             long numMis = cargo.TypeStores[missileDesign.CargoTypeID].CurrentStoreInUnits[missileDesign.ID];
-            if (numMis < 1 || count < 1)
+            if (numMis < 1 || count < 1 || !missileDesign.IsValid)
                 return;
             if (count > numMis)
                 count = (int)numMis;
 
-            double wetMass = missileDesign.WetMass;
-            double volume = MissileBody.ComputeVolume_m3(missileDesign);
-            double launchSpeed = launchForce / wetMass;
+            double launchSpeed = launchForce / missileDesign.WetMass;
 
             var missilePositionDB = (PositionDB)parentPositionDB.Clone();
             if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");
             Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, atDatetime);
 
-            string defaultName = "Missile";
-            string factionsName = missileDesign.Name;
-            if (count > 1)
-            {
-                defaultName += " x" + count;
-                factionsName += " x" + count;
-            }
+            var (_, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
+                missileDesign, count, missilePositionDB, parentVelocity, targetEntity.Id, atDatetime, 0);
 
-            var newtmovedb = new NewtonMoveDB(missilePositionDB.Parent, parentVelocity);
-            var guidance = new MissileGuidanceDB
-            {
-                TargetId = targetEntity.Id,
-                LaunchedById = launchingEntity.Id,
-                LaunchTime = atDatetime,
-                Phase = MissileGuidancePhase.Boost,
-                BodyRadius_m = MissileBody.BodyRadius_m(volume),
-                BodyLength_m = MissileBody.BodyLength_m(volume),
-            };
-
-            foreach (var (design, _) in missileDesign.Components)
-            {
-                foreach (var atb in design.AttributesByType.Values)
-                {
-                    if (atb is OrdnancePayloadAtb payload)
-                        guidance.Warheads.Add(MissileWarheadSpec.FromPayload(payload));
-                }
-            }
-
-            List<BaseDataBlob> dataBlobs = new List<BaseDataBlob>();
-            dataBlobs.Add(new ProjectileInfoDB(launchingEntity.Id, count));
-            dataBlobs.Add(new ComponentInstancesDB());
-            dataBlobs.Add(missilePositionDB);
-            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(wetMass, volume));
-            dataBlobs.Add(new NameDB(defaultName, launchingEntity.FactionOwnerID,  factionsName));
-            dataBlobs.Add(newtmovedb);
-            dataBlobs.Add(new ActionQueueDB());
-            dataBlobs.Add(guidance);
-            var newMissile = Entity.Create();
-            newMissile.FactionOwnerID = launchingEntity.FactionOwnerID;
-            launchingEntity.Manager.AddEntity(newMissile, dataBlobs);
-
-            foreach (var tuple in missileDesign.Components)
-            {
-                newMissile.AddComponent(tuple.design, tuple.count);
-            }
-
-            double boostDv = 0;
-            if (newMissile.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtdb))
-            {
-                newtdb.SetFuel(missileDesign.WetMass - missileDesign.DryMass, missileDesign.WetMass);
-                guidance.StartDeltaV_ms = newtdb.DeltaV;
-                boostDv = newtdb.DeltaV * MissileGuidanceDB.DefaultBoostFraction;
-            }
+            double boostDv = guidance.StartDeltaV_ms * MissileGuidanceDB.DefaultBoostFraction;
             guidance.BoostDeltaV_ms = boostDv;
 
             // Aim: straight-line lead on the target from the launcher, at the speed the kick and the boost add.
@@ -104,15 +55,214 @@ namespace Pulsar4X.Weapons
             newtmovedb.ManuverDeltaV = aim * boostDv;
             guidance.Facing = aim;
 
-            foreach (var spec in guidance.Warheads)
-            {
-                if (spec.Trigger == TriggerTypes.Prox)
-                    guidance.ProximityRadius_m = MissileGuidanceDB.DefaultProximityRadius_m;
-                else if (spec.Trigger == TriggerTypes.Timer && !double.IsInfinity(interceptTime))
-                    guidance.FuzeTimer_s = interceptTime;
-            }
+            ArmFuzes(guidance, interceptTime, launchSpeed + boostDv);
 
             CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
+        }
+
+        /// <summary>
+        /// A missile entity of <paramref name="design"/> standing for <paramref name="count"/> missiles, at
+        /// <paramref name="position"/> moving at <paramref name="velocity"/> (SOI-parent relative), with its warheads
+        /// read from the design, its body size, and full tanks. Guidance starts in Boost with no boost Δv and no fuzes
+        /// beyond contact; the caller aims it and arms it.
+        /// </summary>
+        static (Entity missile, MissileGuidanceDB guidance, NewtonMoveDB move) CreateMissile(EntityManager manager, int factionId,
+            int launchedById, OrdnanceDesign design, int count, PositionDB position, Vector3 velocity, int targetId, DateTime at,
+            int nestingLevel)
+        {
+            double volume = MissileBody.ComputeVolume_m3(design);
+
+            string defaultName = "Missile";
+            string factionsName = design.Name;
+            if (count > 1)
+            {
+                defaultName += " x" + count;
+                factionsName += " x" + count;
+            }
+
+            var newtmovedb = new NewtonMoveDB(position.Parent, velocity);
+            var guidance = new MissileGuidanceDB
+            {
+                TargetId = targetId,
+                LaunchedById = launchedById,
+                LaunchTime = at,
+                Phase = MissileGuidancePhase.Boost,
+                BodyRadius_m = MissileBody.BodyRadius_m(volume),
+                BodyLength_m = MissileBody.BodyLength_m(volume),
+                NestingLevel = nestingLevel,
+            };
+
+            foreach (var (component, _) in design.Components)
+            {
+                foreach (var atb in component.AttributesByType.Values)
+                {
+                    if (atb is OrdnancePayloadAtb payload)
+                        guidance.Warheads.Add(MissileWarheadSpec.FromPayload(payload));
+                }
+            }
+
+            List<BaseDataBlob> dataBlobs = new List<BaseDataBlob>();
+            dataBlobs.Add(new ProjectileInfoDB(launchedById, count));
+            dataBlobs.Add(new ComponentInstancesDB());
+            dataBlobs.Add(position);
+            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(design.WetMass, volume));
+            dataBlobs.Add(new NameDB(defaultName, factionId, factionsName));
+            dataBlobs.Add(newtmovedb);
+            dataBlobs.Add(new ActionQueueDB());
+            dataBlobs.Add(guidance);
+            var missile = Entity.Create();
+            missile.FactionOwnerID = factionId;
+            manager.AddEntity(missile, dataBlobs);
+
+            foreach (var tuple in design.Components)
+            {
+                missile.AddComponent(tuple.design, tuple.count);
+            }
+
+            if (missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtdb))
+            {
+                newtdb.SetFuel(design.WetMass - design.DryMass, design.WetMass);
+                guidance.StartDeltaV_ms = newtdb.DeltaV;
+            }
+
+            return (missile, guidance, newtmovedb);
+        }
+
+        /// <summary>
+        /// Arms the fuzes each warhead asks for. <paramref name="interceptTime_s"/> is the expected time from launch to
+        /// the target (infinity: unknown) and <paramref name="closingSpeed_ms"/> the speed the range closes at.
+        /// Explosive and shaped warheads: proximity at <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>, timer at
+        /// the intercept. Bomb-pumped laser: proximity or timer at its standoff. Submunition bay: proximity at its
+        /// release range whatever its trigger, and with a timer trigger also a timer at the release range.
+        /// The widest proximity and the earliest timer win.
+        /// </summary>
+        public static void ArmFuzes(MissileGuidanceDB guidance, double interceptTime_s, double closingSpeed_ms)
+        {
+            double Lead(double standoff_m) => closingSpeed_ms > 0 ? standoff_m / closingSpeed_ms : 0;
+
+            foreach (var spec in guidance.Warheads)
+            {
+                double proximity = 0;
+                double timer = double.PositiveInfinity;
+                switch (spec.Kind)
+                {
+                    case MissileWarheadKind.Submunitions:
+                        proximity = spec.Standoff_m;
+                        if (spec.Trigger == TriggerTypes.Timer)
+                            timer = interceptTime_s - Lead(spec.Standoff_m);
+                        break;
+                    case MissileWarheadKind.BombPumpedLaser:
+                        if (spec.Trigger == TriggerTypes.Prox)
+                            proximity = spec.Standoff_m;
+                        else if (spec.Trigger == TriggerTypes.Timer)
+                            timer = interceptTime_s - Lead(spec.Standoff_m);
+                        break;
+                    default:
+                        if (spec.Trigger == TriggerTypes.Prox)
+                            proximity = MissileGuidanceDB.DefaultProximityRadius_m;
+                        else if (spec.Trigger == TriggerTypes.Timer)
+                            timer = interceptTime_s;
+                        break;
+                }
+
+                guidance.ProximityRadius_m = Math.Max(guidance.ProximityRadius_m, proximity);
+                if (!double.IsInfinity(timer) && !double.IsNaN(timer))
+                    guidance.FuzeTimer_s = Math.Min(guidance.FuzeTimer_s, Math.Max(0, timer));
+            }
+        }
+
+        /// <summary>
+        /// A submunition bus releases what its bays carry. Each carried missile becomes a live missile entity (one per
+        /// bay slot, standing for as many missiles as the bus salvo has buses) at the bus's position and velocity plus
+        /// an ejection push into a cone round the bus's facing; directions are spaced round the cone with a jitter drawn
+        /// from a <see cref="Pcg32Random"/> seeded from the bus and the release tick. The bus's target and the hostile
+        /// ships within the bay's retarget radius of it share the missiles in turn, the bus's target first.
+        /// Released missiles start in Terminal (ThrustToTarget) with their own fuzes armed, a nesting level one deeper,
+        /// and a position sample at the release point and time, so the fuze check runs from the release.
+        /// Nothing is released by a bus at <see cref="OrdnanceSubmunitionRules.DefaultMaxNestingDepth"/> or deeper,
+        /// or when the carried design is gone or invalid. The bus itself is not removed here.
+        /// </summary>
+        /// <param name="releasePoint_m">Absolute position of the bus at the release.</param>
+        /// <param name="targetAtRelease_m">Absolute position of the bus's target at the release.</param>
+        /// <param name="relativeVelocity_ms">Bus velocity minus target velocity.</param>
+        public static List<Entity> DeploySubmunitions(Entity bus, MissileGuidanceDB db, Entity target, Vector3 releasePoint_m,
+            Vector3 targetAtRelease_m, DateTime releaseTime, Vector3 relativeVelocity_ms)
+        {
+            var released = new List<Entity>();
+            if (db.NestingLevel >= OrdnanceSubmunitionRules.DefaultMaxNestingDepth)
+                return released;
+            var game = bus.Manager.Game;
+            if (!game.Factions.TryGetValue(bus.FactionOwnerID, out var factionEntity)
+                || !factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return released;
+
+            DateTime now = bus.StarSysDateTime;
+            double sinceRelease = Math.Max(0, (now - releaseTime).TotalSeconds);
+            var busPosition = bus.GetDataBlob<PositionDB>();
+            Vector3 busNow = busPosition.AbsolutePosition;
+            Vector3 busVelocity = bus.TryGetDataBlob<NewtonMoveDB>(out var busMove) ? busMove.CurrentVector_ms : Vector3.Zero;
+            int salvo = bus.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
+            double closing = Math.Max(1, relativeVelocity_ms.Length());
+
+            ulong seed = SeedTree.Derive(MissileImpactBuilder.MakeSeed(bus.Id, releaseTime.Ticks), "missile-submunitions", 0);
+            var rng = new Pcg32Random(seed);
+
+            foreach (var spec in db.Warheads)
+            {
+                if (spec.Kind != MissileWarheadKind.Submunitions || spec.SubmunitionCount < 1)
+                    continue;
+                if (spec.SubmunitionDesignId == null
+                    || !factionInfo.MissileDesigns.TryGetValue(spec.SubmunitionDesignId, out var design) || !design.IsValid)
+                    continue;
+
+                var targets = new List<Entity> { target };
+                if (spec.RetargetRadius_m > 0)
+                    targets.AddRange(MissileTargeting.HostileShipsNear(bus.Manager, bus.FactionOwnerID, targetAtRelease_m, spec.RetargetRadius_m, target.Id));
+
+                int n = spec.SubmunitionCount;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 dir = EjectionDirection(db.Facing, spec.EjectionCone_deg, i, n, rng);
+                    Vector3 push = dir * spec.EjectionSpeed_ms;
+                    var aimAt = targets[i % targets.Count];
+                    Vector3 aimAtPos = aimAt == target ? targetAtRelease_m : aimAt.GetDataBlob<PositionDB>().AbsolutePosition;
+
+                    var position = (PositionDB)busPosition.Clone();
+                    position.AbsolutePosition = busNow + dir * db.BodyLength_m + push * sinceRelease;
+
+                    var (missile, guidance, _) = CreateMissile(bus.Manager, bus.FactionOwnerID, db.LaunchedById, design, salvo,
+                        position, busVelocity + push, aimAt.Id, releaseTime, db.NestingLevel + 1);
+
+                    Vector3 start = releasePoint_m + dir * db.BodyLength_m;
+                    guidance.Facing = db.Facing;
+                    guidance.Phase = MissileGuidancePhase.Terminal;
+                    guidance.HasSample = true;
+                    guidance.LastSampleTime = releaseTime;
+                    guidance.LastMissilePosition_m = start;
+                    guidance.LastTargetPosition_m = aimAtPos;
+                    double range = (start - aimAtPos).Length();
+                    ArmFuzes(guidance, range / closing, closing);
+
+                    game.OrderHandler.HandleOrder(ThrustToTargetCmd.CreateCommand(bus.FactionOwnerID, missile, now, aimAt));
+                    released.Add(missile);
+                }
+            }
+
+            return released;
+        }
+
+        /// <summary>
+        /// Unit push direction of carried missile <paramref name="i"/> of <paramref name="n"/>: in the cone of half-angle
+        /// <paramref name="cone_deg"/> round <paramref name="facing"/>, at an angle off the axis between half and all of
+        /// the cone, spaced evenly round the axis with up to half a step of jitter.
+        /// </summary>
+        public static Vector3 EjectionDirection(Vector3 facing, double cone_deg, int i, int n, Random rng)
+        {
+            var (axis, u, w) = MissileImpactBuilder.Basis(facing);
+            double half = Math.Clamp(cone_deg, 0, 90) * Math.PI / 180;
+            double theta = half * (0.5 + 0.5 * rng.NextDouble());
+            double phi = 2 * Math.PI * (i + 0.5 * rng.NextDouble()) / Math.Max(1, n);
+            return axis * Math.Cos(theta) + u * (Math.Sin(theta) * Math.Cos(phi)) + w * (Math.Sin(theta) * Math.Sin(phi));
         }
 
         /// <summary>Velocity of a relative to b. Same SOI parent: parent-relative velocities, else absolute.</summary>

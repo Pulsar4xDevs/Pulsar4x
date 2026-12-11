@@ -28,6 +28,13 @@ namespace Pulsar4X.Weapons
         public double MissileLength_m { get; init; }
         public IReadOnlyList<MissileWarheadSpec> Warheads { get; init; } = Array.Empty<MissileWarheadSpec>();
         public ulong Seed { get; init; }
+        /// <summary>
+        /// Ships a bomb-pumped laser may fire at, the target first. Empty: the target alone, from
+        /// <see cref="DetonationOffset_m"/> and <see cref="TargetRadius_m"/>.
+        /// </summary>
+        public IReadOnlyList<MissileLaserTarget> LaserTargets { get; init; } = Array.Empty<MissileLaserTarget>();
+        /// <summary>Radius of the target, m. Only read for laser rods when <see cref="LaserTargets"/> is empty.</summary>
+        public double TargetRadius_m { get; init; }
     }
 
     /// <summary>
@@ -54,6 +61,9 @@ namespace Pulsar4X.Weapons
         public const double ShapedJetStretch = 2;
         /// <summary>Liner thickness when the payload gives none, as a fraction of the liner radius.</summary>
         public const double DefaultLinerThicknessFraction = 0.02;
+
+        /// <summary>How long a bomb-pumped laser pulse lasts, s.</summary>
+        public const double LaserPulseDuration_s = 1e-8;
 
         /// <summary>More fragments than this are grouped: each entry then carries a Count.</summary>
         public const int MaxFragmentEntries = 256;
@@ -108,6 +118,13 @@ namespace Pulsar4X.Weapons
                     var jet = BuildShapedJet(spec, ctx.DetonationPoint_m, ctx.Facing, ctx.RelativeVelocity_ms);
                     if (jet != null)
                         result.ShapedJets.Add(jet);
+                }
+                else if (spec.Kind == MissileWarheadKind.BombPumpedLaser)
+                {
+                    var targets = ctx.LaserTargets.Count > 0
+                        ? ctx.LaserTargets
+                        : new[] { new MissileLaserTarget(ctx.TargetEntityId, ctx.DetonationOffset_m, ctx.TargetRadius_m) };
+                    result.LaserRods.AddRange(BuildLaserRods(spec, targets));
                 }
             }
 
@@ -243,8 +260,75 @@ namespace Pulsar4X.Weapons
             };
         }
 
+        /// <summary>
+        /// Spot radius of a laser rod at <paramref name="standoff_m"/> from the rod, m: the rod's own radius plus the
+        /// divergence half-angle times the distance.
+        /// </summary>
+        public static double LaserSpotRadius_m(double rodRadius_m, double divergence_rad, double standoff_m)
+        {
+            return Math.Max(0, rodRadius_m) + Math.Max(0, divergence_rad) * Math.Max(0, standoff_m);
+        }
+
+        /// <summary>
+        /// Part of a spot of radius <paramref name="spotRadius_m"/> that lands on a ship of radius
+        /// <paramref name="targetRadius_m"/>: 1 while the spot is smaller than the ship, then (ship / spot)^2.
+        /// </summary>
+        public static double LaserCaptureFraction(double spotRadius_m, double targetRadius_m)
+        {
+            if (targetRadius_m <= 0)
+                return 0;
+            if (spotRadius_m <= targetRadius_m)
+                return 1;
+            double f = targetRadius_m / spotRadius_m;
+            return f * f;
+        }
+
+        /// <summary>
+        /// The rods of a bomb-pumped laser, shared out in turn over the ships in reach (hull no further than
+        /// <see cref="MissileWarheadSpec.MaxStandoff_m"/>), in the order given: rod i goes to the i-th ship in reach,
+        /// round again. No ship in reach: no rods. Each rod carries its emitted energy times the capture fraction of its
+        /// spot at that ship.
+        /// </summary>
+        public static List<MissileLaserRod> BuildLaserRods(MissileWarheadSpec spec, IReadOnlyList<MissileLaserTarget> targets)
+        {
+            var rods = new List<MissileLaserRod>();
+            if (spec.RodCount <= 0 || spec.EnergyPerRod_J <= 0)
+                return rods;
+
+            var inReach = new List<(MissileLaserTarget target, double standoff)>();
+            foreach (var t in targets)
+            {
+                double standoff = Math.Max(0, t.Offset_m.Length() - t.Radius_m);
+                if (standoff <= spec.MaxStandoff_m)
+                    inReach.Add((t, standoff));
+            }
+            if (inReach.Count == 0)
+                return rods;
+
+            double emitted = spec.EnergyPerRod_J;
+            for (int i = 0; i < spec.RodCount; i++)
+            {
+                var (t, standoff) = inReach[i % inReach.Count];
+                double spot = LaserSpotRadius_m(spec.RodRadius_m, spec.Divergence_rad, standoff);
+                double length = t.Offset_m.Length();
+                rods.Add(new MissileLaserRod
+                {
+                    TargetEntityId = t.EntityId,
+                    EmittedEnergy_J = emitted,
+                    Energy_J = emitted * LaserCaptureFraction(spot, t.Radius_m),
+                    Standoff_m = standoff,
+                    SpotRadius_m = spot,
+                    Wavelength_nm = spec.Wavelength_nm,
+                    Duration_s = LaserPulseDuration_s,
+                    Offset_m = t.Offset_m,
+                    Direction = length > 0 ? t.Offset_m / -length : Vector3.Zero,
+                });
+            }
+            return rods;
+        }
+
         /// <summary>A right-handed orthonormal basis (axis, u, w), the same for the same axis.</summary>
-        static (Vector3 axis, Vector3 u, Vector3 w) Basis(Vector3 axis)
+        internal static (Vector3 axis, Vector3 u, Vector3 w) Basis(Vector3 axis)
         {
             Vector3 a = MissileGuidance.Facing(axis, Vector3.Zero, Vector3.UnitX);
             Vector3 helper = Math.Abs(a.X) < 0.9 ? Vector3.UnitX : Vector3.UnitY;

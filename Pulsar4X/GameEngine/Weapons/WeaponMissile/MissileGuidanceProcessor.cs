@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -102,7 +103,11 @@ namespace Pulsar4X.Weapons
             db.LastTargetPosition_m = targetPos;
         }
 
-        /// <summary>Runs the closest-approach solver over the last interval; on a detonation hands the result to the sink and removes the missile.</summary>
+        /// <summary>
+        /// Runs the closest-approach solver over the last interval. On a detonation: a submunition bus releases its
+        /// missiles (<see cref="MissileProcessor.DeploySubmunitions"/>), anything that does damage (a contact body,
+        /// explosive, shaped or bomb-pumped laser warheads) goes to the sink, and the missile is removed.
+        /// </summary>
         static bool TryDetonate(Entity missile, Entity target, MissileGuidanceDB db, Vector3 missilePos, Vector3 targetPos, double dt, Game game)
         {
             Vector3 r0 = db.LastMissilePosition_m - db.LastTargetPosition_m;
@@ -119,37 +124,79 @@ namespace Pulsar4X.Weapons
 
             double f = ca.DetonationTime_s / dt;
             Vector3 point = db.LastMissilePosition_m + (missilePos - db.LastMissilePosition_m) * f;
+            Vector3 targetThen = db.LastTargetPosition_m + (targetPos - db.LastTargetPosition_m) * f;
+            Vector3 offset = r0 + v * ca.DetonationTime_s;
             DateTime when = db.LastSampleTime + TimeSpan.FromSeconds(ca.DetonationTime_s);
 
-            double mass = missile.TryGetDataBlob<MassVolumeDB>(out var mmv) ? mmv.MassTotal : 0;
-            int count = missile.TryGetDataBlob<ProjectileInfoDB>(out var info) ? info.Count : 1;
+            if (db.Warheads.Any(w => w.Kind == MissileWarheadKind.Submunitions))
+                MissileProcessor.DeploySubmunitions(missile, db, target, point, targetThen, when, v);
 
-            var result = MissileImpactBuilder.Build(new MissileDetonationContext
+            bool delivers = ca.Trigger == MissileDetonationTrigger.Contact
+                || db.Warheads.Any(w => w.Kind is MissileWarheadKind.Explosive or MissileWarheadKind.Shaped or MissileWarheadKind.BombPumpedLaser);
+            if (delivers)
             {
-                MissileEntityId = missile.Id,
-                TargetEntityId = target.Id,
-                LaunchedByEntityId = db.LaunchedById,
-                FactionId = missile.FactionOwnerID,
-                TargetFactionId = target.FactionOwnerID,
-                SystemId = missile.Manager.ManagerID,
-                MissileCount = count,
-                Trigger = ca.Trigger,
-                DetonationTime = when,
-                MissDistance_m = ca.DetonationDistance_m,
-                DetonationPoint_m = point,
-                DetonationOffset_m = r0 + v * ca.DetonationTime_s,
-                RelativeVelocity_ms = v,
-                Facing = db.Facing,
-                MissileMass_kg = mass,
-                MissileRadius_m = db.BodyRadius_m,
-                MissileLength_m = db.BodyLength_m,
-                Warheads = db.Warheads,
-                Seed = MissileImpactBuilder.MakeSeed(missile.Id, when.Ticks),
-            });
+                double mass = missile.TryGetDataBlob<MassVolumeDB>(out var mmv) ? mmv.MassTotal : 0;
+                int count = missile.TryGetDataBlob<ProjectileInfoDB>(out var info) ? info.Count : 1;
 
-            MissileImpactSinks.For(game).OnMissileDetonation(result);
+                var result = MissileImpactBuilder.Build(new MissileDetonationContext
+                {
+                    MissileEntityId = missile.Id,
+                    TargetEntityId = target.Id,
+                    LaunchedByEntityId = db.LaunchedById,
+                    FactionId = missile.FactionOwnerID,
+                    TargetFactionId = target.FactionOwnerID,
+                    SystemId = missile.Manager.ManagerID,
+                    MissileCount = count,
+                    Trigger = ca.Trigger,
+                    DetonationTime = when,
+                    MissDistance_m = ca.DetonationDistance_m,
+                    DetonationPoint_m = point,
+                    DetonationOffset_m = offset,
+                    RelativeVelocity_ms = v,
+                    Facing = db.Facing,
+                    MissileMass_kg = mass,
+                    MissileRadius_m = db.BodyRadius_m,
+                    MissileLength_m = db.BodyLength_m,
+                    Warheads = db.Warheads,
+                    Seed = MissileImpactBuilder.MakeSeed(missile.Id, when.Ticks),
+                    TargetRadius_m = targetRadius,
+                    LaserTargets = LaserTargets(missile, db, target, point, offset, targetRadius),
+                });
+
+                MissileImpactSinks.For(game).OnMissileDetonation(result);
+            }
+
             missile.Destroy();
             return true;
         }
+
+        /// <summary>
+        /// For a bomb-pumped laser: the target, then the hostile ships whose centre is within the laser's reach of the
+        /// burst (its widest max standoff plus 10 km for their hulls), nearest first. Empty with no laser warhead.
+        /// Other ships are taken where they are now; the burst was at most one tick ago.
+        /// </summary>
+        static List<MissileLaserTarget> LaserTargets(Entity missile, MissileGuidanceDB db, Entity target, Vector3 point, Vector3 offset, double targetRadius)
+        {
+            var list = new List<MissileLaserTarget>();
+            double reach = 0;
+            foreach (var w in db.Warheads)
+            {
+                if (w.Kind == MissileWarheadKind.BombPumpedLaser)
+                    reach = Math.Max(reach, w.MaxStandoff_m);
+            }
+            if (reach <= 0)
+                return list;
+
+            list.Add(new MissileLaserTarget(target.Id, offset, targetRadius));
+            foreach (var ship in MissileTargeting.HostileShipsNear(missile.Manager!, missile.FactionOwnerID, point, reach + ShipReach_m, target.Id))
+            {
+                double radius = ship.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
+                list.Add(new MissileLaserTarget(ship.Id, point - ship.GetDataBlob<PositionDB>().AbsolutePosition, radius));
+            }
+            return list;
+        }
+
+        /// <summary>Margin for hull radii when looking for ships a laser can reach, m.</summary>
+        const double ShipReach_m = 10_000;
     }
 }

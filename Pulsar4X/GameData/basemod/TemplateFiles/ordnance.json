@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "Payload of a missile",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "PropertyValue('Mass')",
+        "Volume": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity'), PropertyValue('Mass'))",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "0",
@@ -27,7 +27,7 @@
           "Units": "kg",
           "DescriptionFormula": "'Total Mass of the payload'",
           "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2')"
+          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2') + PropertyValue('Mass3')"
         },
         {
           "Name": "Trigger Type",
@@ -40,7 +40,7 @@
         },
         {
           "Name": "Payload Type",
-          "DescriptionFormula": "''",
+          "DescriptionFormula": "'Explosive, shaped charge, bomb-pumped X-ray laser, or a submunition bay carrying smaller missiles'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "Pulsar4X.DataStructures.PayloadTypes",
           "MaxFormula": "3",
@@ -179,42 +179,198 @@
           "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
         },
         {
-          "Name": "Submunition Type",
-          "Units": "Degrees",
-          "DescriptionFormula": "'Pre-Designed missile to use as a submunition'",
+          "Name": "Device Yield",
+          "Units": "kt",
+          "DescriptionFormula": "'Yield of the nuclear device that pumps the laser rods, kilotons of TNT'",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "0.1",
+          "StepFormula": "0.1",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Rod Count",
+          "DescriptionFormula": "'Number of lasing rods; each is one beam, and they can be shared over ships in reach'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "64",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "8"
+        },
+        {
+          "Name": "Lasing Efficiency",
+          "DescriptionFormula": "'Fraction of the yield that leaves as X-ray laser light, all rods together'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.001"
+        },
+        {
+          "Name": "Energy Per Rod",
+          "Units": "J",
+          "DescriptionFormula": "'Energy each rod emits'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Device Yield') * 4184000000000 * PropertyValue('Lasing Efficiency') / PropertyValue('Rod Count')"
+        },
+        {
+          "Name": "Laser Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'X-ray wavelength of the rods'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10",
+          "MinFormula": "0.1",
+          "StepFormula": "0.1",
+          "LogScale": true,
+          "PropertyFormula": "1.4"
+        },
+        {
+          "Name": "Rod Divergence",
+          "Units": "microrad",
+          "DescriptionFormula": "'Half-angle spread of each beam; the spot grows by this times the distance'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Rod Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of each beam as it leaves its rod'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "Detonation Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'The device fires this far from the target (proximity trigger), or this far before the expected intercept (timer trigger)'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "100000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Max Effective Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'A rod does nothing to a hull further away than this'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "1000",
+          "StepFormula": "1000",
+          "LogScale": true,
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Mass2",
+          "Units": "kg",
+          "DescriptionFormula": "'Device of 100 kg per cube root of a kiloton, plus 5 kg per rod'",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Payload Type') = 2, 100 * Pow(PropertyValue('Device Yield'), 0.333333333) + 5 * PropertyValue('Rod Count'), 0)"
+        },
+        {
+          "Name": "LaserDataBlob",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass2'), PropertyValue('Device Yield'), PropertyValue('Rod Count'), PropertyValue('Lasing Efficiency'), PropertyValue('Laser Wavelength'), PropertyValue('Rod Divergence'), PropertyValue('Rod Radius'), PropertyValue('Detonation Standoff'), PropertyValue('Max Effective Standoff'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceBombPumpedLaserPayload"
+        },
+        {
+          "Name": "Submunition Type",
+          "DescriptionFormula": "'Missile design the bay carries. It must already exist, fit the bay, and not carry this design'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiOrdnanceSelectionList",
           "PropertyFormula": "''"
         },
         {
           "Name": "Submunition Count",
-          "DescriptionFormula": "'Number of submunitions in this payload'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "DescriptionFormula": "'Number of missiles in this bay'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "180",
-          "MinFormula": "25",
+          "MaxFormula": "64",
+          "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "10"
+          "PropertyFormula": "4"
         },
         {
-          "Name": "SubMunitionWeight",
+          "Name": "Bay Capacity",
           "Units": "kg",
-          "DescriptionFormula": "'How the hell am I going to get this'",
-          "GuiHint": "None",
-          "PropertyFormula": "10"
+          "DescriptionFormula": "'Most wet mass of carried missiles the bay takes; also its volume'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "100000",
+          "MinFormula": "10",
+          "StepFormula": "10",
+          "LogScale": true,
+          "PropertyFormula": "1000"
         },
         {
-          "Name": "Mass2",
+          "Name": "Release Range",
+          "Units": "m",
+          "DescriptionFormula": "'The bus releases its missiles this far from the target'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "200000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Ejection Speed",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed each missile is pushed off the bus at'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "200",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Ejection Cone",
+          "Units": "Degrees",
+          "DescriptionFormula": "'Half-angle of the cone round the bus heading the missiles are pushed into'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "90",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "15"
+        },
+        {
+          "Name": "Retarget Radius",
+          "Units": "m",
+          "DescriptionFormula": "'Hostile ships this close to the target share the released missiles; 0 sends them all at the target'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "500000",
+          "MinFormula": "0",
+          "StepFormula": "1000",
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Mass3",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Bay structure, a tenth of its capacity; the carried missiles add their own mass'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 2, PropertyValue('Submunition Count') * PropertyValue('SubMunitionWeight'), 0)"
+          "PropertyFormula": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity') * 0.1, 0)"
         },
         {
           "Name": "SubmDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass2'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass3'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'), PropertyValue('Bay Capacity'), PropertyValue('Release Range'), PropertyValue('Ejection Speed'), PropertyValue('Ejection Cone'), PropertyValue('Retarget Radius'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceSubmunitionsPayload"
         }
       ]

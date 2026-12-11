@@ -74,6 +74,31 @@ namespace Pulsar4X.Weapons
         public List<MissileBlastImpact> Blasts { get; init; } = new();
         public List<MissileKineticImpact> Fragments { get; init; } = new();
         public List<MissileKineticImpact> ShapedJets { get; init; } = new();
+        /// <summary>Bomb-pumped laser rods, each aimed at one ship (not only the target). For one missile, like the rest.</summary>
+        public List<MissileLaserRod> LaserRods { get; init; } = new();
+    }
+
+    /// <summary>A ship a bomb-pumped laser can fire at: its id, burst position minus its centre, and its radius.</summary>
+    public readonly record struct MissileLaserTarget(int EntityId, Vector3 Offset_m, double Radius_m);
+
+    /// <summary>One X-ray laser rod fired at one ship by a bomb-pumped laser.</summary>
+    public sealed class MissileLaserRod
+    {
+        public int TargetEntityId { get; init; }
+        /// <summary>Energy the rod emits, J.</summary>
+        public double EmittedEnergy_J { get; init; }
+        /// <summary>Energy that lands on the ship, J: the emitted energy times the part of the spot the ship covers.</summary>
+        public double Energy_J { get; init; }
+        /// <summary>Distance from the burst to the hull, m.</summary>
+        public double Standoff_m { get; init; }
+        /// <summary>Spot radius at the hull, m, before it is cut to the ship's radius.</summary>
+        public double SpotRadius_m { get; init; }
+        public double Wavelength_nm { get; init; }
+        public double Duration_s { get; init; }
+        /// <summary>Burst position minus the ship's centre, m.</summary>
+        public Vector3 Offset_m { get; init; }
+        /// <summary>Unit direction from the burst to the ship's centre.</summary>
+        public Vector3 Direction { get; init; }
     }
 
     public enum MissileWarheadKind
@@ -81,6 +106,10 @@ namespace Pulsar4X.Weapons
         None,
         Explosive,
         Shaped,
+        /// <summary>A bomb-pumped X-ray laser: beam hits, see <see cref="MissileLaserRod"/>.</summary>
+        BombPumpedLaser,
+        /// <summary>A submunition bay: releases missiles, delivers no damage itself.</summary>
+        Submunitions,
     }
 
     /// <summary>
@@ -105,6 +134,28 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double LinerHeight_m;
         [JsonProperty] public double LinerThickness_m;
 
+        /// <summary>Bomb-pumped laser: device yield, J.</summary>
+        [JsonProperty] public double Yield_J;
+        [JsonProperty] public int RodCount;
+        [JsonProperty] public double LasingEfficiency;
+        [JsonProperty] public double Wavelength_nm;
+        /// <summary>Half-angle beam divergence, radians.</summary>
+        [JsonProperty] public double Divergence_rad;
+        [JsonProperty] public double RodRadius_m;
+        /// <summary>Proximity fuze range of a laser, or release range of a submunition bay, m.</summary>
+        [JsonProperty] public double Standoff_m;
+        [JsonProperty] public double MaxStandoff_m;
+
+        /// <summary>Submunition bay: the carried design's id and how many.</summary>
+        [JsonProperty] public string? SubmunitionDesignId;
+        [JsonProperty] public int SubmunitionCount;
+        [JsonProperty] public double EjectionSpeed_ms;
+        [JsonProperty] public double EjectionCone_deg;
+        [JsonProperty] public double RetargetRadius_m;
+
+        /// <summary>Energy each laser rod emits, J.</summary>
+        public double EnergyPerRod_J => RodCount > 0 ? Yield_J * LasingEfficiency / RodCount : 0;
+
         public static MissileWarheadSpec FromPayload(OrdnancePayloadAtb payload)
         {
             var spec = new MissileWarheadSpec
@@ -128,6 +179,28 @@ namespace Pulsar4X.Weapons
                 spec.LinerRadius_m = shaped.LinerRadius_mm / 1000;
                 spec.LinerHeight_m = shaped.LinerDepth_mm / 1000;
                 spec.LinerThickness_m = shaped.LinerThickness_mm / 1000;
+            }
+            else if (payload is OrdnanceBombPumpedLaserPayload laser)
+            {
+                spec.Kind = MissileWarheadKind.BombPumpedLaser;
+                spec.Yield_J = laser.Yield_kt * OrdnanceBombPumpedLaserPayload.JoulesPerKiloton;
+                spec.RodCount = laser.RodCount;
+                spec.LasingEfficiency = laser.LasingEfficiency;
+                spec.Wavelength_nm = laser.Wavelength_nm;
+                spec.Divergence_rad = laser.Divergence_urad * 1e-6;
+                spec.RodRadius_m = laser.RodRadius_mm / 1000;
+                spec.Standoff_m = laser.DetonationStandoff_m;
+                spec.MaxStandoff_m = laser.MaxStandoff_m;
+            }
+            else if (payload is OrdnanceSubmunitionsPayload bay)
+            {
+                spec.Kind = MissileWarheadKind.Submunitions;
+                spec.SubmunitionDesignId = bay.DesignId;
+                spec.SubmunitionCount = bay.Count;
+                spec.Standoff_m = bay.ReleaseRange_m;
+                spec.EjectionSpeed_ms = bay.EjectionSpeed_ms;
+                spec.EjectionCone_deg = bay.EjectionCone_deg;
+                spec.RetargetRadius_m = bay.RetargetRadius_m;
             }
 
             return spec;

@@ -94,7 +94,8 @@ namespace Pulsar4X.Weapons
         }
     }
 
-    /// <summary>A laser warhead. Not delivered yet: a launched missile carries it as no warhead.</summary>
+    /// <summary>A laser warhead built from a ship laser design. Not delivered: a launched missile carries it as no warhead.
+    /// The bomb-pumped laser is <see cref="OrdnanceBombPumpedLaserPayload"/>.</summary>
     public class OrdnanceLaserPayload : OrdnancePayloadAtb
     {
         /// <summary>Id of the laser's component design.</summary>
@@ -107,19 +108,110 @@ namespace Pulsar4X.Weapons
         }
     }
 
-    /// <summary>Submunitions: <see cref="Count"/> smaller ordnance designs. Not delivered yet: a launched missile carries it as no warhead.</summary>
+    /// <summary>
+    /// A submunition bay (MIRV bus): <see cref="Count"/> missiles of the ordnance design <see cref="DesignId"/>,
+    /// released as live missiles when the carrier's fuze fires (see <see cref="MissileProcessor.DeploySubmunitions"/>).
+    /// <see cref="OrdnancePayloadAtb.Mass"/> is the bay structure only; <see cref="OrdnanceDesign"/> adds the wet mass of
+    /// the carried missiles. The bay's component volume is the room the carried missiles must fit in.
+    /// </summary>
     public class OrdnanceSubmunitionsPayload : OrdnancePayloadAtb
     {
+        public const double DefaultReleaseRange_m = 5_000;
+        public const double DefaultEjectionSpeed_ms = 20;
+        public const double DefaultEjectionCone_deg = 15;
+        public const double DefaultRetargetRadius_m = 50_000;
+
         /// <summary>Id of the submunition's ordnance design.</summary>
         public string DesignId { get; private set; }
 
         public int Count { get; private set; }
+
+        /// <summary>Most wet mass of carried missiles the bay takes, kg. Zero or less: no limit (an old design).</summary>
+        [JsonProperty] public double BayCapacity_kg { get; private set; }
+
+        /// <summary>Distance to the target at which the bus releases its missiles, m. The bus arms a proximity fuze at this range whatever its trigger.</summary>
+        [JsonProperty] public double ReleaseRange_m { get; private set; } = DefaultReleaseRange_m;
+
+        /// <summary>Speed each missile is pushed off the bus at, m/s.</summary>
+        [JsonProperty] public double EjectionSpeed_ms { get; private set; } = DefaultEjectionSpeed_ms;
+
+        /// <summary>Half-angle of the cone round the bus's facing the missiles are pushed into, degrees. 0 pushes them straight ahead.</summary>
+        [JsonProperty] public double EjectionCone_deg { get; private set; } = DefaultEjectionCone_deg;
+
+        /// <summary>Hostile ships this close to the bus's target share the released missiles, m. Zero: all go for the bus's target.</summary>
+        [JsonProperty] public double RetargetRadius_m { get; private set; } = DefaultRetargetRadius_m;
+
+        [JsonConstructor]
+        OrdnanceSubmunitionsPayload() : base(TriggerTypes.Prox, 0)
+        {
+            DesignId = "";
+        }
 
         public OrdnanceSubmunitionsPayload(int trigger, double totalMass, string designId, int count)
             : base((TriggerTypes)trigger, totalMass)
         {
             DesignId = designId;
             Count = count;
+        }
+
+        public OrdnanceSubmunitionsPayload(int trigger, double bayMass, string designId, int count, double bayCapacity_kg,
+            double releaseRange_m, double ejectionSpeed_ms, double ejectionCone_deg, double retargetRadius_m)
+            : this(trigger, bayMass, designId, count)
+        {
+            BayCapacity_kg = bayCapacity_kg;
+            ReleaseRange_m = releaseRange_m;
+            EjectionSpeed_ms = ejectionSpeed_ms;
+            EjectionCone_deg = ejectionCone_deg;
+            RetargetRadius_m = retargetRadius_m;
+        }
+    }
+
+    /// <summary>
+    /// A bomb-pumped X-ray laser: a nuclear device whose burst drives <see cref="RodCount"/> lasing rods, each a beam
+    /// at the target. A standoff weapon: fired by its fuze up to <see cref="MaxStandoff_m"/> from the hull; the spot
+    /// grows with distance (<see cref="RodRadius_mm"/> plus distance times <see cref="Divergence_urad"/>).
+    /// </summary>
+    public class OrdnanceBombPumpedLaserPayload : OrdnancePayloadAtb
+    {
+        public const double JoulesPerKiloton = 4.184e12;
+
+        /// <summary>Yield of the device, kilotons of TNT.</summary>
+        public double Yield_kt { get; private set; }
+
+        public int RodCount { get; private set; }
+
+        /// <summary>Fraction of the yield that leaves as laser light, all rods together.</summary>
+        public double LasingEfficiency { get; private set; }
+
+        public double Wavelength_nm { get; private set; }
+
+        /// <summary>Half-angle beam divergence, microradians.</summary>
+        public double Divergence_urad { get; private set; }
+
+        /// <summary>Radius of the beam as it leaves a rod, mm.</summary>
+        public double RodRadius_mm { get; private set; }
+
+        /// <summary>Proximity fuze range, m: the device fires this far from the target's centre.</summary>
+        public double DetonationStandoff_m { get; private set; }
+
+        /// <summary>Beyond this distance from a hull a rod does nothing, m.</summary>
+        public double MaxStandoff_m { get; private set; }
+
+        /// <summary>Energy each rod emits, J.</summary>
+        public double EnergyPerRod_J => RodCount > 0 ? Yield_kt * JoulesPerKiloton * LasingEfficiency / RodCount : 0;
+
+        public OrdnanceBombPumpedLaserPayload(int trigger, double totalMass, double yield_kt, int rodCount, double lasingEfficiency,
+            double wavelength_nm, double divergence_urad, double rodRadius_mm, double detonationStandoff_m, double maxStandoff_m)
+            : base((TriggerTypes)trigger, totalMass)
+        {
+            Yield_kt = yield_kt;
+            RodCount = rodCount;
+            LasingEfficiency = lasingEfficiency;
+            Wavelength_nm = wavelength_nm;
+            Divergence_urad = divergence_urad;
+            RodRadius_mm = rodRadius_mm;
+            DetonationStandoff_m = detonationStandoff_m;
+            MaxStandoff_m = maxStandoff_m;
         }
     }
 
