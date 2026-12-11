@@ -360,11 +360,16 @@ public static class PowerBars
 
     static readonly HashSet<string> Expanded = new();
 
+    const string RowPayload = "POWER_ROW";
+    static int _dragRow = -1;
+
     /// <summary>
     /// The compact rows. Column widths fit the longest value, percent and note, and the name takes the
-    /// rest. Hover a row for its detail; click it to expand the detail under it.
+    /// rest. Hover a row for its detail; click it to expand the detail under it. With
+    /// <paramref name="reorder"/>, a row can be dragged; a line shows the gap it goes into, and reorder(from, to)
+    /// gets the row's index and the index it ends at (<see cref="ShipDesignUi.DropIndex"/>).
     /// </summary>
-    public static void Rows(string id, IReadOnlyList<PowerRow> rows, float barWidth = 70f)
+    public static void Rows(string id, IReadOnlyList<PowerRow> rows, float barWidth = 70f, Action<int, int>? reorder = null)
     {
         if (rows.Count == 0)
             return;
@@ -386,8 +391,9 @@ public static class PowerBars
         ImGui.TableSetupColumn("Note", ImGuiTableColumnFlags.WidthFixed, Math.Max(trailW, 1f) + ImGui.GetStyle().CellPadding.X);
 
         float line = ImGui.GetTextLineHeight();
-        foreach (var r in rows)
+        for (int i = 0; i < rows.Count; i++)
         {
+            var r = rows[i];
             string key = id + "/" + r.Id;
             bool canExpand = r.Detail.Count > 0;
             bool open = canExpand && Expanded.Contains(key);
@@ -402,8 +408,10 @@ public static class PowerBars
                 if (!Expanded.Remove(key))
                     Expanded.Add(key);
             }
-            if (ImGui.IsItemHovered())
+            if (ImGui.IsItemHovered() && _dragRow < 0)
                 RowTooltip(r, canExpand, open);
+            if (reorder != null)
+                DragRow(r.Name, i, reorder);
 
             // Expand arrow (only where there is detail), then the colour chip and the name.
             float ax = p.X + 1f, ay = p.Y + line * 0.5f;
@@ -443,7 +451,29 @@ public static class PowerBars
                 RightAligned(value, valueW, Styles.NeutralColor);
             }
         }
+        // A drag released outside every row drops nothing.
+        if (reorder != null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            _dragRow = -1;
         ImGui.EndTable();
+    }
+
+    /// <summary>Makes the last item (a row's selectable) a drag source and a drop target for the rows' reorder.</summary>
+    static void DragRow(string name, int index, Action<int, int> reorder)
+    {
+        if (ImGui.BeginDragDropSource())
+        {
+            _dragRow = index;
+            ImGui.SetDragDropPayload(RowPayload, IntPtr.Zero, 0);
+            ImGui.TextUnformatted(name);
+            ImGui.EndDragDropSource();
+        }
+        // A line in the gap shows where the row lands; reorder gets the index it ends at.
+        int to = ReorderDrop.Target(RowPayload, _dragRow, index);
+        if (to >= 0)
+        {
+            reorder(_dragRow, to);
+            _dragRow = -1;
+        }
     }
 
     static void RowTooltip(PowerRow r, bool canExpand, bool open)

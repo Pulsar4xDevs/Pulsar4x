@@ -30,10 +30,11 @@ namespace Pulsar4X.Tests;
 public class FacilityIdleStateTests
 {
     // Independent oracles: the shares and nameplates from the brief and the data formulas.
-    const double LabIdle = 0.2, MineIdle = 0.1, SiteIdle = 0.1;
-    const double Lab_kW = 3000;
-    const double Mine_kW = 4500 * 15 * 0.05 / 24;     // MiningAmount x 15 minerals x 0.05 kWh/kg / 24 h
-    const double Site_kW = 8 * 10 / 24.0;             // Level 1 x 8 points x 10 kWh/point / 24 h
+    const double LabIdle = 0.2, MineIdle = 0.2, SiteIdle = 0.2;
+    const double Lab_kW = 1500;
+    // starter iron mine: 4,500 kg/day iron + 1,125 kg/day regolith by-product x 1 kWh/kg / 24 h x Pow(Area/1e6, -0.15)
+    static readonly double Mine_kW = 4500 * 1.25 * 1.0 / 24 * Math.Pow(0.2, -0.15);
+    const double Site_kW = 8 * 360 / 24.0;            // Level 1 x 8 points x 360 kWh/point / 24 h = 120 kW
 
     ModDataStore _store = null!;
     Game _game = null!;
@@ -66,7 +67,7 @@ public class FacilityIdleStateTests
     ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
     ColonyPowerConsumer Line(string id) => Power.Consumers.Single(c => c.DesignId == id);
     ColonyPowerConsumer Labs => Line("default-design-research-lab");
-    ColonyPowerConsumer Mine => Line("default-design-mine");
+    ColonyPowerConsumer Mine => Line("default-design-start-iron-mine");
     ColonyPowerConsumer Sites => Line("default-design-local-construction-site");
 
     // ---- labs ----
@@ -172,7 +173,7 @@ public class FacilityIdleStateTests
     // ---- construction offices ----
 
     [Test]
-    public void ConstructionOffices_DrawTenPercent_WithAnEmptyQueue_AndRefreshOnQueueChanges()
+    public void ConstructionOffices_DrawTwentyPercent_WithAnEmptyQueue_AndRefreshOnQueueChanges()
     {
         Assert.That(Sites.Count, Is.EqualTo(5));
         Assert.That(Sites.Nameplate_kW, Is.EqualTo(5 * Site_kW).Within(1e-9));
@@ -240,7 +241,7 @@ public class FacilityIdleStateTests
     ICargoable FillStores()
     {
         var storage = _earth.GetDataBlob<CargoStorageDB>();
-        var mine = Info.ComponentDesigns["default-design-mine"].GetAttribute<MineResourcesAtbDB>();
+        var mine = Info.ComponentDesigns["default-design-start-iron-mine"].GetAttribute<MineResourcesAtbDB>();
         ICargoable? filler = null;
         foreach (var id in mine.ResourcesPerEconTick.Keys)
         {

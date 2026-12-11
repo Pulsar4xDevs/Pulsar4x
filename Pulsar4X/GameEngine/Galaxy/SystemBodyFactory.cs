@@ -48,7 +48,8 @@ namespace Pulsar4X.Galaxy
                 BaseTemperature = systemBodyBlueprint.Info.BaseTemperature ?? 0,
                 RadiationLevel = systemBodyBlueprint.Info.RadiationLevel ?? 0,
                 AtmosphericDust = systemBodyBlueprint.Info.AtmosphericDust ?? 0,
-                LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero
+                LengthOfDay = systemBodyBlueprint.Info.LengthOfDay != null ? systemBodyBlueprint.Info.LengthOfDay.Value : TimeSpan.Zero,
+                Ocean = systemBodyBlueprint.Ocean == true,
             };
             blobsToAdd.Add(systemBodyInfoDB);
 
@@ -245,6 +246,7 @@ namespace Pulsar4X.Galaxy
 
             Entity body = Entity.Create();
             system.AddEntity(body, blobsToAdd);
+            MineralDepositFactory.EnsureLayers(body, systemBodyBlueprint.MantleMinerals, systemBodyBlueprint.SeabedMinerals);
             return body;
         }
 
@@ -416,6 +418,9 @@ namespace Pulsar4X.Galaxy
                 blobsToAdd.Add(atmosphereDB);
             }
 
+            systemBodyInfoDB.Ocean =
+                (bool?)rootJson["ocean"] ?? (bool?)rootJson["Ocean"] ?? systemBodyInfoDB.Ocean;
+
             if(rootJson["minerals"] != null)
             {
                 MineralsDB? mineralsDb = null;
@@ -485,8 +490,12 @@ namespace Pulsar4X.Galaxy
                 blobsToAdd.Add(new VisibleByDefaultDB());
             }
 
+            var mantleOverride = ReadStartingMinerals(rootJson, "MantleMinerals", "mantleMinerals");
+            var seabedOverride = ReadStartingMinerals(rootJson, "SeabedMinerals", "seabedMinerals");
+
             Entity body = Entity.Create();
             system.AddEntity(body, blobsToAdd);
+            MineralDepositFactory.EnsureLayers(body, mantleOverride, seabedOverride);
             return body;
         }
 
@@ -517,6 +526,24 @@ namespace Pulsar4X.Galaxy
                 "na" => TectonicActivity.NA,
                 _ => TectonicActivity.Unknown
             };
+        }
+
+        static List<SystemBodyBlueprint.StartingMineralBlueprint>? ReadStartingMinerals(JToken rootJson, string pascal, string camel)
+        {
+            var token = rootJson[pascal] ?? rootJson[camel];
+            if (token == null || token.Type != JTokenType.Array)
+                return null;
+            var list = new List<SystemBodyBlueprint.StartingMineralBlueprint>();
+            foreach (var mineral in (JArray)token)
+            {
+                list.Add(new SystemBodyBlueprint.StartingMineralBlueprint
+                {
+                    Id = (string?)mineral["id"] ?? (string?)mineral["Id"] ?? "",
+                    Abundance = (double?)mineral["abundance"] ?? (double?)mineral["Abundance"] ?? 0.1,
+                    Accessibility = (double?)mineral["accessibility"] ?? (double?)mineral["Accessibility"] ?? 0.1,
+                });
+            }
+            return list;
         }
 
         /// <summary>
@@ -1107,7 +1134,7 @@ namespace Pulsar4X.Galaxy
             }
         }
 
-        private static void FinalizeNameDB(IHasDataBlobs body, Entity? parent, int bodyCount, string suffix = "")
+        private static void FinalizeNameDB(IDataBlobContainer body, Entity? parent, int bodyCount, string suffix = "")
         {
             // Set this body's name.
             string parentName = parent.GetDataBlob<NameDB>().DefaultName;
@@ -1254,7 +1281,7 @@ namespace Pulsar4X.Galaxy
         /// <summary>
         /// This function puts all the finishing touiches on a system body data blob.
         /// </summary>
-        private void FinalizeSystemBodyDB(ModDataStore dataStore, StarSystem system, IHasDataBlobs body)
+        private void FinalizeSystemBodyDB(ModDataStore dataStore, StarSystem system, IDataBlobContainer body)
         {
             SystemBodyInfoDB bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
             OrbitDB bodyOrbit = body.GetDataBlob<OrbitDB>();
@@ -1410,7 +1437,7 @@ namespace Pulsar4X.Galaxy
         /// This function generate ruins for the specified system Body.
         /// @todo Make Ruins Generation take star age/type into consideration??
         /// </summary>
-        private void GenerateRuins(StarSystem system, IHasDataBlobs body)
+        private void GenerateRuins(StarSystem system, IDataBlobContainer body)
         {
             // cache some DBs:
             var atmo = body.GetDataBlob<AtmosphereDB>();
@@ -1450,7 +1477,7 @@ namespace Pulsar4X.Galaxy
         /// Generation take into consideration the abundance of the mineral
         /// and the bodies ratio of mass vs planet.
         /// </summary>
-        public void MineralGeneration(List<Mineral> minerals, StarSystem system, IHasDataBlobs body)
+        public void MineralGeneration(List<Mineral> minerals, StarSystem system, IDataBlobContainer body)
         {
             var bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
             var bodyMass = body.GetDataBlob<MassVolumeDB>();
@@ -1478,11 +1505,14 @@ namespace Pulsar4X.Galaxy
             // this body has at least some minerals, lets generate them:
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): never rolled, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit();
 
                 // get a genChance:
-                double abundance = min.Abundance[bodyInfo.BodyType];
                 genChance = massRatio * system.RNGNextDouble() * abundance;
 
                 if (genChance >= genChanceThreshold)
@@ -1497,6 +1527,9 @@ namespace Pulsar4X.Galaxy
                     }
                 }
             }
+
+            if (body is Entity entity)
+                MineralDepositFactory.EnsureLayers(entity);
         }
 
         /// <summary>
@@ -1517,20 +1550,30 @@ namespace Pulsar4X.Galaxy
                 mineralInfo = body.GetDataBlob<MineralsDB>();
             }
 
+            mineralInfo.EnsureLayerDicts();
             mineralInfo.Minerals.Clear();  // because this function can be called on existing bodies we need to clear any existing minerals.
+            mineralInfo.MantleMinerals.Clear();
+            mineralInfo.SeabedMinerals.Clear();
+            mineralInfo.LayersGenerated = false;
 
             foreach (var min in minerals)
             {
+                // No abundance for this body type (spice): not on a homeworld either, and no RNG draw.
+                if (!min.Abundance.TryGetValue(bodyInfo.BodyType, out var abundance))
+                    continue;
+
                 // create a MineralDepositInfo
                 MineralDeposit mdi = new MineralDeposit
                 {
-                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType], 0, 1),
-                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * min.Abundance[bodyInfo.BodyType]), AccessLevel.None)
+                    Accessibility = GeneralMath.Clamp(_galaxyGen.Settings.MinHomeworldMineralAccessibility + system.RNGNextDouble() * abundance, 0, 1),
+                    Amount = new Masked<long>((long)Math.Round(_galaxyGen.Settings.MinHomeworldMineralAmmount + _galaxyGen.Settings.HomeworldMineralAmmount * system.RNGNextDouble() * abundance), AccessLevel.None)
                 };
                 mdi.HalfOriginalAmount = mdi.Amount.Actual / 2;
 
                 mineralInfo.Minerals.Add(min.ID, mdi);
             }
+
+            MineralDepositFactory.EnsureLayers(body);
         }
 
         /// <summary>
@@ -1542,7 +1585,7 @@ namespace Pulsar4X.Galaxy
         /// Followed by up to 5 trace gases (e.g. Argon).
         /// The bigger the body the more likly it is to have an atmo gas it should have and the more trace gases.
         /// </remarks>
-        public void GenerateAtmosphere(StarSystem system, IHasDataBlobs body, ModDataStore dataStore)
+        public void GenerateAtmosphere(StarSystem system, IDataBlobContainer body, ModDataStore dataStore)
         {
             var atmoDB = body.GetDataBlob<AtmosphereDB>();
             if (atmoDB == null)

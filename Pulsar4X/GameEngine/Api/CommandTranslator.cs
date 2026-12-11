@@ -101,6 +101,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ClearStockRuleCommand)] = TranslateClearStockRule,
                 [typeof(SetStockRangeCommand)] = TranslateSetStockRange,
                 [typeof(SetAdminManagesWarehouse)] = TranslateSetAdminManagesWarehouse,
+                [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
+                [typeof(SetShipPowerPriorityCommand)] = TranslateSetShipPowerPriority,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -127,6 +129,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SaveShipDesignCommand)] = TranslateSaveShipDesign,
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
+                [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(SetOrderPauseCommand)] = TranslateSetOrderPause,
                 [typeof(Pulsar4X.Api.CancelOrderCommand)] = TranslateCancelOrder,
@@ -202,7 +205,7 @@ namespace Pulsar4X.Engine.Api
         // (they have no engine order of their own), so unlike HandleOrder they must signal the
         // change themselves — otherwise the fleet UI wouldn't refresh while paused.
         private static void PublishOrdersChanged(Entity holder)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => holder.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.OrdersChanged,
                 entityId: holder.Id,
                 systemId: holder.Manager.ManagerID,
@@ -211,7 +214,7 @@ namespace Pulsar4X.Engine.Api
         // Captain changes are a direct write, same as standing orders: publish so the fleet tree
         // and the personnel roster refresh while the sim is paused.
         private static void PublishPersonnelChanged(Entity ship)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => ship.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.PersonnelChanged,
                 entityId: ship.Id,
                 systemId: ship.Manager.ManagerID,
@@ -219,7 +222,7 @@ namespace Pulsar4X.Engine.Api
 
         // Crew moves are a direct write: publish so the ship and colony views refresh while paused.
         private static void PublishEntityChanged(Entity entity)
-            => MessagePublisher.Instance.Publish(Message.Create(
+            => entity.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: entity.Id,
                 systemId: entity.Manager.ManagerID,
@@ -1227,6 +1230,9 @@ namespace Pulsar4X.Engine.Api
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo) || factionInfo.Species.Count == 0)
                 return CommandResult.Reject("The faction has no species to settle the colony with.");
 
+            if (!GeoSurveyLevels.CanFoundColony(body, faction.Id))
+                return CommandResult.Reject("This body has not had a Surface survey yet.");
+
             return Dispatch(Pulsar4X.Colonies.CreateColonyOrder.CreateCommand(faction, factionInfo.Species[0], body));
         }
 
@@ -1296,7 +1302,7 @@ namespace Pulsar4X.Engine.Api
             if (!root.Children.Contains(commanded))
                 root.AddChild(commanded);
 
-            MessagePublisher.Instance.Publish(Message.Create(
+            _game.Messages.Publish(Message.Create(
                 MessageTypes.FleetReorganized, factionId: faction.Id));
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
@@ -1489,6 +1495,13 @@ namespace Pulsar4X.Engine.Api
 
             if (RejectGoalWithoutCaptain(commanded) is { } rejected)
                 return rejected;
+            // A single ship's planner marks an already-surveyed body done at once, so the order would
+            // vanish with nothing said. A fleet also surveys the body's moons, so it is left to plan.
+            if (!commanded.HasDataBlob<FleetDB>()
+                && TryResolve(cmd.BodyId, out var target)
+                && target.TryGetDataBlob<GeoSurveyableDB>(out var surveyable)
+                && RejectAlreadySurveyed(commanded, surveyable) is { } done)
+                return done;
             var goal = new Goal(GoalType.ServeyBodies)
             {
                 TargetEntityID = cmd.BodyId,
@@ -1537,11 +1550,11 @@ namespace Pulsar4X.Engine.Api
 
         private CommandResult TranslateJump(Entity faction, Entity commanded, GameCommand command)
         {
-            if (!commanded.HasOrChildHasAbility<WarpAbilityDB>())
+            if (!commanded.HasOrChildHasAbility<JumpDriveAbilityDB>())
             {
                 return CommandResult.Reject(commanded.HasDataBlob<FleetDB>()
-                    ? "No ship in this fleet has a warp drive, so it cannot jump."
-                    : "This ship has no warp drive, so it cannot jump.");
+                    ? "No ship in this fleet has a jump drive, so it cannot jump."
+                    : "This ship has no jump drive, so it cannot jump.");
             }
 
             var jump = (Pulsar4X.Api.JumpCommand)command;
@@ -1855,12 +1868,25 @@ namespace Pulsar4X.Engine.Api
                 return rejected;
             if (!ship.HasDataBlob<GeoSurveyAbilityDB>())
                 return CommandResult.Reject("The ship has no geological survey gear.");
-            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable)
-                || surveyable.IsSurveyComplete(ship.FactionOwnerID))
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
                 return CommandResult.Reject("Nothing to geo-survey here.");
+            if (RejectAlreadySurveyed(ship, surveyable) is { } done)
+                return done;
             if (!IsAtGeoSite(ship, body))
                 return CommandResult.Reject("The ship is not at this body.");
             return Dispatch(GeoSurveyOrder.CreateCommand(ship.FactionOwnerID, ship, body));
+        }
+
+        /// <summary>Null while the ship's survey tier can still raise the body's level, else the refusal.</summary>
+        static CommandResult? RejectAlreadySurveyed(Entity ship, GeoSurveyableDB surveyable)
+        {
+            int shipTier = GeoSurveyLevels.ShipSurveyTier(ship);
+            if (surveyable.NeedsSurvey(ship.FactionOwnerID, shipTier))
+                return null;
+            int cap = GeoSurveyLevels.FactionSurveyTierCap(ship.Manager?.Game, ship.FactionOwnerID);
+            if (cap > shipTier && surveyable.NeedsSurvey(ship.FactionOwnerID, cap))
+                return CommandResult.Reject("This ship needs a Crust Surveyor to survey this body further.");
+            return CommandResult.Reject("Nothing to geo-survey here.");
         }
 
         CommandResult PlotGravSurvey(Entity ship, Entity site)
@@ -1895,6 +1921,8 @@ namespace Pulsar4X.Engine.Api
         {
             if (RejectPlotOnCaptainOrFleet(ship) is { } rejected)
                 return rejected;
+            if (!ship.HasDataBlob<JumpDriveAbilityDB>())
+                return CommandResult.Reject("This ship has no jump drive, so it cannot jump.");
             var actions = new List<EntityAction>();
             var gate = jumpPointDB.OwningEntity ?? jumpPoint;
             bool atGate = ship.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent == gate;
@@ -2256,6 +2284,34 @@ namespace Pulsar4X.Engine.Api
             var set = (SetAdminManagesWarehouse)command;
             var refusal = Pulsar4X.Logistics.StockRules.SetAdminManagesWarehouse(commanded, set.Enabled);
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+        }
+
+        // A direct write, like the stock rules: the order only changes who gets the power.
+        private CommandResult TranslateSetPowerPriority(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetPowerPriorityCommand)command;
+            if (set.Order == null)
+                return CommandResult.Reject("No priority order given.");
+            var order = set.Order.Select(e => (Pulsar4X.Energy.PowerPriority)(int)e).ToList();
+            var refusal = Pulsar4X.Energy.ColonyPowerProcessor.SetPriorityOrder(commanded, order);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // The ship's twin of the colony order: a direct write that only changes who gets the plant's output.
+        private CommandResult TranslateSetShipPowerPriority(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetShipPowerPriorityCommand)command;
+            if (set.Order == null)
+                return CommandResult.Reject("No priority order given.");
+            var order = set.Order.Select(e => (Pulsar4X.Energy.ShipPowerPriority)(int)e).ToList();
+            var refusal = Pulsar4X.Energy.EnergyGenProcessor.SetPriorityOrder(commanded, order);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateClearStockRule(Entity faction, Entity commanded, GameCommand command)
@@ -2674,12 +2730,26 @@ namespace Pulsar4X.Engine.Api
                 Pulsar4X.Ships.ShipDesign design;
                 if (!string.IsNullOrEmpty(save.DesignId))
                 {
-                    if (!factionInfo.ShipDesigns.TryGetValue(save.DesignId, out design!))
+                    if (!factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var stored))
                         return CommandResult.Reject($"Ship design {save.DesignId} not found.");
 
-                    design.Name = save.Name;
-                    design.Components = components;
-                    design.Armor = (armor, save.ArmorThickness);
+                    // Only a prototype design (never built, DesignVersion 0) is edited in place. A design that has
+                    // been built is kept as it is and the edit becomes a new design, which starts at version 0.
+                    // An obsolete-only change, or no change, stays in place.
+                    if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(stored, save.Name, components,
+                            armor, save.ArmorThickness, save.Tanker))
+                    {
+                        string copyName = Pulsar4X.Ships.ShipDesignEdit.CopyName(factionInfo.ShipDesigns.Values, stored, save.Name);
+                        design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness));
+                        design.DesignVersion = 0;
+                    }
+                    else
+                    {
+                        design = stored;
+                        design.Name = save.Name;
+                        design.Components = components;
+                        design.Armor = (armor, save.ArmorThickness);
+                    }
                 }
                 else
                 {
@@ -2690,7 +2760,8 @@ namespace Pulsar4X.Engine.Api
                 design.Tanker = save.Tanker;
                 // Recalculates the derived values and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                design.IsValid = !design.IsObsolete && IsShipDesignValid(design);
+                // Obsolete is its own flag now (production refuses it); IsValid is the build rule only.
+                design.IsValid = IsShipDesignValid(design);
             }
             catch (Exception e)
             {
@@ -2735,7 +2806,22 @@ namespace Pulsar4X.Engine.Api
                 || !factionInfo.ShipDesigns.TryGetValue(obsolete.DesignId, out var design))
                 return CommandResult.Reject($"Ship design {obsolete.DesignId} not found.");
 
-            design.IsObsolete = true;
+            design.IsObsolete = obsolete.Obsolete;
+            // A design saved obsolete by an older build had IsValid cleared with it; restore the build rule.
+            design.IsValid = IsShipDesignValid(design);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetComponentDesignObsolete(Entity faction, Entity commanded, GameCommand command)
+        {
+            var obsolete = (SetComponentDesignObsoleteCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A component design can only be marked obsolete by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                || !factionInfo.ComponentDesigns.TryGetValue(obsolete.DesignId, out var design))
+                return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
+
+            design.IsObsolete = obsolete.Obsolete;
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -2781,12 +2867,18 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("That component is already in the construction queue.");
 
             if (colony)
+            {
+                if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } layerRefusal)
+                    return CommandResult.Reject(layerRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance));
+            }
 
             if (install.ColonyId is not int colonyId)
                 return CommandResult.Reject("No colony in transfer range.");
             if (!TryResolveConstructionColony(commanded, colonyId, out var target, out var reason))
                 return CommandResult.Reject(reason);
+            if (GeoSurveyLevels.InstallRefusal(instance.Design, target) is { } targetRefusal)
+                return CommandResult.Reject(targetRefusal);
 
             return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, target));
         }
@@ -2828,6 +2920,9 @@ namespace Pulsar4X.Engine.Api
                 design = listed;
             }
 
+            if (ObsoleteDesigns.IsObsolete(design))
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
+
             if (queue.Quantity is < 1 or > ushort.MaxValue)
                 return CommandResult.Reject("Quantity must be between 1 and 65535.");
 
@@ -2852,6 +2947,8 @@ namespace Pulsar4X.Engine.Api
                 && commanded.TryGetDataBlob<LocalConstructionDB>(out var construction)
                 && construction.PointsPerDay > 0)
             {
+                if (GeoSurveyLevels.InstallRefusal(componentDesign, commanded) is { } installRefusal)
+                    return CommandResult.Reject(installRefusal);
                 job.InstallOn = commanded;
             }
 
@@ -2947,10 +3044,14 @@ namespace Pulsar4X.Engine.Api
             if (reason != null)
                 return CommandResult.Reject(reason);
             string? targetDesignId = string.IsNullOrEmpty(refit.TargetDesignId) ? null : refit.TargetDesignId;
+            Pulsar4X.Ships.ShipDesign? targetDesign = null;
             if (targetDesignId != null
                 && (!faction.TryGetDataBlob<FactionInfoDB>(out var info)
-                    || !info.ShipDesigns.ContainsKey(targetDesignId)))
+                    || !info.ShipDesigns.TryGetValue(targetDesignId, out targetDesign)))
                 return CommandResult.Reject(ShipRefitJob.UnknownDesign);
+            // A new refit toward an obsolete design is new work on it; refits already queued keep running.
+            if (targetDesign != null && targetDesign.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
             return Dispatch(QueueShipRefitOrder.Create(
                 commanded, refit.ProductionLineId, ship, remove, mount, targetDesignId, wanted));
         }
@@ -3032,11 +3133,17 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("That component is already in the construction queue.");
 
                 if (colony)
+                {
+                    if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } mountLayerRefusal)
+                        return CommandResult.Reject(mountLayerRefusal);
                     return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance));
+                }
                 if (add.ColonyId is not int mountColonyId)
                     return CommandResult.Reject("No colony in transfer range.");
                 if (!TryResolveConstructionColony(commanded, mountColonyId, out var mountTarget, out var mountReason))
                     return CommandResult.Reject(mountReason);
+                if (GeoSurveyLevels.InstallRefusal(instance.Design, mountTarget) is { } mountTargetRefusal)
+                    return CommandResult.Reject(mountTargetRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, mountTarget));
             }
 
@@ -3045,12 +3152,22 @@ namespace Pulsar4X.Engine.Api
                     ? "That design is carried as cargo. Queue a crate from the warehouse."
                     : "That design is carried as cargo. Queue a crate from the hold.");
 
+            // Assembling a site-only design from resources is new production; mounting a crate above is not.
+            if (design.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
+
             if (colony)
+            {
+                if (GeoSurveyLevels.InstallRefusal(design, commanded) is { } assembleLayerRefusal)
+                    return CommandResult.Reject(assembleLayerRefusal);
                 return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design));
+            }
             if (add.ColonyId is not int assembleColonyId)
                 return CommandResult.Reject("No colony in transfer range.");
             if (!TryResolveConstructionColony(commanded, assembleColonyId, out var assembleTarget, out var assembleReason))
                 return CommandResult.Reject(assembleReason);
+            if (GeoSurveyLevels.InstallRefusal(design, assembleTarget) is { } assembleTargetRefusal)
+                return CommandResult.Reject(assembleTargetRefusal);
             return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design, assembleTarget));
         }
 

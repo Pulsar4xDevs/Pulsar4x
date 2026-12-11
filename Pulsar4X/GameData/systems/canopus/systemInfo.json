@@ -1,0 +1,10 @@
+{
+  "Author": "Pulsar4x Devs",
+  "Name": "Canopus",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.System.Canopus",
+  "Description": "Canopus and its desert world Arrakis, eight jumps from Sol. Arrakis alone has spice. Map data only.",
+  "DataFiles": [
+    "canopus.json"
+  ]
+}

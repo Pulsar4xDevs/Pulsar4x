@@ -8,6 +8,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Technology;
@@ -25,7 +26,7 @@ public class PlaythroughScriptParseTests
             ""start"": { ""scenario"": ""Pulsar4x.Scenario.WarpTechStart"", ""seed"": 7 },
             ""ignoreEvents"": [""MarketTradeSettled""], ""stuckDays"": 12,
             ""steps"": [ { ""research"": ""Alcubierre Bleed"" },
-                         { ""build"": { ""colony"": ""Earth"", ""design"": ""Mine"", ""qty"": 2 } },
+                         { ""build"": { ""colony"": ""Earth"", ""design"": ""Iron Mine"", ""qty"": 2 } },
                          { ""days"": 30, ""until"": ""jobs-idle"" },
                          { ""raw"": ""RenameCommand"", ""args"": { ""TargetEntityId"": 5, ""NewName"": ""x"" } },
                          { ""snapshot"": ""a"" }, { ""days"": 5 }, { ""save"": ""out/a.json"" } ] }");
@@ -52,6 +53,9 @@ public class PlaythroughScriptParseTests
     [TestCase(@"{ ""start"": { ""scenario"": ""a"", ""save"": ""b"" }, ""steps"": [] }", "exactly one of 'scenario' or 'save'")]
     [TestCase(@"{ ""step"": [] }", "unknown top-level key 'step'")]
     [TestCase(@"[1]", "not a JSON object")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""water"" } } ] }", "step 1 (marketMin): 'units' must be a whole number")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""water"", ""units"": -5 } } ] }", "step 1 (marketMin): 'units' must be a whole number")]
+    [TestCase(@"{ ""steps"": [ { ""marketMin"": ""water"" } ] }", "step 1 (marketMin): needs an object")]
     public void Parse_RejectsABadScript_NamingTheStep(string json, string message)
     {
         var e = Assert.Throws<ScriptFormatException>(() => PlaythroughScript.Parse(json));
@@ -67,6 +71,19 @@ public class PlaythroughScriptParseTests
             Is.SupersetOf(new[] { "research", "build", "refit", "move", "seatHead", "colonise", "raw", "days", "snapshot" }));
         var early = PlaythroughScript.Load(Path.Combine(SourceDir(), "..", "Pulsar4X.Playthrough", "scripts", "earlytech-smoke.json"));
         Assert.That(early.Steps.Select(s => s.Verb), Does.Contain("survey").And.Contain("colonise"));
+        foreach (var name in new[] { "earlytech-4y.json", "earlytech-market-buy.json", "earlytech-market-charter.json" })
+        {
+            var market = PlaythroughScript.Load(Path.Combine(SourceDir(), "..", "Pulsar4X.Playthrough", "scripts", name));
+            Assert.That(market.Steps.Select(s => s.Verb), Does.Contain("marketMin"), name);
+        }
+    }
+
+    [Test]
+    public void Parse_ReadsAMarketMinStep()
+    {
+        var script = PlaythroughScript.Parse(@"{ ""steps"": [ { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""Water"", ""units"": 35000 } } ] }");
+        Assert.That(script.Steps.Single().Verb, Is.EqualTo("marketMin"));
+        Assert.That(script.Steps.Single().Arg["units"]!.ToObject<long>(), Is.EqualTo(35000));
     }
 
     static string SourceDir([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
@@ -134,8 +151,8 @@ public class PlaythroughScriptRunTests
         Assert.That(names.Colony(earth.Id).Id, Is.EqualTo(earth.Id), "entity id");
         Assert.That(names.Ship("surv").Id, Is.EqualTo(names.Ship("Surveyor I").Id), "unique prefix");
         Assert.That(names.Body("Luna").Id, Is.Positive);
-        Assert.That(names.Design("Mine").UniqueID, Is.EqualTo("default-design-mine"));
-        Assert.That(names.Design("default-design-mine").Name, Is.EqualTo("Mine"));
+        Assert.That(names.Design("Iron Mine").UniqueID, Is.EqualTo("default-design-iron-mine"));
+        Assert.That(names.Design("default-design-iron-mine").Name, Is.EqualTo("Iron Mine"));
         Assert.That(names.Tech("Alcubierre Bleed"), Is.EqualTo("tech-alcubierre-bleed"));
         Assert.That(names.Tech("tech-alcubierre-bleed"), Is.EqualTo("tech-alcubierre-bleed"));
         var e = Assert.Throws<ScriptLookupException>(() => names.Colony("Venus"));
@@ -146,11 +163,13 @@ public class PlaythroughScriptRunTests
     [Test]
     public void BuildResearchSeatAndColonise_AreAccepted_AndTakeEffect()
     {
+        // L1 setup only; the founding gate itself is unchanged.
+        GeoSurveyLevels.GrantRecon(new NameResolver(_game, _faction).Body("Luna"), _faction.Id);
         var earth = Earth;
         var mars = new NameResolver(_game, _faction).Colony("Mars");
         int colonies = ScriptRunner.Colonies(_game, _faction).Count();
 
-        var report = Run(@"{ ""build"": { ""colony"": ""Earth"", ""design"": ""Mine"", ""qty"": 2 } },
+        var report = Run(@"{ ""build"": { ""colony"": ""Earth"", ""design"": ""Iron Mine"", ""qty"": 2 } },
                            { ""research"": ""Alcubierre Bleed"" },
                            { ""seatHead"": { ""colony"": ""Mars"", ""commander"": ""first-available"" } },
                            { ""colonise"": ""Luna"" },
@@ -162,9 +181,9 @@ public class PlaythroughScriptRunTests
         Assert.That(report.CommandsAccepted, Is.EqualTo(4));
 
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
-        var mineJob = industry.ProductionLines.Values.SelectMany(l => l.Jobs.Select(j => (Line: l, Job: j))).Single(x => x.Job.ItemGuid == "default-design-mine");
+        var mineJob = industry.ProductionLines.Values.SelectMany(l => l.Jobs.Select(j => (Line: l, Job: j))).Single(x => x.Job.ItemGuid == "default-design-iron-mine");
         Assert.That(mineJob.Job.NumberOrdered, Is.EqualTo(2));
-        Assert.That(IndustryTools.LineAccepts(mineJob.Line, _faction.GetDataBlob<FactionInfoDB>().IndustryDesigns["default-design-mine"]));
+        Assert.That(IndustryTools.LineAccepts(mineJob.Line, _faction.GetDataBlob<FactionInfoDB>().IndustryDesigns["default-design-iron-mine"]));
 
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single(l => l.FactionOwnerID == _faction.Id);
         Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue.ToList(), Does.Contain("tech-alcubierre-bleed"));
@@ -173,7 +192,7 @@ public class PlaythroughScriptRunTests
 
         Assert.That(report.DaysStepped, Is.EqualTo(1));
         var snap = report.Snapshots.Single();
-        Assert.That(snap.Colonies.Single(c => c.Id == earth.Id).Jobs.Any(j => j.Name == "Mine" && j.Ordered == 2));
+        Assert.That(snap.Colonies.Single(c => c.Id == earth.Id).Jobs.Any(j => j.Name == "Iron Mine" && j.Ordered == 2));
         Assert.That(snap.Labs.Single().Queue, Does.Contain("tech-alcubierre-bleed"));
         Assert.That(report.EventCounts.Keys, Does.Contain("ColonyCreated").And.Contain("TechnologyQueued"));
     }
@@ -198,10 +217,10 @@ public class PlaythroughScriptRunTests
     [Test]
     public void FailedLookup_StopsTheRun_WithTheCandidates()
     {
-        var report = Run(@"{ ""days"": 1 }, { ""build"": { ""colony"": ""Earth"", ""design"": ""Mines"" } }, { ""days"": 5 }");
+        var report = Run(@"{ ""days"": 1 }, { ""build"": { ""colony"": ""Earth"", ""design"": ""Iron Mines"" } }, { ""days"": 5 }");
 
         Assert.That(report.Completed, Is.False);
-        Assert.That(report.StoppedReason, Does.StartWith("step 2 (build): No design named 'Mines'. Candidates: Mine (default-design-mine)"));
+        Assert.That(report.StoppedReason, Does.StartWith("step 2 (build): No design named 'Iron Mines'. Candidates: Iron Mine (default-design-iron-mine)"));
         Assert.That(report.DaysStepped, Is.EqualTo(1), "step 3 never ran");
         Assert.That(report.Steps.Select(s => s.Index), Is.EqualTo(new[] { 1, 2 }));
     }
@@ -220,8 +239,8 @@ public class PlaythroughScriptRunTests
     public void MissingInputs_AreNamed_ForAJobShortOfResources()
     {
         // WaitReason is only set by refit/recycle jobs; the shortfall comes from the production pane's MissingInputs.
-        var report = Run(@"{ ""build"": { ""colony"": ""Earth"", ""design"": ""Mine"" } }, { ""days"": 2 }, { ""snapshot"": ""s"" }");
-        var mine = report.Snapshots.Single().Colonies.SelectMany(c => c.Jobs).Single(j => j.Name == "Mine");
+        var report = Run(@"{ ""build"": { ""colony"": ""Earth"", ""design"": ""Iron Mine"" } }, { ""days"": 2 }, { ""snapshot"": ""s"" }");
+        var mine = report.Snapshots.Single().Colonies.SelectMany(c => c.Jobs).Single(j => j.Name == "Iron Mine");
         Assert.That(mine.Status, Is.EqualTo("MissingResources"));
         Assert.That(mine.Missing, Does.Contain(" short "));
     }
@@ -241,6 +260,21 @@ public class PlaythroughScriptRunTests
         Assert.That(report.Steps[1].Command, Does.StartWith("SeatMarketHeadCommand"));
         Assert.That(report.Steps[2].Detail, Does.StartWith("lookup: "));
         Assert.That(report.DaysStepped, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void MarketMin_SetsTheRulesMarketMin_AndKeepsItsOtherBounds()
+    {
+        var report = Run(@"{ ""stockRule"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""min"": 10, ""max"": 500 } },
+                           { ""marketMin"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""units"": 300 } }");
+
+        Assert.That(report.Steps.Select(s => (s.Verb, s.Accepted)), Is.EqualTo(new[] { ("stockRule", (bool?)true), ("marketMin", true) }));
+        Assert.That(report.Steps[1].Command, Does.StartWith("SetStockRangeCommand"));
+        var rule = Pulsar4X.Logistics.StockRules.Get(Earth, "stainless-steel");
+        Assert.That(rule, Is.Not.Null);
+        Assert.That(rule!.MarketMin, Is.EqualTo(300));
+        Assert.That(rule.Min, Is.EqualTo(10), "the Make stays");
+        Assert.That(rule.Max, Is.EqualTo(500), "the Sell stays");
     }
 
     [Test]

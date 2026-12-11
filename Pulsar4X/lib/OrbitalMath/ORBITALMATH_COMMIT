@@ -1,0 +1,4 @@
+repo: https://github.com/Pulsar4xDevs/OrbitalMath
+commit: bcc3827102fb985b3d1c7ed62e60e827a5d8988b
+subject: Cleanup unused `internal` struct.
+built: Release, Deterministic, source embedded in the pdb, by tools/update-orbitalmath.sh

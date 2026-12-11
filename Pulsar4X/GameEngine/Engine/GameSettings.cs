@@ -19,7 +19,10 @@ namespace Pulsar4X.Engine
 
         public DateTime StartDateTime { get; set; } = DateTime.Parse("2050-01-01T00:00:00");
 
-        public int MasterSeed = 12345678;
+        /// <summary>The seed a new game starts with unless the player rerolls it: the new-game screen shows it and quickstart uses it.</summary>
+        public const int DefaultMasterSeed = 12345678;
+
+        public int MasterSeed = DefaultMasterSeed;
 
         public Dictionary<EventType, bool> DefaultHaltOnEvents { get; set; } = new Dictionary<EventType, bool>()
         {
@@ -155,6 +158,44 @@ namespace Pulsar4X.Engine
         public int MaxSpawnedFactions { get; set; } = DefaultMaxSpawnedFactions;
 
         #endregion
+
+        #region Geo survey (tiered survey phase 1)
+
+        /// <summary>L1 recon only reveals a deposit that is at least this accessible (0–1).</summary>
+        public const double DefaultReconSurveyMinAccessibility = 0.7;
+        public double ReconSurveyMinAccessibility { get; set; } = DefaultReconSurveyMinAccessibility;
+
+        /// <summary>
+        /// L1 recon only reveals a deposit whose amount is at least this many times the
+        /// body type's generation floor (MaxMineralAmmount × MineralGenerationChance).
+        /// </summary>
+        public const double DefaultReconSurveyMinAmountMultiplier = 5.0;
+        public double ReconSurveyMinAmountMultiplier { get; set; } = DefaultReconSurveyMinAmountMultiplier;
+
+        #endregion
+
+        #region Spice (backlog item 17; placeholders for Tweaker)
+
+        /// <summary>Chance a day that worms strike a planet's spice harvest (0–1).</summary>
+        public const double DefaultSpiceWormChancePerDay = 0.05;
+        public double SpiceWormChancePerDay { get; set; } = DefaultSpiceWormChancePerDay;
+
+        /// <summary>Share of that day's spice harvest a worm strike loses (0–1).</summary>
+        public const double DefaultSpiceWormOutputLoss = 0.5;
+        public double SpiceWormOutputLoss { get; set; } = DefaultSpiceWormOutputLoss;
+
+        /// <summary>Spice a colony consumes a month, kg per 1,000 people, once its faction has spice.</summary>
+        public const double DefaultSpicePer1000PerMonth = 0.1;
+        public double SpicePer1000PerMonth { get; set; } = DefaultSpicePer1000PerMonth;
+
+        /// <summary>Satisfaction target bonus while a colony's spice want is met. Clamped to 0..the luxury goods bonus. No penalty when short.</summary>
+        public const double DefaultSpiceSatisfactionBonus = 3;
+        public double SpiceSatisfactionBonus { get; set; } = DefaultSpiceSatisfactionBonus;
+
+        #endregion
+
+        /// <summary>How much history and event log a long game keeps (backlog item 10).</summary>
+        public DataRetentionSettings Retention { get; set; } = new DataRetentionSettings();
 
         #region Network Settings
 

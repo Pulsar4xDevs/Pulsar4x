@@ -12,7 +12,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Power rebalance: on quickstart day 1, in the warp-tech and early-tech starts, every player
-/// colony's facilities make up 10-30 % of its demand (life support the rest; 95-99 % on a garden
+/// colony's facilities make up 10-60 % of its demand on a sealed world (life support the rest; 95-99 % on a garden
 /// world, where life support is 0.01 kW a head and the company is 8,000 people), its plants cover the
 /// whole demand at satisfaction 1 in every tier, and it starts with the 730-day fuel runway.
 /// </summary>
@@ -59,13 +59,14 @@ public class FacilityShareOfDemandTests
             Assert.That(power.Demand_kW, Is.EqualTo(power.LifeSupport_kW + facilities).Within(1e-6));
             // Crew plan phase 4: garden-world life support fell 0.05 -> 0.01 kW a head. Multi-faction phase 0
             // then shrank the company to 8,000 people (~81 kW of life support), so Earth HQ's demand is
-            // almost all facilities (~98 %). Sealed worlds keep the old band.
+            // almost all facilities (~98 %). Sealed outposts can run higher than the old 10-30 % band now
+            // the starter mines and construction offices are on the industry draw scale (Mars ~55 %).
             bool garden = power.LifeSupportColonists > 0
                 && power.LifeSupport_kW / power.LifeSupportColonists <= ColonyPowerProcessor.LifeSupportBase_kWPerColonist + 1e-9;
             if (garden)
                 Assert.That(share, Is.InRange(0.95, 0.99), $"{Name(colony)} facility share");
             else
-                Assert.That(share, Is.InRange(0.10, 0.30), $"{Name(colony)} facility share");
+                Assert.That(share, Is.InRange(0.10, 0.60), $"{Name(colony)} facility share");
             Assert.That(power.Delivered_kW, Is.GreaterThanOrEqualTo(power.Demand_kW), $"{Name(colony)}: the plants cover day 1");
             Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1), $"{Name(colony)}: every tier served");
         }

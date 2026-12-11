@@ -35,6 +35,11 @@ public sealed class PortraitSpeciesPack
     public IReadOnlyDictionary<string, IReadOnlyList<string>> FilesByFolder { get; }
     /// <summary>Head PNG path (relative to Portraits/) → anchor name → offset in 256-px template pixels.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, Vector2>> HeadAnchors { get; }
+    /// <summary>
+    /// The pack's own roles from species.json <c>"roles"</c> (e.g. Thrumbrood growth stages), or empty to use
+    /// the shared leader roles. When set, an unknown role falls back to the first one instead of civilian.
+    /// </summary>
+    public IReadOnlyList<string> Roles { get; }
 
     public PortraitSpeciesPack(
         string id,
@@ -46,9 +51,11 @@ public sealed class PortraitSpeciesPack
         string? author = null,
         string? version = null,
         string? license = null,
-        IReadOnlyList<string>? paletteOrder = null)
+        IReadOnlyList<string>? paletteOrder = null,
+        IReadOnlyList<string>? roles = null)
     {
         Id = id;
+        Roles = roles ?? Array.Empty<string>();
         Name = string.IsNullOrWhiteSpace(name) ? id : name;
         Author = author ?? "";
         Version = version ?? "";
@@ -257,7 +264,8 @@ public sealed class PortraitCatalog
                 parsed.Author,
                 parsed.Version,
                 parsed.License,
-                parsed.PaletteOrder);
+                parsed.PaletteOrder,
+                parsed.Roles);
         }
         catch
         {

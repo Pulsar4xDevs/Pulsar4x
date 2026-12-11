@@ -141,7 +141,12 @@ public class CeresStandingJobTests
         var money = lode.GetDataBlob<FactionInfoDB>().Money;
         money.AddExpense(fleet.StarSysDateTime, TransactionCategory.Trade, "test", money.GetCurrentFunds());
         foreach (var body in sol.GetAllEntitiesWithDataBlob<GeoSurveyableDB>())
-            body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus.Remove(lode.Id);
+        {
+            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            geo.GeoSurveyStatus.Remove(lode.Id);
+            geo.SurveyLevel.Remove(lode.Id);
+            geo.LevelPointsLeft.Remove(lode.Id);
+        }
 
         var child = new Goal(GoalType.MineAsteroids)
         {
@@ -179,7 +184,12 @@ public class CeresStandingJobTests
         Assert.That(surveyed.Status, Is.EqualTo(GoalStatus.Completed), surveyed.Message);
 
         foreach (var body in sol.GetAllEntitiesWithDataBlob<GeoSurveyableDB>())
-            body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus.Remove(lode.Id);
+        {
+            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            geo.GeoSurveyStatus.Remove(lode.Id);
+            geo.SurveyLevel.Remove(lode.Id);
+            geo.LevelPointsLeft.Remove(lode.Id);
+        }
         var mined = new MineAsteroidsPlan().Plan(miner, new Goal(GoalType.MineAsteroids), miner.StarSysDateTime);
         Assert.That(mined.Status, Is.EqualTo(GoalStatus.Completed), mined.Message);
 

@@ -54,6 +54,8 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public bool? ConsumerMet { get; internal set; }
         [JsonProperty] public bool? MedicalMet { get; internal set; }
         [JsonProperty] public bool? LuxuryMet { get; internal set; }
+        /// <summary>Spice (item 17): whether last month's spice want was met; null while the faction has no spice. Bonus only.</summary>
+        [JsonProperty] public bool? SpiceMet { get; internal set; }
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -66,6 +68,7 @@ namespace Pulsar4X.Colonies
             Satisfaction = db.Satisfaction; SatisfactionTarget = db.SatisfactionTarget;
             LastSatisfactionTick = db.LastSatisfactionTick;
             ConsumerMet = db.ConsumerMet; MedicalMet = db.MedicalMet; LuxuryMet = db.LuxuryMet;
+            SpiceMet = db.SpiceMet;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -97,6 +100,13 @@ namespace Pulsar4X.Colonies
         public const double ConsumerPer1000PerMonth = 2;
         public const double MedicalPer1000PerMonth = 1;
         public const double LuxuryPer1000PerMonth = 0.5;
+        /// <summary>Water a colony on a habitable ocean world draws free each day (about half a 1 km² ice mine), kg.</summary>
+        public const long LocalWaterPerDay = 10_000;
+        /// <summary>
+        /// Stock the free local water fills to, kg, when the colony's warehouse has no water IndustryMax (which sets it
+        /// instead: <see cref="LocalWaterCap"/>). A water Make rule does not raise it.
+        /// </summary>
+        public const long LocalWaterStock = 30_000;
         public static readonly string[] GoodsIds = { ConsumerGoodsId, MedicalId, LuxuryId };
         /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
         public const double ConsumerMetBonus = 10, ConsumerMissPenalty = -10;
@@ -269,6 +279,7 @@ namespace Pulsar4X.Colonies
                 return;
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
+            LocalWaterDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);
@@ -360,6 +371,13 @@ namespace Pulsar4X.Colonies
                 else if (id == MedicalId) db.MedicalMet = met;
                 else db.LuxuryMet = met;
             }
+
+            // Spice: only once the owner has spice as cargo (researched Spice Harvesting); a bonus when met, nothing when short.
+            if (Cargo(colony, Spice.MineralId) != null)
+            {
+                double need = people / 1000.0 * Spice.WantPer1000(colony.Manager?.Game) * months;
+                db.SpiceMet = need > 0 && Draw(colony, Spice.MineralId, need) + 0.5 >= Math.Ceiling(need);
+            }
         }
 
         /// <summary>The satisfaction target, itemised (the base 50 first); the sum is clamped 0-100 by <see cref="Target"/>.</summary>
@@ -372,6 +390,8 @@ namespace Pulsar4X.Colonies
             if (db.MedicalMet is bool m) parts.Add(m ? ("Medical supplies", MedicalMetBonus) : ("Medical supplies short", MedicalMissPenalty));
             if (db.LuxuryMet is bool l) parts.Add(l ? ("Luxury goods", LuxuryMetBonus) : ("Luxury goods short", LuxuryMissPenalty));
             var game = colony.Manager?.Game;
+            // Spice is a bonus only: no line at all when short or unknown.
+            if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
@@ -383,7 +403,7 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, wages +5 / −15, overcrowded −15.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -515,6 +535,46 @@ namespace Pulsar4X.Colonies
             return storage.AddCargoByUnit(food, used);
         }
 
+        /// <summary>
+        /// True when the colony sits on open water (hydrosphere extent 30 or more) and its people need no life support:
+        /// Earth. A dry world, or an icy-moon sea (the Ocean flag without a hydrosphere), does not count.
+        /// </summary>
+        public static bool HasLocalWater(Entity colony)
+        {
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null)
+                return false;
+            if (!info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || !atmo.Hydrosphere || atmo.HydrosphereExtent < 30)
+                return false;
+            return SelfSupplied(colony);
+        }
+
+        /// <summary>
+        /// Free water on a habitable ocean world (item 34): <see cref="LocalWaterPerDay"/> a day into stock, up to
+        /// <see cref="LocalWaterCap"/>. A water stock rule's Make is not filled for free; industry or the market fills
+        /// that. Earth's farms and refineries (Space-Crete) draw from
+        /// it; an Ice Mine is only needed for more. Returns kg added.
+        /// </summary>
+        public static long LocalWaterDays(Entity colony, int days)
+        {
+            if (days <= 0 || !HasLocalWater(colony))
+                return 0;
+            var water = Cargo(colony, WaterId);
+            if (water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+                return 0;
+            long add = Math.Min(LocalWaterPerDay * days, LocalWaterCap(colony) - storage.GetUnitsStored(water, false));
+            if (add <= 0)
+                return 0;
+            return storage.AddCargoByUnit(water, add);
+        }
+
+        /// <summary>
+        /// Where the free local water stops, kg: the warehouse's water IndustryMax when the colony has one, else
+        /// <see cref="LocalWaterStock"/>. Interim (regolith answer 11, Jon 9 Dec 2026): the whole water industry is to be
+        /// redesigned, so this is kept to one rule.
+        /// </summary>
+        public static long LocalWaterCap(Entity colony)
+            => Pulsar4X.Logistics.StockRules.Get(colony, WaterId)?.IndustryMax ?? LocalWaterStock;
+
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
         public static long FoodCap(Entity colony)
         {
@@ -529,7 +589,7 @@ namespace Pulsar4X.Colonies
         static string Name(Entity colony) => colony.GetName(colony.FactionOwnerID);
 
         static void Publish(Entity colony, EventType type, DateTime now, string message)
-            => EventManager.Instance.Publish(Event.Create(type, now, message, colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id));
+            => colony.Manager.Game.Events.Publish(Event.Create(type, now, message, colony.FactionOwnerID, colony.Manager.ManagerID, colony.Id));
     }
 
     /// <summary>Daily food and water (multi-faction phase 7a). Keyed on the needs record.</summary>

@@ -4,6 +4,8 @@
     "Payload": {
       "UniqueID": "system-alpha-centauri",
       "Name": "Alpha Centauri",
+      "JumpsFrom": "system-sol",
+      "Jumps": 1,
       "Stars": [
         "alpha-centauri-a",
         "alpha-centauri-b"

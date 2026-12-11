@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Newtonsoft.Json;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 
@@ -11,14 +13,48 @@ namespace Pulsar4X.Logistics;
 /// Open/High/Low/Close and Volume are from executed trades that day (meaningful when Volume is above 0).
 /// Bid, Ask and Stock are the last quote recorded that day. A later 0/0 quote does not wipe a non-zero
 /// Bid/Ask already recorded that day; a day that only ever saw 0/0 keeps 0/0.
+/// A rolled-up bucket (weekly, monthly, yearly tier of <see cref="LogiBaseDB.PriceHistory"/>) is dated its first day
+/// and aggregates its days the same way: Open first, High max, Low min, Close last (over traded days), Volume summed,
+/// Bid/Ask the last non-zero quote, Stock last.
 /// </summary>
-public sealed class PriceBucket
+public sealed class PriceBucket : IRollupSample<PriceBucket>
 {
     public DateTime Day;
     public decimal Open, High, Low, Close;
     public long Volume;
     public decimal Bid, Ask;
     public long Stock;
+
+    [JsonIgnore]
+    public DateTime Date => Day;
+
+    public static PriceBucket Rollup(PriceBucket older, int olderDays, PriceBucket newer, int newerDays)
+    {
+        var rolled = older.Copy();
+        if (newer.Volume > 0)
+        {
+            if (older.Volume > 0)
+            {
+                rolled.High = Math.Max(older.High, newer.High);
+                rolled.Low = Math.Min(older.Low, newer.Low);
+            }
+            else
+            {
+                rolled.Open = newer.Open;
+                rolled.High = newer.High;
+                rolled.Low = newer.Low;
+            }
+            rolled.Close = newer.Close;
+        }
+        rolled.Volume = older.Volume + newer.Volume;
+        if (newer.Bid != 0 || newer.Ask != 0)
+        {
+            rolled.Bid = newer.Bid;
+            rolled.Ask = newer.Ask;
+        }
+        rolled.Stock = newer.Stock;
+        return rolled;
+    }
 
     public PriceBucket Copy() => new()
     {
@@ -35,12 +71,38 @@ public sealed class PriceBucket
 }
 
 /// <summary>
-/// Per-office daily price history. One list of buckets per cargo id, oldest first, capped at <see cref="MaxDays"/>.
+/// Per-office price history. One <see cref="TieredHistory{T}"/> per cargo id: daily buckets, oldest first, for
+/// <see cref="DataRetentionSettings.MarketPriceHistory"/>'s daily tier (90 by default), then weekly, monthly and yearly rollups.
 /// </summary>
 public static class MarketHistory
 {
-    public const int MaxDays = 730;
     public const int SeedDays = 30;
+
+    static readonly HistoryRetention DefaultLimits = new();
+
+    /// <summary>The game's market history limits, or the defaults.</summary>
+    internal static HistoryRetention LimitsFor(Game? game)
+        => game?.Settings?.Retention?.MarketPriceHistory ?? DefaultLimits;
+
+    /// <summary>
+    /// After a load: rolls every office's days past the daily tier up into the coarser tiers. A save from before the
+    /// tiers kept up to 730 daily buckets per good; this migrates them.
+    /// </summary>
+    public static void AfterLoad(Game game)
+    {
+        var limits = LimitsFor(game);
+        foreach (var manager in game.GlobalManagerDictionary.Values)
+        {
+            foreach (var office in manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
+            {
+                var book = office.GetDataBlob<LogiBaseDB>();
+                book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
+                foreach (var history in book.PriceHistory.Values)
+                    history?.Trim(limits);
+                book.HistoryVersion++;
+            }
+        }
+    }
 
     /// <summary>
     /// New-game flavor only. Called from <see cref="Game.PostNewGameInitialization"/>.
@@ -55,7 +117,7 @@ public static class MarketHistory
         if (!office.TryGetDataBlob<LogiBaseDB>(out var book))
             return;
 
-        book.History ??= new Dictionary<string, List<PriceBucket>>();
+        book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
         DateTime startDate = office.StarSysDateTime.Date;
         var game = office.Manager.Game;
 
@@ -105,10 +167,12 @@ public static class MarketHistory
             else
                 continue;
 
-            if (book.History.TryGetValue(cargoId, out var existing) && existing != null)
+            if (book.PriceHistory.TryGetValue(cargoId, out var existingHistory) && existingHistory?.Daily != null)
             {
-                bool alreadySeeded = false;
-                for (int i = 0; i < existing.Count; i++)
+                var existing = existingHistory.Daily;
+                bool alreadySeeded = existingHistory.Weekly?.Count > 0 || existingHistory.Monthly?.Count > 0
+                    || existingHistory.Yearly?.Count > 0;
+                for (int i = 0; i < existing.Count && !alreadySeeded; i++)
                 {
                     if (existing[i] != null && existing[i].Day.Date < startDate)
                     {
@@ -122,7 +186,7 @@ public static class MarketHistory
 
             decimal anchor = (bid > 0 && ask > 0) ? (bid + ask) / 2 : (bid > 0 ? bid : ask);
             int seed = SeedFor(game.Settings.MasterSeed, office.Id, cargoId);
-            var rng = new System.Random(seed);
+            var rng = new Pcg32Random(SeedTree.Mix(unchecked((ulong)(uint)seed)));
             long stock = StockOf(office, cargoId);
 
             double A = (double)anchor;
@@ -189,12 +253,9 @@ public static class MarketHistory
                 });
             }
 
-            if (!book.History.TryGetValue(cargoId, out var days) || days == null)
-            {
-                days = new List<PriceBucket>();
-                book.History[cargoId] = days;
-            }
-            days.InsertRange(0, seeded);
+            var history = HistoryOf(book, cargoId);
+            history.Daily.InsertRange(0, seeded);
+            history.Trim(LimitsFor(game));
             wrote = true;
         }
 
@@ -215,8 +276,7 @@ public static class MarketHistory
         if (!office.TryGetDataBlob<LogiBaseDB>(out var book))
             return;
 
-        book.History ??= new Dictionary<string, List<PriceBucket>>();
-        var bucket = BucketForToday(book, listing.CargoId, office.StarSysDateTime.Date);
+        var bucket = BucketForToday(book, listing.CargoId, office.StarSysDateTime.Date, LimitsFor(office.Manager.Game));
         if (bucket == null)
             return;
 
@@ -254,8 +314,7 @@ public static class MarketHistory
         if (!office.TryGetDataBlob<LogiBaseDB>(out var book))
             return;
 
-        book.History ??= new Dictionary<string, List<PriceBucket>>();
-        var bucket = BucketForToday(book, listing.CargoId, office.StarSysDateTime.Date);
+        var bucket = BucketForToday(book, listing.CargoId, office.StarSysDateTime.Date, LimitsFor(office.Manager.Game));
         if (bucket == null)
             return;
 
@@ -276,14 +335,28 @@ public static class MarketHistory
         bucket.Ask = listing.Ask;
     }
 
-    static PriceBucket? BucketForToday(LogiBaseDB book, string cargoId, DateTime today)
+    /// <summary>The good's history, created when missing (a save that wrote null loads as null; treat it as empty).</summary>
+    static TieredHistory<PriceBucket> HistoryOf(LogiBaseDB book, string cargoId)
+    {
+        book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
+        if (!book.PriceHistory.TryGetValue(cargoId, out var history) || history == null)
+        {
+            history = new TieredHistory<PriceBucket>();
+            book.PriceHistory[cargoId] = history;
+        }
+        history.Daily ??= new List<PriceBucket>();
+        return history;
+    }
+
+    /// <summary>
+    /// Today's bucket in the daily tier, added when missing. Adding a day rolls the days past
+    /// <paramref name="limits"/>' daily tier up into the coarser tiers.
+    /// </summary>
+    static PriceBucket? BucketForToday(LogiBaseDB book, string cargoId, DateTime today, HistoryRetention limits)
     {
         today = today.Date;
-        if (!book.History.TryGetValue(cargoId, out var days) || days == null)
-        {
-            days = new List<PriceBucket>();
-            book.History[cargoId] = days;
-        }
+        var history = HistoryOf(book, cargoId);
+        var days = history.Daily;
 
         if (days.Count == 0)
         {
@@ -299,9 +372,9 @@ public static class MarketHistory
         {
             var created = new PriceBucket { Day = today };
             days.Add(created);
-            while (days.Count > MaxDays)
-                days.RemoveAt(0);
-            return created;
+            history.Trim(limits);
+            // A daily tier of 0 rolls the new bucket away at once; nothing is recorded then.
+            return days.Count > 0 && days[days.Count - 1] == created ? created : null;
         }
 
         for (int i = 0; i < days.Count; i++)

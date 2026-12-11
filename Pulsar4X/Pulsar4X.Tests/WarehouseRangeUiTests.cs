@@ -178,7 +178,9 @@ public class WarehouseRangeUiTests
         Assert.That((outside.MarketMin, outside.MarketMax, outside.IndustryMin, outside.IndustryMax),
             Is.EqualTo((20, 50, 10, 80)), "industry outside market");
 
-        var fromInside = Lay(marketMin: 10, marketMax: 80, industryMin: 20, industryMax: 50);
+        // Stock 150 puts the axis at 200: the axis is frozen during a drag, so Recycle can only
+        // reach 120 (outside Sell 80) if the axis already holds it.
+        var fromInside = Lay(marketMin: 10, marketMax: 80, industryMin: 20, industryMax: 50, stock: 150);
         var draggedRight = WarehouseRangeUi.Drag(
             WarehouseRangeUi.Drag(fromInside, WarehouseHandle.IndustryMin, 90),
             WarehouseHandle.IndustryMax, 120);
@@ -363,54 +365,95 @@ public class WarehouseRangeUiTests
     }
 
     [Test]
-    public void Drag_GrowsTheAxis_OnlyInTheLastTenth()
+    public void Drag_NeverRescalesTheAxis_EvenInTheLastTenthOrPastTheEnd()
     {
+        // Replaces Drag_GrowsTheAxis_OnlyInTheLastTenth. The old test asserted that a drag into
+        // the last 10% (value 91) regrew the axis to 200 mid-gesture; that is the remap that made
+        // the other handles jump. The axis is now frozen while the pointer is down.
         var state = Lay(stock: 20);
         Assert.That(state.AxisMax, Is.EqualTo(100));
 
         var mid = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 80);
-        Assert.That(mid.AxisMax, Is.EqualTo(100), "dragging around the middle must not extend the slider");
+        Assert.That(mid.AxisMax, Is.EqualTo(100));
         Assert.That(mid.MarketMax, Is.EqualTo(80));
 
         var edge = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 91);
-        Assert.That(edge.AxisMax, Is.EqualTo(200));
+        Assert.That(edge.AxisMax, Is.EqualTo(100), "the last 10% must not extend the slider while dragging");
         Assert.That(edge.MarketMax, Is.EqualTo(91));
+        Assert.That(edge.IndustryMax, Is.EqualTo(state.IndustryMax), "other handles must not move");
+
+        var past = WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 500, state.AxisMax);
+        Assert.That(past.AxisMax, Is.EqualTo(100));
+        Assert.That(past.MarketMax, Is.EqualTo(100), "past the end clamps to the frozen end");
     }
 
     [Test]
-    public void Drag_GrowsTheAxis_AtMostOncePerGesture_AndShrinksWhenPulledBack()
+    public void Drag_HoldingAtTheEnd_NeverCompounds_AndReleaseExtendsByOneStepOnly()
     {
+        // Replaces Drag_GrowsTheAxis_AtMostOncePerGesture_AndShrinksWhenPulledBack. The one-step cap
+        // is kept, but the step is now taken once, on release, instead of mid-drag.
         var start = Lay(stock: 20);
-        Assert.That(start.AxisMax, Is.EqualTo(100));
         int gesture = start.AxisMax;
+        Assert.That(gesture, Is.EqualTo(100));
 
-        var grown = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 91, gesture);
-        Assert.That(grown.AxisMax, Is.EqualTo(200));
-        Assert.That(grown.MarketMax, Is.EqualTo(91));
-
-        var held = grown;
+        var held = start;
         for (int i = 0; i < 30; i++)
-            held = WarehouseRangeUi.Drag(held, WarehouseHandle.MarketMax, held.AxisMax, gesture);
-        Assert.That(held.AxisMax, Is.EqualTo(200), "holding the handle at the right end must not compound");
-        Assert.That(held.MarketMax, Is.EqualTo(200));
+            held = WarehouseRangeUi.Drag(held, WarehouseHandle.MarketMax, held.AxisMax * 3, gesture);
+        Assert.That(held.AxisMax, Is.EqualTo(100), "holding the handle past the right end must not compound");
+        Assert.That(held.MarketMax, Is.EqualTo(100));
 
         var huge = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 99_887_133, gesture);
-        Assert.That(huge.AxisMax, Is.EqualTo(200), "a request far past the end is capped to one step");
-        Assert.That(huge.MarketMax, Is.EqualTo(200));
+        Assert.That(huge.AxisMax, Is.EqualTo(100));
+        Assert.That(huge.MarketMax, Is.EqualTo(100), "a request far past the end is clamped to the frozen axis");
 
-        var back = WarehouseRangeUi.Drag(held, WarehouseHandle.MarketMax, 50, gesture);
-        Assert.That(back.AxisMax, Is.EqualTo(100), "pulling the handle back shrinks toward the default ceiling");
-        Assert.That(back.MarketMax, Is.EqualTo(50));
+        var released = WarehouseRangeUi.FitOnRelease(held, gesture, WarehouseHandle.MarketMax);
+        Assert.That(released.AxisMax, Is.EqualTo(200), "release at the end extends one step");
+        Assert.That(released.MarketMax, Is.EqualTo(100), "the value is committed from the frozen axis, not re-read");
 
-        // A gesture that starts on a 200 axis may grow once to 500 (the next 1-2-5 step, ~2x),
-        // never to 1000 (two steps) while the handle is held at the right end.
+        // A gesture that starts on a 200 axis extends once to 500 (the next 1-2-5 step), never 1000.
         var from200 = Lay(stock: 20, marketMax: 180);
         Assert.That(from200.AxisMax, Is.EqualTo(200), "180 already fits on a 200 axis");
         var held200 = from200;
         for (int i = 0; i < 30; i++)
             held200 = WarehouseRangeUi.Drag(held200, WarehouseHandle.MarketMax, held200.AxisMax, from200.AxisMax);
-        Assert.That(held200.AxisMax, Is.EqualTo(500), "one gesture from 200 is one nice step (~2x), not 1000");
-        Assert.That(held200.MarketMax, Is.LessThanOrEqualTo(500));
+        Assert.That(held200.AxisMax, Is.EqualTo(200));
+        var released200 = WarehouseRangeUi.FitOnRelease(held200, from200.AxisMax, WarehouseHandle.MarketMax);
+        Assert.That(released200.AxisMax, Is.EqualTo(500), "one gesture from 200 is one nice step (~2x), not 1000");
+        Assert.That(released200.MarketMax, Is.EqualTo(200));
+    }
+
+    [Test]
+    public void Drag_PullingBack_KeepsTheAxis_AndTheScaleShrinksOnlyOnRelease()
+    {
+        var start = Lay(stock: 20, marketMax: 400);
+        Assert.That(start.AxisMax, Is.EqualTo(500));
+
+        var back = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 50, start.AxisMax);
+        Assert.That(back.AxisMax, Is.EqualTo(500), "no mid-drag shrink: the old test saw 100 here");
+        Assert.That(back.MarketMax, Is.EqualTo(50));
+
+        var released = WarehouseRangeUi.FitOnRelease(back, start.AxisMax, WarehouseHandle.MarketMax);
+        Assert.That(released.AxisMax, Is.EqualTo(100), "on release the scale shrinks to fit");
+        Assert.That(released.MarketMax, Is.EqualTo(50));
+    }
+
+    [Test]
+    public void FitOnRelease_KeepsASell195OnA200Axis_AndIgnoresBands()
+    {
+        // The earlier TightCeiling fix must survive: a handle near but not at the end does not
+        // regrow the scale on release, and neither does moving a band.
+        var start = Lay(stock: 0, marketMax: 150);
+        Assert.That(start.AxisMax, Is.EqualTo(200));
+        var near = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 195, start.AxisMax);
+        Assert.That(near.MarketMax, Is.EqualTo(195));
+        var released = WarehouseRangeUi.FitOnRelease(near, start.AxisMax, WarehouseHandle.MarketMax);
+        Assert.That(released.AxisMax, Is.EqualTo(200));
+        Assert.That(released.MarketMax, Is.EqualTo(195));
+        Assert.That(WarehouseRangeUi.AxisToKeep(released), Is.Null, "nothing to remember: Layout picks 200 itself");
+
+        var band = Lay(stock: 0, marketMin: 100, marketMax: 200);
+        var shifted = WarehouseRangeUi.ShiftPair(band, market: true, delta: 500);
+        Assert.That(WarehouseRangeUi.FitOnRelease(shifted, band.AxisMax, null).AxisMax, Is.EqualTo(200));
     }
 
     [Test]
@@ -422,9 +465,14 @@ public class WarehouseRangeUiTests
         Assert.That(start.IndustryMax, Is.EqualTo(50));
         Assert.That(start.IndustryMaxSet, Is.False);
 
-        var grown = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 1000, start.AxisMax);
-        Assert.That(grown.AxisMax, Is.EqualTo(200), "one step from 100");
-        Assert.That(grown.IndustryMax, Is.EqualTo(50), "Sell must not push or re-park Recycle during the drag");
+        var dragged = WarehouseRangeUi.Drag(start, WarehouseHandle.MarketMax, 1000, start.AxisMax);
+        Assert.That(dragged.AxisMax, Is.EqualTo(100), "the axis is frozen during the drag (it used to be 200 here)");
+        Assert.That(dragged.MarketMax, Is.EqualTo(100));
+        Assert.That(dragged.IndustryMax, Is.EqualTo(50), "Sell must not push or re-park Recycle during the drag");
+        Assert.That(dragged.IndustryMaxSet, Is.False);
+        var grown = WarehouseRangeUi.FitOnRelease(dragged, start.AxisMax, WarehouseHandle.MarketMax);
+        Assert.That(grown.AxisMax, Is.EqualTo(200), "one step from 100, taken at release");
+        Assert.That(grown.IndustryMax, Is.EqualTo(50));
         Assert.That(grown.IndustryMaxSet, Is.False);
 
         // After a committed high Sell, Layout must still park unset Recycle on the default axis.
@@ -434,19 +482,29 @@ public class WarehouseRangeUiTests
         Assert.That(laid.IndustryMaxSet, Is.False);
         Assert.That(laid.MarketMax, Is.EqualTo(1000));
 
-        // A set Recycle is also left alone while Sell grows the axis over several gestures
-        // and is then pulled back to the middle (Sell 1,000 on a ~2,000 axis).
+        // A set Recycle is also left alone while Sell extends the axis over several gestures
+        // (each drags to the end and extends once on release) and is then pulled back.
         var set = Lay(stock: 25, industryMax: 50, marketMax: 80);
         Assert.That(set.IndustryMax, Is.EqualTo(50));
         var after = set;
         foreach (int request in new[] { 200, 500, 1000, 2000 })
-            after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, request, after.AxisMax);
+        {
+            int axisAtStart = after.AxisMax;
+            after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, request, axisAtStart);
+            Assert.That(after.AxisMax, Is.EqualTo(axisAtStart), "frozen while the pointer is down");
+            after = WarehouseRangeUi.FitOnRelease(after, axisAtStart, WarehouseHandle.MarketMax);
+        }
         Assert.That(after.AxisMax, Is.EqualTo(2000));
         Assert.That(after.IndustryMax, Is.EqualTo(50));
         Assert.That(after.IndustryMaxSet, Is.True);
-        after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, 1000, after.AxisMax);
-        Assert.That(after.AxisMax, Is.EqualTo(2000), "axis shrinks only to the fitted ceiling of current values");
-        Assert.That(after.IndustryMax, Is.EqualTo(50), "shrinking the axis to fit Sell must not clamp Recycle");
+        int gesture = after.AxisMax;
+        after = WarehouseRangeUi.Drag(after, WarehouseHandle.MarketMax, 1000, gesture);
+        Assert.That(after.AxisMax, Is.EqualTo(2000), "pulling back does not shrink the scale mid-drag");
+        Assert.That(after.MarketMax, Is.EqualTo(1000));
+        after = WarehouseRangeUi.FitOnRelease(after, gesture, WarehouseHandle.MarketMax);
+        Assert.That(after.AxisMax, Is.EqualTo(1000), "on release the scale fits the committed values, the same axis Layout picks");
+        Assert.That(after.AxisMax, Is.EqualTo(Lay(stock: 25, industryMax: 50, marketMax: 1000).AxisMax));
+        Assert.That(after.IndustryMax, Is.EqualTo(50), "refitting the axis must not clamp Recycle");
         Assert.That(after.MarketMax, Is.EqualTo(1000));
     }
 
@@ -469,11 +527,11 @@ public class WarehouseRangeUiTests
     [Test]
     public void DragAt_ThenLayout_MapsEveryHandleThroughTheSameAxis_AndKeepsTheValueUnderTheCursor()
     {
-        // Playtest of bda635ed: drag Sell from the right end of a grown 200-axis to the middle
-        // and release. Recycle 50 sat at 25% (axis 200) while Sell 195 sat at ~53% (as if the
-        // axis were ~370). All four handles and tags must share one AxisMax, and the value
-        // written at release must be the one under the cursor on that axis — not a pre-shrink
-        // or pre-remap leftover.
+        // Playtest of bda635ed: drag Sell from the right end to the middle and release. All four
+        // handles and tags must share one AxisMax and the value written at release must be the one
+        // under the cursor. The axis used to grow to 200 at the right end and be re-read at the
+        // middle; it is now frozen for the whole press, so the value under the cursor is on the
+        // press-time axis and Recycle never moves.
         const double left = 253, width = 519;
         var start = Lay(stock: 0, queued: 0);
         Assert.That(start.AxisMax, Is.EqualTo(100));
@@ -483,30 +541,30 @@ public class WarehouseRangeUiTests
         int gesture = start.AxisMax;
         double rightX = WarehouseRangeUi.ValueToPx(start.AxisMax, start.AxisMin, start.AxisMax, left, width);
         var atEnd = WarehouseRangeUi.DragAt(start, WarehouseHandle.MarketMax, rightX, left, width, gesture);
-        Assert.That(atEnd.AxisMax, Is.EqualTo(200), "dragging to the right end grows one step");
-        Assert.That(atEnd.MarketMax, Is.EqualTo(200), "value under the right end is the new axis max");
+        Assert.That(atEnd.AxisMax, Is.EqualTo(100), "dragging to the right end must not grow the axis");
+        Assert.That(atEnd.MarketMax, Is.EqualTo(100));
         Assert.That(atEnd.IndustryMax, Is.EqualTo(50));
         AssertMappedOnOneAxis(atEnd, left, width);
 
-        // Mid-track on the same pixels. GrowAxis may shrink; DragAt must re-read the pointer
-        // on the fitted axis so the handle stays under the cursor.
         double midX = left + 0.53 * width;
         var atMid = WarehouseRangeUi.DragAt(atEnd, WarehouseHandle.MarketMax, midX, left, width, gesture);
+        Assert.That(atMid.AxisMax, Is.EqualTo(100), "and must not rescale on the way back either");
         int expected = WarehouseRangeUi.PxToValueUnclamped(midX, atMid.AxisMin, atMid.AxisMax, left, width);
         Assert.That(atMid.MarketMax, Is.EqualTo(expected), "stored Sell is the value under the cursor at release");
-        Assert.That(atMid.MarketMax, Is.Not.EqualTo(195).And.Not.EqualTo(200), "must not keep the right-end value after a drag to the middle");
+        Assert.That(atMid.MarketMax, Is.Not.EqualTo(100), "must not keep the right-end value after a drag to the middle");
         Assert.That(atMid.IndustryMax, Is.EqualTo(50));
         AssertMappedOnOneAxis(atMid, left, width);
 
         double sellFrac = (WarehouseRangeUi.ValueToPx(atMid.MarketMax, atMid.AxisMin, atMid.AxisMax, left, width) - left) / width;
         double recycleFrac = (WarehouseRangeUi.ValueToPx(atMid.IndustryMax, atMid.AxisMin, atMid.AxisMax, left, width) - left) / width;
         Assert.That(sellFrac, Is.EqualTo(0.53).Within(0.01));
-        Assert.That(recycleFrac, Is.EqualTo(atMid.IndustryMax / (double)atMid.AxisMax).Within(0.001));
+        Assert.That(recycleFrac, Is.EqualTo(0.5).Within(0.001), "Recycle stays at the same fraction of the track the whole drag");
         Assert.That(atMid.MarketMax / (double)atMid.AxisMax, Is.EqualTo(sellFrac).Within(0.001));
 
-        // After the tab commits, Layout must keep that same mapping: no jump to a 500 axis
-        // that would leave Recycle at 25% of 200 and Sell at ~53% of a different scale.
-        var bounds = WarehouseRangeUi.BoundValues(atMid);
+        // Released in the middle: nothing extends, and Layout after the commit keeps the same mapping.
+        var fitted = WarehouseRangeUi.FitOnRelease(atMid, gesture, WarehouseHandle.MarketMax);
+        Assert.That(fitted.AxisMax, Is.EqualTo(atMid.AxisMax));
+        var bounds = WarehouseRangeUi.BoundValues(fitted);
         var laid = Lay(stock: 0, queued: 0, marketMax: bounds.MarketMax, industryMax: bounds.IndustryMax);
         Assert.That(laid.AxisMax, Is.EqualTo(atMid.AxisMax), "Layout must not jump the axis after release");
         Assert.That(laid.MarketMax, Is.EqualTo(atMid.MarketMax));
@@ -522,6 +580,19 @@ public class WarehouseRangeUiTests
         Assert.That(recycleTag.Value, Is.EqualTo(50));
         Assert.That(sellTag.Placement.PeakX, Is.EqualTo(left + sellFrac * width).Within(0.6));
         Assert.That(recycleTag.Placement.PeakX, Is.EqualTo(left + recycleFrac * width).Within(0.6));
+
+        // Released at the right end instead: the axis extends once, after the pointer is up, and
+        // every handle then maps through the new single axis.
+        var extended = WarehouseRangeUi.FitOnRelease(atEnd, gesture, WarehouseHandle.MarketMax);
+        Assert.That(extended.AxisMax, Is.EqualTo(200));
+        Assert.That(extended.MarketMax, Is.EqualTo(100), "the value stays; only its fraction of the track changes");
+        Assert.That(extended.IndustryMax, Is.EqualTo(50));
+        AssertMappedOnOneAxis(extended, left, width);
+        Assert.That(WarehouseRangeUi.AxisToKeep(extended), Is.EqualTo(200), "the tab remembers the extension");
+        var relaid = Lay(stock: 0, queued: 0, marketMax: 100, industryMax: 50);
+        Assert.That(relaid.AxisMax, Is.EqualTo(100), "Layout alone would fall back to 100");
+        var keptByTab = WarehouseRangeUi.Layout(null, null, 50, 100, 0, 0, true, true, axisFloor: 200);
+        Assert.That(keptByTab.AxisMax, Is.EqualTo(200), "the remembered scale wins until the next gesture refits it");
     }
 
     [Test]
@@ -793,5 +864,275 @@ public class WarehouseRangeUiTests
         var down = WarehouseRangeUi.ShiftPair(alreadyOver, market: true, delta: -20);
         Assert.That(down.MarketMin, Is.EqualTo(60));
         Assert.That(down.MarketMax, Is.EqualTo(80));
+    }
+
+    // ---- 1-2-5 snapping -------------------------------------------------------------------
+
+    [TestCase(100, 1)]
+    [TestCase(200, 2)]
+    [TestCase(500, 5)]
+    [TestCase(1_000, 10)]
+    [TestCase(2_000, 20)]
+    [TestCase(5_000, 50)]
+    [TestCase(100_000, 1_000)]
+    [TestCase(50, 1)]
+    [TestCase(300, 2)]
+    public void SnapStep_IsA125StepOfAboutAHundredthOfTheAxis(int axis, int step)
+        => Assert.That(WarehouseRangeUi.SnapStep(axis), Is.EqualTo(step));
+
+    [Test]
+    public void Snap_RoundsToTheNearestStep_AndTheEndsAreAlwaysReachable()
+    {
+        Assert.That(WarehouseRangeUi.Snap(437, 10, 0, 1000), Is.EqualTo(440));
+        Assert.That(WarehouseRangeUi.Snap(434, 10, 0, 1000), Is.EqualTo(430));
+        Assert.That(WarehouseRangeUi.Snap(435, 10, 0, 1000), Is.EqualTo(440), "halves round away from zero");
+        Assert.That(WarehouseRangeUi.Snap(3, 10, 0, 1000), Is.EqualTo(0));
+        Assert.That(WarehouseRangeUi.Snap(-40, 10, 0, 1000), Is.EqualTo(0));
+        Assert.That(WarehouseRangeUi.Snap(997, 10, 0, 1000), Is.EqualTo(1000));
+        Assert.That(WarehouseRangeUi.Snap(5000, 10, 0, 1000), Is.EqualTo(1000));
+        Assert.That(WarehouseRangeUi.Snap(437, 1, 0, 1000), Is.EqualTo(437), "step 1 leaves the value alone");
+    }
+
+    [Test]
+    public void DragAt_SnapsTheStoredValue_UnlessSnappingIsOff()
+    {
+        const double left = 0, width = 1000;
+        var state = Lay(stock: 600, marketMax: 800);
+        Assert.That(state.AxisMax, Is.EqualTo(1000));
+        double x = 437;
+
+        var snapped = WarehouseRangeUi.DragAt(state, WarehouseHandle.MarketMax, x, left, width, state.AxisMax);
+        Assert.That(snapped.MarketMax, Is.EqualTo(440), "axis 1000 steps by 10");
+        Assert.That(snapped.MarketMax % WarehouseRangeUi.SnapStep(state.AxisMax), Is.EqualTo(0));
+
+        var fine = WarehouseRangeUi.DragAt(state, WarehouseHandle.MarketMax, x, left, width, state.AxisMax, snap: false);
+        Assert.That(fine.MarketMax, Is.EqualTo(437));
+
+        // A value dragged to the pointer end is the axis end, not a near-miss like 995.
+        var end = WarehouseRangeUi.DragAt(state, WarehouseHandle.MarketMax, 998, left, width, state.AxisMax);
+        Assert.That(end.MarketMax, Is.EqualTo(1000));
+    }
+
+    [Test]
+    public void DragSession_ClickWithoutMoving_ChangesNothing_AndSnapsOnlyAfterARealMove()
+    {
+        const double left = 0, width = 1000;
+        // A loaded, unsnapped Sell of 437 on a 500 axis.
+        var state = Lay(stock: 300, marketMax: 437);
+        Assert.That(state.AxisMax, Is.EqualTo(500));
+        float handlePx = (float)WarehouseRangeUi.ValueToPx(437, 0, state.AxisMax, left, width);
+
+        var drag = new WarehouseRangeDrag();
+        drag.Begin("battery", handlePx + 1f, state.AxisMax, WarehouseHandle.MarketMax, -1f, WarehouseDragKind.Handle);
+        var pressed = drag.Move("battery", state, handlePx + 1f, (float)left, (float)width, 8f);
+        Assert.That(pressed, Is.EqualTo(state), "pressing must not snap or rewrite the value");
+        Assert.That(drag.Moved, Is.False);
+        var release = pressed;
+        Assert.That(drag.TryRelease("battery", ref release, (float)left, (float)width), Is.True);
+        Assert.That(release, Is.EqualTo(state), "a click with no movement is not an edit and does not refit the axis");
+
+        drag = new WarehouseRangeDrag();
+        drag.Begin("battery", handlePx + 1f, state.AxisMax, WarehouseHandle.MarketMax, -1f, WarehouseDragKind.Handle);
+        var moved = drag.Move("battery", state, handlePx + 40f, (float)left, (float)width, 8f);
+        Assert.That(drag.Moved, Is.True);
+        Assert.That(moved.MarketMax % WarehouseRangeUi.SnapStep(state.AxisMax), Is.EqualTo(0), "snapped to the 5-step of a 500 axis");
+
+        var alt = new WarehouseRangeDrag();
+        alt.Begin("battery", handlePx + 1f, state.AxisMax, WarehouseHandle.MarketMax, -1f, WarehouseDragKind.Handle);
+        var fine = alt.Move("battery", state, handlePx + 40f, (float)left, (float)width, 8f, snap: false);
+        Assert.That(fine.MarketMax, Is.EqualTo(
+            WarehouseRangeUi.PxToValueUnclamped(handlePx + 40f - 1f, 0, state.AxisMax, left, width)),
+            "Alt gives the raw value under the pointer");
+    }
+
+    [Test]
+    public void DragSession_FreezesTheAxisToRelease_ThenExtendsOnceAtTheEnd()
+    {
+        const double left = 0, width = 400;
+        var state = Lay(stock: 20);
+        Assert.That(state.AxisMax, Is.EqualTo(100));
+        var start = state;
+        var drag = new WarehouseRangeDrag();
+        float rightX = (float)WarehouseRangeUi.ValueToPx(100, 0, 100, left, width);
+        drag.Begin("sell", rightX - 30f, state.AxisMax, WarehouseHandle.MarketMax, 0f, WarehouseDragKind.Handle);
+        foreach (float x in new[] { rightX - 10f, rightX, rightX + 60f, rightX + 400f })
+        {
+            state = drag.Move("sell", state, x, (float)left, (float)width, 8f);
+            Assert.That(state.AxisMax, Is.EqualTo(100), "frozen at x=" + x);
+            Assert.That(state.IndustryMax, Is.EqualTo(start.IndustryMax), "no other handle may move at x=" + x);
+        }
+        Assert.That(state.MarketMax, Is.EqualTo(100));
+        Assert.That(drag.TryRelease("sell", ref state, (float)left, (float)width), Is.True);
+        Assert.That(state.AxisMax, Is.EqualTo(200), "extended once, on release");
+        Assert.That(state.MarketMax, Is.EqualTo(100));
+
+        // Letting go partway along does not extend.
+        var mid = Lay(stock: 20);
+        drag = new WarehouseRangeDrag();
+        drag.Begin("sell", 100f, mid.AxisMax, WarehouseHandle.MarketMax, 0f, WarehouseDragKind.Handle);
+        mid = drag.Move("sell", mid, 240f, (float)left, (float)width, 8f);
+        drag.TryRelease("sell", ref mid, (float)left, (float)width);
+        Assert.That(mid.AxisMax, Is.EqualTo(100));
+        Assert.That(mid.MarketMax, Is.EqualTo(60));
+    }
+
+    [Test]
+    public void WouldExtendOnRelease_OnlyWhenTheDraggedHandleSitsAtTheEnd()
+    {
+        var state = Lay(stock: 20);
+        Assert.That(WarehouseRangeUi.WouldExtendOnRelease(
+            WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 100), WarehouseHandle.MarketMax), Is.True);
+        Assert.That(WarehouseRangeUi.WouldExtendOnRelease(
+            WarehouseRangeUi.Drag(state, WarehouseHandle.MarketMax, 95), WarehouseHandle.MarketMax), Is.False);
+    }
+
+    [Test]
+    public void Layout_AxisFloor_KeepsAnExtensionButNeverUndercutsTheNaturalAxis()
+    {
+        Assert.That(Lay(stock: 20).AxisMax, Is.EqualTo(100));
+        Assert.That(WarehouseRangeUi.Layout(null, null, null, 100, 20, 0, true, true, axisFloor: 500).AxisMax, Is.EqualTo(500));
+        Assert.That(WarehouseRangeUi.Layout(null, null, null, 800, 20, 0, true, true, axisFloor: 200).AxisMax, Is.EqualTo(1000),
+            "a floor below the natural axis is ignored");
+    }
+
+    // ---- compact labels -------------------------------------------------------------------
+
+    static void InInvariantCulture(Action body)
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try { body(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
+
+    [Test]
+    public void FormatValue_UsesStringifyQuantityForCounts_AndStringifyMassForKilogramGoods()
+        => InInvariantCulture(() =>
+        {
+            // Items counted in units (components, batteries, anything not exactly 1 kg each).
+            Assert.That(WarehouseRangeUi.FormatValue(0, 0), Is.EqualTo("0"));
+            Assert.That(WarehouseRangeUi.FormatValue(850, 0), Is.EqualTo("850"));
+            Assert.That(WarehouseRangeUi.FormatValue(1_000, 25), Is.EqualTo("1k"));
+            Assert.That(WarehouseRangeUi.FormatValue(1_500, 25), Is.EqualTo("1.5k"));
+            Assert.That(WarehouseRangeUi.FormatValue(50_000, 0), Is.EqualTo("50k"));
+            Assert.That(WarehouseRangeUi.FormatValue(1_000_000, 0), Is.EqualTo("1M"));
+            Assert.That(WarehouseRangeUi.FormatValue(2_500_000, 0), Is.EqualTo("2.5M"));
+            // Kilogram goods (MassPerUnitKg == 1: minerals, refined goods): Stringify.Mass.
+            Assert.That(WarehouseRangeUi.FormatValue(0, 1), Is.EqualTo("0 Kg"));
+            Assert.That(WarehouseRangeUi.FormatValue(850, 1), Is.EqualTo("850 Kg"));
+            Assert.That(WarehouseRangeUi.FormatValue(1_000, 1), Is.EqualTo("1 T"));
+            Assert.That(WarehouseRangeUi.FormatValue(1_500, 1), Is.EqualTo("1.5 T"));
+            Assert.That(WarehouseRangeUi.FormatValue(50_000, 1), Is.EqualTo("50 T"));
+            Assert.That(WarehouseRangeUi.FormatValue(2_000_000, 1), Is.EqualTo("2 KT"));
+        });
+
+    [Test]
+    public void Captions_AreCompact_KeepTheirNames_AndFollowTheRowsMassUnit()
+        => InInvariantCulture(() =>
+        {
+            Assert.That(WarehouseTagLayout.Caption(WarehouseHandle.MarketMax, 50_000), Is.EqualTo("Sell 50k"));
+            Assert.That(WarehouseTagLayout.Caption(WarehouseHandle.MarketMax, 50_000, 1), Is.EqualTo("Sell 50 T"));
+            Assert.That(WarehouseTagLayout.Caption(WarehouseHandle.MarketMin, 0), Is.EqualTo("Buy 0"));
+            Assert.That(WarehouseRangeUi.FormatBoundLabel(new[] { "Buy", "Make" }, 1_500, 0), Is.EqualTo("Buy/Make 1.5k"));
+            Assert.That(WarehouseRangeUi.FormatBoundLabel(new[] { "Buy" }, 1_500), Is.EqualTo("Buy 1,500"),
+                "the old two-argument label is unchanged");
+
+            var minerals = WarehouseRangeUi.Layout(null, null, null, 48_721, 30_000, 0, true, true, canRecycle: false, massPerUnitKg: 1);
+            Assert.That(minerals.MassPerUnitKg, Is.EqualTo(1));
+            var (market, _) = WarehouseTagLayout.PlaceBands(
+                minerals, text => PeakedLabelUi.Measure(text.Length * 7f, 10f), 0f, 500f, -20f, 520f);
+            Assert.That(market.Single(t => t.Handle == WarehouseHandle.MarketMax).Text, Is.EqualTo("Sell 48.72 T"));
+        });
+
+    [Test]
+    public void Rows_CarryTheItemsMassPerUnitIntoTheLabelUnit()
+    {
+        var storage = new CargoStorageView(0, 0, 0)
+        {
+            StockRules = new[]
+            {
+                new StockRuleView("iron", "Iron", null, null) { MassPerUnitKg = 1 },
+            },
+        };
+        var rows = WarehouseStockUi.Rows(storage);
+        Assert.That(rows.Single(r => r.CargoId == "iron").MassPerUnitKg, Is.EqualTo(1));
+    }
+
+    // ---- typed figures --------------------------------------------------------------------
+
+    [TestCase("1500", 0, 1500L)]
+    [TestCase("1,500", 0, 1500L)]
+    [TestCase(" 1 500 ", 0, 1500L)]
+    [TestCase("1.5k", 0, 1500L)]
+    [TestCase("2M", 0, 2_000_000L)]
+    [TestCase("0", 0, 0L)]
+    [TestCase("17500", 1, 17500L)]
+    [TestCase("3 t", 1, 3000L)]
+    [TestCase("1.5 KT", 1, 1_500_000L)]
+    [TestCase("250 kg", 1, 250L)]
+    [TestCase("1.5 T", 1, 1500L)]
+    public void TryParseTyped_AcceptsPlainFiguresAndSuffixes(string text, long massPerUnitKg, long expected)
+    {
+        Assert.That(WarehouseRangeUi.TryParseTyped(text, massPerUnitKg, out long value, out string error), Is.True, error);
+        Assert.That(value, Is.EqualTo(expected));
+        Assert.That(error, Is.Empty);
+    }
+
+    [TestCase(null, 0)]
+    [TestCase("", 0)]
+    [TestCase("   ", 0)]
+    [TestCase("abc", 0)]
+    [TestCase("-5", 0)]
+    [TestCase("1.5", 0)]
+    [TestCase("3 t", 0)]
+    [TestCase("1x", 1)]
+    [TestCase("3000000000", 0)]
+    [TestCase("5B", 0)]
+    [TestCase("1..2", 0)]
+    public void TryParseTyped_RejectsWithAReasonAndNeverThrows(string? text, long massPerUnitKg)
+    {
+        Assert.That(WarehouseRangeUi.TryParseTyped(text, massPerUnitKg, out long value, out string error), Is.False);
+        Assert.That(error, Is.Not.Empty);
+        Assert.That(value, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void SetExact_TakesTheTypedFigureUnsnapped_AndWidensOrRefitsTheScale()
+    {
+        var state = Lay(stock: 20);
+        Assert.That(state.AxisMax, Is.EqualTo(100));
+
+        var far = WarehouseRangeUi.SetExact(state, WarehouseHandle.MarketMax, 17_333);
+        Assert.That(far.MarketMax, Is.EqualTo(17_333), "typed figures are exact, never snapped");
+        Assert.That(far.MarketMaxSet, Is.True);
+        Assert.That(far.AxisMax, Is.EqualTo(20_000), "the scale widens to hold it with headroom");
+        Assert.That(WarehouseRangeUi.AxisToKeep(far), Is.Null, "Layout alone already picks 20,000 for a committed 17,333");
+
+        var back = WarehouseRangeUi.SetExact(far, WarehouseHandle.MarketMax, 50);
+        Assert.That(back.MarketMax, Is.EqualTo(50));
+        Assert.That(back.AxisMax, Is.EqualTo(100), "a smaller figure refits the scale like a release");
+
+        var inside = WarehouseRangeUi.SetExact(state, WarehouseHandle.MarketMax, 37);
+        Assert.That(inside.MarketMax, Is.EqualTo(37));
+        Assert.That(inside.AxisMax, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void SetExact_KeepsRowOrderCapsAndDisabledHandles()
+    {
+        var state = Lay(stock: 20, marketMin: 10, marketMax: 40);
+        var pushed = WarehouseRangeUi.SetExact(state, WarehouseHandle.MarketMin, 70);
+        Assert.That(pushed.MarketMin, Is.EqualTo(70));
+        Assert.That(pushed.MarketMax, Is.EqualTo(70), "Buy pushes Sell, as when dragging");
+
+        var capped = WarehouseRangeUi.SetExact(Lay(stock: 20, maxAllowedMin: 30), WarehouseHandle.IndustryMin, 5_000);
+        Assert.That(capped.IndustryMin, Is.EqualTo(30), "MaxAllowedMin still caps Make");
+
+        var noSeat = WarehouseRangeUi.Layout(null, null, null, null, 20, 0, industrySeatFilled: false, marketSeatFilled: false);
+        Assert.That(WarehouseRangeUi.SetExact(noSeat, WarehouseHandle.MarketMax, 60), Is.EqualTo(noSeat));
+
+        var huge = WarehouseRangeUi.SetExact(state, WarehouseHandle.MarketMax, long.MaxValue);
+        Assert.That(huge.MarketMax, Is.EqualTo(int.MaxValue));
+        Assert.That(huge.AxisMax, Is.EqualTo(int.MaxValue));
     }
 }

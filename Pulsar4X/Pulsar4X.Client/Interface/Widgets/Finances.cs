@@ -27,7 +27,8 @@ public static class Finances
         ImGui.PopStyleColor();
     }
 
-    static string Money(decimal amount, CultureInfo? culture) => amount.ToString("C2", culture ?? CultureInfo.CurrentCulture);
+    // "$12,345.00" under a million, "$1.25M" from a million up.
+    static string Money(decimal amount, CultureInfo? culture) => Stringify.Money(amount, 2, culture);
 
     /// <summary>
     /// "1,234 crew x $2.00 a day = $74,040.00 a month" (this month's days); before wages are charged,

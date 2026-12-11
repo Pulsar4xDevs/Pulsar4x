@@ -68,15 +68,17 @@ public class ColonyPowerEnforcementTests
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
 
         _events.Clear();
-        EventManager.Instance.Subscribe(EventType.PowerShortage, OnEvent);
-        EventManager.Instance.Subscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Subscribe(EventType.PowerShortage, OnEvent);
+        _game.Events.Subscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Subscribe(EventType.PowerRestored, OnEvent);
     }
 
     [TearDown]
     public void TearDown()
     {
-        EventManager.Instance.Unsubscribe(EventType.PowerShortage, OnEvent);
-        EventManager.Instance.Unsubscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Unsubscribe(EventType.PowerShortage, OnEvent);
+        _game.Events.Unsubscribe(EventType.PlantOutOfFuel, OnEvent);
+        _game.Events.Unsubscribe(EventType.PowerRestored, OnEvent);
     }
 
     void OnEvent(Event e) => _events.Add(e);
@@ -88,9 +90,10 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Brownout_ServesTiersInOrder_AndScalesTheShortTier()
     {
-        // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: 2.2 MW of control (the 2 MW
-        // spaceport), 0.5 MW of storage, idle industry, the mine and one idle lab (0.6 MW), about
-        // 3.6 MW in all. One 3.5 MW thermal plant delivers 3,220 kW: research is the tier left short.
+        // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: about 0.5 MW of
+        // control (the 250 kW spaceport), 0.5 MW of storage, idle industry (1.2 MW at 20 % of the factory, refinery and yard),
+        // the mines (~0.7 MW) and one idle lab (0.3 MW), about 3.4 MW in all (power balance, 5 Dec 2026). One 3.5 MW thermal
+        // plant delivers 3,220 kW: lower tiers and the mines are covered, research is the tier left short.
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.5)));
 
         ColonyPowerProcessor.RunDay(_earth);
@@ -112,9 +115,9 @@ public class ColonyPowerEnforcementTests
         Assert.That(p.TierSatisfaction[PowerTier.Research], Is.LessThan(1).And.GreaterThan(0), "research is last, and short");
 
         // More people: life support and control eat the plant, industry goes dark first.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 250_000; // 2,500 kW at the garden 0.01 kW each (crew plan phase 4)
+        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 300_000; // 3,000 kW at the garden 0.01 kW each (crew plan phase 4)
         ColonyPowerProcessor.RunDay(_earth);
-        Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(2500).Within(10), "250k people plus the small trained pool");
+        Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(3000).Within(10), "300k people plus the small trained pool");
         Assert.That(p.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1));
         Assert.That(p.TierSatisfaction[PowerTier.Control], Is.EqualTo((delivered - p.DemandByTier[PowerTier.LifeSupport]) / p.DemandByTier[PowerTier.Control]).Within(1e-9));
         Assert.That(p.TierSatisfaction[PowerTier.Industry], Is.EqualTo(0));
@@ -209,8 +212,8 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Fission_BurnsGramsADay_AndTheMarketHoldsTheRunway()
     {
-        // Earth's stock start: one 75 MW fission plant and 730 days of fuel at full load.
-        Assert.That(ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels"), Is.EqualTo(359));
+        // Earth's stock start: one 15 MW fission plant and 730 days of fuel at full load (power balance, 5 Dec 2026).
+        Assert.That(ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels"), Is.EqualTo(72));
         double before = Stock("fissile-fuels");
         ColonyPowerProcessor.RunDay(_earth);
         double kg = Power.Demand_kW / 0.92 * 86400 / (0.33 * 40e6 * 1000);
@@ -222,8 +225,9 @@ public class ColonyPowerEnforcementTests
     public void PlantStops_WhenItsFuelRunsOut_AndAnotherFuelTakesUpTheSlack()
     {
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
-        // 5,000 people keep demand high enough that the thermal plant's share needs more than its stock.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 5000;
+        // 30,000 people (300 kW of life support) keep demand high enough that the thermal plant's share needs more than its
+        // stock: with the lighter facility load (power balance, 5 Dec 2026) 5,000 people left its share under 3,000 kg.
+        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 30_000;
         SetStock("hydrocarbons", 3000);   // half a day at full load (6,234 kg/day)
 
         ColonyPowerProcessor.RunDay(_earth);
@@ -262,9 +266,9 @@ public class ColonyPowerEnforcementTests
         // The whole stock is the runway: nothing to sell or buy, so no listing takes a slot.
         Assert.That(PlannedListing("fissile-fuels"), Is.Null, "nothing to trade: not listed");
 
-        SetStock("fissile-fuels", 100);
+        SetStock("fissile-fuels", 40);
         var low = PlannedListing("fissile-fuels");
-        Assert.That(low!.BuyQuantity, Is.EqualTo(359 - 100));
+        Assert.That(low!.BuyQuantity, Is.EqualTo(72 - 40));
         Assert.That(low.SellQuantity, Is.EqualTo(0));
     }
 
@@ -292,6 +296,7 @@ public class ColonyPowerEnforcementTests
         ColonyPowerProcessor.RunDay(_earth);
         var shortages = _events.Where(e => e.EventType == EventType.PowerShortage).ToList();
         Assert.That(shortages, Has.Count.EqualTo(1));
+        Assert.That(_events.Count(e => e.EventType == EventType.PowerRestored), Is.EqualTo(0), "still short");
         foreach (var (tier, share) in Power.TierSatisfaction.Where(kv => kv.Value < 1))
             Assert.That(shortages[0].Message, Does.Contain($"{ColonyPowerProcessor.TierName(tier)} {share * 100:0}%"));
         Assert.That(shortages[0].Message, Does.Contain("Research"));
@@ -302,6 +307,12 @@ public class ColonyPowerEnforcementTests
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(Power.Short, Is.False);
         Assert.That(_events.Count(e => e.EventType == EventType.PowerShortage), Is.EqualTo(1));
+        var restored = _events.Where(e => e.EventType == EventType.PowerRestored).ToList();
+        Assert.That(restored, Has.Count.EqualTo(1), "the end of the shortage is reported once");
+        Assert.That(restored[0].Message, Does.EndWith("power restored."));
+        Assert.That(restored[0].EntityId, Is.EqualTo(_earth.Id));
+        ColonyPowerProcessor.RunDay(_earth);
+        Assert.That(_events.Count(e => e.EventType == EventType.PowerRestored), Is.EqualTo(1), "not again while powered");
 
         var info = _earth.GetDataBlob<ColonyInfoDB>();
         info.Population[_species.Id] = 1_000_000;
@@ -373,7 +384,7 @@ public class ColonyPowerEnforcementTests
         labs[0].HealthPercent = 0.5f;
         ColonyPowerProcessor.Recalc(_earth);
         var line = Power.Consumers.Single(c => c.DesignId == "default-design-research-lab");
-        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 3000 * 0.5).Within(1e-3), "one idle 3 MW lab at half health");
+        Assert.That(line.Draw_kW, Is.EqualTo(0.2 * 1500 * 0.5).Within(1e-3), "one idle 1.5 MW lab at half health");
         Assert.That(line.Count, Is.EqualTo(1));
     }
 

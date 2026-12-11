@@ -7,11 +7,15 @@ namespace Pulsar4X.Client
 {
     public static class CargoStorageDBDisplay
     {
+        // Why the last Install was refused (e.g. a seabed mine on a body with no ocean). Keyed by holder.
+        private static readonly CommandRefusalNotice InstallNotice = new();
+
         /// <summary>Snapshot-based cargo display for UI ported to the API galaxy model.
         /// <paramref name="holderId"/> is the colony/ship holding the cargo (the command target).
         /// <paramref name="readOnly"/> skips the command menu.</summary>
         public static void Display(this Pulsar4X.Api.CargoStorageView storage, int holderId, GlobalUIState uiState, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.DefaultOpen, bool readOnly = false)
         {
+            InstallNotice.Draw(holderId);
             foreach(var store in storage.Stores)
             {
                 double percent = ((store.MaxVolume - store.FreeVolume) / store.MaxVolume) * 100;
@@ -87,13 +91,13 @@ namespace Pulsar4X.Client
                     if(colonyIds.Count > 0)
                     {
                         int colonyId = ColonyConstructionDisplay.PickedColony(holderId, colonyIds);
-                        uiState.GameClient?.SubmitCommandAsync(
-                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id, colonyId));
+                        InstallNotice.Watch(holderId, uiState.GameClient?.SubmitCommandAsync(
+                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id, colonyId)));
                     }
                     else
                     {
-                        uiState.GameClient?.SubmitCommandAsync(
-                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id));
+                        InstallNotice.Watch(holderId, uiState.GameClient?.SubmitCommandAsync(
+                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id)));
                     }
                 }
                 if(!item.CanInstall)

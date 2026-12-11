@@ -88,6 +88,13 @@ public sealed class InProcessAdapter : IGameClient
         return _server.AppraiseGood(Session, colonyId, cargoId, quantity);
     }
 
+    public PriceIntelView GetPriceIntel(int colonyId)
+    {
+        if (!IsConnected)
+            return PriceIntelView.Locked(colonyId, "not connected");
+        return _server.GetPriceIntel(Session, colonyId);
+    }
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)

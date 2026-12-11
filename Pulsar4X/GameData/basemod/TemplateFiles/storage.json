@@ -113,6 +113,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -216,6 +217,7 @@
           "MaxFormula": "1000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -267,6 +269,7 @@
           "MaxFormula": "200000",
           "MinFormula": "10",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "100"
         },
         {
@@ -307,9 +310,9 @@
         {
           "Name": "Power Draw",
           "Units": "kW",
-          "DescriptionFormula": "'Port cranes and transfer handling, 20 W per unit of size.'",
+          "DescriptionFormula": "'Port cranes and transfer handling, 2.5 W per unit of size.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Size') * 0.02) * Pow(PropertyValue('Size') / 100000, -0.15)"
+          "PropertyFormula": "(PropertyValue('Size') * 0.0025) * Pow(PropertyValue('Size') / 100000, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -452,7 +455,7 @@
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25)",
-        "ResearchCost": "PropertyValue('Console Space') * 0.5 * Pow(PropertyValue('Console Space') / 5, 0.3)",
+        "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Console Space') / 5, 1.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
       },
@@ -481,7 +484,7 @@
         {
           "Name": "Console Space",
           "DescriptionFormula": "'Provides console space for bridge crew'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "20",
           "MinFormula": "1",
           "StepFormula": "1",

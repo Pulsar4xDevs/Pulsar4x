@@ -12,15 +12,24 @@ namespace Pulsar4X.Client
         //measuring booleans
         private bool _measuring = false;
         private bool _firstClickDone = false;
-        private float _zoomLevelAtFirstClick = 0;
         //~measuring booleans
         private Orbital.Vector3 _firstClick;
-        private System.Numerics.Vector2 _firstClickInViewCoord;
+        private float _mouseDownX;
+        private float _mouseDownY;
+        private bool _mouseDownForMeasure;
         //~measuring variables
+
+        /// <summary>Same threshold as map pan: a longer left-drag is a pan, not a measure click.</summary>
+        internal const float ClickDragThreshold = 5f;
+
+        internal static bool IsClickNotDrag(float dx, float dy, float threshold = ClickDragThreshold)
+            => (dx * dx + dy * dy) <= threshold * threshold;
+
         private void _stopMeasuring()
         {
             _measuring = false;
             _firstClickDone = false;
+            _mouseDownForMeasure = false;
         }
 
 
@@ -28,20 +37,32 @@ namespace Pulsar4X.Client
             //_flags = ImGuiWindowFlags.NoCollapse;
 
             var mainWin = (PulsarMainWindow)_uiState.ViewPort;
+            mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) => {
+                if (e.Button.Button == 1 && _measuring)
+                {
+                    _mouseDownX = e.Motion.X;
+                    _mouseDownY = e.Motion.Y;
+                    _mouseDownForMeasure = true;
+                }
+            };
             mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
                 if (_uiState.LoadedWindows.ContainsKey(typeof(DistanceRuler)) &&
                         e.Button.Button == 1 &&
-                        _measuring)
+                        _measuring &&
+                        _mouseDownForMeasure)
                 {
-                    //if measuring register first click
+                    _mouseDownForMeasure = false;
+                    float dx = e.Motion.X - _mouseDownX;
+                    float dy = e.Motion.Y - _mouseDownY;
+                    // A left-drag pan must not place or finish a measure point.
+                    if (!IsClickNotDrag(dx, dy))
+                        return;
+
                     if (!_firstClickDone)
                     {
-                        _zoomLevelAtFirstClick = _uiState.Camera.ZoomLevel;
-                        _firstClick = _uiState.Camera.WorldCoordinate_m(e.Motion.X, e.Motion.Y);
-                        _firstClickInViewCoord = ImGui.GetMousePos();
+                        _firstClick = _uiState.Camera.MouseWorldCoordinate_m();
                         _firstClickDone = true;
                     }
-                    //if first registered then the click after stops the measuting, resetting all measuring booleans(marked with comments above)
                     else
                     {
                         _stopMeasuring();
@@ -103,19 +124,15 @@ namespace Pulsar4X.Client
                     //if the first click has already been done, then start showing distance and draw line between first click and the latest mouse position
                     else if (_firstClickDone)
                     {
-                        if(_zoomLevelAtFirstClick != _uiState.Camera.ZoomLevel){
-                            _stopMeasuring();
-                        }else{
-                            Orbital.Vector3 lastMousePos = _uiState.Camera.MouseWorldCoordinate_m();
-                            System.Numerics.Vector2 lastMousePosInViewCoord = ImGui.GetMousePos();
+                        Orbital.Vector3 lastMousePos = _uiState.Camera.MouseWorldCoordinate_m();
+                        var firstView = _uiState.Camera.ViewCoordinate_m(_firstClick);
+                        System.Numerics.Vector2 lastMousePosInViewCoord = ImGui.GetMousePos();
 
-                            SDL.SetRenderDrawColor(_uiState.SDLRendererPtr, 255,255,255,255);
-                            SDL.RenderLine(_uiState.SDLRendererPtr, (int)_firstClickInViewCoord.X, (int)_firstClickInViewCoord.Y, (int)lastMousePosInViewCoord.X, (int)lastMousePosInViewCoord.Y);
-                            double metricDistance = Math.Sqrt(Math.Pow(_firstClick.X - lastMousePos.X, 2) + Math.Pow(_firstClick.Y - lastMousePos.Y, 2));
-                            double lightseconds = metricDistance / 299792458;
-                            string tooltipString = Stringify.Distance(metricDistance) + "\r\n" + lightseconds + "ls";
-                            ImGui.SetTooltip(tooltipString);
-                        }
+                        SDL.SetRenderDrawColor(_uiState.SDLRendererPtr, 255,255,255,255);
+                        SDL.RenderLine(_uiState.SDLRendererPtr, firstView.X, firstView.Y, lastMousePosInViewCoord.X, lastMousePosInViewCoord.Y);
+                        double metricDistance = Math.Sqrt(Math.Pow(_firstClick.X - lastMousePos.X, 2) + Math.Pow(_firstClick.Y - lastMousePos.Y, 2));
+                        string tooltipString = Stringify.Distance(metricDistance);
+                        ImGui.SetTooltip(tooltipString);
                     }
             
                 }

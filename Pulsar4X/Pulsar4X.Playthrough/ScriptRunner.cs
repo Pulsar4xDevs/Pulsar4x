@@ -53,14 +53,14 @@ public sealed class EventCollector
     readonly IEventLog _log;
     readonly HashSet<string> _ignored;
     readonly PlaythroughReport _report;
-    int _next;
+    long _next;
 
     public EventCollector(Entity faction, IEnumerable<string> ignored, PlaythroughReport report)
     {
         _log = faction.GetDataBlob<FactionInfoDB>().EventLog;
         _ignored = new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase);
         _report = report;
-        _next = _log.GetEvents().Count;
+        _next = _log.Trimmed + _log.GetEvents().Count;
         report.IgnoredEventTypes = _ignored.OrderBy(t => t, StringComparer.Ordinal).ToList();
     }
 
@@ -70,9 +70,10 @@ public sealed class EventCollector
         var seen = new HashSet<string>();
         var events = _log.GetEvents();
         int count = events.Count;
-        if (count < _next)
-            _next = 0;
-        for (int i = _next; i < count; i++)
+        // _next counts every event ever logged, so a retention trim (Trimmed) does not move it.
+        long trimmed = _log.Trimmed;
+        int first = (int)Math.Clamp(_next - trimmed, 0, count);
+        for (int i = first; i < count; i++)
         {
             var e = events[i];
             string type = e.EventType.ToString();
@@ -85,7 +86,7 @@ public sealed class EventCollector
             else
                 _report.EventsNotRecorded++;
         }
-        _next = count;
+        _next = trimmed + count;
         return seen;
     }
 }
@@ -207,7 +208,7 @@ public sealed class ScriptRunner
     {
         PlaythroughRunner.Prepare(_game, _faction, _report);
         var log = _faction.GetDataBlob<FactionInfoDB>().EventLog;
-        int eventsBefore = log.GetEvents().Count;
+        long eventsBefore = log.Trimmed + log.GetEvents().Count;
         _report.StartDate = _game.TimePulse.GameGlobalDateTime;
         _report.DaysRequested = _script.TotalDays;
         _stuck.Observe(_game, _faction);
@@ -238,7 +239,7 @@ public sealed class ScriptRunner
 
         clock.Stop();
         _events.Collect();
-        _report.EventsLogged = log.GetEvents().Count - eventsBefore;
+        _report.EventsLogged = (int)(log.Trimmed + log.GetEvents().Count - eventsBefore);
         _report.StuckJobs = _stuck.Stuck(_game, _faction);
         PlaythroughRunner.Finish(_game, _report, clock.Elapsed);
         _report.Completed = _report.StoppedReason == null;
@@ -340,6 +341,14 @@ public sealed class ScriptRunner
             {
                 var colony = _names.Colony(a!["colony"]);
                 return (colony, new SetStockRuleCommand(colony.Id, _names.Item(a["item"]), a["min"]?.Value<long?>(), a["max"]?.Value<long?>()));
+            }
+            case "marketMin":
+            {
+                var colony = _names.Colony(a!["colony"]);
+                string item = _names.Item(a["item"]);
+                // The warehouse sends all four bounds, as the client's range slider does: the rule's other three stay.
+                var rule = Pulsar4X.Logistics.StockRules.Get(colony, item);
+                return (colony, new SetStockRangeCommand(colony.Id, item, a["units"]!.Value<long>(), rule?.Min, rule?.IndustryMax, rule?.Max));
             }
             case "hire":
             {

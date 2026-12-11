@@ -48,7 +48,6 @@ namespace Pulsar4X.Client
             return base.OnPointerExit(sevent);
         }
 
-        private bool _clickedAlt = false;
         public override bool OnPointerDown(SDL.Event sevent)
         {
             return base.OnPointerDown(sevent);
@@ -56,7 +55,7 @@ namespace Pulsar4X.Client
         public override bool OnPointerUp(SDL.Event sevent)
         {
             if (sevent.Button.Button == 3)
-                _clickedAlt = true;
+                _state.RequestMapContextMenu(EntityId);
             return base.OnPointerUp(sevent);
         }
 
@@ -80,19 +79,6 @@ namespace Pulsar4X.Client
 
         protected override void DrawExt(IntPtr rendererPtr, Camera camera)
         {
-            // Alt click
-            if (_clickedAlt)
-            {
-                _state.ContextMenu = new EntityContextMenu(_state, EntityId);
-                ImGui.OpenPopup(_name + "##Alt");
-                _clickedAlt = false;
-            }
-            if(ImGui.BeginPopupContextItem(_name + "##Alt"))
-            {
-                _state.ContextMenu.Display();
-                ImGui.EndPopup();
-            }
-
             // Hover window
             if (_hoverOpen)
             {

@@ -83,7 +83,9 @@ namespace Pulsar4X.People
         /// </summary>
         public static void Refresh(Entity colony, DateTime now)
         {
-            var game = colony.Manager!.Game;
+            // The colony's system stream, not game.RNG: this runs from a system's processors, which can run on several
+            // threads at once, and a shared stream would be drawn in a different order every run.
+            var rng = colony.Manager!.RNG;
             if (!colony.TryGetDataBlob<CandidatePoolDB>(out var pool))
             {
                 pool = new CandidatePoolDB();
@@ -106,40 +108,40 @@ namespace Pulsar4X.People
             if (!first)
             {
                 // Leave at least one standing so a refresh never replaces the whole pool.
-                int remove = Math.Min(game.RNG.Next(0, MaxRemoved + 1), Math.Max(0, pool.Candidates.Count - 1));
+                int remove = Math.Min(rng.Next(0, MaxRemoved + 1), Math.Max(0, pool.Candidates.Count - 1));
                 for (int i = 0; i < remove; i++)
-                    pool.Candidates.RemoveAt(game.RNG.Next(0, pool.Candidates.Count));
+                    pool.Candidates.RemoveAt(rng.Next(0, pool.Candidates.Count));
                 pool.LastRemoved = remove;
             }
 
             while (pool.Candidates.Count > size)
             {
-                pool.Candidates.RemoveAt(game.RNG.Next(0, pool.Candidates.Count));
+                pool.Candidates.RemoveAt(rng.Next(0, pool.Candidates.Count));
                 pool.LastRemoved++;
             }
 
-            int add = first ? size : game.RNG.Next(1, MaxAdded + 1);
+            int add = first ? size : rng.Next(1, MaxAdded + 1);
             add = Math.Min(add, size - pool.Candidates.Count);
             for (int i = 0; i < add; i++)
-                pool.Candidates.Add(Roll(colony, now));
+                pool.Candidates.Add(Roll(colony, now, rng));
             pool.LastAdded = Math.Max(0, add);
 
             AutoHire(colony);
         }
 
-        static Candidate Roll(Entity colony, DateTime now)
+        static Candidate Roll(Entity colony, DateTime now, Random rng)
         {
             var game = colony.Manager!.Game;
             return new Candidate
             {
                 Id = Game.GetEntityID(),
-                Name = NameFactory.GetCommanderName(game),
-                Age = game.RNG.Next(CommanderFactory.ScientistMinAge, CommanderFactory.ScientistMaxAge + 1),
+                Name = NameFactory.GetCommanderName(game, rng),
+                Age = rng.Next(CommanderFactory.ScientistMinAge, CommanderFactory.ScientistMaxAge + 1),
                 SpeciesId = LargestSpecies(colony),
-                LabCategory = CommanderFactory.RandomTechCategory(game),
-                MaxLabs = (byte)game.RNG.Next(CommanderFactory.ScientistMinLabs, CommanderFactory.ScientistMaxLabs + 1),
+                LabCategory = CommanderFactory.RandomTechCategory(game, rng),
+                MaxLabs = (byte)rng.Next(CommanderFactory.ScientistMinLabs, CommanderFactory.ScientistMaxLabs + 1),
                 JoinedOn = now,
-                PortraitSeed = game.GlobalManager.NextPortraitSeed(), // its own stream: no extra draw from game.RNG
+                PortraitSeed = colony.Manager.NextPortraitSeed(), // its own counter: no extra draw from the RNG
             };
         }
 
@@ -278,6 +280,20 @@ namespace Pulsar4X.People
             return false;
         }
 
+        /// <summary>True when a lab on this colony has no commander scientist in its chair.</summary>
+        static bool EmptyLabOn(Entity colony)
+        {
+            foreach (var lab in colony.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>())
+            {
+                if (lab.FactionOwnerID != colony.FactionOwnerID)
+                    continue;
+                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (researcher.LocationId == colony.Id && researcher.ScientistId < 0)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// A faction that hires for itself fills empty admin seats first, then an empty industry seat, then a lab
         /// technician if the colony has a lab and nobody to run it. A player faction never auto-hires, so a player's
@@ -319,9 +335,10 @@ namespace Pulsar4X.People
 
             if (pool.Candidates.Count == 0 || !HasLab(colony))
                 return;
-            var teams = colony.GetDataBlob<TeamsHousedDB>();
-            bool hasScientist = teams.TeamsByType.TryGetValue(DataStructures.TeamTypes.Science, out var science) && science.Count > 0;
-            if (!hasScientist)
+            // A start-colony "Scientist" team (ColonyFactory) is not a lab chair. Hire a commander
+            // technician only when a lab on this colony has no assigned CommanderDB scientist, the
+            // same empty-chair check a player uses.
+            if (EmptyLabOn(colony))
                 Hire(faction, colony, pool.Candidates[0].Id, HireRole.LabTechnician, out _, out _);
         }
     }

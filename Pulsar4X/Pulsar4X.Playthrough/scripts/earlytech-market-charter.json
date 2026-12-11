@@ -1,0 +1,23 @@
+{
+  "comment": "Player demand for goods nobody sells. Market Min bids for water, silicon, regolith and Space-Crete open at the best reachable ask (else the full seed ask). Water (above the 30000 Earth's ocean gives free) fills from Americas Compact; the others stay unfilled at the full price, which counts as demand: after the 180-day unmet window a bloc charters a supply company (NpcCompanySpawned), and once it lists the good the player's bid fills.",
+  "start": { "scenario": "Pulsar4x.Scenario.EarlyTech", "seed": 12345678 },
+  "continueOnLookupError": true,
+  "ignoreEvents": ["GlobalDateChange", "PopulationChanged", "BudgetDay"],
+  "steps": [
+    { "marketHead": { "colony": "Earth", "commander": "first-available" } },
+    { "marketMin": { "colony": "Earth", "item": "water", "units": 35000 } },
+    { "marketMin": { "colony": "Earth", "item": "silicon", "units": 20000 } },
+    { "marketMin": { "colony": "Earth", "item": "regolith", "units": 20000 } },
+    { "marketMin": { "colony": "Earth", "item": "space-crete", "units": 10000 } },
+    { "days": 30 },
+    { "snapshot": "d30" },
+    { "days": 200 },
+    { "snapshot": "d230" },
+    { "days": 200 },
+    { "snapshot": "d430" },
+    { "days": 365 },
+    { "snapshot": "d795" },
+    { "days": 365 },
+    { "snapshot": "d1160" }
+  ]
+}

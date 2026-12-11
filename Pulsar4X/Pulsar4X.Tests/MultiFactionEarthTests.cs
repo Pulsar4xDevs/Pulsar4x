@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -51,9 +52,9 @@ public class MultiFactionEarthTests
 
     static long Pop(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
 
-    [TestCase(WarpTechStart, "default-design-fission-plant-75")]
-    [TestCase(EarlyTech, "default-design-thermal-plant-75")]
-    public void BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(string scenario, string plant)
+    [TestCase(WarpTechStart, "default-design-fission-plant-75", 6110)]
+    [TestCase(EarlyTech, "default-design-thermal-plant-75", 6100)]
+    public void BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(string scenario, string plant, long expectedCrewReq)
     {
         var (game, player) = Start(scenario);
         var earth = Colonies(game).Where(c => BodyName(c) == "Earth").ToList();
@@ -64,11 +65,14 @@ public class MultiFactionEarthTests
         Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
         Assert.That(player.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 
-        // §5.4 staffing shrink: ~6,210 CrewReq on the company's Earth installations.
+        // §5.4 staffing shrink, with starter mines, then the 15 MW warp Earth plant (power balance, 5 Dec 2026):
+        // 6,110 CrewReq on warp-tech Earth's installations (it was 6,127 with the 75 MW plant).
+        // Early-tech swaps the 75 MW thermal plant (37.5 crew, 37 as a long) for a 7 MW
+        // plant (still the template floor of 10 crew), so the company is 6,100.
         long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");
-        Assert.That(crewReq, Is.EqualTo(6210));
+        Assert.That(crewReq, Is.EqualTo(expectedCrewReq));
         // The 2,000-crew stock yard keeps its 400 assembly points; yards build only ships (no component points).
         var yard = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-shipyard"].Single().Design;
         Assert.That(yard.CrewReq, Is.EqualTo(2000));
@@ -147,6 +151,10 @@ public class MultiFactionEarthTests
         var species = player.GetDataBlob<FactionInfoDB>().Species[0];
         Assert.That(lunaBody.TryGetFactionColonyOnBody(player.Id, out _), Is.False);
         Assert.That(lunaBody.ColoniesOnBody(), Has.Count.EqualTo(1));
+
+        // Founding on Luna (which has a survey record) needs at least L1 recon.
+        Assert.That(lunaBody.TryGetDataBlob<GeoSurveyableDB>(out var lunaSurvey), Is.True);
+        GeoSurveyLevels.MarkComplete(lunaSurvey, player.Id, GeoSurveyLevels.ReconLevel);
 
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, lunaBody)), Is.True);
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + System.TimeSpan.FromHours(1));

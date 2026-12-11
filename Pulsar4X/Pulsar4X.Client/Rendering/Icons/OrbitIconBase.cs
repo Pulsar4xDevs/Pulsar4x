@@ -128,12 +128,19 @@ namespace Pulsar4X.Client
         protected abstract void CreatePointArray();
 
         /// <summary>
+        /// Fills <see cref="_fullOrbitDrawPoints"/> for the current frame. Only hit testing reads
+        /// them, so subclasses that use them compute them here on demand rather than every frame.
+        /// </summary>
+        protected virtual void EnsureFullOrbitScreenPoints() {}
+
+        /// <summary>
         /// Tests if a screen-space mouse position is near the orbit line.
         /// Returns the segment index of the closest point if within threshold, or -1.
         /// Also outputs the interpolated true anomaly at the closest point.
         /// </summary>
         public (int segmentIndex, double trueAnomaly) HitTest(SDL.Point mousePos, float threshold = 10f)
         {
+            EnsureFullOrbitScreenPoints();
             if (_fullOrbitDrawPoints == null || _fullOrbitDrawPoints.Length < 2)
                 return (-1, 0);
 
@@ -169,6 +176,7 @@ namespace Pulsar4X.Client
         /// </summary>
         public SDL.Point GetScreenPointAtIndex(int index)
         {
+            EnsureFullOrbitScreenPoints();
             if (index >= 0 && index < _fullOrbitDrawPoints.Length)
                 return _fullOrbitDrawPoints[index];
             return new SDL.Point();

@@ -8,8 +8,10 @@ using Pulsar4X.Extensions;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Factions;
 using Pulsar4X.Engine;
+using GameEngine.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.People;
 
 namespace Pulsar4X.Industry
 {
@@ -255,6 +257,17 @@ namespace Pulsar4X.Industry
                     if (batchJob.StockThreshold != null && StockOrderIdles(industryEntity, batchJob, designInfo))
                         continue;
 
+                    // A sifting job on a body with nothing in its crust to return waits, and takes no regolith (regolith answer 7).
+                    if (Sifting.IsSifting(designInfo))
+                    {
+                        batchJob.WaitReason = Sifting.CanSift(industryEntity, (ProcessedMaterial)designInfo) ? "" : Sifting.NoDeposits;
+                        if (batchJob.WaitReason != "")
+                        {
+                            batchJob.Status = IndustryJobStatus.MissingResources;
+                            continue;
+                        }
+                    }
+
                     if(industryPointsToUse < 1) continue;
 
                     //total number of resources requred for a single job in this batch
@@ -270,7 +283,8 @@ namespace Pulsar4X.Industry
                         industryPointsToUse >= 1)
                     {
                         //gather availible resorces for this job.
-                        //right now we take all the resources we can, for an individual item in the batch.
+                        //right now we take all the resources we can, for an individual item in the batch: a job starts
+                        //at once and takes its inputs as they arrive.
                         //even if we're taking more than we can use in this turn, we're using/storing it.
                         IDictionary<string, long> resourceCosts = batchJob.ResourcesRequiredRemaining;
 
@@ -334,6 +348,11 @@ namespace Pulsar4X.Industry
                         {
                             batchJob.Status = IndustryJobStatus.Completed;
                             designInfo.OnConstructionComplete(industryEntity, stockpile, prodLineID, batchJob, designInfo);
+
+                            // The batch is done: a one-shot met its count, or a repeat/stock job reset NumberCompleted to 0.
+                            if (batchJob.NumberCompleted == batchJob.NumberOrdered
+                                || (batchJob.Auto && batchJob.NumberCompleted == 0))
+                                IndustrySeat.GrantForCompletedJob(industryEntity, industryEntity.StarSysDateTime);
 
                             // A stock order's batch is done (the repeat reset its count): it waits for the stock to drop again,
                             // or starts the next batch (and re-chains its feeders) when stock is already below the level.
@@ -403,8 +422,9 @@ namespace Pulsar4X.Industry
         }
 
         /// <summary>
-        /// One line's nameplate draw, kW: its facility's <see cref="Pulsar4X.Energy.PowerConsumerAtb"/>
-        /// x health. Null when the facility has no draw (it builds without an energy cap).
+        /// One line's process capacity, kW: its facility's <see cref="Pulsar4X.Energy.PowerConsumerAtb"/>
+        /// (<see cref="Pulsar4X.Energy.PowerConsumerAtb.EffectiveProcessCapacity_kW"/>, not the larger installed
+        /// load it draws) x health. Null when the facility has no draw (it builds without an energy cap).
         /// </summary>
         internal static double? LineNameplate_kW(Entity industryEntity, string lineId)
         {
@@ -413,7 +433,7 @@ namespace Pulsar4X.Industry
                 || facility?.Design == null
                 || !facility.Design.TryGetAttribute<Pulsar4X.Energy.PowerConsumerAtb>(out var consumer))
                 return null;
-            return consumer.Draw_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
+            return consumer.EffectiveProcessCapacity_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
         }
 
         /// <summary>Energy a line may spend in one daily pass, kWh. Unlimited for a line with no nameplate.</summary>
@@ -545,6 +565,94 @@ namespace Pulsar4X.Industry
         }
 
         /// <summary>
+        /// Resource units this job still needs for every remaining item (the current item's unpaid
+        /// inputs plus a full recipe for each item not yet started). Used by <see cref="AutoAddSubJobs"/>
+        /// so feeder jobs are sized for the whole parent order, not one unit.
+        /// </summary>
+        internal static Dictionary<string, long> RemainingResourceDemand(IndustryJob job)
+        {
+            var demand = new Dictionary<string, long>();
+            if (job.ResourcesCosts == null || job.ResourcesCosts.Count == 0)
+                return demand;
+            long leftover = Math.Max(0, job.NumberOrdered - job.NumberCompleted);
+            if (leftover <= 0)
+                return demand;
+            long costSum = 0;
+            foreach (var v in job.ResourcesCosts.Values)
+                costSum += v;
+            long remainingSum = 0;
+            foreach (var v in job.ResourcesRequiredRemaining.Values)
+                remainingSum += v;
+            bool currentStarted = leftover > 0
+                && (job.ProductionPointsLeft < job.ProductionPointsCost || remainingSum < costSum);
+            long fullAfterCurrent = currentStarted ? leftover - 1 : leftover;
+            foreach (var kv in job.ResourcesCosts)
+            {
+                long n = kv.Value * fullAfterCurrent;
+                if (currentStarted)
+                {
+                    job.ResourcesRequiredRemaining.TryGetValue(kv.Key, out long rem);
+                    n += rem;
+                }
+                if (n > 0)
+                    demand[kv.Key] = n;
+            }
+            return demand;
+        }
+
+        /// <summary>
+        /// A queued or in-progress job on this colony for <paramref name="itemGuid"/> that can still take more
+        /// units (not a finished job, not an idle stock order waiting for stock to drop). Prefers a job already
+        /// being worked, then a queued one. Null when none exists.
+        /// </summary>
+        internal static IndustryJob? ExistingOpenJob(Entity colony, string itemGuid, IndustryJob? except = null)
+        {
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+                return null;
+            IndustryJob? queued = null;
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                foreach (var job in line.Jobs)
+                {
+                    if (ReferenceEquals(job, except) || job.Refit != null || job.Recycle != null || job.ItemGuid != itemGuid)
+                        continue;
+                    if (job.NumberCompleted >= job.NumberOrdered)
+                        continue;
+                    if (job.StockThreshold != null && !job.StockBatchStarted
+                        && job.Status == IndustryJobStatus.Idle)
+                        continue;
+                    if (job.Status == IndustryJobStatus.Processing
+                        || job.Status == IndustryJobStatus.MissingResources)
+                        return job;
+                    queued ??= job;
+                }
+            }
+            return queued;
+        }
+
+        /// <summary>
+        /// Adds <paramref name="extraBatches"/> to an existing open job for this design, then re-chains its
+        /// feeders so they cover the new remaining demand. Returns false when there is no such job.
+        /// </summary>
+        internal static bool TryAddToExistingJob(Entity colony, IConstructableDesign design, ushort extraBatches,
+            string why, out IndustryJob job, bool autoAddSubJobs = true, IndustryJob? except = null)
+        {
+            job = ExistingOpenJob(colony, design.UniqueID, except)!;
+            if (job == null || extraBatches == 0)
+                return false;
+            int next = Math.Min(job.NumberOrdered + extraBatches, ushort.MaxValue);
+            int added = next - job.NumberOrdered;
+            if (added <= 0)
+                return true;
+            job.NumberOrdered = (ushort)next;
+            ShipLogBook.NoteIndustryChange(colony,
+                $"{HeadName(colony)} added {added} {job.Name} to the existing job ({why}); it is now {job.NumberOrdered}");
+            if (autoAddSubJobs)
+                AutoAddSubJobs(colony, job);
+            return true;
+        }
+
+        /// <summary>
         /// Queues a one-shot job on this colony's fastest accepting line for each buildable input the stockpile is
         /// short of, recursively, and writes one colony log line per job, in the industry head's name. This is the
         /// industry head's work: the caller checks <see cref="GameEngine.People.IndustrySeat.HasHead"/> first.
@@ -560,7 +668,7 @@ namespace Pulsar4X.Industry
                 throw new Exception("Unable to find IndustryAbilityDB");
             }
 
-            foreach (var shortfall in InputShortfalls(industryEntity, job.ResourcesRequiredRemaining, stockpile, job))
+            foreach (var shortfall in InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job))
             {
                 if (shortfall.Builder is not { } des)
                     continue; // a raw resource: nothing here can build it
@@ -605,7 +713,10 @@ namespace Pulsar4X.Industry
         /// Every input in <paramref name="required"/> (the current item's remaining resource needs, by id) that the
         /// stockpile holds less of. Inputs the faction has no cargo good or design for are skipped. Each carries how much
         /// the colony's queued jobs will still make of it (<see cref="QueuedOutput"/>), so feeding the same input twice
-        /// only queues what is still short. <paramref name="parent"/> is the job asking: it never counts as its own supply.
+        /// only queues what is still short. What the colony's other queued jobs still need of the input
+        /// (<see cref="RemainingResourceDemand"/>) is taken from the stock first, then from that queued output, so four jobs
+        /// needing 10,000 each are fed 40,000 in all. <paramref name="parent"/> is the job asking: it never counts as its
+        /// own supply or demand.
         /// </summary>
         /// <summary>Units one batch of the design makes: its <c>OutputAmount</c>, with 0 (or no design) counted as 1.</summary>
         internal static long OutputPerItem(IConstructableDesign? design)
@@ -615,6 +726,27 @@ namespace Pulsar4X.Industry
         {
             var found = new List<InputShortfall>();
             var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+            // What the colony's other queued jobs still need of these inputs. It claims the stock first, then what the
+            // queued jobs will make, so one feeder's output is not counted as supply for every job that needs it.
+            var otherDemand = new Dictionary<string, long>();
+            if (colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            {
+                foreach (var line in industry.ProductionLines.Values)
+                {
+                    foreach (var other in line.Jobs)
+                    {
+                        if (ReferenceEquals(other, parent) || other.Refit != null || other.Recycle != null)
+                            continue;
+                        if (other.StockThreshold != null && !other.StockBatchStarted)
+                            continue;
+                        foreach (var (id, units) in RemainingResourceDemand(other))
+                        {
+                            if (required.ContainsKey(id))
+                                otherDemand[id] = otherDemand.GetValueOrDefault(id) + units;
+                        }
+                    }
+                }
+            }
             foreach (var kvp in required)
             {
                 ICargoable? cargoItem = info.Data.CargoGoods.GetAny(kvp.Key);
@@ -625,10 +757,15 @@ namespace Pulsar4X.Industry
                     else
                         continue;
                 }
+                long others = otherDemand.GetValueOrDefault(kvp.Key);
                 long stored = stockpile?.GetUnitsStoredByDesign(cargoItem, false) ?? 0;
-                if (kvp.Value - stored > 0)
-                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, stored,
-                        cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0));
+                long inStock = Math.Max(0, stored - others);
+                if (kvp.Value - inStock > 0)
+                {
+                    long queued = cargoItem is IConstructableDesign builder ? QueuedOutput(colony, builder, parent) : 0;
+                    long othersAfterStock = Math.Max(0, others - stored);
+                    found.Add(new InputShortfall(kvp.Key, cargoItem, kvp.Value, inStock, Math.Max(0, queued - othersAfterStock)));
+                }
             }
             return found;
         }
@@ -743,6 +880,8 @@ namespace Pulsar4X.Industry
         /// <summary>The colony line that builds this industry type fastest, or null when none takes it. Shipyards take only ships.</summary>
         internal static string? FastestLineId(IndustryAbilityDB industrydb, string typID)
         {
+            if (string.IsNullOrEmpty(typID))
+                return null;
             (string lineID, int rate) bestLine = (String.Empty, 0);
             foreach (var line in industrydb.ProductionLines)
             {
@@ -760,11 +899,225 @@ namespace Pulsar4X.Industry
 
         internal static bool SetJobToFastest(IndustryAbilityDB industrydb, IndustryJob job)
         {
+            if (TrySplitJob(industrydb, job))
+                return true;
             var lineId = FastestLineId(industrydb, job.TypeID);
             if (lineId == null)
                 return false;
             AddJob(industrydb, lineId, job);
             return true;
+        }
+
+        /// <summary>
+        /// Remaining industry points on a job: the current item's leftover points plus a full cost for
+        /// each item that has not been started. Zero when the order is already complete.
+        /// </summary>
+        internal static long RemainingIndustryPoints(IndustryJob job)
+        {
+            int unfinished = job.NumberOrdered - job.NumberCompleted;
+            if (unfinished <= 0)
+                return 0;
+            long current = Math.Max(0, job.ProductionPointsLeft);
+            return current + job.ProductionPointsCost * (unfinished - 1);
+        }
+
+        /// <summary>
+        /// A job is large when its remaining industry points strictly exceed the fastest eligible
+        /// line's daily rate for that type — more than one day of work on the best line. Factory split
+        /// also needs a seated industry head who knows the technique and at least two eligible lines.
+        /// </summary>
+        internal static bool IsLargeJob(IndustryJob job, IReadOnlyList<(string LineId, int Rate)> eligible)
+        {
+            if (eligible == null || eligible.Count == 0)
+                return false;
+            int fastest = 0;
+            foreach (var line in eligible)
+                if (line.Rate > fastest)
+                    fastest = line.Rate;
+            return fastest > 0 && RemainingIndustryPoints(job) > fastest;
+        }
+
+        /// <summary>Eligible factory lines for this industry type. Shipyards take only ships.</summary>
+        internal static List<(string LineId, int Rate)> EligibleLines(IndustryAbilityDB industrydb, string typID)
+        {
+            var lines = new List<(string LineId, int Rate)>();
+            foreach (var line in industrydb.ProductionLines)
+            {
+                if (!line.Value.IndustryTypeRates.TryGetValue(typID, out int rate) || rate <= 0)
+                    continue;
+                if (IsShipyardLine(line.Value) && typID != ShipAssemblyIndustryType)
+                    continue;
+                lines.Add((line.Key, rate));
+            }
+            lines.Sort((a, b) => string.CompareOrdinal(a.LineId, b.LineId));
+            return lines;
+        }
+
+        /// <summary>Remaining industry points already queued on this line.</summary>
+        internal static long LineQueueLoad(IndustryAbilityDB.ProductionLine line)
+        {
+            long load = 0;
+            foreach (var job in line.Jobs)
+                load += RemainingIndustryPoints(job);
+            return load;
+        }
+
+        /// <summary>
+        /// When the seated industry head knows Factory split and the job is large, place N jobs across
+        /// eligible lines so amounts sum to the original order. Shares aim at a common finish time given
+        /// each line's rate and current queue load. The original job object is not queued (callers may
+        /// still use it as the AutoAddSubJobs demand template). Returns false when today's single-line
+        /// placement should be used instead.
+        /// </summary>
+        internal static bool TrySplitJob(IndustryAbilityDB industrydb, IndustryJob job)
+        {
+            if (job.Refit != null || job.Recycle != null)
+                return false;
+            var colony = industrydb.OwningEntity;
+            if (colony == null || !colony.IsValid)
+                return false;
+            if (!CommanderTechniques.KnowsFactorySplit(colony))
+                return false;
+            var eligible = EligibleLines(industrydb, job.TypeID);
+            if (eligible.Count < 2 || !IsLargeJob(job, eligible))
+                return false;
+            int leftover = job.NumberOrdered - job.NumberCompleted;
+            if (leftover <= 1)
+                return false;
+            var shares = AllocateBatches(industrydb, eligible, leftover, job.ProductionPointsCost);
+            int placed = 0;
+            foreach (var (lineId, batches) in shares)
+            {
+                if (batches <= 0)
+                    continue;
+                AddJob(industrydb, lineId, job.CopyForSplit((ushort)batches));
+                placed += batches;
+            }
+            return placed > 0;
+        }
+
+        /// <summary>
+        /// Integer batches per line that sum to <paramref name="batches"/>. Weights come from an
+        /// equal-finish-time allocation: work_i = max(0, rate_i * T - queue_i), with T chosen so the
+        /// points sum to the new job. Remainders go to the largest fractional share (line id breaks ties).
+        /// </summary>
+        internal static List<(string LineId, int Batches)> AllocateBatches(
+            IndustryAbilityDB industrydb, IReadOnlyList<(string LineId, int Rate)> eligible,
+            int batches, long costPerItem)
+        {
+            var result = new List<(string LineId, int Batches)>();
+            if (batches <= 0 || eligible.Count == 0)
+                return result;
+
+            var active = new List<(string LineId, int Rate, long Queue)>();
+            foreach (var (lineId, rate) in eligible)
+            {
+                if (rate <= 0)
+                    continue;
+                long queue = LineQueueLoad(industrydb.ProductionLines[lineId]);
+                active.Add((lineId, rate, queue));
+            }
+            if (active.Count == 0)
+                return result;
+
+            long work = costPerItem > 0 ? costPerItem * batches : batches;
+            while (active.Count > 1)
+            {
+                long sumRate = 0, sumQueue = 0;
+                foreach (var line in active)
+                {
+                    sumRate += line.Rate;
+                    sumQueue += line.Queue;
+                }
+                if (sumRate <= 0)
+                    break;
+                double t = (work + sumQueue) / (double)sumRate;
+                var next = new List<(string LineId, int Rate, long Queue)>();
+                foreach (var line in active)
+                {
+                    if (line.Queue < t * line.Rate)
+                        next.Add(line);
+                }
+                if (next.Count == active.Count || next.Count == 0)
+                    break;
+                active = next;
+            }
+
+            long sumRateFinal = 0, sumQueueFinal = 0;
+            foreach (var line in active)
+            {
+                sumRateFinal += line.Rate;
+                sumQueueFinal += line.Queue;
+            }
+            var ideals = new List<(string LineId, double Points)>();
+            if (sumRateFinal > 0)
+            {
+                double t = (work + sumQueueFinal) / (double)sumRateFinal;
+                foreach (var line in active)
+                    ideals.Add((line.LineId, Math.Max(0, t * line.Rate - line.Queue)));
+            }
+            else
+            {
+                foreach (var line in active)
+                    ideals.Add((line.LineId, 0));
+            }
+
+            // Floor in batch units, then largest-remainder to preserve the sum.
+            var floors = new List<(string LineId, int Batches, double Fraction)>();
+            int assigned = 0;
+            foreach (var (lineId, points) in ideals)
+            {
+                double exact = costPerItem > 0 ? points / costPerItem : points;
+                int floor = (int)Math.Floor(exact + 1e-12);
+                if (floor < 0)
+                    floor = 0;
+                floors.Add((lineId, floor, exact - floor));
+                assigned += floor;
+            }
+            int remain = batches - assigned;
+            floors.Sort((a, b) =>
+            {
+                int cmp = b.Fraction.CompareTo(a.Fraction);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.LineId, b.LineId);
+            });
+            // If flooring overshot (shouldn't with positive remainders), take from the smallest fraction.
+            if (remain < 0)
+            {
+                for (int i = floors.Count - 1; i >= 0 && remain < 0; i--)
+                {
+                    int take = Math.Min(floors[i].Batches, -remain);
+                    floors[i] = (floors[i].LineId, floors[i].Batches - take, floors[i].Fraction);
+                    remain += take;
+                }
+            }
+            else
+            {
+                int i = 0;
+                while (remain > 0 && floors.Count > 0)
+                {
+                    var row = floors[i];
+                    floors[i] = (row.LineId, row.Batches + 1, row.Fraction);
+                    remain--;
+                    i = (i + 1) % floors.Count;
+                }
+            }
+
+            // Put leftover (if every floor was 0 and remain went one-by-one) already handled.
+            // Lines that received 0 batches are omitted; they stay unused.
+            floors.Sort((a, b) => string.CompareOrdinal(a.LineId, b.LineId));
+            foreach (var row in floors)
+            {
+                if (row.Batches > 0)
+                    result.Add((row.LineId, row.Batches));
+            }
+
+            // Safety: if rounding dropped everything, fall back so the caller places on the fastest line.
+            int sum = 0;
+            foreach (var row in result)
+                sum += row.Batches;
+            if (sum != batches)
+                result.Clear();
+            return result;
         }
     }
 }

@@ -28,6 +28,7 @@ namespace Pulsar4X.Client.Host;
 public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 {
     private readonly GlobalUIState _state;
+    private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
 
     private Game? _game;
@@ -35,16 +36,27 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     private IGameClient? _client;
     private Entity? _playerFaction;
 
+    /// <summary>
+    /// Held while a game is built or loaded. <c>new Game</c> and <c>Game.Load</c> clear the process-wide
+    /// <c>EventManager</c> and <c>MessagePublisher</c> the live game subscribes to, so the scenario creator's start
+    /// score (built on a background thread, <see cref="UserScenarioStore.Appraise"/>) and a new game or a load never
+    /// overlap. A new game or load started during a score waits for it to finish.
+    /// </summary>
+    internal static readonly object EngineBuildLock = new();
+
     /// <summary>The lifecycle instance the composition root built, for the host's dev tools —
     /// their window into the live engine objects the UI library no longer exposes.</summary>
     public static GameLifecycle? Instance { get; private set; }
 
-    public GameLifecycle(GlobalUIState state)
+    /// <param name="userScenarios">Where the scenario creator's scenarios are listed from;
+    /// the default app data folder when null.</param>
+    public GameLifecycle(GlobalUIState state, UserScenarioStore? userScenarios = null)
     {
         // Ensure the composition root only constructs one lifecycle, so Instance is well-defined for the dev tools.
         Debug.Assert(Instance is null, "GameLifecycle constructed more than once; Instance would be overwritten.");
 
         _state = state;
+        _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
     }
@@ -71,9 +83,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             .ToList();
 
     public IReadOnlyList<ScenarioOption> GetAvailableScenarios()
+        => ListScenarios(ModsState.AvailableMods.Select(m => m.Path), _userScenarios);
+
+    /// <summary>The shipped scenarios next to the given mods, by namespace, then the user
+    /// scenarios of <paramref name="userScenarios"/> (none when null). A broken user folder, or
+    /// one that reuses a shipped namespace, is skipped.</summary>
+    internal static List<ScenarioOption> ListScenarios(IEnumerable<string> modManifestPaths, UserScenarioStore? userScenarios)
     {
-        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(ModsState.AvailableMods.Select(m => m.Path)));
-        return discovered.Values
+        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(modManifestPaths));
+        var scenarios = discovered.Values
             .OrderBy(s => s.Namespace, StringComparer.Ordinal)
             .Select(s => new ScenarioOption(
                 s.Namespace,
@@ -83,6 +101,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 s.RequiredMods ?? new List<string>(),
                 Path.Combine(s.ScenarioDirectory, "scenarioInfo.json")))
             .ToList();
+        if (userScenarios != null)
+            scenarios.AddRange(userScenarios.List(discovered.Keys));
+        return scenarios;
     }
 
     public NewGameCatalog LoadMods(
@@ -164,7 +185,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             defaultStart,
             data.ScenarioNamespace)
         {
-            IncludedSystemIds = includedSystemIds
+            IncludedSystemIds = includedSystemIds,
+            Gases = data.AtmosphericGas.Values
+                .Where(g => !string.IsNullOrEmpty(g.ChemicalSymbol))
+                .Select(g => new CatalogOption(g.ChemicalSymbol, g.Name ?? g.ChemicalSymbol))
+                .OrderBy(g => g.Name, StringComparer.Ordinal)
+                .ToList(),
         };
     }
 
@@ -174,14 +200,16 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         // wizard both pass through here with their own paths).
         LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
         return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
-    public GameActivation? Quickstart()
+    public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
@@ -204,10 +232,14 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         }
 
         var catalog = LoadMods(modManifestPaths, scenario?.Id);
-        var request = BuildQuickstartRequest(
-            modManifestPaths, catalog, RandomNumberGenerator.GetInt32(999999999));
+        // The seed the new-game screen shows (its default, or what the player typed or rerolled there).
+        var request = BuildQuickstartRequest(modManifestPaths, catalog, masterSeed);
+        // ...and its galaxy settings, when the screen was opened.
+        request = request with { Galaxy = galaxy, MaxSystems = galaxySize ?? request.MaxSystems };
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null)
             throw new InvalidOperationException(
                 "Quickstart: could not create the game: the starting system or body was not found.");
@@ -247,11 +279,15 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         Entity? faction = null;
         string? systemId = null;
         // A gzip save or an older plain-json one.
-        var loadedGame = Game.LoadFromFile(filePath, candidate =>
+        Game loadedGame;
+        lock (EngineBuildLock)
         {
-            faction = RequireHumanFaction(candidate, out var known);
-            systemId = known;
-        });
+            loadedGame = Game.LoadFromFile(filePath, candidate =>
+            {
+                faction = RequireHumanFaction(candidate, out var known);
+                systemId = known;
+            });
+        }
 
         _state.ClearGameState();
         SetGame(loadedGame);
@@ -381,6 +417,22 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         };
     }
 
+    /// <summary>The new-game screen's galaxy options as engine settings; null keeps the engine defaults.</summary>
+    internal static Pulsar4X.Galaxy.GalaxyGraphSettings? ToGalaxySettings(NewGameGalaxyOptions? options)
+    {
+        if (options == null) return null;
+        return new Pulsar4X.Galaxy.GalaxyGraphSettings
+        {
+            Shape = Enum.TryParse<Pulsar4X.Galaxy.GalaxyShape>(options.Shape, out var shape) ? shape : Pulsar4X.Galaxy.GalaxyShape.Disc,
+            MinLinks = options.MinLinks,
+            MaxLinks = options.MaxLinks,
+            AverageLinks = options.AverageLinks,
+            MinStartSeparationJumps = options.MinStartSeparationJumps,
+            MaxStartSeparationJumps = options.MaxStartSeparationJumps,
+            StartingSystemLinks = options.StartingSystemLinks,
+        };
+    }
+
     /// <summary>Creates the game through the engine's <see cref="GameSetup.Create"/>, stamped with this build's git hash.</summary>
     internal static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(
         ModDataStore modDataStore, NewGameRequest request)
@@ -389,7 +441,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
             request.SpeciesId, request.ColonyId, request.SystemId, request.BodyId, request.EnabledSystems,
             request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
             request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
-            request.ThemeId, AssemblyInfo.GetGitHash()));
+            request.ThemeId, AssemblyInfo.GetGitHash(), ToGalaxySettings(request.Galaxy)));
         return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
     }
 }

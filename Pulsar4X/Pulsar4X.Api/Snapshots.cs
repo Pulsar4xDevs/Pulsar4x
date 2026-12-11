@@ -79,8 +79,18 @@ public sealed class EntitySnapshot
     public BodyKind Kind { get; init; }
     public IReadOnlyList<IComponentView> Views { get; init; } = Array.Empty<IComponentView>();
 
-    public T? GetView<T>() where T : class, IComponentView => Views.OfType<T>().FirstOrDefault();
-    public bool HasView<T>() where T : class, IComponentView => Views.Any(static v => v is T);
+    // Indexed loops rather than LINQ: the client calls these for many entities every frame,
+    // and OfType/Any allocated an iterator and an enumerator per call.
+    public T? GetView<T>() where T : class, IComponentView
+    {
+        var views = Views;
+        for (int i = 0; i < views.Count; i++)
+            if (views[i] is T view)
+                return view;
+        return null;
+    }
+
+    public bool HasView<T>() where T : class, IComponentView => GetView<T>() != null;
 }
 
 /// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>
@@ -91,6 +101,45 @@ public sealed record SystemSummary(string SystemId, string Name);
 /// row sums (the ledger combines a day's fills per item, counterparty and direction); 1 for every other row.
 /// </summary>
 public sealed record LedgerEntrySnapshot(DateTime Date, string Category, string Description, decimal Amount, int Count = 1);
+
+/// <summary>
+/// One assets valuation figure, credits, two ways: <see cref="Build"/> is build cost (embodied energy x credits per
+/// kWh, no markup); <see cref="Market"/> is what the market asks for it. Where nothing has a market price (bank,
+/// tech, part-built jobs) the two are equal.
+/// </summary>
+public sealed record AssetsValue(decimal Build, decimal Market)
+{
+    public static readonly AssetsValue Zero = new(0m, 0m);
+
+    public static AssetsValue operator +(AssetsValue a, AssetsValue b) => new(a.Build + b.Build, a.Market + b.Market);
+}
+
+/// <summary>
+/// Backlog 23, assets valuation: what a faction owns, each category at build cost and at market price
+/// (docs/plans/assets-valuation.md). <see cref="Total"/> is the sum of the six categories, separately for build and
+/// market. <see cref="Bank"/> is accrual: <see cref="LedgerBalance"/> less <see cref="AccruedWages"/> and
+/// <see cref="AccruedLabCosts"/> (accrued this month, not billed yet). <see cref="PopulationHeadCount"/> is shown
+/// beside it and is not valued yet, so it is not in the total.
+/// </summary>
+public sealed record AssetsValuationView(
+    AssetsValue Bank,
+    AssetsValue Ships,
+    AssetsValue InstallationsAndComponents,
+    AssetsValue Stockpiles,
+    AssetsValue InProduction,
+    AssetsValue Tech,
+    AssetsValue Total,
+    long PopulationHeadCount)
+{
+    /// <summary>The ledger balance (the Funds line), before the accrued liabilities.</summary>
+    public decimal LedgerBalance { get; init; }
+
+    /// <summary>Liability: crew and staff wages accrued this month and not billed yet.</summary>
+    public decimal AccruedWages { get; init; }
+
+    /// <summary>Liability: research lab costs accrued this month and not billed yet.</summary>
+    public decimal AccruedLabCosts { get; init; }
+}
 
 /// <summary>
 /// The player's faction/corporation: identity, current funds, and ledger rows newest first.
@@ -217,6 +266,9 @@ public sealed record FactionSnapshot(
     /// "Shipment buys", "Lot offers", "Construction", "Launches", "Academy courses". Empty when not blocked.
     /// </summary>
     public IReadOnlyList<string> BlockedSpending { get; init; } = Array.Empty<string>();
+
+    /// <summary>Backlog 23: the faction's assets valuation for the ledger window. Null when it could not be appraised.</summary>
+    public AssetsValuationView? AssetsValuation { get; init; }
 }
 
 /// <summary>Shared text for things held because the faction's funds are negative (crew plan phase 5).</summary>
@@ -511,7 +563,8 @@ public sealed record MarketGoodHistoryView(string CargoId, IReadOnlyList<PricePo
 
 /// <summary>
 /// Daily buckets only for days with events, oldest first. The client carries values forward across gaps.
-/// At most MarketHistory.MaxDays points per good and at most MaxGoodsInView goods (the goods with the most recent activity).
+/// Before the daily buckets (90 by default) come the office's rolled-up yearly, monthly and weekly buckets, each dated
+/// its first day (GameSettings.Retention.MarketPriceHistory). At most MaxGoodsInView goods (the goods with the most recent activity).
 /// </summary>
 public sealed record MarketHistoryView(IReadOnlyList<MarketGoodHistoryView> Goods) : IComponentView;
 
@@ -627,6 +680,45 @@ public sealed record ColonyPowerView(
 
     /// <summary>When the battery figures were last set by a daily pass; null before the first (and always on ships).</summary>
     public DateTime? LastDispatch { get; init; }
+
+    /// <summary>
+    /// Who gets delivered power first, top first. Consumer entries take grid power in this order;
+    /// <see cref="PowerPriorityEntry.BatteryDischarge"/> lets the batteries cover the shortfall of every
+    /// entry below it; <see cref="PowerPriorityEntry.BatteryCharge"/> charges from what is left at its place.
+    /// Change it with <see cref="SetPowerPriorityCommand"/>. Empty only on a view built without it.
+    /// </summary>
+    public IReadOnlyList<PowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<PowerPriorityEntry>();
+}
+
+/// <summary>
+/// One entry in a colony's power priority order (<see cref="ColonyPowerView.PriorityOrder"/>). The consumer
+/// entries are the power tiers of the same name; the two battery entries are not tiers. Default order:
+/// BatteryDischarge, LifeSupport, Control, Storage, Industry, Mining, Research, BatteryCharge.
+/// </summary>
+public enum PowerPriorityEntry
+{
+    LifeSupport = 1,
+    Control = 2,
+    Storage = 3,
+    Industry = 4,
+    Mining = 5,
+    Research = 7,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
+}
+
+/// <summary>
+/// One entry in a ship's power priority order (<see cref="ShipPowerView.PriorityOrder"/>). MustRun (life support,
+/// warp and electric drives) is always first and always backed by the batteries; Loads are sensors and other
+/// consumers. BatteryDischarge lets the batteries cover the shortfall of entries below it and above BatteryCharge;
+/// BatteryCharge charges from what is left at its place. Default order: MustRun, BatteryDischarge, BatteryCharge, Loads.
+/// </summary>
+public enum ShipPowerPriorityEntry
+{
+    MustRun = 1,
+    Loads = 2,
+    BatteryDischarge = 10,
+    BatteryCharge = 11,
 }
 
 /// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
@@ -734,6 +826,26 @@ public sealed record ColonyNeedsView : IComponentView
     public double LuxuryMigrationPull { get; init; } = 1;
     /// <summary>The satisfaction target itemised for a tooltip: Base 50, then each term (food/water short, goods, wages, overcrowding).</summary>
     public IReadOnlyList<SatisfactionPartView> SatisfactionParts { get; init; } = Array.Empty<SatisfactionPartView>();
+
+    // ---- Spice (backlog item 17, docs/plans/canopus-spice.md): a bonus when met, no penalty when short. ----
+    /// <summary>The owner has spice as cargo (Spice Harvesting researched). The spice want fields stay 0/null until then.</summary>
+    public bool SpiceKnown { get; init; }
+    /// <summary>Average kg a day wanted (monthly want / 30).</summary>
+    public double SpicePerDay { get; init; }
+    public long SpiceStock { get; init; }
+    public double? SpiceDaysOfStock { get; init; }
+    /// <summary>Last month's spice want met; null before the first draw or while the owner has no spice.</summary>
+    public bool? SpiceMet { get; init; }
+    /// <summary>Satisfaction target bonus while spice is met (the setting, clamped to 0..the luxury goods bonus).</summary>
+    public double SpiceBonus { get; init; }
+    /// <summary>The owner knows a spice deposit on this colony's planet, so worms are a hazard here.</summary>
+    public bool WormsHere { get; init; }
+    /// <summary>Chance a day that worms strike this planet, 0..1.</summary>
+    public double WormChancePerDay { get; init; }
+    /// <summary>Share of a struck day's spice harvest that is lost, 0..1.</summary>
+    public double WormOutputLoss { get; init; }
+    /// <summary>Share of today's spice harvest kept: 1 on a calm day, 1 - <see cref="WormOutputLoss"/> when the worms strike.</summary>
+    public double WormHarvestFactorToday { get; init; } = 1;
 }
 
 /// <summary>One line of the satisfaction target breakdown.</summary>
@@ -930,11 +1042,52 @@ public sealed record ThrustView(
     /// <summary>Mass of fuel currently aboard (kg), for burn-time/fuel-cost previews.</summary>
     public double TotalFuelKg { get; init; }
 
+    /// <summary>
+    /// Mass the fuel tanks can hold (kg): the store's volume filled with this drive's fuel.
+    /// 0 when the ship has no fuel store or the fuel type is unknown. Used with
+    /// <see cref="TotalFuelKg"/> for a fuel-fraction ring; already the figure behind
+    /// <see cref="MaxDeltaVMps"/>.
+    /// </summary>
+    public double FuelCapacityKg { get; init; }
+
     /// <summary>Display name of the fuel the drive burns.</summary>
     public string FuelName { get; init; } = "";
 }
 
 public sealed record WarpAbilityView(double MaxSpeedMps) : IComponentView;
+
+/// <summary>
+/// A ship's jump drive (<see cref="ShipSnapshot.JumpDrive"/>): what the drives can take through a jump point and
+/// what one jump costs. Null on the snapshot when the ship has no jump drive.
+/// </summary>
+public sealed record JumpDriveView(
+    /// <summary>Heaviest hull (dry mass, kg) the drives can jump. <see cref="double.MaxValue"/> means no limit (a ship from an older save).</summary>
+    double MaxJumpMassKg,
+    /// <summary>kJ a jump takes per tonne of the ship's dry mass.</summary>
+    double EnergyPerTonneKJ,
+    /// <summary>Energy type (cargo id, e.g. "electricity") the jump draws from the ship's store.</summary>
+    string EnergyTypeId,
+    /// <summary>kJ one jump of this ship takes: <see cref="EnergyPerTonneKJ"/> × dry mass in tonnes. Cargo never changes it.</summary>
+    double EnergyForJumpKJ);
+
+/// <summary>
+/// Why a ship cannot jump now (<see cref="ShipSnapshot.JumpRefusal"/>). NoDrive, HullTooHeavy and BatteriesTooSmall
+/// are the cases where <see cref="ShipSnapshot.JumpRefusalText"/> says why a jump order would fail.
+/// StillCharging is only informational: the ship can jump, and a jump order waits until the store is full enough.
+/// </summary>
+public enum JumpRefusalReason
+{
+    /// <summary>The ship can jump now: it has a drive, the hull fits and the store holds the jump energy.</summary>
+    None,
+    /// <summary>No jump drive.</summary>
+    NoDrive,
+    /// <summary>The hull's dry mass is over <see cref="JumpDriveView.MaxJumpMassKg"/>.</summary>
+    HullTooHeavy,
+    /// <summary>The store can never hold <see cref="JumpDriveView.EnergyForJumpKJ"/>, or nothing aboard makes energy.</summary>
+    BatteriesTooSmall,
+    /// <summary>The store could hold the jump energy but holds less now. A jump order waits for the charge.</summary>
+    StillCharging,
+}
 
 /// <summary>Power generation/storage state (owner-only): the current load/output/demand and
 /// stored energy, plus a short chronological history for plotting.</summary>
@@ -965,17 +1118,21 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
     public double Share => Demand_kW > 0 ? Math.Clamp(Generation_kW / Demand_kW, 0, 1) : 1;
 
     /// <summary>
-    /// Demand from the ship's other loads (sensors and other consumers), kW. These run on spare output
-    /// once the batteries are full, after warp and charging. Not part of <see cref="Demand_kW"/>.
+    /// Demand from the ship's other loads (sensors and other consumers), kW. With the default priority
+    /// order these run on spare output once the batteries are full, after warp and charging
+    /// (<see cref="PriorityOrder"/>). Not part of <see cref="Demand_kW"/>.
     /// </summary>
     public double AuxDemand_kW { get; init; }
 
-    /// <summary>The share of <see cref="AuxDemand_kW"/> the plant serves now, kW (0 while the batteries charge).</summary>
+    /// <summary>
+    /// The share of <see cref="AuxDemand_kW"/> served now, kW: by default only what charging leaves; with the loads
+    /// above Battery charge they come first, and between Battery discharge and Battery charge the batteries help.
+    /// </summary>
     public double AuxServed_kW { get; init; }
 
     /// <summary>
-    /// Output going into the batteries now, kW: the spare over warp demand while the store has room
-    /// (the engine charges first and serves other loads only once full). Not counted in Delivered_kW.
+    /// Output going into the batteries now, kW: what is left at Battery charge in the priority order while the
+    /// store has room (by default the spare over warp demand; other loads wait until full). Not counted in Delivered_kW.
     /// </summary>
     public double Charging_kW { get; init; }
 
@@ -1051,6 +1208,12 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
 
     /// <summary>The ship's loads grouped by kind: engines and warp, sensors, other loads, miners.</summary>
     public IReadOnlyList<ShipPowerLoadGroup> LoadGroups { get; init; } = Array.Empty<ShipPowerLoadGroup>();
+
+    /// <summary>
+    /// Who gets the plant's output first, top first (see <see cref="ShipPowerPriorityEntry"/>). Change it with
+    /// <see cref="SetShipPowerPriorityCommand"/>. Empty only on a view built without it (or a ship with no plant).
+    /// </summary>
+    public IReadOnlyList<ShipPowerPriorityEntry> PriorityOrder { get; init; } = Array.Empty<ShipPowerPriorityEntry>();
 
     /// <summary>
     /// The batteries' rate, kJ/s (kW): + charging (energy going into the store, after the charge
@@ -1147,13 +1310,32 @@ public sealed record WarpMovingView(double SpeedMps) : IComponentView
 }
 
 /// <summary>Geological survey state of a body, scoped to the requesting faction.</summary>
+public sealed record GeoSurveyLayerView(
+    DepositLayer Layer,
+    bool IsComplete = false,
+    bool HasStarted = false,
+    /// <summary>0–100 of this layer, 0 if it has not started and 100 if complete.</summary>
+    double PercentComplete = 0,
+    long PointsRequired = 0,
+    long PointsCompleted = 0);
+
 public sealed record GeoSurveyView(
     bool IsSurveyComplete,
     bool HasSurveyStarted = false,
-    /// <summary>0–100, only meaningful once the survey has started.</summary>
+    /// <summary>0–100 of the current ship stage, only meaningful once the survey has started.</summary>
     double PercentComplete = 0,
     long PointsRequired = 0,
-    long PointsCompleted = 0) : IComponentView;
+    long PointsCompleted = 0,
+    /// <summary>Highest completed crust survey level for this faction (0 unsurveyed, 1 surface, 2 crust).</summary>
+    int Level = 0,
+    /// <summary>Highest ship survey level this faction can field a scanner for (1 without Crust Survey, 2 with it: it unlocks the Crust Surveyor). A given ship's reach depends on the scanners it carries.</summary>
+    int ShipTierCap = 1,
+    /// <summary>
+    /// Mantle and/or seabed progress for this faction, when the body has that layer.
+    /// Crust stays on <see cref="Level"/> / <see cref="PercentComplete"/>. Null when the body
+    /// has neither a mantle nor a seabed. Added for Uxie; trailing and optional.
+    /// </summary>
+    IReadOnlyList<GeoSurveyLayerView>? Layers = null) : IComponentView;
 
 /// <summary>Marks a body the faction could found a colony on (once geo-surveyed).</summary>
 public sealed record ColonizableView : IComponentView;
@@ -1170,12 +1352,20 @@ public enum DepositAccess
 /// (amounts are pre-obscured server-side at partial access).</summary>
 public sealed record MineralDepositsView(IReadOnlyList<MineralDepositRow> Deposits) : IComponentView;
 
+public enum DepositLayer
+{
+    Crust,
+    Mantle,
+    Seabed,
+}
+
 public sealed record MineralDepositRow(
     int MineralId,
     string Name,
     DepositAccess Access,
     long Amount,
-    double Accessibility);
+    double Accessibility,
+    DepositLayer Layer = DepositLayer.Crust);
 
 /// <summary>Gravitational (jump-point) survey state of a location, scoped to the requesting faction.</summary>
 public sealed record GravSurveyView(
@@ -1388,7 +1578,8 @@ public sealed record MineralMiningRow(
     long? AvailableToMine,     // null when the faction's survey data can't resolve the amount
     double Accessibility,
     long AnnualProduction,     // 0 when the colony can't mine this mineral
-    bool CanMine)
+    bool CanMine,
+    DepositLayer Layer = DepositLayer.Crust)
 {
     /// <summary>Annual production of this mineral by every colony on the body, all factions included
     /// (multi-faction phase 1). Equals <see cref="AnnualProduction"/> for a lone colony.</summary>
@@ -1630,6 +1821,9 @@ public sealed record FacilityUpgradeView(
 
     /// <summary>Why this design cannot be queued now. Empty when it can.</summary>
     public string Reason { get; init; } = "";
+
+    /// <summary>The design is marked obsolete; an upgrade to it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>A ship in transfer range of a shipyard line.</summary>
@@ -1651,6 +1845,9 @@ public sealed record RefitPartView(int ComponentId, string Name, long Mass, long
 public sealed record RefitTargetView(string DesignId, string Name)
 {
     public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+
+    /// <summary>The design is marked obsolete; a new refit to it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One component design and how many copies a target ship design carries.</summary>
@@ -1782,7 +1979,7 @@ public static class IndustryLineKinds
 /// <param name="ItemId">The resource or design id the job's cost table uses for this input.</param>
 /// <param name="Name">Display name.</param>
 /// <param name="Required">Units the current item still needs.</param>
-/// <param name="InStock">Units the colony's stockpile holds now.</param>
+/// <param name="InStock">Units the colony's stockpile holds now, less what the colony's other queued jobs still need of it.</param>
 /// <param name="Short">Units still missing: <c>Required - InStock</c>, always above 0.</param>
 public sealed record MissingInputView(string ItemId, string Name, long Required, long InStock, long Short)
 {
@@ -1794,10 +1991,16 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     public bool CanBuild { get; init; }
 
     /// <summary>
+    /// Units the colony's stockpile holds now, before the other queued jobs' needs are taken off. <see cref="InStock"/>
+    /// is what is left of this after them, so <c>Stored</c> above <see cref="InStock"/> means stock is held but reserved.
+    /// </summary>
+    public long Stored { get; init; }
+
+    /// <summary>
     /// Units of this input that jobs already queued on this colony will still make, in item units like
     /// <see cref="Required"/>, <see cref="InStock"/> and <see cref="Short"/> (not jobs): each queued job's remaining batches
     /// (ordered less completed, current batch only) times the recipe's output per batch. An idle stock order counts 0.
-    /// 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
+    /// What the other queued jobs need beyond the stock is taken off it first. 0 for a raw resource. When this covers <see cref="Short"/>, <see cref="QueueQuantity"/> is 0: queuing again would only duplicate the feeder.
     /// </summary>
     public long Queued { get; init; }
 
@@ -1871,6 +2074,9 @@ public sealed record ConstructibleItemView(
     public bool IsShipDesign { get; init; }
 
     public bool IsMaterial { get; init; }
+
+    /// <summary>The faction marked this design obsolete: a new job for it is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 public sealed record IndustryCostItem(
@@ -1913,12 +2119,25 @@ public sealed record ConstructionJobView(
 }
 
 /// <summary>A warehouse crate that can be mounted. The cost is the mass formula, not the recipe.</summary>
-public sealed record ConstructionCrateView(int ComponentId, string DesignId, string Name, long MountCost);
+public sealed record ConstructionCrateView(
+    int ComponentId,
+    string DesignId,
+    string Name,
+    long MountCost,
+    /// <summary>Why this crate cannot be mounted on this colony (a mantle or seabed facility on a body without that layer), from
+    /// <c>GeoSurveyLevels.InstallRefusal</c>. Null when it can, and for a ship's view (the target colony is not known yet).</summary>
+    string? Refusal = null);
 
 /// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
 public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
 {
     public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
+
+    /// <summary>Why this design cannot be built on this colony (see <see cref="ConstructionCrateView.Refusal"/>). Null when it can.</summary>
+    public string? Refusal { get; init; }
+
+    /// <summary>The faction marked this design obsolete: assembling a new one is refused.</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One named contribution to a modified stat (for breakdown tooltips).</summary>
@@ -2133,6 +2352,9 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public long IndustryPoints { get; init; }
     public double EnergyCost { get; init; }
     public IReadOnlyDictionary<string, double> DisplayStats { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>The faction marked this design obsolete (SetComponentDesignObsoleteCommand).</summary>
+    public bool IsObsolete { get; init; }
 }
 
 /// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id
@@ -2256,8 +2478,23 @@ public sealed record ShipSnapshot(
     /// <summary>This hull's own grav-survey kit. A fleet flag is "any child can".</summary>
     public bool CanGravSurvey { get; init; }
 
-    /// <summary>This hull can warp to a jump gate. A fleet flag is "any child can".</summary>
+    /// <summary>
+    /// This hull has a jump drive. A fleet flag is "any child can". It does not look at hull mass or the store:
+    /// see <see cref="JumpRefusal"/> for whether the ship can actually jump.
+    /// </summary>
     public bool CanJump { get; init; }
+
+    /// <summary>This hull's jump drive, or null when it has none.</summary>
+    public JumpDriveView? JumpDrive { get; init; }
+
+    /// <summary>
+    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy and
+    /// BatteriesTooSmall make a jump order fail; StillCharging only makes it wait.
+    /// </summary>
+    public JumpRefusalReason JumpRefusal { get; init; }
+
+    /// <summary>One line on <see cref="JumpRefusal"/>, e.g. "the hull is too heavy for its jump drive". Empty for None.</summary>
+    public string JumpRefusalText { get; init; } = "";
 
     /// <summary>This hull's own asteroid miner. A fleet flag is "any child can".</summary>
     public bool CanMineAsteroids { get; init; }
@@ -2401,7 +2638,15 @@ public sealed class FleetSnapshot
     public bool InheritOrders { get; init; }
     public bool CanGeoSurvey { get; init; }
     public bool CanGravSurvey { get; init; }
+
+    /// <summary>Some ship in the fleet or its sub-fleets has a jump drive. See <see cref="AnyShipCanJump"/> for one that can jump.</summary>
     public bool CanJump { get; init; }
+
+    /// <summary>
+    /// Some ship in the fleet or its sub-fleets can jump: it has a drive, its hull fits and its store can hold the jump
+    /// energy (its <see cref="ShipSnapshot.JumpRefusal"/> is None or StillCharging).
+    /// </summary>
+    public bool AnyShipCanJump { get; init; }
     public bool CanMineAsteroids { get; init; }
 
     /// <summary>Effective span of the flagship. One of <see cref="CommandSpanLabels"/>.</summary>

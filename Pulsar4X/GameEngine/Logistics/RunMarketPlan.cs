@@ -69,6 +69,10 @@ public class RunMarketPlan : IGoalPlanner
 
         var info = FactionOf(managedEntity);
 
+        // NPCs raise a still-short warehouse or construction hold to the listed ask before this pass fills.
+        if (managedEntity.Manager?.Game is { } holdGame)
+            NpcGeoPlan.TickHoldsForColony(holdGame, managedEntity);
+
         // Multi-faction phase 4: a shortfall at a bid first pulls from same-body sell listings (instant, fee 0),
         // so the stock read below already counts it and only the rest is listed as a buy.
         var wants = new List<(string, long, decimal, bool)>();
@@ -101,7 +105,9 @@ public class RunMarketPlan : IGoalPlanner
             long stock = StockOf(managedEntity, info, cargoId);
             long needed = Needed(managedEntity, cargoId);
             long queued = AlreadyQueued(managedEntity, cargoId);
-            // Warehouse MarketMin: the managed market bids up to it.
+            // Warehouse MarketMin: the managed market bids up to it. Policy Min is the row's own reserve
+            // (player-priced rows and demand rows). Industry Make lives on the stock rule, not here, and
+            // SellHold does not hold it back from sale.
             long hold = Math.Max(Math.Max(row.Min, needed), StockRules.BuyHold(managedEntity, cargoId, managed));
             // Warehouse rules: Max is sold above when the market is managed. Min (Make) is the industry's and is not held back.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
@@ -303,12 +309,13 @@ public class RunMarketPlan : IGoalPlanner
         sum += Pulsar4X.Colonies.ColonyNeeds.HoldUnits(colony, cargoId);
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
             return sum;
+        // Every item still to build, not only the current one: the feeders are sized the same way
+        // (IndustryTools.RemainingResourceDemand), so their output is not sold before the job uses it.
         foreach (var line in industry.ProductionLines.Values)
         {
             foreach (var job in line.Jobs)
             {
-                if (job.ResourcesRequiredRemaining != null
-                    && job.ResourcesRequiredRemaining.TryGetValue(cargoId, out var amount))
+                if (IndustryTools.RemainingResourceDemand(job).TryGetValue(cargoId, out var amount))
                     sum += amount;
             }
         }

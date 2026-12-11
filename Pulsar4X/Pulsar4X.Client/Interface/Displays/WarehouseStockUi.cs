@@ -23,6 +23,8 @@ public readonly record struct WarehouseStockRow(
     public StockListingState ListingState { get; init; }
     public bool AdminSet { get; init; }
     public long? MaxAllowedMin { get; init; }
+    /// <summary>Mass of one unit in kg; exactly 1 means the figures are kilograms (compact kg/t/kt labels).</summary>
+    public long MassPerUnitKg { get; init; }
 }
 
 /// <summary>
@@ -33,9 +35,9 @@ public readonly record struct WarehouseStockRow(
 public static class WarehouseStockUi
 {
     public const string MinHiddenHint =
-        "Make is hidden: it is a production target that isn't held back from sale, and it needs an industry head.";
+        "Make is hidden: it is a production target (not a purchase) that isn't held back from sale, and it needs an industry head.";
     public const string MaxHiddenHint =
-        "Sell is hidden: the market sells above this, which needs a market head.";
+        "Sell above is hidden: the market lists stock above this for sale (a threshold, not a cap), which needs a market head.";
     public const string AutoPricingOffHint =
         "Auto-pricing is off without a market head. Auto-priced listings are withdrawn; only prices you set stay listed.";
 
@@ -129,6 +131,7 @@ public static class WarehouseStockUi
                     ListingState = rule.ListingState,
                     AdminSet = rule.AdminSet,
                     MaxAllowedMin = rule.MaxAllowedMin,
+                    MassPerUnitKg = rule.MassPerUnitKg,
                 };
             }
             foreach (var store in storage.Stores)
@@ -150,6 +153,7 @@ public static class WarehouseStockUi
                         ItemKind = item.ItemKind ?? "",
                         TypeName = typeName,
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
+                        MassPerUnitKg = (long)Math.Round(item.MassPerUnitKg),
                     };
                 }
             }

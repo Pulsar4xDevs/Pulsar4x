@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Orbital;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine;
@@ -102,9 +104,9 @@ namespace Pulsar4X.Energy
         /// output with an empty one. tA is phase A's length in seconds (0 if none); pA and pB are
         /// the kW produced in each phase.
         /// The battery limits shape phase A: charging takes at most <see cref="EnergyGenAbilityDB.ChargeLimit_kW"/>
-        /// of the spare output and stores that times the charge efficiency, and the rest of the
-        /// spare serves the other loads; draining gives at most <see cref="EnergyGenAbilityDB.DischargeLimit_kW"/>
-        /// (the rest of the shortfall goes unmet). With no limits this is the plant flat out, as before.
+        /// of the output left at Battery charge and stores that times the charge efficiency; draining gives
+        /// at most <see cref="EnergyGenAbilityDB.DischargeLimit_kW"/> (the rest of the shortfall goes unmet).
+        /// Who gets what follows the ship's priority order (<see cref="Dispatch"/>).
         /// </summary>
         internal static (double tA, double pA, double pB) Phases(EnergyGenAbilityDB db)
         {
@@ -112,40 +114,129 @@ namespace Pulsar4X.Energy
             double stored = db.EnergyStored[energyType];
             double storeMax = db.EnergyStoreMax[energyType];
             double freestore = Math.Max(0, storeMax - stored);
-            double maxOutput = db.TotalOutputMax;
-            double rate = maxOutput - db.Demand;
-            var (charge, chargeIn, discharge) = StoreRates(db);
+            var now = Dispatch(db, true, true);
+            double charge = now.chargeIn * db.ChargeEfficiency;
 
-            // A full store also serves the ship's other loads from the spare output.
-            double pB = rate >= 0 ? Math.Max(0, db.Demand) + Math.Min(Math.Max(0, db.AuxDemand), rate) : maxOutput;
-            if (rate > 0 && freestore > 0 && charge > 0)
-            {
-                double pA = chargeIn >= rate
-                    ? maxOutput
-                    : Math.Max(0, db.Demand) + chargeIn + Math.Min(Math.Max(0, db.AuxDemand), rate - chargeIn);
-                return (freestore / charge, pA, pB);
-            }
-            if (rate < 0 && stored > 0 && discharge > 0)
-                return (stored / discharge, maxOutput, pB);
+            // With a full store, Battery charge takes nothing and the entries below it get its share.
+            // Draining needs an entry above Battery charge to be short, so the output is all used and
+            // stays so once the store is empty: then pB is the same as now.
+            double pB = Dispatch(db, false, true).produced;
+            if (freestore > 0 && charge > 0)
+                return (freestore / charge, now.produced, pB);
+            if (stored > 0 && now.discharge > 0)
+                return (stored / now.discharge, now.produced, pB);
             return (0, pB, pB);
         }
 
         /// <summary>
         /// The store's rates at the current demand, whether or not it has room or charge:
         /// charge, kJ/s into the store (after the charge loss); chargeIn, kW the plant puts into
-        /// charging; discharge, kJ/s out of the store toward an unmet demand.
+        /// charging; discharge, kJ/s out of the store toward an unmet demand. Never both at once.
         /// </summary>
         internal static (double charge, double chargeIn, double discharge) StoreRates(EnergyGenAbilityDB db)
         {
-            double rate = db.TotalOutputMax - db.Demand;
-            if (rate > 0)
+            var now = Dispatch(db, true, true);
+            return (now.chargeIn * db.ChargeEfficiency, now.chargeIn, now.discharge);
+        }
+
+        /// <summary>
+        /// Shares the plant's output now down the ship's <see cref="EnergyGenAbilityDB.PriorityOrder"/>, top
+        /// first (docs/plans/ship-power-priority-order.md). <paramref name="room"/>: the store can take charge;
+        /// <paramref name="charged"/>: it can give some.
+        /// The must-run demand (always first) takes the output first, and the batteries cover its shortfall.
+        /// Loads take what is left at their place, and the rest from the batteries when they stand below
+        /// Battery discharge and above Battery charge. Battery charge takes up to the charge limit from what is
+        /// left. Nothing below Battery charge draws on the batteries, so they never charge and discharge at once.
+        /// mustRun, loads: kW served (output and batteries); chargeIn: kW into charging, before the loss;
+        /// discharge: kW out of the batteries; produced: kW the plant makes.
+        /// With the default order these are the old sums, in the same order, so the numbers do not change.
+        /// </summary>
+        internal static (double mustRun, double loads, double chargeIn, double discharge, double produced) Dispatch(
+            EnergyGenAbilityDB db, bool room, bool charged)
+        {
+            IReadOnlyList<ShipPowerPriority> order = (IReadOnlyList<ShipPowerPriority>?)db.PriorityOrder ?? ShipPowerPriorityOrder.Default;
+            double output = db.TotalOutputMax;
+            double left = output;
+            double battery = charged ? Math.Max(0, db.DischargeLimit_kW) : 0;
+            bool batteryOn = false;
+            bool belowCharge = false;
+            double mustRun = 0, loads = 0, chargeIn = 0, discharge = 0, produced = 0;
+            for (int i = 0; i < order.Count; i++)
             {
-                double chargeIn = Math.Min(rate, db.ChargeLimit_kW);
-                return (chargeIn * db.ChargeEfficiency, chargeIn, 0);
+                switch (order[i])
+                {
+                    case ShipPowerPriority.MustRun:
+                    {
+                        // The raw demand, as before: a tiny negative left by booking and unbooking adds to the spare.
+                        double grid = Math.Min(left, db.Demand);
+                        left -= grid;
+                        produced += Math.Max(0, grid);
+                        double fromBattery = Math.Min(battery, Math.Max(0, db.Demand - grid));
+                        battery -= fromBattery;
+                        discharge += fromBattery;
+                        mustRun = Math.Max(0, grid) + fromBattery;
+                        break;
+                    }
+                    case ShipPowerPriority.Loads:
+                    {
+                        double want = Math.Max(0, db.AuxDemand);
+                        double grid = Math.Min(left, want);
+                        left -= grid;
+                        produced += grid;
+                        double fromBattery = batteryOn && !belowCharge ? Math.Min(battery, want - grid) : 0;
+                        battery -= fromBattery;
+                        discharge += fromBattery;
+                        loads = grid + fromBattery;
+                        break;
+                    }
+                    case ShipPowerPriority.BatteryDischarge:
+                        batteryOn = true;
+                        break;
+                    case ShipPowerPriority.BatteryCharge:
+                    {
+                        belowCharge = true;
+                        double want = room ? Math.Max(0, db.ChargeLimit_kW) : 0;
+                        if (left > 0 && want >= left)
+                        {
+                            // The batteries take all that is left: the plant runs flat out.
+                            chargeIn = left;
+                            left = 0;
+                            produced = output;
+                        }
+                        else
+                        {
+                            chargeIn = Math.Min(left, want);
+                            left -= chargeIn;
+                            produced += chargeIn;
+                        }
+                        break;
+                    }
+                }
             }
-            if (rate < 0)
-                return (0, 0, Math.Min(-rate, db.DischargeLimit_kW));
-            return (0, 0, 0);
+            return (mustRun, loads, chargeIn, discharge, produced);
+        }
+
+        /// <summary>
+        /// Sets the ship's power priority order (a copy of <paramref name="order"/>). The plant runs up to now
+        /// on the old order first, then a zero step books the next fill or empty at the new one. Returns why
+        /// not, or null when set.
+        /// </summary>
+        public static string? SetPriorityOrder(Entity ship, IReadOnlyList<ShipPowerPriority> order)
+        {
+            if (ship == null || ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>() || !ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db))
+                return "This ship has no power plant.";
+            if (ShipPowerPriorityOrder.Refusal(order) is { } refusal)
+                return refusal;
+            if (ship.Manager == null)
+            {
+                db.PriorityOrder = order.ToList();
+                return null;
+            }
+            DateTime at = ship.StarSysDateTime < db.dateTimeLastProcess ? db.dateTimeLastProcess : ship.StarSysDateTime;
+            EnergyGen(ship, at);
+            db.PriorityOrder = order.ToList();
+            EnergyGen(ship, at);
+            return null;
         }
 
         /// <summary>

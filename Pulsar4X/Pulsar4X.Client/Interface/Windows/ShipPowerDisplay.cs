@@ -21,9 +21,13 @@ namespace Pulsar4X.Client
         static readonly Vector4 FlowColour = new(1f, 0.6f, 0.2f, 1f);
         static readonly Vector4 WarnColour = new(1f, 0.6f, 0.2f, 1f);
 
-        const string HowItWorks = "Solar and RTGs carry the load first, then the reactor, then fuel cells. Warp and charging are served first; sensors and other loads run on spare output once the batteries are full.";
+        const string HowItWorks = "Solar and RTGs carry the load first, then the reactor, then fuel cells. Power goes down the priority order, top first. Life support and engines (warp, electric drives) always come first and the batteries always back them. Sensors and other loads take what is left at their place: below Battery charge (the default) they wait until the batteries are full; between Battery discharge and Battery charge the batteries back them too. Miners draw per dig from what is spare, then the batteries. Drag the rows to change the order.";
 
-        public static void Display(ShipPowerView power, EnergyView? energy, Vector4 accentColour)
+        /// <summary>
+        /// The ship power tab. With <paramref name="submit"/>, the priority rows can be dragged to reorder them
+        /// (sends <see cref="SetShipPowerPriorityCommand"/> for <paramref name="shipId"/>).
+        /// </summary>
+        public static void Display(ShipPowerView power, EnergyView? energy, Vector4 accentColour, int shipId = 0, Action<GameCommand>? submit = null)
         {
             if (ImGui.BeginTable("ShipPowerTop", 2, ImGuiTableFlags.SizingStretchProp))
             {
@@ -43,8 +47,107 @@ namespace Pulsar4X.Client
             PowerBars.Storage("##shipStorage", power.Battery_kW, power.StoredFraction, power.StoreMax_kJ,
                 power.MaxCharge_kW, power.MaxDischarge_kW, power.TimeToFullOrEmpty_s);
 
+            if (power.HasPlant)
+            {
+                ImGui.SeparatorText("Priority order (served top first)");
+                Priorities(power, shipId, submit);
+            }
+
             ImGui.SeparatorText("Loads");
             Loads(power);
+        }
+
+        /// <summary>
+        /// One compact row per entry of the ship's priority order, the battery entries included. The must-run row is
+        /// pinned first; the load groups each consumer row covers are in its detail. The per-group bars stay in Loads
+        /// below, since one entry covers more than one group.
+        /// </summary>
+        static void Priorities(ShipPowerView power, int shipId, Action<GameCommand>? submit)
+        {
+            var order = ShipPowerPriority.Order(power);
+            var rows = new List<PowerRow>();
+            foreach (var entry in order)
+            {
+                int position = rows.Count + 1;
+                string name = ShipPowerPriority.Name(entry);
+                if (ShipPowerPriority.IsBattery(entry))
+                {
+                    rows.Add(BatteryRow(power, entry, position));
+                    continue;
+                }
+                var groups = ShipPowerPriority.Groups(power, entry);
+                double demand = groups.Sum(g => g.Demand_kW);
+                double served = groups.Sum(g => g.Served_kW);
+                double share = demand > 0 ? Math.Clamp(served / demand, 0, 1) : 1;
+                bool mustRun = entry == ShipPowerPriorityEntry.MustRun;
+                bool waiting = !mustRun && power.LoadsWaitOnCharge;
+                Vector4 state = waiting ? PowerRing.PartialColour : PowerRing.ColourFor(share);
+                string words = demand <= 0 ? "nothing draws" : waiting ? "waiting for the batteries" : PowerRing.WordsFor(share);
+                string meaning = mustRun
+                    ? "Must-run: always first, and the batteries always cover its shortfall, wherever Battery discharge is."
+                    : ShipPowerPriority.LoadsBackedByBatteries(order)
+                        ? "Takes what is left at this place; the batteries cover the rest (Battery discharge is above, Battery charge below)."
+                        : order.ToList().IndexOf(ShipPowerPriorityEntry.BatteryCharge) < order.ToList().IndexOf(ShipPowerPriorityEntry.Loads)
+                            ? "Below Battery charge: runs on the output left once the batteries are full; never drains them."
+                            : "Takes what is left at this place, before charging; no battery backup (Battery discharge is not above it).";
+                rows.Add(new PowerRow
+                {
+                    Id = entry.ToString(),
+                    Chip = PowerBars.GroupColour(mustRun ? 0 : 2),
+                    Name = mustRun ? name + " (pinned)" : name,
+                    Value = demand > 0 ? Stringify.Power(demand) : "",
+                    Fill = demand > 0 ? (float)share : null,
+                    FillColour = state,
+                    Waiting = waiting,
+                    Trailing = words,
+                    TrailingColour = state,
+                    Tooltip = $"{name} (#{position} in priority)\n{meaning}",
+                    Detail = groups.Select(g => (g.Kind, Stringify.Power(g.Demand_kW))).ToList(),
+                });
+            }
+
+            Action<int, int>? reorder = null;
+            if (submit != null)
+                reorder = (from, to) =>
+                {
+                    if (ShipPowerPriority.MoveCommand(shipId, order, from, to) is { } command)
+                        submit(command);
+                };
+            PowerBars.Rows("##shipPriority", rows, reorder: reorder);
+
+            if (submit != null)
+            {
+                ImGui.TextDisabled("Drag a row onto another to move it; life support and engines stay first.");
+                if (!ShipPowerPriority.IsDefault(order))
+                {
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Reset order"))
+                        submit(new SetShipPowerPriorityCommand(shipId, ShipPowerPriority.Default));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Life support and engines first (backed by the batteries), then charging, then sensors and other loads on what is left once the batteries are full.");
+                }
+            }
+        }
+
+        /// <summary>A battery entry's row: what the batteries give or take now, and what its place means.</summary>
+        static PowerRow BatteryRow(ShipPowerView power, ShipPowerPriorityEntry entry, int position)
+        {
+            bool discharge = entry == ShipPowerPriorityEntry.BatteryDischarge;
+            string name = ShipPowerPriority.Name(entry);
+            double now_kW = discharge ? Math.Max(0, -power.Battery_kW) : Math.Max(0, power.Charging_kW);
+            string meaning = discharge
+                ? "The batteries cover the shortfall of the sensors and other loads when they are below this row and above Battery charge. Life support and engines are always covered."
+                : "The batteries charge from the output left at this row. Nothing below this row draws on the batteries, so they never charge and discharge at once.";
+            bool storage = power.StoreMax_kJ > 0;
+            return new PowerRow
+            {
+                Id = entry.ToString(),
+                Chip = discharge ? PowerBars.DischargeColour : PowerBars.ChargeColour,
+                Name = name,
+                Value = storage && now_kW > 0 ? Stringify.Power(now_kW) : "",
+                Trailing = !storage ? "no batteries" : discharge ? "covers rows below" : "charges here",
+                Tooltip = $"{name} (#{position} in priority)\n{meaning}" + (storage ? "" : "\nThis ship has no batteries."),
+            };
         }
 
         /// <summary>State words and colour for the whole ship: charging with loads waiting is amber, not "no power".</summary>
@@ -55,7 +158,7 @@ namespace Pulsar4X.Client
             if (power.LoadsWaitOnCharge)
                 return ("charging batteries", PowerRing.PartialColour);
             double share = ShipPowerTotals.Share(power);
-            return (PowerRing.WordsFor(share), PowerRing.ColourFor(share));
+            return (PowerRing.WordsFor(share), PowerRing.ColourFor(share, PowerRing.BatteryCovers(power)));
         }
 
         /// <summary>
@@ -96,6 +199,8 @@ namespace Pulsar4X.Client
             double lifeSupport = LifeSupportRows.Demand_kW(power);
             DisplayHelpers.PrintRow("Demand", Stringify.Power(ShipPowerTotals.Demand_kW(power)),
                 tooltipTwo: $"Life support {Stringify.Power(lifeSupport)}, warp {Stringify.Power(power.Demand_kW)}, other loads {Stringify.Power(power.AuxDemand_kW)}");
+            DisplayHelpers.PrintRow("Potential", Stringify.Power(ShipPowerTotals.PotentialLoad_kW(power)),
+                tooltipTwo: "Demand if every load ran at once: warp bubble sustain, other loads and life support at their nameplate (idle drives included).");
             DisplayHelpers.PrintRow("Available", Stringify.Power(ShipPowerTotals.Served_kW(power)),
                 tooltipTwo: $"What reaches the loads: life support {Stringify.Power(ShipPowerTotals.LifeSupportServed_kW(power))}, warp and other loads {Stringify.Power(ShipPowerTotals.OtherServed_kW(power))}. Charging is not counted.");
             if (Math.Abs(power.Battery_kW) > 1e-6)

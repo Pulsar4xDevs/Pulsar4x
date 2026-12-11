@@ -189,7 +189,7 @@ public class CrewBerthTests
 
         if (scenario.EndsWith("WarpTechStart"))
         {
-            Assert.That(stock.Keys, Does.Contain("Geo Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
+            Assert.That(stock.Keys, Does.Contain("Crust Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
             // The crew plan table (crew, crew bunks, officer slots): bunks equal the part crew, slots 2 / 4 / 6.
             Assert.That(stock["Cargo Courier"], Is.EqualTo((14, 14, 2)));
             Assert.That(stock["Freighter"], Is.EqualTo((24, 24, 4)));
@@ -197,10 +197,10 @@ public class CrewBerthTests
             Assert.That(stock["Tanker"], Is.EqualTo((21, 21, 4)));
             Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((28, 28, 4)));
             Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((51, 51, 6)));
-            Assert.That(stock["Starship"], Is.EqualTo((6, 6, 4)));
+            Assert.That(stock["Starship"], Is.EqualTo((6, 7, 4)));
             Assert.That(stock["Surveyor"], Is.EqualTo((36, 36, 6)));
             Assert.That(stock["Miner"], Is.EqualTo((16, 16, 6)));
-            Assert.That(stock["Geo Surveyor"], Is.EqualTo((17, 17, 4)));
+            Assert.That(stock["Crust Surveyor"], Is.EqualTo((17, 17, 4)));
             Assert.That(stock["Prospector"], Is.EqualTo((15, 15, 4)));
             Assert.That(stock["Sensor Sat"], Is.EqualTo((0, 0, 0)), "automated: no bridge");
         }

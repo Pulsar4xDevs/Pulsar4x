@@ -135,6 +135,11 @@ namespace Pulsar4X.Client
             }
         }
 
+        // Screen-space extent of the orbit this frame, for culling and level of detail.
+        double _screenRadius;
+        bool _onScreen;
+        bool _fullPointsValid;
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
             //resize for zoom
@@ -146,82 +151,162 @@ namespace Pulsar4X.Client
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
             var mtrx =  scAU * matrix * trns; //scale to au, scale for camera zoom, and move to camera position and zoom
 
-            // Transform full orbit points for ghost rendering
-            for (int i = 0; i < _numberOfArcSegments + 1 && i < _fullOrbitDrawPoints.Length && i < _points.Length; i++)
-            {
-                _fullOrbitDrawPoints[i] = mtrx.TransformToSDL_Point(_points[i].X, _points[i].Y);
-            }
-
-            // _index is only ever set against the current _points, but never trust it past the array end.
-            int index = Math.Min(_index, _points.Length - 1);
-            var spos = camera.ViewCoordinateV2_m(_bodyAbsolutePos);
             _screen = mtrx;
-            _bodyScreen = spos;
+            _bodyScreen = camera.ViewCoordinateV2_m(_bodyAbsolutePos);
             _hasScreen = true;
+            _fullPointsValid = false;
+
+            // Every point of the ellipse is between periapsis and apoapsis distance from the focus.
+            // Skip the orbit when that ring misses the viewport: wholly off to one side, or passing
+            // around a zoomed-in view. Also skip orbits smaller than a pixel.
+            var focus = mtrx.TransformD(0, 0);
+            var unit = mtrx.TransformD(1, 0);
+            double pixelsPerMetre = Math.Sqrt((unit.X - focus.X) * (unit.X - focus.X) + (unit.Y - focus.Y) * (unit.Y - focus.Y));
+            double e = Math.Abs(_eccentricity);
+            _screenRadius = SemiMaj * (1.0 + e) * pixelsPerMetre;
+            double innerRadius = SemiMaj * Math.Max(0.0, 1.0 - e) * pixelsPerMetre;
+            var view = camera.ViewPortSize;
+            _onScreen = double.IsFinite(_screenRadius)
+                && _screenRadius >= 1.0
+                && RingTouchesRect(focus.X, focus.Y, innerRadius, _screenRadius, view.X, view.Y);
+        }
+
+        /// <summary>
+        /// True when the annulus inner..outer around (cx, cy) overlaps the rect [0,w] x [0,h],
+        /// with a small margin so a line straddling the edge is still drawn.
+        /// </summary>
+        static bool RingTouchesRect(double cx, double cy, double inner, double outer, double w, double h)
+        {
+            const double margin = 2;
+            double left = -margin, top = -margin, right = w + margin, bottom = h + margin;
+
+            // Nearest point of the rect to the centre.
+            double nx = Math.Clamp(cx, left, right) - cx;
+            double ny = Math.Clamp(cy, top, bottom) - cy;
+            double nearest = Math.Sqrt(nx * nx + ny * ny);
+            if (nearest > outer)
+                return false;
+
+            // Farthest corner of the rect from the centre.
+            double fx = Math.Max(Math.Abs(left - cx), Math.Abs(right - cx));
+            double fy = Math.Max(Math.Abs(top - cy), Math.Abs(bottom - cy));
+            double farthest = Math.Sqrt(fx * fx + fy * fy);
+            return farthest >= inner;
+        }
+
+        public override void UpdateUserSettings()
+        {
+            base.UpdateUserSettings(); // may rebuild the point arrays
+            _fullPointsValid = false;
+        }
+
+        protected override void EnsureFullOrbitScreenPoints()
+        {
+            if (_fullPointsValid || !_hasScreen || _points == null)
+                return;
+            _fullPointsValid = true;
+
+            for (int i = 0; i < _numberOfArcSegments + 1 && i < _fullOrbitDrawPoints.Length && i < _points.Length; i++)
+                _fullOrbitDrawPoints[i] = _screen.TransformToSDL_Point(_points[i].X, _points[i].Y);
 
             // Pin the ghost orbit point at the body's index to the actual body screen position
             // so the ghost and tail meet at the same spot on large orbits
             if (_index < _fullOrbitDrawPoints.Length)
-                _fullOrbitDrawPoints[_index] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y };
-
-            //_drawPoints[0] = mtrx.TransformToSDL_Point(_bodyrelativePos.X, _bodyrelativePos.Y);
-            _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y};
-            for (int i = 1; i < _numberOfDrawSegments; i++)
-            {
-                if (index > 0)
-                    index--;
-                else
-                    index = _numberOfArcSegments - 1;
-
-                _drawPoints[i] = mtrx.TransformToSDL_Point(_points[index].X, _points[index].Y);
-            }
+                _fullOrbitDrawPoints[_index] = new SDL.Point(){ X = (int)_bodyScreen.X, Y = (int)_bodyScreen.Y };
         }
 
+        /// <summary>
+        /// How many points to step at a time. A chord across angle t on a circle of radius R bows
+        /// R(1 - cos(t/2)) away from the arc, so we only need enough segments to keep that under
+        /// <see cref="MaxChordErrorPixels"/>; small or distant orbits get far fewer points.
+        /// </summary>
+        int LodStride()
+        {
+            int segments = Math.Max(1, (int)_numberOfArcSegments);
+            if (_screenRadius <= MaxChordErrorPixels)
+                return Math.Max(1, segments / MinLodSegments);
+            double maxStep = 2 * Math.Acos(1 - MaxChordErrorPixels / _screenRadius);
+            int needed = (int)Math.Ceiling(2 * Math.PI / maxStep);
+            needed = Math.Max(needed, MinLodSegments);
+            if (needed >= segments)
+                return 1;
+            return Math.Max(1, segments / needed);
+        }
 
+        /// <summary>Largest gap, in pixels, allowed between a drawn chord and the true orbit.</summary>
+        const double MaxChordErrorPixels = 0.3;
+        /// <summary>Fewest segments a level-of-detail orbit is drawn with.</summary>
+        const int MinLodSegments = 12;
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
-            if (!_hasScreen || _points == null || _points.Length < 2)
+            if (!_hasScreen || !_onScreen || _points == null || _points.Length < 2)
                 return;
 
-            // Draw faded full orbit ghost underneath. Screen positions stay double so a
-            // segment that crosses the window keeps its slope instead of saturating.
+            int stride = LodStride();
+            int count = Math.Min(_numberOfArcSegments, _points.Length - 1);
+
+            // Draw faded full orbit ghost underneath, as one batched polyline. Screen positions
+            // stay double so a segment that crosses the window keeps its slope instead of saturating.
             byte ghostAlpha = _userSettings.GhostOrbitAlpha;
             if (ghostAlpha > 0)
             {
                 SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, ghostAlpha);
-                int count = Math.Min(_numberOfArcSegments, _points.Length - 1);
-                for (int i = 0; i < count; i++)
+                PolylineBatch.Begin(rendererPtr, camera);
+                int i = 0;
+                var a = OrbitScreenPoint(0);
+                while (i < count)
                 {
-                    var a = OrbitScreenPoint(i);
-                    var b = OrbitScreenPoint(i + 1);
-                    DrawPrimitive.RenderLineClipped(rendererPtr, camera, a.X, a.Y, b.X, b.Y);
+                    // Always land on the body's point so the ghost and tail meet there.
+                    int next = Math.Min(i + stride, count);
+                    if (i < _index && next > _index)
+                        next = _index;
+                    var b = OrbitScreenPoint(next);
+                    PolylineBatch.Add(a.X, a.Y, b.X, b.Y);
+                    a = b;
+                    i = next;
                 }
+                PolylineBatch.Flush();
             }
 
             // Draw the bright tail on top, walking back from the body the same way as before.
             if (_numberOfDrawSegments < 2)
                 return;
 
+            // Consecutive segments whose alpha rounds to the same byte share one draw call.
+            PolylineBatch.Begin(rendererPtr, camera);
             float alpha = _userSettings.MaxAlpha;
+            int currentAlpha = -1;
             int index = _index;
             var tail = _bodyScreen;
-            for (int i = 1; i < _numberOfDrawSegments; i++)
+            for (int i = 1; i < _numberOfDrawSegments; i += stride)
             {
-                if (index > 0)
-                    index--;
-                else
-                    index = _numberOfArcSegments - 1;
+                int steps = Math.Min(stride, _numberOfDrawSegments - i);
+                for (int s = 0; s < steps; s++)
+                {
+                    if (index > 0)
+                        index--;
+                    else
+                        index = _numberOfArcSegments - 1;
+                }
 
                 if (index < 0 || index >= _points.Length)
                     break;
 
+                byte segmentAlpha = (byte)alpha;
+                if (segmentAlpha != currentAlpha)
+                {
+                    PolylineBatch.Flush();
+                    SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, segmentAlpha);
+                    currentAlpha = segmentAlpha;
+                }
+
                 var next = _screen.TransformD(_points[index].X, _points[index].Y);
-                SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, (byte)alpha);
-                DrawPrimitive.RenderLineClipped(rendererPtr, camera, tail.X, tail.Y, next.X, next.Y);
+                PolylineBatch.Add(tail.X, tail.Y, next.X, next.Y);
                 tail = next;
-                alpha -= _alphaChangeAmount;
+                alpha -= _alphaChangeAmount * steps;
             }
+            PolylineBatch.Flush();
         }
 
         Vector2 OrbitScreenPoint(int i)

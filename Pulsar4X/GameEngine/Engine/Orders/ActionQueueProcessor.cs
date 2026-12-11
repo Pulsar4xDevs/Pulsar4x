@@ -196,8 +196,9 @@ namespace GameEngine.Engine.Orders
                 action.RequestingFactionGuid,
                 commanded?.Manager?.ManagerID,
                 action.EntityCommandingGuid);
-            EventManager.Instance.Publish(ev);
-            var pulse = (action.EntityCommanding?.Manager?.Game ?? _game)?.TimePulse;
+            var game = action.EntityCommanding?.Manager?.Game ?? _game;
+            game?.Events.Publish(ev);
+            var pulse = game?.TimePulse;
             bool stopped = pulse?.PauseTime(action.RequestingFactionGuid, ev, action.Name) ?? false;
             action.PauseOnAction = false;
             return stopped;

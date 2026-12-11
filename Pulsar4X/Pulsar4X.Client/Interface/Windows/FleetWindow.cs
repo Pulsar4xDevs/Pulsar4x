@@ -60,6 +60,7 @@ namespace Pulsar4X.Client
         private string bootFitKey = "";
         private BootstrapSiteBuildList bootSites = new();
         private string bootSitePick = "";
+        private bool bootHideObsolete = true;
         private int loadColonyId = -1;
         private int unloadColonyId = -1;
         private WaitIssueKind waitKind = WaitIssueKind.UntilDate;
@@ -476,7 +477,8 @@ namespace Pulsar4X.Client
                     && powerSubject.GetView<ShipPowerView>() is { } shipPower
                     && ImGui.BeginTabItem("Power"))
                 {
-                    ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor);
+                    ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor,
+                        powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
 
@@ -674,7 +676,15 @@ namespace Pulsar4X.Client
                 // lives here and on the entity card; the Power tab shows the bars instead.
                 if (powerOpen && shipPower != null)
                 {
-                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor);
+                    const float ringRadius = 22f;
+                    const float ringThickness = 4f;
+                    var thrust = subject?.GetView<ThrustView>();
+                    if (thrust != null)
+                    {
+                        DeltaVRing.Draw("##shipSummaryDeltaV", thrust, Styles.DescriptiveColor, ringRadius, ringThickness);
+                        ImGui.SameLine(0, 12f);
+                    }
+                    PowerRing.Draw("##shipSummaryPowerRing", shipPower, Styles.DescriptiveColor, ringRadius, ringThickness);
                     ImGui.SameLine();
                     ImGui.BeginGroup();
                     ImGui.PushTextWrapPos(0f);
@@ -693,44 +703,14 @@ namespace Pulsar4X.Client
                     }
                     ImGui.TextDisabled("Available");
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("After grid loss: what reaches the loads, over all demand (life support included)");
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.TextUnformatted("After grid loss: what reaches the loads, over all demand (life support included)");
+                        ImGui.EndTooltip();
+                    }
                     ImGui.TextUnformatted($"{Stringify.Power(ShipPowerTotals.Served_kW(shipPower))} / {Stringify.Power(ShipPowerTotals.Demand_kW(shipPower))}");
                     ImGui.PopTextWrapPos();
                     ImGui.EndGroup();
-                }
-                if (powerOpen && energy != null)
-                {
-                    bool full = energy.StoreMax > 0 && energy.Stored >= energy.StoreMax * 0.999;
-                    // The last charge step can leave Output positive after the battery is already full.
-                    // Nothing further is stored until a warp runs the energy step again.
-                    string status = "Holding";
-                    if (energy.Output < -0.001)
-                        status = "Draining";
-                    else if (full)
-                        status = "Full";
-                    else if (energy.Output > 0.001)
-                        status = "Charging";
-
-                    double fraction = energy.StoreMax > 0 ? energy.Stored / energy.StoreMax : 0;
-                    if (fraction < 0) fraction = 0;
-                    if (fraction > 1) fraction = 1;
-                    string batteries = (fraction * 100).ToString("0.#") + "%  "
-                        + Stringify.Energy(energy.Stored < 0 ? 0 : energy.Stored) + " / "
-                        + Stringify.Energy(energy.StoreMax < 0 ? 0 : energy.StoreMax);
-                    double flowKw = full && energy.Output > 0 ? 0 : energy.Output;
-                    string flow = "0 kW";
-                    if (flowKw > 0.001)
-                        flow = "+" + Stringify.Power(flowKw);
-                    else if (flowKw < -0.001)
-                        flow = "-" + Stringify.Power(-flowKw);
-
-                    ImGui.ProgressBar((float)fraction, new Vector2(ImGui.GetContentRegionAvail().X, 16), batteries);
-                    ImGui.Columns(2, "##ship-summary-energy", true);
-                    DisplayHelpers.PrintRow("Status", status, "Charging fills the batteries. Draining means demand is above generation.");
-                    DisplayHelpers.PrintRow("Flow", flow, "Spare or shortfall added to the batteries this step.");
-                    DisplayHelpers.PrintRow("Demand", Stringify.Power(energy.Demand < 0 ? 0 : energy.Demand), "What the ship's components are drawing.");
-                    DisplayHelpers.PrintRow("Generation", Stringify.Power(energy.MaxOutput < 0 ? 0 : energy.MaxOutput), "Reactor and solar capacity.", separator: false);
-                    ImGui.Columns(1);
                 }
             }
             ImGui.EndChild();
@@ -791,7 +771,6 @@ namespace Pulsar4X.Client
 
             bool geo = orderShip != null ? orderShip.CanGeoSurvey : selectedFleet?.CanGeoSurvey == true;
             bool grav = orderShip != null ? orderShip.CanGravSurvey : selectedFleet?.CanGravSurvey == true;
-            bool jump = orderShip != null ? orderShip.CanJump : selectedFleet?.CanJump == true;
             bool mine = orderShip != null ? orderShip.CanMineAsteroids : selectedFleet?.CanMineAsteroids == true;
             bool manual = orderShip != null && plotting;
 
@@ -801,8 +780,16 @@ namespace Pulsar4X.Client
                 GoalRow("Move to ...", IssueOrderType.MoveTo, OrderBand.Ship, manual);
                 GoalRow("Wait...", IssueOrderType.Wait, OrderBand.Ship, manual);
                 GoalRow("Refuel at ...", IssueOrderType.RefuelAt, OrderBand.Ship, manual);
-                if (jump)
-                    GoalRow("Jump...", IssueOrderType.Jump, OrderBand.Ship, manual);
+                // Greyed, not hidden, when no ship can jump, so the tooltip says why. Charging is a note, not a refusal.
+                string? jumpRefusal = (orderShip != null ? JumpDriveGate.Refusal(orderShip)
+                    : selectedFleet != null ? JumpDriveGate.Refusal(selectedFleet)
+                    : JumpDriveGate.Refusal(false, fleet: true)) ?? CrewRules.OrderRefusal(orderShip);
+                string? jumpNote = orderShip != null ? JumpDriveGate.Note(orderShip) : selectedFleet != null ? JumpDriveGate.Note(selectedFleet) : null;
+                bool jumpSelected = !manual && selectedIssueOrderType == IssueOrderType.Jump && selectedBand == OrderBand.Ship;
+                if (CrewBars.GatedSelectable("Jump...###" + IssueOrderType.Jump + "-" + OrderBand.Ship, jumpSelected, jumpRefusal))
+                    Choose(IssueOrderType.Jump, plot: false, OrderBand.Ship);
+                if (jumpRefusal == null && jumpNote != null && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(jumpNote);
                 GoalRow("Trade ...", IssueOrderType.Trade, OrderBand.Ship, manual);
                 GoalRow("Haul ...", IssueOrderType.Haul, OrderBand.Ship, manual);
                 GoalRow("Move goods ...", IssueOrderType.MoveGoods, OrderBand.Ship, manual);
@@ -964,8 +951,16 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.GravSurvey, plot: true);
             // Jump on a captained ship is the Goals row. The same command, so it is not listed again here.
             var ship = orderShip;
-            if (ship is { CanJump: true } && !ShipHasCaptain(ship) && CrewBars.GatedSelectable("Jump...", plotJump, CrewRules.OrderRefusal(orderShip)))
-                Choose(IssueOrderType.Jump, plot: true);
+            if (ship != null && !ShipHasCaptain(ship))
+            {
+                string? jumpRefusal = JumpDriveGate.Refusal(ship) ?? CrewRules.OrderRefusal(orderShip);
+                if (CrewBars.GatedSelectable("Jump...", plotJump, jumpRefusal))
+                    Choose(IssueOrderType.Jump, plot: true);
+                // Charging leaves Jump enabled; the note says the order will wait.
+                string? jumpNote = JumpDriveGate.Note(ship);
+                if (jumpRefusal == null && jumpNote != null && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(jumpNote);
+            }
             if (CrewBars.GatedSelectable("Move goods (plot) ...", plotGoods, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.MoveGoods, plot: true);
             if (CrewBars.GatedSelectable("Load at colony in range", selectedIssueOrderType == IssueOrderType.LoadGoods, CrewRules.OrderRefusal(orderShip)))
@@ -1010,7 +1005,7 @@ namespace Pulsar4X.Client
             var system = galaxy.GetSystem(SubjectSystemId() ?? "");
             if (entity == null || system == null) return null;
             var parent = entity.GetSoiParent(system);
-            return parent?.GetView<GeoSurveyView>() is { IsSurveyComplete: false } ? parent : null;
+            return GeoSurveyUi.NeedsShipSurvey(parent?.GetView<GeoSurveyView>()) ? parent : null;
         }
 
         EntitySnapshot? CurrentGravSurveySite(IClientGalaxy galaxy)
@@ -1135,7 +1130,7 @@ namespace Pulsar4X.Client
                         && !plot && BootstrapShip;
                     bool shipRun = !plot && (selectedIssueOrderType == IssueOrderType.Trade
                         || selectedIssueOrderType == IssueOrderType.Haul);
-                    bool shipJump = orderShip.CanJump && selectedIssueOrderType == IssueOrderType.Jump;
+                    bool shipJump = JumpDriveGate.Refusal(orderShip) == null && selectedIssueOrderType == IssueOrderType.Jump;
                     bool shipWait = selectedIssueOrderType == IssueOrderType.Wait;
                     bool shipGoal = selectedIssueOrderType == IssueOrderType.MoveTo
                         || shipJump
@@ -1150,7 +1145,7 @@ namespace Pulsar4X.Client
                 }
                 else if (plotting
                     || (selectedIssueOrderType == IssueOrderType.Bootstrap && !BootstrapFleet)
-                    || (selectedIssueOrderType == IssueOrderType.Jump && selectedFleet?.CanJump != true)
+                    || (selectedIssueOrderType == IssueOrderType.Jump && selectedFleet?.AnyShipCanJump != true)
                     || selectedIssueOrderType == IssueOrderType.LoadGoods
                     || selectedIssueOrderType == IssueOrderType.UnloadGoods
                     || selectedIssueOrderType == IssueOrderType.PlotWarpTo
@@ -1224,14 +1219,22 @@ namespace Pulsar4X.Client
                         if (plot)
                             DisplayPlotSurveyHere(galaxy, commanded.Value, geo: true);
                         else
+                        {
+                            if (GeoSurveyUi.TierNote(candidates.Select(e => e.GetView<GeoSurveyView>())) is { } tierNote)
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                                ImGui.TextWrapped(tierNote);
+                                ImGui.PopStyleColor();
+                            }
                             DisplayTargetTree(candidates,
-                                e => e.GetView<GeoSurveyView>() is { IsSurveyComplete: false },
+                                e => GeoSurveyUi.NeedsShipSurvey(e.GetView<GeoSurveyView>()),
                                 "geosurvey-button",
                                 id => SubmitFleetCommand(new GeoSurveyCommand(commanded.Value, id)),
                                 starTargetsSystem: bandWell,
                                 keepParentWhenChildrenRemain: bandWell,
-                                markDone: e => e.GetView<GeoSurveyView>()?.IsSurveyComplete == true,
+                                markDone: e => GeoSurveyUi.DoneAtShipCap(e.GetView<GeoSurveyView>()),
                                 spanLabel: bandSpan);
+                        }
                         break;
                     case IssueOrderType.GravSurvey:
                         if (plot)
@@ -1252,6 +1255,23 @@ namespace Pulsar4X.Client
                             SubmitFleetCommand(new MineAsteroidsCommand(commanded.Value));
                         break;
                     case IssueOrderType.Jump:
+                        if (orderShip != null)
+                        {
+                            foreach (var row in JumpDriveSnapshotStats.ForShip(orderShip))
+                            {
+                                if (row.Short)
+                                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                                ImGui.TextUnformatted(row.Label + ": " + row.Value);
+                                if (row.Short)
+                                    ImGui.PopStyleColor();
+                                if (ImGui.IsItemHovered())
+                                    ImGui.SetTooltip(row.Tooltip);
+                            }
+                        }
+                        string? chargingNote = orderShip != null ? JumpDriveGate.Note(orderShip)
+                            : selectedFleet != null ? JumpDriveGate.Note(selectedFleet) : null;
+                        if (chargingNote != null)
+                            ImGui.TextWrapped(chargingNote);
                         // The server only projects a JumpPointView once this faction has discovered it.
                         DisplayTargetTree(candidates,
                             e => e.HasView<JumpPointView>(),
@@ -2300,11 +2320,19 @@ namespace Pulsar4X.Client
 
             DisplayHelpers.Header("Crates, in priority order");
             ImGui.TextWrapped("Top of the list ships first. Up and down change the priority.");
+            // Built obsolete crates at the source may ship, with the amber warning; new ones are never built.
+            var cratesInStock = ObsoleteDesignUi.CratesAtSource(pickedSource);
             for(int i = 0; i < bootList.Entries.Count; i++)
             {
                 var entry = bootList.Entries[i];
                 string id = entry.DesignId;
-                ImGui.Text((i + 1) + ". " + entry.Name);
+                bool entryObsolete = designs.Designs.Any(d => d.Id == id && d.IsObsolete);
+                if(entryObsolete)
+                    ImGui.TextColored(PowerRing.PartialColour, (i + 1) + ". " + ObsoleteDesignUi.Label(entry.Name, true));
+                else
+                    ImGui.Text((i + 1) + ". " + entry.Name);
+                if(entryObsolete && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(ObsoleteDesignUi.InStockWarning);
                 ImGui.SameLine();
                 int count = entry.Count;
                 ImGui.SetNextItemWidth(110);
@@ -2332,24 +2360,44 @@ namespace Pulsar4X.Client
             if(bootList.Entries.Count == 0)
                 ImGui.Text("The list is empty.");
 
-            var addable = bootList.Addable(designs);
+            var allAddable = bootList.Addable(designs);
+            var addable = ObsoleteDesignUi.Visible(allAddable, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock), bootHideObsolete);
             if(addable.Count > 0)
             {
-                var chosen = addable.FirstOrDefault(d => d.Id == bootAddPick) ?? addable[0];
-                bootAddPick = chosen.Id;
+                // An obsolete design with no crates at the source, shown with "Hide obsolete" off, is greyed and
+                // cannot be picked. One with crates in stock is listed and pickable, in amber.
+                var chosen = ObsoleteDesignUi.Pick(addable, d => d.Id, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock), bootAddPick);
+                bootAddPick = chosen?.Id ?? "";
                 ImGui.SetNextItemWidth(260);
-                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosen.Name))
+                string chosenLabel = chosen == null ? "Select a design" : ObsoleteDesignUi.Label(chosen.Name, chosen.IsObsolete);
+                if(ImGui.BeginCombo("###fleet-bootstrap-add-pick", chosenLabel))
                 {
                     foreach(var design in addable)
                     {
-                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
+                        bool blocked = ObsoleteDesignUi.BlockedCrate(design, cratesInStock);
+                        bool warn = design.IsObsolete && !blocked;
+                        if(blocked)
+                            ImGui.BeginDisabled();
+                        if(warn)
+                            ImGui.PushStyleColor(ImGuiCol.Text, PowerRing.PartialColour);
+                        if(ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###fleet-bootstrap-add-" + design.Id, design.Id == bootAddPick))
                             bootAddPick = design.Id;
+                        if(warn)
+                            ImGui.PopStyleColor();
+                        if(design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(blocked ? ObsoleteDesignUi.QueueRefusal : ObsoleteDesignUi.InStockWarning);
+                        if(blocked)
+                            ImGui.EndDisabled();
                     }
                     ImGui.EndCombo();
                 }
                 ImGui.SameLine();
-                if(ImGui.Button("Add crate###fleet-bootstrap-add"))
+                if(chosen == null)
+                    ImGui.BeginDisabled();
+                if(ImGui.Button("Add crate###fleet-bootstrap-add") && chosen != null)
                     bootList.Add(chosen.Id, chosen.Name);
+                if(chosen == null)
+                    ImGui.EndDisabled();
             }
             if(ImGui.SmallButton("Reset to default list###fleet-bootstrap-reset"))
             {
@@ -2376,25 +2424,39 @@ namespace Pulsar4X.Client
                     break;
                 }
             }
-            var sitesAddable = bootSites.Addable(designs);
+            var allSitesAddable = bootSites.Addable(designs);
+            var sitesAddable = ObsoleteDesignUi.Visible(allSitesAddable, d => d.IsObsolete, bootHideObsolete);
             if(sitesAddable.Count > 0)
             {
-                var chosenSite = sitesAddable.FirstOrDefault(d => d.Id == bootSitePick) ?? sitesAddable[0];
-                bootSitePick = chosenSite.Id;
+                var chosenSite = ObsoleteDesignUi.Pick(sitesAddable, d => d.Id, d => d.IsObsolete, bootSitePick);
+                bootSitePick = chosenSite?.Id ?? "";
                 ImGui.SetNextItemWidth(260);
-                if(ImGui.BeginCombo("###fleet-bootstrap-site-pick", chosenSite.Name))
+                if(ImGui.BeginCombo("###fleet-bootstrap-site-pick", chosenSite?.Name ?? "Select a design"))
                 {
                     foreach(var design in sitesAddable)
                     {
-                        if(ImGui.Selectable(design.Name + "###fleet-bootstrap-site-add-" + design.Id, design.Id == bootSitePick))
+                        if(design.IsObsolete)
+                            ImGui.BeginDisabled();
+                        if(ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "###fleet-bootstrap-site-add-" + design.Id, design.Id == bootSitePick))
                             bootSitePick = design.Id;
+                        if(design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                        if(design.IsObsolete)
+                            ImGui.EndDisabled();
                     }
                     ImGui.EndCombo();
                 }
                 ImGui.SameLine();
-                if(ImGui.Button("Add facility###fleet-bootstrap-site-add"))
+                if(chosenSite == null)
+                    ImGui.BeginDisabled();
+                if(ImGui.Button("Add facility###fleet-bootstrap-site-add") && chosenSite != null)
                     bootSites.Add(chosenSite.Id, chosenSite.Name);
+                if(chosenSite == null)
+                    ImGui.EndDisabled();
             }
+            // One checkbox for both pickers, only when either has an obsolete design.
+            if(ObsoleteDesignUi.AnyObsolete(allAddable, d => ObsoleteDesignUi.BlockedCrate(d, cratesInStock)) || ObsoleteDesignUi.AnyObsolete(allSitesAddable, d => d.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "###fleet-bootstrap-hide-obsolete", ref bootHideObsolete);
             var derived = bootSites.DerivedResources(designs);
             if(derived.Count > 0)
             {
@@ -3111,9 +3173,11 @@ namespace Pulsar4X.Client
             ImGui.Text(target == null ? "Trip" : "Trip to " + DisplayName(target));
 
             var thrust = system.GetEntity(shipId.Value)?.GetView<ThrustView>();
-            bool canWarp = orderShip?.CanJump ?? selectedFleet?.CanJump ?? false;
+            // The previewed ship's own warp drive. CanJump is the jump drive, not warp.
+            var warpDrive = system.GetEntity(shipId.Value)?.GetView<WarpAbilityView>();
+            bool canWarp = warpDrive != null;
             bool canNewton = thrust == null || thrust.ThrustNewtons != 0;
-            double warpSpeed = system.GetEntity(shipId.Value)?.GetView<WarpAbilityView>()?.MaxSpeedMps ?? 0;
+            double warpSpeed = warpDrive?.MaxSpeedMps ?? 0;
             ImGui.Text("Mode");
             ImGui.SameLine();
             Option("Auto###move-mode-auto", moveOptions.Mode == MoveDriveChoice.Auto, true, "",

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -26,7 +27,7 @@ namespace Pulsar4X.People
 
             // One face for life: a hired candidate arrives with the seed they had as a candidate; anyone else draws one now.
             if (commanderDB.PortraitSeed == 0)
-                commanderDB.PortraitSeed = manager.Game.GlobalManager.NextPortraitSeed();
+                commanderDB.PortraitSeed = manager.Game.NextPortraitSeed();
 
             var blobs = new List<BaseDataBlob>();
             var nameDB = new NameDB(commanderDB.ToString(), factionID, commanderDB.ToString());
@@ -46,11 +47,11 @@ namespace Pulsar4X.People
             return entity;
         }
 
-        public static CommanderDB CreateAcademyGraduate(Game game)
+        public static CommanderDB CreateAcademyGraduate(Game game, Random? rng = null)
         {
             var commander = new CommanderDB()
             {
-                Name = NameFactory.GetCommanderName(game),
+                Name = NameFactory.GetCommanderName(game, rng ?? game.RNG),
                 Rank = 1,
                 Type = CommanderTypes.Navy
             };
@@ -124,7 +125,7 @@ namespace Pulsar4X.People
             sci.Age = age;
             sci.MaxLabs = maxLabs;
             sci.Bonuses = bonuses;
-            sci.PortraitSeed = portraitSeed != 0 ? portraitSeed : faction.Manager!.Game.GlobalManager.NextPortraitSeed();
+            sci.PortraitSeed = portraitSeed != 0 ? portraitSeed : faction.Manager!.Game.NextPortraitSeed();
 
             var factionTech = faction.GetDataBlob<FactionTechDB>();
             factionTech.AllScientists.Add((sci, location));
@@ -132,14 +133,65 @@ namespace Pulsar4X.People
             return sci;
         }
 
-        /// <summary>One tech category id, picked from the sorted ids so the same seed gives the same pick.</summary>
-        public static string RandomTechCategory(Game game)
+        public const string DesignsTechCategory = "tech-category-designs";
+
+        /// <summary>
+        /// The categories a scientist can be rolled into, sorted by id, with their roll weights (research categories
+        /// plan, proposal 7). A category is in when at least one static tech in the game's data
+        /// (<c>StartingGameData.Techs</c>; runtime design techs do not count) names it; its weight is the square root
+        /// of that tech count. <see cref="DesignsTechCategory"/> is always in (design research is made at run time),
+        /// with the mean weight of the other categories in the list. A defined category with no tech (the weapon
+        /// categories until the damage rework) is not in. The research window and lab specialty list use the same ids.
+        /// </summary>
+        public static List<(string Id, double Weight)> TechCategoryRollWeights(Game game)
         {
-            var ids = new List<string>(game.TechCategories.Keys);
-            if (ids.Count == 0)
-                return "";
-            ids.Sort(StringComparer.Ordinal);
-            return ids[game.RNG.Next(0, ids.Count)];
+            var counts = new Dictionary<string, int>();
+            foreach (var tech in game.StartingGameData.Techs.Values)
+            {
+                if (string.IsNullOrEmpty(tech.Category) || !game.TechCategories.ContainsKey(tech.Category))
+                    continue;
+                counts.TryGetValue(tech.Category, out int count);
+                counts[tech.Category] = count + 1;
+            }
+
+            var weights = new List<(string Id, double Weight)>();
+            foreach (var (id, count) in counts)
+            {
+                if (id != DesignsTechCategory)
+                    weights.Add((id, Math.Sqrt(count)));
+            }
+            if (game.TechCategories.ContainsKey(DesignsTechCategory))
+                weights.Add((DesignsTechCategory, weights.Count > 0 ? weights.Average(w => w.Weight) : 1));
+            weights.Sort((a, b) => StringComparer.Ordinal.Compare(a.Id, b.Id));
+            return weights;
+        }
+
+        /// <summary>
+        /// One tech category id, drawn from <see cref="TechCategoryRollWeights"/> in id order with one
+        /// <c>NextDouble</c>, so the same seed gives the same pick. With no rollable category it falls back to a
+        /// uniform pick over every defined id.
+        /// </summary>
+        public static string RandomTechCategory(Game game, Random? rng = null)
+        {
+            rng ??= game.RNG;
+            var weights = TechCategoryRollWeights(game);
+            if (weights.Count == 0)
+            {
+                var ids = new List<string>(game.TechCategories.Keys);
+                if (ids.Count == 0)
+                    return "";
+                ids.Sort(StringComparer.Ordinal);
+                return ids[rng.Next(0, ids.Count)];
+            }
+
+            double roll = rng.NextDouble() * weights.Sum(w => w.Weight);
+            foreach (var (id, weight) in weights)
+            {
+                if (roll < weight)
+                    return id;
+                roll -= weight;
+            }
+            return weights[^1].Id;
         }
 
         public static void DestroyCommander(Entity commanderToDestroy)
@@ -152,7 +204,7 @@ namespace Pulsar4X.People
                 factionInfoDB.Commanders.Remove(commanderToDestroy);
             }
 
-            EventManager.Instance.Publish(
+            game.Events.Publish(
                 Event.Create(
                     EventType.CrewLosses,
                     commanderToDestroy.Manager.StarSysDateTime,

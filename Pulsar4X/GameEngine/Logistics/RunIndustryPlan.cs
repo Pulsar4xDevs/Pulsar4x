@@ -9,8 +9,11 @@ using Pulsar4X.Interfaces;
 namespace Pulsar4X.Logistics;
 
 /// <summary>
-/// One refining batch for a line that is already built. Called by Offer stock.
-/// Does not read personality, does not set a bid, and does not assign its own goal.
+/// A refining lot for a line that is already built. Called by Offer stock.
+/// Sizes the job as a 7-day top-up of the line's rate (or enough to refill a short fuel
+/// reserve), capped at what the colony can pay for, and adds to an existing open job for
+/// the item when there is one. Does not read personality, does not set a bid, and does
+/// not assign its own goal.
 /// </summary>
 public class RunIndustryPlan : IGoalPlanner
 {
@@ -107,8 +110,20 @@ public class RunIndustryPlan : IGoalPlanner
                 return PlanResult.Continue(new List<EntityAction>(), $"{chosen.CargoId} skipped for capacity");
         }
 
+        if (!info.IndustryDesigns.TryGetValue(chosen.CargoId, out var chosenDesign) || chosenDesign == null)
+            return PlanResult.Continue(new List<EntityAction>());
+        int rate = 0;
+        if (industry.ProductionLines.TryGetValue(chosen.LineId, out var chosenLine)
+            && chosenLine.IndustryTypeRates != null
+            && !string.IsNullOrEmpty(chosenDesign.IndustryTypeID)
+            && chosenLine.IndustryTypeRates.TryGetValue(chosenDesign.IndustryTypeID, out var lineRate))
+            rate = lineRate;
+        ushort lot = LotBatches(managedEntity, info, chosen, chosenDesign, rate);
+        if (IndustryTools.TryAddToExistingJob(managedEntity, chosenDesign, lot, "industry plan", out _, autoAddSubJobs: false))
+            return PlanResult.Continue(new List<EntityAction>());
+
         var job = new IndustryJob(info, chosen.CargoId);
-        job.InitialiseJob(1, false);
+        job.InitialiseJob(lot, false);
         var order = IndustryOrder2.CreateNewJobOrder(
             managedEntity.FactionOwnerID, managedEntity, chosen.LineId, job);
         order.AutoAddSubJobs = false;
@@ -125,6 +140,46 @@ public class RunIndustryPlan : IGoalPlanner
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Days of line output a new pile-top-up job aims for, when inputs allow.</summary>
+    public const int TopUpDays = 7;
+
+    static ushort LotBatches(Entity colony, FactionInfoDB info, Candidate chosen, IConstructableDesign design, int lineRate)
+    {
+        int affordable = AffordableBatches(colony, info, design);
+        int wanted;
+        if (chosen.FuelShort)
+        {
+            long needUnits = Math.Max(1, -chosen.Stock);
+            long per = Math.Max(1, chosen.OutputAmount);
+            wanted = (int)Math.Min((needUnits + per - 1) / per, (long)int.MaxValue);
+        }
+        else
+        {
+            long points = Math.Max(1, design.IndustryPointCosts);
+            wanted = Math.Max(1, (int)Math.Min(Math.Max(0, lineRate) * (long)TopUpDays / points, int.MaxValue));
+        }
+        int lot = Math.Max(1, wanted);
+        if (affordable > 0)
+            lot = Math.Min(lot, affordable);
+        return (ushort)Math.Min(lot, ushort.MaxValue);
+    }
+
+    static int AffordableBatches(Entity colony, FactionInfoDB info, IConstructableDesign design)
+    {
+        if (design.ResourceCosts == null || design.ResourceCosts.Count == 0)
+            return ushort.MaxValue;
+        int batches = ushort.MaxValue;
+        foreach (var (cargoId, amount) in design.ResourceCosts)
+        {
+            if (amount <= 0)
+                continue;
+            long have = StockOf(colony, info, cargoId);
+            int canMake = (int)Math.Min(have / amount, (long)int.MaxValue);
+            batches = Math.Min(batches, canMake);
+        }
+        return Math.Max(0, batches);
     }
 
     static bool CanPay(Entity colony, FactionInfoDB info, IConstructableDesign design)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Components;
 using Pulsar4X.Modding;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
@@ -168,9 +169,16 @@ namespace Pulsar4X.Factions
                     var thing = LockedCargoGoods.GetOther(id);
                     LockedCargoGoods.Remove(thing);
                     CargoGoods.Add(thing);
+                    // Its design research is done: no longer a prototype.
+                    if (thing is ComponentDesign design && design.DesignVersion < 1)
+                        design.DesignVersion = 1;
                 }
                 return true;
             }
+            // An id merged into another template (e.g. an old fuel tank id in a start list) unlocks that template.
+            var merged = ComponentTemplateBlueprint.FindByFormerId(LockedComponentTemplates.Values, id);
+            if (merged != null)
+                return Unlock(merged.UniqueID);
             return false;
         }
 

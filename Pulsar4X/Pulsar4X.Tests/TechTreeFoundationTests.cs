@@ -21,6 +21,8 @@ public class TechTreeFoundationTests
     };
     // Weapons techs wait on the damage model rework and are not re-parented.
     static readonly string[] WeaponRoots = { "tech-high-explosives", "tech-fission-warheads", "tech-triggers", "tech-guidance" };
+    // Off the tree on purpose: no tech unlocks it; a faction's own Crust survey of Arrakis does (item 17, Spice.RevealTech).
+    static readonly string[] SurveyGatedRoots = { "tech-spice-harvesting" };
 
     static ModDataStore Store()
     {
@@ -60,7 +62,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var children = Edges(store).Select(e => e.Child).ToHashSet();
         var roots = store.Techs.Keys.Where(id => !children.Contains(id)).OrderBy(id => id).ToList();
-        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).OrderBy(id => id)));
+        Assert.That(roots, Is.EqualTo(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots).OrderBy(id => id)));
 
         Assert.That(store.Techs["tech-conventional-engine"].Name, Is.EqualTo("Chemical Rocketry"));
         Assert.That(store.Techs["tech-electrical-engineering"].Name, Is.EqualTo("Electrical Engineering"));
@@ -88,7 +90,7 @@ public class TechTreeFoundationTests
         var store = Store();
         var columns = Columns(store); // asserts there is no cycle
         var edges = Edges(store);
-        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots));
+        var reached = new HashSet<string>(Foundations.Concat(WeaponRoots).Concat(SurveyGatedRoots));
         var queue = new Queue<string>(reached);
         while (queue.Count > 0)
         {
@@ -116,7 +118,7 @@ public class TechTreeFoundationTests
         Under("tech-electrical-engineering", "tech-battery-capacity", "tech-capacitors", "tech-conductors", "tech-fuel-cells",
             "tech-grid-distribution", "tech-panel-efficiency", "tech-panel-bandwidth", "tech-panel-density", "tech-thermal-efficiency");
         Under("tech-industry-basics", "tech-academy-candidate-search", "tech-administration-level", "tech-academy-better-instruction",
-            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency",
+            "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency", "tech-composite-materials",
             "tech-mining-production", "tech-shipyard-slip-max-size");
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
             "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
@@ -209,7 +211,8 @@ public class TechTreeFoundationTests
         var foundations = new[]
         {
             "tech-conventional-engine", "tech-electrical-engineering", "tech-industry-basics",
-            "tech-life-sciences", "tech-electromagnetic-sensors", "tech-nuclear-theory", "tech-gravitic-theory"
+            "tech-life-sciences", "tech-electromagnetic-sensors", "tech-nuclear-theory", "tech-gravitic-theory",
+            "tech-crust-survey"
         };
         var researchedOnWarp = new[] { "tech-electrical-engineering", "tech-life-sciences", "tech-electromagnetic-sensors", "tech-conventional-engine" };
         foreach (var (scenario, colony, warpStart) in new[]

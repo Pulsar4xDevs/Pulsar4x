@@ -151,6 +151,14 @@ namespace Pulsar4X.Industry
                             Fail(IndustryTools.RejectionReason(line, jobDesign));
                             return;
                         }
+                        // Engine-side callers (plans, NPCs) come here without the command translator.
+                        if (_factionEntity.TryGetDataBlob<FactionInfoDB>(out var obsoleteInfo)
+                            && obsoleteInfo.IndustryDesigns.TryGetValue(_job.ItemGuid, out var newDesign)
+                            && ObsoleteDesigns.IsObsolete(newDesign))
+                        {
+                            Fail(ObsoleteDesigns.Refusal);
+                            return;
+                        }
                         // A stock order idles until the stock drops, and chains its feeders when a batch starts instead.
                         if (_job.StockThreshold is long level)
                         {

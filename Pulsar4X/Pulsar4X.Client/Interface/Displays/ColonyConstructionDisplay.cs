@@ -14,6 +14,9 @@ namespace Pulsar4X.Client
     {
         private int _selectedCrateId = -1;
         private string _selectedSiteId = "";
+        private bool _hideObsoleteSites = true;
+        // Why the last "Add to Queue" was refused (e.g. a seabed mine on a body with no ocean).
+        private readonly CommandRefusalNotice _queueNotice = new();
         static readonly Dictionary<int, int> PickedColonies = new();
 
         internal ColonyConstructionDisplay() { }
@@ -305,7 +308,8 @@ namespace Pulsar4X.Client
             {
                 foreach (var site in construction.SiteDesigns)
                 {
-                    if (site.DesignId == _selectedSiteId)
+                    // An obsolete design cannot be assembled anew, so it never counts as the selection.
+                    if (site.DesignId == _selectedSiteId && !site.IsObsolete)
                         selectedSite = site;
                 }
             }
@@ -352,7 +356,10 @@ namespace Pulsar4X.Client
 
                 ImGui.Spacing();
                 DisplayHelpers.Header("Site-only Designs");
-                if (construction.SiteDesigns.Count == 0)
+                if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
+                    ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-sites", ref _hideObsoleteSites);
+                var siteDesigns = ObsoleteDesignUi.Visible(construction.SiteDesigns, s => s.IsObsolete, _hideObsoleteSites);
+                if (siteDesigns.Count == 0)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                     ImGui.TextWrapped("No site-only designs.");
@@ -366,25 +373,31 @@ namespace Pulsar4X.Client
                     ImGui.TableSetupScrollFreeze(0, 1);
                     ImGui.TableHeadersRow();
 
-                    foreach (var site in construction.SiteDesigns)
+                    foreach (var site in siteDesigns)
                     {
                         ImGui.TableNextRow();
                         ImGui.TableNextColumn();
                         bool isSelected = selectedSite != null && selectedSite.DesignId == site.DesignId;
-                        if (ImGui.Selectable($"{site.Name}###site{site.DesignId}", isSelected, ImGuiSelectableFlags.SpanAllColumns))
+                        if (site.IsObsolete)
+                            ImGui.BeginDisabled();
+                        if (ImGui.Selectable($"{ObsoleteDesignUi.Label(site.Name, site.IsObsolete)}###site{site.DesignId}", isSelected, ImGuiSelectableFlags.SpanAllColumns))
                         {
                             _selectedSiteId = site.DesignId;
                             _selectedCrateId = -1;
                         }
+                        if (site.IsObsolete)
+                            ImGui.EndDisabled();
 
                         string missing = site.MissingResources.Count == 0
                             ? ""
                             : string.Join(", ", site.MissingResources);
-                        if (ImGui.IsItemHovered())
+                        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                         {
                             string tip = $"{site.Name}\nAssemble cost: {site.IndustryPointCosts:N0} installation points";
                             if (missing.Length > 0)
                                 tip += $"\nMissing: {missing}";
+                            if (site.IsObsolete)
+                                tip += "\n" + ObsoleteDesignUi.QueueRefusal;
                             ImGui.SetTooltip(tip);
                         }
 
@@ -423,19 +436,20 @@ namespace Pulsar4X.Client
             {
                 if (selectedCrate != null)
                 {
-                    uiState.GameClient?.SubmitCommandAsync(construction.IsShip
+                    _queueNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId));
+                        : new AddToConstructionQueueCommand(entityId, selectedCrate.DesignId, selectedCrate.ComponentId)));
                 }
                 else if (selectedSite != null)
                 {
-                    uiState.GameClient?.SubmitCommandAsync(construction.IsShip
+                    _queueNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, selectedSite.DesignId, null, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, selectedSite.DesignId));
+                        : new AddToConstructionQueueCommand(entityId, selectedSite.DesignId)));
                 }
             }
 
             ImGui.PopStyleColor(3);
+            _queueNotice.Draw(entityId);
 
             if (!hasSelection)
             {

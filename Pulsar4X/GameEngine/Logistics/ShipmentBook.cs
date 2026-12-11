@@ -1,5 +1,6 @@
 using Pulsar4X.Api;
 using GameEngine.Engine.Orders;
+using GameEngine.People;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -412,6 +413,7 @@ public static class ShipmentBook
                     $"shipment {shipment.ID} {line.CargoUniqueId} {seller.FactionOwnerID}", amount);
                 sellerInfo.Money.AddIncome(now, TransactionCategory.Trade,
                     $"shipment {shipment.ID} {line.CargoUniqueId} {buyer.FactionOwnerID}", amount);
+                MarketSeat.GrantForSale(seller, now, line.Price);
             }
         }
 
@@ -458,6 +460,7 @@ public static class ShipmentBook
             string item = picked[i].item.UniqueID;
             buyerInfo.Money.AddExpense(now, TransactionCategory.Trade, $"same-body {item} {seller.FactionOwnerID}", amount);
             sellerInfo.Money.AddIncome(now, TransactionCategory.Trade, $"same-body {item} {buyer.FactionOwnerID}", amount);
+            MarketSeat.GrantForSale(seller, now, prices[i]);
             // A sale an item's warehouse stock rule drives (either side) shows in both factions' event logs. Routine
             // auto-cleared trades are summed into one MarketTradesSummary per colony per day instead.
             // Admin starter rules (NPC markets) are routine too; only a player-set warehouse rule is logged on its own.
@@ -467,7 +470,7 @@ public static class ShipmentBook
                 MarketTradeDigest.Note(buyer, now, sold: false, units, amount);
                 continue;
             }
-            Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+            (seller.Manager ?? buyer.Manager)?.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                 Pulsar4X.Events.EventType.MarketTradeSettled,
                 now,
                 $"{seller.GetName(seller.FactionOwnerID)} sold {units:N0} {item} to {buyer.GetName(buyer.FactionOwnerID)} for {amount:N0} cr (same body, no fee)",

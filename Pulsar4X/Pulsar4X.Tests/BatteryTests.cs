@@ -97,6 +97,17 @@ public class BatteryTests
     }
 
     [Test]
+    public void Templates_ShipBatteryBankMassSliderIsLogScale()
+    {
+        // The full list of log-scale sliders is pinned in DesignerSliderTemplateTests.
+        var mass = _store.ComponentTemplates["battery-bank"].Properties.Single(p => p.Name == "Mass");
+        Assert.That(mass.LogScale, Is.True);
+        Assert.That(mass.MinFormula, Is.EqualTo("25"));
+        Assert.That(mass.StepFormula, Is.EqualTo("25"));
+        Assert.That(mass.MaxFormula, Is.EqualTo("5000"));
+    }
+
+    [Test]
     public void OldTwoArgumentBattery_IsUnrated_NoLimitNoLoss()
     {
         var old = new EnergyStoreAtb("electricity", 1000);
@@ -294,7 +305,7 @@ public class BatteryTests
         // Full: nothing more to charge, and the plants go back to the demand alone.
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(power.BatteryCharge_kW, Is.EqualTo(0));
-        Assert.That(power.Battery_kW, Is.EqualTo(0));
+        Assert.That(power.Battery_kW, Is.EqualTo(0).Within(1e-9), "a float residual of demand / efficiency x efficiency");
         Assert.That(power.Dispatched_kW, Is.EqualTo(power.Demand_kW / power.GridEfficiency).Within(1e-6));
     }
 

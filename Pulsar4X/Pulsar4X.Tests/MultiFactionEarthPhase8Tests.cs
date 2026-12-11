@@ -78,11 +78,11 @@ public class MultiFactionEarthPhase8Tests
         decimal buyerFunds = Info(_company).Money.GetCurrentFunds(), sellerFunds = Info(_ecn).Money.GetCurrentFunds();
         decimal fee = CrewMarket.Fee(_ecn);
         var heard = new List<Event>();
-        EventManager.Instance.Subscribe(EventType.CrewTransferred, heard.Add);
+        _game.Events.Subscribe(EventType.CrewTransferred, heard.Add);
 
         var commands = new CommandTranslator(_game);
         var result = commands.Translate(_player, _company, new BuyCrewCommand(_company.Id, _ecn.Id, species, 20));
-        EventManager.Instance.Unsubscribe(EventType.CrewTransferred, heard.Add);
+        _game.Events.Unsubscribe(EventType.CrewTransferred, heard.Add);
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
         Assert.That(Pool(_ecn).Total, Is.EqualTo(sellerBefore - 20));

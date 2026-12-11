@@ -221,7 +221,7 @@ namespace Pulsar4X.Fleets
                     {
                         navyDB.FlagShipID = _targetEntity.Id;
                         // update to the ships manager
-                        _targetEntity.Manager.Transfer(_entityCommanding);
+                        _targetEntity.Manager.Game.Transfers.Transfer(_entityCommanding, _targetEntity.Manager);
                     }
 
                     navyDB.AddChild(_targetEntity);
@@ -234,13 +234,13 @@ namespace Pulsar4X.Fleets
                     {
                         navyDB.FlagShipID = -1;
                         // if we have no flagship, move to the global entity manager
-                        _manager.Transfer(_entityCommanding);
+                        _manager.Game.Transfers.Transfer(_entityCommanding, _manager);
                     }
                     break;
                 case FleetOrderType.SetFlagShip:
                     if(_entityCommanding.Manager != _targetEntity.Manager)
                     {
-                        _targetEntity.Manager.Transfer(_entityCommanding);
+                        _targetEntity.Manager.Game.Transfers.Transfer(_entityCommanding, _targetEntity.Manager);
                     }
                     _entityCommanding.GetDataBlob<FleetDB>().FlagShipID = _targetEntity.Id;
                     break;
@@ -252,7 +252,7 @@ namespace Pulsar4X.Fleets
 
             // Fleet operations reshape the faction's fleet tree via TreeHierarchyDB (no entity add/
             // remove), so signal the change explicitly for any observers (e.g. the API layer).
-            MessagePublisher.Instance.Publish(Message.Create(MessageTypes.FleetReorganized, factionId: RequestingFactionGuid));
+            _factionEntity.Manager.Game.Messages.Publish(Message.Create(MessageTypes.FleetReorganized, factionId: RequestingFactionGuid));
 
             _isFinished = true;
         }

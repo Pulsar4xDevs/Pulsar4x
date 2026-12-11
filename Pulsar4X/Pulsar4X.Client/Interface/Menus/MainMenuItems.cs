@@ -88,12 +88,6 @@ namespace Pulsar4X.Client
                             SettingsWindow.GetInstance().ToggleActive();
                             this.SetActive(false);
                         }
-                    
-                        if(ImGui.Button("Preferences", _buttonSize))
-                        {
-                            SystemViewPreferences.GetInstance().ToggleActive();
-                            this.SetActive(false);
-                        }
 
                         // Host-registered dev tools that asked for a main-menu button (e.g. SM Mode).
                         foreach (var tool in _uiState.DevTools)

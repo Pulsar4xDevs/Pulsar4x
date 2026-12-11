@@ -3,10 +3,43 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-geo-surveyor-early",
-      "Name": "Geo Surveyor Mk0",
+      "Name": "Surface Surveyor Mk0",
       "TemplateId": "geo-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crust-surveyor-early",
+      "Name": "Crust Surveyor Mk0",
+      "TemplateId": "crust-surveyor",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-thermal-plant-7",
+      "Name": "Thermal Plant 7 MW",
+      "TemplateId": "thermal-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 7 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-grid-battery-800t",
+      "Name": "Grid Battery 800 t",
+      "TemplateId": "grid-battery",
+      "Properties": [
+        { "Key": "Mass", "Value": 800000 }
       ]
     }
   }

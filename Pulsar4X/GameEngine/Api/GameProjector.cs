@@ -97,6 +97,7 @@ namespace Pulsar4X.Engine.Api
             decimal spendable = funds - owed;
             var lastWages = info.Money.GetAllTransactions().Where(t => t.Category == TransactionCategory.Wages)
                 .GroupBy(t => t.Date.Date).OrderByDescending(g => g.Key).FirstOrDefault();
+            var appraisal = Pulsar4X.Factions.FactionAppraisal.Appraise(_game, factionId);
             return new FactionSnapshot(name, info.Abbreviation, funds, transactions, halts,
                 ProjectPauseReason(factionId))
             {
@@ -130,6 +131,20 @@ namespace Pulsar4X.Engine.Api
                 FundsNegative = funds < 0,
                 SpendingBlocked = blocked,
                 BlockedSpending = blocked ? Pulsar4X.Factions.FactionSpending.BlockedWhileNegative : Array.Empty<string>(),
+                AssetsValuation = appraisal == null ? null : new AssetsValuationView(
+                    appraisal.Bank,
+                    appraisal.Ships,
+                    appraisal.InstallationsAndComponents,
+                    appraisal.Stockpiles,
+                    appraisal.InProduction,
+                    appraisal.Tech,
+                    appraisal.Total,
+                    appraisal.PopulationHeadCount)
+                {
+                    LedgerBalance = appraisal.LedgerBalance,
+                    AccruedWages = appraisal.AccruedWages,
+                    AccruedLabCosts = appraisal.AccruedLabCosts,
+                },
             };
         }
 
@@ -338,7 +353,7 @@ namespace Pulsar4X.Engine.Api
                 ? (e.FactionOwnerID == f ? ToShipView(sh, e, f) : new ShipView(sh.Design?.Name ?? ""))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
-            (e, f) => e.TryGetDataBlob<GeoSurveyableDB>(out var g) ? ToGeoSurveyView(g, f) : null,
+            (e, f) => ToGeoSurveyView(e, f),
             (e, _) => e.HasDataBlob<ColonizeableDB>() ? new ColonizableView() : null,
             (e, f) => e.TryGetDataBlob<MineralsDB>(out var md) ? ToMineralDepositsView(md, e, f) : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
@@ -441,9 +456,12 @@ namespace Pulsar4X.Engine.Api
             double lifeSupportShare = mustRun > 0 ? Math.Clamp((generation + fromStore) / mustRun, 0, 1) : 1;
             double aux = Math.Max(0, energy.AuxDemand);
             double auxServed = Math.Clamp(energy.AuxServed, 0, aux);
-            // The engine's step model (EnergyGenProcessor.Phases): with room in the store and output to
-            // spare, the spare charges the batteries up to their charge limit; other loads get what is left.
-            double charging = storeMax - stored > 1e-9 ? Math.Min(Math.Max(0, generation - mustRun), energy.ChargeLimit_kW) : 0;
+            // The engine's step model (EnergyGenProcessor.Phases): with room in the store, Battery charge takes
+            // what is left at its place in the priority order, up to the charge limit (by default the spare over
+            // the must-run demand, before the other loads).
+            double charging = storeMax - stored > 1e-9 ? Pulsar4X.Energy.EnergyGenProcessor.StoreRates(energy).chargeIn : 0;
+            var order = energy.PriorityOrder ?? Pulsar4X.Energy.ShipPowerPriorityOrder.Default.ToList();
+            bool loadsBelowCharge = order.IndexOf(Pulsar4X.Energy.ShipPowerPriority.Loads) > order.IndexOf(Pulsar4X.Energy.ShipPowerPriority.BatteryCharge);
             double battery = Pulsar4X.Energy.EnergyGenProcessor.BatteryRate(energy);
             double? timeTo = storeMax > 0 && battery > 0 ? (storeMax - Math.Max(0, stored)) / battery
                 : storeMax > 0 && battery < 0 ? Math.Max(0, stored) / -battery
@@ -461,7 +479,8 @@ namespace Pulsar4X.Engine.Api
                 HasDispatched = true,
                 LastDispatch = null,
                 Sources = ShipPowerSources(ship, energy),
-                LoadGroups = ShipPowerLoadGroups(ship, mustRun, lifeSupport, lifeSupportShare, generation, aux, auxServed, charging),
+                LoadGroups = ShipPowerLoadGroups(ship, mustRun, lifeSupport, lifeSupportShare, generation, aux, auxServed, charging, loadsBelowCharge),
+                PriorityOrder = order.Select(e => (ShipPowerPriorityEntry)(int)e).ToList(),
                 // Crew plan phase 4: life support is booked into the plant's must-run demand.
                 HasLifeSupport = ship.HasDataBlob<ShipCrewDB>(),
                 LifeSupportCrew = ShipCrew.Aboard(ship),
@@ -586,7 +605,7 @@ namespace Pulsar4X.Engine.Api
                || design.HasAttribute<GravSurveyAtb>();
 
         private static IReadOnlyList<ShipPowerLoadGroup> ShipPowerLoadGroups(Entity ship, double demand, double lifeSupport, double lifeSupportShare,
-            double generation, double aux, double auxServed, double charging)
+            double generation, double aux, double auxServed, double charging, bool loadsBelowCharge)
         {
             var groups = new List<ShipPowerLoadGroup>();
 
@@ -637,11 +656,15 @@ namespace Pulsar4X.Engine.Api
             var consumers = DesignsWith<Pulsar4X.Energy.PowerConsumerAtb>(ship).Where(c => c.atb.Draw_kW > 0).ToList();
             double auxShare = aux > 0 ? Math.Clamp(auxServed / aux, 0, 1) : 1;
             // Waiting on a charge is not a shortage: the plant has output, it goes to the batteries first.
+            // (Above Battery charge the loads are served before it, so it gets nothing while they are short.)
             bool waitingOnCharge = aux > 0 && auxServed < aux && charging > 0;
             string? auxNote = waitingOnCharge
                 ? $"Waiting for the batteries: they charge first ({charging:0.###} kW spare), then these run"
                 : aux > 0 && auxServed < aux
-                    ? "Runs on spare output once the batteries are full, after warp and charging" : null;
+                    ? loadsBelowCharge
+                        ? "Runs on spare output once the batteries are full, after warp and charging"
+                        : "Short: generation (and the batteries, if Battery discharge is above these loads) cannot cover them"
+                    : null;
             foreach (var (kind, sensors) in new[] { ("Sensors", true), ("Other loads", false) })
             {
                 var mine = consumers.Where(c => IsSensorLoad(c.design) == sensors).ToList();
@@ -773,18 +796,65 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        private static GeoSurveyView ToGeoSurveyView(GeoSurveyableDB g, int factionId)
+        private static GeoSurveyView? ToGeoSurveyView(Entity body, int factionId)
         {
-            bool started = g.HasSurveyStarted(factionId);
-            double percent = 0;
-            long completed = 0;
-            if (started && g.PointsRequired > 0)
+            bool hasGeo = body.TryGetDataBlob<GeoSurveyableDB>(out var g);
+            bool hasMantle = MiningHelper.HasMantle(body);
+            bool hasSeabed = MiningHelper.HasOcean(body);
+            if (!hasGeo && !hasMantle && !hasSeabed)
+                return null;
+
+            var game = body.Manager?.Game;
+            var layers = new List<GeoSurveyLayerView>();
+            if (hasMantle)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Mantle));
+            if (hasSeabed)
+                layers.Add(GeoSurveyLevels.LayerView(g, factionId, DepositLayer.Seabed));
+            var layerList = layers.Count > 0 ? layers : null;
+
+            // Start knowledge that never ran a survey still shows: the owner of Earth is crust L2, others on a
+            // recon-exempt body at least L1.
+            int projected = GeoSurveyLevels.ProjectedCrustLevel(body, g, factionId);
+            int tier = GeoSurveyLevels.FactionSurveyTierCap(game, factionId);
+
+            if (!hasGeo)
             {
-                percent = (1.0 - (double)g.GeoSurveyStatus[factionId] / g.PointsRequired) * 100;
-                completed = g.PointsRequired - g.GeoSurveyStatus[factionId];
+                if (projected == 0)
+                    return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(done, true, done ? 100 : 0, 0, 0, projected, tier, layerList);
             }
 
-            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, g.PointsRequired, completed);
+            GeoSurveyLevels.EnsureDerived(g, factionId);
+            bool started = g.HasSurveyStarted(factionId);
+            int level = GeoSurveyLevels.GetLevel(g, factionId);
+            double percent = GeoSurveyLevels.StagePercent(g, factionId, tier);
+            uint stageCost;
+            long completed;
+            // Capped before L2: PointsRequired stays the body's P and completed includes
+            // finished lower levels plus banked leftover, so 75 left of P=100 reads 25/100.
+            if (level < GeoSurveyLevels.CrustLevel && level >= tier)
+            {
+                stageCost = g.PointsRequired;
+                completed = GeoSurveyLevels.PointsApplied(g, factionId);
+            }
+            else
+            {
+                stageCost = GeoSurveyLevels.CurrentStageCost(g, factionId, tier);
+                uint remaining = GeoSurveyLevels.CurrentStageRemaining(g, factionId, tier);
+                completed = started ? (long)stageCost - remaining : 0;
+            }
+            if (completed < 0)
+                completed = 0;
+
+            if (projected > level)
+            {
+                bool done = projected >= GeoSurveyLevels.CrustLevel;
+                return new GeoSurveyView(g.IsSurveyComplete(factionId) || done, true, done ? 100 : percent,
+                    done ? g.PointsRequired : stageCost, done ? g.PointsRequired : completed, projected, tier, layerList);
+            }
+
+            return new GeoSurveyView(g.IsSurveyComplete(factionId), started, percent, stageCost, completed, level, tier, layerList);
         }
 
         private static GravSurveyView ToGravSurveyView(JPSurveyableDB j, int factionId)
@@ -809,29 +879,43 @@ namespace Pulsar4X.Engine.Api
             if (game == null || !game.Factions.TryGetValue(factionId, out var faction)) return null;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) return null;
 
+            MineralDepositFactory.EnsureLayers(body);
+
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
-
-            var rows = new List<MineralDepositRow>(minerals.Minerals.Count);
-            foreach (var (mineralId, deposit) in minerals.Minerals)
+            // Spice stays locked cargo until Spice Harvesting is researched, but the faction's own Crust survey
+            // found it: list it like any surveyed deposit. The None check below still hides it before that survey.
+            if (factionInfo.Data.LockedCargoGoods.IsMineral(Spice.MineralId))
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                var spice = factionInfo.Data.LockedCargoGoods.GetMineral(Spice.MineralId);
+                mineralsById[spice.ID] = spice;
+            }
 
-                var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
-                // Un-surveyed deposits must not leak their existence/accessibility to the faction.
-                if (amount.Access == AccessLevel.None) continue;
+            var rows = new List<MineralDepositRow>();
+            foreach (var layer in new[] { DepositLayer.Crust, DepositLayer.Mantle, DepositLayer.Seabed })
+            {
+                foreach (var (mineralId, deposit) in minerals.For(layer))
+                {
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
 
-                rows.Add(new MineralDepositRow(
-                    mineralId,
-                    mineral.Name,
-                    amount.Access switch
-                    {
-                        AccessLevel.Full => DepositAccess.Full,
-                        AccessLevel.Partial => DepositAccess.Partial,
-                        _ => DepositAccess.None,
-                    },
-                    amount.Value,
-                    deposit.Accessibility));
+                    var amount = deposit.Amount.Resolve(factionMask, ObscureWithError);
+                    // Un-surveyed deposits must not leak their existence/accessibility to the faction.
+                    // Mantle and seabed stay hidden until GrantLayerAccess (same None check).
+                    if (amount.Access == AccessLevel.None) continue;
+
+                    rows.Add(new MineralDepositRow(
+                        mineralId,
+                        mineral.Name,
+                        amount.Access switch
+                        {
+                            AccessLevel.Full => DepositAccess.Full,
+                            AccessLevel.Partial => DepositAccess.Partial,
+                            _ => DepositAccess.None,
+                        },
+                        amount.Value,
+                        deposit.Accessibility,
+                        layer));
+                }
             }
 
             return new MineralDepositsView(rows);
@@ -883,6 +967,23 @@ namespace Pulsar4X.Engine.Api
         private static ColonyNeedsView ToColonyNeedsView(ColonyNeedsDB db, Entity e)
         {
             int? day = ColonyNeeds.ShortageDay(e, e.StarSysDateTime);
+            var game = e.Manager?.Game;
+            FactionInfoDB? owner = null;
+            if (game != null && game.Factions.TryGetValue(e.FactionOwnerID, out var ownerEntity))
+                ownerEntity.TryGetDataBlob(out owner);
+            bool spiceKnown = owner != null && owner.Data.CargoGoods.Contains(Spice.MineralId);
+            double spicePerDay = spiceKnown ? ColonyNeeds.People(e) / 1000.0 * Spice.WantPer1000(game) / PopulationProcessor.TickDays : 0;
+            long spiceStock = ColonyNeeds.Stock(e, Spice.MineralId);
+
+            // Worms are shown only where the owner has found spice: the same survey that reveals the deposit.
+            bool wormsHere = false;
+            Entity? planet = e.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
+            if (owner != null && game != null && planet != null && planet.IsValid
+                && planet.TryGetDataBlob<MineralsDB>(out var planetMinerals)
+                && game.StartingGameData.Minerals.TryGetValue(Spice.MineralId, out var spiceMineral)
+                && planetMinerals.Minerals.TryGetValue(spiceMineral.ID, out var spiceDeposit))
+                wormsHere = MiningHelper.LayerIsKnown(spiceDeposit, owner.FactionMask);
+
             return new ColonyNeedsView
             {
                 FoodPerDay = ColonyNeeds.FoodPerDay(e),
@@ -927,6 +1028,16 @@ namespace Pulsar4X.Engine.Api
                 GoodsGrowthFactor = ColonyNeeds.GoodsGrowthFactor(e),
                 LuxuryMigrationPull = ColonyNeeds.MigrationPull(e),
                 SatisfactionParts = ColonyNeeds.Breakdown(e, db).Select(p => new SatisfactionPartView(p.Label, p.Delta)).ToList(),
+                SpiceKnown = spiceKnown,
+                SpicePerDay = spicePerDay,
+                SpiceStock = spiceStock,
+                SpiceDaysOfStock = spicePerDay > 0 ? spiceStock / spicePerDay : null,
+                SpiceMet = db.SpiceMet,
+                SpiceBonus = Spice.SatisfactionBonus(game),
+                WormsHere = wormsHere,
+                WormChancePerDay = Math.Clamp(game?.Settings?.SpiceWormChancePerDay ?? GameSettings.DefaultSpiceWormChancePerDay, 0, 1),
+                WormOutputLoss = Math.Clamp(game?.Settings?.SpiceWormOutputLoss ?? GameSettings.DefaultSpiceWormOutputLoss, 0, 1),
+                WormHarvestFactorToday = wormsHere && planet != null ? Spice.WormFactor(planet, e.StarSysDateTime) : 1,
             };
         }
 
@@ -1041,6 +1152,9 @@ namespace Pulsar4X.Engine.Api
                 TimeToFullOrEmpty_s = ColonyBatteryTime(power),
                 HasDispatched = power.LastDispatch != default,
                 LastDispatch = power.LastDispatch != default ? power.LastDispatch : null,
+                PriorityOrder = Pulsar4X.Energy.ColonyPowerProcessor.PriorityOrder(power)
+                    .Select(p => (PowerPriorityEntry)(int)p)
+                    .ToList(),
                 LifeSupportPerPerson_kW = LifeSupportRate(power).perPerson,
                 LifeSupportSealed = LifeSupportRate(power).isSealed,
                 LifeSupportRateLabel = LifeSupportRate(power).label,
@@ -1088,8 +1202,12 @@ namespace Pulsar4X.Engine.Api
 
         // The seated captain of a ship: the captain's seed, and the role "captain" whatever their track. (0, "") when the chair is empty.
         // A captain id that points at an entity that is gone is an empty chair: (0, "", "").
+        // A Thrumbrood creature has no commander: it is its own captain, (ship id, "stage-N" or "queen", "thrumbrood").
+        // The stage is clamped to 1..12 as the client's PortraitIdentity.ThrumbroodRole does.
         private static (int seed, string role, string species) ShipCaptainPortrait(Entity ship, int commanderId)
         {
+            if (ship.TryGetDataBlob<Pulsar4X.Thrumbrood.ThrumbroodDB>(out var creature))
+                return (ship.Id, creature.IsQueen ? "queen" : "stage-" + Math.Clamp(creature.Stage, 1, 12), "thrumbrood");
             if (commanderId < 0 || ship.Manager == null || !ship.Manager.TryGetGlobalEntityById(commanderId, out var captain))
                 return (0, "", "");
             return (Pulsar4X.People.Portraits.SeedOf(captain), PortraitRoles.Captain,
@@ -1191,7 +1309,9 @@ namespace Pulsar4X.Engine.Api
         private static ThrustView? ToThrustView(Pulsar4X.Movement.NewtonThrustAbilityDB thrust, Entity ship, int factionId)
         {
             // ΔV at full tanks: the dry mass pushed by however much fuel the tanks could hold.
+            // FuelCapacityKg is that same tank figure, exposed so the Δv widget can show fuel %.
             double maxDeltaV = 0;
+            double fuelCapacityKg = 0;
             string fuelName = "";
             if (ship.Manager?.Game is { } game
                 && game.Factions.TryGetValue(factionId, out var faction)
@@ -1200,15 +1320,18 @@ namespace Pulsar4X.Engine.Api
                 && factionInfo.Data.CargoGoods.GetAny(thrust.FuelType) is { } fuel)
             {
                 fuelName = fuel.Name;
-                if (thrust.ExhaustVelocity > 0 && fuel.VolumePerUnit > 0
-                    && ship.TryGetDataBlob<MassVolumeDB>(out var massVolume)
+                if (fuel.VolumePerUnit > 0
                     && ship.TryGetDataBlob<CargoStorageDB>(out var storage)
                     && storage.TypeStores.TryGetValue(fuel.CargoTypeID, out var fuelStore))
                 {
-                    double maxFuelKg = fuelStore.MaxVolume / fuel.VolumePerUnit * fuel.MassPerUnit;
-                    double dryMass = massVolume.MassTotal - thrust.TotalFuel_kg;
-                    if (dryMass > 0 && maxFuelKg > 0)
-                        maxDeltaV = thrust.ExhaustVelocity * Math.Log((dryMass + maxFuelKg) / dryMass);
+                    fuelCapacityKg = Math.Max(0, fuelStore.MaxVolume / fuel.VolumePerUnit * fuel.MassPerUnit);
+                    if (thrust.ExhaustVelocity > 0
+                        && ship.TryGetDataBlob<MassVolumeDB>(out var massVolume))
+                    {
+                        double dryMass = massVolume.MassTotal - thrust.TotalFuel_kg;
+                        if (dryMass > 0 && fuelCapacityKg > 0)
+                            maxDeltaV = thrust.ExhaustVelocity * Math.Log((dryMass + fuelCapacityKg) / dryMass);
+                    }
                 }
             }
 
@@ -1216,6 +1339,7 @@ namespace Pulsar4X.Engine.Api
                 thrust.DeltaV, maxDeltaV)
             {
                 TotalFuelKg = thrust.TotalFuel_kg,
+                FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
             };
         }
@@ -1249,7 +1373,8 @@ namespace Pulsar4X.Engine.Api
                     Queued = queued,
                     IndustryMax = rule.IndustryMax,
                     MarketMin = rule.MarketMin,
-                    IsRecyclable = Pulsar4X.Logistics.StockRules.IsRecyclable(colony, rule.CargoId),
+                    // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
                     StoreTypeId = item?.CargoTypeID ?? "",
@@ -1584,14 +1709,31 @@ namespace Pulsar4X.Engine.Api
             if (!owned && !theyGrantTrade)
                 return null;
 
-            book.History ??= new Dictionary<string, List<PriceBucket>>();
+            book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
             if (book.ProjectedHistory != null && book.ProjectedHistoryVersion == book.HistoryVersion)
                 return book.ProjectedHistory;
 
+            // The rolled tiers come first, oldest first, one point per year, month or week dated its first day,
+            // then the daily tier unchanged. The client's chart buckets points by date.
             var ranked = new List<(string CargoId, DateTime LastDay, List<PriceBucket> Days)>();
-            foreach (var (cargoId, days) in book.History)
+            foreach (var (cargoId, history) in book.PriceHistory)
             {
-                if (days == null || days.Count == 0)
+                if (history == null)
+                    continue;
+                var days = new List<PriceBucket>();
+                foreach (var tier in new[] { history.Yearly, history.Monthly, history.Weekly })
+                {
+                    if (tier == null)
+                        continue;
+                    foreach (var sample in tier)
+                    {
+                        if (sample?.Value != null)
+                            days.Add(sample.Value);
+                    }
+                }
+                if (history.Daily != null)
+                    days.AddRange(history.Daily);
+                if (days.Count == 0)
                     continue;
                 ranked.Add((cargoId, days[days.Count - 1].Day, days));
             }
@@ -1958,43 +2100,61 @@ namespace Pulsar4X.Engine.Api
 
             int factionMask = factionInfo.FactionMask;
             var mineralsById = factionInfo.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID);
+            // Spice is listed only once surveyed (unlike other crust rows), and also before the research, as in the
+            // deposit view. It is not mined until the research brings the harvester.
+            if (factionInfo.Data.LockedCargoGoods.IsMineral(Spice.MineralId))
+            {
+                var spice = factionInfo.Data.LockedCargoGoods.GetMineral(Spice.MineralId);
+                mineralsById[spice.ID] = spice;
+            }
+            int spiceId = game.StartingGameData.Minerals.TryGetValue(Spice.MineralId, out var spiceBlueprint) ? spiceBlueprint.ID : -1;
             colony.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             var rows = new List<MineralMiningRow>(deposits.Minerals.Count);
-            foreach (var (mineralId, deposit) in deposits.Minerals)
+            foreach (var layer in MiningHelper.Layers)
             {
-                if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
-
-                long? stockpile = null;
-                if (storage != null)
+                var layerDeposits = deposits.For(layer);
+                var actualRates = mining?.ActualRate(layer);
+                foreach (var (mineralId, deposit) in layerDeposits)
                 {
-                    var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
-                    stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    if (!mineralsById.TryGetValue(mineralId, out var mineral)) continue;
+                    // Crust rows always list (amount masked); mantle and seabed rows only appear once
+                    // the viewer's faction has surveyed that layer, so an unsurveyed layer is not leaked.
+                    if (layer != DepositLayer.Crust && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
+                    if (mineralId == spiceId && !MiningHelper.LayerIsKnown(deposit, factionMask)) continue;
+
+                    long? stockpile = null;
+                    if (storage != null)
+                    {
+                        var store = storage.TypeStores.Values.FirstOrDefault(s => s.CurrentStoreInUnits.ContainsKey(mineralId));
+                        stockpile = store?.CurrentStoreInUnits[mineralId] ?? 0;
+                    }
+
+                    bool canMine = actualRates != null && actualRates.ContainsKey(mineralId);
+                    long annualProduction = canMine ? 365 * actualRates![mineralId] : 0;
+
+                    long? available = deposit.Amount.For(factionMask);
+                    long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId, layer);
+                    rows.Add(new MineralMiningRow(
+                        mineralId,
+                        mineral.Name,
+                        mineral.Description,
+                        stockpile,
+                        available,
+                        deposit.Accessibility,
+                        annualProduction,
+                        canMine,
+                        layer)
+                    {
+                        BodyAnnualProduction = bodyAnnual,
+                        YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
+                    });
                 }
-
-                bool canMine = mining != null && mining.ActualMiningRate.ContainsKey(mineralId);
-                long annualProduction = canMine ? 365 * mining!.ActualMiningRate[mineralId] : 0;
-
-                long? available = deposit.Amount.For(factionMask);
-                long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId);
-                rows.Add(new MineralMiningRow(
-                    mineralId,
-                    mineral.Name,
-                    mineral.Description,
-                    stockpile,
-                    available,
-                    deposit.Accessibility,
-                    annualProduction,
-                    canMine)
-                {
-                    BodyAnnualProduction = bodyAnnual,
-                    YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
-                });
             }
 
             return new ColonyMiningView(mining?.NumberOfMines ?? 0)
             {
-                Minerals = rows.OrderBy(r => r.Name).ToList(),
+                Minerals = rows.OrderBy(r => r.Name).ThenBy(r => r.Layer).ToList(),
             };
         }
 
@@ -2080,16 +2240,21 @@ namespace Pulsar4X.Engine.Api
         private static IReadOnlyList<MissingInputView> ProjectMissingInputs(
             Entity colony, IndustryAbilityDB industry, CargoStorageDB? storage, FactionInfoDB factionInfo, IndustryJob job)
         {
-            if (job.ResourcesRequiredRemaining.Count == 0)
+            var required = IndustryTools.RemainingResourceDemand(job);
+            if (required.Count == 0)
                 return Array.Empty<MissingInputView>();
 
             var views = new List<MissingInputView>();
-            foreach (var shortfall in IndustryTools.InputShortfalls(colony, job.ResourcesRequiredRemaining, storage, job))
+            foreach (var shortfall in IndustryTools.InputShortfalls(colony, required, storage, job))
             {
                 var view = new MissingInputView(
                     shortfall.ResourceId,
                     string.IsNullOrEmpty(shortfall.Item.Name) ? ResolveItemName(factionInfo, shortfall.ResourceId) : shortfall.Item.Name,
-                    shortfall.Required, shortfall.InStock, shortfall.Short) { Queued = shortfall.Queued };
+                    shortfall.Required, shortfall.InStock, shortfall.Short)
+                {
+                    Queued = shortfall.Queued,
+                    Stored = storage?.GetUnitsStoredByDesign(shortfall.Item, false) ?? 0,
+                };
                 if (shortfall.Builder is { } builder
                     && IndustryTools.FastestLineId(industry, builder.IndustryTypeID) is { } lineId)
                 {
@@ -2242,6 +2407,7 @@ namespace Pulsar4X.Engine.Api
                         ComponentType = componentType,
                         IsShipDesign = isShipDesign,
                         IsMaterial = isMaterial,
+                        IsObsolete = ObsoleteDesigns.IsObsolete(design),
                     });
                 }
 
@@ -2386,6 +2552,7 @@ namespace Pulsar4X.Engine.Api
             {
                 Costs = costs,
                 Reason = FacilityUpgrade.Rejection(colony, lineId, design, free) ?? "",
+                IsObsolete = design.IsObsolete,
             };
         }
 
@@ -2496,7 +2663,7 @@ namespace Pulsar4X.Engine.Api
                 var row = counts[id];
                 parts.Add(new RefitTargetPartView(id, row.Name, row.Count));
             }
-            return new RefitTargetView(design.UniqueID, design.Name) { Parts = parts };
+            return new RefitTargetView(design.UniqueID, design.Name) { Parts = parts, IsObsolete = design.IsObsolete };
         }
 
         static int CompareRefitParts(RefitPartView a, RefitPartView b)
@@ -2587,7 +2754,8 @@ namespace Pulsar4X.Engine.Api
                             continue;
                         crates.Add(new ConstructionCrateView(
                             instance.ID, instance.Design.UniqueID, instance.Name,
-                            LocalConstructionJob.MountCost(instance.MassPerUnit)));
+                            LocalConstructionJob.MountCost(instance.MassPerUnit),
+                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
                     }
                 }
             }
@@ -2618,6 +2786,8 @@ namespace Pulsar4X.Engine.Api
                 sites.Add(new ConstructionSiteView(design.UniqueID, design.Name, design.IndustryPointCosts)
                 {
                     MissingResources = missing,
+                    Refusal = isShip ? null : GeoSurveyLevels.InstallRefusal(design, entity),
+                    IsObsolete = design.IsObsolete,
                 });
             }
 
@@ -2738,6 +2908,17 @@ namespace Pulsar4X.Engine.Api
                     Pulsar4X.People.Portraits.PackFor(scientist, lab.FactionOwnerID));
             }
 
+            // The lab's points with its percentage bonuses, which DoResearch applies as doubles after the int
+            // modifiers (funding), each compounding on the value before it.
+            var points = ToModifiedValue(r.PointsPerDay);
+            var pointModifiers = new List<ValueModifier>(points.Modifiers);
+            double pointsValue = points.Value;
+            foreach (var (bonusName, bonus) in r.PointBonuses)
+            {
+                pointModifiers.Add(new ValueModifier(bonusName, pointsValue * bonus));
+                pointsValue += pointsValue * bonus;
+            }
+
             return new ResearcherView(
                 r.Design.Name,
                 templateName,
@@ -2747,7 +2928,7 @@ namespace Pulsar4X.Engine.Api
                 r.ScientistId >= 0 ? r.ScientistId : null,
                 scientistName,
                 ToModifiedValue(r.CostPerDay),
-                ToModifiedValue(r.PointsPerDay),
+                new ModifiedValue(pointsValue, points.BaseValue, pointModifiers),
                 r.FundingLevel,
                 new List<string>(r.TechQueue))
             {
@@ -2780,7 +2961,9 @@ namespace Pulsar4X.Engine.Api
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) return null;
             var data = info.Data;
 
-            var categories = _game.TechCategories.Values
+            // Only categories that hold a tech, plus Designs: the same list the scientist roll uses.
+            var categories = Pulsar4X.People.CommanderFactory.TechCategoryRollWeights(_game)
+                .Select(w => _game.TechCategories[w.Id])
                 .Select(c => new TechCategorySnapshot(c.UniqueID, c.Name))
                 .OrderBy(c => c.Name)
                 .ToList();
@@ -3008,6 +3191,7 @@ namespace Pulsar4X.Engine.Api
                     IndustryPoints = design.IndustryPointCosts,
                     EnergyCost = design.EnergyCost,
                     DisplayStats = design.DisplayProperties,
+                    IsObsolete = design.IsObsolete,
                 });
             }
 
@@ -3146,9 +3330,11 @@ namespace Pulsar4X.Engine.Api
                 InheritOrders = fleetDB?.InheritOrders ?? false,
                 CanGeoSurvey = fleet.HasGeoSurveyAbility(),
                 CanGravSurvey = fleet.HasJPSurveyAbililty(),
-                // ShipJumpAction transfers whoever is already at the gate. Getting there is a warp,
-                // and JumpOrder skips a ship with no WarpAbilityDB. There is no separate jump drive.
-                CanJump = fleet.HasOrChildHasAbility<Pulsar4X.Movement.WarpAbilityDB>(),
+                // Warp takes a ship to the gate; going through needs a jump drive. JumpOrder skips a ship without one.
+                CanJump = fleet.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
+                // JumpDrive.CanJump is true exactly for None and StillCharging.
+                AnyShipCanJump = ships.Any(s => s.JumpRefusal is JumpRefusalReason.None or JumpRefusalReason.StillCharging)
+                                 || subFleets.Any(f => f.AnyShipCanJump),
                 CanMineAsteroids = fleet.HasAsteroidMineAbility(),
                 CommandSpan = SpanLabel(CommandSpan.Effective(fleet)),
                 SpanLine = CommandSpan.Describe(fleet),
@@ -3257,7 +3443,13 @@ namespace Pulsar4X.Engine.Api
                 Orders = ProjectOrders(ship),
                 CanGeoSurvey = ship.HasGeoSurveyAbility(),
                 CanGravSurvey = ship.HasJPSurveyAbililty(),
-                CanJump = ship.HasOrChildHasAbility<Pulsar4X.Movement.WarpAbilityDB>(),
+                CanJump = ship.HasOrChildHasAbility<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(),
+                JumpDrive = ship.TryGetDataBlob<Pulsar4X.JumpPoints.JumpDriveAbilityDB>(out var jumpDrive)
+                    ? new JumpDriveView(jumpDrive.MaxJumpMass_kg, jumpDrive.EnergyPerTonne_kJ, jumpDrive.EnergyType,
+                                        Pulsar4X.JumpPoints.JumpDrive.EnergyNeeded(ship))
+                    : null,
+                JumpRefusal = Pulsar4X.JumpPoints.JumpDrive.Refusal(ship, out string jumpRefusalText),
+                JumpRefusalText = jumpRefusalText,
                 CanMineAsteroids = ship.HasAsteroidMineAbility(),
                 CommanderId = commanderId,
                 HasConstructionBay = ship.TryGetDataBlob<LocalConstructionDB>(out var bay) && bay.PointsPerDay > 0,

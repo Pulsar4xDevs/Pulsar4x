@@ -123,7 +123,7 @@ public class EarlyTechStartTests
 
             Assert.That(store.ModManifests.Select(m => m.Namespace),
                 Is.EqualTo(new[] { "Pulsar4x", "dependent" }));
-            Assert.That(store.ComponentTemplates, Does.ContainKey("mine"));
+            Assert.That(store.ComponentTemplates, Does.ContainKey("dedicated-mine"));
         }
         finally
         {
@@ -285,7 +285,7 @@ public class EarlyTechStartTests
             .Single(c => c.FactionOwnerID == faction.Id);
 
         var installations = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys.ToList();
-        foreach (var id in new[] { "default-design-mine", "default-design-refinery-site", "default-design-factory-site",
+        foreach (var id in new[] { "default-design-start-iron-mine", "default-design-refinery-site", "default-design-factory-site",
                      "default-design-shipyard", "default-design-research-lab", "default-design-city-hall" })
             Assert.That(installations, Does.Contain(id), id);
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
@@ -370,7 +370,7 @@ public class EarlyTechStartTests
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
 
         // Basic industry and rockets are known.
-        foreach (var known in new[] { "mine", "refinery", "factory", "shipyard", "conventional-engine", "solarArray", "ship-command" })
+        foreach (var known in new[] { "dedicated-mine", "refinery", "factory", "shipyard", "conventional-engine", "solarArray", "ship-command" })
             Assert.That(data.ComponentTemplates.ContainsKey(known), Is.True, known);
 
         // Advanced systems are not, but can be researched toward.
@@ -510,17 +510,17 @@ public class EarlyTechStartTests
     public void EarlyTechShip_CannotJump_AndAWarpTechStartShipCan()
     {
         var (early, earlyFaction) = StartGameLikeTheMenu(EarlyTech);
-        AssertJumpMatchesWarp(early, earlyFaction);
+        AssertJumpMatchesJumpDrive(early, earlyFaction);
         var earlyShips = ProjectedShips(early, earlyFaction.Id);
         Assert.That(earlyShips, Is.Not.Empty);
         Assert.That(earlyShips.All(s => !s.CanJump), Is.True);
 
         var (stock, stockFaction) = StartGameLikeTheMenu(WarpTechStart);
-        AssertJumpMatchesWarp(stock, stockFaction);
+        AssertJumpMatchesJumpDrive(stock, stockFaction);
         Assert.That(ProjectedShips(stock, stockFaction.Id).Any(s => s.CanJump), Is.True);
     }
 
-    static void AssertJumpMatchesWarp(Game game, Entity faction)
+    static void AssertJumpMatchesJumpDrive(Game game, Entity faction)
     {
         var hierarchy = new GameProjector(game).ProjectFleetHierarchy(faction.Id);
         var byId = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
@@ -529,7 +529,8 @@ public class EarlyTechStartTests
         foreach (var snap in EveryShip(hierarchy.Fleets).Concat(hierarchy.UnattachedShips))
         {
             Assert.That(byId.ContainsKey(snap.Id), Is.True, snap.Name);
-            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<WarpAbilityDB>()), snap.Name);
+            // Item 19: jumping needs the jump drive, not warp.
+            Assert.That(snap.CanJump, Is.EqualTo(byId[snap.Id].HasDataBlob<JumpDriveAbilityDB>()), snap.Name);
         }
         foreach (var fleet in hierarchy.Fleets)
             AssertFleetJump(fleet);

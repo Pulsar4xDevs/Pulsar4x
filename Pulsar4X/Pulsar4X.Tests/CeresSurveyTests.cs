@@ -125,7 +125,7 @@ public class CeresSurveyTests
             if (geo.IsSurveyComplete(lode.Id))
                 lodeOwned++;
             var deposit = body.GetDataBlob<MineralsDB>().Minerals.Values.First();
-            Assert.That(deposit.Amount.GetAccess(strata.GetDataBlob<FactionInfoDB>().FactionMask), Is.EqualTo(AccessLevel.Partial));
+            Assert.That(deposit.Amount.GetAccess(strata.GetDataBlob<FactionInfoDB>().FactionMask), Is.EqualTo(AccessLevel.Full), "an L2 chart is exact");
             Assert.That(deposit.Amount.GetAccess(depotFaction.GetDataBlob<FactionInfoDB>().FactionMask), Is.EqualTo(AccessLevel.None));
             if (!geo.IsSurveyComplete(lode.Id))
                 Assert.That(deposit.Amount.GetAccess(lode.GetDataBlob<FactionInfoDB>().FactionMask), Is.EqualTo(AccessLevel.None));

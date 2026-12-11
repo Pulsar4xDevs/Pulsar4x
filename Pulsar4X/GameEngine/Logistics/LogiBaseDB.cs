@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Logistics;
 
@@ -17,9 +18,30 @@ public class LogiBaseDB : BaseDataBlob
     public Dictionary<string, MarketListing> Listings { get; internal set; } = new();
 
     /// <summary>
-    /// Daily price buckets keyed by cargo id. Kept when a listing is removed. Empty on old saves.
+    /// Price buckets keyed by cargo id: one per day with a trade or quote for
+    /// <see cref="Pulsar4X.Engine.DataRetentionSettings.MarketPriceHistory"/>'s daily tier, then weekly, monthly and
+    /// yearly rollups (<see cref="MarketHistory"/>). Kept when a listing is removed. Empty on saves from before market history.
     /// </summary>
-    public Dictionary<string, List<PriceBucket>> History { get; internal set; } = new();
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public Dictionary<string, TieredHistory<PriceBucket>> PriceHistory { get; internal set; } = new();
+
+    /// <summary>
+    /// A save from before <see cref="PriceHistory"/> wrote each good's daily list (up to 730 days) as "History".
+    /// It loads into the daily tier; <see cref="MarketHistory.AfterLoad"/> rolls the days past the daily tier up. Never written.
+    /// </summary>
+    [JsonProperty("History", NullValueHandling = NullValueHandling.Ignore)]
+    private Dictionary<string, List<PriceBucket>>? LegacyHistory
+    {
+        get => null;
+        set
+        {
+            if (value == null)
+                return;
+            PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
+            foreach (var (id, days) in value)
+                PriceHistory[id] = new TieredHistory<PriceBucket> { Daily = days ?? new List<PriceBucket>() };
+        }
+    }
 
     [JsonIgnore]
     internal int HistoryVersion;
@@ -55,22 +77,39 @@ public class LogiBaseDB : BaseDataBlob
             foreach (var (id, row) in db.Intel)
                 Intel[id] = row.Copy();
         }
-        History = new Dictionary<string, List<PriceBucket>>();
-        if (db.History != null)
+        PriceHistory = new Dictionary<string, TieredHistory<PriceBucket>>();
+        if (db.PriceHistory != null)
         {
-            foreach (var (id, days) in db.History)
+            foreach (var (id, history) in db.PriceHistory)
             {
-                var copy = new List<PriceBucket>();
-                if (days != null)
+                var copy = new TieredHistory<PriceBucket>();
+                if (history != null)
                 {
-                    foreach (var bucket in days)
+                    if (history.Daily != null)
                     {
-                        if (bucket != null)
-                            copy.Add(bucket.Copy());
+                        foreach (var bucket in history.Daily)
+                        {
+                            if (bucket != null)
+                                copy.Daily.Add(bucket.Copy());
+                        }
                     }
+                    CopyRolled(history.Weekly, copy.Weekly);
+                    CopyRolled(history.Monthly, copy.Monthly);
+                    CopyRolled(history.Yearly, copy.Yearly);
                 }
-                History[id] = copy;
+                PriceHistory[id] = copy;
             }
+        }
+    }
+
+    static void CopyRolled(List<RolledSample<PriceBucket>>? from, List<RolledSample<PriceBucket>> to)
+    {
+        if (from == null)
+            return;
+        foreach (var sample in from)
+        {
+            if (sample?.Value != null)
+                to.Add(new RolledSample<PriceBucket>(sample.Value.Copy(), sample.Days));
         }
     }
 

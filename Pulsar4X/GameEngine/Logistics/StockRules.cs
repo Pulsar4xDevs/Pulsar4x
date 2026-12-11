@@ -17,10 +17,10 @@ namespace Pulsar4X.Logistics;
 /// Per-colony, per-item warehouse rules (<see cref="ColonyStockRulesDB"/>).
 /// The industry range (Make = Min, Recycle = IndustryMax) and the market range (Buy = MarketMin, Sell = Max) are fully
 /// independent: neither side holds stock back for the other.
-/// Min (Make): make up to this much. With the industry seat filled (<see cref="IndustrySeat.HasHead"/>) production is
+/// Min (Make): make up to this much. A production target, not a purchase: it never makes the market bid (that is MarketMin). With the industry seat filled (<see cref="IndustrySeat.HasHead"/>) production is
 /// queued toward it each day, counting jobs already queued as supply (a bloc's output and farms stop there too). It is
 /// not held back from sale: the market sells above its own Max even when Make is higher.
-/// Max (Sell): sell if above. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
+/// Max (Sell above): sell if above. A sale threshold, not a cap: mines and factories do not stop at it. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
 /// stock above it for sale (<see cref="RunMarketPlan"/>).
 /// </summary>
 public static class StockRules
@@ -67,13 +67,21 @@ public static class StockRules
         var item = Item(colony, cargoId);
         if (item == null)
             return $"Unknown item '{cargoId}'.";
-        if (industryMax != null && !IsRecyclable(colony, cargoId))
+        if (industryMax != null && !HasIndustryMax(colony, cargoId))
             return $"{item.Name} cannot be recycled, so it cannot have an industry max: only components and installations can.";
         return null;
     }
 
     /// <summary>True for a component or installation design (what a recycle job can take apart); false for minerals and processed materials.</summary>
     public static bool IsRecyclable(Entity colony, string cargoId) => Recycling.ComponentDesignOf(colony, cargoId) != null;
+
+    /// <summary>
+    /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
+    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// </summary>
+    public static bool HasIndustryMax(Entity colony, string cargoId)
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.WaterId;
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
@@ -152,7 +160,9 @@ public static class StockRules
            && job.ResourcesRequiredRemaining.Values.Sum() >= (job.ResourcesCosts?.Values.Sum() ?? 0)
            && job.EnergyUsed <= 0;
 
-    /// <summary>Cancels this colony's not-started jobs queued for the item's Min rule. Feeder jobs are left: other jobs may count on them.</summary>
+    /// <summary>Cancels this colony's not-started jobs queued for the item's Min rule. Feeder jobs are left: other jobs may count on them.
+    /// A started or edited job is left on the line but untagged, so it is no longer the warehouse's: a later Min
+    /// posts its own job instead of enlarging leftover work.</summary>
     static int CancelMinJobs(Entity colony, string cargoId)
     {
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
@@ -160,11 +170,16 @@ public static class StockRules
         int cancelled = 0;
         foreach (var (lineId, line) in industry.ProductionLines)
         {
-            foreach (var job in line.Jobs.Where(j => j.StockRuleCargoId == cargoId && NotStarted(j)).ToList())
+            foreach (var job in line.Jobs.Where(j => j.StockRuleCargoId == cargoId).ToList())
             {
-                IndustryTools.CancelExsistingJob(colony, lineId, job.JobID);
-                ShipLogBook.NoteIndustryChange(colony, $"Cancelled {job.Name} x{job.NumberOrdered}: its warehouse minimum was cleared");
-                cancelled++;
+                if (NotStarted(job))
+                {
+                    IndustryTools.CancelExsistingJob(colony, lineId, job.JobID);
+                    ShipLogBook.NoteIndustryChange(colony, $"Cancelled {job.Name} x{job.NumberOrdered}: its warehouse minimum was cleared");
+                    cancelled++;
+                }
+                else
+                    job.StockRuleCargoId = null;
             }
         }
         return cancelled;
@@ -172,8 +187,9 @@ public static class StockRules
 
     /// <summary>
     /// The industry head's work for the Min rules: for each item below its Min (stock plus what queued jobs will make),
-    /// one job for the gap goes on the fastest line that builds it, with its feeders. Nothing without a seated
-    /// industry head. Returns the number of jobs queued.
+    /// the gap is added to an existing queued or in-progress job for that item if there is one, otherwise one
+    /// new job goes on the fastest line that builds it, with its feeders. Nothing without a seated
+    /// industry head. Returns the number of new jobs queued (enlarging an existing job is not a new job).
     /// </summary>
     public static int QueueTowardMin(Entity colony)
     {
@@ -208,8 +224,15 @@ public static class StockRules
                 continue;
             }
             long perBatch = IndustryTools.OutputPerItem(design);
+            ushort batches = (ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue);
+            // Only enlarge a job already tagged for this rule. A player job, or any other
+            // untagged order, stays the player's; the warehouse posts its own Min job.
+            var existingMin = IndustryTools.ExistingOpenJob(colony, design.UniqueID);
+            if (existingMin != null && existingMin.StockRuleCargoId == rule.CargoId
+                && IndustryTools.TryAddToExistingJob(colony, design, batches, "the warehouse minimum", out _))
+                continue;
             var job = new IndustryJob(design) { StockRuleCargoId = rule.CargoId };
-            job.InitialiseJob((ushort)Math.Min((toMake + perBatch - 1) / perBatch, ushort.MaxValue), false);
+            job.InitialiseJob(batches, false);
             if (!IndustryTools.SetJobToFastest(industry, job))
                 continue;
             queued++;
@@ -377,9 +400,44 @@ public static class StockRules
             // An auto-priced row left at ask 0 (a part row from before parts had a price) gets its build-cost ask.
             if (row.AutoPriced && row.Ask <= 0)
                 row.Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
-            if (row.AutoPriced && rule.MarketMin != null && row.Bid <= 0)
-                row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+            if (row.AutoPriced && rule.MarketMin != null)
+            {
+                // The player's warehouse bid is a ceiling and a same-body buy pays the seller's ask, so it starts at the
+                // best ask the colony can reach (else the full seed ask) and follows it. An NPC colony keeps the seed bid
+                // (SeedBidShare of the ask): its holds are raised by NpcGeoPlan.EscalateHoldBid, and its tests pin that.
+                if (IsPlayerColony(colony))
+                    row.Bid = OpeningBid(game, colony, info, rule.CargoId);
+                else if (row.Bid <= 0)
+                    row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+            }
         }
+    }
+
+    /// <summary>
+    /// What a warehouse MarketMin bid opens at: the lowest sell ask this colony can trade with on its own body (it fills at
+    /// once), else the lowest in its star system (a hauler would fetch it), else the full seed ask when nobody sells.
+    /// A same-body fill pays the seller's ask, so a bid at the ask costs no more than a lower one that would never fill.
+    /// </summary>
+    internal static decimal OpeningBid(Game? game, Entity colony, FactionInfoDB info, string cargoId)
+    {
+        if (game != null)
+        {
+            decimal ask = Pulsar4X.Factions.FactionSpawner.LowestAskOnBody(game, colony, cargoId);
+            if (ask <= 0 && colony.Manager is { } manager)
+            {
+                foreach (var seller in manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
+                {
+                    if (seller.Id == colony.Id || !FactionStanceRules.CanTrade(game, colony.FactionOwnerID, seller.FactionOwnerID))
+                        continue;
+                    if (MarketBook.TryGet(seller, cargoId, out var sell) && !sell.Relocation && sell.SellQuantity > 0 && sell.Ask > 0
+                        && (ask <= 0 || sell.Ask < ask))
+                        ask = sell.Ask;
+                }
+            }
+            if (ask > 0)
+                return ask;
+        }
+        return Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, cargoId);
     }
 
     /// <summary>

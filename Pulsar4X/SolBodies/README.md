@@ -11,7 +11,7 @@ dotnet run --project Pulsar4X/SolBodies/SolBodies.csproj -- --dry-run
 dotnet run --project Pulsar4X/SolBodies/SolBodies.csproj -- --help
 ```
 
-The project targets net8.0. If the installed SDK is newer than the one pinned in `global.json`, prefix the command with `DOTNET_ROLL_FORWARD=LatestMajor`.
+The project targets net10.0, so it needs the .NET 10 SDK (the one `Pulsar4X/global.json` pins).
 
 ## Options
 

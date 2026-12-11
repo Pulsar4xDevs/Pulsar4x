@@ -347,9 +347,11 @@ public sealed record UnseatMarketHeadCommand(int TargetEntityId) : GameCommand(T
 
 /// <summary>
 /// Sets the warehouse IndustryMin and MarketMax for one item at the colony <c>TargetEntityId</c>, keeping its
-/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin (Make): a production target that isn't held
+/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin (Make): a production target, NOT a purchase: it
+/// posts no bid and buys nothing (use <see cref="SetStockRangeCommand"/>'s MarketMin to buy), and it isn't held
 /// back from sale. With the industry seat filled, production is queued toward it. <see cref="Max"/> is the
-/// MarketMax (Sell): with the market seat filled, stock above it is listed for sale, even if Make is higher.
+/// MarketMax (Sell above): with the market seat filled, stock above it is listed for sale, even if Make is higher.
+/// It is a sale threshold, not a cap on stock: mines and factories keep producing past it.
 /// These two bounds are independent of each other and of the kept pair, so Max may sit below Min; each pair only
 /// needs its own min &lt;= max. Industry never recycles below MarketMin. Where the ranges overlap, the higher min
 /// / lower max acts first, with a 30-day wait. Null leaves a bound unset; both null clears the whole rule.
@@ -359,7 +361,8 @@ public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, lon
 
 /// <summary>
 /// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>. The market range
-/// (<see cref="MarketMin"/> buy below, market seat; <see cref="MarketMax"/> sell above, market seat) and the
+/// (<see cref="MarketMin"/> buy up to, market seat: the bid opens at the best ask the colony can reach, else the full
+/// seed ask; <see cref="MarketMax"/> sell above, market seat: a sale threshold, not a cap) and the
 /// industry range (<see cref="IndustryMin"/> produce toward, industry seat; <see cref="IndustryMax"/> recycle
 /// above, industry seat) are independent: each pair only needs its own min &lt;= max, and either range may sit
 /// inside, overlap or lie outside the other. IndustryMin is a production target that isn't held back from sale:
@@ -377,6 +380,18 @@ public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, lo
 /// (a player SetStockRange / SetStockRule makes a rule player-set). On by default for NPC colonies, off for the player.
 /// </summary>
 public sealed record SetAdminManagesWarehouse(int ColonyEntityId, bool Enabled) : GameCommand(ColonyEntityId);
+
+/// <summary>
+/// Sets the colony <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ColonyPowerView.PriorityOrder"/>).
+/// The list must hold every <see cref="PowerPriorityEntry"/> exactly once; an incomplete or duplicate list is rejected.
+/// </summary>
+public sealed record SetPowerPriorityCommand(int TargetEntityId, IReadOnlyList<PowerPriorityEntry> Order) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Sets the ship <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ShipPowerView.PriorityOrder"/>).
+/// The list must hold every <see cref="ShipPowerPriorityEntry"/> exactly once with MustRun first; anything else is rejected.
+/// </summary>
+public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyList<ShipPowerPriorityEntry> Order) : GameCommand(TargetEntityId);
 
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
@@ -663,7 +678,10 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// live stats) runs client-side; this is the single authoritative write: the server resolves the
 /// referenced component/armor ids against the faction's own designs, recalculates the derived
 /// values, computes validity, and registers the design. <see cref="DesignId"/> null/empty creates a
-/// new design (server-generated id); otherwise the existing design is updated in place.</summary>
+/// new design (server-generated id). With an id, a prototype design (never built: DesignVersion 0,
+/// shown "P" in the designer) is updated in place; a design that has been built is kept unchanged and
+/// a design change (name, components, armor, tanker) is saved as a new design (DesignVersion 0) with a
+/// unique name. An obsolete-only change, or no change, is applied in place.</summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -676,9 +694,15 @@ public sealed record SaveShipDesignCommand(
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
-/// <summary>Mark a ship design obsolete: it disappears from the designer's list and can no longer
-/// be produced, but ships already built from it are unaffected.</summary>
-public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+/// <summary>Mark a ship design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production, but ships already built from it
+/// and jobs already queued are unaffected.</summary>
+public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+/// <summary>Mark a component design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production; parts already built, stored or
+/// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
+public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
 
 #endregion
 

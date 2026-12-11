@@ -88,29 +88,15 @@ public class ShipLogTests
         Assert.That(book.Entries.Count, Is.EqualTo(count), "a second wake with the work unchanged adds nothing");
 
         var before = book.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)).ToList();
-        int cargoIds = Game.EntityIDCounter;
-        int nextId = EntityIDGenerator.NextId;
         int shipId = ship.Id;
-        try
-        {
-            string json = Game.Save(Game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
-            var loaded = Game.Load(json);
-            var loadedSys = loaded.Systems.Single(system => system.ManagerID == _sys.ManagerID);
-            Assert.That(loadedSys.TryGetEntityById(shipId, out var loadedShip), Is.True);
-            var loadedBook = loadedShip.GetDataBlob<ShipLogDB>();
-            Assert.That(
-                loadedBook.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)),
-                Is.EqualTo(before));
-        }
-        finally
-        {
-            if (Game.EntityIDCounter < cargoIds)
-                Game.EntityIDCounter = cargoIds;
-            if (EntityIDGenerator.NextId < nextId)
-                EntityIDGenerator.NextId = nextId;
-        }
+        string json = Game.Save(Game);
+        var loaded = Game.Load(json);
+        var loadedSys = loaded.Systems.Single(system => system.ManagerID == _sys.ManagerID);
+        Assert.That(loadedSys.TryGetEntityById(shipId, out var loadedShip), Is.True);
+        var loadedBook = loadedShip.GetDataBlob<ShipLogDB>();
+        Assert.That(
+            loadedBook.Entries.Select(entry => (entry.Kind, entry.Text, entry.At)),
+            Is.EqualTo(before));
 
         var stranger = FactionFactory.CreateFaction(Game, "log-stranger-" + Guid.NewGuid().ToString("N"));
         var projector = new GameProjector(Game);

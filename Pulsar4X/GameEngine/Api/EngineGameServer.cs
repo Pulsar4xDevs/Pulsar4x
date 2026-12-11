@@ -69,14 +69,17 @@ namespace Pulsar4X.Engine.Api
             // design window only updates from ComponentDesignsChanged, which otherwise only fires
             // on connect/load and CreateComponentDesignCommand.
             _onResearchCompleted = OnResearchCompleted;
-            EventManager.Instance.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Subscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            // The daily obsolete-design sweep deletes designs with no command behind it: refresh the same lists.
+            _game.Events.Subscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
         }
 
         public void Dispose()
         {
             _game.TimePulse.GameGlobalDateChangedEvent -= _onDateChanged;
             _game.TimePulse.SimulationStopped -= _onSimulationStopped;
-            EventManager.Instance.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
+            _game.Events.Unsubscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
             if (_focusedSystem != null)
                 _focusedSystem.ManagerSubpulses.SystemDateChangedEvent -= _onFocusedSystemDateChanged;
             lock (_sinkLock) _subscriptions.Clear();
@@ -357,6 +360,17 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.MarketAppraisal.Appraise(_game, colony, cargoId, quantity);
         }
 
+        public PriceIntelView GetPriceIntel(PlayerSession session, int colonyId)
+        {
+            if (!_game.Factions.ContainsKey(session.FactionId))
+                return PriceIntelView.Locked(-1, "Unknown faction for session.");
+            if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
+                return PriceIntelView.Locked(-1, "colony not found");
+            if (colony.FactionOwnerID != session.FactionId)
+                return PriceIntelView.Locked(-1, "colony not found");
+            return Pulsar4X.Logistics.PriceIntel.For(_game, colony);
+        }
+
         public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         {
             int asked = originBodyId ?? -1;
@@ -443,7 +457,11 @@ namespace Pulsar4X.Engine.Api
                     && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID)))
                 return CommandResult.Reject("Faction does not control the commanded entity.");
 
-            var result = _commands.Translate(faction, commanded, command);
+            // An order may make entities or designs, or publish, through the static id and event paths: on this
+            // (the caller's) thread they work for this game, never for another game made or loaded here.
+            CommandResult result;
+            using (_game.EnterScope())
+                result = _commands.Translate(faction, commanded, command);
 
             // Many instant orders (assign scientist, change funding, queue ops, …) mutate DataBlobs
             // without raising an engine message, so after any accepted command re-project the
@@ -489,11 +507,13 @@ namespace Pulsar4X.Engine.Api
                 // Ship and component designs are saved on the faction, but each producer's
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
-                if (command is SaveShipDesignCommand or CreateComponentDesignCommand)
+                if (command is SaveShipDesignCommand or CreateComponentDesignCommand
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
                     PushProducerRefresh(session.FactionId);
 
                 // A new component design also registers a research project for itself.
-                if (command is CreateComponentDesignCommand)
+                // The obsolete flag is part of the component design list.
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand)
                     PushComponentDesigns(session.FactionId);
             }
 
@@ -712,7 +732,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     GameEventType eventType = evt;
                     MessagePublisher.MessageHandler handler = m => Forward(eventType, m);
-                    MessagePublisher.Instance.Subscribe(msg, handler, PassesFactionFilter);
+                    server._game.Messages.Subscribe(msg, handler, PassesFactionFilter);
                     _handlers.Add((msg, handler));
                 }
 
@@ -726,7 +746,7 @@ namespace Pulsar4X.Engine.Api
                 // can't land in both. The sync-state bridges above are upserts, so their
                 // overlap with the initial state is harmless; log entries append.
                 _onLogEvent = OnLogEvent;
-                Pulsar4X.Events.EventManager.Instance.SubscribeAll(_onLogEvent);
+                server._game.Events.SubscribeAll(_onLogEvent);
             }
 
             // Mirrors FactionEventLog's filter: an event reaches a faction when addressed to it or
@@ -813,9 +833,9 @@ namespace Pulsar4X.Engine.Api
             public void Dispose()
             {
                 foreach (var (type, handler) in _handlers)
-                    MessagePublisher.Instance.Unsubscribe(type, handler);
+                    _server._game.Messages.Unsubscribe(type, handler);
                 _handlers.Clear();
-                Pulsar4X.Events.EventManager.Instance.UnsubscribeAll(_onLogEvent);
+                _server._game.Events.UnsubscribeAll(_onLogEvent);
                 lock (_server._sinkLock) _server._subscriptions.Remove(this);
             }
         }

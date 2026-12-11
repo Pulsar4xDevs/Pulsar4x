@@ -98,6 +98,18 @@ A scripted pass is applied on top of the flat fills so the layered packs still c
 - `Portraits.RoleOf` follows the current post: industry head, market head, navy/ground (captain), scientist, city-hall chair (administrator), otherwise civilian. Candidates and lab technicians carry those roles on their own objects, not via `RoleOf`. A ship's seated commander is forced to captain in the projector.
 - `PortraitPicker.Pick(catalog, seed, role, factionColour, species)` is pure and must stay in lockstep with `portrait-art/compose_preview.py`.
 
+## Thrumbrood creature pack (9 Dec 2026)
+
+`species/thrumbrood/` is a creature pack, not a leader pack. Its species.json has `"roles"`: `stage-1` … `stage-12` and `queen`. Every layer except the background is `byRole`, with one file per role:
+
+- `background/01-03.png`: starfields, not tinted, with the shared vignette.
+- `fins/<role>.png` (glow tint): the solar-fin membranes, behind the body.
+- `body/<role>.png` (hide tint): the segmented grub body, the gut bulge and the brood sac.
+- `plates/<role>.png` (plate tint): mandibles, carapace, spines, vents, crown and drive nozzle.
+- `glow/<role>.png` (glow tint): eyes, solar skin, drive plume, energy store, sensor pits, and the vent, crown and brood glow.
+
+The creature grows from about a quarter of the frame at stage 1 to bleeding off the edges at stage 12. Organs are added in the plan's order: solar-skin, ion-drive, energy-store, mandibles, carapace, sensor-pits, gut, spine-launcher, solar-fins, heat-vents, brood-sac, resonance-crown. The queen has a bloated pale abdomen, a seven-horn crown, a glowing brood sac and two larvae beside her. She has no spines or vents. Body and plates get the v3a form light and highlight. Glow layers are flat, with a soft halo. The generator is `portrait-art/work/thrumbrood20261209/make_thrumbrood.py`, and it rebuilds every file.
+
 ## Checklist for a new layer
 
 1. Draw or derive a 256×256 RGBA part, aligned to the pack template, with a clean alpha edge.
@@ -145,3 +157,5 @@ Regeneration: `/workspace/pulsar4x-team/portrait-art/work/make_portraits_2026112
 
 Pass 4 (shading): the approved v3a soft-lighting pass was applied to the shipped `human`, `human-spacer`, `kzari` and `thalox` packs and to shared backgrounds. Layer counts and file names are unchanged (picker seeds stay stable). Regeneration (from a flat snapshot, in place): `/workspace/pulsar4x-team/portrait-art/work/apply_shaded_v3a_20261125.py`.
 
+
+Pass 5 (fit audit, 2 Dec 2026): hair and facial-hair layers are shared by every head in a pack and only translate with the head sidecar anchors, so they must fit the pack's *common* skull, not one head. Rules used: (1) the hair top must reach the skull top on every head (no bare skull above the hairline); (2) hair outer edge sits within about -3 to +6 px of the skull edge at the hair rows (human heads 7 and 8 were pulled about halfway toward the width of heads 1-6 so one hair layer can fit all eight); (3) beards must be one connected mass that meets the jaw (no detached fringe, no enclosed skin bubbles; the open skin patch around the lips is intended). Preview and check with `portrait-art/work/fit20261202/` (`num2.py` hair overhang, `num3.py` beard/chin numbers, `grid2.py` every part over every head). Layer counts and file names unchanged; seeds are stable.

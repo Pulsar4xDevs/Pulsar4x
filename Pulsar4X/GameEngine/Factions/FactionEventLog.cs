@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
@@ -17,14 +18,22 @@ public class FactionEventLog : IEventLog
 
     [JsonProperty]
     private Dictionary<EventType, bool> _haltsOn = new();
+
+    [JsonProperty]
+    private long _trimmed;
+
+    private DateTime _lastAgeTrimDay;
+
     private FactionEventLog() { }
 
-    public static FactionEventLog Create(int factionId, MasterTimePulse masterTimePulse, IReadOnlyDictionary<EventType, bool>? defaultHalts = null)
+    public static FactionEventLog Create(int factionId, MasterTimePulse masterTimePulse, IReadOnlyDictionary<EventType, bool>? defaultHalts = null,
+        EventLogRetention? retention = null)
     {
         var log = new FactionEventLog()
         {
             _factionId = factionId,
-            _masterTimePulse = masterTimePulse
+            _masterTimePulse = masterTimePulse,
+            Retention = retention,
         };
         if (defaultHalts != null)
         {
@@ -44,14 +53,20 @@ public class FactionEventLog : IEventLog
 
     public IReadOnlyDictionary<EventType, bool> HaltSettings => _haltsOn;
 
-    public void Subscribe()
+    // The bus this log listens on. Not saved: Game.Load subscribes it again.
+    private EventManager? _subscribedTo;
+
+    public void Subscribe(EventManager events)
     {
-        EventManager.Instance.SubscribeAll(OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = events;
+        events.SubscribeAll(OnEvent);
     }
 
     public void Unsubscribe()
     {
-        EventManager.Instance.UnsubscribeAll(OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = null;
     }
 
     public void OnEvent(Event e)
@@ -68,6 +83,7 @@ public class FactionEventLog : IEventLog
         }
 
         _events.Add(e);
+        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
     }
 
     public void ToggleHaltsOn(EventType eventType)
@@ -83,4 +99,10 @@ public class FactionEventLog : IEventLog
     public bool HaltsOn(EventType eventType) => _haltsOn.TryGetValue(eventType, out var on) && on;
 
     public SafeList<Event> GetEvents() => _events;
+
+    [JsonIgnore]
+    public long Trimmed => _trimmed;
+
+    [JsonIgnore]
+    public EventLogRetention? Retention { get; set; }
 }

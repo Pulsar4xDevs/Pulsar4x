@@ -55,7 +55,10 @@ namespace Pulsar4X.Client
             if (sevent.Button.Button == 1)
                 state.EntityClicked(_entityId, _sysId, MouseButtons.Primary);
             else if (sevent.Button.Button == 3)
+            {
                 state.EntityClicked(_entityId, _sysId, MouseButtons.Alt);
+                state.RequestMapContextMenu(_entityId);
+            }
             return true;
         }
 
@@ -90,13 +93,7 @@ namespace Pulsar4X.Client
             int jagMin = _rng.Next(4, jagMax);
 
             var points = CreatePrimitiveShapes.CreateArc(0, 0, horDiameter, vertDiameter, 0, Math.PI * 2, segments);
-            for (int i = 0; i < segments; i = i + 2)
-            {
-                //this is not right, need to pull the points in towards the center, not just pull them left.
-                double x = points[i].X - _rng.Next(jagMin, jagMax);
-                double y = points[i].Y - _rng.Next(jagMin, jagMax);
-                points[i] = new Vector2() { X = x, Y = y };
-            }
+            AsteroidShape.JagTowardCenterAndClose(points, segments, () => _rng.Next(jagMin, jagMax));
             //colors picked out of my ass for a brown look.
             //TODO: use minerals for this? but migth not have that info. going to have to work in with sensor stuff.
             byte r = 150;
@@ -134,6 +131,9 @@ namespace Pulsar4X.Client
             base.OnFrameUpdate(matrix, camera);
         }
 
+        /// <summary>Scratch rows for the filled disc. UI thread only.</summary>
+        static SDL.FRect[] s_rowRects = new SDL.FRect[256];
+
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
             if (DrawShapes == null || DrawShapes.Length == 0)
@@ -170,6 +170,13 @@ namespace Pulsar4X.Client
                     byte fillG = (byte)Math.Min(255, (int)((shape.Color.G + 80) * brighten));
                     byte fillB = (byte)Math.Min(255, (int)((shape.Color.B + 80) * brighten));
                     SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, shape.Color.A);
+
+                    // One 1px-tall rect per row (the same pixels a horizontal line from xStart to
+                    // xEnd covers), handed to SDL in a single call rather than a call per row.
+                    int rows = y1 - y0 + 1;
+                    if (s_rowRects.Length < rows)
+                        s_rowRects = new SDL.FRect[Math.Max(rows, s_rowRects.Length * 2)];
+                    int count = 0;
                     for (int y = y0; y <= y1; y++)
                     {
                         double dy = y - cy;
@@ -181,13 +188,27 @@ namespace Pulsar4X.Client
                         int xStart = (int)Math.Max(0, Math.Ceiling(cx - xSpan));
                         int xEnd = (int)Math.Min(viewW, Math.Floor(cx + xSpan));
                         if (xStart <= xEnd)
-                            SDL.RenderLine(rendererPtr, xStart, y, xEnd, y);
+                            s_rowRects[count++] = new SDL.FRect { X = xStart, Y = y, W = xEnd - xStart + 1, H = 1 };
                     }
+                    if (count > 0)
+                        SDL.RenderFillRects(rendererPtr, s_rowRects, count);
                 }
                 return; // skip outline for filled bodies
             }
 
-            // Draw outline for asteroids
+            // Filled irregular polygon, then the outline on top. Closing the path
+            // (see AsteroidShape) keeps the start and end of the ring together.
+            var asteroid = DrawShapes[0];
+            if (asteroid.Points != null && asteroid.Points.Length > 2)
+            {
+                int viewW = (int)camera.ViewPortSize.X;
+                int viewH = (int)camera.ViewPortSize.Y;
+                byte fillR = (byte)Math.Min(255, asteroid.Color.R + 80);
+                byte fillG = (byte)Math.Min(255, asteroid.Color.G + 80);
+                byte fillB = (byte)Math.Min(255, asteroid.Color.B + 80);
+                SDL.SetRenderDrawColor(rendererPtr, fillR, fillG, fillB, asteroid.Color.A);
+                DrawPrimitive.FillPolygon(rendererPtr, asteroid.Points, viewW, viewH);
+            }
             base.Draw(rendererPtr, camera);
         }
     }

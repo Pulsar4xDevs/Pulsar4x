@@ -67,18 +67,44 @@ namespace Pulsar4X.Client
 
         public static string RelocateButtonLabel() => "Relocate (" + RelocateFee.ToString("0", CultureInfo.InvariantCulture) + " cr each)";
 
-        /// <summary>One consumption good. Food and water use <see cref="Short"/>; 7b goods use <see cref="Met"/> (null before the first monthly draw).</summary>
+        /// <summary>One consumption good. Food and water use <see cref="Short"/>; 7b goods use <see cref="Met"/> (null before the first monthly draw).
+        /// A <see cref="BonusOnly"/> good (spice) gives a bonus when met and costs nothing when short.</summary>
         public readonly record struct NeedGoodRow(
-            string Name, double PerDay, long Stock, double? DaysOfStock, bool Short, bool? Met = null, bool MonthlyMet = false);
+            string Name, double PerDay, long Stock, double? DaysOfStock, bool Short, bool? Met = null, bool MonthlyMet = false, bool BonusOnly = false);
 
-        public static NeedGoodRow[] Goods(ColonyNeedsView needs) => new[]
+        /// <summary>The consumption rows; spice only once the faction has spice as cargo.</summary>
+        public static NeedGoodRow[] Goods(ColonyNeedsView needs)
         {
-            new NeedGoodRow("Food", needs.FoodPerDay, needs.FoodStock, needs.FoodDaysOfStock, needs.FoodShort),
-            new NeedGoodRow("Water", needs.WaterPerDay, needs.WaterStock, needs.WaterDaysOfStock, needs.WaterShort),
-            new NeedGoodRow("Consumer Goods", needs.ConsumerGoodsPerDay, needs.ConsumerGoodsStock, needs.ConsumerGoodsDaysOfStock, needs.ConsumerGoodsShort, needs.ConsumerGoodsMet, true),
-            new NeedGoodRow("Medical Supplies", needs.MedicalPerDay, needs.MedicalStock, needs.MedicalDaysOfStock, needs.MedicalShort, needs.MedicalMet, true),
-            new NeedGoodRow("Luxury Goods", needs.LuxuryPerDay, needs.LuxuryStock, needs.LuxuryDaysOfStock, needs.LuxuryShort, needs.LuxuryMet, true),
-        };
+            var goods = new List<NeedGoodRow>
+            {
+                new NeedGoodRow("Food", needs.FoodPerDay, needs.FoodStock, needs.FoodDaysOfStock, needs.FoodShort),
+                new NeedGoodRow("Water", needs.WaterPerDay, needs.WaterStock, needs.WaterDaysOfStock, needs.WaterShort),
+                new NeedGoodRow("Consumer Goods", needs.ConsumerGoodsPerDay, needs.ConsumerGoodsStock, needs.ConsumerGoodsDaysOfStock, needs.ConsumerGoodsShort, needs.ConsumerGoodsMet, true),
+                new NeedGoodRow("Medical Supplies", needs.MedicalPerDay, needs.MedicalStock, needs.MedicalDaysOfStock, needs.MedicalShort, needs.MedicalMet, true),
+                new NeedGoodRow("Luxury Goods", needs.LuxuryPerDay, needs.LuxuryStock, needs.LuxuryDaysOfStock, needs.LuxuryShort, needs.LuxuryMet, true),
+            };
+            if (needs.SpiceKnown)
+                goods.Add(new NeedGoodRow("Spice", needs.SpicePerDay, needs.SpiceStock, needs.SpiceDaysOfStock, false, needs.SpiceMet, true, true));
+            return goods.ToArray();
+        }
+
+        /// <summary>"+3 satisfaction" while last month's spice was met; otherwise "None (no penalty)".</summary>
+        public static string SpiceBonusText(ColonyNeedsView needs)
+            => needs.SpiceMet == true
+                ? FormatSatisfactionDelta(needs.SpiceBonus) + " satisfaction"
+                : "None (no penalty)";
+
+        /// <summary>Today's worm hazard on a spice world: struck (and the harvest share lost) or calm (and the odds).</summary>
+        public static string WormText(ColonyNeedsView needs)
+        {
+            string loss = Percent(needs.WormOutputLoss);
+            if (needs.WormHarvestFactorToday < 1)
+                return "Struck today: -" + loss + " spice harvest";
+            return "Calm today (" + Percent(needs.WormChancePerDay) + " a day, -" + loss + " harvest on a strike)";
+        }
+
+        static string Percent(double share)
+            => (share * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%";
 
         public static string FormatPerDay(double amount)
             => amount.ToString("0.##", CultureInfo.InvariantCulture) + " a day";
@@ -114,12 +140,13 @@ namespace Pulsar4X.Client
         public static string StatusText(NeedGoodRow good)
         {
             if (good.MonthlyMet)
-                return good.Met is bool met ? (met ? "Met" : "Short") : "-";
+                return good.Met is bool met ? (met ? "Met" : good.BonusOnly ? "Short (no penalty)" : "Short") : "-";
             return good.Short ? "Short" : "Supplied";
         }
 
+        /// <summary>Drawn in the warning colour. A bonus-only good is never a warning.</summary>
         public static bool StatusIsShort(NeedGoodRow good)
-            => good.MonthlyMet ? good.Met == false : good.Short;
+            => good.MonthlyMet ? good.Met == false && !good.BonusOnly : good.Short;
 
         public static string FormatSatisfactionDelta(double delta)
             => delta.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
@@ -171,8 +198,11 @@ namespace Pulsar4X.Client
 
             if (view.StaffWagePerDay > 0 || view.StaffWagesPerMonth > 0)
             {
-                ImGui.TextUnformatted("Staff wages " + view.StaffWagesPerMonth.ToString("C2", CultureInfo.CurrentCulture)
-                    + " a month (" + view.StaffWagePerDay.ToString("C2", CultureInfo.CurrentCulture) + " a day each).");
+                ImGui.TextUnformatted("Staff wages " + Stringify.Money(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture)
+                    + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
+                string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
+                if (exactWages.Length > 0 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(exactWages + " a month");
             }
 
             if (needs != null)
@@ -345,6 +375,10 @@ namespace Pulsar4X.Client
                 SummaryRow("Medical", FactorText(needs.MedicalFactor), "Shortage-death multiplier: 0.5 while medical supplies are met, else 1.");
                 SummaryRow("Goods growth", FactorText(needs.GoodsGrowthFactor), "Population growth from goods alone (already part of Growth).");
                 SummaryRow("Luxury pull", FactorText(needs.LuxuryMigrationPull), "Migration destination rank multiplier: 1.2 while luxuries are met.");
+                if (needs.SpiceKnown)
+                    SummaryRow("Spice bonus", SpiceBonusText(needs), "Satisfaction target bonus while last month's spice was met. No penalty when it is short.");
+                if (needs.WormsHere)
+                    WormRow(needs);
                 ImGui.EndTable();
             }
         }
@@ -363,6 +397,22 @@ namespace Pulsar4X.Client
             foreach (var part in needs.SatisfactionParts)
                 ImGui.TextUnformatted(SatisfactionPartLine(part));
             ImGui.EndTooltip();
+        }
+
+        static void WormRow(ColonyNeedsView needs)
+        {
+            bool struck = needs.WormHarvestFactorToday < 1;
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Styles.DescriptiveColor, "Worms");
+            ImGui.TableNextColumn();
+            if (struck)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+            ImGui.TextUnformatted(WormText(needs));
+            if (struck)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Worms on this spice world now and then cost the spice harvesters part of a day's harvest. Other mines are not touched.");
         }
 
         static void SummaryRow(string name, string value, string tip)

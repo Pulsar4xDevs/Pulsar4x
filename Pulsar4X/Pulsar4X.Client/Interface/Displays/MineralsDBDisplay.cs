@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using ImGuiNET;
 
 namespace Pulsar4X.Client
@@ -7,53 +6,69 @@ namespace Pulsar4X.Client
     public static class MineralsDBDisplay
     {
         /// <summary>Snapshot-based mineral-deposit display for UI ported to the API galaxy model
-        /// (amounts arrive pre-masked/obscured from the server).</summary>
-        public static void Display(this Pulsar4X.Api.MineralDepositsView deposits, int entityId)
+        /// (amounts arrive pre-masked/obscured from the server). Deposits are grouped by layer
+        /// (Crust, Mantle, Seabed); a layer the faction has not surveyed reads Locked.
+        /// <paramref name="geo"/> is the body's survey view, used to tell a locked layer from an empty one.</summary>
+        public static void Display(this Pulsar4X.Api.MineralDepositsView deposits, int entityId, Pulsar4X.Api.GeoSurveyView? geo = null)
         {
-            if(ImGui.BeginTable("###MineralTable" + entityId, 3, ImGuiTableFlags.BordersV | ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.RowBg))
+            if (GeoSurveyUi.MineralsArePartial(geo))
             {
-                ImGui.TableSetupColumn("Name");
-                ImGui.TableSetupColumn("Amount");
-                ImGui.TableSetupColumn("Accessibility");
-                ImGui.TableHeadersRow();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                ImGui.TextUnformatted("Surface survey only: amounts are approximate. A crust survey gives exact figures.");
+                ImGui.PopStyleColor();
+            }
 
-                foreach(var deposit in deposits.Deposits)
+            foreach (var group in GeoSurveyUi.GroupDeposits(deposits.Deposits, geo))
+            {
+                if (!group.Exists)
+                    continue;
+
+                ImGui.PushID("deposit-layer-" + group.Layer);
+                // A lone crust group needs no heading; grouping only matters once other layers exist.
+                bool showHeading = group.Layer != Pulsar4X.Api.DepositLayer.Crust || geo?.Layers is { Count: > 0 };
+                bool open = true;
+                if (showHeading)
+                    open = ImGui.TreeNodeEx(group.Title + "###layer", ImGuiTreeNodeFlags.DefaultOpen);
+                if (open)
                 {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.Text(deposit.Name);
-                    ImGui.TableNextColumn();
-                    switch (deposit.Access)
+                    if (group.Rows.Count == 0)
                     {
-                        case Pulsar4X.Api.DepositAccess.None:
-                            ImGui.Text("Uknown");
-                            break;
-                        case Pulsar4X.Api.DepositAccess.Partial:
-                            ImGui.Text("~" + deposit.Amount.ToString("#,###,###,###,###,###,##0"));
-                            break;
-                        case Pulsar4X.Api.DepositAccess.Full:
-                            ImGui.Text(deposit.Amount.ToString("#,###,###,###,###,###,##0"));
-                            break;
+                        ImGui.PushStyleColor(ImGuiCol.Text, group.Locked ? Styles.BadColor : Styles.DescriptiveColor);
+                        ImGui.TextUnformatted(group.Note);
+                        ImGui.PopStyleColor();
                     }
-                    ImGui.TableNextColumn();
-                    ImGui.Text(deposit.Accessibility.ToString("0.00"));
+                    else
+                    {
+                        DrawTable(group, entityId);
+                    }
+                    if (showHeading)
+                        ImGui.TreePop();
                 }
-
-                ImGui.EndTable();
+                ImGui.PopID();
             }
         }
 
-        /// <summary>
-        /// Obscures a value by applying a deterministic +/- 20% error margin.
-        /// The error is consistent for the same input value.
-        /// </summary>
-        private static long ObscureWithError(long value)
+        private static void DrawTable(DepositGroup<Pulsar4X.Api.MineralDepositRow> group, int entityId)
         {
-            // Use value's hash to get a deterministic factor between -0.20 and +0.20
-            var hash = value.GetHashCode();
-            var factor = (hash % 41 - 20) / 100.0;
-            return (long)(value * (1 + factor));
-        }
+            if (!ImGui.BeginTable("###MineralTable" + entityId + group.Layer, 3,
+                    ImGuiTableFlags.BordersV | ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.RowBg))
+                return;
+            ImGui.TableSetupColumn("Name");
+            ImGui.TableSetupColumn("Amount");
+            ImGui.TableSetupColumn("Accessibility");
+            ImGui.TableHeadersRow();
 
+            foreach (var deposit in group.Rows)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(deposit.Name);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(GeoSurveyUi.AmountText(deposit));
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(deposit.Accessibility.ToString("0.00"));
+            }
+            ImGui.EndTable();
+        }
     }
 }

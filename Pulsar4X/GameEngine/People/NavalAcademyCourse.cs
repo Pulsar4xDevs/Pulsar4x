@@ -485,21 +485,24 @@ public static class NavalAcademyCourse
         if (colony.Manager?.Game == null)
             return;
         var game = colony.Manager.Game;
+        // The colony's system stream, not game.RNG: this runs inside a system's processors, which can run on
+        // several threads at once, and a shared stream would be drawn in a different order every run.
+        var rng = colony.Manager.RNG;
         var generator = new GaussianRandom();
         int instruction = InstructionOf(colony);
         double mean = 100 + (row.TrainingPeriodInMonths - 24) + instruction;
         for (int i = 0; i < cohort.Count; i++)
         {
-            var commander = CommanderFactory.CreateAcademyGraduate(game);
+            var commander = CommanderFactory.CreateAcademyGraduate(game, rng);
             commander.CommissionedOn = at;
             commander.RankedOn = at;
-            commander.ExperienceCap = generator.NextBellCurve(game.RNG, 0, 300, mean, 33.333);
+            commander.ExperienceCap = generator.NextBellCurve(rng, 0, 300, mean, 33.333);
             if (commander.ExperienceCap > 30)
             {
                 double mu = 1 + (row.TrainingPeriodInMonths / 48.0) * 27;
                 double sigma = mu / 6.0;
                 commander.Experience = generator.NextBellCurve(
-                    game.RNG, 0, Math.Min(commander.ExperienceCap, 30), mu, sigma);
+                    rng, 0, Math.Min(commander.ExperienceCap, 30), mu, sigma);
             }
             else
             {
@@ -514,7 +517,7 @@ public static class NavalAcademyCourse
         ColonyCrewPoolDB.Of(colony).Add(cohort.SpeciesId, cohort.Count);
         if (colony.Manager == null)
             return;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.CrewGraduated,
             at,
             cohort.Count + " crew graduated into the pool",
@@ -542,7 +545,7 @@ public static class NavalAcademyCourse
         commander.Rank = rank;
         commander.RankedOn = at;
         string name = string.IsNullOrWhiteSpace(commander.Name) ? "An officer" : commander.Name;
-        EventManager.Instance.Publish(Event.Create(
+        colony.Manager.Game.Events.Publish(Event.Create(
             EventType.OfficerPromoted,
             at,
             name + " promoted to rank " + rank,
@@ -565,14 +568,14 @@ public static class NavalAcademyCourse
     {
         if (colony.Manager == null)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             colony.Id,
             colony.Manager.ManagerID,
             colony.FactionOwnerID));
         if (!personnel)
             return;
-        MessagePublisher.Instance.Publish(Message.Create(
+        colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.PersonnelChanged,
             colony.Id,
             colony.Manager.ManagerID,

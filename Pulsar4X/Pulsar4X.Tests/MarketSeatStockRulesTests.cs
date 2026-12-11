@@ -190,6 +190,34 @@ public class MarketSeatStockRulesTests
     }
 
     [Test]
+    public void Min_AFurtherGap_AddsToTheExistingJob()
+    {
+        Assert.That(IndustrySeat.HasHead(_earth), Is.True, "Warp Tech Earth starts with an industry head");
+        var (id, design) = BuildableGood();
+        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        long stock = storage.GetUnitsStoredByDesign(Good(id), false);
+        long queuedBefore = IndustryTools.QueuedOutput(_earth, design);
+        long orderedBefore = PartJobsOrdered(id);
+        int jobsBefore = ItemJobCount(id);
+        long perBatch = IndustryTools.OutputPerItem(design);
+        Assert.That(StockRules.Set(_earth, id, stock + queuedBefore + 10 * perBatch, null), Is.Null);
+
+        Assert.That(StockRules.QueueTowardMin(_earth), Is.EqualTo(1));
+        Assert.That(ItemJobCount(id) - jobsBefore, Is.EqualTo(1));
+        Assert.That(PartJobsOrdered(id) - orderedBefore, Is.EqualTo(10));
+
+        long stockNow = storage.GetUnitsStoredByDesign(Good(id), false);
+        long queuedNow = IndustryTools.QueuedOutput(_earth, design);
+        Assert.That(StockRules.Set(_earth, id, stockNow + queuedNow + 5 * perBatch, null), Is.Null);
+        Assert.That(StockRules.QueueTowardMin(_earth), Is.EqualTo(0), "the gap is added to the existing job");
+        Assert.That(ItemJobCount(id) - jobsBefore, Is.EqualTo(1), "no second job");
+        Assert.That(PartJobsOrdered(id) - orderedBefore, Is.EqualTo(15));
+    }
+
+    int ItemJobCount(string id) => _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+        .SelectMany(l => l.Jobs).Count(j => j.Refit == null && j.ItemGuid == id);
+
+    [Test]
     public void Min_QueuesNothing_WithoutAnIndustryHead()
     {
         Assert.That(IndustrySeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
@@ -290,9 +318,7 @@ public class MarketSeatStockRulesTests
         Assert.That(Policy.Rows["water"].AutoPriced, Is.True);
 
         string json = Game.Save(_game);
-        int next = EntityIDGenerator.NextId;
         var loaded = Game.Load(json);
-        EntityIDGenerator.NextId = Math.Max(next, EntityIDGenerator.NextId);
 
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
         var rules = earth.GetDataBlob<ColonyStockRulesDB>().Rules;

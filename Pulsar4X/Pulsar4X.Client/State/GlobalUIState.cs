@@ -31,6 +31,7 @@ namespace Pulsar4X.Client
         internal string? SimulationFaultReport { get; set; }
         //internal PulsarGuiWindow distanceRulerWindow { get; set; }
         internal static readonly Dictionary<Type, string> NamesForMenus = new() {
+            {typeof(ZoomToThisBlankMenuHelper), "Zoom to this"},
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
             {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
@@ -79,6 +80,9 @@ namespace Pulsar4X.Client
         /// an engine <c>Game</c> itself.</summary>
         public IGameLifecycle? Lifecycle { get; set; }
 
+        /// <summary>The scenario-creator seam, implemented and assigned by the composition root.</summary>
+        public IScenarioStore? Scenarios { get; set; }
+
         /// <summary>The UI half of bringing a game on screen, after <see cref="Lifecycle"/> has
         /// bound the faction and built the client: select the system, point the camera, open the
         /// default windows.</summary>
@@ -109,6 +113,8 @@ namespace Pulsar4X.Client
         internal SystemMapRendering? SelectedSysMapRender => GalacticMap == null ? null : GalacticMap.SelectedSysMapRender;
         internal DateTime PrimarySystemDateTime;
         internal EntityContextMenu? ContextMenu { get; set; }
+        private int? _mapContextMenuEntityId;
+        private bool _openMapContextMenu;
         internal Camera Camera;
         internal SDL3Window ViewPort { get; private set; }
 
@@ -133,6 +139,8 @@ namespace Pulsar4X.Client
         internal EntityState? PrimaryEntity { get; private set; }
         //internal SpaceMasterVM SpaceMasterVM;
         internal bool SMenabled = false;
+        /// <summary>The live lazy galaxy for the SM galaxy browser, set by the host. Read-only.</summary>
+        internal ISmGalaxySource? SmGalaxySource { get; set; }
         private string _previousSystemIdBeforeSM = "";
 
         internal Stack<IHotKeyHandler> HotKeys { get; private set; } = new();
@@ -165,6 +173,7 @@ namespace Pulsar4X.Client
 
             // Load game settings
             GameSettings = GameSettings.Load();
+            Interface.Widgets.PowerRingStyleState.SyncFrom(GameSettings);
 
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Star, 2f);
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Planet, 32f);
@@ -260,6 +269,7 @@ namespace Pulsar4X.Client
             this.Img_OneStep();
             this.Img_Pause();
             this.Img_Pin();
+            this.Img_ZoomToThis();
             this.Img_Play();
             this.Img_Power();
             this.Img_Rename();
@@ -382,6 +392,8 @@ namespace Pulsar4X.Client
             PrimaryEntity = null;
             SelectedStarSystemId = "";
             ContextMenu = null;
+            _mapContextMenuEntityId = null;
+            _openMapContextMenu = false;
             ActiveWindow = null;
             SMenabled = false;
         }
@@ -806,6 +818,39 @@ namespace Pulsar4X.Client
 
             PrimaryEntity = new EntityState(snapshot, starSys);
             ActiveWindow?.EntitySelectedAsPrimary(PrimaryEntity);
+        }
+
+        /// <summary>
+        /// Open the map entity context menu (rename / pin / primary) on the next ImGui frame.
+        /// Used for both nametag and body-disc right clicks; OpenPopup must run during ImGui.
+        /// </summary>
+        internal void RequestMapContextMenu(int entityId)
+        {
+            ContextMenu = new EntityContextMenu(this, entityId);
+            _mapContextMenuEntityId = entityId;
+            _openMapContextMenu = true;
+        }
+
+        internal void DisplayMapContextMenu()
+        {
+            if (_mapContextMenuEntityId is not int id)
+                return;
+            string name = "MapEntityContext##" + id;
+            if (_openMapContextMenu)
+            {
+                ImGui.OpenPopup(name);
+                _openMapContextMenu = false;
+            }
+            if (ImGui.BeginPopup(name))
+            {
+                ContextMenu?.Display();
+                ImGui.EndPopup();
+            }
+            else
+            {
+                _mapContextMenuEntityId = null;
+                ContextMenu = null;
+            }
         }
 
         internal void EntityClicked(int entityGuid, string starSys, MouseButtons button)

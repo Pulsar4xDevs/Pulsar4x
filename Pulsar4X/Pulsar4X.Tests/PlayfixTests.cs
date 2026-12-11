@@ -10,6 +10,7 @@ using Pulsar4X.Industry;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.People;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Technology;
@@ -48,8 +49,12 @@ public class PlayfixTests
         var data = _faction.GetDataBlob<FactionInfoDB>().Data;
         var report = Run(@"{ ""research"": ""Electromagnetic Sensors"" }, { ""days"": 10 }");
         Assert.That(report.FocusedSystem, Is.Not.Null);
-        // 5 points a day: unfocused (background) it was 5 every 10 days.
-        Assert.That(data.Techs["tech-electromagnetic-sensors"].ResearchProgress, Is.GreaterThanOrEqualTo(45));
+        // The lab makes 5 points a day at full power (unfocused/background it was 5 every 10 days). Its 1.5 MW, with the
+        // idle lines and the other base loads (about 3.8 MW in all), sits inside the 6 MW plant's 5.52 MW delivered, so a
+        // lab on its own never browns out and ten days is the full 50. The brownout the power balance pass intends comes
+        // when the refinery runs beside it (lab + refinery 6.2 MW, research about 54 %): see EarlyTechPowerSizingTests.
+        int progress = (int)data.Techs["tech-electromagnetic-sensors"].ResearchProgress;
+        Assert.That(progress, Is.InRange(45, 50), "ten days of a lab with nothing else running: full output, about 50 points");
 
         Recruitment.Refresh(_earth, _game.TimePulse.GameGlobalDateTime.AddMonths(1));
         var candidate = _earth.GetDataBlob<CandidatePoolDB>().Candidates.First();
@@ -106,6 +111,8 @@ public class PlayfixTests
     [Test]
     public void ColonyCreated_IsStampedWithTheDateTheColonyWasFounded()
     {
+        // L1 setup only; the founding gate itself is unchanged.
+        GeoSurveyLevels.GrantRecon(new NameResolver(_game, _faction).Body("Luna"), _faction.Id);
         var report = Run(@"{ ""days"": 20 }, { ""colonise"": { ""body"": ""Luna"" } }, { ""days"": 1 }");
         var created = report.Events.Single(e => e.Type == "ColonyCreated");
         Assert.That(created.Date, Is.GreaterThanOrEqualTo(new DateTime(2050, 1, 21)), "was the faction's start date, 2050-01-01");

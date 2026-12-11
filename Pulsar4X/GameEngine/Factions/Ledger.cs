@@ -22,6 +22,8 @@ public enum TransactionCategory
     CrewTransfer,
     /// <summary>Multi-faction phase 9: seed funds paid by a sponsor to charter a runtime NPC company, or returned on fold.</summary>
     Charter,
+    /// <summary>Geo survey phase 6: credits an NPC spends to put a survey station or mantle/seabed mine on its colony.</summary>
+    Construction,
 }
 
 public class Transaction
@@ -50,6 +52,9 @@ public class Transaction
         Amount = amount;
     }
 
+    /// <summary>A snapshot, so a reader can hold the row after the lock is released while a later trade may merge into the live row.</summary>
+    public Transaction Snapshot() => new(Date, Category, Description, Amount) { Count = Count };
+
     public override string ToString()
     {
         return $"{Date:yyyy-MM-dd} | {Category,-15} | {Description,-30} | {Amount,10:C2}";
@@ -63,6 +68,13 @@ public class Ledger
     [JsonProperty]
     private decimal _currentFunds;
 
+    // Systems that run in parallel can pay into the same faction, and the API thread reads the ledger while they do.
+    // Writers and readers all take this lock. Additions are exact decimals, so the total no longer depends on which
+    // thread paid first; the order of rows in the list still can. List methods return snapshots, so a later merge
+    // that mutates Amount on the live row cannot change what a reader already received.
+    [JsonIgnore]
+    private readonly object _lock = new();
+
     public Ledger()
     {
         _transactions = new List<Transaction>();
@@ -70,6 +82,12 @@ public class Ledger
     }
 
     public void AddTransaction(DateTime date, TransactionCategory category, string description, decimal amount)
+    {
+        lock (_lock)
+            AddTransactionLocked(date, category, description, amount);
+    }
+
+    void AddTransactionLocked(DateTime date, TransactionCategory category, string description, decimal amount)
     {
         // Trade rows are combined per day, description (item and counterparty) and direction, so routine market fills
         // add one row a day each instead of one per fill. The row keeps the first fill's time and counts the fills.
@@ -122,6 +140,12 @@ public class Ledger
 
     public void RemoveTransaction(int index)
     {
+        lock (_lock)
+            RemoveTransactionLocked(index);
+    }
+
+    void RemoveTransactionLocked(int index)
+    {
         if (index >= 0 && index < _transactions.Count)
         {
             _transactions.RemoveAt(index);
@@ -134,127 +158,148 @@ public class Ledger
 
     public List<Transaction> GetAllTransactions()
     {
-        return _transactions.OrderByDescending(t => t.Date).ToList();
+        lock (_lock)
+            return _transactions.OrderByDescending(t => t.Date).Select(t => t.Snapshot()).ToList();
     }
 
     public List<Transaction> GetTransactionsByCategory(TransactionCategory category)
     {
-        return _transactions
-            .Where(t => t.Category == category)
-            .OrderByDescending(t => t.Date)
-            .ToList();
+        lock (_lock)
+            return _transactions
+                .Where(t => t.Category == category)
+                .OrderByDescending(t => t.Date)
+                .Select(t => t.Snapshot())
+                .ToList();
     }
 
     public List<Transaction> GetTransactionsByMonth(int year, int month)
     {
-        return _transactions
-            .Where(t => t.Date.Year == year && t.Date.Month == month)
-            .OrderByDescending(t => t.Date)
-            .ToList();
+        lock (_lock)
+            return _transactions
+                .Where(t => t.Date.Year == year && t.Date.Month == month)
+                .OrderByDescending(t => t.Date)
+                .Select(t => t.Snapshot())
+                .ToList();
     }
 
     public List<Transaction> GetTransactionsByYear(int year)
     {
-        return _transactions
-            .Where(t => t.Date.Year == year)
-            .OrderByDescending(t => t.Date)
-            .ToList();
+        lock (_lock)
+            return _transactions
+                .Where(t => t.Date.Year == year)
+                .OrderByDescending(t => t.Date)
+                .Select(t => t.Snapshot())
+                .ToList();
     }
 
     public decimal GetTotalIncome()
     {
-        return _transactions.Where(t => t.IsIncome).Sum(t => t.Amount);
+        lock (_lock)
+            return _transactions.Where(t => t.IsIncome).Sum(t => t.Amount);
     }
 
     public decimal GetTotalExpenses()
     {
-        return _transactions.Where(t => t.IsExpense).Sum(t => t.Amount);
+        lock (_lock)
+            return _transactions.Where(t => t.IsExpense).Sum(t => t.Amount);
     }
 
     public decimal GetNetTotal()
     {
-        return _transactions.Sum(t => t.Amount);
+        lock (_lock)
+            return _transactions.Sum(t => t.Amount);
     }
 
-    public decimal GetCurrentFunds() => _currentFunds;
+    public decimal GetCurrentFunds()
+    {
+        lock (_lock)
+            return _currentFunds;
+    }
 
     public Dictionary<TransactionCategory, decimal> GetTotalsByCategory()
     {
-        return _transactions
-            .GroupBy(t => t.Category)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Sum(t => t.Amount)
-            );
+        lock (_lock)
+            return _transactions
+                .GroupBy(t => t.Category)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Sum(t => t.Amount)
+                );
     }
 
     public Dictionary<string, decimal> GetMonthlyTotals()
     {
-        return _transactions
-            .GroupBy(t => t.Month)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Sum(t => t.Amount)
-            );
+        lock (_lock)
+            return _transactions
+                .GroupBy(t => t.Month)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Sum(t => t.Amount)
+                );
     }
 
     public Dictionary<string, decimal> GetMonthlyTotalsByCategory(TransactionCategory category)
     {
-        return _transactions
-            .Where(t => t.Category == category)
-            .GroupBy(t => t.Month)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Sum(t => t.Amount)
-            );
+        lock (_lock)
+            return _transactions
+                .Where(t => t.Category == category)
+                .GroupBy(t => t.Month)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Sum(t => t.Amount)
+                );
     }
 
     public Dictionary<int, decimal> GetYearlyTotals()
     {
-        return _transactions
-            .GroupBy(t => t.Year)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Sum(t => t.Amount)
-            );
+        lock (_lock)
+            return _transactions
+                .GroupBy(t => t.Year)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Sum(t => t.Amount)
+                );
     }
 
     public Dictionary<int, decimal> GetYearlyTotalsByCategory(TransactionCategory category)
     {
-        return _transactions
-            .Where(t => t.Category == category)
-            .GroupBy(t => t.Year)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Sum(t => t.Amount)
-            );
+        lock (_lock)
+            return _transactions
+                .Where(t => t.Category == category)
+                .GroupBy(t => t.Year)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Sum(t => t.Amount)
+                );
     }
 
     public Dictionary<string, Dictionary<TransactionCategory, decimal>> GetMonthlyCategoryBreakdown()
     {
-        return _transactions
-            .GroupBy(t => t.Month)
-            .ToDictionary(
-                g => g.Key,
-                g => g.GroupBy(t => t.Category)
-                    .ToDictionary(
-                        cg => cg.Key,
-                        cg => cg.Sum(t => t.Amount)
-                    )
-            );
+        lock (_lock)
+            return _transactions
+                .GroupBy(t => t.Month)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.GroupBy(t => t.Category)
+                        .ToDictionary(
+                            cg => cg.Key,
+                            cg => cg.Sum(t => t.Amount)
+                        )
+                );
     }
 
     public Dictionary<int, Dictionary<TransactionCategory, decimal>> GetYearlyCategoryBreakdown()
     {
-        return _transactions
-            .GroupBy(t => t.Year)
-            .ToDictionary(
-                g => g.Key,
-                g => g.GroupBy(t => t.Category)
-                    .ToDictionary(
-                        cg => cg.Key,
-                        cg => cg.Sum(t => t.Amount)
-                    )
-            );
+        lock (_lock)
+            return _transactions
+                .GroupBy(t => t.Year)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.GroupBy(t => t.Category)
+                        .ToDictionary(
+                            cg => cg.Key,
+                            cg => cg.Sum(t => t.Amount)
+                        )
+                );
     }
 }

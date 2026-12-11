@@ -120,5 +120,32 @@ namespace Pulsar4X.Industry
             NumberCompleted = 0;
             Auto = auto;
         }
+
+        /// <summary>
+        /// A fresh job for the same item, used when Factory split divides an order across lines.
+        /// The copy has its own job id and a new batch size; it has not started.
+        /// </summary>
+        internal IndustryJob CopyForSplit(ushort batches)
+        {
+            var copy = new IndustryJob
+            {
+                TypeID = TypeID,
+                Status = IndustryJobStatus.Queued,
+                EnergyPerPoint = EnergyPerPoint,
+                EnergyUsed = 0,
+                StockThreshold = StockThreshold,
+                StockRuleCargoId = StockRuleCargoId,
+            };
+            copy.ItemGuid = ItemGuid;
+            copy.Name = Name;
+            copy.ResourcesRequiredRemaining = new Dictionary<string, long>(ResourcesRequiredRemaining);
+            copy.ResourcesCosts = ResourcesCosts;
+            copy.ProductionPointsLeft = ProductionPointsCost;
+            copy.ProductionPointsCost = ProductionPointsCost;
+            copy.NumberOrdered = batches;
+            copy.NumberCompleted = 0;
+            copy.Auto = Auto;
+            return copy;
+        }
     }
 }

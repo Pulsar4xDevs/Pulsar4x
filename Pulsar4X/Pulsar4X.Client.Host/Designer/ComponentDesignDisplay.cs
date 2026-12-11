@@ -9,9 +9,11 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
 using Pulsar4X.Extensions;
 using Pulsar4X.Industry;
 using Pulsar4X.Factions;
+using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 using Pulsar4X.Weapons;
@@ -54,6 +56,18 @@ namespace Pulsar4X.Client
         private static string[]? _techNames;
         private static int _techSelectedIndex = -1;
         private static string[]? _listNames;
+        // Solar panel stats, the same figures the ship designer shows. Rebuilt when the designer makes a new
+        // solar attribute (every input change) or the reference system changes.
+        private EnergySolarGenerationAtb? _solarPanel;
+        private (ComponentDesign design, int count)[] _solarPanelAsInstalled = Array.Empty<(ComponentDesign, int)>();
+        private double _solarArea;
+        private readonly SolarAt1AU _solar = new();
+        // Per-option stats of each dropdown, by property name, with the inputs they were built for. Rebuilt when the
+        // inputs change, not every frame (each option builds its own designer).
+        private readonly Dictionary<string, (List<DesignerInput> Inputs, List<DesignerOptionStats> Options)> _optionStats = new();
+        // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
+        // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
+        private readonly Dictionary<string, string> _keptOptionValues = new();
 
 
         private ComponentDesignDisplay() { }
@@ -90,6 +104,8 @@ namespace Pulsar4X.Client
             _saveError = null;
             _baselineDesign = null;
             _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
+            _optionStats.Clear();
+            _keptOptionValues.Clear();
 
             NoTemplateState = NoTemplateState.Created;
         }
@@ -104,6 +120,8 @@ namespace Pulsar4X.Client
             _saveError = null;
             _baselineDesign = component;
             _componentDesigner = new ComponentDesigner(blueprint, info.Data, techs);
+            _optionStats.Clear();
+            _keptOptionValues.Clear();
 
             NoTemplateState = NoTemplateState.Created;
 
@@ -114,9 +132,16 @@ namespace Pulsar4X.Client
             DesignerInputs.Apply(_componentDesigner, component.PropertyValues);
             foreach (var property in _componentDesigner.ComponentDesignProperties.Values)
             {
-                if (property.GuiHint != GuiHint.GuiFuelTypeSelection) continue;
-                var cargoTypesToDisplay = GetFuelTypes(property, info);
-                property.ListSelection = cargoTypesToDisplay.FindIndex(item => item.UniqueID == property.ValueString);
+                if (property.GuiHint == GuiHint.GuiFuelTypeSelection)
+                {
+                    var cargoTypesToDisplay = GetFuelTypes(property, info);
+                    property.ListSelection = cargoTypesToDisplay.FindIndex(item => item.UniqueID == property.ValueString);
+                }
+                else if (property.GuiHint == GuiHint.GuiTextSelectionFormula)
+                {
+                    property.SyncListSelectionFromFormula();
+                    _keptOptionValues[property.Name] = property.ResultAsString;
+                }
             }
         }
 
@@ -136,7 +161,7 @@ namespace Pulsar4X.Client
                 return;
             }
 
-            if (!TryGetDesignData(uiState, out var designInfo, out _))
+            if (!TryGetDesignData(uiState, out var designInfo, out var designTechs))
                 return;
 
             var windowContentSize = ImGui.GetContentRegionAvail();
@@ -147,7 +172,7 @@ namespace Pulsar4X.Client
                     "Different settings will determine the statistics and capabilities\n" +
                     "of the component.");
 
-                GuiDesignUI(uiState, designInfo); //Part design
+                GuiDesignUI(uiState, designInfo, designTechs); //Part design
             }
             ImGui.EndChild();
             ImGui.SameLine();
@@ -196,6 +221,8 @@ namespace Pulsar4X.Client
                         Template = null;
                         _componentDesigner = null;
                         _baselineDesign = null;
+                        _optionStats.Clear();
+                        _keptOptionValues.Clear();
                         _nameInputBuffer = new byte[128];
                     }
                 }
@@ -203,7 +230,7 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        internal void GuiDesignUI(GlobalUIState uiState, FactionInfoDB designInfo) //Creates all UI elements need for designing the Component
+        internal void GuiDesignUI(GlobalUIState uiState, FactionInfoDB designInfo, FactionTechDB designTechs) //Creates all UI elements need for designing the Component
         {
             // FIXME: compact mode should be an option in the game settings?
             // if (ImGui.Button("Compact"))
@@ -222,6 +249,8 @@ namespace Pulsar4X.Client
                     if (p.GuiHint == GuiHint.GuiSelectionMinMaxRange && !string.IsNullOrEmpty(p.PairedPropertyName))
                         pairedPartners.Add(p.PairedPropertyName);
                 }
+                // The second of a linked pair (a fuel tank's radius) is drawn with the first.
+                pairedPartners.UnionWith(DesignerWidgetHelper.LinkedPartnersDrawnEarlier(_componentDesigner));
 
                 foreach (ComponentDesignProperty attribute in _componentDesigner.ComponentDesignProperties.Values) //For each property of the comp type
                 {
@@ -241,7 +270,10 @@ namespace Pulsar4X.Client
                                 GuiHintTechSelection(attribute, designInfo);
                                 break;
                             case GuiHint.GuiSelectionMaxMin: //Set a value
-                                GuiHintMaxMin(attribute);
+                                if (DesignerWidgetHelper.TryGetLinkedPartner(_componentDesigner, attribute, out var linkedPartner))
+                                    GuiHintLinkedMaxMin(attribute, linkedPartner);
+                                else
+                                    GuiHintMaxMin(attribute);
                                 break;
                             case GuiHint.GuiSelectionMaxMinInt:
                                 GuiHintMaxMinInt(attribute);
@@ -259,7 +291,7 @@ namespace Pulsar4X.Client
                                 GuiHintOrdnanceSelection(attribute, designInfo);
                                 break;
                             case GuiHint.GuiTextSelectionFormula:
-                                GuiHintTextSelectionFormula(attribute);
+                                GuiHintTextSelectionFormula(attribute, designInfo, designTechs);
                                 break;
                             case GuiHint.GuiFuelTypeSelection:
                                 GuiHintFuelTypeSelection(attribute, designInfo);
@@ -350,6 +382,18 @@ namespace Pulsar4X.Client
                         "m^3",
                         "Volume");
 
+                    if (DesignerWidgetHelper.TryGetFuelCapacity(_componentDesigner, out double fuelCapacity))
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text("Fuel Capacity");
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip("The fuel this part holds once built.");
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(ComponentUpgradeHelper.FormatValue(fuelCapacity, "m^3"));
+                    }
+
                     if(_componentDesigner.CrewReqValue > 0)
                     {
                         ImGui.TableNextColumn();
@@ -398,16 +442,35 @@ namespace Pulsar4X.Client
                         }
                         else if(attribute.IsEnabled && attribute.GuiHint == GuiHint.GuiFuelTypeSelection)
                         {
-                            var cargo = (ProcessedMaterial)designInfo.Data.CargoGoods.GetMaterial(attribute.ValueString);
+                            // The fuel may still be locked; show its name, or the id when the faction does not know it.
+                            var cargo = DesignerWidgetHelper.FindGood(designInfo, attribute.ValueString);
                             ImGui.TableNextColumn();
                             ImGui.Text("");
                             ImGui.SameLine();
                             ImGui.Text(attribute.Name); // "Fuel Type" on engines, "Launch Fuel" on a launch complex
                             ImGui.TableNextColumn();
-                            ImGui.Text(cargo.Name);
-                            if(ImGui.IsItemHovered())
-                                ImGui.SetTooltip(cargo.Description);
+                            ImGui.Text(cargo?.Name ?? attribute.ValueString);
+                            if(cargo is ProcessedMaterial fuel && ImGui.IsItemHovered())
+                                ImGui.SetTooltip(fuel.Description);
                         }
+                    }
+
+                    var panel = SolarAt1AU.LivePanel(_componentDesigner);
+                    if (panel != null)
+                        GuiSolarRows(panel, designInfo);
+                    // The template's rows give max jump mass and energy per tonne; this adds a jump at max hull.
+                    foreach (var row in JumpDriveStats.ForComponent(JumpDriveStats.LiveDrive(_componentDesigner)))
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.Text("");
+                        ImGui.SameLine();
+                        ImGui.Text(row.Label);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(row.Tooltip);
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(row.Value);
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(row.Tooltip);
                     }
                     ImGui.EndTable();
                 }
@@ -485,14 +548,13 @@ namespace Pulsar4X.Client
 
                     foreach (var kvp in _componentDesigner.ResourceCostValues)
                     {
-                        var resource = designInfo.Data.CargoGoods.GetAny(kvp.Key);
-                        if (resource == null)
-                            resource = (ICargoable)designInfo.IndustryDesigns[kvp.Key];
+                        // A locked good (carbon-fibre before Composite Materials) or an unknown id still gets a row.
+                        string resourceName = DesignerWidgetHelper.GoodName(designInfo, kvp.Key);
 
                         ImGui.TableNextColumn();
                         ImGui.Text("");
                         ImGui.SameLine();
-                        ImGui.Text(resource.Name);
+                        ImGui.Text(resourceName);
                         ImGui.TableNextColumn();
 
                         double? oldAmount = null;
@@ -513,12 +575,59 @@ namespace Pulsar4X.Client
                             oldAmount,
                             kvp.Value,
                             null,
-                            resource.Name,
+                            resourceName,
                             isResourceCost: true);
                     }
                     ImGui.EndTable();
                 }
             }
+        }
+
+        /// <summary>
+        /// A solar panel's collector area and its output 1 AU from the reference star, worked out the way the ship
+        /// designer does for its fitted collectors, here for one panel.
+        /// </summary>
+        private void GuiSolarRows(EnergySolarGenerationAtb panel, FactionInfoDB designInfo)
+        {
+            bool changed = !ReferenceEquals(panel, _solarPanel);
+            if (changed)
+            {
+                _solarPanel = panel;
+                var design = new ComponentDesign();
+                design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
+                _solarPanelAsInstalled = new[] { (design, 1) };
+                _solarArea = ShipDesign.GetSolarCollectionArea(_solarPanelAsInstalled);
+            }
+            var lifecycle = GameLifecycle.Instance;
+            _solar.Refresh(lifecycle?.SelectedSystem, designInfo, lifecycle?.Faction?.Id ?? -1, _solarPanelAsInstalled, changed);
+
+            string areaTip = double.IsNaN(_solarArea)
+                ? "Invalid collector data or area overflow."
+                : "Area that converts sunlight. Zero when the panel has no efficiency or no absorption band.";
+            ImGui.TableNextColumn();
+            ImGui.Text("");
+            ImGui.SameLine();
+            ImGui.Text("Collector Area");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(areaTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(double.IsNaN(_solarArea) ? "invalid" : Stringify.Quantity(_solarArea) + " m²");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(areaTip);
+
+            string outputTip = double.IsFinite(_solar.Output)
+                ? _solar.Tooltip("What one panel absorbs")
+                : "Solar output depends on local illumination and spectrum (no star to measure against).";
+            ImGui.TableNextColumn();
+            ImGui.Text("");
+            ImGui.SameLine();
+            ImGui.Text(_solar.Label);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(double.IsFinite(_solar.Output) ? Stringify.Power(_solar.Output) : "unknown");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
         }
 
         /// <summary>
@@ -593,7 +702,33 @@ namespace Pulsar4X.Client
         private void GuiHintMaxMin(ComponentDesignProperty property)
         {
             Title(property.Name, property.Description);
+            MaxMinSliders(property);
+            ImGui.NewLine();
+        }
 
+        /// <summary>
+        /// A linked pair (a fuel tank's volume and radius) as one widget. Either slider sets its own value and becomes
+        /// the input; the other follows and is greyed as the computed one, but stays editable so it can be made the
+        /// input instead.
+        /// </summary>
+        private void GuiHintLinkedMaxMin(ComponentDesignProperty first, ComponentDesignProperty second)
+        {
+            Title(first.Name + " ↔ " + second.Name, "Set either one; the other follows.");
+
+            foreach (var property in new[] { first, second })
+            {
+                if (property.IsLinkDerived)
+                    ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                Title(DesignerWidgetHelper.LinkedLabel(property), property.Description);
+                if (property.IsLinkDerived)
+                    ImGui.PopStyleColor();
+                MaxMinSliders(property);
+            }
+            ImGui.NewLine();
+        }
+
+        private void MaxMinSliders(ComponentDesignProperty property)
+        {
             property.SetMax();
             property.SetMin();
             //attribute.SetValue();
@@ -606,23 +741,22 @@ namespace Pulsar4X.Client
             double step = DesignerModifierStep.Amount(property.StepValue, io.KeyShift, io.KeyCtrl);
             double fstep = DesignerModifierStep.Amount(property.StepValue, false, true);
             IntPtr valPtr;
-            IntPtr maxPtr;
-            IntPtr minPtr;
             IntPtr stepPtr;
             IntPtr fstepPtr;
 
             unsafe
             {
                 valPtr = new IntPtr(&val);
-                maxPtr = new IntPtr(&max);
-                minPtr = new IntPtr(&min);
                 stepPtr = new IntPtr(&step);
                 fstepPtr = new IntPtr(&fstep);
             }
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.SliderScalar("##scaler" + property.Name, ImGuiDataType.Double, valPtr, minPtr, maxPtr))
+            bool slid = property.LogScale
+                ? DotSlider.SliderDoubleLog("##scaler" + property.Name, ref val, min, max, property.StepValue)
+                : DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max);
+            if (slid)
             {
                 property.SetValueFromInput(val);
             }
@@ -631,7 +765,6 @@ namespace Pulsar4X.Client
                 property.SetValueFromInput(val);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(DesignerModifierStep.Tooltip);
-            ImGui.NewLine();
         }
 
         private void GuiHintMaxMinInt(ComponentDesignProperty property)
@@ -652,7 +785,10 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if(ImGui.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max))
+            bool slid = property.LogScale
+                ? DotSlider.SliderIntLog("##scaler" + property.Name, ref val, (int)min, (int)max, property.StepValue)
+                : DotSlider.SliderInt("##scaler" + property.Name, ref val, (int)min, (int)max);
+            if(slid)
             {
                 property.SetValueFromInput(val);
             }
@@ -1021,15 +1157,8 @@ namespace Pulsar4X.Client
 
         private void GuiHintOrdnanceSelection(ComponentDesignProperty property, FactionInfoDB designInfo)
         {
-            var dict = designInfo.MissileDesigns;
-            _listNames = new string[dict.Count];
-            OrdnanceDesign[] ordnances = new OrdnanceDesign[dict.Count];
-            int i = 0;
-            foreach (var kvp in dict)
-            {
-                _listNames[i] = kvp.Value.Name;
-                ordnances[i] = kvp.Value;
-            }
+            var (names, ordnances) = OrdnanceSelectionList.Build(designInfo.MissileDesigns);
+            _listNames = names;
 
             Title(property.Name, property.Description);
 
@@ -1092,39 +1221,141 @@ namespace Pulsar4X.Client
             return cargoTypesToDisplay;
         }
 
-        private void GuiHintTextSelectionFormula(ComponentDesignProperty property)
+        /// <summary>
+        /// Reads whatever the designer UI would read for this property's GuiHint,
+        /// without drawing. Headless tests call this to cover the same getters as a frame,
+        /// including the Mineral Type path that used to call <c>Value</c> / <c>DResult</c>
+        /// on a string and crash.
+        /// </summary>
+        internal static void ReadGuiHintValues(ComponentDesignProperty property)
         {
-            _listNames = new string[property.GuidDictionary.Count];
-
-            int i = 0;
-            foreach (var kvp in property.GuidDictionary)
+            _ = property.IsEnabled;
+            _ = property.Description;
+            switch (property.GuiHint)
             {
-                _listNames[i] = (string)kvp.Key;
-                i++;
+                case 0:
+                case GuiHint.None:
+                    break;
+                case GuiHint.GuiTextDisplay:
+                    // The stats table reads Value inside a try/catch so non-numeric
+                    // display text is skipped rather than crashing the designer.
+                    try { _ = property.Value; }
+                    catch { }
+                    break;
+                case GuiHint.GuiSelectionMaxMin:
+                case GuiHint.GuiSelectionMaxMinInt:
+                case GuiHint.GuiSelectionMinMaxRange:
+                case GuiHint.GuiEnumSelectionList:
+                case GuiHint.GuiTechSelectionList:
+                case GuiHint.GuiOrdnanceSelectionList:
+                    _ = property.Value;
+                    break;
+                case GuiHint.GuiTextSelectionFormula:
+                    _ = property.ResultAsString;
+                    property.SyncListSelectionFromFormula();
+                    break;
+                case GuiHint.GuiFuelTypeSelection:
+                    _ = property.ValueString;
+                    break;
+                case GuiHint.GuiTechCategorySelection:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException();
             }
+        }
+
+        private void GuiHintTextSelectionFormula(ComponentDesignProperty property, FactionInfoDB designInfo, FactionTechDB designTechs)
+        {
+            // Options the faction has not unlocked are not listed, unless the edited design uses one.
+            _keptOptionValues.TryGetValue(property.Name, out var keepValue);
+            var visible = DesignerWidgetHelper.VisibleOptions(designInfo.Data, property, keepValue);
+            var fallback = DesignerWidgetHelper.FallbackOption(Template!, property, visible);
+            if (fallback != null)
+                property.SetValueFromDictionaryExpression(fallback);
+            _listNames = visible.ToArray();
+
+            property.SyncListSelectionFromFormula();
+            int selection = visible.IndexOf(property.SelectedDictionaryKey ?? "");
 
             Title(property.Name, property.Description);
 
-            ImGui.TextWrapped(property.Value.ToString());
+            ImGui.TextWrapped(property.ResultAsString);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            if (ImGui.Combo("###Select", ref selection, _listNames, _listNames.Length))
             {
-                var key = _listNames[property.ListSelection];
-                var value = property.GuidDictionary[key];
-                property.SetValueFromDictionaryExpression(_listNames[property.ListSelection]);
+                property.SetValueFromDictionaryExpression(_listNames[selection]);
+                property.SyncListSelectionFromFormula();
             }
+
+            // A dropdown whose options change the cost (a fuel tank's shell material) gets a comparison table;
+            // one whose options all cost the same (a mine's mineral) does not.
+            var options = OptionStatsFor(property, designInfo, designTechs).Where(o => visible.Contains(o.Label)).ToList();
+            if (DesignerWidgetHelper.OptionsDiffer(options))
+                GuiOptionComparison(property, options, designInfo);
+        }
+
+        private List<DesignerOptionStats> OptionStatsFor(ComponentDesignProperty property, FactionInfoDB designInfo, FactionTechDB designTechs)
+        {
+            var inputs = DesignerInputs.Extract(_componentDesigner!);
+            if (_optionStats.TryGetValue(property.Name, out var cached) && cached.Inputs.SequenceEqual(inputs))
+                return cached.Options;
+            var options = DesignerInputs.OptionStats(designInfo.Data, designTechs, Template!, inputs, property.Name);
+            _optionStats[property.Name] = (inputs, options);
+            return options;
+        }
+
+        private void GuiOptionComparison(ComponentDesignProperty property, List<DesignerOptionStats> options, FactionInfoDB designInfo)
+        {
+            var rows = DesignerWidgetHelper.OptionRows(options, property.SelectedDictionaryKey,
+                ComponentUpgradeHelper.DisplayUnits(_componentDesigner!),
+                id => DesignerWidgetHelper.GoodName(designInfo, id));
+
+            if (ImGui.BeginTable("OptionComparison", 4, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            {
+                ImGui.TableSetupColumn(property.Name, ImGuiTableColumnFlags.WidthStretch, 0.4f);
+                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthStretch, 0.2f);
+                ImGui.TableSetupColumn("Cost", ImGuiTableColumnFlags.WidthStretch, 0.2f);
+                ImGui.TableSetupColumn("Build Points", ImGuiTableColumnFlags.WidthStretch, 0.2f);
+                ImGui.TableHeadersRow();
+
+                foreach (var row in rows)
+                {
+                    ImGui.TableNextColumn();
+                    if (ImGui.Selectable(row.Label, row.Selected, ImGuiSelectableFlags.SpanAllColumns))
+                    {
+                        property.SetValueFromDictionaryExpression(row.Label);
+                        property.SyncListSelectionFromFormula();
+                    }
+                    if (ImGui.IsItemHovered() && row.Details.Length > 0)
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.TextUnformatted(row.Details);
+                        ImGui.EndTooltip();
+                    }
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(row.Mass);
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(row.Cost);
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(row.BuildPoints);
+                }
+                ImGui.EndTable();
+            }
+            ImGui.NewLine();
         }
 
         private void GuiHintTechCategorySelection(ComponentDesignProperty property, GlobalUIState uiState)
         {
-            _listNames = new string[GameLifecycle.Instance!.Game!.TechCategories.Count];
+            // Only categories that hold a tech, plus Designs (the scientist roll's list).
+            var categoryIds = Pulsar4X.People.CommanderFactory.TechCategoryRollWeights(GameLifecycle.Instance!.Game!);
+            _listNames = new string[categoryIds.Count];
 
             int i = 0;
-            foreach (var kvp in GameLifecycle.Instance!.Game!.TechCategories)
+            foreach (var (id, _) in categoryIds)
             {
-                _listNames[i] = (string)kvp.Value.Name;
+                _listNames[i] = GameLifecycle.Instance!.Game!.TechCategories[id].Name;
                 i++;
             }
 

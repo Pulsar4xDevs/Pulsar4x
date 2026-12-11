@@ -88,8 +88,9 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             // Need to unlock the starting data in the game
             // foreach(var id in game.StartingGameData.DefaultItems["player-starting-items"].Items)
@@ -148,8 +149,9 @@ namespace Pulsar4X.Factions
             var factionEntity = Entity.Create();
             game.GlobalManager.AddEntity(factionEntity, blobs);
 
-            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents);
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = FactionEventLog.Create(factionEntity.Id, game.TimePulse, game.Settings.DefaultHaltOnEvents,
+                game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             // Add this faction to the SM's access list.
             game.SpaceMaster.SetAccess(factionEntity.Id, AccessRole.SM);
@@ -179,8 +181,8 @@ namespace Pulsar4X.Factions
 
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
             factionInfo.EventLog.Unsubscribe();
-            factionInfo.EventLog = SpaceMasterEventLog.Create();
-            factionInfo.EventLog.Subscribe();
+            factionInfo.EventLog = SpaceMasterEventLog.Create(game.Settings.Retention?.EventLog);
+            factionInfo.EventLog.Subscribe(game.Events);
 
             return faction;
         }
@@ -486,8 +488,8 @@ namespace Pulsar4X.Factions
                 if (listed >= CeresStart.ChartCount)
                     break;
                 var geo = body.GetDataBlob<GeoSurveyableDB>();
-                geo.GeoSurveyStatus[survey.Id] = 0;
-                body.GetDataBlob<MineralsDB>().GrantFactionPartialAccess(surveyInfo.FactionMask);
+                GeoSurveyLevels.MarkComplete(geo, survey.Id, GeoSurveyLevels.CrustLevel);
+                body.GetDataBlob<MineralsDB>().GrantFactionAccess(surveyInfo.FactionMask);
                 if (!IntelBook.TryConsign(
                         depot,
                         survey,

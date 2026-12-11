@@ -116,11 +116,19 @@ public class PrefabFacilitiesTests
         // Multi-faction phase 7a: farms and ice mines are site-built (no crate template yet).
         static bool Food(ComponentDesign d) => d.UniqueID.Contains("farm") || d.UniqueID == "default-design-ice-mine";
         Assert.That(SiteOnly(mars).Where(d => !Grid(d) && !Food(d)), Is.Empty);
-        Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-2", "default-design-grid-battery-50t",
+        Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-4", "default-design-grid-battery-50t",
             "default-design-farm-small", "default-design-ice-mine" }));
 
-        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID), Is.EqualTo(new[] { "default-design-city-hall" }));
-        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EqualTo(new[] { "default-design-city-hall" }));
+        // NPC labs: Luna Concord and Ceres Depot also start with a research lab and an L1
+        // construction site (both site-built). City hall remains unique to these two outposts.
+        var lunaAndCeresSites = new[]
+        {
+            "default-design-city-hall",
+            "default-design-local-construction-site",
+            "default-design-research-lab",
+        };
+        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
+        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
     }
 
     [Test]
@@ -248,11 +256,8 @@ public class PrefabFacilitiesTests
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
         var tech = faction.GetDataBlob<FactionTechDB>();
         var failures = new List<string>();
-        // Older ordnance templates name attribute classes that no longer exist; tracked separately.
-        var knownBroken = new HashSet<string> { "missile-payload", "missile-electronics-suite", "ordnance-cargo-hold" };
         foreach (var (id, template) in store.ComponentTemplates)
         {
-            if (knownBroken.Contains(id)) continue;
             try { new ComponentDesigner(template, data, tech, "probe-" + id); }
             catch (System.Exception e) { failures.Add(id + ": " + e.Message); }
         }

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Engine;
 
 namespace Pulsar4X.Energy
 {
@@ -102,6 +104,15 @@ namespace Pulsar4X.Energy
         [JsonProperty]
         public Dictionary<PowerTier, double> TierSatisfaction { get; internal set; } = new();
 
+        /// <summary>
+        /// Who gets delivered power first, top first, with the battery charge and discharge as entries
+        /// (<see cref="PowerPriorityOrder.Default"/> unless the player reorders it). A save without
+        /// the field loads the default; Replace keeps a load from appending to it. Read it through
+        /// <see cref="ColonyPowerProcessor.PriorityOrder"/>, which falls back to the default for a bad list.
+        /// </summary>
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+        public List<PowerPriority> PriorityOrder { get; internal set; } = PowerPriorityOrder.Default.ToList();
+
         /// <summary>Fuel each fuel's plants would burn per day at full output, kg/day, by fuel id.</summary>
         [JsonProperty]
         public Dictionary<string, double> FuelAtFull_kgPerDay { get; internal set; } = new();
@@ -140,24 +151,51 @@ namespace Pulsar4X.Energy
         [JsonProperty]
         public HashSet<string> FuelOut { get; internal set; } = new();
 
-        /// <summary>Days of history kept. The oldest sample drops when a new day is added.</summary>
-        public const int HistoryDays = 90;
+        /// <summary>Days of daily history kept by default (<see cref="HistoryRetention.DailyDays"/>).</summary>
+        public const int HistoryDays = HistoryRetention.DefaultDailyDays;
 
         /// <summary>
-        /// One sample per daily pass, oldest first, at most <see cref="HistoryDays"/>.
-        /// Saved with the blob. A save from before this field loads with an empty history.
+        /// The grid's history: one sample per daily pass for <see cref="HistoryRetention.DailyDays"/>, then
+        /// weekly, monthly and yearly rollups (<see cref="GameSettings.Retention"/>). Saved with the blob.
         /// </summary>
         [JsonProperty]
-        public List<ColonyPowerSample> History { get; internal set; } = new();
+        public TieredHistory<ColonyPowerSample> PowerHistory { get; internal set; } = new();
+
+        /// <summary>
+        /// The daily tier of <see cref="PowerHistory"/>: one sample per daily pass, oldest first.
+        /// Saved inside <see cref="PowerHistory"/>.
+        /// </summary>
+        [JsonIgnore]
+        public List<ColonyPowerSample> History
+        {
+            get => (PowerHistory ??= new()).Daily;
+            internal set => (PowerHistory ??= new()).Daily = value;
+        }
+
+        /// <summary>
+        /// A save from before <see cref="PowerHistory"/> wrote the daily list as "History"; it loads into the daily tier.
+        /// Never written.
+        /// </summary>
+        [JsonProperty("History", NullValueHandling = NullValueHandling.Ignore)]
+        private List<ColonyPowerSample>? LegacyHistory
+        {
+            get => null;
+            set
+            {
+                if (value != null)
+                    History = value;
+            }
+        }
 
         /// <summary>
         /// Adds a day's sample. A second pass on the same day replaces that day's sample,
         /// so the history stays one sample per day. When the new sample is more than a day after
         /// the last one (a background system runs its daily pass less often), each missing day is
         /// filled with a sample linearly interpolated between the two. This is for display only.
-        /// Only the fills that the <see cref="HistoryDays"/> cap keeps are computed.
+        /// Days past the daily tier roll up into the coarser tiers of <paramref name="limits"/>
+        /// (the defaults when null).
         /// </summary>
-        internal void RecordDay(ColonyPowerSample sample)
+        internal void RecordDay(ColonyPowerSample sample, HistoryRetention? limits = null)
         {
             // A save that wrote "History": null loads as null. Treat it as empty.
             History ??= new List<ColonyPowerSample>();
@@ -172,13 +210,8 @@ namespace Pulsar4X.Energy
                 }
                 if (gapDays > 1)
                 {
-                    // Fill days 1..gapDays-1 after the last sample. The new sample takes one slot, so
-                    // at most HistoryDays - 1 fills survive the cap: skip the older ones, and if any
-                    // are skipped, every existing sample would be dropped too.
-                    int firstFill = Math.Max(1, gapDays - (HistoryDays - 1));
-                    if (firstFill > 1)
-                        History.Clear();
-                    for (int k = firstFill; k < gapDays; k++)
+                    // Fill days 1..gapDays-1 after the last sample. Fills past the daily tier roll up with the rest.
+                    for (int k = 1; k < gapDays; k++)
                     {
                         double t = (double)k / gapDays;
                         History.Add(new ColonyPowerSample(
@@ -193,9 +226,10 @@ namespace Pulsar4X.Energy
                 }
             }
             History.Add(sample);
-            if (History.Count > HistoryDays)
-                History.RemoveRange(0, History.Count - HistoryDays);
+            PowerHistory.Trim(limits ?? DefaultHistoryLimits);
         }
+
+        static readonly HistoryRetention DefaultHistoryLimits = new();
 
         private static double Lerp(double a, double b, double t) => a + (b - a) * t;
 
@@ -221,6 +255,7 @@ namespace Pulsar4X.Energy
             Plants = db.Plants.Select(p => p with { }).ToList();
             DemandByTier = new Dictionary<PowerTier, double>(db.DemandByTier);
             TierSatisfaction = new Dictionary<PowerTier, double>(db.TierSatisfaction);
+            PriorityOrder = db.PriorityOrder == null ? PowerPriorityOrder.Default.ToList() : new List<PowerPriority>(db.PriorityOrder);
             FuelAtFull_kgPerDay = new Dictionary<string, double>(db.FuelAtFull_kgPerDay);
             LastRecalc = db.LastRecalc;
             IdleStateKey = db.IdleStateKey;
@@ -230,7 +265,7 @@ namespace Pulsar4X.Energy
             LastDispatch = db.LastDispatch;
             Short = db.Short;
             FuelOut = new HashSet<string>(db.FuelOut);
-            History = db.History == null ? new List<ColonyPowerSample>() : new List<ColonyPowerSample>(db.History);
+            PowerHistory = db.PowerHistory == null ? new() : new TieredHistory<ColonyPowerSample>(db.PowerHistory);
         }
 
         public override object Clone() => new ColonyPowerDB(this);
@@ -242,8 +277,24 @@ namespace Pulsar4X.Energy
     /// the day's average battery charge (taken from the grid, before loss) and discharge (given
     /// to the grid). Power in kW, storage in kJ. Samples from before battery charging read 0 for both.
     /// </summary>
+    /// A rolled-up sample (<see cref="ColonyPowerDB.PowerHistory"/>) holds the day-weighted mean of each power and the
+    /// stored energy at the end of its last day.
     public sealed record ColonyPowerSample(DateTime Date, double Demand_kW, double Generation_kW, double Delivered_kW, double Stored_kJ,
-        double Charge_kW = 0, double Discharge_kW = 0);
+        double Charge_kW = 0, double Discharge_kW = 0) : IRollupSample<ColonyPowerSample>
+    {
+        public static ColonyPowerSample Rollup(ColonyPowerSample older, int olderDays, ColonyPowerSample newer, int newerDays)
+        {
+            double Mean(double a, double b) => (a * olderDays + b * newerDays) / (olderDays + newerDays);
+            return new ColonyPowerSample(
+                older.Date,
+                Mean(older.Demand_kW, newer.Demand_kW),
+                Mean(older.Generation_kW, newer.Generation_kW),
+                Mean(older.Delivered_kW, newer.Delivered_kW),
+                newer.Stored_kJ,
+                Mean(older.Charge_kW, newer.Charge_kW),
+                Mean(older.Discharge_kW, newer.Discharge_kW));
+        }
+    }
 
     /// <summary>
     /// One consumer line: a design (or life support) and its total draw. A production facility draws

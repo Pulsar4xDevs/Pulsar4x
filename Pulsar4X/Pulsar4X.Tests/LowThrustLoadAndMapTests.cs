@@ -21,7 +21,7 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Low-thrust fixes from the warp-start playtest, on the scenario's own Ion Test Ship:
+/// Low-thrust fixes from the Testing-scenario playtest, on the scenario's own Ion Test Ship:
 /// the electric drive is a registered must-run load (listed in the power tab, demand follows the
 /// throttle while burning, zero otherwise), and a burning spiral projects and draws as Newtonian thrust.
 /// </summary>
@@ -29,7 +29,7 @@ namespace Pulsar4X.Tests;
 public class LowThrustLoadAndMapTests
 {
     const string BaseMod = "Pulsar4x";
-    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+    const string TestingScenario = "Pulsar4x.Scenario.Testing";
 
     Game _game = null!;
     Entity _faction = null!;
@@ -41,7 +41,7 @@ public class LowThrustLoadAndMapTests
     {
         ModsState.RefreshModsList("Data");
         var paths = new List<string> { ModsState.AvailableMods.Single(m => m.Mod.ModName == BaseMod).Path };
-        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), TestingScenario);
         var catalog = GameLifecycle.BuildCatalog(store);
         var systems = catalog.Systems.Where(s => s.StartingBodies.Count > 0).ToList();
         var request = new NewGameRequest(
@@ -200,21 +200,21 @@ public class LowThrustLoadAndMapTests
         Assert.That(booked, Is.GreaterThan(0));
 
         int shipId = _ship.Id;
-        var nextId = EntityIDGenerator.NextId;
-        var counter = Game.EntityIDCounter;
+        var nextId = _game.NextEntityID;
+        var counter = _game.EntityIDCounter;
         Game loaded;
         try
         {
             string json = Game.Save(_game);
-            EntityIDGenerator.NextId = 0;
-            Game.EntityIDCounter = 0;
+            _game.NextEntityID = 0;
+            _game.EntityIDCounter = 0;
             loaded = Game.Load(json);
             loaded.Settings.EnforceSingleThread = true;
         }
         finally
         {
-            if (Game.EntityIDCounter < counter) Game.EntityIDCounter = counter;
-            if (EntityIDGenerator.NextId < nextId) EntityIDGenerator.NextId = nextId;
+            if (_game.EntityIDCounter < counter) _game.EntityIDCounter = counter;
+            if (_game.NextEntityID < nextId) _game.NextEntityID = nextId;
         }
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var copy), Is.True);
         Assert.That(copy.GetDataBlob<LowThrustSpiralDB>().DriveDemand_kW, Is.EqualTo(booked));

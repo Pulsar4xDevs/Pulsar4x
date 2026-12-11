@@ -26,13 +26,13 @@ public sealed record ScriptStep(int Index, string Verb, JToken Arg, JObject Sour
 /// { "start": { "scenario": "Pulsar4x.Scenario.WarpTechStart", "seed": 12345 } | { "save": "path.json" },
 ///   "ignoreEvents": ["MarketTradeSettled", ...],   // optional: replaces the default noisy-event list
 ///   "stuckDays": 30,                               // optional
-///   "steps": [ { "research": "tech" }, { "build": { "colony": "Earth", "design": "Mine", "qty": 2 } }, { "days": 30, "until": "jobs-idle" }, ... ] }
+///   "steps": [ { "research": "tech" }, { "build": { "colony": "Earth", "design": "Iron Mine", "qty": 2 } }, { "days": 30, "until": "jobs-idle" }, ... ] }
 /// </code>
 /// Each step is an object with exactly one verb key. <c>days</c> may add <c>until</c>; <c>raw</c> adds <c>args</c>.
 /// </summary>
 public sealed class PlaythroughScript
 {
-    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "survey", "seatHead", "marketHead", "stockRule", "hire", "colonise", "raw" };
+    public static readonly IReadOnlyList<string> CommandVerbs = new[] { "research", "build", "refit", "move", "survey", "seatHead", "marketHead", "stockRule", "marketMin", "hire", "colonise", "raw" };
     public static readonly IReadOnlyList<string> DirectiveVerbs = new[] { "days", "snapshot", "save" };
 
     static readonly Dictionary<string, string[]> ExtraKeys = new()
@@ -171,6 +171,12 @@ public sealed class PlaythroughScript
                     throw new ScriptFormatException($"{where}: needs the Api command type name, e.g. \"QueueIndustryJobCommand\"");
                 if (step["args"] is JToken a && a is not JObject)
                     throw new ScriptFormatException($"{where}: 'args' must be an object");
+                break;
+            case "marketMin":
+                if (arg is not JObject mm)
+                    throw new ScriptFormatException($"{where}: needs an object");
+                if (mm["units"] is not JToken units || units.Type != JTokenType.Integer || units.Value<long>() < 0)
+                    throw new ScriptFormatException($"{where}: 'units' must be a whole number, 0 or more");
                 break;
             default:
                 if (arg is not JObject)

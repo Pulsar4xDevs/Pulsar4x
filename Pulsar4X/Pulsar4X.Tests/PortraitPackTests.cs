@@ -215,7 +215,7 @@ public class PortraitPackTests
         string? dir = PortraitPickerTests.FindShippedPortraitsDir();
         Assert.That(dir, Is.Not.Null, "the shipped Portraits folder should be findable");
         var catalog = PortraitCatalog.Load(dir!);
-        Assert.That(catalog.Packs.Select(p => p.Id), Is.EquivalentTo(new[] { "human", "human-spacer", "kzari", "thalox" }));
+        Assert.That(catalog.Packs.Select(p => p.Id), Is.EquivalentTo(new[] { "human", "human-spacer", "kzari", "thalox", "thrumbrood" }));
 
         var human = catalog.ResolveSpecies("human");
         Assert.That(human.Name, Is.EqualTo("Human"));
@@ -283,7 +283,8 @@ public class PortraitPackTests
         Assert.That(kzariPick.Count, Is.EqualTo(kzari.Layers.Count));
         Assert.That(catalog.ResolveSpecies("unknown-pack").Id, Is.EqualTo("human"));
 
-        foreach (var pack in catalog.Packs)
+        // Leader packs only; the Thrumbrood creature pack has its own roles (PortraitThrumbroodTests).
+        foreach (var pack in catalog.Packs.Where(p => p.Roles.Count == 0))
         {
             foreach (var role in PortraitRoles.All)
             {

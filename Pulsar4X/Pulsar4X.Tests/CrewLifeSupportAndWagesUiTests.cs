@@ -234,7 +234,7 @@ public class CrewLifeSupportAndWagesUiTests
         Assert.That(Finances.StaffWagesText(f, Inv), Is.EqualTo("6,210 staff (5,210 own, 1,000 commuters) x ¤2.00 a day = ¤372,600.00 a month"));
         Assert.That(Finances.StaffWagesText(f with { StaffWagePerDay = 0, StaffWagesPerDay = 0, CommutersOnPayroll = 0, StaffOnPayroll = 6210 }, Inv),
             Is.EqualTo("6,210 staff, no wages charged yet"));
-        Assert.That(Finances.TaxIncomeText(f, Inv), Is.EqualTo("¤2,000,000.00 a month"));
+        Assert.That(Finances.TaxIncomeText(f, Inv), Is.EqualTo("¤2.00M a month"), "a million and up is shortened");
         Assert.That(Finances.BidReserveText(f, Inv), Is.EqualTo("¤9,000.00"));
         Assert.That(Finances.TaxIncomeText(Faction(1m), Inv), Is.EqualTo("¤0.00 a month"));
         Assert.That(Finances.RunningCostsText(f with { PayrollPerMonth = 74_040m, LabCostsPerMonth = 960m, RunningCostsPerMonth = 447_600m }, Inv),

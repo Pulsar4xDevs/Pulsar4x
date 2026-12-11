@@ -1,0 +1,52 @@
+[
+  {
+    "Type": "Colony",
+    "CollectionOperation": "Add",
+    "Payload": {
+      "UniqueID": "colony-earth",
+      "SeatIndustryHead": true,
+      "StartingItems": [
+        "ion-engine",
+        "plasma-engine",
+        "xenon-propellant",
+        "argon-propellant"
+      ],
+      "ComponentDesigns": [
+        "default-design-reactor-165t",
+        "default-design-reactor-445t",
+        "default-design-ion-drive",
+        "default-design-plasma-drive",
+        "default-design-fuel-tank-25",
+        "default-design-fuel-tank-50",
+        "default-design-reactor-280t",
+        "default-design-fuel-tank-135",
+        "default-design-fuel-tank-450"
+      ],
+      "ShipDesigns": [
+        "default-ship-design-ion-test",
+        "default-ship-design-plasma-test"
+      ],
+      "Fleets": [
+        {
+          "Name": "Low-Thrust Test Fleet",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-ion-test",
+              "Name": "Ion Test Ship",
+              "Cargo": [
+                { "Id": "xenon-propellant", "Amount": 252200, "Type": "byMass" }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-plasma-test",
+              "Name": "Plasma Test Ship",
+              "Cargo": [
+                { "Id": "argon-propellant", "Amount": 588700, "Type": "byMass" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

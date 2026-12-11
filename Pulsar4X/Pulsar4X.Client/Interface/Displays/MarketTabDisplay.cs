@@ -190,7 +190,8 @@ namespace Pulsar4X.Client
             else
             {
                 // Compare adds the checkbox column on top of the usual width, so names keep theirs.
-                float listW = 210f + (ui.Compare ? CompareColumnWidth() + ImGui.GetStyle().CellPadding.X * 2f : 0f);
+                // Wider than the old 210 px, and ResizeX lets the player drag it further.
+                float listW = 300f + (ui.Compare ? CompareColumnWidth() + ImGui.GetStyle().CellPadding.X * 2f : 0f);
                 // Closed Intel (when it will draw) and any caller reserve such as Buy and ship, so the default view does not scroll.
                 float reserve = bottomReserve;
                 if (book != null)
@@ -198,7 +199,7 @@ namespace Pulsar4X.Client
                 float bodyH = ImGui.GetContentRegionAvail().Y - reserve;
                 if (bodyH < 160f)
                     bodyH = 160f;
-                ImGui.BeginChild("##market-goods", new Vector2(listW, bodyH), ImGuiChildFlags.Borders);
+                ImGui.BeginChild("##market-goods", new Vector2(listW, bodyH), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX);
                 DrawGoods(entity.Id, ui, listed, addable, ref selectedId);
                 ImGui.EndChild();
                 ImGui.SameLine();

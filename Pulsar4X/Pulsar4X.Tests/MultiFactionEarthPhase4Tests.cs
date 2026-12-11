@@ -213,9 +213,9 @@ public class MultiFactionEarthPhase4Tests
         decimal companyFunds = Info(_company).Money.GetCurrentFunds(), spcFunds = Info(spc).Money.GetCurrentFunds();
         var events = new List<Pulsar4X.Events.Event>();
         Action<Pulsar4X.Events.Event> onTrade = events.Add;
-        Pulsar4X.Events.EventManager.Instance.Subscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade);
+        _game.Events.Subscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade);
         try { Plan(spc, t0); MarketTradeDigest.Flush(_company); }
-        finally { Pulsar4X.Events.EventManager.Instance.Unsubscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade); }
+        finally { _game.Events.Unsubscribe(Pulsar4X.Events.EventType.MarketTradesSummary, onTrade); }
 
         // Listing is consent, but every auto-cleared sale shows in the player's ledger, and in the company's daily
         // market summary in the event log (routine trades are summed per colony per day, not logged one by one).
@@ -275,10 +275,12 @@ public class MultiFactionEarthPhase4Tests
     /// <summary>
     /// Earth's mined minerals at start rates (company plus the three blocs), in both scenarios:
     /// the bloc kits are sized so AMC, the raw-goods bloc, mines and SPC and ECN do not.
-    /// AMC starts with tech-mining-production (level 1: 2.5× mine output), so the 60M homeworld
-    /// minimum lasts ~6.6 years for aluminium, regolith and water (hydrocarbons ~9.6). The phase-4
-    /// 10-year floor no longer holds at that rate. Raising MinHomeworldMineralAmmount is a Jon
-    /// decision — the plan says not to silently buff Earth's randomHW deposits.
+    /// Starting iron, aluminium and copper mines are 1/5-area starter designs (~4,500 kg/day at
+    /// mining-production level 0). AMC starts at level 1 (1.25× after the flatten, not the old 2.5×),
+    /// so 5,625 kg/day per starter mine, two of each. Iron at start rates is 1,642,500/year from
+    /// Earth HQ and 4,106,250 from AMC (5,748,750 total), about 11.5 years at the 60M homeworld
+    /// minimum. The 6.5-year floor is the horizon to keep. Raising MinHomeworldMineralAmmount is a
+    /// Jon decision — the plan says not to silently buff Earth's randomHW deposits.
     /// </summary>
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
     [TestCase("Pulsar4x.Scenario.EarlyTech")]
@@ -319,13 +321,20 @@ public class MultiFactionEarthPhase4Tests
         }
         TestContext.Out.WriteLine(string.Join("\n", report));
         Assert.That(report, Is.Not.Empty, "something mines Earth");
-        // Only the company (1 mine, no mining-production tech) and AMC (2 mines × 2.5) should mine.
-        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=8212500" }), string.Join("\n", report));
-        Assert.That(annualByName["Iron"], Is.EqualTo(9_855_000L), string.Join("\n", report));
-        // 60M min ÷ 9,855,000/y ≈ 6.6 years; don't let a further rate increase slip under that.
+        // Only the company (starter mines, no mining-production tech) and AMC should mine. AMC starts with Base Metals
+        // level 1 in place of Mining Production (research categories plan): 1x on iron and aluminium, 1.1x on copper.
+        // Rates follow Earth's rolled accessibility. Since the PCG32 streams and the pre-name mineral-layer keys (5 Dec 2026)
+        // seed 12345678 rolls iron at about 0.6 of aluminium's accessibility; aluminium keeps the full starter rate.
+        Assert.That(minersByName["Iron"], Is.EquivalentTo(new[] { "Earth HQ=980390", "Americas Compact=1960415" }), string.Join("\n", report));
+        Assert.That(annualByName["Iron"], Is.EqualTo(2_940_805L), string.Join("\n", report));
+        Assert.That(minersByName["Aluminium"], Is.EquivalentTo(new[] { "Earth HQ=1642500", "Americas Compact=3285000" }), string.Join("\n", report));
+        // 60M min ÷ 2,940,805/y ≈ 20 years at the rolled iron accessibility; don't let a further rate increase slip under 6.5.
         Assert.That(worst, Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
-        foreach (var shortMineral in new[] { "Aluminium", "Regolith", "Water" })
+        // Starter mines only dig iron, aluminium and copper, with regolith as their by-product; water is not mined at start.
+        foreach (var shortMineral in new[] { "Aluminium", "Copper" })
             Assert.That(yearsByName[shortMineral], Is.GreaterThanOrEqualTo(6.5), string.Join("\n", report));
+        Assert.That(yearsByName.ContainsKey("Regolith"), Is.True, "regolith comes up with the ores");
+        Assert.That(yearsByName.ContainsKey("Water"), Is.False);
     }
 
     [Test]

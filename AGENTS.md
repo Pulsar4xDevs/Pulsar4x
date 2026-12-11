@@ -28,13 +28,13 @@ Prefer the plain form. Do not add a helper, abstraction, or parameter for a sing
 
 ## OrbitalMath
 
-`Pulsar4X/external/OrbitalMath` is not part of this repo (it is git-ignored). The build clones https://github.com/Pulsar4xDevs/OrbitalMath there and pulls its latest `main` (`Pulsar4X/build/ExternalGit.targets`, driven by the `ExternalGitDependency` items in `Pulsar4X/Directory.Build.props`; see the README for `OrbitalMathAutoUpdate` and `OrbitalMathPath`). Do not edit the clone to ship a change: change the library in its own repo, and use `-p:OrbitalMathPath=<your checkout>` to try it here meanwhile. Its pure maths tests live in that repo (`Pulsar4X.Orbital.Tests`); tests that need a game, entities or datablobs stay in `Pulsar4X.Tests`.
+OrbitalMath is a separate repository (https://github.com/Pulsar4xDevs/OrbitalMath). Pulsar4X uses its **built** library, committed in `Pulsar4X/lib/OrbitalMath` (dll, pdb, xml docs, licences, `ORBITALMATH_COMMIT`), referenced through `Pulsar4X/build/OrbitalMath.props`; nothing is fetched or cloned at build time. Do not edit those files by hand: change the library in its own repo, push it, then run `tools/update-orbitalmath.sh [commit] [--from <checkout>]`, which rebuilds and commits the folder. To try a source change meanwhile, build with `-p:OrbitalMathPath=<abs path to your checkout>` (or set it in the git-ignored `Pulsar4X/external.local.props`). A project that uses a `Pulsar4X.Orbital` type must import `build/OrbitalMath.props` (a plain dll reference is not passed on through a project reference). Its pure maths tests live in that repo (`Pulsar4X.Orbital.Tests`); tests that need a game, entities or datablobs stay in `Pulsar4X.Tests`.
 
 ## Tests
 
 A test may be written while examining a problem, including when the task is only to look. Use it to confirm a guess or to pin down the failure. Delete it when the question is answered. Keep it when it is the check that the bug stays fixed, and `git add` that file.
 
-`Pulsar4X/global.json` pins SDK 8.0.122. Run `dotnet` with a working directory outside this repo, and pass the test project by its full path. The root disk fills up, so `TMPDIR` must be a directory under `/home/se5a`.
+`Pulsar4X/global.json` pins SDK 10.0.100 with `latestMajor` (any 10.0.x or newer SDK is accepted); every project targets net10.0. Run `dotnet` with a working directory outside this repo, and pass the test project by its full path. The root disk fills up, so `TMPDIR` must be a directory under `/home/se5a`.
 
-    TMPDIR=/home/se5a/.cache/build-tmp DOTNET_ROLL_FORWARD=LatestMajor \
+    TMPDIR=/home/se5a/.cache/build-tmp \
       dotnet test <repo>/Pulsar4X/Pulsar4X.Tests/Pulsar4X.Tests.csproj --filter <Name>

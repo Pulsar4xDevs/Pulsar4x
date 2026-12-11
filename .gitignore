@@ -23,6 +23,7 @@ _ReSharper.AuroraExtract
 *.obj
 *.pch
 *.pdb
+!Pulsar4X/lib/OrbitalMath/*.pdb
 *.pgc
 *.pgd
 *.rsp
@@ -53,8 +54,9 @@ Pulsar4X/TestResults/Pulsar4X.TE.Tests_log.ldf
 #Jetbrains Rider files
 .idea/
 
-# OrbitalMath is cloned here by the build (Pulsar4X/build/ExternalGit.targets), it is not part of this repository
+# A source checkout of OrbitalMath for the OrbitalMathPath override may live here; and your own build settings
 Pulsar4X/external/
+Pulsar4X/external.local.props
 
 # Scratch dirs used by the Linux native-deps Docker scripts (Build-Imgui.sh, Build-SDL3.sh)
 Pulsar4X/Dependancies/*/build-dir/

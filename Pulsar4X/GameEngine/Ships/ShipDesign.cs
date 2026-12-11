@@ -108,7 +108,7 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Everything a ship takes to build, kWh: assembly plus each component's build energy
-        /// x its count. Shown as "Build energy" in the ship designer.
+        /// x its count.
         /// </summary>
         public double TotalBuildEnergy => EnergyCost + ComponentBuildEnergy(Components);
 
@@ -152,7 +152,7 @@ namespace Pulsar4X.Ships
                 Mass = shipDesign.MassPerUnit,
             });
             if (industryEntity.Manager != null)
-                Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+                industryEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                     Pulsar4X.Events.EventType.ProductionCompleted,
                     industryEntity.StarSysDateTime,
                     $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the launch complex",

@@ -10,7 +10,7 @@
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1500, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
@@ -28,7 +28,7 @@
           "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the reactor'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "25000",
           "MinFormula": "1000",
           "StepFormula": "1",
@@ -56,6 +56,7 @@
           "MaxFormula": "87600",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "8760"
         },
         {
@@ -87,7 +88,7 @@
         "Volume": "[Mass] / 2896.6",
         "HTK": "0.5",
         "CrewReq": "0",
-        "ResearchCost": "[Mass] * 0.25 * Pow(PropertyValue('Mass') / 1500, 0.3)",
+        "ResearchCost": "0",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
@@ -109,9 +110,10 @@
           "Units": "kg",
           "DescriptionFormula": "'Mass of the bank'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "25000",
-          "MinFormula": "1000",
-          "StepFormula": "250",
+          "MaxFormula": "5000",
+          "MinFormula": "25",
+          "StepFormula": "25",
+          "LogScale": true,
           "PropertyFormula": "1500"
         },
         {
@@ -170,7 +172,7 @@
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
         "CrewReq": "1",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 1000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
       },
@@ -189,10 +191,11 @@
           "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the generator'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "25000",
           "MinFormula": "25",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1000"
         },
         {
@@ -294,7 +297,7 @@
         "Volume": "PropertyValue('Mass') / 1000",
         "HTK": "0.5",
         "CrewReq": "1",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)",
+        "ResearchCost": "Min(1500, 150 * Pow([Mass] / 250, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.15)"
       },
@@ -392,7 +395,7 @@
         "Volume": "PropertyValue('Mass') / 1000",
         "HTK": "0.5",
         "CrewReq": "3",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 2000, 0.3)",
+        "ResearchCost": "Min(2000, 200 * Pow([Mass] / 2000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
@@ -524,7 +527,7 @@
         "Volume": "[Mass] / 2000",
         "HTK": "[Mass] * 0.5",
         "CrewReq": "0",
-        "ResearchCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.15)"
       },
@@ -544,10 +547,11 @@
           "Name": "Area",
           "Units": "m^2",
           "DescriptionFormula": "'Panel surface area, scales power output'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "100"
         },
         {
@@ -607,13 +611,13 @@
       "Name": "Thermal Power Plant",
       "Formulas": {
         "Description": "Burns hydrocarbons with oxygen from the air. Needs an oxygen atmosphere.",
-        "Mass": "PropertyValue('Size') * 5000.0",
+        "Mass": "PropertyValue('Output') * 5000.0",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "Max(10, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
-        "ResearchCost": "0",
-        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
-        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
+        "CrewReq": "Max(10, PropertyValue('Output') * 0.5 * Pow(PropertyValue('Output') / 75, -0.25))",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Output') / 75, 0.5))",
+        "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Output') / 75, 0.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Output') / 75, 0.15)"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.4",
@@ -626,14 +630,23 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Size",
+          "Name": "Output",
+          "FormerNames": [ "Size" ],
           "Units": "MW",
           "DescriptionFormula": "'Nameplate electric output'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "2000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "75"
+        },
+        {
+          "Name": "Nameplate Output",
+          "Units": "MW",
+          "DescriptionFormula": "'Nameplate electric output'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Output')"
         },
         {
           "Name": "Efficiency",
@@ -654,13 +667,13 @@
           "Units": "kg/day",
           "DescriptionFormula": "'Fuel burnt per day at full output: output / (efficiency x heating value)'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Size') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
+          "PropertyFormula": "PropertyValue('Output') * 1000 / (PropertyValue('Efficiency') * PropertyValue('Fuel Heating Value') * 1000) * 86400"
         },
         {
           "Name": "DBargsPlant",
           "DescriptionFormula": "''",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs('hydrocarbons', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Size'), 1)",
+          "PropertyFormula": "AtbConstrArgs('hydrocarbons', PropertyValue('Fuel Heating Value'), PropertyValue('Efficiency'), PropertyValue('Output'), 1)",
           "AttributeType": "Pulsar4X.Energy.PowerPlantAtb"
         }
       ]
@@ -677,7 +690,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(5, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 5, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Size') / 75, 0.5))",
         "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 5, 0.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 5, 0.15)"
       },
@@ -699,6 +712,7 @@
           "MaxFormula": "500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "5"
         },
         {
@@ -743,7 +757,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(20, PropertyValue('Size') * 0.5 * Pow(PropertyValue('Size') / 75, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(3000, 300 * Pow(PropertyValue('Size') / 75, 0.5))",
         "CreditCost": "[Mass] * 0.1 * Pow(PropertyValue('Size') / 75, 0.1)",
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
       },
@@ -765,6 +779,7 @@
           "MaxFormula": "2000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "75"
         },
         {
@@ -809,7 +824,7 @@
         "Volume": "[Mass]",
         "HTK": "0.5",
         "CrewReq": "Max(1, PropertyValue('Area') * 0.0001 * Pow(PropertyValue('Area') / 100000, -0.25))",
-        "ResearchCost": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 100000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Area') / 100000, 0.1)",
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
       },
@@ -828,10 +843,11 @@
           "Name": "Area",
           "Units": "m^2",
           "DescriptionFormula": "'Panel area'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000000",
           "MinFormula": "1000",
           "StepFormula": "1000",
+          "LogScale": true,
           "PropertyFormula": "100000"
         },
         {
@@ -913,6 +929,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {

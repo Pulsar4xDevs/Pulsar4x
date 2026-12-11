@@ -13,6 +13,9 @@
   ],
   "DataFiles": [
     "testBodies.json",
-    "testData.json"
+    "testData.json",
+    "componentDesigns.json",
+    "shipDesigns.json",
+    "colonies.json"
   ]
 }

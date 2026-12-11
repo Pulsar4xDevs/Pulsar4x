@@ -78,6 +78,11 @@ namespace Pulsar4X.Components
             {
                 ComponentDesignProperty designProperty = new ComponentDesignProperty(this, attrbSD, factionDataStore, factionTech);
                 ComponentDesignProperties.Add(designProperty.Name, designProperty);
+                if (attrbSD.FormerNames != null)
+                {
+                    foreach (var formerName in attrbSD.FormerNames)
+                        _formerPropertyNames[formerName] = designProperty.Name;
+                }
             }
 
             EvalAll();
@@ -171,7 +176,9 @@ namespace Pulsar4X.Components
                 {
                     case GuiHint.GuiSelectionMaxMin:
                     {
-                        _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
+                        // Of a linked pair only the input is kept; the other is derived from it on reload.
+                        if (!designAttribute.IsLinkDerived)
+                            _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
@@ -244,6 +251,7 @@ namespace Pulsar4X.Components
             if(_design.ResearchCostValue == 0 || StartResearched)
             {
                 tech.Level = tech.MaxLevel;
+                _design.DesignVersion = 1; // researched already: never a prototype
                 faction.IndustryDesigns[_design.UniqueID] = _design;
                 faction.Data.CargoGoods.Add(_design);
             }
@@ -394,7 +402,9 @@ namespace Pulsar4X.Components
             foreach (var kvp in ResourceCostFormulas)
             {
                 kvp.Value.Evaluate();
-                dict.Add(kvp.Key, kvp.Value.LongResult);
+                // A line that comes to 0 (e.g. a material the design does not use) is left out.
+                if (kvp.Value.LongResult != 0)
+                    dict.Add(kvp.Key, kvp.Value.LongResult);
             }
             _design.ResourceCosts = dict;
         }
@@ -470,6 +480,22 @@ namespace Pulsar4X.Components
         }
 
         public Dictionary<string, ComponentDesignProperty> ComponentDesignProperties = new Dictionary<string, ComponentDesignProperty>();
+
+        // Former property name -> current name, from the template's FormerNames.
+        Dictionary<string, string> _formerPropertyNames = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Finds a property by its name, or by a name it had before a rename, so designs and
+        /// saves keyed by the old name still apply.
+        /// </summary>
+        public bool TryGetProperty(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ComponentDesignProperty? property)
+        {
+            if (ComponentDesignProperties.TryGetValue(name, out property))
+                return true;
+            if (_formerPropertyNames.TryGetValue(name, out var currentName))
+                return ComponentDesignProperties.TryGetValue(currentName, out property);
+            return false;
+        }
         public Dictionary<Type, IComponentDesignAttribute> Attributes
         {
             get { return _design.AttributesByType; }

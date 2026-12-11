@@ -48,11 +48,21 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
 
             ImGui.TextUnformatted(faction.Name);
             if (faction.Funds < 0)
-                Finances.ColouredText(Finances.BannerColour, "Balance " + faction.Funds.ToString("C2", CultureInfo.CurrentCulture));
+                Finances.ColouredText(Finances.BannerColour, "Balance " + LedgerTree.Money(faction.Funds));
             else
-                ImGui.TextUnformatted("Balance " + faction.Funds.ToString("C2", CultureInfo.CurrentCulture));
+                ImGui.TextUnformatted("Balance " + LedgerTree.Money(faction.Funds));
+            string exactBalance = Stringify.MoneyExactTip(faction.Funds, 2, CultureInfo.CurrentCulture);
+            if (exactBalance.Length > 0 && ImGui.IsItemHovered())
+                ImGui.SetTooltip(exactBalance);
             // The galaxy's faction is the player's own; NPC factions pay no wages and have no books here.
             Finances.Draw(faction);
+            if (ImGui.CollapsingHeader(AssetsValuationLines.Heading + "###assets-valuation"))
+            {
+                if (faction.AssetsValuation == null)
+                    ImGui.TextDisabled(AssetsValuationLines.Unavailable);
+                else
+                    DrawAssetsValuation(faction.AssetsValuation, "ledger");
+            }
             ImGui.Separator();
 
             var years = LedgerTree.Build(faction.Transactions);
@@ -71,6 +81,35 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 ImGui.EndTabBar();
             }
         }
+    }
+
+    /// <summary>The categories and Total in a table (build cost, then market price in brackets; the bank's
+    /// ledger balance and liabilities indented and greyed under it), then the unscored population line.
+    /// Also used by the scenario creator's start score.</summary>
+    internal static void DrawAssetsValuation(AssetsValuationView valuation, string id)
+    {
+        ImGui.TextDisabled(AssetsValuationLines.ValueNote);
+        if (ImGui.BeginTable("##assets-valuation-" + id, 2, ImGuiTableFlags.SizingFixedFit))
+        {
+            foreach (var row in AssetsValuationLines.Rows(valuation))
+            {
+                ImGui.TableNextColumn();
+                if (row.Detail)
+                {
+                    ImGui.Indent();
+                    ImGui.TextDisabled(row.Label);
+                    ImGui.Unindent();
+                    ImGui.TableNextColumn();
+                    ImGui.TextDisabled(row.Amount);
+                    continue;
+                }
+                ImGui.TextUnformatted(row.Label);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(row.Amount);
+            }
+            ImGui.EndTable();
+        }
+        ImGui.TextDisabled(AssetsValuationLines.PopulationLine(valuation.PopulationHeadCount));
     }
 
     static void DrawStatement(IReadOnlyList<LedgerYearStatement> years)
@@ -179,7 +218,8 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             if (hit != null)
             {
                 ImGui.BeginTooltip();
-                foreach (var tip in LedgerSankeyLayout.TooltipLines(hit, LedgerTree.Money))
+                // The node labels are shortened; the tooltip has the exact amounts.
+                foreach (var tip in LedgerSankeyLayout.TooltipLines(hit, a => a.ToString("C2", CultureInfo.CurrentCulture)))
                     ImGui.TextUnformatted(tip);
                 ImGui.EndTooltip();
             }
@@ -310,6 +350,9 @@ public class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
                 }
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(LedgerTree.Money(row.Amount));
+                string exact = Stringify.MoneyExactTip(row.Amount, 2, CultureInfo.CurrentCulture);
+                if (exact.Length > 0 && ImGui.IsItemHovered())
+                    ImGui.SetTooltip(exact);
             }
             ImGui.EndTable();
         }

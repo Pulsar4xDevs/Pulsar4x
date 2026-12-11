@@ -44,73 +44,95 @@ public class ImGuiSDL3Renderer : IDisposable
 
     public unsafe void NewFrame()
     {
-        // Handle texture updates for the new ImGui 1.92+ texture system
-        ImGuiIOPtr io = ImGui.GetIO();
-        var texList = io.Fonts.TexList;
-
+        // Apply any texture requests left over from the previous frame. New requests also appear during a frame
+        // (ImGui bakes glyphs when text is first drawn, and may grow or replace the atlas), so RenderDrawData
+        // processes the draw data's texture list again before drawing.
+        var texList = ImGui.GetIO().Fonts.TexList;
         for (int i = 0; i < texList.Size; i++)
+            UpdateTexture(texList[i], i == 0);
+    }
+
+    /// <summary>
+    /// Handles one ImGui 1.92 texture request (create, update, destroy), like ImGui_ImplSDLRenderer3_UpdateTexture.
+    /// A texture whose status is not OK must be handled before any draw command that uses it is rendered, or ImGui
+    /// asserts ("ImDrawCmd is referring to ImTextureData that wasn't uploaded") and the process dies.
+    /// </summary>
+    private unsafe void UpdateTexture(ImTextureDataPtr texData, bool isMainFontTexture)
+    {
+        var status = texData.Status;
+
+        if (status == ImTextureStatus.WantCreate || status == ImTextureStatus.WantUpdates)
         {
-            var texData = texList[i];
-            var status = texData.Status;
+            int width = texData.Width;
+            int height = texData.Height;
+            byte* pixels = (byte*)texData.Pixels;
+            nint existing = texData.TexID;
 
-            if (status == ImTextureStatus.WantCreate || status == ImTextureStatus.WantUpdates)
+            if (width > 0 && height > 0 && pixels != null)
             {
-                int width = texData.Width;
-                int height = texData.Height;
-                byte* pixels = (byte*)texData.Pixels;
-                nint existing = texData.TexID;
-
-                if (width > 0 && height > 0 && pixels != null)
+                // WantUpdates: refresh the existing texture in place. Recreating it every time
+                // (the previous path) leaked the old SDL texture.
+                if (status == ImTextureStatus.WantUpdates && existing != IntPtr.Zero)
                 {
-                    // WantUpdates: refresh the existing texture in place. Recreating it every time
-                    // (the previous path) leaked the old SDL texture.
-                    if (status == ImTextureStatus.WantUpdates && existing != IntPtr.Zero)
+                    SDL.UpdateTexture(existing, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                    texData.SetStatus(ImTextureStatus.OK);
+                }
+                else
+                {
+                    var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
+                    if (surface != IntPtr.Zero)
                     {
-                        SDL.UpdateTexture(existing, IntPtr.Zero, (IntPtr)pixels, width * 4);
-                        texData.SetStatus(ImTextureStatus.OK);
-                    }
-                    else
-                    {
-                        var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
-                        if (surface != IntPtr.Zero)
+                        var texture = SDL.CreateTextureFromSurface(Renderer, surface);
+                        if (texture != IntPtr.Zero)
                         {
-                            var texture = SDL.CreateTextureFromSurface(Renderer, surface);
-                            if (texture != IntPtr.Zero)
-                            {
-                                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
-                                SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
-                                SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
+                            SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
+                            SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
+                            SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
 
-                                DestroyTrackedTexture(existing);
-                                _textures.Add(texture);
-                                texData.SetTexID(texture);
-                                texData.SetStatus(ImTextureStatus.OK);
-                                if (i == 0)
-                                    _fontTexture = texture;
-                            }
-                            SDL.DestroySurface(surface);
+                            DestroyTrackedTexture(existing);
+                            _textures.Add(texture);
+                            texData.SetTexID(texture);
+                            texData.SetStatus(ImTextureStatus.OK);
+                            if (isMainFontTexture)
+                                _fontTexture = texture;
                         }
+                        else
+                        {
+                            Console.WriteLine($"ImGuiSDL3Renderer: could not create a {width}x{height} texture: {SDL.GetError()}");
+                        }
+                        SDL.DestroySurface(surface);
                     }
                 }
             }
-            else if (status == ImTextureStatus.WantDestroy)
-            {
-                var texId = texData.TexID;
-                DestroyTrackedTexture(texId);
-                texData.SetTexID(IntPtr.Zero);
-                texData.SetStatus(ImTextureStatus.Destroyed);
-            }
+        }
+        else if (status == ImTextureStatus.WantDestroy && texData.UnusedFrames > 0)
+        {
+            var texId = texData.TexID;
+            DestroyTrackedTexture(texId);
+            texData.SetTexID(IntPtr.Zero);
+            texData.SetStatus(ImTextureStatus.Destroyed);
         }
     }
 
     public void RenderDrawData(ImDrawDataPtr drawData)
     {
-        // Skip if no data to render
         unsafe
         {
-            if (drawData.NativePtr == null || drawData.CmdListsCount == 0)
+            if (drawData.NativePtr == null)
                 return;
         }
+
+        // Upload textures requested while this frame was being built, before any draw command refers to them.
+        var textures = drawData.Textures;
+        for (int t = 0; t < textures.Size; t++)
+        {
+            if (textures[t].Status != ImTextureStatus.OK)
+                UpdateTexture(textures[t], false);
+        }
+
+        // Skip if no data to render
+        if (drawData.CmdListsCount == 0)
+            return;
 
         // Get display size & framebuffer scale
         Vector2 renderScale = new(
@@ -173,71 +195,69 @@ public class ImGuiSDL3Renderer : IDisposable
         RestoreRendererState(oldState);
     }
 
+    // Reused across draw commands and frames (grow only); a fresh pair per command was steady garbage.
+    SDL.Vertex[] _vertexScratch = new SDL.Vertex[1024];
+    int[] _indexScratch = new int[2048];
+
     private unsafe bool RenderDrawCommand(ImDrawListPtr drawList, ImDrawCmdPtr cmd, nint texId, Vector2 scale)
     {
         // Get indices and vertices for this command
         int indexOffset = (int)cmd.IdxOffset;
         int vertexOffset = (int)cmd.VtxOffset;
         int elemCount = (int)cmd.ElemCount;
+        if (elemCount <= 0)
+            return true;
 
-        // Create SDL vertices just for the vertices used by this command
-        // Determine the vertex range by looking at the indices
-        ushort minVertexIdx = ushort.MaxValue;
-        ushort maxVertexIdx = 0;
+        ushort* idx = (ushort*)drawList.IdxBuffer.Data + indexOffset;
+        ImDrawVert* vtx = (ImDrawVert*)drawList.VtxBuffer.Data + vertexOffset;
 
+        // Only convert the vertex range this command's indices touch.
+        int minVertexIdx = ushort.MaxValue;
+        int maxVertexIdx = 0;
         for (int i = 0; i < elemCount; i++)
         {
-            ushort idx = drawList.IdxBuffer[indexOffset + i];
-            minVertexIdx = Math.Min(minVertexIdx, idx);
-            maxVertexIdx = Math.Max(maxVertexIdx, idx);
+            int v = idx[i];
+            if (v < minVertexIdx) minVertexIdx = v;
+            if (v > maxVertexIdx) maxVertexIdx = v;
         }
 
-        // Adjust for the vertex offset
-        minVertexIdx = (ushort)(minVertexIdx + vertexOffset);
-        maxVertexIdx = (ushort)(maxVertexIdx + vertexOffset);
-
-        // Calculate the number of vertices we need
         int numVertices = maxVertexIdx - minVertexIdx + 1;
+        if (_vertexScratch.Length < numVertices)
+            _vertexScratch = new SDL.Vertex[Math.Max(numVertices, _vertexScratch.Length * 2)];
+        if (_indexScratch.Length < elemCount)
+            _indexScratch = new int[Math.Max(elemCount, _indexScratch.Length * 2)];
 
-        // Create arrays for the vertices and indices we're going to use
-        SDL.Vertex[] vertices = new SDL.Vertex[numVertices];
-        int[] indices = new int[elemCount];
-
-        // Convert only the vertices we need
+        const float inv255 = 1f / 255f;
         for (int i = 0; i < numVertices; i++)
         {
-            int vertIdx = minVertexIdx + i;
-            ImDrawVertPtr srcVert = drawList.VtxBuffer[vertIdx];
+            ImDrawVert* src = vtx + minVertexIdx + i;
 
-            // Convert from ImGui ABGR color to SDL RGBA color
-            uint col = srcVert.col;
-            byte r = (byte)((col >> 0) & 0xFF);  // Extract R from the least significant byte
-            byte g = (byte)((col >> 8) & 0xFF);  // Extract G
-            byte b = (byte)((col >> 16) & 0xFF); // Extract B
-            byte a = (byte)((col >> 24) & 0xFF); // Extract A from the most significant byte
-
-            vertices[i] = new SDL.Vertex
+            // ImGui packs colour as ABGR (R in the low byte).
+            uint col = src->col;
+            _vertexScratch[i] = new SDL.Vertex
             {
-                Position = new SDL.FPoint { X = srcVert.pos.X, Y = srcVert.pos.Y },
-                Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = b / 255f, A = a / 255f },
-                TexCoord = new SDL.FPoint { X = srcVert.uv.X, Y = srcVert.uv.Y }
+                Position = new SDL.FPoint { X = src->pos.X, Y = src->pos.Y },
+                Color = new SDL.FColor
+                {
+                    R = (col & 0xFF) * inv255,
+                    G = ((col >> 8) & 0xFF) * inv255,
+                    B = ((col >> 16) & 0xFF) * inv255,
+                    A = ((col >> 24) & 0xFF) * inv255,
+                },
+                TexCoord = new SDL.FPoint { X = src->uv.X, Y = src->uv.Y }
             };
         }
 
-        // Adjust indices to be relative to our new vertex array
+        // Indices relative to the converted range
         for (int i = 0; i < elemCount; i++)
-        {
-            ushort originalIdx = drawList.IdxBuffer[indexOffset + i];
-            indices[i] = (ushort)(originalIdx - (minVertexIdx - vertexOffset));
-        }
+            _indexScratch[i] = idx[i] - minVertexIdx;
 
-        // Call your SDL.RenderGeometry wrapper with the managed arrays
         return SDL.RenderGeometry(
             Renderer,
             texId,
-            vertices,
+            _vertexScratch,
             numVertices,
-            indices,
+            _indexScratch,
             elemCount
         );
     }

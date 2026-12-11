@@ -124,5 +124,15 @@ namespace Pulsar4X.Events
         /// <summary>One colony's routine same-body market trades for one day, summed (<see cref="Pulsar4X.Logistics.MarketTradeDigest"/>).</summary>
         MarketTradesSummary,
         #endregion
+
+        #region Power (appended so saved ordinals stay put)
+        /// <summary>A colony's power shortage ended: every tier is fully served again.</summary>
+        PowerRestored,
+        #endregion
+
+        #region Designs (appended so saved ordinals stay put)
+        /// <summary>An obsolete component or ship design nothing used any more was deleted (<see cref="Pulsar4X.Industry.ObsoleteDesigns.RemoveUnused"/>).</summary>
+        ObsoleteDesignRemoved,
+        #endregion
     }
 }

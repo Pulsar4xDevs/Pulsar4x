@@ -153,7 +153,13 @@ public static class MarketBook
         {
             stock = Stock(entity, cargo);
         }
-        long sellable = stock - listing.Reserve;
+        long hold = listing.Reserve;
+        // With a market head seated, a sale never takes what the colony's queued jobs still need for their whole order
+        // (RunMarketPlan.Needed), even when the listing was sized before the job was queued. Without one, only the
+        // listing's reserve is held here (Jon, 7 Dec 2026).
+        if (!listing.Relocation && GameEngine.People.MarketSeat.HasHead(entity))
+            hold = Math.Max(hold, RunMarketPlan.Needed(entity, cargo.UniqueID));
+        long sellable = stock - hold;
         return sellable > 0 ? sellable : 0;
     }
 }

@@ -25,8 +25,18 @@ namespace Pulsar4X.Client
 
         // UI Settings
         public float UIScale { get; set; } = 1.0f;
+        /// <summary>Default ImGui UI font. See <see cref="UiScale.UiFontMode"/>.</summary>
+        public UiScale.UiFontMode UIFont { get; set; } = UiScale.UiFontMode.ProggyClean;
+
         public bool ShowTooltips { get; set; } = true;
         public bool ShowFPS { get; set; } = false;
+
+        /// <summary>
+        /// Power widget inner-ring style: the v5 cyan headroom ring, or the two half-rings
+        /// scaled by time to full or empty. Clicking the widget toggles this.
+        /// See <see cref="Interface.Widgets.PowerRingStyle"/>.
+        /// </summary>
+        public Interface.Widgets.PowerRingStyle PowerRingStyle { get; set; } = Interface.Widgets.PowerRingStyle.Headroom;
         /// <summary>Retired: replaced by <see cref="TimeStyle"/>. Still read so old settings files load; not used.</summary>
         public bool EuropeClock { get; set; } = false;
 
@@ -85,6 +95,7 @@ namespace Pulsar4X.Client
 
                 var settings = JsonConvert.DeserializeObject<GameSettings>(json) ?? new GameSettings();
 
+                settings.UIFont = UiScale.SanitizeFont(settings.UIFont);
                 settings.ApplyDateDisplay();
 
                 return settings;

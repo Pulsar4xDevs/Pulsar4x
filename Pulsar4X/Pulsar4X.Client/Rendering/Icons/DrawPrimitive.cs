@@ -13,15 +13,22 @@ namespace Pulsar4X.Client
         /// </summary>
         public static void RenderLineClipped(IntPtr renderer, Camera camera, double x1, double y1, double x2, double y2)
         {
+            var size = camera.ViewPortSize;
+            if (TryClipLine(ref x1, ref y1, ref x2, ref y2, size.X, size.Y))
+                SDL.RenderLine(renderer, (float)x1, (float)y1, (float)x2, (float)y2);
+        }
+
+        /// <summary>
+        /// Cohen-Sutherland clip of a segment to [0,right] x [0,bottom], in double.
+        /// Returns false when nothing of the segment is inside (or the input is not finite).
+        /// </summary>
+        public static bool TryClipLine(ref double x1, ref double y1, ref double x2, ref double y2, double right, double bottom)
+        {
             if (!double.IsFinite(x1) || !double.IsFinite(y1) || !double.IsFinite(x2) || !double.IsFinite(y2))
-                return;
-
-            double right = camera.ViewPortSize.X;
-            double bottom = camera.ViewPortSize.Y;
+                return false;
             if (!(right > 0) || !(bottom > 0))
-                return;
+                return false;
 
-            const int Inside = 0;
             const int Left = 1;
             const int Right = 2;
             const int Bottom = 4;
@@ -29,7 +36,7 @@ namespace Pulsar4X.Client
 
             int Code(double x, double y)
             {
-                int code = Inside;
+                int code = 0;
                 if (x < 0)
                     code |= Left;
                 else if (x > right)
@@ -47,12 +54,9 @@ namespace Pulsar4X.Client
             for (int step = 0; step < 8; step++)
             {
                 if ((c1 | c2) == 0)
-                {
-                    SDL.RenderLine(renderer, (float)x1, (float)y1, (float)x2, (float)y2);
-                    return;
-                }
+                    return true;
                 if ((c1 & c2) != 0)
-                    return;
+                    return false;
 
                 int outside = c1 != 0 ? c1 : c2;
                 double x;
@@ -61,7 +65,7 @@ namespace Pulsar4X.Client
                 {
                     double dy = y2 - y1;
                     if (dy == 0)
-                        return;
+                        return false;
                     x = x1 + (x2 - x1) * (0 - y1) / dy;
                     y = 0;
                 }
@@ -69,7 +73,7 @@ namespace Pulsar4X.Client
                 {
                     double dy = y2 - y1;
                     if (dy == 0)
-                        return;
+                        return false;
                     x = x1 + (x2 - x1) * (bottom - y1) / dy;
                     y = bottom;
                 }
@@ -77,7 +81,7 @@ namespace Pulsar4X.Client
                 {
                     double dx = x2 - x1;
                     if (dx == 0)
-                        return;
+                        return false;
                     y = y1 + (y2 - y1) * (right - x1) / dx;
                     x = right;
                 }
@@ -85,13 +89,13 @@ namespace Pulsar4X.Client
                 {
                     double dx = x2 - x1;
                     if (dx == 0)
-                        return;
+                        return false;
                     y = y1 + (y2 - y1) * (0 - x1) / dx;
                     x = 0;
                 }
 
                 if (!double.IsFinite(x) || !double.IsFinite(y))
-                    return;
+                    return false;
 
                 if (c1 != 0)
                 {
@@ -106,6 +110,7 @@ namespace Pulsar4X.Client
                     c2 = Code(x2, y2);
                 }
             }
+            return false;
         }
 
         public static void DrawEllipse(IntPtr renderer, int posX, int posY, double xRadius, double yRadius)
@@ -150,6 +155,42 @@ namespace Pulsar4X.Client
                     {
                         SDL.RenderPoint(renderer, posX, posY);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Scanline fill of a simple polygon, clipped to a viewport. A closed path
+        /// (last point equal to first) is accepted; the duplicate is ignored.
+        /// </summary>
+        public static void FillPolygon(IntPtr renderer, Orbital.Vector2[] points, int viewW, int viewH)
+        {
+            if (points == null || points.Length < 3 || viewW <= 0 || viewH <= 0)
+                return;
+
+            int n = AsteroidShape.VertexCount(points);
+            if (n < 3)
+                return;
+
+            double minY = points[0].Y, maxY = points[0].Y;
+            for (int i = 1; i < n; i++)
+            {
+                if (points[i].Y < minY) minY = points[i].Y;
+                if (points[i].Y > maxY) maxY = points[i].Y;
+            }
+
+            int y0 = (int)Math.Max(0, Math.Ceiling(minY));
+            int y1 = (int)Math.Min(viewH, Math.Floor(maxY));
+            var xs = new List<double>(n);
+            for (int y = y0; y <= y1; y++)
+            {
+                AsteroidShape.ScanlineCrossings(points, n, y, xs);
+                for (int i = 0; i + 1 < xs.Count; i += 2)
+                {
+                    int xStart = (int)Math.Max(0, Math.Ceiling(xs[i]));
+                    int xEnd = (int)Math.Min(viewW, Math.Floor(xs[i + 1]));
+                    if (xStart <= xEnd)
+                        SDL.RenderLine(renderer, xStart, y, xEnd, y);
                 }
             }
         }
@@ -794,6 +835,59 @@ namespace Pulsar4X.Client
             //set the colour and blendmode back to what it was originaly.
             SDL.SetRenderDrawColor(rendererPtr, r, g, b, a); //set the colour back to what it was originaly
             SDL.SetRenderDrawBlendMode(rendererPtr, blendMode);
+        }
+    }
+
+    /// <summary>
+    /// Collects connected, viewport-clipped segments of one colour and hands each unbroken run
+    /// to SDL as a single RenderLines call, instead of one native call per segment.
+    /// UI thread only (shared buffer). Usage: Begin, Add..., Flush (also on colour change).
+    /// </summary>
+    internal static class PolylineBatch
+    {
+        static SDL.FPoint[] s_points = new SDL.FPoint[256];
+        static int s_count;
+        static double s_right;
+        static double s_bottom;
+        static IntPtr s_renderer;
+
+        public static void Begin(IntPtr renderer, Camera camera)
+        {
+            s_renderer = renderer;
+            var size = camera.ViewPortSize;
+            s_right = size.X;
+            s_bottom = size.Y;
+            s_count = 0;
+        }
+
+        public static void Add(double x1, double y1, double x2, double y2)
+        {
+            if (!DrawPrimitive.TryClipLine(ref x1, ref y1, ref x2, ref y2, s_right, s_bottom))
+            {
+                Flush();
+                return;
+            }
+
+            float fx1 = (float)x1, fy1 = (float)y1;
+            if (s_count > 0 && (s_points[s_count - 1].X != fx1 || s_points[s_count - 1].Y != fy1))
+                Flush();
+            if (s_count == 0)
+                Push(fx1, fy1);
+            Push((float)x2, (float)y2);
+        }
+
+        public static void Flush()
+        {
+            if (s_count >= 2)
+                SDL.RenderLines(s_renderer, s_points, s_count);
+            s_count = 0;
+        }
+
+        static void Push(float x, float y)
+        {
+            if (s_count == s_points.Length)
+                Array.Resize(ref s_points, s_points.Length * 2);
+            s_points[s_count++] = new SDL.FPoint { X = x, Y = y };
         }
     }
 }

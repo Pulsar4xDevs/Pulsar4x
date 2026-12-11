@@ -100,7 +100,7 @@ public class AssignAdministratorOrder : EntityAction
         }
 
         // From the colony/post perspective
-        EventManager.Instance.Publish(
+        _adminEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.ColonyAdministratorAssigned,
                     atDateTime,
@@ -110,7 +110,7 @@ public class AssignAdministratorOrder : EntityAction
                     _adminEntity.Id));
 
         // From the administrator perspective
-        EventManager.Instance.Publish(
+        _adminEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.AdministratorAssignedToColony,
                     atDateTime,

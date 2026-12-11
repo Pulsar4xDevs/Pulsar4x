@@ -52,7 +52,8 @@ public class PointOfInterestIcon : Icon
 
         var shipMatrix = mirrorMatrix * scaleMatrix * rotateMatrix;
 
-        ViewScreenPos = camera.ViewCoordinate_m(WorldPosition_m);
+        var pos = camera.ViewCoordinateV2_m(WorldPosition_m);
+        ViewScreenPos = new SDL.Point { X = Camera.SaturateToInt(pos.X), Y = Camera.SaturateToInt(pos.Y) };
 
         DrawShapes = new Shape[this.Shapes.Count];
         for (int i = 0; i < Shapes.Count; i++)
@@ -62,9 +63,7 @@ public class PointOfInterestIcon : Icon
             for (int i2 = 0; i2 < shape.Points.Length; i2++)
             {
                 var tranlsatedPoint = shipMatrix.TransformD(shape.Points[i2].X, shape.Points[i2].Y);
-                int x = (int)(ViewScreenPos.X + tranlsatedPoint.X );
-                int y = (int)(ViewScreenPos.Y + tranlsatedPoint.Y );
-                drawPoints[i2] = new Vector2() { X = x, Y = y };
+                drawPoints[i2] = new Vector2() { X = pos.X + tranlsatedPoint.X, Y = pos.Y + tranlsatedPoint.Y };
             }
             DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
         }

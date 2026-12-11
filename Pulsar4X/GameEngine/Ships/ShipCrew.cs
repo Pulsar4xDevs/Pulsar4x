@@ -461,7 +461,7 @@ namespace Pulsar4X.Ships
             if (failing && !db.LifeSupportFailing)
             {
                 db.LifeSupportFailing = true;
-                EventManager.Instance.Publish(Event.Create(
+                ship.Manager?.Game?.Events.Publish(Event.Create(
                     EventType.LifeSupportFailing,
                     at,
                     LifeSupportFailingText(ship.GetName(ship.FactionOwnerID), energy.Demand, energy.TotalOutputMax),
@@ -492,7 +492,7 @@ namespace Pulsar4X.Ships
             db.Aboard = boarded + captain;
             if (boarded < split.Required && colony.Manager != null)
             {
-                EventManager.Instance.Publish(Event.Create(
+                colony.Manager.Game.Events.Publish(Event.Create(
                     EventType.ShipUnderCrewed,
                     at,
                     LaunchShortText(ship.GetName(ship.FactionOwnerID), boarded, split.Required),

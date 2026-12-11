@@ -90,19 +90,11 @@ public class Displays
         TooltipLabel("Geo Survey");
         if (body.GetView<Pulsar4X.Api.GeoSurveyView>() is { } geoSurvey)
         {
-            if (geoSurvey.IsSurveyComplete)
-            {
-                isSurveyed = true;
-                ImGui.TextColored(Styles.GoodColor, "Complete");
-            }
-            else if (geoSurvey.HasSurveyStarted)
-            {
-                ImGui.TextColored(Styles.OkColor, "In progress " + geoSurvey.PercentComplete.ToString("0.#") + "%");
-            }
-            else
-            {
-                ImGui.TextColored(Styles.BadColor, "Not started");
-            }
+            // Recon is enough to read the body's basics; crust and the deeper layers add detail.
+            isSurveyed = GeoSurveyUi.HasRecon(geoSurvey);
+            ImGui.TextColored(GeoSurveyDisplay.ToneColor(GeoSurveyUi.SummaryTone(geoSurvey)), GeoSurveyUi.Summary(geoSurvey));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(GeoSurveyUi.Tooltip(geoSurvey));
         }
         else
         {
@@ -157,7 +149,8 @@ public class Displays
 
             TooltipLabel("Minerals");
             if (body.HasView<Pulsar4X.Api.MineralDepositsView>())
-                ImGui.TextColored(Styles.GoodColor, "Detected");
+                ImGui.TextColored(GeoSurveyUi.MineralsArePartial(body.GetView<Pulsar4X.Api.GeoSurveyView>()) ? Styles.OkColor : Styles.GoodColor,
+                    GeoSurveyUi.MineralsArePartial(body.GetView<Pulsar4X.Api.GeoSurveyView>()) ? "Detected (partial)" : "Detected");
             else
                 ImGui.TextColored(Styles.NeutralColor, "None");
             ImGui.NextColumn();

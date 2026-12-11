@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
@@ -35,7 +35,12 @@ public sealed record NewGameOptions(
     string PlayerPassword = "",
     string? ThemeId = null,
     /// <summary>Stamped on the game as CreatedOnGitHash and LastSaveGitHash.</summary>
-    string GitHash = "");
+    string GitHash = "",
+    /// <summary>
+    /// Galaxy shape, link counts and the starting-system band. Null takes the defaults. Its StarCount is ignored: the
+    /// procedural star count is <see cref="MaxSystems"/> minus the enabled pre-made systems (at least one).
+    /// </summary>
+    GalaxyGraphSettings? Galaxy = null);
 
 /// <summary>A started game: the player faction, its starting system and body.</summary>
 public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System, Entity Body);
@@ -230,7 +235,7 @@ public static class GameSetup
     {
         var gameSettings = new NewGameSettings
         {
-            MaxSystems = Math.Min(request.MaxSystems, NewGameSettings.DEFAULT_MAX_SYSTEMS),
+            MaxSystems = Math.Min(request.MaxSystems, GalaxyGraphSettings.MaxStarCount),
             SMPassword = request.SMPassword,
             CreatePlayerFaction = true,
             DefaultFactionName = request.FactionName,
@@ -244,26 +249,37 @@ public static class GameSetup
             gameSettings.CurrentTheme = request.ThemeId;
 
         Game game = GameFactory.CreateGame(modDataStore, gameSettings);
+        // Every id the setup below takes comes from this game, whichever game was made last on this thread.
+        using var scope = game.EnterScope();
         game.CreatedOnGitHash = request.GitHash;
         game.LastSaveGitHash = request.GitHash;
 
-        // Generate random systems up to the number of "Galaxy Size" minus the
-        // number of included pre-made systems
-        int numberToGenerate = request.MaxSystems - request.EnabledSystems.Count;
-        if (numberToGenerate > 0)
-        {
-            for (int i = 0; i < numberToGenerate; i++)
+        // The lazy galaxy: "Galaxy Size" minus the pre-made systems procedural stars, none of them built yet. The
+        // pre-made systems are anchored onto it; the player's starting system (Sol, say) is a starting system and sits
+        // inside the start band. See docs/design/determinism.md.
+        var galaxySettings = (request.Galaxy ?? new GalaxyGraphSettings()).Clone();
+        galaxySettings.StarCount = Math.Max(1, gameSettings.MaxSystems - request.EnabledSystems.Count);
+        // A blueprint can break the rules with JumpsFrom/Jumps (Alpha Centauri is 1 jump from Sol); the override is
+        // only used when the system it counts from is in the game too.
+        var anchors = request.EnabledSystems
+            .Select(id =>
             {
-                string systemName = NameFactory.GetSystemName(game);
-                var seed = game.GlobalManager.RNG.Next();
-                game.GalaxyGen.GenerateSystem(game, systemName, seed);
-            }
-        }
+                var blueprint = modDataStore.Systems[id];
+                bool hasOverride = blueprint.JumpsFrom != null && blueprint.Jumps != null && request.EnabledSystems.Contains(blueprint.JumpsFrom);
+                return new AnchorRequest(id,
+                    IsStartingSystem: id == request.SystemId,
+                    Links: id == request.SystemId ? galaxySettings.StartingSystemLinks : 1,
+                    JumpsFrom: hasOverride ? blueprint.JumpsFrom : null,
+                    Jumps: hasOverride ? blueprint.Jumps : null);
+            })
+            .ToList();
+        game.Galaxy = LazyGalaxy.Create(game, galaxySettings, anchors);
 
-        // Load in the pre-made systems
+        // Load in the pre-made systems and attach each to the galaxy.
         foreach (var id in request.EnabledSystems)
         {
-            StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
+            var system = StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
+            game.Galaxy.Attach(system, game.Galaxy.Graph.Anchor(id).Id);
         }
 
         StarSystem? startingSystem = null;
@@ -271,24 +287,26 @@ public static class GameSetup
 
         if (request.SystemId.Equals("random"))
         {
-            // Pick a random system that has a terrestrial planet
-            var candidates = new List<(StarSystem system, Entity body)>();
-            foreach (var system in game.Systems)
+            // Build procedural stars in a seed-derived order until one has a terrestrial planet; start on the first
+            // such planet. Stars built on the way stay built.
+            var order = new Pcg32Random(SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "random-start", 0));
+            int stars = game.Galaxy.Graph.StarCount;
+            var tried = new HashSet<int>();
+            for (int attempt = 0; attempt < Math.Min(stars, 50) && startingSystem == null; attempt++)
             {
-                foreach (var bodyInfo in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
+                int star = order.Next(stars);
+                if (!tried.Add(star)) continue;
+                var system = game.Galaxy.Build(star);
+                var terrestrial = system.GetAllDataBlobsOfType<SystemBodyInfoDB>()
+                    .FirstOrDefault(b => b.BodyType == BodyType.Terrestrial && b.OwningEntity != null);
+                if (terrestrial != null)
                 {
-                    if (bodyInfo.BodyType == BodyType.Terrestrial && bodyInfo.OwningEntity != null)
-                    {
-                        candidates.Add((system, bodyInfo.OwningEntity));
-                    }
+                    startingSystem = system;
+                    startingBody = terrestrial.OwningEntity;
                 }
             }
 
-            if (candidates.Count == 0) return null;
-
-            var pick = candidates[RandomNumberGenerator.GetInt32(candidates.Count)];
-            startingSystem = pick.system;
-            startingBody = pick.body;
+            if (startingSystem == null) return null;
         }
         else
         {
@@ -339,6 +357,8 @@ public static class GameSetup
         if (modDataStore.Species.TryGetValue(request.SpeciesId, out var speciesBlueprint))
             ColonyFactory.PlaceOwnedColonies(game, modDataStore, playerFaction, speciesBlueprint);
         FactionFactory.PlaceFactions(game, modDataStore);
+        // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
+        GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         if (request.EleStart && !request.SystemId.Equals("random"))
             AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
 

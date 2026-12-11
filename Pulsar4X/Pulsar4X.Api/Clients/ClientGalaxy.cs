@@ -115,6 +115,17 @@ internal sealed class ClientSystem : IClientSystem
     public EntitySnapshot? GetEntity(int entityId)
         => _entities.TryGetValue(entityId, out var entity) ? entity : null;
 
-    internal void Remove(int entityId) => _entities.Remove(entityId);
-    internal void Upsert(EntitySnapshot entity) => _entities[entity.Id] = entity;
+    public int Version { get; private set; }
+
+    internal void Remove(int entityId)
+    {
+        if (_entities.Remove(entityId))
+            Version++;
+    }
+
+    internal void Upsert(EntitySnapshot entity)
+    {
+        _entities[entity.Id] = entity;
+        Version++;
+    }
 }

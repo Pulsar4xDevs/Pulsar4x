@@ -69,22 +69,26 @@ public class ColonyPowerTests
         // Nameplates (phase 3: production lines draw their jobs' energy up to this).
         double PerUnit(string id) { var l = Line(power, id); return (l.Nameplate_kW > 0 ? l.Nameplate_kW : l.Draw_kW) / l.Count; }
 
-        Assert.That(PerUnit("default-design-mine"), Is.EqualTo(140).Within(5), "extraction ~140 kW at full accessibility");
-        Assert.That(PerUnit("default-design-refinery-site"), Is.InRange(100, 200), "refinery-site ~100-200 kW");
-        Assert.That(PerUnit("default-design-factory-site"), Is.EqualTo(125).Within(1e-6), "factory-site 125 kW");
+        // 4,500 kg/day iron plus its 25 % regolith by-product, which counts in the draw (regolith answer 6, 9 Dec 2026).
+        Assert.That(PerUnit("default-design-start-iron-mine"), Is.EqualTo(4500 * 1.25 * 1.0 / 24 * System.Math.Pow(0.2, -0.15)).Within(0.01), "starter iron mine is 1/5 area, including the area power term");
+        // Power balance (5 Dec 2026, second version): a lab, a factory, a shipyard and (twice the factory) a refinery
+        // are sized as installed loads of about 1.5 MW, 1.5 MW, 1.5 MW and 3 MW at the Earth start. The energy a
+        // line can turn into work (process capacity: 145.8, 125 and 133.3 kW) is separate and unchanged.
+        Assert.That(PerUnit("default-design-refinery-site"), Is.EqualTo(500 * 144 / 24.0).Within(1e-6), "refinery-site 3 MW installed (144 kWh per refining point)");
+        Assert.That(PerUnit("default-design-factory-site"), Is.EqualTo(125 * 12).Within(1e-6), "factory-site 1.5 MW installed (120 kWh per construction point)");
         // Ships-only yard (d918d564): the yard no longer grants component points, so its draw is
         // 400 assembly points (Crew 2000 x 0.2) x 5 kWh / 24 h = 83.33 kW, plus the 50 kW hotel load
         // at the 85,000 kg slip = 133.33 kW. (It was (200 x 10 + 400 x 5) / 24 + 50 = 216.67 kW.)
-        Assert.That(PerUnit("default-design-shipyard"), Is.EqualTo(400 * 5 / 24.0 + 50).Within(1e-6), "shipyard 83.3 kW assembly + 50 kW hotel");
+        Assert.That(PerUnit("default-design-shipyard"), Is.EqualTo(400 * 75 / 24.0 + 250).Within(1e-6), "shipyard 1.25 MW assembly + 250 kW hotel = 1.5 MW installed, in line with the factory");
         var sites = Line(power, "default-design-local-construction-site");
-        Assert.That(sites.Nameplate_kW, Is.EqualTo(5 * 8 * 10 / 24.0).Within(1e-6), "5 sites ~17 kW nameplate");
-        Assert.That(sites.Draw_kW, Is.EqualTo(0.1 * 5 * 8 * 10 / 24.0).Within(1e-6), "an empty queue: 10 % of it");
+        Assert.That(sites.Nameplate_kW, Is.EqualTo(5 * 8 * 360 / 24.0).Within(1e-6), "5 sites, 120 kW each (8 points x 360 kWh)");
+        Assert.That(sites.Draw_kW, Is.EqualTo(0.2 * 5 * 8 * 360 / 24.0).Within(1e-6), "an empty queue: 20 % of it");
         var labs = Line(power, "default-design-research-lab");
-        Assert.That(labs.Nameplate_kW, Is.EqualTo(1 * 3000).Within(1e-6), "1 lab, 3 MW");
-        Assert.That(labs.Draw_kW, Is.EqualTo(0.2 * 1 * 3000).Within(1e-6), "no project yet: 20 % of it");
+        Assert.That(labs.Nameplate_kW, Is.EqualTo(1 * 1500).Within(1e-6), "1 lab, 1.5 MW");
+        Assert.That(labs.Draw_kW, Is.EqualTo(0.2 * 1 * 1500).Within(1e-6), "no project yet: 20 % of it");
         Assert.That(PerUnit("default-design-city-hall"), Is.EqualTo(125).Within(1e-6), "City Hall 125 kW");
         Assert.That(PerUnit("default-design-logistics-office-site"), Is.EqualTo(20).Within(1e-6), "logistics site 20 kW");
-        Assert.That(PerUnit("default-design-spaceport"), Is.EqualTo(2000).Within(1e-6), "spaceport 1e5 m2 x 20 W/m2 = 2 MW");
+        Assert.That(PerUnit("default-design-spaceport"), Is.EqualTo(250).Within(1e-6), "spaceport 1e5 m2 x 2.5 W/m2 = 250 kW (it was 2 MW)");
         Assert.That(PerUnit("default-design-launch-complex"), Is.EqualTo(25).Within(1e-6), "launch complex 25 kW");
         Assert.That(PerUnit("default-design-warehouse"), Is.EqualTo(500).Within(1e-6), "1e6 m3 warehouse x 0.5 W/m3 = 500 kW");
         Assert.That(PerUnit("default-design-passive-sensor"), Is.EqualTo(50).Within(1e-6), "planet scanner 50 kW");
@@ -104,7 +108,7 @@ public class ColonyPowerTests
         Assert.That(Line(power, "default-design-warehouse").Tier, Is.EqualTo(PowerTier.Storage));
         Assert.That(Line(power, "default-design-refinery-site").Tier, Is.EqualTo(PowerTier.Industry));
         Assert.That(Line(power, "default-design-shipyard").Tier, Is.EqualTo(PowerTier.Industry));
-        Assert.That(Line(power, "default-design-mine").Tier, Is.EqualTo(PowerTier.Mining));
+        Assert.That(Line(power, "default-design-start-iron-mine").Tier, Is.EqualTo(PowerTier.Mining));
         Assert.That(Line(power, "default-design-research-lab").Tier, Is.EqualTo(PowerTier.Research));
 
         var ranks = power.Consumers.Select(c => (int)c.Tier).ToList();
@@ -129,7 +133,7 @@ public class ColonyPowerTests
             Assert.That(power.DemandByTier[tier],
                 Is.EqualTo(power.Consumers.Where(c => c.Tier == tier).Sum(c => c.Draw_kW)).Within(1e-6), tier.ToString());
 
-        Assert.That(power.Generation_kW, Is.EqualTo(75000).Within(1e-6), "phase 2 seeds a 75 MW fission plant");
+        Assert.That(power.Generation_kW, Is.EqualTo(15000).Within(1e-6), "warp-start Earth HQ seeds a 15 MW fission plant (power balance, 5 Dec 2026)");
         foreach (var tier in power.DemandByTier.Keys)
             Assert.That(power.TierSatisfaction[tier], Is.EqualTo(1), "the seeded plant covers every tier");
     }
@@ -143,12 +147,12 @@ public class ColonyPowerTests
 
         _earthColony.AddComponent(lab, 3);
 
-        // Labs with no project draw 20 % of their 3 MW nameplate. The new buildings also move
+        // Labs with no project draw 20 % of their 1.5 MW nameplate. The new buildings also move
         // infrastructure efficiency, which moves the industry lines' working draw, so check the lab line and the sum.
-        Assert.That(Line(power, "default-design-research-lab").Draw_kW, Is.EqualTo(4 * 0.2 * 3000).Within(1e-6));
-        Assert.That(Line(power, "default-design-research-lab").Nameplate_kW, Is.EqualTo(4 * 3000).Within(1e-6));
+        Assert.That(Line(power, "default-design-research-lab").Draw_kW, Is.EqualTo(4 * 0.2 * 1500).Within(1e-6));
+        Assert.That(Line(power, "default-design-research-lab").Nameplate_kW, Is.EqualTo(4 * 1500).Within(1e-6));
         Assert.That(power.Demand_kW, Is.EqualTo(power.Consumers.Sum(c => c.Draw_kW)).Within(1e-6));
-        Assert.That(power.Demand_kW, Is.GreaterThan(before + 3 * 0.2 * 3000 - 100));
+        Assert.That(power.Demand_kW, Is.GreaterThan(before + 3 * 0.2 * 1500 - 100));
         Assert.That(Line(power, "default-design-research-lab").Count, Is.EqualTo(4));
     }
 
@@ -506,7 +510,7 @@ public class ColonyPowerTests
         Assert.That(view, Is.Not.Null);
         var power = Power(_earthColony);
         Assert.That(view!.Demand_kW, Is.EqualTo(power.Demand_kW).Within(1e-6));
-        Assert.That(view.Generation_kW, Is.EqualTo(75000 + 10000).Within(1e-6), "seeded fission plus the thermal plant");
+        Assert.That(view.Generation_kW, Is.EqualTo(15000 + 10000).Within(1e-6), "seeded 15 MW fission plus the thermal plant");
         Assert.That(view.Balance_kW, Is.EqualTo(power.Balance_kW).Within(1e-6));
         Assert.That(view.Consumers[0].Tier, Is.EqualTo("Life support"));
         Assert.That(view.Consumers[0].TierRank, Is.EqualTo(1));
@@ -516,7 +520,7 @@ public class ColonyPowerTests
         Assert.That(view.Plants.Single(p => p.Kind == "Battery").Store_kJ, Is.EqualTo(power.StoreMax_kJ).Within(1e-6));
         Assert.That(view.Fuel.Select(f => f.FuelId), Is.EquivalentTo(new[] { "fissile-fuels", "hydrocarbons" }));
         var fissile = view.Fuel.Single(f => f.FuelId == "fissile-fuels");
-        Assert.That(fissile.Stock_kg, Is.EqualTo(359).Within(1e-9));
+        Assert.That(fissile.Stock_kg, Is.EqualTo(72).Within(1e-9));
         Assert.That(fissile.RunwayDays, Is.Null, "no day run yet");
         ColonyPowerProcessor.RunDay(_earthColony);
         fissile = projector.ProjectEntity(_earthColony, _player.Id).GetView<ColonyPowerView>()!.Fuel.Single(f => f.FuelId == "fissile-fuels");

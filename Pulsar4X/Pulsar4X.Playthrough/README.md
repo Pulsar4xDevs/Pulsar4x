@@ -42,6 +42,7 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 | `{"seatHead": {"colony", "commander": name/id/"first-available"}}` | `SeatIndustryHeadCommand` |
 | `{"marketHead": {"colony", "commander": name/id/"first-available"}}` | `SeatMarketHeadCommand` |
 | `{"stockRule": {"colony", "item", "min"?, "max"?}}` | `SetStockRuleCommand`. The item is a cargo good or a design, by id or name. |
+| `{"marketMin": {"colony", "item", "units"}}` | `SetStockRangeCommand` with the item's Market Min (Buy) set to `units`, as the warehouse range slider sends it; the rule's Make, Recycle and Sell bounds are kept. With the colony's market managed (a market head seated) the market bids up to it, so the colony buys. `units` is a whole number, 0 or more. |
 | `{"hire": {"colony", "candidate": "first"/id/name, "role": "Administrator"/"LabTechnician", "post"?: colony}}` | `HireCandidateCommand`, from the colony's recruitment pool. |
 | `{"colonise": body}` or `{"colonise": {"body"}}` | `CreateColonyCommand` |
 | `{"raw": "TypeName", "args": {...}}` | Any Api command by type name. `args` is read into the command record. `TargetEntityId` defaults to the faction. |
@@ -57,4 +58,4 @@ Example: `dotnet Pulsar4X.Playthrough.dll --script scripts/earlytech-smoke.json 
 - `Snapshots` and `Saves`.
 - `StuckJobs`: jobs with no progress for `stuckDays` that are first on their line, missing resources, or waiting. Each lists `Missing`, the inputs it is short of.
 
-Example scripts: `scripts/warptech-smoke.json` (every verb once), `scripts/earlytech-smoke.json` (survey Luna, then found a colony there) and `scripts/earlytech-4y.json` (about four years of EarlyTech play).
+Example scripts: `scripts/warptech-smoke.json` (every verb once), `scripts/earlytech-smoke.json` (survey Luna, then found a colony there), `scripts/earlytech-4y.json` (about four years of EarlyTech play; Earth buys water with a `marketMin`) and `scripts/earlytech-market-buy.json` (a short run of one Market Min buy).

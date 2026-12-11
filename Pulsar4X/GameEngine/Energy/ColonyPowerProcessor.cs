@@ -64,27 +64,50 @@ namespace Pulsar4X.Energy
         public const double FuelReserveDays = 730;
 
         /// <summary>
-        /// Share of its nameplate a production facility draws with nothing to build: lights, HVAC,
-        /// controls (plan §4.5, "industry idle = 10 % hotel draw"). Working, it adds its jobs' build energy.
+        /// Share of its installed load a production line (factory, refinery, shipyard) draws with nothing to
+        /// build: lights, HVAC, controls, machine tools kept warm. Power balance pass, 5 Dec 2026 (second
+        /// version): a line's Power Draw is its installed load, which a busy line draws in full, and idle it
+        /// draws this fifth of it, the same share as an idle lab (<see cref="ResearchIdleShare"/>). It was 10 %
+        /// of a much smaller figure. How much work the line can do in a day is a separate number, the process
+        /// capacity (<see cref="PowerConsumerAtb.ProcessCapacity_kW"/>), which caps its daily energy
+        /// (IndustryTools.LineEnergyBudget_kWh), so a bigger installed load does not change throughput.
         /// </summary>
-        public const double IndustryIdleShare = 0.1;
+        public const double IndustryIdleShare = 0.2;
+
+        /// <summary>
+        /// A working lab's draw multiplier at a funding level (power balance, 5 Dec 2026): about half the
+        /// lab (building services, compute, instruments) does not scale with the money spent, the other
+        /// half (staff, bench equipment, sample handling) scales with the research points the funding buys
+        /// (<see cref="Pulsar4X.Technology.ResearchProcessor.GetFundingPointModifier"/>, 1 to 5), so
+        /// 1, 1.5, 2, 2.5 and 3 times the nameplate. Funding 0 and idle labs use 1: the idle share applies.
+        /// </summary>
+        public static double LabFundingDrawFactor(byte fundingLevel)
+            => fundingLevel == 0 ? 1 : 0.5 + 0.5 * Pulsar4X.Technology.ResearchProcessor.GetFundingPointModifier(fundingLevel);
 
         /// <summary>
         /// Share of its nameplate a research lab draws with no project (empty tech queue or no
-        /// funding). Labs keep much more running than an idle factory: fume-hood and once-through
-        /// ventilation, cold storage, instruments and servers stay on, so the top of the 10-20 % band.
+        /// funding). 20 %, the same idle share as a factory or other production line
+        /// (<see cref="IndustryIdleShare"/>).
         /// </summary>
         public const double ResearchIdleShare = 0.2;
 
         /// <summary>
         /// Share of its nameplate a mine draws with nothing it can mine and store: no deposit of any
         /// mineral it extracts left on the body, or no room in the colony's stores for any of them.
-        /// Dewatering, ventilation and site lighting stay on.
+        /// Dewatering, ventilation and site lighting stay on. 20 %, the same idle share as a lab or a
+        /// production line (power balance, 5 Dec 2026).
         /// </summary>
-        public const double MiningIdleShare = 0.1;
+        public const double MiningIdleShare = 0.2;
 
-        /// <summary>Share of its nameplate a construction office draws with an empty queue.</summary>
-        public const double ConstructionIdleShare = 0.1;
+        /// <summary>Share of its nameplate a construction office draws with an empty queue: 20 %, the same
+        /// idle share as a lab or a production line (power balance, 5 Dec 2026).</summary>
+        public const double ConstructionIdleShare = 0.2;
+
+        /// <summary>
+        /// Share of its nameplate a survey station draws with nothing left to survey on
+        /// this body, or when the body cannot take that layer (no mantle, no ocean).
+        /// </summary>
+        public const double SurveyIdleShare = 0.1;
 
         public const string ScrappingLineId = "scrapping";
 
@@ -130,6 +153,8 @@ namespace Pulsar4X.Energy
                 return MineWorking(colonyEntity, mine) ? null : MiningIdleShare;
             if (design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out var construction))
                 return ConstructionWorking(colonyEntity, construction) ? null : ConstructionIdleShare;
+            if (design.TryGetAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out var survey))
+                return SurveyWorking(colonyEntity, survey) ? null : SurveyIdleShare;
             return null;
         }
 
@@ -213,10 +238,35 @@ namespace Pulsar4X.Energy
             return sb.ToString();
         }
 
+        /// <summary>
+        /// A survey station works while its layer still has unpaid work on this colony's
+        /// body and the body can have that layer.
+        /// </summary>
+        internal static bool SurveyWorking(Entity colonyEntity, Pulsar4X.GeoSurveys.GroundSurveyAtb survey)
+        {
+            if (colonyEntity == null
+                || !Pulsar4X.GeoSurveys.GeoSurveyLevels.TryParseLayer(survey.Layer, out var layer)
+                || !colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var info)
+                || info.PlanetEntity == null)
+                return false;
+            var body = info.PlanetEntity;
+            if (!Pulsar4X.GeoSurveys.GeoSurveyLevels.CanSurveyLayer(body, layer))
+                return false;
+            var geo = body.TryGetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>(out var existing)
+                ? existing
+                : null;
+            // A body with no survey record still has crust/mantle/seabed work to do
+            // (Earth); don't attach a record just to test idle state.
+            if (geo == null)
+                return Pulsar4X.GeoSurveys.GeoSurveyLevels.CanSurveyLayer(body, layer);
+            return Pulsar4X.GeoSurveys.GeoSurveyLevels.LayerNeedsSurvey(geo, colonyEntity.FactionOwnerID, layer, colonyEntity.Manager?.Game);
+        }
+
         static bool IdleCapable(ComponentDesign design)
             => design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
             || design.TryGetAttribute<Pulsar4X.Industry.MineResourcesAtbDB>(out _)
-            || design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out _);
+            || design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out _)
+            || design.TryGetAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out _);
 
         /// <summary>
         /// Instant demand refresh, for a change to what the colony is building (an industry job
@@ -304,7 +354,10 @@ namespace Pulsar4X.Energy
 
                 if (design.TryGetAttribute<PowerConsumerAtb>(out var consumer) && consumer.Draw_kW > 0)
                 {
-                    double nameplate = consumer.Draw_kW * health;
+                    // A lab's nameplate is what it would draw working at its current funding.
+                    double nameplate = enabled.Sum(c => consumer.Draw_kW * Math.Clamp((double)c.HealthPercent, 0, 1)
+                        * (design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
+                            ? LabFundingFactor(colonyEntity, design, c) : 1));
                     double draw = enabled.Sum(c => FacilityDraw_kW(colonyEntity, industry, design, c, consumer.Draw_kW, infraEfficiency, energyFactor));
                     consumers.Add(new ColonyPowerConsumer(design.UniqueID, design.Name, consumer.Tier, count, draw, nameplate));
                     Add(demandByTier, consumer.Tier, draw);
@@ -392,8 +445,9 @@ namespace Pulsar4X.Energy
             power.LifeSupportColonists = colonists;
             power.Demand_kW = demandByTier.Values.Sum();
             // Between daily passes, satisfaction follows what the plants can give now, plus what the
-            // batteries can give on average over a day.
-            power.TierSatisfaction = ShareByTier(power.Delivered_kW + BatterySupply_kW(power, SecondsPerDay), demandByTier);
+            // batteries can give on average over a day, down the colony's priority order.
+            power.TierSatisfaction = Dispatch(PriorityOrder(power), power.Delivered_kW, BatterySupply_kW(power, SecondsPerDay),
+                ChargeWant_kW(power, SecondsPerDay), demandByTier).Shares;
             power.IdleStateKey = IdleStateKey(colonyEntity);
             power.LastRecalc = colonyEntity.StarSysDateTime;
         }
@@ -409,31 +463,44 @@ namespace Pulsar4X.Energy
             if (industry != null && industry.ProductionLines.ContainsKey(facility.UniqueID))
                 return ProductionDraw_kW(industry, facility, nameplatePerUnit_kW, infraEfficiency, energyFactor);
             double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
-            return IdleShare(colonyEntity, design, facility) is double share ? nameplate * share : nameplate;
+            if (IdleShare(colonyEntity, design, facility) is double share)
+                return nameplate * share;
+            return nameplate * LabFundingFactor(colonyEntity, design, facility);
         }
 
         /// <summary>
-        /// One facility's draw, kW. Not a production line: its nameplate x health. A production line
-        /// draws <see cref="IndustryIdleShare"/> of its nameplate plus what its head job of each industry
-        /// type needs at the line's full rate (rate x infrastructure x kWh per point / 24 h), capped at
-        /// the nameplate. The cap is also what the line can spend in a day (IndustryTools).
-        /// <paramref name="energyFactor"/> is Industrial Energy Efficiency's multiplier on kWh per point.
+        /// A lab's funding multiplier on its working draw (<see cref="LabFundingDrawFactor"/>);
+        /// 1 for any other facility. Only called for a facility that is working.
+        /// </summary>
+        internal static double LabFundingFactor(Entity colonyEntity, ComponentDesign design, ComponentInstance facility)
+        {
+            if (!design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _)
+                || colonyEntity.Manager == null
+                || !colonyEntity.Manager.TryGetEntityById(facility.SpawnedEntityId, out var labEntity)
+                || !labEntity.TryGetDataBlob<Pulsar4X.Technology.ResearcherDB>(out var researcher))
+                return 1;
+            return LabFundingDrawFactor(researcher.FundingLevel);
+        }
+
+        /// <summary>
+        /// One production line's draw, kW: <see cref="IndustryIdleShare"/> of its installed load (the template's
+        /// Power Draw x health) with no job running, and the whole load once any industry type has a job running.
+        /// Industrial Energy Efficiency (<paramref name="energyFactor"/>, 1 at no tech, 0.8 at level 4) takes its
+        /// share off the working part. How much work the line does is a separate matter, capped by its process capacity
+        /// (<see cref="PowerConsumerAtb.ProcessCapacity_kW"/>, IndustryTools.LineEnergyBudget_kWh), so a heavy
+        /// installed load does not change throughput. <paramref name="infraEfficiency"/> is unused here (it scaled the
+        /// jobs' energy when the draw followed it) and kept for the callers' signature.
         /// </summary>
         internal static double ProductionDraw_kW(Pulsar4X.Industry.IndustryAbilityDB industry, ComponentInstance facility,
             double nameplatePerUnit_kW, double infraEfficiency, double energyFactor = 1)
         {
-            double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
+            double installed = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
             if (!industry.ProductionLines.TryGetValue(facility.UniqueID, out var line))
-                return nameplate;
-            double working_kWhPerDay = 0;
-            foreach (var (type, rate) in line.IndustryTypeRates)
-            {
-                var job = HeadJob(line, type);
-                if (job == null || job.EnergyPerPoint <= 0)
-                    continue;
-                working_kWhPerDay += rate * infraEfficiency * job.EnergyPerPoint * energyFactor;
-            }
-            return Math.Min(nameplate, nameplate * IndustryIdleShare + working_kWhPerDay / 24);
+                return installed;
+            bool busy = line.IndustryTypeRates.Keys.Any(type => HeadJob(line, type) is { EnergyPerPoint: > 0 });
+            return busy
+                ? installed * (IndustryIdleShare + (1 - IndustryIdleShare) * Math.Clamp(energyFactor, 0, 1))
+                : installed * IndustryIdleShare;
         }
 
         /// <summary>
@@ -466,7 +533,8 @@ namespace Pulsar4X.Energy
         /// Each fuel plant burns E / (η × LHV) from the colony stockpile; a fuel that runs
         /// short gives only what its stock covers and its plants stop. Spare delivered power
         /// charges the grid batteries (up to their rate, less the charge loss) and a shortfall
-        /// draws them down first. Tier satisfaction is set from what was actually delivered plus
+        /// draws them down first (the default priority order; <see cref="ColonyPowerDB.PriorityOrder"/>
+        /// can move the tiers and both battery entries). Tier satisfaction is set from what was actually delivered plus
         /// the batteries' share, and events are raised for a new shortage and for a fuel that ran out.
         /// </summary>
         public static void RunDay(Entity colonyEntity, double seconds = SecondsPerDay)
@@ -479,9 +547,8 @@ namespace Pulsar4X.Energy
             // The batteries ask for what they can take today: their charge rate, or less when the
             // room left fills sooner. Charging comes after the demand: plants run for it only with
             // capacity to spare, and it is not part of Demand_kW.
-            double room = Math.Max(0, power.StoreMax_kJ - power.Stored_kJ);
             double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
-            double chargeWant = seconds > 0 ? Math.Min(Math.Max(0, power.MaxCharge_kW), room / (eta * seconds)) : 0;
+            double chargeWant = ChargeWant_kW(power, seconds);
             double wantGen = demandGen + (power.GridEfficiency > 0 ? chargeWant / power.GridEfficiency : 0);
             double solar = power.Plants.Where(p => p.Kind == ColonyPowerPlantKind.Solar).Sum(p => p.Output_kW);
             double remaining = Math.Max(0, wantGen - solar);
@@ -544,34 +611,34 @@ namespace Pulsar4X.Energy
             // the deeper post-runout gap. Splitting the pass into before- and after-runout phases
             // would need each fuel group's own wanted load and a ramp for the other groups after
             // the runout, and would change what TierSatisfaction means for such a day.
+            // Who gets the power, and where the batteries charge and cover, follows the colony's
+            // priority order; the default order is the rule above.
+            var order = PriorityOrder(power);
+            var dispatch = Dispatch(order, delivered, BatterySupply_kW(power, seconds), chargeWant, power.DemandByTier);
             double chargeIn = 0, dischargeOut = 0;
             if (seconds > 0)
             {
-                double surplus = delivered - power.Demand_kW;
-                if (surplus > 0)
-                    chargeIn = Math.Min(surplus, chargeWant);
-                else if (surplus < 0)
-                    dischargeOut = Math.Min(-surplus, Math.Min(Math.Max(0, power.MaxDischarge_kW), power.Stored_kJ / seconds));
+                chargeIn = dispatch.ChargeIn_kW;
+                dischargeOut = dispatch.DischargeOut_kW;
                 power.Stored_kJ = Math.Clamp(power.Stored_kJ + (chargeIn * eta - dischargeOut) * seconds, 0, power.StoreMax_kJ);
             }
             power.BatteryCharge_kW = chargeIn;
             power.BatteryDischarge_kW = dischargeOut;
             power.Battery_kW = chargeIn * eta - dischargeOut;
-            double supply = delivered - chargeIn + dischargeOut;
-            power.TierSatisfaction = ShareByTier(supply, power.DemandByTier);
+            power.TierSatisfaction = dispatch.Shares;
             power.LastDispatch = colonyEntity.StarSysDateTime;
 
             RaiseEvents(colonyEntity, power, groups);
 
-            // Plants whose fuel ran out today show it from now on.
+            // Plants whose fuel ran out today show it from now on. The day's charge and discharge stand.
             if (groups.Any(g => g.Short))
             {
                 Recalc(colonyEntity);
-                power.TierSatisfaction = ShareByTier(supply, power.DemandByTier);
+                power.TierSatisfaction = Dispatch(order, delivered, dischargeOut, chargeIn, power.DemandByTier).Shares;
             }
 
             power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, delivered,
-                power.Stored_kJ, chargeIn, dischargeOut));
+                power.Stored_kJ, chargeIn, dischargeOut), colonyEntity.Manager?.Game?.Settings?.Retention?.ColonyPowerHistory);
         }
 
         /// <summary>Fills the colony's grid batteries to their capacity (a scenario start). No grid or no batteries: nothing.</summary>
@@ -579,6 +646,17 @@ namespace Pulsar4X.Energy
         {
             if (colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 power.Stored_kJ = Math.Max(0, power.StoreMax_kJ);
+        }
+
+        /// <summary>
+        /// What the batteries ask for over <paramref name="seconds"/>, kW (grid side, before the loss):
+        /// their charge rate, or less when the room left fills sooner.
+        /// </summary>
+        internal static double ChargeWant_kW(ColonyPowerDB power, double seconds)
+        {
+            double room = Math.Max(0, power.StoreMax_kJ - power.Stored_kJ);
+            double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
+            return seconds > 0 ? Math.Min(Math.Max(0, power.MaxCharge_kW), room / (eta * seconds)) : 0;
         }
 
         /// <summary>
@@ -624,6 +702,11 @@ namespace Pulsar4X.Energy
                 Publish(colonyEntity, Pulsar4X.Events.EventType.PowerShortage,
                     $"{name}: power shortage. {tiers}.");
             }
+            else if (!isShort && power.Short)
+            {
+                Publish(colonyEntity, Pulsar4X.Events.EventType.PowerRestored,
+                    $"{name}: power restored.");
+            }
             power.Short = isShort;
 
             foreach (var g in groups.Where(g => g.Short))
@@ -640,7 +723,7 @@ namespace Pulsar4X.Energy
 
         static void Publish(Entity colonyEntity, Pulsar4X.Events.EventType type, string message)
         {
-            Pulsar4X.Events.EventManager.Instance.Publish(Pulsar4X.Events.Event.Create(
+            colonyEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                 type,
                 colonyEntity.StarSysDateTime,
                 message,
@@ -782,27 +865,85 @@ namespace Pulsar4X.Energy
         }
 
         /// <summary>
-        /// Shares delivered power out by tier, highest priority first. Each tier gets
-        /// min(1, left / demand). Tiers with no demand are 1.
+        /// Shares delivered power out by tier in the default order, with no batteries. Each tier
+        /// gets min(1, left / demand). Tiers with no demand are 1.
         /// </summary>
         internal static Dictionary<PowerTier, double> ShareByTier(double delivered, Dictionary<PowerTier, double> demandByTier)
+            => Dispatch(PowerPriorityOrder.Default, delivered, 0, 0, demandByTier).Shares;
+
+        /// <summary>What <see cref="Dispatch"/> gave: each tier's share, 0..1, and the batteries' charge and discharge, kW.</summary>
+        internal sealed record PowerDispatch(Dictionary<PowerTier, double> Shares, double ChargeIn_kW, double DischargeOut_kW);
+
+        /// <summary>
+        /// Shares <paramref name="delivered"/> grid power out down <paramref name="order"/>, top first
+        /// (docs/plans/power-priority-order.md). A consumer entry takes what the grid has left, then, below
+        /// <see cref="PowerPriority.BatteryDischarge"/>, the rest of its demand from <paramref name="batterySupply"/>.
+        /// <see cref="PowerPriority.BatteryCharge"/> takes up to <paramref name="chargeWant"/> from what the grid has
+        /// left at its place. Tiers with no demand are 1. With the default order this is the old rule: the
+        /// batteries cover any shortfall, and charging gets only what is left after all demand.
+        /// </summary>
+        internal static PowerDispatch Dispatch(IReadOnlyList<PowerPriority> order, double delivered, double batterySupply,
+            double chargeWant, Dictionary<PowerTier, double> demandByTier)
         {
-            var result = new Dictionary<PowerTier, double>();
-            double left = Math.Max(0, delivered);
+            var shares = new Dictionary<PowerTier, double>();
             foreach (PowerTier tier in Enum.GetValues(typeof(PowerTier)))
+                shares[tier] = 1;
+            double left = Math.Max(0, delivered);
+            double battery = Math.Max(0, batterySupply);
+            bool batteryOn = false;
+            double chargeIn = 0, dischargeOut = 0;
+
+            double Serve(PowerTier tier)
             {
                 double demand = demandByTier.TryGetValue(tier, out var d) ? d : 0;
                 if (demand <= 0)
-                {
-                    result[tier] = 1;
-                    continue;
-                }
-                double got = Math.Min(left, demand);
+                    return 1;
+                double fromGrid = Math.Min(left, demand);
+                left -= fromGrid;
+                double fromBattery = batteryOn ? Math.Min(battery, demand - fromGrid) : 0;
+                battery -= fromBattery;
+                dischargeOut += fromBattery;
+                double got = fromGrid + fromBattery;
                 // Rounding in the dispatch must not leave the last tier at 0.999999...
-                result[tier] = got >= demand * (1 - 1e-9) ? 1 : got / demand;
-                left -= got;
+                return got >= demand * (1 - 1e-9) ? 1 : got / demand;
             }
-            return result;
+
+            foreach (var entry in order)
+            {
+                if (entry == PowerPriority.BatteryDischarge)
+                    batteryOn = true;
+                else if (entry == PowerPriority.BatteryCharge)
+                {
+                    chargeIn = Math.Min(left, Math.Max(0, chargeWant));
+                    left -= chargeIn;
+                }
+                else if (PowerPriorityOrder.TierOf(entry) is PowerTier tier)
+                    shares[tier] = Serve(tier);
+            }
+            // The reserved Charging tier has no entry. No data puts demand in it; if a mod did, it
+            // gets what the grid has left after the whole order.
+            batteryOn = false;
+            shares[PowerTier.Charging] = Serve(PowerTier.Charging);
+            return new PowerDispatch(shares, chargeIn, dischargeOut);
+        }
+
+        /// <summary>The colony's priority order, or the default when the saved one is missing or not valid.</summary>
+        public static IReadOnlyList<PowerPriority> PriorityOrder(ColonyPowerDB power)
+            => PowerPriorityOrder.IsValid(power.PriorityOrder) ? power.PriorityOrder : PowerPriorityOrder.Default;
+
+        /// <summary>
+        /// Sets the colony's priority order (a copy of <paramref name="order"/>) and recalcs, so the
+        /// between-pass estimate follows at once. Returns why not, or null when set.
+        /// </summary>
+        public static string? SetPriorityOrder(Entity colonyEntity, IReadOnlyList<PowerPriority> order)
+        {
+            if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
+                return "This colony has no power grid.";
+            if (PowerPriorityOrder.Refusal(order) is { } refusal)
+                return refusal;
+            power.PriorityOrder = order.ToList();
+            Recalc(colonyEntity);
+            return null;
         }
 
         /// <summary>

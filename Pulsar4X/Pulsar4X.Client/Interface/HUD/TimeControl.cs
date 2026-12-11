@@ -85,7 +85,7 @@ namespace Pulsar4X.Client
                 // Time span slider. Safe to change while running: SetTickLength is applied
                 // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
                 ImGui.SameLine();
-                if (ImGui.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
+                if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
                     AdjustTimeSpan();
 
                 // Time duration combo
@@ -141,7 +141,7 @@ namespace Pulsar4X.Client
                         freqSliderMin = _freqTimeSpanValue;
 
                     string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
-                    if (ImGui.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
+                    if (DotSlider.SliderFloat("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, freqFormat, ImGuiSliderFlags.None))
                     {
                         _freqTimeSpanValue = _freqSpanType == 0
                             ? (float)Math.Round(_freqTimeSpanValue)

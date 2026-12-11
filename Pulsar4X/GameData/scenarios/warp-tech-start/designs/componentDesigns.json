@@ -24,6 +24,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-jump-drive-1k",
+      "Name": "Jump Drive 1k",
+      "TemplateId": "jump-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-auto-mine",
       "Name": "Prefab Auto Mine",
       "TemplateId": "automine"
@@ -122,6 +133,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-crew-quarters-7",
+      "Name": "Crew Bunk",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 7 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-crew-quarters-10",
       "Name": "Crew Quarters 10",
       "TemplateId": "crew-quarters",
@@ -193,7 +215,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-farm-5000k",
       "Name": "Fuel Farm 1000000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-farm",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000000 }
       ]
@@ -204,7 +226,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1000",
       "Name": "Fuel Tank 1000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000 }
       ]
@@ -215,7 +237,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1500",
       "Name": "Fuel Tank 1500m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1500 }
       ]
@@ -226,7 +248,7 @@
     "Payload": {
       "UniqueId": "default-design-fuel-tank-3000",
       "Name": "Fuel Tank 3000m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 3000 }
       ]
@@ -236,8 +258,19 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-geo-surveyor",
-      "Name": "Geo Surveyor Mk1",
+      "Name": "Surface Surveyor Mk1",
       "TemplateId": "geo-surveyor",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crust-surveyor",
+      "Name": "Crust Surveyor Mk1",
+      "TemplateId": "crust-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 1 }
       ]
@@ -307,14 +340,6 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-mine",
-      "Name": "Mine",
-      "TemplateId": "mine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
       "UniqueId": "default-design-missle-tube-500",
       "Name": "Missile Tube 500",
       "TemplateId": "missile-launcher"
@@ -368,7 +393,7 @@
     "Payload": {
       "UniqueId": "default-design-missle-sensors",
       "Name": "Passive Yellow Sensor 1MP",
-      "TemplateId": "missle-electronics-suite",
+      "TemplateId": "missile-electronics-suite",
       "Properties": [
         { "Key": "Antenna Size", "Value": 10 },
         { "Key": "Ideal Detection Wavelength", "Value": 470 },
@@ -383,7 +408,7 @@
     "Payload": {
       "UniqueId": "default-design-prox-frag-5kg",
       "Name": "Prox Frag 5kg",
-      "TemplateId": "missle-payload",
+      "TemplateId": "missile-payload",
       "Properties": [
         { "Key": "Trigger Type", "Value": 2 },
         { "Key": "Payload Type", "Value": 0 },
@@ -678,7 +703,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solarpanel",
-      "Name": "solar panel",
+      "Name": "Solar Panel",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },
@@ -792,11 +817,33 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-fission-plant-3",
-      "Name": "Fission Plant 3 MW",
+      "UniqueId": "default-design-fission-plant-15",
+      "Name": "Fission Plant 15 MW",
       "TemplateId": "fission-plant",
       "Properties": [
-        { "Key": "Size", "Value": 3 }
+        { "Key": "Size", "Value": 15 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-4",
+      "Name": "Fission Plant 4 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 4 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fission-plant-5",
+      "Name": "Fission Plant 5 MW",
+      "TemplateId": "fission-plant",
+      "Properties": [
+        { "Key": "Size", "Value": 5 }
       ]
     }
   },
@@ -890,7 +937,153 @@
     "Payload": {
       "UniqueId": "default-design-ice-mine",
       "Name": "Ice Mine",
-      "TemplateId": "ice-mine"
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "water" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hydrocarbons-mine",
+      "Name": "Hydrocarbons Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "hydrocarbons" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-iron-mine",
+      "Name": "Iron Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "iron" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-aluminium-mine",
+      "Name": "Aluminium Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "aluminium" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-copper-mine",
+      "Name": "Copper Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-titanium-mine",
+      "Name": "Titanium Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "titanium" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-lithium-mine",
+      "Name": "Lithium Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "lithium" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-chromium-mine",
+      "Name": "Chromium Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "chromium" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fissionables-mine",
+      "Name": "Fissionables Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "fissionables" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-silicon-mine",
+      "Name": "Silicon Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "silicon" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-graphite-mine",
+      "Name": "Graphite Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "graphite" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-tungsten-mine",
+      "Name": "Tungsten Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "tungsten" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-nickel-mine",
+      "Name": "Nickel Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "nickel" }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-rare-earth-elements-mine",
+      "Name": "Rare Earth Mine",
+      "TemplateId": "dedicated-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "rare-earth-elements" }
+      ]
     }
   },
   {
@@ -908,94 +1101,189 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-reactor-165t",
-      "Name": "4.65MW Steam Turbine Reactor",
-      "TemplateId": "steam-turbine-reactor",
+      "UniqueId": "default-design-start-iron-mine",
+      "Name": "Starter Iron Mine",
+      "TemplateId": "dedicated-mine",
       "Properties": [
-        { "Key": "Mass", "Value": 165000 }
+        { "Key": "Mineral Type", "Value": "iron" },
+        { "Key": "Area", "Value": 200000 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-reactor-445t",
-      "Name": "16.9MW Steam Turbine Reactor",
-      "TemplateId": "steam-turbine-reactor",
+      "UniqueId": "default-design-start-aluminium-mine",
+      "Name": "Starter Aluminium Mine",
+      "TemplateId": "dedicated-mine",
       "Properties": [
-        { "Key": "Mass", "Value": 445000 }
+        { "Key": "Mineral Type", "Value": "aluminium" },
+        { "Key": "Area", "Value": 200000 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-ion-drive",
-      "Name": "Ion Drive",
-      "TemplateId": "ion-engine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-plasma-drive",
-      "Name": "Plasma Drive",
-      "TemplateId": "plasma-engine"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-fuel-tank-25",
-      "Name": "Fuel Tank 25m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "UniqueId": "default-design-start-copper-mine",
+      "Name": "Starter Copper Mine",
+      "TemplateId": "dedicated-mine",
       "Properties": [
-        { "Key": "Tank Volume", "Value": 25 }
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 200000 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-fuel-tank-50",
-      "Name": "Fuel Tank 50m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "UniqueId": "default-design-mantle-iron-mine",
+      "Name": "Mantle Iron Mine",
+      "TemplateId": "mantle-mine",
       "Properties": [
-        { "Key": "Tank Volume", "Value": 50 }
-      ]
-    }
-  }
-  ,
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-reactor-280t",
-      "Name": "9.25MW Steam Turbine Reactor",
-      "TemplateId": "steam-turbine-reactor",
-      "Properties": [
-        { "Key": "Mass", "Value": 280000 }
+        { "Key": "Mineral Type", "Value": "iron" },
+        { "Key": "Area", "Value": 1000000 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-fuel-tank-135",
-      "Name": "Fuel Tank 135m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "UniqueId": "default-design-mantle-nickel-mine",
+      "Name": "Mantle Nickel Mine",
+      "TemplateId": "mantle-mine",
       "Properties": [
-        { "Key": "Tank Volume", "Value": 135 }
+        { "Key": "Mineral Type", "Value": "nickel" },
+        { "Key": "Area", "Value": 1000000 }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-fuel-tank-450",
-      "Name": "Fuel Tank 450m^3",
-      "TemplateId": "stainless-steel-fuel-tank",
+      "UniqueId": "default-design-mantle-chromium-mine",
+      "Name": "Mantle Chromium Mine",
+      "TemplateId": "mantle-mine",
       "Properties": [
-        { "Key": "Tank Volume", "Value": 450 }
+        { "Key": "Mineral Type", "Value": "chromium" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-rare-earth-elements-mine",
+      "Name": "Mantle Rare Earth Elements Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "rare-earth-elements" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-copper-mine",
+      "Name": "Mantle Copper Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-water-mine",
+      "Name": "Mantle Water Mine",
+      "TemplateId": "mantle-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "water" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-cobalt-mine",
+      "Name": "Seabed Cobalt Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "cobalt" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-copper-mine",
+      "Name": "Seabed Copper Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "copper" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-nickel-mine",
+      "Name": "Seabed Nickel Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "nickel" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-hydrocarbons-mine",
+      "Name": "Seabed Hydrocarbons Mine",
+      "TemplateId": "seabed-mine",
+      "Properties": [
+        { "Key": "Mineral Type", "Value": "hydrocarbons" },
+        { "Key": "Area", "Value": 1000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crust-survey-station",
+      "Name": "Crust Survey Station",
+      "TemplateId": "crust-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-mantle-survey-station",
+      "Name": "Mantle Survey Station",
+      "TemplateId": "mantle-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-seabed-survey-station",
+      "Name": "Seabed Survey Station",
+      "TemplateId": "seabed-survey-station",
+      "Properties": [
+        { "Key": "Survey Speed", "Value": 10 }
       ]
     }
   }

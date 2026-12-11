@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
@@ -12,36 +13,50 @@ public static class ComponentDesignFromJson
     {
         ComponentDesign componentDesign;
 
-        if(!factionDataStore.ComponentTemplates.ContainsKey(componentDesignBlueprint.TemplateId))
+        // A template id that was merged into another (e.g. the two old fuel tanks) gets that template, with the
+        // old template's defaults applied first so the design comes out as it did.
+        string templateId = componentDesignBlueprint.TemplateId;
+        var properties = new List<ComponentDesignBlueprint.Property>();
+        if(!factionDataStore.ComponentTemplates.TryGetValue(templateId, out var componentTemplateBlueprint) || componentTemplateBlueprint == null)
         {
-            throw new Exception($"{componentDesignBlueprint.TemplateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
+            componentTemplateBlueprint = ComponentTemplateBlueprint.FindByFormerId(factionDataStore.ComponentTemplates.Values, templateId);
+            if(componentTemplateBlueprint == null)
+                throw new Exception($"{templateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
+            properties.AddRange(componentTemplateBlueprint.FormerIds![templateId]);
         }
+        if(componentDesignBlueprint.Properties != null)
+            properties.AddRange(componentDesignBlueprint.Properties);
 
-        var componentTemplateBlueprint = factionDataStore.ComponentTemplates[componentDesignBlueprint.TemplateId];
         var designer = new ComponentDesigner(componentTemplateBlueprint, factionDataStore, faction.GetDataBlob<FactionTechDB>(), componentDesignBlueprint.UniqueID) {
             Name = componentDesignBlueprint.Name
         };
 
-        if(componentDesignBlueprint.Properties != null)
+        foreach(var property in properties)
         {
-            foreach(var property in componentDesignBlueprint.Properties)
+            // A key the template no longer has (and no former name matches) is an error, as before.
+            if(!designer.TryGetProperty(property.Key, out var designProperty))
+                throw new KeyNotFoundException($"Component design {componentDesignBlueprint.UniqueID}: template {templateId} has no property '{property.Key}'.");
+
+            if(property.Value.Type == JTokenType.Integer)
             {
-                if(property.Value.Type == JTokenType.Integer)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsInt, clampToTrack: false);
-                }
-                else if(property.Value.Type == JTokenType.Float)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsDouble, clampToTrack: false);
-                }
-                else if(property.AsString != null)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.AsString);
-                }
-                else
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.Value.ToString());
-                }
+                designProperty.SetValueFromInput(property.AsInt, clampToTrack: false);
+            }
+            else if(property.Value.Type == JTokenType.Float)
+            {
+                designProperty.SetValueFromInput(property.AsDouble, clampToTrack: false);
+            }
+            else if(property.AsString != null && designProperty.GuidDictionary != null && designProperty.GuidDictionary.ContainsKey(property.AsString))
+            {
+                // A dropdown label (e.g. "Aluminium") picks that option.
+                designProperty.SetValueFromDictionaryExpression(property.AsString);
+            }
+            else if(property.AsString != null)
+            {
+                designProperty.SetValueFromString(property.AsString);
+            }
+            else
+            {
+                designProperty.SetValueFromString(property.Value.ToString());
             }
         }
 

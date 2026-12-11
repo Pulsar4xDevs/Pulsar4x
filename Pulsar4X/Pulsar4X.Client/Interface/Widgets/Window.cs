@@ -66,7 +66,7 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return ImGui.Begin(GetWindowTitle(title, callerFilePath));
+        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath)), ImGuiWindowFlags.None);
     }
 
     public static bool Begin(string title, ref bool isActive, [CallerFilePath] string callerFilePath = "")
@@ -76,7 +76,7 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive);
+        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive), ImGuiWindowFlags.None);
     }
 
     public static bool Begin(string title, ref bool isActive, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
@@ -86,7 +86,7 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags);
+        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags), flags);
     }
 
     public static bool Begin(string title, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
@@ -96,7 +96,15 @@ public static class Window
         if (DebugSuppressImGui)
             return DebugBeginVisible;
 #endif
-        return ImGui.Begin(GetWindowTitle(title, callerFilePath), flags);
+        return Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), flags), flags);
+    }
+
+    /// <summary>After a successful Begin, keep the window reachable (not bigger than the screen, title bar on screen).</summary>
+    private static bool Guard(bool visible, ImGuiWindowFlags flags)
+    {
+        if (visible)
+            UiScaler.KeepWindowOnScreen(flags);
+        return visible;
     }
 
     public static void End()

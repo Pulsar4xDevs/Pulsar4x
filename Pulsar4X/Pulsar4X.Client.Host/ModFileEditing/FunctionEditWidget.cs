@@ -52,7 +52,9 @@ namespace Pulsar4X.Client.ModFileEditing
             {"CargoType(typeID)", "Gets cargo type data for the given ID."},
             {"UniqueID(typeID)", "Returns the ID string for use in datablob args."},
             {"AtbConstrArgs(args...)", "Sets attribute construction args for a datablob."},
-            {"ExhaustVelocityLookup(cargoID)", "Looks up exhaust velocity for a cargo material."}
+            {"ExhaustVelocityLookup(cargoID)", "Looks up exhaust velocity for a cargo material."},
+            {"MineRateDict(mineralId, amount)", "Dictionary of mining rates: the primary mineral (UniqueID or Name) at amount, plus each ByProducts entry at amount times its fraction. Same type as [GuidDict]. Unknown minerals return an empty dictionary."},
+            {"MineRateFactor(mineralId)", "1 plus the sum of known by-product fractions for this mineral (UniqueID or Name). Unknown minerals return 1. Use with MiningAmount for power draw."}
         };
 
         private static readonly Dictionary<string, string> _pulsarParameters = new Dictionary<string, string>

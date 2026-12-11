@@ -235,7 +235,8 @@ public static class FactionSpending
         info.AccruedLabDays = 0;
         info.AccrualMonth = month;
         int? owner = factionId ?? (info.OwningEntity is { IsValid: true } faction ? faction.Id : null);
-        EventManager.Instance.Publish(Event.Create(
+        // Without a game in reach (a bare FactionInfoDB) nobody can be listening: the event is dropped.
+        (game ?? info.OwningEntity?.Manager?.Game)?.Events.Publish(Event.Create(
             EventType.BudgetDay,
             billDate,
             string.Format(System.Globalization.CultureInfo.InvariantCulture, "Monthly billing for {0:yyyy-MM}: {1:N0} cr", accrualMonth, billed),

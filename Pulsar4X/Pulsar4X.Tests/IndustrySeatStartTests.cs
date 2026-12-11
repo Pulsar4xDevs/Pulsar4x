@@ -67,6 +67,19 @@ public class IndustrySeatStartTests
             Assert.That(admin.CommanderSeats.Select(s => s.CommanderID), Does.Not.Contain(head.Id), "the head is not in a city-hall chair");
     }
 
+    /// <summary>
+    /// The first monthly refresh also auto-hires a commander into an empty start-lab chair
+    /// (NPC labs: start labs have only the old Scientist team until then). Americas Compact's
+    /// pool is size 1 while free civilians stay under 1,000,000, so that hire empties the pool.
+    /// A second refresh rolls a new candidate now that posts are filled, the same as the next month.
+    /// </summary>
+    static void RefreshWithStandingCandidates(Entity colony)
+    {
+        Recruitment.Refresh(colony, colony.StarSysDateTime);
+        if (colony.GetDataBlob<CandidatePoolDB>().Candidates.Count == 0)
+            Recruitment.Refresh(colony, colony.StarSysDateTime);
+    }
+
     static void AssertStartingPostsFilled(Entity colony)
     {
         string name = colony.GetDataBlob<NameDB>().DefaultName;
@@ -237,7 +250,7 @@ public class IndustrySeatStartTests
     {
         var game = Start(WarpTechStart);
         var bloc = Named(game, "Americas Compact");
-        Recruitment.Refresh(bloc, bloc.StarSysDateTime); // the monthly pass: it fills the blocs' empty chair
+        RefreshWithStandingCandidates(bloc); // fills the empty lab chair, then leaves a standing candidate
         int oldHead = IndustrySeat.HeadId(bloc);
         int chairBefore = bloc.GetDataBlob<AdminSpaceDB>().CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
         Assert.That(chairBefore, Is.GreaterThanOrEqualTo(0));
@@ -303,7 +316,7 @@ public class IndustrySeatStartTests
     {
         var game = Start(WarpTechStart);
         var bloc = Named(game, "Americas Compact");
-        Recruitment.Refresh(bloc, bloc.StarSysDateTime);
+        RefreshWithStandingCandidates(bloc);
         Assert.That(IndustrySeat.TryGetHead(bloc, out var head), Is.True);
         int oldId = head.Id;
         Assert.That(bloc.GetDataBlob<CandidatePoolDB>().Candidates, Is.Not.Empty);
@@ -323,7 +336,7 @@ public class IndustrySeatStartTests
     {
         var game = Start(WarpTechStart);
         var bloc = Named(game, "Americas Compact");
-        Recruitment.Refresh(bloc, bloc.StarSysDateTime);
+        RefreshWithStandingCandidates(bloc);
         IndustrySeat.Of(bloc).HeadId = 987_654_321;
         Assert.That(IndustrySeat.HasHead(bloc), Is.False);
 

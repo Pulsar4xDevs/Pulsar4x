@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Industry
 {
@@ -26,6 +27,8 @@ namespace Pulsar4X.Industry
             Pulsar4X.Logistics.StockRules.QueueTowardMin(entity);
             // And recycles components above the warehouse IndustryMax.
             Pulsar4X.Logistics.StockRules.RecycleAboveIndustryMax(entity);
+            // And sifts regolith above its warehouse IndustryMax (regolith answer 10).
+            Sifting.QueueAboveIndustryMax(entity);
             IndustryTools.ConstructStuff(entity);
         }
 
@@ -36,6 +39,9 @@ namespace Pulsar4X.Industry
             {
                 ProcessEntity(entity, deltaSeconds);
             }
+
+            if (manager is StarSystem system && manager.Game != null)
+                NpcGeoPlan.TickHolds(manager.Game, system);
 
             return entities.Count;
 

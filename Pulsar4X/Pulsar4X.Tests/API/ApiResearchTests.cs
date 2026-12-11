@@ -48,6 +48,10 @@ namespace Pulsar4X.Tests
 
             Assert.That(research, Is.Not.Null);
             Assert.That(research!.Categories, Is.Not.Empty, "expected tech categories from mod data");
+            var categoryIds = research.Categories.Select(c => c.Id).ToList();
+            Assert.That(categoryIds, Does.Contain("tech-category-designs"), "Designs is listed: design research is made at run time");
+            Assert.That(categoryIds, Does.Contain("tech-category-mining"));
+            Assert.That(categoryIds, Does.Not.Contain("tech-category-energy-weapons"), "a category with no tech is hidden");
             var tech = research.Techs.FirstOrDefault(t => t.Id == techId);
             Assert.That(tech, Is.Not.Null, "expected the unlocked tech in the snapshot");
             Assert.That(tech!.IsResearchable, Is.True);

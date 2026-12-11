@@ -30,7 +30,9 @@ FeedbackService.Initialize();
 // Run the game
 using (var pulsar = new PulsarMainWindow(args))
 {
-    pulsar.State.Lifecycle = new GameLifecycle(pulsar.State);
+    var userScenarios = new UserScenarioStore();
+    pulsar.State.Scenarios = userScenarios;
+    pulsar.State.Lifecycle = new GameLifecycle(pulsar.State, userScenarios);
     DevToolWindows.Register(pulsar.State);
     pulsar.Run();
 }

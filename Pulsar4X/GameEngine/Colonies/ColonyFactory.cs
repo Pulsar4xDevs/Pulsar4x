@@ -7,6 +7,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Names;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
@@ -29,8 +30,11 @@ namespace Pulsar4X.Colonies
     {
         public const string DEFAULT_SUFFIX = "HQ";
 
-        public static Entity CreateFromBlueprint(Game game, Entity faction, Entity species, StarSystem startingSystem, Entity systemBody, ColonyBlueprint colonyBlueprint)
+        public static Entity CreateFromBlueprint(Game game, Entity faction, Entity species, StarSystem startingSystem, Entity systemBody, ColonyBlueprint colonyBlueprint, bool exactMineralReadings = true)
         {
+            // The designs and ships made below take ids from the current game: make it this game, whichever thread
+            // or other game called.
+            using var scope = game.EnterScope();
             var factionInfo = faction.GetDataBlob<FactionInfoDB>();
 
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
@@ -125,11 +129,14 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Grant faction access to mineral data on this planet
+            // Scenario start, PlacePlayerColonies and PlaceOwnedColonies (exactMineralReadings,
+            // the default) grant full L2 crust, including a formal survey mark, the same as
+            // CreateColony. Charter founding (exactMineralReadings: false) already granted full
+            // readings and marked L2; it still does.
             if (systemBody.TryGetDataBlob<MineralsDB>(out var mineralsDB))
-            {
-                mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
-            }
+                GeoSurveyLevels.GrantCrustAccess(mineralsDB, systemBody, factionInfo, game, GeoSurveyLevels.CrustLevel);
+            if (systemBody.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                GeoSurveyLevels.MarkComplete(geo, faction.Id, GeoSurveyLevels.CrustLevel);
 
             // Add starting installations
             foreach(var installation in colonyBlueprint.Installations ?? new List<ColonyBlueprint.StartingItemBlueprint>())
@@ -542,11 +549,17 @@ namespace Pulsar4X.Colonies
             factionInfo.Colonies.Add(colonyEntity);
             factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
 
-            // Grant faction access to mineral data on this planet
+            // Founding is L2 crust knowledge: full (exact) readings, the same as a completed ship survey.
+            // Earth's start colonies go through CreateFromBlueprint and also keep full amounts.
             if (planetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB))
             {
                 mineralsDB.GrantFactionAccess(factionInfo.FactionMask);
+                // As a crust survey does (GeoSurveyLevels.GrantCrustAccess): spice here puts Spice Harvesting on the tree.
+                if (planetEntity.Manager?.Game != null)
+                    Spice.RevealTech(mineralsDB, factionInfo, planetEntity.Manager.Game);
             }
+            if (planetEntity.TryGetDataBlob<GeoSurveyableDB>(out var geo))
+                GeoSurveyLevels.MarkComplete(geo, factionEntity.Id, GeoSurveyLevels.CrustLevel);
 
             // Sum the grid once now: a colony with people and no installations still has life support.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);
