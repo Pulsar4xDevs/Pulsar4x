@@ -3,6 +3,8 @@
 Status: engine and data built 2026-12-07, tests in `FuelTankMergeTests`. Open: the designer widget (Uxie, Client)
 and the Tweaker items below. Runner: Progex (engine and data).
 
+2026-12-11: the two legacy shells (`legacy-fuel-hold`, `legacy-stainless-tank`) were removed; old ids and legacy values now load as stainless steel, see [legacy fuel tank removal](legacy-fuel-tank-removal.md).
+
 ## Today
 
 `basemod/TemplateFiles/installations.json` has two templates that both store `fuel-storage`:
