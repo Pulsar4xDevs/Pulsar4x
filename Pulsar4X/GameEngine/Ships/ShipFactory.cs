@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Fleets;
 using Pulsar4X.Damage;
@@ -123,9 +124,12 @@ namespace Pulsar4X.Ships
             ship.SetDataBlob(namedb);
             ship.SetDataBlob(orbit);
 
-            foreach (var item in shipDesign.Components)
+            // Slot ids follow the design's rows, front to back: "r<row>.<n>:<design id>". Damage engines report against them.
+            for (int row = 0; row < shipDesign.Components.Count; row++)
             {
-                ship.AddComponent(item.design, item.count);
+                var item = shipDesign.Components[row];
+                for (int n = 0; n < item.count; n++)
+                    ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(row, n, item.design) });
             }
 
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
@@ -139,6 +143,9 @@ namespace Pulsar4X.Ships
 
             return ship;
         }
+
+        /// <summary>The slot id of the <paramref name="n"/>th component in row <paramref name="row"/> of a ship design.</summary>
+        public static string SlotIdFor(int row, int n, ComponentDesign design) => $"r{row}.{n}:{design.UniqueID}";
 
         public static void DestroyShip(Entity shipToDestroy)
         {
