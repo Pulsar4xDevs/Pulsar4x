@@ -34,7 +34,7 @@
 ## Open questions
 
 1. **Hull diameter**: there is no hull object on `ShipDesign`. Should the designer set `HullDiameterM`, or should it come from a hull component / armour profile?
-2. **Stored goods change the hash**: fuel burnt between hits changes the contents mass, so the scene hash changes and an engine's saved blob is dropped. Quantise contents, leave contents out of the hash, or keep it?
+2. **Stored goods change the hash**: fuel burnt between hits changes the contents mass, so the scene hash changes and an engine's saved blob is dropped. Quantise contents, leave contents out of the hash, or keep it? **Answered 2026-12-12** (`damage/replay-viewer`): contents are left out of the hash, see [damage-replay-viewer-notes.md](damage-replay-viewer-notes.md).
 3. **Mixture and noble-gas data in code** (`ContentsMaterials`). Better in basemod: PartMat entries for xenon and argon, and a PartMat mix (parts by mass) on methalox and hydrolox. Not done: outside this task's files.
 4. **`GetOrCreateLayout` writes the design** during damage resolution. Two systems resolving at once give the same layout (deterministic) so the race is harmless, but a layout made at design save time would be cleaner. Where should the designer call `Relayout`?
 5. **Spaced armour skin** (`SpacedArmorOutlineM`) has no blocks. Add a thin plate set, or leave it to 3D engines?
