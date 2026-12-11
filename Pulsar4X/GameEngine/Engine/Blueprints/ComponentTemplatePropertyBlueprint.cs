@@ -54,5 +54,12 @@ namespace Pulsar4X.Blueprints
         /// pair whose PropertyFormula equals its LinkedFormula starts derived.
         /// </summary>
         public string LinkedFormula { get; set; }
+
+        /// <summary>
+        /// For GuiSelectionMaxMinInt: the designer slider runs on a log scale (min * (max/min)^t) and a
+        /// dragged value snaps to the step. Needs a min above zero, else the slider stays linear.
+        /// The number box is unchanged. Off when omitted.
+        /// </summary>
+        public bool LogScale { get; set; }
     }
 }

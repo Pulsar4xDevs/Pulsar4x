@@ -24,6 +24,9 @@ namespace Pulsar4X.Components
         public GuiHint GuiHint { get { return _templateSD.GuiHint; } }
         public string PairedPropertyName { get { return _templateSD.PairedPropertyName; } }
 
+        /// <summary>The template asks for a log-scale slider that snaps to the step.</summary>
+        public bool LogScale { get { return _templateSD.LogScale; } }
+
         /// <summary>The partner of a linked pair of inputs (volume and radius), or null.</summary>
         public string LinkedPropertyName { get { return _templateSD.LinkedPropertyName; } }
 

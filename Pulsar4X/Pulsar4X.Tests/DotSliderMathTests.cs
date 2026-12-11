@@ -70,6 +70,76 @@ public class DotSliderMathTests
         Assert.That(DotSliderMath.RoundInt(raw, min, max), Is.EqualTo(expected));
     }
 
+    // ---- log track with step snapping (ship Battery Bank Mass: 25 to 5000 kg, step 25) ----
+
+    [Test]
+    public void LogTrack_EndsAreMinAndMax_AndTheMiddleIsTheGeometricMean()
+    {
+        Assert.That(DotSliderMath.LogPxToValue(100, 25, 5000, 100, 200), Is.EqualTo(25).Within(1e-9));
+        Assert.That(DotSliderMath.LogPxToValue(300, 25, 5000, 100, 200), Is.EqualTo(5000).Within(1e-9));
+        Assert.That(DotSliderMath.LogPxToValue(200, 25, 5000, 100, 200), Is.EqualTo(Math.Sqrt(25 * 5000)).Within(1e-9));
+        Assert.That(DotSliderMath.LogPxToValue(-50, 25, 5000, 100, 200), Is.EqualTo(25).Within(1e-9));
+        Assert.That(DotSliderMath.LogPxToValue(999, 25, 5000, 100, 200), Is.EqualTo(5000).Within(1e-9));
+
+        Assert.That(DotSliderMath.LogValueToPx(25, 25, 5000, 100, 200), Is.EqualTo(100f));
+        Assert.That(DotSliderMath.LogValueToPx(5000, 25, 5000, 100, 200), Is.EqualTo(300f).Within(1e-4));
+        Assert.That(DotSliderMath.LogValueToPx(1, 25, 5000, 100, 200), Is.EqualTo(100f));
+        Assert.That(DotSliderMath.LogValueToPx(9999, 25, 5000, 100, 200), Is.EqualTo(300f));
+    }
+
+    [Test]
+    public void LogTrack_SnappedDragReachesBothEnds_RisesMonotonically_AndStaysOnTheStep()
+    {
+        Assert.That(DotSliderMath.SnapToStep(DotSliderMath.LogPxToValue(100, 25, 5000, 100, 200), 25, 25, 5000), Is.EqualTo(25));
+        Assert.That(DotSliderMath.SnapToStep(DotSliderMath.LogPxToValue(300, 25, 5000, 100, 200), 25, 25, 5000), Is.EqualTo(5000));
+
+        double last = double.MinValue;
+        for (float x = 100; x <= 300; x += 0.25f)
+        {
+            double raw = DotSliderMath.LogPxToValue(x, 25, 5000, 100, 200);
+            Assert.That(DotSliderMath.LogValueToPx(raw, 25, 5000, 100, 200), Is.EqualTo(x).Within(1e-3));
+            double snapped = DotSliderMath.SnapToStep(raw, 25, 25, 5000);
+            Assert.That(snapped, Is.GreaterThanOrEqualTo(last));
+            Assert.That(snapped % 25, Is.EqualTo(0));
+            Assert.That(snapped, Is.InRange(25, 5000));
+            last = snapped;
+        }
+    }
+
+    [TestCase(37.4, 25, 25, 5000, 25)]
+    [TestCase(37.5, 25, 25, 5000, 50)]
+    [TestCase(353.55, 25, 25, 5000, 350)]
+    [TestCase(4990, 25, 25, 5000, 5000)]
+    [TestCase(5100, 25, 25, 5000, 5000)]
+    [TestCase(3, 25, 25, 5000, 25)]
+    [TestCase(12.5, 0, 0, 100, 13)]
+    [TestCase(12.4, 0, 0, 100, 12)]
+    [TestCase(150, 0, 0, 100, 100)]
+    [TestCase(33, 10, 25, 5000, 30)]
+    public void SnapToStep_IsNearestMultipleOfTheStep_ThenClamped(double value, double step, double min, double max, double expected)
+    {
+        Assert.That(DotSliderMath.SnapToStep(value, step, min, max), Is.EqualTo(expected));
+    }
+
+    [TestCase(0, 100)]
+    [TestCase(-10, 10)]
+    public void LogTrack_FallsBackToLinear_WhenMinIsNotAboveZero(double min, double max)
+    {
+        for (float x = 90; x <= 310; x += 10)
+            Assert.That(DotSliderMath.LogPxToValue(x, min, max, 100, 200), Is.EqualTo(DotSliderMath.PxToValue(x, min, max, 100, 200)));
+        double mid = (min + max) / 2;
+        Assert.That(DotSliderMath.LogRatio(mid, min, max), Is.EqualTo(0.5).Within(1e-12));
+        Assert.That(DotSliderMath.LogValueToPx(mid, min, max, 100, 200), Is.EqualTo(DotSliderMath.ValueToPx(mid, min, max, 100, 200)));
+    }
+
+    [Test]
+    public void LogTrack_ZeroWidthRange_DoesNotDivideByZero()
+    {
+        Assert.That(DotSliderMath.LogRatio(25, 25, 25), Is.EqualTo(0));
+        Assert.That(DotSliderMath.LogPxToValue(200, 25, 25, 100, 200), Is.EqualTo(25));
+        Assert.That(DotSliderMath.LogPxToValue(200, 25, 5000, 100, 0), Is.EqualTo(25));
+    }
+
     [TestCase(0.756, "%.2f", 0.76)]
     [TestCase(12.4, "%.0f px", 12.0)]
     [TestCase(1234.5678, "%.0f m/s", 1235.0)]

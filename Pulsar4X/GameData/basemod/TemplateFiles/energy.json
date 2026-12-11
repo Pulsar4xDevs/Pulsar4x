@@ -112,6 +112,7 @@
           "MaxFormula": "5000",
           "MinFormula": "25",
           "StepFormula": "25",
+          "LogScale": true,
           "PropertyFormula": "1500"
         },
         {
