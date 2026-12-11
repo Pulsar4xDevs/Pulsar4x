@@ -9,7 +9,7 @@ Jon asked on 11 Dec 2026: "Can you update it all to .net 10". No game behaviour 
 Pulsar4X:
 
 - Every project targets `net10.0`: GameEngine, Pulsar4X.Api, Pulsar4X.Client, Pulsar4X.Client.Host, Pulsar4X.Playthrough, Pulsar4X.Tests, Benchmarks, SolBodies. `Directory.Build.props` and `build/*.targets|props` name no framework and are unchanged (Natives.targets, OrbitalMath.props and Publish.targets are kept).
-- `Pulsar4X/global.json`: SDK `10.0.100`, `rollForward: latestFeature` (was `8.0.122`, `latestMinor`). Any 10.0.x SDK builds it with no `DOTNET_ROLL_FORWARD`. SDK 8, 9 or 11 alone is refused.
+- `Pulsar4X/global.json`: SDK `10.0.100`, `rollForward: latestFeature` (was `8.0.122`, `latestMinor`). Any 10.0.x SDK builds it with no `DOTNET_ROLL_FORWARD`. SDK 8, 9 or 11 alone is refused. Changed to `latestMajor` on 11 Dec 2026 at Jon's request, so SDK 11 or newer is accepted too.
 - `Pulsar4X.Tests.csproj`: the `Microsoft.CSharp` 4.7.0 package reference is removed. On net10 NuGet warns NU1510 ("automatically available ... remove the PackageReference"). Nothing in the tests uses `dynamic`.
 - No other package changed. Every package restored and worked on net10.
 - `.github/workflows/Build_and_run_tests.yml`, `Benchmarks.yml` and the template `Pulsar4X/docs/release-workflow.yml`: `dotnet-version: 10.0.x`.
@@ -19,7 +19,7 @@ Pulsar4X:
 OrbitalMath:
 
 - `Pulsar4X.Orbital.csproj` and `Pulsar4X.Orbital.Tests.csproj` target `net10.0`.
-- New `global.json`, the same pin as Pulsar4X (10.0.100, latestFeature).
+- New `global.json`, the same pin as Pulsar4X (10.0.100, latestFeature, later changed to latestMajor).
 - README: targets .NET 10, needs SDK 10. The old note that `.slnx` needs SDK 9.0.200 is dropped, since SDK 10 is now needed anyway.
 
 The committed library in `Pulsar4X/lib/OrbitalMath` (net8.0, bcc3827) was **not rebuilt**. A net8.0 library loads on .NET 10, and the build and the full suite passed with it as it is.
@@ -51,7 +51,7 @@ OrbitalMath builds with 8 warnings, all nullability or unused fields in its own 
 
 ## Questions for Jon
 
-1. SDK pin: `10.0.100` with `rollForward: latestFeature` (any 10.0.x SDK; never 11). Do you want `latestMajor` instead, so a future SDK 11 also builds it? I kept it to 10 so the build is the same on every machine.
+1. SDK pin: decided 11 Dec 2026. Jon chose `latestMajor`, so any SDK 10.0.100 or newer builds it.
 2. I removed the `Microsoft.CSharp` package from the tests (NU1510; unused). OK?
 3. The native-deps container scripts still build the ImGui.NET / SDL3-CS bindings for net8.0 with SDK 8. Should they move to SDK 10 / net10.0 the next time the natives are rebuilt? Nothing needs it now.
 4. The committed OrbitalMath dll is still the net8.0 build of bcc3827. Should it be rebuilt as net10.0 when OrbitalMath next changes? Once the OrbitalMath net10 branch is merged, the next `update-orbitalmath.sh` run will do that anyway.

@@ -31,7 +31,7 @@ Pulsar4x is a fan-made 4X space simulation game developed in C#, inspired by Aur
    ```
    git checkout DevBranch
    ```
-3. Build the solution (`cd Pulsar4X && dotnet build`, or build in Rider / Visual Studio), following our [Compilation Guide](https://github.com/Pulsar4xDevs/Pulsar4x/wiki/Compilation). You need the **.NET SDK 10** that `Pulsar4X/global.json` asks for (10.0.100 or a later 10.0.x; SDK 8 or 9 cannot build net10.0, and SDK 11 alone is not accepted). Nothing else needs fetching: the build uses only what is in the repository plus NuGet packages, so after the first restore it works offline. OrbitalMath, which lives in its own repository (https://github.com/Pulsar4xDevs/OrbitalMath), is committed here as a built library in `Pulsar4X/lib/OrbitalMath`.
+3. Build the solution (`cd Pulsar4X && dotnet build`, or build in Rider / Visual Studio), following our [Compilation Guide](https://github.com/Pulsar4xDevs/Pulsar4x/wiki/Compilation). You need the **.NET SDK 10** that `Pulsar4X/global.json` asks for (10.0.100 or any newer SDK, including SDK 11; SDK 8 or 9 cannot build net10.0). Nothing else needs fetching: the build uses only what is in the repository plus NuGet packages, so after the first restore it works offline. OrbitalMath, which lives in its own repository (https://github.com/Pulsar4xDevs/OrbitalMath), is committed here as a built library in `Pulsar4X/lib/OrbitalMath`.
 
 #### OrbitalMath and the build
 
