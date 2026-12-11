@@ -120,3 +120,19 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Off-Earth water industry is a later step
 
 2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.
+
+### Tachi layout: autocannon fore arcs blocked by the keel railgun
+
+2026-12-12. Found on `damage/ordnance-rack-volumes`. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayoutWeaponsFireControlSensorsFuelAndPower` fails on the Tachi with "Light Autocannon #1/#2: Fore clear arc is blocked by Keel Railgun".
+- All three guns are fore-only with a 180° arc (`kinetics.json` Shape).
+- The Tachi used to pass only because the ordnance magazine claimed 20,000 m^3, which made a huge hull.
+- At its real volume (about 3,000 m^3) the solver cannot place the three side by side. It needs about 13,000 m^3 of hull.
+- This is a design or solver choice. See open question 1 in [damage-ordnance-rack-volumes-notes.md](plans/damage-ordnance-rack-volumes-notes.md).
+
+### DesignerSliderTemplateTests: Bay Capacity is log scale but not listed
+
+2026-12-12. `DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders` fails on unchanged DamageBranch (fccb92e61). The failure names `missile-payload/Bay Capacity`, which `DecimalLogScale` does not list. Either add it to the list, or take log scale off the template.
+
+### Tachi layout fixed: autocannons may mount on Port and Starboard
+
+2026-12-12. Jon chose this fix for the note above. `autocannon` `Placement.Faces` in `kinetics.json` is now `Fore, Port, Starboard`. The symmetric solver pairs the Tachi's two light autocannons onto the port and starboard shoulders, leaving the keel railgun on the fore face. Ships with an even autocannon count now carry them on the sides.

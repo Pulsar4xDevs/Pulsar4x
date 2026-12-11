@@ -603,9 +603,9 @@
       "Formulas": {
         "Description": "Stores Ordinance",
         "Mass": "PropertyValue('Rack Size')",
-        "Volume": "[Mass]",
+        "Volume": "PropertyValue('Total Cargo Stored') / PropertyValue('Packing Efficiency')",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Size Efficiency') * 0.1",
+        "CrewReq": "PropertyValue('Rack Size') * 0.001",
         "ResearchCost": "0",
         "CreditCost": "120",
         "BuildPointCost": "[Mass]"
@@ -621,21 +621,21 @@
       "Properties": [
         {
           "Name": "Rack Size",
-          "DescriptionFormula": "''",
+          "DescriptionFormula": "'Mass of the rack in kg: racking, hoists, rammers and blast doors. Each tonne stows 1 m^3 of missiles.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
           "LogScale": true,
-          "PropertyFormula": "50000"
+          "PropertyFormula": "2500"
         },
         {
-          "Name": "Size Efficiency",
-          "DescriptionFormula": "'The amount of tonnage taken up by racking, office space etc.'",
+          "Name": "Packing Efficiency",
+          "DescriptionFormula": "'Share of the rack volume the missiles fill. The rest is cradles, aisles and handling gear.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
-          "PropertyFormula": "PropertyValue('Rack Size') * 0.01"
+          "PropertyFormula": "0.5"
         },
         {
           "Name": "Cargo Transfer Rate",
@@ -661,10 +661,10 @@
         },
         {
           "Name": "Total Cargo Stored",
-          "DescriptionFormula": "'The amount of cargo this can store.'",
+          "DescriptionFormula": "'Missile volume this rack stows, m^3: one cubic metre per tonne of rack.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
-          "PropertyFormula": "PropertyValue('Rack Size') - PropertyValue('Size Efficiency') - PropertyValue('Cargo Transfer Rate')"
+          "PropertyFormula": "PropertyValue('Rack Size') / 1000"
         },
         {
           "Name": "DBargsStor",
