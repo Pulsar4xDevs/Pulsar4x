@@ -922,6 +922,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {

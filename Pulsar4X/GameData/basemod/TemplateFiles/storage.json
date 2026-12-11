@@ -113,6 +113,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -216,6 +217,7 @@
           "MaxFormula": "1000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -267,6 +269,7 @@
           "MaxFormula": "200000",
           "MinFormula": "10",
           "StepFormula": "10",
+          "LogScale": true,
           "PropertyFormula": "100"
         },
         {

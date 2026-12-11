@@ -49,6 +49,7 @@
           "MaxFormula": "100000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -224,6 +225,7 @@
           "MaxFormula": "100000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -280,6 +282,7 @@
           "MaxFormula": "1000",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -1798,6 +1801,7 @@
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "100000"
         },
         {
@@ -2132,6 +2136,7 @@
           "MaxFormula": "100000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
@@ -2223,6 +2228,7 @@
           "MaxFormula": "100000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {

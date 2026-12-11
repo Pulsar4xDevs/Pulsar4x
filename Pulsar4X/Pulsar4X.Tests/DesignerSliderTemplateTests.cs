@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Blueprints;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Which basemod designer sliders run on a log scale, and which were turned from decimal into
+/// whole-number sliders (plan: docs/plans/battery-log-slider.md, "Designer log-scale sliders").
+/// The lists are exact, so a slider cannot gain or lose a log scale without this test changing.
+/// </summary>
+[TestFixture]
+public class DesignerSliderTemplateTests
+{
+    static readonly string[] WholeNumberLogScale =
+    {
+        "asteroid-miner/Mining Rate",
+        "battery-bank/Mass",
+        "crew-quarters/Berths",
+        "dedicated-mine/Area",
+        "grid-battery/Mass",
+        "launch-complex/Max Tonnage",
+        "mantle-mine/Area",
+        "passenger-hold/Berths",
+        "seabed-mine/Area",
+        "spice-harvester/Area",
+        "warehouse-site/Storage Volume",
+    };
+
+    static readonly string[] DecimalLogScale =
+    {
+    };
+
+    static readonly string[] ConvertedToWholeNumber =
+    {
+    };
+
+    ModDataStore _store = null!;
+
+    [OneTimeSetUp]
+    public void Load()
+    {
+        _store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
+    }
+
+    IEnumerable<(string key, ComponentTemplatePropertyBlueprint property)> Properties()
+    {
+        foreach (var template in _store.ComponentTemplates.Values)
+            foreach (var property in template.Properties ?? new List<ComponentTemplatePropertyBlueprint>())
+                yield return (template.UniqueID + "/" + property.Name, property);
+    }
+
+    [Test]
+    public void LogScale_IsOnExactlyTheListedWholeNumberSliders()
+    {
+        var found = Properties()
+            .Where(p => p.property.LogScale && p.property.GuiHint == GuiHint.GuiSelectionMaxMinInt)
+            .Select(p => p.key).OrderBy(k => k, System.StringComparer.Ordinal).ToList();
+        Assert.That(found, Is.EqualTo(WholeNumberLogScale.OrderBy(k => k, System.StringComparer.Ordinal)));
+    }
+
+    [Test]
+    public void LogScale_IsOnExactlyTheListedDecimalSliders()
+    {
+        var found = Properties()
+            .Where(p => p.property.LogScale && p.property.GuiHint == GuiHint.GuiSelectionMaxMin)
+            .Select(p => p.key).OrderBy(k => k, System.StringComparer.Ordinal).ToList();
+        Assert.That(found, Is.EqualTo(DecimalLogScale.OrderBy(k => k, System.StringComparer.Ordinal)));
+    }
+
+    [Test]
+    public void LogScale_IsOnlyOnSliders_AndEachHasAPositiveMinBelowItsMax()
+    {
+        foreach (var (key, property) in Properties().Where(p => p.property.LogScale))
+        {
+            Assert.That(property.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMin).Or.EqualTo(GuiHint.GuiSelectionMaxMinInt), key);
+            Assert.That(double.TryParse(property.MinFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double min), Is.True, key + " min is not a plain number");
+            Assert.That(min, Is.GreaterThan(0), key);
+            if (double.TryParse(property.MaxFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double max))
+                Assert.That(max, Is.GreaterThan(min), key);
+        }
+    }
+
+    [Test]
+    public void ConvertedSliders_AreWholeNumber_WithWholeBounds()
+    {
+        foreach (var key in ConvertedToWholeNumber)
+        {
+            var property = Properties().Single(p => p.key == key).property;
+            Assert.That(property.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMinInt), key);
+            foreach (var formula in new[] { property.MinFormula, property.MaxFormula, property.StepFormula, property.PropertyFormula })
+            {
+                Assert.That(double.TryParse(formula, NumberStyles.Float, CultureInfo.InvariantCulture, out double value), Is.True, key + ": " + formula);
+                Assert.That(value, Is.EqualTo(System.Math.Floor(value)), key + ": " + formula);
+                Assert.That(value, Is.LessThanOrEqualTo(int.MaxValue), key + ": " + formula);
+            }
+        }
+    }
+}

@@ -97,18 +97,14 @@ public class BatteryTests
     }
 
     [Test]
-    public void Templates_OnlyTheShipBatteryBankMassSliderIsLogScale()
+    public void Templates_ShipBatteryBankMassSliderIsLogScale()
     {
+        // The full list of log-scale sliders is pinned in DesignerSliderTemplateTests.
         var mass = _store.ComponentTemplates["battery-bank"].Properties.Single(p => p.Name == "Mass");
         Assert.That(mass.LogScale, Is.True);
         Assert.That(mass.MinFormula, Is.EqualTo("25"));
         Assert.That(mass.StepFormula, Is.EqualTo("25"));
         Assert.That(mass.MaxFormula, Is.EqualTo("5000"));
-
-        var logScaled = _store.ComponentTemplates.Values
-            .SelectMany(t => (t.Properties ?? new List<ComponentTemplatePropertyBlueprint>()).Where(p => p.LogScale).Select(p => t.UniqueID + "/" + p.Name))
-            .ToList();
-        Assert.That(logScaled, Is.EqualTo(new[] { "battery-bank/Mass" }));
     }
 
     [Test]
