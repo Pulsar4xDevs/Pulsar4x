@@ -1,0 +1,139 @@
+using System;
+
+namespace Pulsar4X.Ships.Layout;
+
+/// <summary>Where a slot sits relative to the armor belt. <see cref="Auto"/> picks from the slot's <see cref="CoreCategory"/>.</summary>
+public enum LayoutMountKind
+{
+    /// <summary>Engines and weapons straddle, solar, radiators and antennas are external, everything else is internal.</summary>
+    Auto,
+    /// <summary>Inside the armor belt, in the internal spine.</summary>
+    Internal,
+    /// <summary>Flush on the outside of the armor belt (a sensor dish, a hatch).</summary>
+    Surface,
+    /// <summary>Outside the hull on booms or arms (solar panels, radiators, antennas); must not touch the hull's inside.</summary>
+    External,
+    /// <summary>Crosses the armor belt line: part inside, part outside (engine nozzles, turrets).</summary>
+    Straddle,
+}
+
+/// <summary>What a slot is for, as far as layout is concerned. Drives the spine order and the default rules.</summary>
+public enum CoreCategory
+{
+    Other,
+    Bridge,
+    Sensors,
+    Crew,
+    Reactor,
+    Cargo,
+    Fuel,
+    Engines,
+    Weapons,
+    Solar,
+    Radiator,
+    Antenna,
+}
+
+/// <summary>Hull faces in the plan view. Port is +Y, starboard -Y, fore +X, aft -X.</summary>
+[Flags]
+public enum LayoutFace
+{
+    None = 0,
+    Port = 1,
+    Starboard = 2,
+    Fore = 4,
+    Aft = 8,
+    /// <summary>Port and starboard.</summary>
+    Both = Port | Starboard,
+    All = Port | Starboard | Fore | Aft,
+}
+
+/// <summary>Where a placed slot ended up relative to the armor outline.</summary>
+public enum SlotSide
+{
+    Inside,
+    Outside,
+    Straddle,
+}
+
+/// <summary>
+/// A cone the slot needs kept clear: an engine plume, a sensor or turret field of fire.
+/// The cone starts at the slot's edge that faces <see cref="Direction"/>, widens by <see cref="HalfAngleDeg"/> each side,
+/// and runs <see cref="RangeM"/> metres out.
+/// </summary>
+/// <param name="Direction">One face (Fore, Aft, Port or Starboard); None means "outward from the face the slot was placed on".</param>
+/// <param name="HalfAngleDeg">Half the opening angle, clamped to 0..89 degrees.</param>
+/// <param name="RangeM">How far out the cone must be clear. Zero or less means <see cref="LayoutSettings.DefaultArcRangeFactor"/>
+/// times the slot's extent along the direction.</param>
+public sealed record ClearArcRequirement(LayoutFace Direction, double HalfAngleDeg, double RangeM);
+
+/// <summary>A fixed placement for a pinned slot.</summary>
+public sealed record PinnedPlacement(RectM RectM, int RotationDeg = 0);
+
+/// <summary>
+/// One slot to lay out. A plain input record so the layout engine does not depend on ShipDesign or ComponentDesign.
+/// </summary>
+public sealed record LayoutSlotInput
+{
+    /// <summary>Persistent slot id, e.g. "s1". Kept across re-layouts; ties are broken by its ordinal order.</summary>
+    public required string SlotId { get; init; }
+    public required string ComponentDesignId { get; init; }
+    /// <summary>Component volume in cubic metres. Its plan footprint is VolumeM3 / SliceDepthM * SliceAreaScale.</summary>
+    public double VolumeM3 { get; init; }
+    public CoreCategory Category { get; init; }
+    public LayoutMountKind MountKind { get; init; } = LayoutMountKind.Auto;
+    /// <summary>Preferred length:width (X:Y) of the footprint. Zero or less is treated as 1 (square).</summary>
+    public double AspectHint { get; init; } = 1.0;
+    /// <summary>Preferred length along X in metres. When set it wins over <see cref="AspectHint"/>; the width follows from the area.</summary>
+    public double? PreferredLengthM { get; init; }
+    /// <summary>Faces this slot may be placed on. None means the default for its category (see <see cref="LayoutRules.AllowedFaces"/>).</summary>
+    public LayoutFace AllowedFaces { get; init; } = LayoutFace.None;
+    /// <summary>Cone to keep clear. Engines that are not internal get a default aft plume when this is null.</summary>
+    public ClearArcRequirement? ClearArc { get; init; }
+    /// <summary>Higher is protected more. Used after the style's ProtectFirst list.</summary>
+    public int ProtectPriority { get; init; }
+    /// <summary>The slot this one is mounted on (a dish on a mast, a turret on a barbette), or null.</summary>
+    public string? MountedOnSlotId { get; init; }
+    /// <summary>A pinned slot keeps its placement across re-layouts; everything else flows around it.</summary>
+    public bool Pinned { get; init; }
+    /// <summary>The placement to keep when <see cref="Pinned"/>. When null the previous layout's placement is kept.</summary>
+    public PinnedPlacement? PinnedPlacement { get; init; }
+}
+
+/// <summary>The hull the layout is wrapped to.</summary>
+/// <param name="DiameterM">Hull diameter D in metres. Sets the slice depth (PI * D / 4) and caps the internal width.</param>
+/// <param name="LengthHintM">Optional overall length; when set it, not the style's aspect, sets the internal width.</param>
+/// <param name="ArmorThicknessM">Thickness of the armor belt in metres.</param>
+public sealed record LayoutHullInput(double DiameterM, double? LengthHintM = null, double ArmorThicknessM = 0);
+
+/// <summary>Tunables for the solver and validator.</summary>
+public sealed record LayoutSettings
+{
+    public static LayoutSettings Default { get; } = new();
+
+    /// <summary>
+    /// The single enlargement constant for footprints: slice area = VolumeM3 / SliceDepthM * SliceAreaScale.
+    /// At 1.0 the footprints times the slice depth add back up to the component volumes exactly.
+    /// </summary>
+    public double SliceAreaScale { get; init; } = 1.0;
+    /// <summary>Gap between neighbouring slots in one internal row.</summary>
+    public double InternalSpacingM { get; init; }
+    /// <summary>Gap kept between neighbouring straddlers and externals on a face.</summary>
+    public double MountSpacingM { get; init; } = 0.25;
+    /// <summary>How far external slots stand off the hull (or the spaced-armor skin).</summary>
+    public double ExternalStandoffM { get; init; }
+    /// <summary>The part of a straddler's depth that sits inside the armor outline (0..1).</summary>
+    public double StraddleInsideFraction { get; init; } = 0.5;
+    /// <summary>Default engine plume half angle.</summary>
+    public double DefaultPlumeHalfAngleDeg { get; init; } = 15;
+    /// <summary>A clear arc with no range runs this many times the slot's extent along the arc direction.</summary>
+    public double DefaultArcRangeFactor { get; init; } = 3;
+    /// <summary>Overlaps smaller than this (square metres) count as touching.</summary>
+    public double AreaToleranceM2 { get; init; } = 1e-6;
+    /// <summary>Distances smaller than this count as equal.</summary>
+    public double DistanceToleranceM { get; init; } = 1e-6;
+    /// <summary>Rows outward from the hull an external may be pushed to before giving up.</summary>
+    public int MaxScanRows { get; init; } = 6;
+    /// <summary>Candidate positions tried per row when looking for a free spot on a face.</summary>
+    public int MaxScanCandidates { get; init; } = 64;
+}
