@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Components;
 using Pulsar4X.Energy;
+using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
@@ -175,6 +176,94 @@ namespace Pulsar4X.Ships
             var style = StyleFor(design.LayoutStyleId);
             var inputs = slots.Select(s => previous?.Find(s.SlotId) is { Pinned: true } ? s with { Pinned = true } : s).ToList();
             return new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style, previous);
+        }
+
+        /// <summary>The mod data a faction's designs are laid out with (component template shapes), or null when the faction is not in a game.</summary>
+        public static ModDataStore? DataFor(FactionInfoDB faction) => faction.OwningEntity?.Manager?.Game?.StartingGameData;
+
+        /// <summary>The style choices a designer offers: the defaults first, then every preset.</summary>
+        public static IReadOnlyList<(string Id, string Name)> StyleChoices()
+        {
+            var choices = new List<(string Id, string Name)> { (ResolvedLayoutStyle.Defaults.Id, ResolvedLayoutStyle.Defaults.Name) };
+            foreach (var preset in LayoutStylePresets.All)
+                choices.Add((preset.Id, preset.Name ?? preset.Id));
+            return choices;
+        }
+
+        /// <summary>
+        /// <paramref name="layout"/> with slot <paramref name="slotId"/> moved so its centre is at (<paramref name="x"/>, <paramref name="y"/>),
+        /// turned to <paramref name="rotationDeg"/> and pinned. A quarter turn from the current rotation swaps the footprint's length and width.
+        /// Nothing else moves. Null when the layout has no such slot.
+        /// </summary>
+        public static ShipLayout? WithPinned(ShipLayout layout, string slotId, double x, double y, int rotationDeg)
+        {
+            if (!LayoutRules.IsValidRotation(rotationDeg))
+                throw new ArgumentOutOfRangeException(nameof(rotationDeg), rotationDeg, "Rotation must be 0, 90, 180 or 270.");
+            if (!double.IsFinite(x) || !double.IsFinite(y))
+                throw new ArgumentException("The slot centre must be a finite point.");
+            var slot = layout.Find(slotId);
+            if (slot == null)
+                return null;
+            bool quarterTurn = (slot.RotationDeg / 90) % 2 != (rotationDeg / 90) % 2;
+            double length = quarterTurn ? slot.RectM.Width : slot.RectM.Length;
+            double width = quarterTurn ? slot.RectM.Length : slot.RectM.Width;
+            var rect = new RectM(x, y, length, width);
+            var moved = slot with
+            {
+                RectM = rect,
+                RotationDeg = rotationDeg,
+                Side = LayoutRules.SideOf(rect, layout.ArmorOutlineM, LayoutSettings.Default.AreaToleranceM2),
+                Pinned = true,
+            };
+            return layout with { Slots = layout.Slots.Select(s => ReferenceEquals(s, slot) ? moved : s).ToList() };
+        }
+
+        /// <summary><paramref name="layout"/> with the named slots unpinned (left where they are), or every slot when <paramref name="slotIds"/> is null.</summary>
+        public static ShipLayout WithUnpinned(ShipLayout layout, IReadOnlyCollection<string>? slotIds)
+            => layout with { Slots = layout.Slots.Select(s => s.Pinned && (slotIds == null || slotIds.Contains(s.SlotId)) ? s with { Pinned = false } : s).ToList() };
+
+        /// <summary>True when the two layouts place the same slots in the same spots on the same outline (the version is not compared).</summary>
+        public static bool SamePlan(ShipLayout a, ShipLayout b)
+            => a.StyleId == b.StyleId
+               && a.SliceDepthM.Equals(b.SliceDepthM)
+               && a.SliceAreaScale.Equals(b.SliceAreaScale)
+               && a.ArmorOutlineM.Equals(b.ArmorOutlineM)
+               && Equals(a.SpacedArmorOutlineM, b.SpacedArmorOutlineM)
+               && a.Slots.SequenceEqual(b.Slots);
+
+        /// <summary>A name for each slot of the design: the component's name, with "#n" when its row holds more than one.</summary>
+        public static Dictionary<string, string> SlotNames(ShipDesign design)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int row = 0; row < design.Components.Count; row++)
+            {
+                var (component, count) = design.Components[row];
+                for (int n = 0; n < count; n++)
+                    names[ShipFactory.SlotIdFor(row, n, component)] = count > 1 ? $"{component.Name} #{n + 1}" : component.Name;
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// One line per issue, errors first: "Error: Laser #2: Slot 'Laser #2' overlaps slot 'Bridge'." Slot ids in the text are
+        /// replaced by the slot names from <paramref name="slotNames"/>.
+        /// </summary>
+        public static List<string> Describe(LayoutValidationResult result, IReadOnlyDictionary<string, string> slotNames)
+        {
+            string Named(string text)
+            {
+                // Longest ids first so "r1.10:x" is not half-replaced by "r1.1:x".
+                foreach (var (id, name) in slotNames.OrderByDescending(kv => kv.Key.Length))
+                    text = text.Replace(id, name, StringComparison.Ordinal);
+                return text;
+            }
+
+            var lines = new List<string>();
+            foreach (var issue in result.Errors)
+                lines.Add($"Error: {Named(issue.SlotId)}: {Named(issue.Message)}");
+            foreach (var issue in result.Warnings)
+                lines.Add($"Warning: {Named(issue.SlotId)}: {Named(issue.Message)}");
+            return lines;
         }
 
         /// <summary>True when <paramref name="layout"/> places exactly these slots, each with the same component design.</summary>
