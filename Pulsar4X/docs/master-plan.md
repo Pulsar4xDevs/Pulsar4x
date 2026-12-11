@@ -28,6 +28,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 
 | Plan | Status |
 |---|---|
+| [Battery Bank log slider](plans/battery-log-slider.md) | Built, tests pass, **not played**. Delete once played. Ship Battery Bank Mass slider is log scale and snaps to 25 kg, opted in by `"LogScale": true` on the template property. Open questions for Jon. |
 | [Playtest fixes 10 Dec 2026](plans/playtest-fixes-20261210.md) | Built, tests pass, **not played**. Delete once played. Designer crash on a locked resource, short money ($1.25M), prototype (P) parts, drag insertion line. Open questions for Jon. |
 | [Movement: capture ellipse](plans/movement-capture-ellipse.md) | Built, tests pass, **playing** (unplayed). Delete once played. A short tank burns to a bound ellipse, or the captain refuses before the warp. |
 | [Movement: warp sustain](plans/movement-warp-sustain.md) | Built, **playing**. Delete once played. Uphill warp is a sustain draw on the same bubble, one speed per leg. |

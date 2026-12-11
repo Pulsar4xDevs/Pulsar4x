@@ -48,6 +48,52 @@ public static class DotSliderMath
         return min + t * (max - min);
     }
 
+    /// <summary>
+    /// Where the value sits on a log track, 0 to 1: t with value = min * (max/min)^t. When min is
+    /// not above zero or max is not above min this is the linear <see cref="Ratio"/>.
+    /// </summary>
+    public static double LogRatio(double value, double min, double max)
+    {
+        if (!(min > 0) || max <= min || double.IsNaN(value))
+            return Ratio(value, min, max);
+        if (value <= min)
+            return 0;
+        double t = Math.Log(value / min) / Math.Log(max / min);
+        return Math.Clamp(t, 0, 1);
+    }
+
+    /// <summary>The x of the dot centre for a value on a log track.</summary>
+    public static float LogValueToPx(double value, double min, double max, float trackLeft, float trackWidth)
+    {
+        return trackLeft + (float)(LogRatio(value, min, max) * trackWidth);
+    }
+
+    /// <summary>
+    /// The value under a pointer x on a log track, clamped to the track ends. When min is not above
+    /// zero or max is not above min this is the linear <see cref="PxToValue"/>.
+    /// </summary>
+    public static double LogPxToValue(float x, double min, double max, float trackLeft, float trackWidth)
+    {
+        if (!(min > 0) || max <= min)
+            return PxToValue(x, min, max, trackLeft, trackWidth);
+        if (trackWidth <= 0)
+            return min;
+        double t = Math.Clamp((x - trackLeft) / (double)trackWidth, 0, 1);
+        return min * Math.Pow(max / min, t);
+    }
+
+    /// <summary>
+    /// The nearest multiple of the step (half rounds away from zero), kept inside the range. A step
+    /// that is not above zero rounds to a whole number.
+    /// </summary>
+    public static double SnapToStep(double value, double step, double min, double max)
+    {
+        double snapped = step > 0
+            ? Math.Round(value / step, MidpointRounding.AwayFromZero) * step
+            : Math.Round(value, MidpointRounding.AwayFromZero);
+        return ClampToRange(snapped, min, max);
+    }
+
     /// <summary>Nearest whole number, half rounds up, kept inside the range.</summary>
     public static int RoundInt(double value, int min, int max)
     {
