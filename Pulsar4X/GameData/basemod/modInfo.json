@@ -22,6 +22,7 @@
     "TemplateFiles/techs.json",
     "TemplateFiles/techs-bureaucracy.json",
     "TemplateFiles/weapons.json",
+    "TemplateFiles/pointdefence.json",
     "TemplateFiles/damageResistance.json",
     "systemGenSettings.json"
   ]
