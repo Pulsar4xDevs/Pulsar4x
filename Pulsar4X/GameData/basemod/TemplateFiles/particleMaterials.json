@@ -4,6 +4,9 @@
     "Payload": {
       "UniqueID": "water",
       "PartMatID": 0,
+      "Density": 1000,
+      "MeltingPoint": 273.15,
+      "YieldStrength": 0,
       "ThermalCapacity": 4200,
       "ThermalConductivity": 0.6089,
       "MeltingZeroPoint": -60,      
@@ -34,6 +37,9 @@
     "Payload": {
       "UniqueID": "air",
       "PartMatID": 1,
+      "Density": 1.225,
+      "MeltingPoint": 60,
+      "YieldStrength": 0,
       "ThermalCapacity": 1005,
       "ThermalConductivity": 0.0262,
       "MeltingZeroPoint": 59.75,
@@ -64,6 +70,9 @@
     "Payload": {
       "UniqueID": "aluminum",
       "PartMatID": 2,
+      "Density": 2700,
+      "MeltingPoint": 933.47,
+      "YieldStrength": 276000000,
       "ThermalCapacity": 900,
       "ThermalConductivity": 237,
       "MeltingZeroPoint": 933.47,
@@ -94,6 +103,9 @@
     "Payload": {
       "UniqueID": "stainless-steel",
       "PartMatID": 3,
+      "Density": 8000,
+      "MeltingPoint": 1673,
+      "YieldStrength": 215000000,
       "ThermalCapacity": 500,
       "ThermalConductivity": 16.3,
       "MeltingZeroPoint": 1673,       
@@ -124,6 +136,9 @@
     "Payload": {
       "UniqueID": "concrete",
       "PartMatID": 4,
+      "Density": 2400,
+      "MeltingPoint": 1873,
+      "YieldStrength": 3000000,
       "ThermalCapacity": 880,
       "ThermalConductivity": 0.8,
       "MeltingZeroPoint": 1873,
@@ -154,6 +169,9 @@
     "Payload": {
       "UniqueID": "delrin",
       "PartMatID": 5,
+      "Density": 1410,
+      "MeltingPoint": 448,
+      "YieldStrength": 70000000,
       "ThermalCapacity": 1500,
       "ThermalConductivity": 0.23,
       "SublimationPoint": 600,
@@ -177,6 +195,300 @@
         "WavelengthMax_nm": 2500
       },
       "PhotonTransparencyPeak": 0.2
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "steel",
+      "PartMatID": 6,
+      "Density": 7850,
+      "ThermalCapacity": 486,
+      "ThermalConductivity": 50,
+      "MeltingPoint": 1723,
+      "MeltingZeroPoint": 1723,
+      "YieldStrength": 250000000,
+      "TensileStrength": 400
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "titanium",
+      "PartMatID": 7,
+      "Density": 4430,
+      "ThermalCapacity": 526,
+      "ThermalConductivity": 6.7,
+      "MeltingPoint": 1878,
+      "MeltingZeroPoint": 1878,
+      "YieldStrength": 880000000,
+      "TensileStrength": 950
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "copper",
+      "PartMatID": 8,
+      "Density": 8960,
+      "ThermalCapacity": 385,
+      "ThermalConductivity": 401,
+      "MeltingPoint": 1357.77,
+      "MeltingZeroPoint": 1357.77,
+      "YieldStrength": 70000000,
+      "TensileStrength": 220
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "tungsten",
+      "PartMatID": 9,
+      "Density": 19300,
+      "ThermalCapacity": 134,
+      "ThermalConductivity": 173,
+      "MeltingPoint": 3695,
+      "MeltingZeroPoint": 3695,
+      "YieldStrength": 750000000,
+      "TensileStrength": 980
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "plastic",
+      "PartMatID": 10,
+      "Density": 950,
+      "ThermalCapacity": 1900,
+      "ThermalConductivity": 0.48,
+      "MeltingPoint": 403,
+      "MeltingZeroPoint": 403,
+      "YieldStrength": 26000000,
+      "TensileStrength": 32
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "ceramic",
+      "PartMatID": 11,
+      "Density": 3950,
+      "ThermalCapacity": 880,
+      "ThermalConductivity": 30,
+      "MeltingPoint": 2345,
+      "MeltingZeroPoint": 2345,
+      "YieldStrength": 300000000,
+      "TensileStrength": 300
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "rock",
+      "PartMatID": 12,
+      "Density": 2700,
+      "ThermalCapacity": 790,
+      "ThermalConductivity": 2.5,
+      "MeltingPoint": 1500,
+      "MeltingZeroPoint": 1500,
+      "YieldStrength": 10000000,
+      "TensileStrength": 10
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "lh2",
+      "PartMatID": 13,
+      "Density": 70.85,
+      "ThermalCapacity": 9690,
+      "ThermalConductivity": 0.1,
+      "MeltingPoint": 14.01,
+      "MeltingZeroPoint": 14.01,
+      "YieldStrength": 0,
+      "TensileStrength": 0
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "lox",
+      "PartMatID": 14,
+      "Density": 1141,
+      "ThermalCapacity": 1699,
+      "ThermalConductivity": 0.15,
+      "MeltingPoint": 54.36,
+      "MeltingZeroPoint": 54.36,
+      "YieldStrength": 0,
+      "TensileStrength": 0
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "methane",
+      "PartMatID": 15,
+      "Density": 422.6,
+      "ThermalCapacity": 3480,
+      "ThermalConductivity": 0.19,
+      "MeltingPoint": 90.69,
+      "MeltingZeroPoint": 90.69,
+      "YieldStrength": 0,
+      "TensileStrength": 0
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "kerosene",
+      "PartMatID": 16,
+      "Density": 810,
+      "ThermalCapacity": 2010,
+      "ThermalConductivity": 0.15,
+      "MeltingPoint": 225,
+      "MeltingZeroPoint": 225,
+      "YieldStrength": 0,
+      "TensileStrength": 0
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "iron",
+      "PartMatID": 17,
+      "Density": 7874,
+      "ThermalCapacity": 449,
+      "ThermalConductivity": 80.4,
+      "MeltingPoint": 1811,
+      "MeltingZeroPoint": 1811,
+      "YieldStrength": 50000000,
+      "TensileStrength": 350
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "lithium",
+      "PartMatID": 18,
+      "Density": 534,
+      "ThermalCapacity": 3582,
+      "ThermalConductivity": 84.8,
+      "MeltingPoint": 453.65,
+      "MeltingZeroPoint": 453.65,
+      "YieldStrength": 800000,
+      "TensileStrength": 1
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "graphite",
+      "PartMatID": 19,
+      "Density": 1800,
+      "ThermalCapacity": 710,
+      "ThermalConductivity": 120,
+      "MeltingPoint": 3900,
+      "MeltingZeroPoint": 3900,
+      "YieldStrength": 30000000,
+      "TensileStrength": 30
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "silicon",
+      "PartMatID": 20,
+      "Density": 2329,
+      "ThermalCapacity": 705,
+      "ThermalConductivity": 149,
+      "MeltingPoint": 1687,
+      "MeltingZeroPoint": 1687,
+      "YieldStrength": 165000000,
+      "TensileStrength": 165
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "nickel",
+      "PartMatID": 21,
+      "Density": 8908,
+      "ThermalCapacity": 444,
+      "ThermalConductivity": 90.9,
+      "MeltingPoint": 1728,
+      "MeltingZeroPoint": 1728,
+      "YieldStrength": 59000000,
+      "TensileStrength": 317
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "uranium-oxide",
+      "PartMatID": 22,
+      "Density": 10970,
+      "ThermalCapacity": 235,
+      "ThermalConductivity": 8.7,
+      "MeltingPoint": 3138,
+      "MeltingZeroPoint": 3138,
+      "YieldStrength": 100000000,
+      "TensileStrength": 100
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "rare-earth-metal",
+      "PartMatID": 23,
+      "Density": 7010,
+      "ThermalCapacity": 190,
+      "ThermalConductivity": 16.5,
+      "MeltingPoint": 1297,
+      "MeltingZeroPoint": 1297,
+      "YieldStrength": 70000000,
+      "TensileStrength": 160
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "carbon-fibre",
+      "PartMatID": 24,
+      "Density": 1600,
+      "ThermalCapacity": 1000,
+      "ThermalConductivity": 5,
+      "MeltingPoint": 600,
+      "MeltingZeroPoint": 600,
+      "YieldStrength": 600000000,
+      "TensileStrength": 600
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "chromium",
+      "PartMatID": 25,
+      "Density": 7190,
+      "ThermalCapacity": 449,
+      "ThermalConductivity": 93.9,
+      "MeltingPoint": 2180,
+      "MeltingZeroPoint": 2180,
+      "YieldStrength": 280000000,
+      "TensileStrength": 280
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "cobalt",
+      "PartMatID": 26,
+      "Density": 8900,
+      "ThermalCapacity": 421,
+      "ThermalConductivity": 100,
+      "MeltingPoint": 1768,
+      "MeltingZeroPoint": 1768,
+      "YieldStrength": 225000000,
+      "TensileStrength": 760
     }
   }
 ]

@@ -3,6 +3,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "hydrocarbons",
+      "PartMatUniqueID": "kerosene",
       "Name": "Hydrocarbons",
       "Description": "Crude Oil, Coal and Natural Gas",
       "CargoTypeID": "general-storage",
@@ -29,6 +30,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "iron",
+      "PartMatUniqueID": "iron",
       "Name": "Iron",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -88,6 +90,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "copper",
+      "PartMatUniqueID": "copper",
       "Name": "Copper",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -117,6 +120,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "titanium",
+      "PartMatUniqueID": "titanium",
       "Name": "Titanium",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -147,6 +151,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "lithium",
+      "PartMatUniqueID": "lithium",
       "Name": "Lithium",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -176,6 +181,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "chromium",
+      "PartMatUniqueID": "chromium",
       "Name": "Chromium",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -205,6 +211,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "fissionables",
+      "PartMatUniqueID": "uranium-oxide",
       "Name": "Fissionables",
       "Description": "Un-refined Fissionable Metals",
       "CargoTypeID": "general-storage",
@@ -234,6 +241,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "silicon",
+      "PartMatUniqueID": "silicon",
       "Name": "Silicon",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -263,6 +271,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "graphite",
+      "PartMatUniqueID": "graphite",
       "Name": "Graphite",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -292,6 +301,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "tungsten",
+      "PartMatUniqueID": "tungsten",
       "Name": "Tungsten",
       "Description": "A naturally-occurring mineral.",
       "CargoTypeID": "general-storage",
@@ -321,6 +331,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "nickel",
+      "PartMatUniqueID": "nickel",
       "Name": "Nickel",
       "Description": "A naturally-occurring mineral in large deposits.",
       "CargoTypeID": "general-storage",
@@ -352,6 +363,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "water",
+      "PartMatUniqueID": "water",
       "Name": "Water",
       "Description": "Essential for life, found in various forms across celestial bodies.",
       "CargoTypeID": "general-storage",
@@ -378,6 +390,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "rare-earth-elements",
+      "PartMatUniqueID": "rare-earth-metal",
       "Name": "Rare Earth Elements",
       "Description": "A group of metals crucial for advanced technology and industry.",
       "CargoTypeID": "general-storage",
@@ -408,6 +421,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "regolith",
+      "PartMatUniqueID": "rock",
       "Name": "Regolith",
       "Description": "Loose, heterogeneous material covering solid rock on celestial bodies.",
       "CargoTypeID": "general-storage",
@@ -434,6 +448,7 @@
     "Type": "Mineral",
     "Payload": {
       "UniqueID": "cobalt",
+      "PartMatUniqueID": "cobalt",
       "Name": "Cobalt",
       "Description": "A hard blue-grey metal for batteries and superalloys. Found as a trace beside nickel, in laterites and magmatic sulfides, and in meteoritic nickel-iron.",
       "CargoTypeID": "general-storage",

@@ -307,7 +307,7 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "gallicite": "[Mass] * 8"
+        "copper": "[Mass] * 8"
       },
       "ComponentType": "Sensor",
       "MountType": "Missile",
@@ -455,8 +455,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "duranium": "60",
-        "mercassium": "60"
+        "stainless-steel": "60",
+        "aluminium": "60"
       },
       "ComponentType": "Cargo Hold",
       "MountType": "ShipComponent, ShipCargo, PlanetInstallation",

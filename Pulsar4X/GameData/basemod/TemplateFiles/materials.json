@@ -25,6 +25,7 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "carbon-fibre",
+      "PartMatUniqueID": "carbon-fibre",
       "Name": "Carbon Fibre",
       "Description": "Fibre spun from hydrocarbons, carbonised and set in resin",
       "CargoTypeID": "general-storage",
@@ -44,6 +45,7 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "rp-1",
+      "PartMatUniqueID": "kerosene",
       "Name": "RP-1",
       "Description": "Highly refined Kerosene and Oxygen at a mix of 0.52:1 by volume",
       "CargoTypeID": "fuel-storage",
@@ -116,6 +118,7 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "ntp",
+      "PartMatUniqueID": "lh2",
       "Name": "Nuclear Thruster Propellant",
       "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package.",
       "CargoTypeID": "fuel-storage",
@@ -160,6 +163,7 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "fissile-fuels",
+      "PartMatUniqueID": "uranium-oxide",
       "Name": "Fissile fuels",
       "Description": "Processed fuel for nuclear reactors, enriched for fission.",
       "CargoTypeID": "fuel-storage",
