@@ -1,6 +1,6 @@
 # Ordnance rack volumes: notes
 
-Status: built on `damage/ordnance-rack-volumes`. The focused tests pass except one: the Tachi layout (see open question 1). **Not played.**
+Status: built on `damage/ordnance-rack-volumes`. Open question 1 is settled: Jon chose to let autocannons mount on Port and Starboard, and the Tachi layout now passes (see question 1). **Not played.**
 
 ## Why
 
@@ -63,16 +63,13 @@ Focused run (`OrdnanceRack`, `ComponentVolumeNormalizationTests`, `MirvCarrierTe
 
 ## Open questions for Jon
 
-1. **The Tachi layout fails now.** The error is "Light Autocannon #1/#2: Fore clear arc is blocked by Keel Railgun".
-   - The keel railgun and both light autocannons are fore-only, with a 180° clear arc (`kinetics.json` Shape).
+1. **The Tachi layout failed before; fixed.** The error was "Light Autocannon #1/#2: Fore clear arc is blocked by Keel Railgun".
+   - The keel railgun and both light autocannons were fore-only, with a 180° clear arc (`kinetics.json` Shape).
    - The Tachi used to pass only because its 20,000 m^3 magazine made a huge hull.
-   - At its real volume (about 3,000 m^3) the fore face is too narrow for all three. A probe found it needs about 13,000 m^3 of hull before the solver can place them, at any magazine size.
-   - Possible fixes, each a design choice:
-     - let autocannons mount on Port/Starboard as well (template Shape);
-     - narrow the railgun or autocannon clear arc;
-     - make the AutoLayoutSolver try another allowed face, or a forward row, before it falls back;
-     - change the Tachi's weapons.
-   - Left as is for you to pick.
+   - Jon's choice: allow autocannons on Port and Starboard as well. `autocannon` in `kinetics.json` now has `Placement.Faces` = `Fore, Port, Starboard`; the railgun stays Fore only.
+   - The solver needs no change: with a symmetric style it pairs exposed slots that may use both sides, so an even number of autocannons goes to Port/Starboard as mirrored pairs. The Tachi's two light autocannons now sit on the port and starboard shoulders near the bow, and the keel railgun keeps the fore face.
+   - Side effect: every ship with an even number of autocannons now carries them on the sides (Xerxes, Tynan, Skiff too), not only when Fore is full.
+
 2. Is 1 t of rack per m^3 of missiles, at 50 % packing, the right density?
    - It gives "dozens to about a hundred" 25 kg missiles per 2.5 t rack.
    - 2 t/m^3 would give about 50, but the Expanse magazines would have to double in mass.

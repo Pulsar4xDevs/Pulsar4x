@@ -257,7 +257,7 @@
         },
         "Placement": {
           "Exposure": "External",
-          "Faces": "Fore",
+          "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 180
         },
         "Zones": [

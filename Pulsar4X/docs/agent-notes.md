@@ -132,3 +132,7 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### DesignerSliderTemplateTests: Bay Capacity is log scale but not listed
 
 2026-12-12. `DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders` fails on unchanged DamageBranch (fccb92e61). The failure names `missile-payload/Bay Capacity`, which `DecimalLogScale` does not list. Either add it to the list, or take log scale off the template.
+
+### Tachi layout fixed: autocannons may mount on Port and Starboard
+
+2026-12-12. Jon chose this fix for the note above. `autocannon` `Placement.Faces` in `kinetics.json` is now `Fore, Port, Starboard`. The symmetric solver pairs the Tachi's two light autocannons onto the port and starboard shoulders, leaving the keel railgun on the fore face. Ships with an even autocannon count now carry them on the sides.
