@@ -4,7 +4,13 @@
     "Payload": {
       "UniqueID": "stainless-steel-armor",
       "ResourceID": "stainless-steel",
-      "Density": "7900"
+      "Density": "7900",
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.6
     }
   },
   {
@@ -12,7 +18,13 @@
     "Payload": {
       "UniqueID": "plastic-armor",
       "ResourceID": "plastic",
-      "Density": "1175"
+      "Density": "1175",
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
     }
   },
   {
@@ -20,7 +32,13 @@
     "Payload": {
       "UniqueID": "aluminium-armor",
       "ResourceID": "aluminium",
-      "Density": "2700"
+      "Density": "2700",
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 200,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.9
     }
   },
   {
@@ -28,7 +46,13 @@
     "Payload": {
       "UniqueID": "titanium-armor",
       "ResourceID": "titanium",
-      "Density": "4540"
+      "Density": "4540",
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1200,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.55
     }
   }
 ]
