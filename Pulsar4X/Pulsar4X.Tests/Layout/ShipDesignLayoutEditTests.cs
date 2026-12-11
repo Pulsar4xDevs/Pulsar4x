@@ -244,8 +244,14 @@ public class ShipDesignLayoutEditTests
         Assert.That(others.All(o => o.RectM.OverlapArea(dropped.RectM) <= 1e-9), Is.True, "overlaps nothing");
         var style = ShipDesignLayout.StyleFor(design.LayoutStyleId);
         double armour = ShipDesignLayout.HullFor(design, style).ArmorThicknessM;
-        Assert.That(others.Min(o => o.RectM.DistanceTo(dropped.RectM)), Is.LessThanOrEqualTo(style.BulkheadGapM + armour + 1e-9),
-            "flush, or a bulkhead gap (and the armour) off its neighbour");
+        // DistanceTo is the straight-line gap, so a slot that settles corner to corner on the bulkhead gap is up to
+        // sqrt(2) times the gap away (here 0.5 m on X and 0.5 m on Y from the crew quarters). Compare the larger
+        // axis gap instead: it equals the clearance for both a face-flush and a corner-flush snap.
+        static double AxisGap(RectM a, RectM b) => Math.Max(
+            Math.Max(0, Math.Max(a.MinX, b.MinX) - Math.Min(a.MaxX, b.MaxX)),
+            Math.Max(0, Math.Max(a.MinY, b.MinY) - Math.Min(a.MaxY, b.MaxY)));
+        Assert.That(others.Min(o => AxisGap(o.RectM, dropped.RectM)), Is.LessThanOrEqualTo(style.BulkheadGapM + armour + 1e-9),
+            "flush, or a bulkhead gap (and the armour) off its neighbour, face to face or corner to corner");
         Assert.That(LayoutSnap.SnapSlot(design.Layout, id, ShipDesignLayout.SlotInputs(design, Data), style, armour), Is.EqualTo(dropped.RectM),
             "it has settled: snapping again would not move it");
         var check = design.ValidateLayout(Data);
