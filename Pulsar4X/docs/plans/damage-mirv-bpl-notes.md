@@ -53,7 +53,7 @@ Jon's idea: missile payloads can carry other missiles. Two features came out of 
 - **Laser properties.** Device Yield, Rod Count, Lasing Efficiency (display, 0.001), Energy Per Rod (display), Laser Wavelength, Rod Divergence, Rod Radius (display, 5 mm), Detonation Standoff, Max Effective Standoff.
   - Mass = 100 kg × yield^(1/3) + 5 kg per rod.
 - **Bay properties.** Submunition Type, Submunition Count (1–64, default 4; it was min 25, max 180, default 10), Bay Capacity, Release Range, Ejection Speed, Ejection Cone, Retarget Radius.
-  - Mass = a tenth of the capacity; the component's volume is the capacity.
+  - Mass = a tenth of the capacity; the component's volume is the capacity packed at 500 kg/m³ (`Bay Capacity / 500`).
   - The `SubMunitionWeight` placeholder is gone.
 - Basemod has no ordnance-design blueprints (designs are made in game), so the real designs are these template payloads. The tests build them through `ComponentDesigner` and check that they are valid.
 
@@ -67,7 +67,7 @@ The new tests are `MirvCarrierTests` (10), `BplWarheadTests` (8) and the shared 
 |---|---|
 | Max carrier nesting depth | 3 (a bus of buses of buses of plain missiles) |
 | Bay structure mass | 10 % of capacity |
-| Bay volume | equal to capacity (the template convention, where volume = mass) |
+| Bay volume | capacity / 500 m³ (2026-12-12 volume normalization; it was equal to capacity while templates used volume = mass) |
 | Release range | 5 km |
 | Ejection speed / cone | 20 m/s, 15° half-angle (pushes 7.5–15° off axis) |
 | Retarget radius | 50 km round the bus's target |

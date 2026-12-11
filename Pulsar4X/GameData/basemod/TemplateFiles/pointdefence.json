@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "Close-in weapon system: a fast-firing, fast-tracking turret with its own fire director. It fires only at missiles aimed at its own ship, in their last few kilometres.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 600",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.16 * Pow([Mass], 0.65))",
         "ResearchCost": "[Mass]",
@@ -91,7 +91,7 @@
       "Formulas": {
         "Description": "A point defence turret with a longer reach and a slower, more accurate gun. Fires at missiles aimed at its own ship, or in area defence mode at missiles aimed at friendly ships nearby.",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 600",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.16 * Pow([Mass], 0.65))",
         "ResearchCost": "[Mass]",

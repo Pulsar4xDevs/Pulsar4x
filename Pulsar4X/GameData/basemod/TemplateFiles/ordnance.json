@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "Payload of a missile",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity'), PropertyValue('Mass'))",
+        "Volume": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity') / 500, PropertyValue('Mass') / 1500)",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "0",
@@ -384,7 +384,7 @@
       "Formulas": {
         "Description": "A Newtonian Thruster",
         "Mass": "PropertyValue('Engine Mass')",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 1500",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "[Mass] * 0.5",
@@ -455,7 +455,7 @@
       "Formulas": {
         "Description": "Sensor components for missiles",
         "Mass": "10",
-        "Volume": "[Mass]",
+        "Volume": "[Mass] / 600",
         "HTK": "0.5",
         "CrewReq": "[Mass]",
         "ResearchCost": "[Mass] * 2",

@@ -82,7 +82,7 @@
 4. **Launcher limits**: `MissileLauncherAtb` keeps only Max Mass (as `LauncherSize`). Calibre and length are read from the design's template inputs. Should the attribute carry them, and should `CanLoadOrdnance` enforce them? What unit is "Max Mass"?
 5. **Missile length/diameter**: the engine body is a fixed 4:1 cylinder from component volume, and fuel takes no volume. Should fuel have a tank volume, so a fuel-heavy missile is longer?
 6. **BurnRate per row**: `OrdnanceDesign.BurnRate` adds each engine row once, not per copy. Which is intended?
-7. **Payload template volume** is `Volume = Mass` (1 m³ per kg), so missiles come out very large (a 10 kg warhead alone is 10 m³). Is that intended, or is a density missing?
+7. ~~**Payload template volume** was `Volume = Mass`.~~ Done 2026-12-12 (volume normalization): missile parts are 1500 kg/m³ (electronics 600), so an 11 kg warhead is about 0.007 m³.
 8. **Nuclear / kinetic warheads**: none exist as payload types. Add them on the engine side, so the summary can show yield?
 9. **Parked `OrdnanceDesignWindow`**: delete it now that the Missile Designer replaces it?
 10. **Nested payloads**: the stack view already draws the child design of an `OrdnanceSubmunitionsPayload` (read-only, nesting capped at 3). When MIRV lands, should the child stack be editable from this window, or stay a picked existing design?
