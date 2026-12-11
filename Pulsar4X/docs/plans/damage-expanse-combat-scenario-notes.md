@@ -22,7 +22,7 @@ All designs live in `GameData/scenarios/expanse-flashpoint/designs/`. Every clas
 
 | Class | Side | Armour | Weapons | Mass |
 |---|---|---|---|---|
-| Truman Dreadnought | UNN | steel 6 | 4× heavy railgun (W 25 mm, 6 km/s), 4× MIRV launcher, 2× PD mount, 4× CIWS, 2× magazine | 240 t |
+| Truman Dreadnought | UNN | steel 6 | 4× heavy railgun (W 25 mm, 6 km/s), 4× MIRV launcher, 2× PD mount, 4× CIWS, 4× magazine (2 before the ordnance rack normalization) | 257 t |
 | Leonidas Cruiser | UNN | steel 4 | 2× IR laser, 2× torpedo tube, 1× PD mount, 2× CIWS | 104 t |
 | Xerxes Destroyer | UNN | steel 3 | 2× torpedo tube, 2× light autocannon (W 20 mm), 2× CIWS | 75 t |
 | Donnager Battleship | MCRN | aluminium 5 | 4× high-velocity railgun (W 15 mm, 12 km/s), 2× BPL launcher, 2× MIRV launcher, 3× PD mount, 6× CIWS | 239 t |
