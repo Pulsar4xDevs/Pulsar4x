@@ -234,12 +234,13 @@ public class AutoLayoutSolverTests
     }
 
     [Test]
-    public void ArmorOutline_IsClosedConvexAndClearsInternalsByTheBulkheadGap()
+    public void ArmorOutline_IsASimpleContourAndClearsInternalsByTheBulkheadGap()
     {
         var slots = Warship();
         var layout = Solve(slots);
         var outline = layout.ArmorOutlineM;
-        Assert.That(outline.IsConvex(), Is.True);
+        Assert.That(HullContourTests.IsSimple(outline), Is.True);
+        Assert.That(outline.IsConvex(), Is.False, "the contour steps in where the sections narrow");
         Assert.That(outline.Vertices.Count, Is.GreaterThanOrEqualTo(4));
         foreach (var slot in slots.Where(s => LayoutRules.ClassifyKind(s) == LayoutMountKind.Internal))
         {

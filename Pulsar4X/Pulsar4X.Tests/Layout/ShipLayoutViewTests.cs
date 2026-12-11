@@ -22,7 +22,7 @@ public class ShipLayoutViewTests
     };
 
     [Test]
-    public void Fit_PutsTheNoseRightAndPortUp_AndRoundTrips()
+    public void Fit_PutsTheNoseLeftAndPortDown_AndRoundTrips()
     {
         var t = ShipLayoutView.Fit(new RectM(0, 0, 20, 4), new Vector2(100, 50), new Vector2(240, 140), 20);
 
@@ -30,14 +30,39 @@ public class ShipLayoutViewTests
         var tail = t.ToScreen(-10, 0);
         var port = t.ToScreen(0, 2);
         var starboard = t.ToScreen(0, -2);
-        Assert.That(nose.X, Is.GreaterThan(tail.X));
-        Assert.That(port.Y, Is.LessThan(starboard.Y), "port (+Y) is up the screen");
-        Assert.That(nose.X - tail.X, Is.EqualTo(200f).Within(1e-3), "20 m fills the 200 px between the margins");
+        Assert.That(nose.X, Is.LessThan(tail.X), "the nose (+X) points left");
+        Assert.That(port.Y, Is.GreaterThan(starboard.Y), "half a turn, not a mirror: port (+Y) is down the screen");
+        Assert.That(tail.X - nose.X, Is.EqualTo(200f).Within(1e-3), "20 m fills the 200 px between the margins");
         Assert.That((nose + tail) / 2, Is.EqualTo(new Vector2(220, 120)), "centred in the canvas");
 
         var back = t.ToPlan(t.ToScreen(3.5, -1.25));
         Assert.That(back.X, Is.EqualTo(3.5).Within(1e-4));
         Assert.That(back.Y, Is.EqualTo(-1.25).Within(1e-4));
+
+        // A drag to the left on screen moves a slot fore.
+        var grabbed = t.ToPlan(new Vector2(200, 100));
+        var dropped = t.ToPlan(new Vector2(180, 100));
+        Assert.That(dropped.X - grabbed.X, Is.EqualTo(20 / t.Scale).Within(1e-4));
+        Assert.That(dropped.Y, Is.EqualTo(grabbed.Y).Within(1e-6));
+    }
+
+    [Test]
+    public void ScreenBox_OfARect_IsTopLeftToBottomRight()
+    {
+        var t = ShipLayoutView.Fit(new RectM(0, 0, 20, 4), new Vector2(100, 50), new Vector2(240, 140), 20);
+        var rect = new RectM(5, 1, 2, 1); // fore and to port
+        var (min, max) = t.ToScreen(rect);
+        Assert.That(min.X, Is.LessThan(max.X));
+        Assert.That(min.Y, Is.LessThan(max.Y));
+        Assert.That(min, Is.EqualTo(t.ToScreen(rect.MaxX, rect.MinY)), "top left is the fore, starboard corner");
+        Assert.That(max, Is.EqualTo(t.ToScreen(rect.MinX, rect.MaxY)), "bottom right is the aft, port corner");
+        Assert.That(ShipLayoutView.SlotAt(new ShipLayout
+        {
+            StyleId = "default",
+            Slots = new[] { new SlotPlacement { SlotId = "a", ComponentDesignId = "c", RectM = rect } },
+            ArmorOutlineM = Polygon2.FromRect(new RectM(0, 0, 20, 4)),
+            SliceDepthM = 1,
+        }, t.ToPlan((min + max) / 2))?.SlotId, Is.EqualTo("a"), "the middle of the drawn box hits the slot");
     }
 
     [Test]

@@ -273,7 +273,8 @@ public class DamageGameTests
         Assert.That(blocks.Where(b => b.Contents != BlockContents.Armor).Select(b => b.SlotId).Distinct(), Is.EquivalentTo(Parts(ship).BySlot.Keys));
         Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
         if (_design.Armor.type != null && _design.Armor.thickness > 0)
-            Assert.That(blocks.Count(b => b.Contents == BlockContents.Armor), Is.EqualTo(4));
+            Assert.That(blocks.Count(b => b.Contents == BlockContents.Armor), Is.GreaterThanOrEqualTo(scene.Slices.Single().ArmorOutlineM.Count),
+                "at least one plate per edge of the contoured outline");
         Assert.That(ShipSceneBuilder.Build(ship).SceneHash, Is.EqualTo(scene.SceneHash), "same ship, same hash");
 
         Parts(ship).BySlot.Values.First().HealthPercent = 0.5f; // health is state, not scene
