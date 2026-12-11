@@ -11,7 +11,9 @@ public sealed class IdCounters
 {
     readonly object _lock = new();
     int _nextEntity;
-    int _nextCargo;
+    // Cargoable id 0 means "no item" to the goods lines (MoveGoodsLine.ItemId and the clamps that skip it). With one
+    // counter per store every store's first material would get 0, so cargoable ids start at 1.
+    int _nextCargo = 1;
 
     internal int NextEntity
     {
