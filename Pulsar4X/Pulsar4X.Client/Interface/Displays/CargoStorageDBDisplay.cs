@@ -7,10 +7,15 @@ namespace Pulsar4X.Client
 {
     public static class CargoStorageDBDisplay
     {
+        // Why the last Install was refused (e.g. a seabed mine on a body with no ocean). Keyed by holder.
+        private static readonly CommandRefusalNotice InstallNotice = new();
+
         /// <summary>Snapshot-based cargo display for UI ported to the API galaxy model.
-        /// <paramref name="holderId"/> is the colony/ship holding the cargo (the command target).</summary>
-        public static void Display(this Pulsar4X.Api.CargoStorageView storage, int holderId, GlobalUIState uiState, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.DefaultOpen)
+        /// <paramref name="holderId"/> is the colony/ship holding the cargo (the command target).
+        /// <paramref name="readOnly"/> skips the command menu.</summary>
+        public static void Display(this Pulsar4X.Api.CargoStorageView storage, int holderId, GlobalUIState uiState, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.DefaultOpen, bool readOnly = false)
         {
+            InstallNotice.Draw(holderId);
             foreach(var store in storage.Stores)
             {
                 double percent = ((store.MaxVolume - store.FreeVolume) / store.MaxVolume) * 100;
@@ -19,12 +24,12 @@ namespace Pulsar4X.Client
                 ImGui.PushID(holderId.ToString());
                 if(ImGui.CollapsingHeader(header + "###" + store.TypeId, flags))
                 {
-                    ImGui.Columns(2);
+                    ImGui.Columns(2, "##cargo-store-" + store.TypeId, true);
                     DisplayHelpers.PrintRow("Total Volume", Stringify.VolumeLtr(store.MaxVolume));
                     DisplayHelpers.PrintRow("Available Volume", Stringify.VolumeLtr(store.FreeVolume), null, null, false);
                     ImGui.Columns(1);
 
-                    if(ImGui.BeginTable(header + "table", 3, Styles.TableFlags))
+                    if(ImGui.BeginTable("###" + store.TypeId, 3, Styles.TableFlags))
                     {
                         ImGui.TableSetupColumn("Item");
                         ImGui.TableSetupColumn("Quantity");
@@ -34,14 +39,14 @@ namespace Pulsar4X.Client
                         foreach(var item in store.Items)
                         {
                             ImGui.TableNextColumn();
-                            if(ImGui.Selectable(item.Name, false, ImGuiSelectableFlags.SpanAllColumns)) {}
+                            if(ImGui.Selectable(item.Name + "##" + item.Id, false, ImGuiSelectableFlags.SpanAllColumns)) {}
                             if(item.ItemKind.Length > 0)
                             {
                                 DisplayHelpers.DescriptiveTooltip(item.Name, item.ItemKind, item.Description);
                             }
-                            if(item.CanInstall)
+                            if(item.ShowInstall && !readOnly)
                             {
-                                AddContextMenu(item, holderId, uiState);
+                                AddContextMenu(item, holderId, storage.InstallColonyIds, uiState);
                             }
                             ImGui.TableNextColumn();
                             ImGui.Text(Stringify.Quantity(item.Units, "##.##"));
@@ -71,7 +76,7 @@ namespace Pulsar4X.Client
             }
         }
 
-        private static void AddContextMenu(Pulsar4X.Api.CargoItemView item, int holderId, GlobalUIState uiState)
+        private static void AddContextMenu(Pulsar4X.Api.CargoItemView item, int holderId, System.Collections.Generic.IReadOnlyList<int> colonyIds, GlobalUIState uiState)
         {
             ImGui.PushID(item.Id);
             if(ImGui.BeginPopupContextItem("###cargo-item-" + item.Id))
@@ -79,11 +84,28 @@ namespace Pulsar4X.Client
                 ImGui.Text(item.Name);
                 ImGui.Separator();
 
-                if(ImGui.MenuItem("Install"))
+                if(!item.CanInstall)
+                    ImGui.BeginDisabled();
+                if(ImGui.MenuItem("Install") && item.CanInstall)
                 {
-                    uiState.GameClient?.SubmitCommandAsync(
-                        new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id));
+                    if(colonyIds.Count > 0)
+                    {
+                        int colonyId = ColonyConstructionDisplay.PickedColony(holderId, colonyIds);
+                        InstallNotice.Watch(holderId, uiState.GameClient?.SubmitCommandAsync(
+                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id, colonyId)));
+                    }
+                    else
+                    {
+                        InstallNotice.Watch(holderId, uiState.GameClient?.SubmitCommandAsync(
+                            new Pulsar4X.Api.InstallComponentCommand(holderId, item.Id)));
+                    }
                 }
+                if(!item.CanInstall)
+                    ImGui.EndDisabled();
+                if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(item.CanInstall
+                        ? $"Queue a mount ({item.MountCost:N0} installation points)."
+                        : "No colony in transfer range.");
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);
                 if(ImGui.MenuItem("Destroy"))
                 {

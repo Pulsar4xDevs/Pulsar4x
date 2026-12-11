@@ -1,7 +1,9 @@
 using Newtonsoft.Json;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -17,14 +19,12 @@ namespace Pulsar4X.Factions
 {
     public class FactionInfoDB : BaseDataBlob
     {
-        [JsonProperty]
         public string Abbreviation { get; internal set; } = "";
 
         /// <summary>
         /// The unique index (0-31) for this faction used in Masked&lt;T&gt; bit masks.
         /// Use FactionMask property to get the actual bit mask value.
         /// </summary>
-        [JsonProperty]
         public int FactionMaskIndex { get; internal set; } = -1;
 
         /// <summary>
@@ -34,46 +34,132 @@ namespace Pulsar4X.Factions
         [JsonIgnore]
         public int FactionMask => FactionMaskIndex >= 0 ? 1 << FactionMaskIndex : 0;
 
-        [JsonProperty]
         public Ledger Money { get; internal set; } = new ();
 
-        [JsonProperty]
         public FactionDataStore Data { get; internal set; } = new FactionDataStore();
 
-        [JsonProperty]
         public List<Entity> Species { get; internal set; } = new ();
 
 
-        [JsonProperty]
         public List<string> KnownSystems { get; internal set; } = new ();
 
-        [JsonProperty]
+        [JsonIgnore]
         public ReadOnlyDictionary<string, List<Entity>> KnownJumpPoints => new (InternalKnownJumpPoints);
         [JsonProperty]
         internal Dictionary<string, List<Entity>> InternalKnownJumpPoints = new ();
 
+        /// <summary>
+        /// Record a jump point the faction has actually found. Unknown points stay out of the dictionary.
+        /// </summary>
+        internal void RememberJumpPoint(Entity jumpPoint)
+        {
+            if (jumpPoint?.Manager == null)
+                return;
 
-        [JsonProperty]
+            string systemId = jumpPoint.Manager.ManagerID;
+            if (!InternalKnownJumpPoints.TryGetValue(systemId, out var list))
+            {
+                list = new List<Entity>();
+                InternalKnownJumpPoints[systemId] = list;
+            }
+
+            if (!list.Contains(jumpPoint))
+                list.Add(jumpPoint);
+        }
+
+
         public List<Entity> KnownFactions { get; internal set; } = new ();
+
+        /// <summary>
+        /// This faction's stance toward another faction, keyed by that faction's entity id.
+        /// A missing key means <see cref="FactionStance.Hostile"/>.
+        /// </summary>
+        public Dictionary<int, FactionStance> Stances { get; internal set; } = new ();
+
+        /// <summary>
+        /// Grants this faction has given, keyed by the receiver's entity id.
+        /// A missing key means nothing is granted. <see cref="FactionGrants.None"/> is a stored "no".
+        /// </summary>
+        public Dictionary<int, FactionGrants> Grants { get; internal set; } = new ();
 
 
         [PublicAPI]
-        [JsonProperty]
         public List<Entity> Colonies { get; internal set; } = new ();
 
+        /// <summary>
+        /// True for a computer-run faction. It hires from its colonies' candidate pools on each refresh.
+        /// A player faction never auto-hires.
+        /// </summary>
+        public bool AutoHires { get; internal set; }
+
+        /// <summary>The last day crew wages were paid (crew plan phase 5); null before the first payday.</summary>
+        public DateTime? LastCrewPayday { get; internal set; }
+
+        /// <summary>The last day the obsolete-design sweep ran for this faction (<see cref="Pulsar4X.Industry.ObsoleteDesigns.DailySweep"/>); null before the first.</summary>
+        public DateTime? LastObsoleteSweep { get; internal set; }
+
+        /// <summary>
+        /// Monthly billing: the first day of the game month the accrued wages and research below belong to.
+        /// Null before anything has accrued (and in saves from before monthly billing, which start fresh).
+        /// On the first run in a later month the accrual is billed (one Wages and one Research line) and reset.
+        /// </summary>
+        public DateTime? AccrualMonth { get; internal set; }
+
+        /// <summary>Crew wages owed for <see cref="AccrualMonth"/>, accrued daily and not yet billed, cr.</summary>
+        public decimal AccruedWages { get; internal set; }
+
+        /// <summary>Crew-days behind <see cref="AccruedWages"/> (crew on payroll summed over the accrued days).</summary>
+        public long AccruedWageCrewDays { get; internal set; }
+
+        /// <summary>Days of wages behind <see cref="AccruedWages"/>.</summary>
+        public int AccruedWageDays { get; internal set; }
+
+        /// <summary>Research lab running costs owed for <see cref="AccrualMonth"/>, accrued daily and not yet billed, cr.</summary>
+        public decimal AccruedResearch { get; internal set; }
+
+        /// <summary>Lab-days behind <see cref="AccruedResearch"/> (one per lab per day it researched).</summary>
+        public int AccruedLabDays { get; internal set; }
+
+        /// <summary>Everything accrued this month and not yet billed, cr.</summary>
+        [JsonIgnore]
+        public decimal AccruedOwed => AccruedWages + AccruedResearch + AccruedStaffWages;
+
+        /// <summary>Multi-faction phase 6: an NPC with its own economy (the Earth blocs): pays crew and staff wages,
+        /// collects tax, and stops bidding below three months of running costs. Other NPCs (Luna, Ceres) are exempt.</summary>
         [JsonProperty]
+        public bool NpcEconomy { get; internal set; }
+
+        /// <summary>Multi-faction phase 9: the sponsor bloc of a runtime NPC company; 0 if this faction was not chartered at runtime.</summary>
+        [JsonProperty]
+        public int SponsorFactionId { get; internal set; }
+
+        /// <summary>Multi-faction phase 9: the good a runtime NPC company was chartered to supply.</summary>
+        [JsonProperty]
+        public string? SpawnedGood { get; internal set; }
+
+        /// <summary>Multi-faction phase 6: staff wages owed for <see cref="AccrualMonth"/> (own staff and commuters), cr.</summary>
+        [JsonProperty]
+        public decimal AccruedStaffWages { get; internal set; }
+
+        /// <summary>Staff-days behind <see cref="AccruedStaffWages"/>.</summary>
+        [JsonProperty]
+        public long AccruedStaffDays { get; internal set; }
+
+        /// <summary>The part of <see cref="AccruedStaffWages"/> owed to each bloc for its commuters, by bloc faction id.</summary>
+        [JsonProperty]
+        public Dictionary<int, decimal> AccruedCommuterWages { get; internal set; } = new();
+
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
-        [JsonProperty]
         public Dictionary<string, ShipDesign> ShipDesigns = new ();
 
-        [JsonProperty]
         public Dictionary<string, OrdnanceDesign> MissileDesigns = new ();
 
         /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
         /// </summary>
+        [JsonIgnore]
         public ReadOnlyDictionary<string, ComponentDesign> ComponentDesigns => new (InternalComponentDesigns);
         [JsonProperty]
         internal Dictionary<string, ComponentDesign> InternalComponentDesigns = new ();
@@ -83,7 +169,6 @@ namespace Pulsar4X.Factions
         /// this shoudl only be designs we can construct.
         /// Does Include Refined Materials.
         /// </summary>
-        [JsonProperty]
         public Dictionary<string, IConstructableDesign> IndustryDesigns = new ();
 
 
@@ -91,17 +176,22 @@ namespace Pulsar4X.Factions
 
         /// <summary>
         /// stores sensor contacts for the entire faction, when a contact is created it gets added here.
+        /// A re-acquired entity's new contact replaces the old one. A contact on a destroyed entity is forgotten after
+        /// <see cref="Pulsar4X.Engine.DataRetentionSettings.ForgetDestroyedContactDays"/> (<see cref="SensorContactRetention"/>).
         /// </summary>
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
-        [JsonProperty]
+
+        /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
+        [JsonIgnore]
+        internal DateTime LastContactForgetDay;
+
         public Dictionary<EventType, bool> HaltsOnEvent { get; } = new ();
 
         [JsonProperty]
         private Dictionary<Entity, uint> FactionAccessRoles { get; set; } = new ();
         internal ReadOnlyDictionary<Entity, AccessRole> AccessRoles => new (FactionAccessRoles.ToDictionary(kvp => kvp.Key, kvp => (AccessRole)kvp.Value));
 
-        [JsonProperty]
         public IEventLog EventLog { get; internal set; }
 
         public FactionInfoDB()
@@ -138,7 +228,24 @@ namespace Pulsar4X.Factions
             Species = new List<Entity>(factionDB.Species);
             KnownSystems = new List<string>(factionDB.KnownSystems);
             KnownFactions = new List<Entity>(factionDB.KnownFactions);
+            Stances = new Dictionary<int, FactionStance>(factionDB.Stances ?? new Dictionary<int, FactionStance>());
+            Grants = new Dictionary<int, FactionGrants>(factionDB.Grants ?? new Dictionary<int, FactionGrants>());
             Colonies = new List<Entity>(factionDB.Colonies);
+            AutoHires = factionDB.AutoHires;
+            LastCrewPayday = factionDB.LastCrewPayday;
+            LastObsoleteSweep = factionDB.LastObsoleteSweep;
+            AccrualMonth = factionDB.AccrualMonth;
+            AccruedWages = factionDB.AccruedWages;
+            AccruedWageCrewDays = factionDB.AccruedWageCrewDays;
+            AccruedWageDays = factionDB.AccruedWageDays;
+            AccruedResearch = factionDB.AccruedResearch;
+            AccruedLabDays = factionDB.AccruedLabDays;
+            NpcEconomy = factionDB.NpcEconomy;
+            SponsorFactionId = factionDB.SponsorFactionId;
+            SpawnedGood = factionDB.SpawnedGood;
+            AccruedStaffWages = factionDB.AccruedStaffWages;
+            AccruedStaffDays = factionDB.AccruedStaffDays;
+            AccruedCommuterWages = new Dictionary<int, decimal>(factionDB.AccruedCommuterWages ?? new Dictionary<int, decimal>());
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);

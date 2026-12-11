@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
@@ -44,8 +45,10 @@ public class ModsState
     public static void RefreshModsList(string modsPath, bool clearExistingMods = true)
     {
         if(clearExistingMods) ClearModList();
+        // The engine looks a loaded save's mods up here by namespace.
+        Pulsar4X.Engine.GameSetup.ModsPath = modsPath;
 
-        foreach(var directory in Directory.GetDirectories(modsPath))
+        foreach(var directory in Directory.GetDirectories(modsPath).OrderBy(d => d, StringComparer.Ordinal))
         {
             // All mods must have a modInfo.json file that acts as the mod manifest
             var manifestPath = Path.Combine(directory, "modInfo.json");
@@ -59,7 +62,7 @@ public class ModsState
                     Console.WriteLine($"Found mod '{modManifest.ModName}' from {manifestPath}");
 #endif
                     AvailableMods.Add(new ModMetaData(manifestPath, modManifest, manifestHash));
-                    IsModEnabled.Add(modManifest.ModName, modManifest.DefaultEnabled);
+                    IsModEnabled[modManifest.Namespace] = modManifest.DefaultEnabled;
                 }
             }
         }

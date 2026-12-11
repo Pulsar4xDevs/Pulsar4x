@@ -8,6 +8,7 @@ using Pulsar4X.Events;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using GameEngine.Engine.Orders;
 
 namespace Pulsar4X.Orbits
 {
@@ -60,15 +61,46 @@ namespace Pulsar4X.Orbits
 
             // Pre-calculate true anomalies once to avoid triple calculation
             var trueAnomalies = new double[orbits.Count];
+            // Bodies on the slow cadence are refreshed by OrbitUpdateSlowProcessor. One that moves to
+            // it in this pass still gets this pass's update, so its cache starts fresh. One whose
+            // marker came from the save does not, so a reloaded game matches a continuous one.
+            var skip = new bool[orbits.Count];
             for (int i = 0; i < orbits.Count; i++)
             {
-                trueAnomalies[i] = OrbitMath.GetTrueAnomaly(orbits[i], toDate);
-                Vector3 newPosition = OrbitMath.GetPosition(orbits[i], trueAnomalies[i]);
-                orbits[i]._position = (Vector2)newPosition;
+                var orbit = orbits[i];
+                bool justMarked = !orbit.SlowChecked && SlowOrbits.Classify(orbit);
+                if (orbit.UpdateSlow && !justMarked)
+                {
+                    skip[i] = true;
+                    continue;
+                }
+                if (TryRelativePosition(orbit, toDate, out var newPosition, out trueAnomalies[i]))
+                    orbit._position = (Vector2)newPosition;
             }
 
-            MoveStateProcessor.ProcessForType(orbits, toDate, trueAnomalies);
+            for (int i = 0; i < orbits.Count; i++)
+            {
+                if (!skip[i] && orbits[i].OwningEntity is not null)
+                    MoveStateProcessor.ProcessForType(orbits[i], toDate, trueAnomalies[i]);
+            }
             return orbits.Count;
+        }
+
+        /// <summary>
+        /// Parent-relative position at <paramref name="at"/>, falling back to the epoch position when
+        /// that one is not finite or out of range. False when neither is usable (keep the old position).
+        /// Shared by both orbit cadences and the exact position getter of a slow body.
+        /// </summary>
+        internal static bool TryRelativePosition(OrbitDB orbit, DateTime at, out Vector3 position, out double trueAnomaly)
+        {
+            trueAnomaly = OrbitMath.GetTrueAnomaly(orbit, at);
+            position = OrbitMath.GetPosition(orbit, trueAnomaly);
+            if (!IsUsableRelative(position) && orbit.Epoch != at)
+            {
+                trueAnomaly = OrbitMath.GetTrueAnomaly(orbit, orbit.Epoch);
+                position = OrbitMath.GetPosition(orbit, trueAnomaly);
+            }
+            return IsUsableRelative(position);
         }
 
         /// <summary>
@@ -87,6 +119,10 @@ namespace Pulsar4X.Orbits
 
             // Get our Parent-Relative coordinates.
             Vector3 newPosition = entityOrbitDB.GetPosition(toDate);
+            if (!IsUsableRelative(newPosition) && entityOrbitDB.Epoch != toDate)
+                newPosition = entityOrbitDB.GetPosition(entityOrbitDB.Epoch);
+            if (!IsUsableRelative(newPosition))
+                return counter;
             // Get our Absolute coordinates.
             entityOrbitDB._position = (Vector2)newPosition;
             entityPosition.AbsolutePosition = parentPositionDB.AbsolutePosition + newPosition;
@@ -98,6 +134,19 @@ namespace Pulsar4X.Orbits
                 counter += UpdateOrbit(child, entityPosition, toDate);
             }
             return counter;
+        }
+
+        const double MaxParentRelative_m = 1e14;
+
+        static bool IsFiniteVec(Vector3 v)
+            => double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
+
+        static bool IsUsableRelative(Vector3 r)
+        {
+            if (!IsFiniteVec(r))
+                return false;
+            double len = r.Length();
+            return len >= 1 && len <= MaxParentRelative_m;
         }
 
 
@@ -167,29 +216,37 @@ namespace Pulsar4X.Orbits
     {
         internal override void ProcessEntity(Entity entity, DateTime atDateTime)
         {
-            var posDB = entity.GetDataBlob<PositionDB>();
+            //Early returns are guards to verify the InstanceProcessor is not stale.
+            //Stale InstanceProcessor is normal, eg we might be adjusting the orbit, or already have adjusted the orbit.
+            if(!entity.TryGetDataBlob<PositionDB>(out var posDB))
+                return;
             var parent = posDB.Parent;
             if(parent == null) throw new NullReferenceException("parent cannot be null");
 
             // Guard: verify entity is actually near the SOI boundary.
             // If an EnterSOIProcessor fired first and changed the orbit, this interrupt is stale.
-            var oldOrbit = entity.GetDataBlob<OrbitDB>();
+            if (!entity.TryGetDataBlob<OrbitDB>(out OrbitDB? oldOrbit))
+                return;
+            
             var shipRelPos = oldOrbit.GetPosition(atDateTime);
             var soiRadius = parent.GetSOI_m();
-            if (shipRelPos.Length() < soiRadius * 0.9)
+            // Still clearly inside: an earlier orbit left this interrupt behind.
+            // The capture margin is not a detection radius.
+            if (!double.IsFinite(soiRadius)
+                || shipRelPos.Length() < soiRadius * (1.0 - OrbitMath.SoiExitEpsilon))
                 return;
 
             var grandparent = parent.GetSOIParentEntity();
             var newParent = grandparent == null ? parent : grandparent;
 
-            if (!parent.HasDataBlob<OrbitDB>())
+            if (!parent.TryGetDataBlob<OrbitDB>(out var parentOrbit))
                 return; // parent is the root star, can't exit further
 
             // Compute position and velocity relative to newParent from orbit equations
             // at atDateTime. GetRelativeFuturePosition/GetAbsoluteFutureVelocity return
             // values in the orbit parent's frame (not the position parent's), so we must
             // do the frame conversion manually.
-            var parentOrbit = parent.GetDataBlob<OrbitDB>();
+
             var parentRelPos = parentOrbit.GetPosition(atDateTime);
             var parentRelVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(parentOrbit, atDateTime);
 
@@ -219,6 +276,23 @@ namespace Pulsar4X.Orbits
                 "Exited SOI of " + parent.GetDefaultName(),
                 entity.FactionOwnerID, entity.Manager.ManagerID);
             EventManager.Instance.Publish(soievent);
+            EnterSOIProcessor.WakeTransfer(entity, atDateTime);
+        }
+    }
+
+    /// <summary>
+    /// An entry scan that found nothing left this interrupt at its horizon.
+    /// A replaced orbit does not match <see cref="OrbitDB.RescanIsDue"/> and is ignored.
+    /// </summary>
+    public class SoiEntryRescanProcessor : IInstanceProcessor
+    {
+        internal override void ProcessEntity(Entity entity, DateTime atDateTime)
+        {
+            if (!entity.TryGetDataBlob<OrbitDB>(out var orbit))
+                return;
+            if (!orbit.RescanIsDue(atDateTime))
+                return;
+            orbit.ScheduleSOIEntryFrom(atDateTime);
         }
     }
 
@@ -233,6 +307,9 @@ namespace Pulsar4X.Orbits
             if (parent == null || !parent.HasDataBlob<OrbitDB>()) return;
 
             var shipOrbit = entity.GetDataBlob<OrbitDB>();
+            // A new orbit schedules its own entry. This interrupt belonged to the previous one.
+            if (!shipOrbit.EntryIsDue(atDateTime))
+                return;
             var parentOrbit = parent.GetDataBlob<OrbitDB>();
 
             // Compute ship position at atDateTime from orbit equations (not stale PositionDB)
@@ -247,6 +324,9 @@ namespace Pulsar4X.Orbits
             {
                 if (child == entity) continue;
                 if (!child.HasDataBlob<OrbitDB>() || !child.HasDataBlob<MassVolumeDB>()) continue;
+
+                // A sphere at or inside the body (Phobos) is not a frame change.
+                if (!child.HasExteriorSoi()) continue;
 
                 var childSOI = child.GetSOI_m();
                 if (childSOI <= 0 || double.IsInfinity(childSOI)) continue;
@@ -300,6 +380,20 @@ namespace Pulsar4X.Orbits
                 "Entered SOI of " + targetChild.GetDefaultName(),
                 entity.FactionOwnerID, entity.Manager.ManagerID);
             EventManager.Instance.Publish(soievent);
+            WakeTransfer(entity, atDateTime);
+        }
+
+        /// <summary>
+        /// The transfer action waits on the frame change. The interrupt queue drops a
+        /// same-instant add while processors are running, so wake the queue directly.
+        /// </summary>
+        internal static void WakeTransfer(Entity entity, DateTime atDateTime)
+        {
+            if (!entity.HasDataBlob<ActionQueueDB>() || entity.Manager?.Game == null)
+                return;
+            entity.Manager.Game.ProcessorManager
+                .GetInstanceProcessor(nameof(ActionQueueProcessor))
+                .ProcessEntity(entity, atDateTime);
         }
     }
 
@@ -345,8 +439,22 @@ namespace Pulsar4X.Orbits
         public static void UpdateOrbit(OrbitUpdateOftenDB entityOrbitDB, DateTime toDate)
         {
             Vector3 newPosition = entityOrbitDB.GetPosition(toDate);
+            if (!IsUsableRelativeOften(newPosition))
+            {
+                if (entityOrbitDB.Epoch != toDate)
+                    newPosition = entityOrbitDB.GetPosition(entityOrbitDB.Epoch);
+                if (!IsUsableRelativeOften(newPosition))
+                    return;
+            }
             entityOrbitDB._position = (Vector2)newPosition;
+        }
 
+        static bool IsUsableRelativeOften(Vector3 r)
+        {
+            if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z))
+                return false;
+            double len = r.Length();
+            return len >= 1 && len <= 1e14;
         }
     }
 }

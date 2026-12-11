@@ -35,24 +35,58 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     {
         EnergyGenAbilityDB _energyGenDB = entity.GetDataBlob<EnergyGenAbilityDB>();
         _energyGenDB.MaxOutputFromSolar = ComputeSolarMax(entity);
+
+        // Launch leaves Output at 0 and never books an energy interrupt. One call starts that chain.
+        // A ship that is already charging has a non-zero Output, so this does not book a second chain.
+        if (_energyGenDB.Output == 0
+            && _energyGenDB.TotalOutputMax > _energyGenDB.Demand
+            && _energyGenDB.EnergyType != null
+            && _energyGenDB.EnergyStored.TryGetValue(_energyGenDB.EnergyType.UniqueID, out double stored)
+            && _energyGenDB.EnergyStoreMax.TryGetValue(_energyGenDB.EnergyType.UniqueID, out double storeMax)
+            && stored < storeMax)
+        {
+            EnergyGenProcessor.EnergyGen(entity, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+        }
     }
     
     private static double ComputeSolarMax(Entity entity)
     {
-        double totalSolar = 0;
         var genDB = entity.GetDataBlob<EnergyGenAbilityDB>();
-
         var position = entity.GetDataBlob<PositionDB>();
-        var emitters = entity.Manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
+        return SolarAt(entity.Manager, position.AbsolutePosition, genDB.SolarPanels);
+    }
 
-        foreach (var panelAtb in genDB.SolarPanels)
+    /// <summary>
+    /// Sets MaxOutputFromSolar from the panels installed now, when the entity has a position.
+    /// Used after a panel is installed or removed, so output does not wait for the hourly pass.
+    /// </summary>
+    internal static void RefreshSolar(Entity entity, EnergyGenAbilityDB genDB)
+    {
+        if (genDB.SolarPanels.Count == 0)
+        {
+            genDB.MaxOutputFromSolar = 0;
+            return;
+        }
+        if (entity.Manager != null && entity.TryGetDataBlob<PositionDB>(out var position))
+            genDB.MaxOutputFromSolar = SolarAt(entity.Manager, position.AbsolutePosition, genDB.SolarPanels);
+    }
+
+    /// <summary>
+    /// Total kW the panels absorb at this position from every emitter in the manager.
+    /// </summary>
+    internal static double SolarAt(EntityManager manager, Vector3 absolutePosition, IEnumerable<EnergySolarGenerationAtb> panels)
+    {
+        double totalSolar = 0;
+        var emitters = manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
+
+        foreach (var panelAtb in panels)
         {
             double panelAbsorbed = 0;
             foreach (var star in emitters)
             {
                 var starProfile = star.GetDataBlob<SensorProfileDB>();
                 var starPos = star.GetDataBlob<PositionDB>();
-                double distance = Vector3.Distance(position.AbsolutePosition, starPos.AbsolutePosition);
+                double distance = Vector3.Distance(absolutePosition, starPos.AbsolutePosition);
                 if (distance <= 0) continue;
 
                 var attenuated = SensorTools.AttenuatedForDistanceList(starProfile, distance, 0.1);

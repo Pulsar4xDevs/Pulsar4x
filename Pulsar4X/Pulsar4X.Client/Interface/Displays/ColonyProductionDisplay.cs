@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
@@ -11,22 +14,59 @@ namespace Pulsar4X.Client
     /// </summary>
     public sealed class ColonyProductionDisplay
     {
-        private static ColonyProductionDisplay? instance = null;
-
         private string? _selectedProdLine;
-        private int _newJobDesignIndex = 0;
+        private string? _newJobDesignId;
         private int _newJobBatchCount = 1;
         private bool _newJobRepeat = false;
-        private bool _newJobAutoInstall = true;
+        private bool _newJobAutoInstall = QueueConstructionOnCompletion.Default;
+        private bool _rightPaneIsRefit;
+        private bool _rightPaneIsUpgrade;
+        private string? _upgradeDesignId;
+        // Why the last facility upgrade was refused (the selection clears on click, so this draws above it).
+        private readonly CommandRefusalNotice _upgradeNotice = new();
+        private string? _refitLineId;
+        private int _refitShipIndex;
+        private int _refitShipId;
+        private int _refitTargetIndex = -1;
+        private string? _refitAppliedKey;
+        private readonly HashSet<int> _refitRemove = new();
+        private readonly HashSet<int> _refitMount = new();
+        private bool _hideObsoleteRefitTargets = true;
+        private bool _hideObsoleteUpgrades = true;
+        private readonly Dictionary<string, DesignFilterWidget> _lineFilters = new();
+        private readonly MissingInputsPin _missingInputsPins = new();
+        private string? _missingInputsRefusal;
+        private string _newJobStockBelowText = "";
+        private readonly Dictionary<string, string> _stockBelowEdits = new();
+        private string? _stockOrderRefusal;
+        private string? _recycleRefusal;
 
-        private ColonyProductionDisplay() { }
+        internal ColonyProductionDisplay() { }
 
-        internal static ColonyProductionDisplay GetInstance()
+        /// <summary>"Have 5, need 12" for a missing-resource tooltip.</summary>
+        public static string HaveNeedText(long have, long need)
+            => "Have " + have.ToString("N0") + ", need " + need.ToString("N0");
+
+        /// <summary>Units on hand matching <paramref name="name"/>, or 0 when there is no store.</summary>
+        public static long StockOnHand(CargoStorageView? storage, string name)
         {
-            return instance ??= new ColonyProductionDisplay();
+            if (storage == null || string.IsNullOrEmpty(name))
+                return 0;
+            long units = 0;
+            foreach (var store in storage.Stores)
+            {
+                if (store.Items == null)
+                    continue;
+                foreach (var item in store.Items)
+                {
+                    if (item.Name == name)
+                        units += item.Units;
+                }
+            }
+            return units;
         }
 
-        public void Display(int entityId, IndustryView? industry, GlobalUIState uiState)
+        public void Display(int entityId, IndustryView? industry, GlobalUIState uiState, CargoStorageView? cargo, IClientGalaxy? galaxy, ref string? industrySeatRefusal)
         {
             if (industry == null)
             {
@@ -41,23 +81,59 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, uiState, ref industrySeatRefusal);
+
+            if (RecycleDisplay.HasRows(industry))
+                RecycleDisplay.Draw(entityId, industry, uiState, ref _recycleRefusal);
+
+            _missingInputsPins.Prune(entityId, industry);
+            var pinnedJobs = MissingInputsUi.Enabled
+                ? _missingInputsPins.PinnedJobs(entityId, industry)
+                : Array.Empty<IndustryJobView>();
+
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            ProductionLineDisplay(entityId, industry, uiState);
-            ImGui.SameLine();
+            float footerHeight = MissingInputsUi.Enabled && pinnedJobs.Count > 0
+                ? MissingInputsPanel.ReservedHeight(pinnedJobs, windowContentSize.Y)
+                : 0f;
+            float gap = footerHeight > 0f ? ImGui.GetStyle().ItemSpacing.Y : 0f;
+            float columnsHeight = Math.Max(ImGui.GetTextLineHeightWithSpacing() * 4f, windowContentSize.Y - footerHeight - gap);
+
+            ProductionLineDisplay(entityId, industry, uiState, cargo, columnsHeight);
 
             var selectedLine = industry.ProductionLines.FirstOrDefault(l => l.Id == _selectedProdLine);
-            if (selectedLine == null)
-                return;
-
-            if (ImGui.BeginChild("JobDescriptionPane", new Vector2(windowContentSize.X * 0.5f - 8f, windowContentSize.Y), ImGuiChildFlags.Borders))
+            if (selectedLine != null)
             {
-                DisplayHelpers.Header("Create a new job for: " + selectedLine.Name);
-                NewJobDisplay(entityId, selectedLine, uiState);
+                ImGui.SameLine();
+                if (ImGui.BeginChild("JobDescriptionPane", new Vector2(windowContentSize.X * 0.5f - 8f, columnsHeight), ImGuiChildFlags.Borders))
+                {
+                    if (_rightPaneIsUpgrade)
+                    {
+                        DisplayHelpers.Header("Upgrade " + selectedLine.Name);
+                        UpgradeSection(entityId, selectedLine, uiState);
+                    }
+                    else if (_rightPaneIsRefit && selectedLine.IsShipyard)
+                    {
+                        DisplayHelpers.Header("New refit for: " + selectedLine.Name);
+                        RefitSection(entityId, industry, selectedLine, uiState);
+                    }
+                    else
+                    {
+                        DisplayHelpers.Header("Create a new job for: " + selectedLine.Name);
+                        NewJobDisplay(entityId, selectedLine, industry, uiState);
+                    }
+                }
+                ImGui.EndChild();
             }
-            ImGui.EndChild();
+
+            if (MissingInputsUi.Enabled && pinnedJobs.Count > 0)
+            {
+                MissingInputsPanel.Draw(
+                    entityId, industry, pinnedJobs, _missingInputsPins, uiState,
+                    ref _missingInputsRefusal, footerHeight);
+            }
         }
 
-        private void ProductionLineDisplay(int entityId, IndustryView industry, GlobalUIState uiState)
+        private void ProductionLineDisplay(int entityId, IndustryView industry, GlobalUIState uiState, CargoStorageView? cargo, float paneHeight)
         {
             if (industry.ProductionLines.Count == 0)
             {
@@ -66,7 +142,7 @@ namespace Pulsar4X.Client
             }
 
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            if (ImGui.BeginChild("ColonyProductionLines", new Vector2(windowContentSize.X * 0.5f, windowContentSize.Y), ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("ColonyProductionLines", new Vector2(windowContentSize.X * 0.5f, paneHeight), ImGuiChildFlags.Borders))
             {
                 DisplayHelpers.Header("Production Lines");
 
@@ -88,15 +164,40 @@ namespace Pulsar4X.Client
                         if (ImGui.Button("+ New Job"))
                         {
                             _selectedProdLine = line.Id;
-                            _newJobDesignIndex = 0;
+                            _rightPaneIsRefit = false;
+                            _rightPaneIsUpgrade = false;
+                            _newJobDesignId = null;
                             _newJobBatchCount = 1;
+                            _newJobStockBelowText = "";
+                        }
+
+                        if (line.IsShipyard)
+                        {
+                            ImGui.SameLine();
+                            if (ImGui.Button("+ New Refit"))
+                            {
+                                _selectedProdLine = line.Id;
+                                _rightPaneIsRefit = true;
+                                _rightPaneIsUpgrade = false;
+                            }
                         }
 
                         ImGui.SameLine();
+
+                        bool noUpgrade = line.UpgradeReason.Length > 0;
+                        if (noUpgrade)
+                            ImGui.BeginDisabled();
                         if (ImGui.Button("Upgrade " + line.Name))
                         {
-                            // TODO: add upgrade functionality
+                            _selectedProdLine = line.Id;
+                            _rightPaneIsRefit = false;
+                            _rightPaneIsUpgrade = true;
+                            _upgradeDesignId = null;
                         }
+                        if (noUpgrade)
+                            ImGui.EndDisabled();
+                        if (noUpgrade && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(line.UpgradeReason);
 
                         if (line.Jobs.Count > 0)
                         {
@@ -104,13 +205,16 @@ namespace Pulsar4X.Client
                             ImGui.Text("Progress per day:");
                             ImGui.SameLine();
                             ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-                            ImGui.Text(line.CurrentRatePerDay.ToString());
+                            ImGui.Text(RefitJobDisplay.ProgressPerDay(line).ToString());
                             ImGui.PopStyleColor();
                             if (ImGui.IsItemHovered())
                                 ImGui.SetTooltip("Assuming all resources needed are available.");
 
-                            JobsTable(entityId, line, uiState);
+                            JobsTable(entityId, line, industry, uiState, cargo);
                         }
+
+                        if (line.IsShipyard)
+                            YardList(line);
                     }
                     if (pop)
                     {
@@ -118,11 +222,62 @@ namespace Pulsar4X.Client
                     }
                     ImGui.PopID();
                 }
+
+                LaunchPads(industry.Pads);
             }
             ImGui.EndChild();
         }
 
-        private void JobsTable(int entityId, ProductionLineView line, GlobalUIState uiState)
+        /// <summary>
+        /// One compact row per launch pad: tonnage, what holds it and, for a ship that will go short of
+        /// crew, the boarding share as a thin amber bar plus the crew warning under the rows.
+        /// </summary>
+        private static void LaunchPads(IReadOnlyList<LaunchPadStateView> pads)
+        {
+            if (pads.Count == 0 || !ImGui.CollapsingHeader("Launch pads", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            var rows = new List<PowerRow>();
+            for (int i = 0; i < pads.Count; i++)
+            {
+                var pad = pads[i];
+                // CrewToBoard is 0 until crew plan phase 3; show a boarding bar only once the engine says something.
+                bool crewKnown = pad.CrewShort || pad.CrewToBoard > 0;
+                string note = pad.Free ? "free" : pad.FundsReason.Length > 0 ? pad.FundsReason : pad.Reason.Length > 0 ? pad.Reason : pad.CrewShort ? "crew short" : "ready";
+                bool held = !pad.Free && (pad.CrewShort || pad.Reason.Length > 0 || pad.FundsReason.Length > 0);
+                var detail = new List<(string, string)> { ("Fuel", pad.LaunchFuel.Length > 0 ? pad.LaunchFuel : "-") };
+                if (!pad.Free)
+                {
+                    detail.Add(("Crew needed", pad.CrewRequired.ToString("N0")));
+                    if (crewKnown)
+                        detail.Add(("Crew to board", pad.CrewToBoard.ToString("N0")));
+                }
+                rows.Add(new PowerRow
+                {
+                    Id = "pad-" + i,
+                    Chip = pad.Free ? PowerBars.UnservedColour : held ? CrewBars.ShortColour : PowerRing.FullColour,
+                    Name = "Pad " + (i + 1) + "  " + pad.MaxTonnage.ToString("N0") + " t",
+                    Value = pad.Free ? "" : crewKnown
+                        ? pad.CrewToBoard.ToString("N0") + "/" + pad.CrewRequired.ToString("N0") + " crew"
+                        : pad.CrewRequired.ToString("N0") + " crew",
+                    Fill = !pad.Free && crewKnown ? CrewBars.Fill(pad.CrewToBoard, pad.CrewRequired) : null,
+                    FillColour = pad.CrewShort ? CrewBars.ShortColour : PowerRing.FullColour,
+                    Trailing = note,
+                    TrailingColour = held ? CrewBars.ShortColour : null,
+                    Tooltip = string.Join("\n", new[] { pad.FundsReason, pad.CrewWarning }.Where(t => t.Length > 0)) is { Length: > 0 } padTip ? padTip : null,
+                    Detail = detail,
+                });
+            }
+            PowerBars.Rows("##launchPads", rows, 48f);
+            foreach (var pad in pads)
+            {
+                if (!pad.Free && pad.FundsReason.Length > 0)
+                    CrewBars.Warning(pad.FundsReason);
+                if (!pad.Free && pad.CrewWarning.Length > 0)
+                    CrewBars.Warning(pad.CrewWarning);
+            }
+        }
+
+        private void JobsTable(int entityId, ProductionLineView line, IndustryView industry, GlobalUIState uiState, CargoStorageView? cargo)
         {
             if (ImGui.BeginTable(line.Name, 4, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
@@ -137,10 +292,20 @@ namespace Pulsar4X.Client
                     var job = line.Jobs[jobIndex];
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(job.Name);
+                    bool pinned = MissingInputsUi.Enabled && _missingInputsPins.Contains(entityId, job.JobId);
+                    if (pinned)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+                    ImGui.TextUnformatted(RecycleUi.Name(job));
+                    if (pinned)
+                        ImGui.PopStyleColor();
+                    if (ImGui.IsItemClicked())
+                        ToggleMissingInputsPin(entityId, job.JobId);
+                    bool nameHovered = ImGui.IsItemHovered();
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(job.NumberCompleted + "/" + job.NumberOrdered);
+                    ImGui.Text(RefitJobDisplay.Batch(job));
+                    if (ImGui.IsItemClicked())
+                        ToggleMissingInputsPin(entityId, job.JobId);
 
                     if (job.Repeat)
                     {
@@ -149,16 +314,73 @@ namespace Pulsar4X.Client
                     }
 
                     ImGui.TableNextColumn();
-                    var color = job.MissingResources ? Styles.BadColor : Styles.GoodColor;
+                    bool stalled = StockOrderUi.IsStalled(job);
+                    if (stalled)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                    else if (!job.IsIdle)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
 
-                    ImGui.PushStyleColor(ImGuiCol.Text, color);
-                    if (job.Status == "Processing")
+                    if (job.IsIdle)
+                        ImGui.TextUnformatted(StockOrderUi.StatusText(job));
+                    else if (job.Refit is { WaitReason.Length: > 0 } stalledRefit)
+                        ImGui.TextUnformatted(RefitJobDisplay.WaitReasonText(stalledRefit.WaitReason));
+                    else if (job.Recycle is { WaitReason.Length: > 0 } stalledRecycle)
+                        ImGui.TextUnformatted(RecycleUi.WaitReasonText(stalledRecycle.WaitReason));
+                    else if (job.Status == "Processing")
                         ImGui.Text("Processing (" + job.PercentComplete.ToString("0.#") + "%%)");
                     else
                         ImGui.Text(job.Status);
-                    ImGui.PopStyleColor();
+                    if (stalled || !job.IsIdle)
+                        ImGui.PopStyleColor();
+                    if (ImGui.IsItemClicked())
+                        ToggleMissingInputsPin(entityId, job.JobId);
+                    bool statusHovered = ImGui.IsItemHovered();
+                    if (job.IsIdle && StockOrderUi.StockSummary(job) is { Length: > 0 } stock)
+                    {
+                        ImGui.SameLine();
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                        ImGui.TextUnformatted(stock);
+                        ImGui.PopStyleColor();
+                    }
+                    if (job.IsRefit && RefitJobDisplay.Eta(job) is { } eta)
+                    {
+                        ImGui.SameLine();
+                        ImGui.TextDisabled(eta);
+                    }
+                    if (job.FundsReason.Length > 0)
+                    {
+                        ImGui.SameLine();
+                        CrewBars.Badge("funds", CrewBars.ShortColour, job.FundsReason);
+                    }
+                    if (job.CrewWarning.Length > 0)
+                    {
+                        ImGui.SameLine();
+                        CrewBars.Badge("crew", CrewBars.ShortColour, job.CrewWarning);
+                    }
 
-                    if (ImGui.IsItemHovered())
+                    if (job.IsIdle && (nameHovered || statusHovered))
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.TextUnformatted(StockOrderUi.IdleTooltip(job));
+                        ImGui.EndTooltip();
+                    }
+                    else if (job.IsRefit && (nameHovered || statusHovered))
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
+                        ImGui.TextUnformatted(RefitJobDisplay.Tooltip(job));
+                        ImGui.PopTextWrapPos();
+                        ImGui.EndTooltip();
+                    }
+                    else if (job.IsRecycle && (nameHovered || statusHovered))
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 28f);
+                        ImGui.TextUnformatted(RecycleUi.Tooltip(job));
+                        ImGui.PopTextWrapPos();
+                        ImGui.EndTooltip();
+                    }
+                    else if (statusHovered)
                     {
                         ImGui.PushStyleVar(ImGuiStyleVar.PopupBorderSize, 0f);
                         ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 0f);
@@ -167,19 +389,26 @@ namespace Pulsar4X.Client
                         if (ImGui.BeginTable(job.JobId, 2, ImGuiTableFlags.Borders))
                         {
                             ImGui.TableSetupColumn("Resource Required");
-                            ImGui.TableSetupColumn("Quantity Needed");
+                            ImGui.TableSetupColumn("Have / Need");
                             ImGui.TableHeadersRow();
                             ImGui.TableNextColumn();
-                            ImGui.Text("Industry Points");
+                            ImGui.TextUnformatted("Industry Points");
                             ImGui.TableNextColumn();
-                            ImGui.Text(job.ProductionPointsLeft.ToString());
+                            ImGui.TextUnformatted(job.ProductionPointsLeft.ToString());
 
                             foreach (var requirement in job.RemainingRequirements)
                             {
                                 ImGui.TableNextColumn();
-                                ImGui.Text(requirement.Name);
+                                ImGui.TextUnformatted(requirement.Name);
                                 ImGui.TableNextColumn();
-                                ImGui.Text(requirement.Amount.ToString());
+                                ImGui.TextUnformatted(HaveNeedText(StockOnHand(cargo, requirement.Name), requirement.Amount));
+                            }
+                            if (job.CrewRequired > 0)
+                            {
+                                ImGui.TableNextColumn();
+                                ImGui.Text("Crew per ship (from the pool)");
+                                ImGui.TableNextColumn();
+                                ImGui.Text(job.CrewRequired.ToString("N0"));
                             }
                             ImGui.EndTable();
                         }
@@ -189,10 +418,19 @@ namespace Pulsar4X.Client
                     }
                     ImGui.TableNextColumn();
                     ActionButtons(entityId, line, job.JobId, jobIndex, uiState);
+                    if (StockOrderUi.ShowEditField(industry.IndustryHeadId, job, line.IsShipyard))
+                        StockOrderDisplay.DrawJobEdit(entityId, line, job, _stockBelowEdits, uiState, ref _stockOrderRefusal);
                     ImGui.TableNextRow();
                 }
                 ImGui.EndTable();
+                StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
             }
+        }
+
+        void ToggleMissingInputsPin(int colonyId, string jobId)
+        {
+            if (MissingInputsUi.Enabled)
+                _missingInputsPins.Toggle(colonyId, jobId);
         }
 
         private void ActionButtons(int entityId, ProductionLineView line, string jobId, int jobIndex, GlobalUIState uiState)
@@ -238,31 +476,68 @@ namespace Pulsar4X.Client
             }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Cancel the job.");
+
             ImGui.PopID();
         }
 
-        private void NewJobDisplay(int entityId, ProductionLineView line, GlobalUIState uiState)
+        private void NewJobDisplay(int entityId, ProductionLineView line, IndustryView industry, GlobalUIState uiState)
         {
             if (line.Constructibles.Count == 0)
             {
+                _newJobDesignId = null;
                 ImGui.Text("This production line can't build anything the faction knows how to make.");
                 return;
             }
 
-            if (_newJobDesignIndex >= line.Constructibles.Count)
-                _newJobDesignIndex = 0;
+            // Snapshots are sorted by name: an insertion or rename must not silently
+            // switch the queued design. If the selected design disappears, require a new pick.
+            // Look the selection up in the full Constructibles list (not the filtered view) so
+            // tightening the filter cannot drop an already-chosen design.
+            var selectedDesign = line.Constructibles.FirstOrDefault(d => d.DesignId == _newJobDesignId);
+            if (selectedDesign == null)
+                _newJobDesignId = null;
 
-            var constructableNames = line.Constructibles.Select(c => c.Name).ToArray();
-
-            ImGui.NewLine();
-            ImGui.Text("Select a design:");
-            int curItemIndex = _newJobDesignIndex;
-            if (ImGui.Combo("###newjobselection", ref curItemIndex, constructableNames, constructableNames.Length))
+            if (!_lineFilters.TryGetValue(line.Id, out var filter))
             {
-                _newJobDesignIndex = curItemIndex;
+                filter = new DesignFilterWidget();
+                _lineFilters[line.Id] = filter;
             }
 
-            var selectedDesign = line.Constructibles[_newJobDesignIndex];
+            ImGui.NewLine();
+            filter.Draw("##jobfilter-" + line.Id, line.Constructibles, DesignFilterWidget.DescribeConstructible, out var filtered);
+
+            ImGui.Text("Select a design:");
+            if (ImGui.BeginCombo("###newjobselection", selectedDesign?.Name ?? "Select a design"))
+            {
+                if (filtered.Count == 0)
+                {
+                    ImGui.BeginDisabled();
+                    ImGui.Selectable("No matching designs");
+                    ImGui.EndDisabled();
+                }
+                else
+                {
+                    foreach (var item in filtered)
+                    {
+                        // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses a new job for it.
+                        bool disabled = item.OverSlip || item.IsObsolete;
+                        if (disabled)
+                            ImGui.BeginDisabled();
+                        if (ImGui.Selectable(ObsoleteDesignUi.Label(item.Name, item.IsObsolete) + "##" + item.DesignId, item.DesignId == _newJobDesignId))
+                            _newJobDesignId = item.DesignId;
+                        if (item.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                        else if (item.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && item.SlipReason.Length > 0)
+                            ImGui.SetTooltip(item.SlipReason);
+                        if (disabled)
+                            ImGui.EndDisabled();
+                    }
+                }
+                ImGui.EndCombo();
+            }
+            selectedDesign = line.Constructibles.FirstOrDefault(d => d.DesignId == _newJobDesignId);
+            if (selectedDesign == null)
+                return;
 
             ImGui.NewLine();
             ImGui.Text("Enter the quantity:");
@@ -276,6 +551,24 @@ namespace Pulsar4X.Client
 
             CostsDisplay(selectedDesign);
 
+            if (selectedDesign.Automated)
+            {
+                ImGui.TextUnformatted(CrewRules.AutomatedState);
+            }
+            else if (selectedDesign.CrewRequired > 0 || selectedDesign.CrewBerths > 0 || selectedDesign.OfficerSlots > 0)
+            {
+                bool ship = selectedDesign.CrewBerths > 0 || selectedDesign.OfficerSlots > 0 || selectedDesign.CrewWarning.Length > 0;
+                string crewLine = ship
+                    ? CrewBars.RequiredVsBerths(selectedDesign.CrewRequired, selectedDesign.CrewBerths)
+                    : selectedDesign.CrewRequired.ToString("N0") + " crew";
+                if (selectedDesign.OfficerSlots > 0)
+                    crewLine += ", " + selectedDesign.OfficerSlots.ToString("N0") + " officer slots";
+                ImGui.TextUnformatted(crewLine);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Crew come from this colony's trained-crew pool when the ship launches. The captain is assigned to an officer slot and is not taken from the pool.");
+                CrewBars.Warning(selectedDesign.CrewWarning);
+            }
+
             ImGui.Columns(1);
             ImGui.NewLine();
             ImGui.Checkbox("##repeat", ref _newJobRepeat);
@@ -283,21 +576,394 @@ namespace Pulsar4X.Client
             ImGui.Text("Repeat this job?");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("A repeat job will run until cancelled.");
+            if (StockOrderUi.ShowNewJobField(industry.IndustryHeadId, _newJobRepeat, selectedDesign))
+                StockOrderDisplay.DrawNewJobField(ref _newJobStockBelowText);
 
-            if (selectedDesign.CanAutoInstall)
-            {
-                ImGui.Checkbox("##autoinstall", ref _newJobAutoInstall);
-                ImGui.SameLine();
-                ImGui.Text("Auto-install on completion?");
-            }
+            bool queueDisabled = QueueConstructionOnCompletion.IsDisabled(selectedDesign);
+            bool queueConstruction = QueueConstructionOnCompletion.DisplayedValue(_newJobAutoInstall, selectedDesign);
+            if (queueDisabled)
+                ImGui.BeginDisabled();
+            if (ImGui.Checkbox("##queueconstruction", ref queueConstruction) && !QueueConstructionOnCompletion.IsForced(selectedDesign))
+                _newJobAutoInstall = queueConstruction;
+            bool queueHovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            ImGui.SameLine();
+            ImGui.Text("Queue construction on completion?");
+            queueHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            if (queueDisabled)
+                ImGui.EndDisabled();
+            if (queueHovered && QueueConstructionOnCompletion.Tooltip(selectedDesign) is { Length: > 0 } queueTip)
+                ImGui.SetTooltip(queueTip);
 
             ImGui.NewLine();
 
+            // A design chosen before it was marked obsolete stays selected but cannot be queued.
+            bool queueBlocked = selectedDesign.OverSlip || selectedDesign.IsObsolete;
+            if (queueBlocked)
+                ImGui.BeginDisabled();
             if (ImGui.Button("Queue the job to " + line.Name))
             {
-                uiState.GameClient?.SubmitCommandAsync(new QueueIndustryJobCommand(
-                    entityId, line.Id, selectedDesign.DesignId, _newJobBatchCount,
-                    _newJobRepeat, selectedDesign.CanAutoInstall && _newJobAutoInstall));
+                if (!StockOrderUi.TryQueueStockBelow(
+                        industry.IndustryHeadId, _newJobRepeat, selectedDesign.IsShipDesign,
+                        _newJobStockBelowText, out var stockBelow, out var stockError))
+                {
+                    _stockOrderRefusal = stockError;
+                }
+                else
+                {
+                    StockOrderDisplay.Submit(uiState, StockOrderUi.QueueCommand(
+                        entityId, line.Id, selectedDesign.DesignId, _newJobBatchCount,
+                        _newJobRepeat,
+                        QueueConstructionOnCompletion.CommandAutoInstall(_newJobAutoInstall, selectedDesign),
+                        stockBelow), ref _stockOrderRefusal);
+                }
+            }
+            StockOrderDisplay.DrawRefusal(ref _stockOrderRefusal);
+            if (selectedDesign.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+            else if (selectedDesign.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && selectedDesign.SlipReason.Length > 0)
+                ImGui.SetTooltip(selectedDesign.SlipReason);
+            if (queueBlocked)
+                ImGui.EndDisabled();
+        }
+
+        private void UpgradeSection(int entityId, ProductionLineView line, GlobalUIState uiState)
+        {
+            if (line.FacilityDesignName.Length > 0)
+                ImGui.Text("Current design: " + line.FacilityDesignName);
+            _upgradeNotice.Draw(entityId);
+            if (line.UpgradeInProgress)
+            {
+                ImGui.Text(line.UpgradeReason);
+                return;
+            }
+            if (line.UpgradeTargets.Count == 0)
+            {
+                _upgradeDesignId = null;
+                ImGui.Text(line.UpgradeReason);
+                return;
+            }
+
+            // Pick by design id so a rename or a new design does not switch the selection.
+            var selected = line.UpgradeTargets.FirstOrDefault(t => t.DesignId == _upgradeDesignId);
+            if (selected == null)
+                _upgradeDesignId = null;
+
+            ImGui.NewLine();
+            ImGui.Text("Upgrade to:");
+            if (ImGui.BeginCombo("###upgradeselection", selected == null ? "Select a design" : ObsoleteDesignUi.Label(selected.Name, selected.IsObsolete)))
+            {
+                foreach (var target in ObsoleteDesignUi.Visible(line.UpgradeTargets, t => t.IsObsolete, _hideObsoleteUpgrades))
+                {
+                    // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses an upgrade to it.
+                    if (target.IsObsolete)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Selectable(ObsoleteDesignUi.Label(target.Name, target.IsObsolete) + "##" + target.DesignId, target.DesignId == _upgradeDesignId))
+                        _upgradeDesignId = target.DesignId;
+                    if (target.Reason.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        ImGui.SetTooltip(target.Reason);
+                    if (target.IsObsolete)
+                        ImGui.EndDisabled();
+                }
+                ImGui.EndCombo();
+            }
+            if (ObsoleteDesignUi.AnyObsolete(line.UpgradeTargets, t => t.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-upgrades", ref _hideObsoleteUpgrades);
+            selected = line.UpgradeTargets.FirstOrDefault(t => t.DesignId == _upgradeDesignId);
+            if (selected == null)
+                return;
+
+            ImGui.NewLine();
+            ImGui.Text(selected.Kind + "  " + selected.PointCost + " installation points");
+            foreach (var cost in selected.Costs)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, cost.Available >= cost.PerUnit ? Styles.GoodColor : Styles.BadColor);
+                ImGui.BulletText(cost.Name + "  " + cost.PerUnit + " (" + cost.Available + " on hand)");
+                ImGui.PopStyleColor();
+            }
+            ImGui.Text("The line keeps working until the upgrade finishes. Its jobs move to the new design.");
+
+            bool blocked = selected.Reason.Length > 0;
+            if (blocked)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("Queue upgrade to " + selected.Name))
+            {
+                _upgradeNotice.Watch(entityId, uiState.GameClient?.SubmitCommandAsync(new UpgradeFacilityCommand(entityId, line.Id, selected.DesignId)));
+                _upgradeDesignId = null;
+            }
+            if (blocked)
+                ImGui.EndDisabled();
+            if (blocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(selected.Reason);
+        }
+
+        private void RefitSection(int entityId, IndustryView industry, ProductionLineView line, GlobalUIState uiState)
+        {
+            if (_refitLineId != line.Id)
+            {
+                _refitLineId = line.Id;
+                _refitShipIndex = 0;
+                _refitShipId = 0;
+                _refitTargetIndex = -1;
+                _refitAppliedKey = null;
+                _refitRemove.Clear();
+                _refitMount.Clear();
+            }
+
+            if (line.RefitPointsPerDay <= 0)
+            {
+                ImGui.Text("This yard has no refit rate.");
+                return;
+            }
+
+            if (line.RefitShips.Count == 0)
+            {
+                ImGui.Text("Ships in range");
+                ImGui.BulletText("None");
+                return;
+            }
+
+            if (_refitShipIndex >= line.RefitShips.Count)
+                _refitShipIndex = 0;
+            var selected = line.RefitShips[_refitShipIndex];
+            if (_refitShipId != selected.EntityId)
+            {
+                _refitShipId = selected.EntityId;
+                _refitTargetIndex = -1;
+                _refitAppliedKey = null;
+                _refitRemove.Clear();
+                _refitMount.Clear();
+            }
+            if (_refitTargetIndex >= line.RefitTargets.Count)
+            {
+                _refitTargetIndex = -1;
+                _refitAppliedKey = null;
+            }
+
+            ImGui.Text("Ship");
+            if (ImGui.BeginCombo("###refit-ship", selected.Name + "  " + selected.Mass))
+            {
+                for (int i = 0; i < line.RefitShips.Count; i++)
+                {
+                    var ship = line.RefitShips[i];
+                    if (ship.OverSlip)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Selectable(ship.Name + "  " + ship.Mass + "##refit" + ship.EntityId, i == _refitShipIndex))
+                        _refitShipIndex = i;
+                    if (ship.OverSlip && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && ship.SlipReason.Length > 0)
+                        ImGui.SetTooltip(ship.SlipReason);
+                    if (ship.OverSlip)
+                        ImGui.EndDisabled();
+                }
+                ImGui.EndCombo();
+            }
+            selected = line.RefitShips[_refitShipIndex];
+
+            string designLabel = _refitTargetIndex >= 0
+                ? ObsoleteDesignUi.Label(line.RefitTargets[_refitTargetIndex].Name, line.RefitTargets[_refitTargetIndex].IsObsolete)
+                : "None";
+            ImGui.Text("Refit to");
+            if (ImGui.BeginCombo("###refit-design", designLabel))
+            {
+                if (ImGui.Selectable("None##refit-design-none", _refitTargetIndex < 0))
+                {
+                    _refitTargetIndex = -1;
+                    _refitAppliedKey = null;
+                    _refitRemove.Clear();
+                    _refitMount.Clear();
+                }
+                for (int i = 0; i < line.RefitTargets.Count; i++)
+                {
+                    var design = line.RefitTargets[i];
+                    // Skipped rather than filtered so the index still points into RefitTargets.
+                    if (_hideObsoleteRefitTargets && design.IsObsolete)
+                        continue;
+                    // An obsolete design shown with "Hide obsolete" off is greyed: the server refuses a new refit to it.
+                    if (design.IsObsolete)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Selectable(ObsoleteDesignUi.Label(design.Name, design.IsObsolete) + "##refit-design" + design.DesignId, i == _refitTargetIndex))
+                        _refitTargetIndex = i;
+                    if (design.IsObsolete && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        ImGui.SetTooltip(ObsoleteDesignUi.QueueRefusal);
+                    if (design.IsObsolete)
+                        ImGui.EndDisabled();
+                }
+                ImGui.EndCombo();
+            }
+            if (ObsoleteDesignUi.AnyObsolete(line.RefitTargets, t => t.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-refit", ref _hideObsoleteRefitTargets);
+
+            RefitTargetView? target = _refitTargetIndex >= 0 ? line.RefitTargets[_refitTargetIndex] : null;
+            RefitDesignDiffResult? diff = target == null
+                ? null
+                : RefitDesignDiff.Compute(target, selected.Parts, line.RefitCargo);
+            if (target != null && diff != null)
+            {
+                string key = selected.EntityId + "|" + target.DesignId + "|"
+                    + string.Join(",", selected.Parts.Select(part => part.ComponentId)) + "|"
+                    + string.Join(",", line.RefitCargo.Select(part => part.ComponentId));
+                if (_refitAppliedKey != key)
+                {
+                    _refitRemove.Clear();
+                    _refitMount.Clear();
+                    foreach (var id in diff.RemoveInstanceIds)
+                        _refitRemove.Add(id);
+                    foreach (var id in diff.MountInstanceIds)
+                        _refitMount.Add(id);
+                    _refitAppliedKey = key;
+                }
+            }
+
+            // Keep Cost and Queue refit sticky under the lists: a long parts list used to
+            // push the button past the child's scroll limit so it could not be reached.
+            float reserve = ImGui.GetTextLineHeightWithSpacing()
+                + ImGui.GetFrameHeightWithSpacing() * 2
+                + ImGui.GetStyle().WindowPadding.Y;
+            float listHeight = Math.Max(0f, ImGui.GetContentRegionAvail().Y - reserve);
+            if (ImGui.BeginChild("##refit-parts", new Vector2(0, listHeight)))
+            {
+            ImGui.Text("On the ship");
+            if (selected.Parts.Count == 0)
+                ImGui.BulletText("None");
+            foreach (var part in selected.Parts)
+            {
+                bool on = _refitRemove.Contains(part.ComponentId);
+                if (ImGui.Checkbox(part.Name + "  " + part.Mass + "##rem" + part.ComponentId, ref on))
+                {
+                    if (on)
+                        _refitRemove.Add(part.ComponentId);
+                    else
+                        _refitRemove.Remove(part.ComponentId);
+                }
+            }
+
+            ImGui.Text("In the warehouse");
+            if (line.RefitCargo.Count == 0)
+                ImGui.BulletText("None");
+            foreach (var part in line.RefitCargo)
+            {
+                bool on = _refitMount.Contains(part.ComponentId);
+                if (ImGui.Checkbox(part.Name + "  " + part.Mass + "##mnt" + part.ComponentId, ref on))
+                {
+                    if (on)
+                        _refitMount.Add(part.ComponentId);
+                    else
+                        _refitMount.Remove(part.ComponentId);
+                }
+            }
+
+            if (diff != null && diff.Missing.Count > 0)
+            {
+                // Missing parts do not block the refit: the job is queued and waits until a factory produces them.
+                ImGui.Text("Not in the warehouse yet (the refit will wait)");
+                // A shipyard line builds only ships and refits, so parts go to the colony's fastest line that makes them.
+                // Jobs already queued on the colony count as supply, so the button queues only what is still short.
+                var buildable = new List<(RefitMissingPartView Part, string LineId, int Batches)>();
+                foreach (var missing in diff.Missing)
+                {
+                    var maker = industry.ProductionLines
+                        .Where(l => !l.IsShipyard && l.Constructibles.Any(item => item.DesignId == missing.DesignId))
+                        .OrderByDescending(l => l.CurrentRatePerDay)
+                        .FirstOrDefault();
+                    if (maker != null)
+                    {
+                        industry.QueuedOutput.TryGetValue(missing.DesignId, out var queued);
+                        int output = maker.Constructibles.First(item => item.DesignId == missing.DesignId).OutputAmount;
+                        int batches = RefitDesignDiff.BatchesToQueue(missing.Count, queued, output);
+                        if (batches > 0)
+                            buildable.Add((missing, maker.Id, batches));
+                        ImGui.BulletText(missing.Name + "  x" + missing.Count + "  (" + maker.Name + ")"
+                            + (queued > 0 ? "  " + queued + " already queued" : ""));
+                    }
+                    else
+                        ImGui.BulletText(missing.Name + "  x" + missing.Count + "  no line here can produce it");
+                }
+                if (buildable.Count == 0)
+                    ImGui.BeginDisabled();
+                if (ImGui.Button("Queue production of missing parts"))
+                {
+                    foreach (var (missing, makerLineId, batches) in buildable)
+                    {
+                        uiState.GameClient?.SubmitCommandAsync(new QueueIndustryJobCommand(
+                            entityId, makerLineId, missing.DesignId, batches, false, false));
+                    }
+                }
+                if (buildable.Count == 0)
+                    ImGui.EndDisabled();
+            }
+            }
+            ImGui.EndChild();
+
+            long cost = 0;
+            var removeIds = new List<int>();
+            var mountIds = new List<int>();
+            foreach (var part in selected.Parts)
+            {
+                if (!_refitRemove.Contains(part.ComponentId))
+                    continue;
+                cost += part.Cost;
+                removeIds.Add(part.ComponentId);
+            }
+            foreach (var part in line.RefitCargo)
+            {
+                if (!_refitMount.Contains(part.ComponentId))
+                    continue;
+                cost += part.Cost;
+                mountIds.Add(part.ComponentId);
+            }
+
+            ImGui.Text("Cost " + cost);
+            var missingParts = diff?.Missing;
+            bool targetObsolete = target != null && target.IsObsolete;
+            bool blocked = selected.OverSlip || targetObsolete || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
+            if (blocked)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("Queue refit"))
+            {
+                uiState.GameClient?.SubmitCommandAsync(new QueueShipRefitCommand(
+                    entityId, line.Id, selected.EntityId, removeIds, mountIds, target?.DesignId,
+                    MountDesignIds: RefitJobDisplay.MountDesignIds(missingParts)));
+                _refitRemove.Clear();
+                _refitMount.Clear();
+            }
+            if (blocked)
+                ImGui.EndDisabled();
+            if (blocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                string reason = "";
+                if (selected.OverSlip)
+                {
+                    reason = selected.SlipReason.Length > 0
+                        ? selected.SlipReason
+                        : "That ship is over this slip.";
+                    reason += " Ship " + selected.Mass + " kg, slip " + line.SlipSize.ToString("0") + " kg.";
+                }
+                if (targetObsolete)
+                    reason = reason.Length == 0 ? ObsoleteDesignUi.QueueRefusal : reason + "\n" + ObsoleteDesignUi.QueueRefusal;
+                if (!RefitJobDisplay.HasWork(removeIds, mountIds, missingParts))
+                    reason = reason.Length == 0 ? "Nothing to refit." : reason + "\nNothing to refit.";
+                ImGui.SetTooltip(reason);
+            }
+        }
+
+        private static void YardList(ProductionLineView line)
+        {
+            if (!double.IsPositiveInfinity(line.SlipSize))
+                ImGui.Text("Slip " + line.SlipSize.ToString("0"));
+            ImGui.Text("Refit " + line.RefitPointsPerDay.ToString("0") + " / day");
+
+            ImGui.Text("In yard");
+            if (line.Hulls.Count == 0)
+            {
+                ImGui.BulletText("None");
+                return;
+            }
+
+            foreach (var hull in line.Hulls)
+            {
+                string row = hull.DesignName + "  " + hull.Name + "  " + hull.Mass;
+                if (hull.Reason.Length > 0)
+                    row += "  " + hull.Reason;
+                ImGui.BulletText(row);
             }
         }
 
@@ -356,9 +1022,9 @@ namespace Pulsar4X.Client
                         if (ImGui.IsItemHovered())
                         {
                             if (cost.CanProduce)
-                                ImGui.SetTooltip("Not enough " + cost.Name + " available on this colony.\nImport or produce some!");
+                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". Import or produce some!");
                             else
-                                ImGui.SetTooltip("Not enough " + cost.Name + " available on this colony.\nAnd we can't build this item!");
+                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". This colony cannot produce it.");
                         }
 
                         ImGui.PopStyleColor();

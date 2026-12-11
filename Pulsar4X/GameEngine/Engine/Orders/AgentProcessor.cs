@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -11,11 +13,13 @@ using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
 using Pulsar4X.JumpPoints;
+using Pulsar4X.Logistics;
 using Pulsar4X.Messaging;
 using Pulsar4X.Movement;
 using Pulsar4X.People;
 using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
+using Pulsar4X.Storage;
 
 namespace GameEngine.Engine.Orders;
 
@@ -24,6 +28,24 @@ interface IGoalPlanner
     GoalType Type { get; }
 
     PlanResult Plan(Entity managedEntity, Goal goal, DateTime atDateTime);
+
+    /// <summary>
+    /// Default drops every line on cancel-now, and leaves the line that has already
+    /// started on cancel-when-convenient. MoveTo keeps a warp that is already up.
+    /// </summary>
+    void Cancel(Entity unit, Goal goal, DateTime at, CancelTiming timing)
+        => GoalCancel.Apply(unit, goal, at, timing);
+}
+
+/// <summary>
+/// Buy-then-sell pair a planner chose. The agent copies it onto the goal.
+/// Planners do not write the goal themselves.
+/// </summary>
+public sealed class PlannedRoute
+{
+    public string CargoId = "";
+    public int SourceEntityId = -1;
+    public int DestEntityId = -1;
 }
 
 public readonly struct PlanResult
@@ -32,6 +54,26 @@ public readonly struct PlanResult
     public string Message { get; init; }
     public IReadOnlyList<EntityAction> Actions { get; init; }
     public IReadOnlyList<(Entity Sub, Goal Goal)> SubGoals { get; init; }
+    /// <summary>Set when this plan commits a trade or freight pair. Null leaves the goal's route alone.</summary>
+    public PlannedRoute? Route { get; init; }
+
+    public PlanResult WithRoute(PlannedRoute route) => new()
+    {
+        Status = Status,
+        Message = Message,
+        Actions = Actions,
+        SubGoals = SubGoals,
+        Route = route,
+    };
+
+    public PlanResult WithMessage(string message) => new()
+    {
+        Status = Status,
+        Message = message,
+        Actions = Actions,
+        SubGoals = SubGoals,
+        Route = Route,
+    };
 
     public static PlanResult Continue(params EntityAction[] actions) => new()
     {
@@ -77,12 +119,7 @@ public readonly struct PlanResult
 
 public class AgentProcessor : IInstanceProcessor
 {
-    // How often an agent with an active goal wakes to re-check progress / re-plan.
-    private static readonly TimeSpan RecheckInterval = TimeSpan.FromMinutes(30);
-
-    // Time to hand a goal down one echelon. Placeholder: should scale with administrator skill,
-    // staff size (AdminSpaceAtb.ConsoleSpace) and subordinate count.
-    private static readonly TimeSpan RelayDelay = TimeSpan.FromSeconds(1);
+    // RecheckInterval / RelayDelay: CommanderSkills (Command/Nav). Default if no commander.
 
     // One planner per goal type: adding a goal type == adding an IGoalToActionsPlanner, no switch.
     private static readonly Dictionary<GoalType, IGoalPlanner> _planners;
@@ -121,10 +158,28 @@ public class AgentProcessor : IInstanceProcessor
         GoalWeighting.Recalculate(goalsDB, managedEntity, agentDB);
 
         Goal? goal = goalsDB.ActiveGoal;
-        if (goal == null) 
-            return; // autonomous pick not wired yet
-        if (goal.Status is GoalStatus.Completed or GoalStatus.Failed) 
+        bool idle = goal == null || goal.Status is GoalStatus.Completed or GoalStatus.Failed;
+        if (idle)
+        {
+            // A player order stays, including one that already finished.
+            if (goalsDB.GivenGoal != null)
+                return;
+
+            var picked = GoalWeighting.PickAutonomousTask(goalsDB);
+            if (picked == null)
+                return;
+
+            // AssignGoal would re-enter RunAgentNow and defer the plan. This wake keeps the goal.
+            goal = new Goal(picked.Type);
+            goalsDB.GivenGoal = goal;
+            goalsDB.ActiveGoal = goal;
+        }
+
+        if (goal.PlayerCancelled)
+        {
+            GoalCancel.Settle(managedEntity, agentHost, goal, atDateTime);
             return;
+        }
 
         bool isFleet = managedEntity.HasDataBlob<FleetDB>();
         bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
@@ -136,6 +191,15 @@ public class AgentProcessor : IInstanceProcessor
                 if (!_planners.TryGetValue(goal.Type, out var planner))
                 {
                     Fail(goal, $"no planner for {goal.Type}");
+                    break;
+                }
+
+                // A replaced order may still be finishing a burn or coast. Planning now would
+                // plan from where the ship is, not where that line leaves it. Its finish wakes us.
+                if (isShip && FinishingReplacedOrder(managedEntity, goal))
+                {
+                    goal.Message = "waiting for the current manoeuvre to finish";
+                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                     break;
                 }
 
@@ -151,17 +215,11 @@ public class AgentProcessor : IInstanceProcessor
                 }
 
                 // Continue: enqueue work, then mark Active.
-                foreach (var (subordinate, subGoal) in plan.SubGoals)
-                {
-                    if (string.IsNullOrEmpty(subGoal.ParentGoalId))
-                        subGoal.ParentGoalId = goal.Id;
-                    AssignGoal(subordinate, subGoal, atDateTime + RelayDelay);
-                }
-
+                HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
                 SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
 
                 goal.Status = GoalStatus.Active;
-                ScheduleAgent(agentHost, atDateTime + RecheckInterval);
+                ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                 break;
             }
 
@@ -179,22 +237,71 @@ public class AgentProcessor : IInstanceProcessor
                             goal.Status = plan.Status;
                             break;
                         }
-                        foreach (var (subordinate, subGoal) in plan.SubGoals)
-                        {
-                            if (string.IsNullOrEmpty(subGoal.ParentGoalId))
-                                subGoal.ParentGoalId = goal.Id;
-                            AssignGoal(subordinate, subGoal, atDateTime + RelayDelay);
-                        }
+                        HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
                     }
 
                     // TODO: cancel-propagation to siblings on failure.
+                    // A standing job stays active when its child finishes or fails.
+                    // The next wake hands the next child. Player survey and mine still complete.
+                    // Fleet bootstrap and a fleet shipment are multi-trip: the planner decides when it is done or failed, one ship's
+                    // finished or failed trip does not end the order.
+                    bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
+                        or GoalType.FleetDeliverShipment;
                     var mine = SubGoalsOf(managedEntity, goal);
-                    if (mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
+                    if (!standing && mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
                         goal.Status = GoalStatus.Completed;
-                    else if (mine.Any(g => g.Status == GoalStatus.Failed))
+                    else if (!standing && mine.Any(g => g.Status == GoalStatus.Failed))
                         Fail(goal, "a subordinate's goal failed");
                     else
-                        ScheduleAgent(agentHost, atDateTime + RecheckInterval);
+                        ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                    break;
+                }
+
+                if (managedEntity.HasDataBlob<ColonyInfoDB>())
+                {
+                    // Standing colony work plans again when this goal has nothing left but a
+                    // refining batch. That order stays until the batch completes. The industry
+                    // planner will not add another while the line still has the job.
+                    managedEntity.TryGetDataBlob<ActionQueueDB>(out var queue);
+                    if (queue != null && queue.ActionsFor(goal).Any(a => a.Status == ActionStatus.Failed))
+                    {
+                        Fail(goal, FailedActionReason(queue.ActionsFor(goal)));
+                        queue.ClearFor(goal);
+                        break;
+                    }
+
+                    if (queue != null)
+                    {
+                        queue.ActionList.RemoveAll(a =>
+                            a.ParentGoalId == goal.Id && a.Status == ActionStatus.Succeeded);
+                    }
+
+                    bool stillQueued = queue != null
+                        && queue.ActionsFor(goal).Any(action => action is not IndustryOrder2);
+                    if (!stillQueued)
+                    {
+                        if (!_planners.TryGetValue(goal.Type, out var planner))
+                        {
+                            Fail(goal, $"no planner for {goal.Type}");
+                            break;
+                        }
+
+                        var plan = planner.Plan(managedEntity, goal, atDateTime);
+                        ApplyPlanMessage(goal, plan);
+                        if (plan.Status is GoalStatus.Failed or GoalStatus.Completed)
+                        {
+                            goal.Status = plan.Status;
+                            if (plan.Status == GoalStatus.Failed && queue != null)
+                                queue.ClearFor(goal);
+                            break;
+                        }
+
+                        HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
+                        SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
+                    }
+
+                    // The market goals pass once a game day (the reorder point makes an extra wake harmless).
+                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.ColonyRecheckInterval(managedEntity, goal));
                     break;
                 }
 
@@ -207,7 +314,7 @@ public class AgentProcessor : IInstanceProcessor
 
                     if (actions.Any(a => a.Status == ActionStatus.Failed))
                     {
-                        Fail(goal, "an action failed");
+                        Fail(goal, FailedActionReason(actions));
                         queue.ClearFor(goal);
                     }
                     else
@@ -240,19 +347,14 @@ public class AgentProcessor : IInstanceProcessor
                                 break;
                             }
 
-                            foreach (var (subordinate, subGoal) in plan.SubGoals)
-                            {
-                                if (string.IsNullOrEmpty(subGoal.ParentGoalId))
-                                    subGoal.ParentGoalId = goal.Id;
-                                AssignGoal(subordinate, subGoal, atDateTime + RelayDelay);
-                            }
+                            HandDown(managedEntity, goal, plan.SubGoals, atDateTime);
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
-                            ScheduleAgent(agentHost, atDateTime + RecheckInterval);
+                            ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                         }
                         else if (!queue.ActionsFor(goal).Any())
                             goal.Status = GoalStatus.Completed;
                         else
-                            ScheduleAgent(agentHost, atDateTime + RecheckInterval);
+                            ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                     }
                     break;
                 }
@@ -262,6 +364,11 @@ public class AgentProcessor : IInstanceProcessor
             }
         }
 
+        if (goal.Status is GoalStatus.Completed or GoalStatus.Failed)
+            ShipLogBook.NoteOutcome(managedEntity, goal, atDateTime);
+
+        if (goal.Status == GoalStatus.Completed)
+            CommanderSkills.GrantForCompleted(managedEntity, goal);
     }
     
     // -----------------------------------------------------------------
@@ -314,7 +421,7 @@ public class AgentProcessor : IInstanceProcessor
     /// <param name="when">
     /// When the unit should start planning. Null means "now, synchronously" — only the player/AI
     /// command seam should do that, so a new order is acknowledged immediately. Goals handed down an
-    /// echelon pass a time and pay <see cref="RelayDelay"/>.
+    /// echelon pass a time and pay <see cref="CommanderSkills.RelayDelay"/>.
     /// </param>
     internal static void AssignGoal(Entity unit, Goal goal, DateTime? when = null)
     {
@@ -324,6 +431,17 @@ public class AgentProcessor : IInstanceProcessor
             unit.SetDataBlob(goals);
         }
 
+        // A new player order replaces the ship's old one. Without this the old goal's
+        // line kept its goal id after the goal was overwritten: nothing removed it once
+        // it finished, and the new goal planned from where the ship was before that line.
+        var previous = goals.ActiveGoal;
+        if (when == null
+            && previous != null
+            && !ReferenceEquals(previous, goal)
+            && unit.HasDataBlob<ShipInfoDB>()
+            && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+            Replace(unit, previous, unit.StarSysDateTime);
+
         // Ordered intent + current work. Interrupt later can change Active only.
         goals.GivenGoal = goal;
         goals.ActiveGoal = goal;
@@ -332,10 +450,119 @@ public class AgentProcessor : IInstanceProcessor
             goal.Status = GoalStatus.Planning;
 
         if (when == null)
-            RunAgentNow(unit);
+        {
+            // A handed goal already has its From line. This is the player's order.
+            if (goal.IssuerEntityId < 0)
+                ShipLogBook.NoteOrdered(unit, goal, unit.StarSysDateTime);
+            _loggedOrder.Add(goal.Id);
+            try
+            {
+                RunAgentNow(unit);
+            }
+            finally
+            {
+                _loggedOrder.Remove(goal.Id);
+            }
+        }
         else
             ScheduleAgent(unit, when.Value);
     }
+
+    static readonly HashSet<string> _loggedOrder = new();
+
+    /// <summary>
+    /// Cancel when convenient: a line that has started (a burn, a coast, a warp) finishes,
+    /// the rest is dropped. What is left keeps the old goal id. The action queue removes it
+    /// when it finishes and wakes the agent, which then plans the new goal.
+    /// </summary>
+    static void Replace(Entity ship, Goal previous, DateTime at)
+    {
+        if (_planners.TryGetValue(previous.Type, out var planner))
+            planner.Cancel(ship, previous, at, CancelTiming.WhenConvenient);
+        else
+            GoalCancel.Apply(ship, previous, at, CancelTiming.WhenConvenient);
+        Fail(previous, "replaced by a new order");
+        ShipLogBook.NoteOutcome(ship, previous, at);
+    }
+
+    /// <summary>A blocking line of another goal (one this ship's new order replaced) has not finished.</summary>
+    static bool FinishingReplacedOrder(Entity ship, Goal goal)
+    {
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue))
+            return false;
+        foreach (var action in queue.ActionList)
+        {
+            if (string.IsNullOrEmpty(action.ParentGoalId) || action.ParentGoalId == goal.Id)
+                continue;
+            if (action.IsBlocking && action.Status is not (ActionStatus.Succeeded or ActionStatus.Failed))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// One handed goal: the parent writes To, the child writes From, and the child
+    /// remembers who issued it so the later report can name the parent.
+    /// </summary>
+    static void HandDown(Entity parent, Goal parentGoal, IReadOnlyList<(Entity Sub, Goal Goal)> subGoals, DateTime at)
+    {
+        if (subGoals == null || subGoals.Count == 0)
+            return;
+
+        foreach (var (subordinate, subGoal) in subGoals)
+        {
+            if (string.IsNullOrEmpty(subGoal.ParentGoalId))
+                subGoal.ParentGoalId = parentGoal.Id;
+            subGoal.IssuerEntityId = parent.Id;
+            string phrase = ShipLogBook.Phrase(parent, subGoal);
+            string childName = subordinate.GetName(parent.FactionOwnerID);
+            string parentName = parent.GetName(parent.FactionOwnerID);
+            ShipLogBook.Append(parent, at, ShipLogKind.To, "To " + childName + " — " + phrase + ".", subordinate.Id);
+            ShipLogBook.Append(subordinate, at, ShipLogKind.From, "From " + parentName + " — " + phrase + ".", parent.Id);
+            AssignGoal(subordinate, subGoal, at + CommanderSkills.RelayDelay(parent));
+        }
+    }
+
+    /// <summary>
+    /// Player cancel. The goal stays on <see cref="GoalsDB.GivenGoal"/> so an idle wake
+    /// does not pick a replacement. Returns false for a colony or when there is nothing to cancel.
+    /// </summary>
+    internal static bool CancelGoal(Entity unit, CancelTiming timing, DateTime at)
+    {
+        if (unit.HasDataBlob<ColonyInfoDB>())
+            return false;
+        if (!unit.TryGetDataBlob<GoalsDB>(out var goals) || goals.GivenGoal == null)
+            return false;
+
+        var goal = goals.GivenGoal;
+        if (goal.PlayerCancelled || goal.Status is GoalStatus.Completed or GoalStatus.Failed)
+            return false;
+
+        goal.PlayerCancelled = true;
+        if (_planners.TryGetValue(goal.Type, out var planner))
+            planner.Cancel(unit, goal, at, timing);
+        else
+            GoalCancel.Apply(unit, goal, at, timing);
+
+        if (unit.TryGetDataBlob<FleetDB>(out var fleet))
+        {
+            // Ships in sub-fleets hold goals handed straight down by a fleet order, so walk every descendant.
+            foreach (var child in FleetChildDuty.Descendants(unit))
+            {
+                if (!child.TryGetDataBlob<GoalsDB>(out var childGoals) || childGoals.ActiveGoal == null)
+                    continue;
+                if (childGoals.ActiveGoal.ParentGoalId != goal.Id || childGoals.ActiveGoal.PlayerCancelled)
+                    continue;
+                CancelGoal(child, timing, at);
+            }
+        }
+
+        GoalCancel.Settle(unit, unit, goal, at);
+        return true;
+    }
+
+    internal static void CancelAction(Entity unit, EntityAction action, DateTime at)
+        => GoalCancel.CancelLine(unit, action, at);
 
     /// <summary>
     /// This agent's work items: the sub-goals its subordinates are currently holding on behalf of
@@ -362,6 +589,19 @@ public class AgentProcessor : IInstanceProcessor
         return subGoals;
     }
 
+    static string FailedActionReason(IEnumerable<EntityAction> actions)
+    {
+        foreach (var action in actions)
+        {
+            if (action.Status != ActionStatus.Failed)
+                continue;
+            if (!string.IsNullOrEmpty(action.FailureMessage))
+                return action.FailureMessage;
+            return "an action failed";
+        }
+        return "an action failed";
+    }
+
     static void Fail(Goal goal, string message)
     {
         goal.Status = GoalStatus.Failed;
@@ -376,6 +616,12 @@ public class AgentProcessor : IInstanceProcessor
     {
         if (!string.IsNullOrEmpty(plan.Message))
             goal.Message = plan.Message;
+        if (plan.Route != null)
+        {
+            goal.CargoId = plan.Route.CargoId;
+            goal.SourceEntityId = plan.Route.SourceEntityId;
+            goal.DestEntityId = plan.Route.DestEntityId;
+        }
     }
 
     /// <summary>
@@ -390,6 +636,10 @@ public class AgentProcessor : IInstanceProcessor
     {
         if (actions == null || actions.Count == 0)
             return;
+
+        // The player's order line already names this decision. A later commit still logs.
+        if (!_loggedOrder.Contains(goal.Id))
+            ShipLogBook.NoteRoute(managedEntity, goal, actions, atDateTime);
 
         foreach (var action in actions)
         {
@@ -409,13 +659,18 @@ public class AgentProcessor : IInstanceProcessor
         // RecheckInterval added to a lagged instant can land in the past, or
         // equal the Split() instant and 0-span. Always schedule strictly later.
         if (when <= now)
-            when = now + RecheckInterval;
+            when = now + CommanderSkills.RecheckInterval(unit);
+        // One pending wake. A poll that is already queued is replaced, including
+        // leftovers from a game that piled a row per finished burn, dig, or sale.
+        unit.Manager.ManagerSubpulses.RemoveAgentInterrupts(unit);
         unit.Manager.ManagerSubpulses.AddEntityInterupt(when, nameof(AgentProcessor), unit);
     }
     internal static void RunAgentNow(Entity unit)
         => RunAgentNow(unit, unit.StarSysDateTime);
 
-    static readonly HashSet<int> _agentReentry = new();
+    // Re-entry is on one call stack, so per thread. Not process-wide: two games in one process (ids count per game)
+    // or two systems on two threads never see each other's entries.
+    [ThreadStatic] static HashSet<int>? _agentReentry;
 
     internal static void RunAgentNow(Entity unit, DateTime atDateTime)
     {
@@ -426,16 +681,18 @@ public class AgentProcessor : IInstanceProcessor
         // HandleOrder → ActionQueueProcessor can wake the agent while SubmitActions
         // is still inside Planning (instant Circularise on an already-circular ship).
         // Re-enter Planning would enqueue another full plan and overflow the stack.
+        _agentReentry ??= new HashSet<int>();
         if (!_agentReentry.Add(unit.Id))
         {
-            ScheduleAgent(unit, unit.StarSysDateTime + RecheckInterval);
+            ScheduleAgent(unit, unit.StarSysDateTime + CommanderSkills.RecheckInterval(unit));
             return;
         }
 
         try
         {
+            var game = unit.Manager.Game;
             ProcessEntityStatic(unit, atDateTime);
-            MessagePublisher.Instance.Publish(
+            game.Messages.Publish(
                 Message.Create(
                     MessageTypes.OrdersChanged,
                     unit.Id,
@@ -468,9 +725,18 @@ public class AgentProcessor : IInstanceProcessor
                 GoalType.SurveySystem or GoalType.ServeyBodies => entity.HasOrChildHasAbility<GeoSurveyAbilityDB>(),
                 GoalType.ScanAnomalies => entity.HasOrChildHasAbility<JPSurveyAbilityDB>(),
                 GoalType.Mine => entity.HasOrChildHasAbility<MiningDB>(),
+                GoalType.MineAsteroids => entity.HasOrChildHasAbility<AsteroidMineAbilityDB>(),
                 GoalType.ListeningPost => entity.HasOrChildHasAbility<SensorAbilityDB>(),
                 GoalType.Scout => entity.HasOrChildHasAbility<SensorAbilityDB>(),
-                GoalType.MakeProfit or GoalType.Freighter or GoalType.Trade => false, // TODO
+                GoalType.Trade or GoalType.Freighter => entity.HasDataBlob<ShipInfoDB>()
+                    && entity.HasDataBlob<CargoStorageDB>()
+                    && (entity.HasDataBlob<WarpAbilityDB>() || entity.HasDataBlob<NewtonThrustAbilityDB>()),
+                GoalType.MakeProfit or GoalType.HelpOwn => true,
+                GoalType.ManageWarehouse => entity.HasDataBlob<ColonyInfoDB>(),
+                GoalType.RunMarket => entity.HasDataBlob<ColonyInfoDB>()
+                    && entity.HasDataBlob<LogiBaseDB>()
+                    && entity.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)
+                    && policy.Rows.Count > 0,
                 GoalType.Colonise => false,
                 _ => false
             };

@@ -1,0 +1,20 @@
+<Project>
+  <!-- Licence and package metadata for every Pulsar4X project. See LICENSE at the repo root.
+       OrbitalMath (LGPL-3.0-or-later) is a separate repository; the built library is committed in lib/OrbitalMath (see
+       tools/update-orbitalmath.sh). Its own source, if you use OrbitalMathPath, has its own Directory.Build.props, so
+       MSBuild stops there and does not read this file for it. -->
+  <PropertyGroup>
+    <Authors>Pulsar4XDevs</Authors>
+    <Copyright>Copyright (c) Pulsar4X contributors</Copyright>
+    <PackageProjectUrl>https://github.com/Pulsar4xDevs/Pulsar4x</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Pulsar4xDevs/Pulsar4x</RepositoryUrl>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <!-- Your own settings, kept out of git (see the .gitignore). To build against a source checkout of OrbitalMath instead of
+       the built library in lib/OrbitalMath, put this in Pulsar4X/external.local.props (or pass -p:OrbitalMathPath=... on the
+       command line; the path must be absolute):
+         <Project><PropertyGroup><OrbitalMathPath>/home/you/src/OrbitalMath</OrbitalMathPath></PropertyGroup></Project>
+       Unlike -p:, this file is also read when an IDE (Rider, Visual Studio) builds. -->
+  <Import Project="$(MSBuildThisFileDirectory)external.local.props" Condition="Exists('$(MSBuildThisFileDirectory)external.local.props')" />
+</Project>

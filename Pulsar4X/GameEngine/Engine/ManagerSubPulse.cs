@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Diagnostics;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
 using Pulsar4X.DataStructures;
@@ -139,6 +140,13 @@ namespace Pulsar4X.Engine
         {
             _entityManager = entityManager;
             _processManager = entityManager.Game.ProcessorManager;
+            _game = entityManager.Game;
+            // Only _systemLocalDateTime is saved. These two are the "now" that AddSystemInterupt
+            // schedules from. Left at default(DateTime), the first datablob added after a load
+            // (for example a spawned faction on the global manager) computed a slot in year 0001
+            // and threw "Trying to add an interrupt in the past".
+            _processToDateTime = _systemLocalDateTime;
+            _subStepDateTime = _systemLocalDateTime;
         }
 
         private void InitHotloopProcessors()
@@ -242,6 +250,25 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
+        /// Drop queued <see cref="AgentProcessor"/> rows for one entity.
+        /// Warp arrivals and action-queue interrupts on that entity stay.
+        /// High index first: <see cref="TimeQueue{T}.RemoveAt"/> shifts the tail.
+        /// </summary>
+        internal void RemoveAgentInterrupts(Entity entity)
+        {
+            lock (_lock)
+            {
+                var queued = _instanceProcessorsQueue.ToList();
+                for (int i = queued.Count - 1; i >= 0; i--)
+                {
+                    var item = queued[i].Item;
+                    if (item.Item1 == nameof(AgentProcessor) && item.Item2 == entity)
+                        _instanceProcessorsQueue.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
         /// removes all references of an entity from the dictionary
         /// </summary>
         /// <param name="entity"></param>
@@ -261,8 +288,10 @@ namespace Pulsar4X.Engine
                     idx += 1;
                 }
 
-                foreach (var i in removekeys)
-                    _instanceProcessorsQueue.RemoveAt(i);
+                // Highest index first: removing a lower one first would shift the rest (and hit the wrong items, or
+                // run past the end when the entity had two or more queued processors).
+                for (int k = removekeys.Count - 1; k >= 0; k--)
+                    _instanceProcessorsQueue.RemoveAt(removekeys[k]);
             }
         }
 
@@ -295,6 +324,8 @@ namespace Pulsar4X.Engine
             //keep processing the system till we've reached the wanted datetime
             Performance.BeginInterval();
             IsProcessing = true;
+            // While this system runs, game.RNG, portrait seeds and new ids come from this system (see EntityManager.Current).
+            using var scope = _entityManager.EnterProcessing();
 
             // TODO: fix this. it doesn't let time progress in SM mode
             // if (!SpinWait.SpinUntil(_entityManager.HaveAllListnersProcessed, TimeSpan.FromMilliseconds(500)))
@@ -316,6 +347,11 @@ namespace Pulsar4X.Engine
                 _processToDateTime = GetNextInterupt(timeDeltaMax);
                 _subStepDateTime = _processToDateTime;
                 ProcessToNextInterupt();
+
+                // One pass may run an interrupt that was already due. If the earliest
+                // interrupt is still this instant, another pass would be a zero span.
+                if (StarSysDateTime < targetDateTime)
+                    ThrowIfClockDidNotAdvance();
 
                 Performance.EndSubInterval();
             }
@@ -354,8 +390,23 @@ namespace Pulsar4X.Engine
         /// <returns>datetime processed to</returns>
         private void ProcessToNextInterupt()
         {
+            Debug.Assert(_game.ProcessorManager == _processManager, "ProcessorManager mismatch");
+
+            bool consumedZeroSpan = false;
             while (StarSysDateTime <= _processToDateTime)
             {
+                bool zeroSpan = _subStepDateTime <= _systemLocalDateTime;
+                if (zeroSpan)
+                {
+                    // A second pass still sitting on this instant is reported by the
+                    // caller. Running it again would not move the clock.
+                    if (consumedZeroSpan)
+                        break;
+                    consumedZeroSpan = true;
+                }
+                else
+                    consumedZeroSpan = false;
+
                 TimeSpan span = (_subStepDateTime - _systemLocalDateTime);
                 int deltaSeconds = (int)span.TotalSeconds;
 
@@ -364,20 +415,22 @@ namespace Pulsar4X.Engine
                     if (runAt == null || runAt > _subStepDateTime)
                         continue;
 
-                    Trace.WriteLine(String.Format("[{0:u}|{1:u}] running hotloop processor: {2} with entity manager: {3}",
-                                StarSysDateTime, _subStepDateTime, type.Name, _entityManager.ManagerID));
+                    Trace.WriteLine($"[{StarSysDateTime:u}|{_subStepDateTime:u}] running hotloop processor: {type.Name} with entity manager: {_entityManager.ManagerID}");
 
                     Performance.Start(_entityManager.ManagerID + "-" + type.Name);
                     CurrentProcess = type.ToString();
-                    var proc = _game.ProcessorManager.HotloopProcessors[type];
+
+                    var proc = _processManager.HotloopProcessors[type];
                     int count = proc.ProcessManager(_entityManager, deltaSeconds);
                     Performance.Stop(_entityManager.ManagerID + "-" + type.Name);
 
                     if (count == 0)
+                    {
                         HotLoopProcessorsNextRun[type] = null;
+                    }
                     else
                     {
-                        var baseFrequency = _processManager.HotloopProcessors[type].RunFrequency;
+                        var baseFrequency = proc.RunFrequency;
                         var scaledFrequency = TimeSpan.FromTicks((long)(baseFrequency.Ticks * FrequencyMultiplier));
                         HotLoopProcessorsNextRun[type] = _subStepDateTime + scaledFrequency;
                     }
@@ -398,14 +451,13 @@ namespace Pulsar4X.Engine
                         var s = itm.Item1;
                         var e = itm.Item2;
 
+                        CurrentProcess = s;
                         var processor = _processManager.GetInstanceProcessor(s);
                         var pn = processor.GetType().Name;
 
-                        Trace.WriteLine(String.Format("[{0:u}|{1:u}] running instance processor: {2} with entity: {3}",
-                                    StarSysDateTime, _subStepDateTime, pn, e.DebuggerDisplay));
+                    Trace.WriteLine($"[{StarSysDateTime:u}|{_subStepDateTime:u}] running instance processor: {pn} with entity: {e.DebuggerDisplay}");
 
                         Performance.Start(pn);
-                        CurrentProcess = s;
                         processor.ProcessEntity(e, qi.Time);
                         Performance.Stop(pn);
                     }
@@ -416,15 +468,55 @@ namespace Pulsar4X.Engine
                 }
 
                 StarSysDateTime = _subStepDateTime; //update the localDateTime and invoke the SystemDateChangedEvent
-                _subStepDateTime = GetNextInterupt(_processToDateTime - _subStepDateTime);
 
                 // Need to run this on each sub-step otherwise processors will continue to be called on subsequent sub-steps when they shouldn't
                 _entityManager.RemoveTaggedEntitys();
 
                 //this lets us run through at least once.
-                if(StarSysDateTime == _processToDateTime)
+                if(StarSysDateTime >= _processToDateTime)
                     break;
+
+                DateTime nextStep = GetNextInterupt(_processToDateTime - StarSysDateTime);
+                _subStepDateTime = nextStep;
             }
+        }
+
+        /// <summary>
+        /// The queue head is still at or before <see cref="StarSysDateTime"/>.
+        /// Name that processor and entity so the fault report can stop the clock.
+        /// </summary>
+        void ThrowIfClockDidNotAdvance()
+        {
+            DateTime earliest = GetNextInterupt(TimeSpan.FromDays(1));
+            if (earliest > StarSysDateTime)
+                return;
+
+            string which = "unknown interrupt";
+            lock (_lock)
+            {
+                if (_instanceProcessorsQueue.Any() && _instanceProcessorsQueue.First().Time <= StarSysDateTime)
+                {
+                    var head = _instanceProcessorsQueue.First();
+                    CurrentProcess = head.Item.Item1;
+                    which = head.Item.Item1 + " on " + head.Item.Item2.DebuggerDisplay;
+                }
+            }
+
+            if (which == "unknown interrupt")
+            {
+                foreach (var (type, runAt) in HotLoopProcessorsNextRun)
+                {
+                    if (runAt != null && runAt <= StarSysDateTime)
+                    {
+                        CurrentProcess = type.Name;
+                        which = type.Name;
+                        break;
+                    }
+                }
+            }
+
+            throw new InvalidOperationException(
+                "Interrupt still due at " + StarSysDateTime.ToString("u") + ": " + which);
         }
     }
 }

@@ -1,4 +1,5 @@
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Components;
@@ -19,6 +20,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
     private bool _showTemplates = true;
     private bool _showDesigns = true;
     private string _searchFilter = "";
+    private bool _hideObsolete = true;
 
     public static ComponentsWindow GetInstance()
     {
@@ -82,20 +84,32 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                         if(isSelected)
                             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1.0f, 1.0f, 0.6f, 1.0f));
 
+                        // A read-only reference: an obsolete design shown with "Hide obsolete" off is dimmed but can still be viewed.
+                        // A prototype (not researched yet) is in the prototype colour instead, also when obsolete.
+                        bool prototype = DesignerWidgetHelper.IsPrototype(factionInfoDB.Data, design);
+                        bool tint = !isSelected && (prototype || design.IsObsolete);
+                        if(tint)
+                            ImGui.PushStyleColor(ImGuiCol.Text, prototype ? PrototypeDesignUi.Colour : Styles.DescriptiveColor);
+
                         string statusIcon = design.IsValid ? "✅" : "❌";
-                        if(ImGui.Selectable($"  {statusIcon} {design.Name}##design_{designId}", isSelected))
+                        string designLabel = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
+                        if(ImGui.Selectable($"  {statusIcon} {designLabel}##design_{designId}", isSelected))
                         {
                             _selectedItemId = designId;
                             _selectedItem = design;
                         }
 
-                        if(isSelected)
+                        if(isSelected || tint)
                             ImGui.PopStyleColor();
 
                         if(ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
                             ImGui.Text($"Status: {(design.IsValid ? "Valid" : "Invalid")}");
+                            if(design.IsObsolete)
+                                ImGui.Text("Obsolete");
+                            if(prototype)
+                                ImGui.TextColored(PrototypeDesignUi.Colour, PrototypeDesignUi.Tooltip);
                             ImGui.Text($"Mass: {design.MassPerUnit} kg");
                             ImGui.Text($"Volume: {design.VolumePerUnit:F2} m³");
                             ImGui.EndTooltip();
@@ -112,98 +126,109 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
     {
         if(!IsActive) return;
 
-        if(Window.Begin("Component Library", ref IsActive, ImGuiWindowFlags.MenuBar))
+        using (var w = Window.Scope("Component Library", ref IsActive, ImGuiWindowFlags.MenuBar))
         {
-            if(ImGui.BeginMenuBar())
+            if (w.Visible)
             {
-                if(ImGui.BeginMenu("View"))
+                if(ImGui.BeginMenuBar())
                 {
-                    ImGui.MenuItem("Show Templates", "", ref _showTemplates);
-                    ImGui.MenuItem("Show Designs", "", ref _showDesigns);
-                    ImGui.EndMenu();
-                }
-                ImGui.EndMenuBar();
-            }
-
-            if(_uiState.Lifecycle is not IDesignDataProvider provider
-                || !provider.TryGetDesignData(out var factionInfoDB, out var factionTechDB))
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1.0f));
-                ImGui.Text("Design data is not available.");
-                ImGui.PopStyleColor();
-                Window.End();
-                return;
-            }
-
-            // Header with search
-            //ImGui.PushFont(_uiState.Fonts.NotoSans20);
-            ImGui.Text("🔧 Component Library");
-            //ImGui.PopFont();
-
-            ImGui.Text("Browse available component templates and faction designs");
-            ImGui.Separator();
-
-            // Search and filters
-            ImGui.SetNextItemWidth(200);
-            ImGui.InputTextWithHint("##search", "Search components...", ref _searchFilter, 100);
-            ImGui.SameLine();
-
-            if(ImGui.Button("Clear##search"))
-                _searchFilter = "";
-
-            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-
-            // Split view
-            if(ImGui.BeginChild("ComponentListSelection", new Vector2(350, windowContentSize.Y), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
-            {
-                var templatesByType = factionInfoDB.Data.ComponentTemplates.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
-                var designsByType = factionInfoDB.ComponentDesigns.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
-
-                var allTypes = templatesByType.Keys.Union(designsByType.Keys).OrderBy(k => k);
-
-                foreach(var componentType in allTypes)
-                {
-                    var templates = templatesByType.ContainsKey(componentType) ? templatesByType[componentType] : new List<string>();
-                    var designs = designsByType.ContainsKey(componentType) ? designsByType[componentType] : new List<string>();
-
-                    // Filter by search if needed
-                    if(!string.IsNullOrEmpty(_searchFilter))
+                    if(ImGui.BeginMenu("View"))
                     {
-                        templates = templates.Where(id => factionInfoDB.Data.ComponentTemplates[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
-                        designs = designs.Where(id => factionInfoDB.ComponentDesigns[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                        ImGui.MenuItem("Show Templates", "", ref _showTemplates);
+                        ImGui.MenuItem("Show Designs", "", ref _showDesigns);
+                        ImGui.EndMenu();
                     }
-
-                    if(templates.Count > 0 || designs.Count > 0)
-                        DisplayComponentCategory(componentType, templates, designs, factionInfoDB);
+                    ImGui.EndMenuBar();
                 }
 
-                ImGui.EndChild();
-            }
-
-            ImGui.SameLine();
-
-            // Details panel
-            windowContentSize = ImGui.GetContentRegionAvail();
-            if(ImGui.BeginChild("ComponentDetails", windowContentSize, ImGuiChildFlags.Borders))
-            {
-                if(_selectedItem != null)
-                {
-                    if(_selectedItem is ComponentTemplateBlueprint template)
-                        DisplayComponentTemplate(template, factionInfoDB, factionTechDB);
-                    else if(_selectedItem is ComponentDesign design)
-                        DisplayComponentDesign(design, factionInfoDB);
-                }
-                else
+                if(_uiState.Lifecycle is not IDesignDataProvider provider
+                    || !provider.TryGetDesignData(out var factionInfoDB, out var factionTechDB))
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1.0f));
-                    ImGui.Text("Select a component from the list to view details...");
+                    ImGui.Text("Design data is not available.");
                     ImGui.PopStyleColor();
+
+                    return;
                 }
 
-                ImGui.EndChild();
-            }
+                // Header with search
+                //ImGui.PushFont(_uiState.Fonts.NotoSans20);
+                ImGui.Text("🔧 Component Library");
+                //ImGui.PopFont();
 
-            Window.End();
+                ImGui.Text("Browse available component templates and faction designs");
+                ImGui.Separator();
+
+                // Search and filters
+                ImGui.SetNextItemWidth(200);
+                ImGui.InputTextWithHint("##search", "Search components...", ref _searchFilter, 100);
+                ImGui.SameLine();
+
+                if(ImGui.Button("Clear##search"))
+                    _searchFilter = "";
+
+                // Only offered when the faction has an obsolete design, so the window looks as before without one.
+                if(ObsoleteDesignUi.AnyObsolete(factionInfoDB.ComponentDesigns.Values, d => d.IsObsolete))
+                {
+                    ImGui.SameLine();
+                    ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete", ref _hideObsolete);
+                }
+
+                Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+
+                // Split view
+                if(ImGui.BeginChild("ComponentListSelection", new Vector2(350, windowContentSize.Y), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
+                {
+                    var templatesByType = factionInfoDB.Data.ComponentTemplates.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
+                    var designsByType = factionInfoDB.ComponentDesigns.Where(kvp => !(_hideObsolete && kvp.Value.IsObsolete)).GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
+
+                    var allTypes = templatesByType.Keys.Union(designsByType.Keys).OrderBy(k => k);
+
+                    foreach(var componentType in allTypes)
+                    {
+                        var templates = templatesByType.ContainsKey(componentType) ? templatesByType[componentType] : new List<string>();
+                        var designs = designsByType.ContainsKey(componentType) ? designsByType[componentType] : new List<string>();
+
+                        // Filter by search if needed
+                        if(!string.IsNullOrEmpty(_searchFilter))
+                        {
+                            templates = templates.Where(id => factionInfoDB.Data.ComponentTemplates[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                            designs = designs.Where(id => factionInfoDB.ComponentDesigns[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                        }
+
+                        if(templates.Count > 0 || designs.Count > 0)
+                            DisplayComponentCategory(componentType, templates, designs, factionInfoDB);
+                    }
+
+                    ImGui.EndChild();
+                }
+
+                ImGui.SameLine();
+
+                // Details panel
+                windowContentSize = ImGui.GetContentRegionAvail();
+                if(ImGui.BeginChild("ComponentDetails", windowContentSize, ImGuiChildFlags.Borders))
+                {
+                    if(_selectedItem != null)
+                    {
+                        if(_selectedItem is ComponentTemplateBlueprint template)
+                            DisplayComponentTemplate(template, factionInfoDB, factionTechDB);
+                        else if(_selectedItem is ComponentDesign design)
+                            DisplayComponentDesign(design, factionInfoDB);
+                    }
+                    else
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.6f, 0.6f, 0.6f, 1.0f));
+                        ImGui.Text("Select a component from the list to view details...");
+                        ImGui.PopStyleColor();
+                    }
+
+                    ImGui.EndChild();
+                }
+
+
+        
+            }
         }
     }
 
@@ -362,7 +387,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
         // Row 2
         DisplayPerformanceMetric("🔧", "Build Cost", $"{designer.IndustryPointCostsValue:F0} BP", new Vector4(0.9f, 0.6f, 0.1f, 1.0f));
         ImGui.NextColumn();
-        DisplayPerformanceMetric("💰", "Credit Cost", $"{designer.CreditCostValue:F0}", new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
+        DisplayPerformanceMetric("💰", "Credit Cost", Stringify.Money((decimal)designer.CreditCostValue, 0), new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
         ImGui.NextColumn();
         DisplayPerformanceMetric("🧪", "Research", $"{designer.ResearchCostValue:F0} RP", new Vector4(0.7f, 0.3f, 0.9f, 1.0f));
 
@@ -396,7 +421,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
             foreach(var kvp in designer.ResourceCostValues.OrderBy(kvp => kvp.Key))
             {
-                var resourceName = factionInfoDB.Data.CargoGoods[kvp.Key]?.Name ?? kvp.Key;
+                var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
                 DisplayKeyValue(resourceName, $"{kvp.Value:F0}");
             }
             ImGui.Spacing();
@@ -501,6 +526,13 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
         // Header with status indicator
         ImGui.Text($"⚙️ {design.Name}");
+        if(DesignerWidgetHelper.IsPrototype(factionInfoDB.Data, design))
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(PrototypeDesignUi.Colour, PrototypeDesignUi.Tag.Trim());
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(PrototypeDesignUi.Tooltip);
+        }
 
         var drawList = ImGui.GetWindowDrawList();
         var cursor = ImGui.GetCursorScreenPos();
@@ -558,7 +590,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
         // Row 2 - Production
         DisplayPerformanceMetric("🔧", "Build Cost", $"{design.IndustryPointCosts:F0} BP", new Vector4(0.9f, 0.6f, 0.1f, 1.0f));
         ImGui.NextColumn();
-        DisplayPerformanceMetric("💰", "Credits", $"{design.CreditCost:F0}", new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
+        DisplayPerformanceMetric("💰", "Credits", Stringify.Money((decimal)design.CreditCost, 0), new Vector4(0.1f, 0.8f, 0.3f, 1.0f));
         ImGui.NextColumn();
         DisplayPerformanceMetric("👥", "Crew", $"{design.CrewReq}", new Vector4(0.6f, 0.8f, 0.3f, 1.0f));
 
@@ -599,7 +631,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
             foreach(var kvp in design.ResourceCosts.OrderBy(kvp => kvp.Key))
             {
-                var resourceName = factionInfoDB.Data.CargoGoods[kvp.Key]?.Name ?? kvp.Key;
+                var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
 
                 ImGui.Text($"• {resourceName}");
                 ImGui.SameLine();

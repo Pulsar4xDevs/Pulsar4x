@@ -1,0 +1,119 @@
+{
+  "id": "thalox",
+  "name": "Thalox",
+  "author": "Grok Bot (AI-generated for the Pulsar4X project)",
+  "version": "1.0.0",
+  "license": "Generated for Pulsar4X; see ART-LICENSE.md",
+  "layers": [
+    {
+      "id": "background",
+      "folder": "background",
+      "tint": "none",
+      "emptyChance": 0,
+      "byRole": false,
+      "shared": true
+    },
+    {
+      "id": "tentacle-back",
+      "folder": "tentacle-back",
+      "tint": "tentacle",
+      "emptyChance": 0.35,
+      "byRole": false,
+      "anchor": "hairline"
+    },
+    {
+      "id": "neck",
+      "folder": "neck",
+      "tint": "mantle",
+      "emptyChance": 0,
+      "byRole": false
+    },
+    {
+      "id": "uniform",
+      "folder": "uniform",
+      "tint": "uniform",
+      "emptyChance": 0,
+      "byRole": true
+    },
+    {
+      "id": "head",
+      "folder": "head",
+      "tint": "mantle",
+      "emptyChance": 0,
+      "byRole": false
+    },
+    {
+      "id": "eyes",
+      "folder": "eyes",
+      "tint": "eye",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "tentacles",
+      "folder": "tentacles",
+      "tint": "tentacle",
+      "emptyChance": 0,
+      "byRole": false,
+      "anchor": "mouth"
+    },
+    {
+      "id": "extras",
+      "folder": "extras",
+      "tint": "none",
+      "emptyChance": 0.5,
+      "byRole": false,
+      "anchor": "eyes"
+    },
+    {
+      "id": "insignia",
+      "folder": "insignia",
+      "tint": "faction",
+      "emptyChance": 0.2,
+      "byRole": false,
+      "shared": true
+    },
+    {
+      "id": "badge",
+      "folder": "badge",
+      "tint": "none",
+      "emptyChance": 0.35,
+      "byRole": false,
+      "shared": true
+    }
+  ],
+  "palettes": {
+    "mantle": [
+      "#7BAF9E",
+      "#5E9C8F",
+      "#4A7A8A",
+      "#8F7A9E",
+      "#C4B89A",
+      "#3D6B5C",
+      "#A8C4B8",
+      "#6A8B9A"
+    ],
+    "tentacle": [
+      "#3FB6A8",
+      "#D4476B",
+      "#7B5BC9",
+      "#E8C07A",
+      "#2A8B7A",
+      "#C97A5A"
+    ],
+    "eye": [
+      "#FFB300",
+      "#3CE0F0",
+      "#E8F0A0",
+      "#1A3040",
+      "#7EC8FF"
+    ],
+    "uniform": [
+      "#FFFFFF",
+      "#F4F1EC",
+      "#ECEFF4",
+      "#F2F0E8"
+    ]
+  }
+}

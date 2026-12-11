@@ -18,6 +18,9 @@ namespace GameEngine.Engine.Orders
         {
             if (entityAction.IsValidCommand(Game))
             {
+                // The line is the action as queued. Finishing it does not write again.
+                ShipLogBook.NoteQueued(entityAction);
+
                 if (entityAction.UseActionLanes)
                 {
                     var pulses = entityAction.EntityCommanding.Manager.ManagerSubpulses;
@@ -36,7 +39,7 @@ namespace GameEngine.Engine.Orders
                         
                         orderableDB.ActionList.Add(entityAction);
 
-                        MessagePublisher.Instance.Publish(Message.Create(
+                        Game.Messages.Publish(Message.Create(
                             MessageTypes.OrdersChanged,
                             entityId: entityAction.EntityCommanding.Id,
                             systemId: entityAction.EntityCommanding.Manager.ManagerID,

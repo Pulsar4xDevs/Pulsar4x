@@ -47,6 +47,10 @@ namespace Pulsar4X.Components
             ResearchCostFormula = new ChainedExpression(componentSD.Formulas["ResearchCost"], this, factionDataStore, factionTech);
             BuildCostFormula = new ChainedExpression(componentSD.Formulas["BuildPointCost"], this, factionDataStore, factionTech);
             CreditCostFormula = new ChainedExpression(componentSD.Formulas["CreditCost"], this, factionDataStore, factionTech);
+            // Optional: templates without an EnergyCost formula get IP x EnergyPerPoint of their type.
+            _factionDataStore = factionDataStore;
+            if (componentSD.Formulas.TryGetValue("EnergyCost", out var energyFormula) && !string.IsNullOrWhiteSpace(energyFormula))
+                EnergyCostFormula = new ChainedExpression(energyFormula, this, factionDataStore, factionTech);
             ComponentMountType = componentSD.MountType;
             IndustryType = componentSD.IndustryTypeID;
             CargoTypeID = componentSD.CargoTypeID;
@@ -60,10 +64,12 @@ namespace Pulsar4X.Components
 
             foreach (var kvp in componentSD.ResourceCost)
             {
-                if(factionDataStore.CargoGoods.GetAny(kvp.Key) != null)
+                // A locked material (not yet researched or unlocked) is still a valid cost: the design
+                // just can't be built until the faction can get it.
+                if(factionDataStore.CargoGoods.GetAny(kvp.Key) != null || factionDataStore.LockedCargoGoods.GetAny(kvp.Key) != null)
                     resourceCostForulas.Add(kvp.Key, new ChainedExpression(kvp.Value, this, factionDataStore, factionTech));
-                else //TODO: log don't crash.
-                    throw new Exception("GUID object {" + kvp.Key + "} not found in resourceCosting for " + this.TemplateName + " This object needs to be either a mineral, material or component defined in the Data folder");
+                else // Unknown id: log and skip the cost rather than crash the designer.
+                    System.Diagnostics.Trace.TraceWarning("Resource {" + kvp.Key + "} not found in resourceCosting for " + this.TemplateName + "; skipping it. It needs to be a mineral, material or component defined in the Data folder.");
             }
 
             ResourceCostFormulas = resourceCostForulas;
@@ -72,6 +78,11 @@ namespace Pulsar4X.Components
             {
                 ComponentDesignProperty designProperty = new ComponentDesignProperty(this, attrbSD, factionDataStore, factionTech);
                 ComponentDesignProperties.Add(designProperty.Name, designProperty);
+                if (attrbSD.FormerNames != null)
+                {
+                    foreach (var formerName in attrbSD.FormerNames)
+                        _formerPropertyNames[formerName] = designProperty.Name;
+                }
             }
 
             EvalAll();
@@ -149,6 +160,14 @@ namespace Pulsar4X.Components
 
             SetAttributes();
 
+            var rangePartners = new HashSet<string>();
+            foreach (var property in ComponentDesignProperties.Values)
+            {
+                if (property.GuiHint == GuiHint.GuiSelectionMinMaxRange && !string.IsNullOrEmpty(property.PairedPropertyName))
+                    rangePartners.Add(property.PairedPropertyName);
+            }
+
+            _design.DisplayProperties = new Dictionary<string, double>();
             foreach (var designAttribute in ComponentDesignProperties.Values)
             {
                 var type = designAttribute.AttributeType;
@@ -157,7 +176,9 @@ namespace Pulsar4X.Components
                 {
                     case GuiHint.GuiSelectionMaxMin:
                     {
-                        _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
+                        // Of a linked pair only the input is kept; the other is derived from it on reload.
+                        if (!designAttribute.IsLinkDerived)
+                            _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
@@ -177,12 +198,36 @@ namespace Pulsar4X.Components
                     }
                     case GuiHint.GuiTextDisplay:
                     {
-                        //ignore it, it's not player settable.
+                        if (designAttribute.IsEnabled)
+                        {
+                            try
+                            {
+                                double value = designAttribute.Value;
+                                if (double.IsFinite(value))
+                                    _design.DisplayProperties[designAttribute.Name] = value;
+                            }
+                            catch
+                            {
+                                // Non-numeric display text is not a comparable stat.
+                            }
+                        }
                         break;
                     }
                     case GuiHint.None:
                     {
-                        //ignore it, it's not player settable.
+                        // Range-slider upper bounds render as GuiHint.None but are player-set;
+                        // persist them so reloading an infrastructure design keeps the full window.
+                        if (rangePartners.Contains(designAttribute.Name))
+                        {
+                            try
+                            {
+                                _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(double), designAttribute.Value));
+                            }
+                            catch
+                            {
+                                // A partner that does not evaluate to a number cannot be replayed.
+                            }
+                        }
                         break;
                     }
                     case 0:
@@ -206,6 +251,7 @@ namespace Pulsar4X.Components
             if(_design.ResearchCostValue == 0 || StartResearched)
             {
                 tech.Level = tech.MaxLevel;
+                _design.DesignVersion = 1; // researched already: never a prototype
                 faction.IndustryDesigns[_design.UniqueID] = _design;
                 faction.Data.CargoGoods.Add(_design);
             }
@@ -228,6 +274,7 @@ namespace Pulsar4X.Components
             SetHTK();
             SetResearchCost();
             SetBuildCost();
+            SetEnergyCost();
             SetResourceCosts();
 
         }
@@ -320,6 +367,33 @@ namespace Pulsar4X.Components
             _design.IndustryPointCosts = BuildCostFormula.LongResult;
         }
 
+        readonly FactionDataStore _factionDataStore;
+
+        /// <summary>Build energy of one unit, kWh (energy economy phase 3).</summary>
+        public double EnergyCostValue => _design.EnergyCost;
+
+        /// <summary>The template's optional "EnergyCost" formula (kWh per unit). Null when the default applies.</summary>
+        internal ChainedExpression? EnergyCostFormula { get; set; }
+
+        /// <summary>
+        /// Build energy, kWh per unit: the template's EnergyCost formula, or by default
+        /// IndustryPointCosts x the industry type's EnergyPerPoint. Run after <see cref="SetBuildCost"/>.
+        /// </summary>
+        public void SetEnergyCost()
+        {
+            double kWh;
+            if (EnergyCostFormula != null)
+            {
+                EnergyCostFormula.Evaluate();
+                kWh = EnergyCostFormula.DResult;
+            }
+            else
+            {
+                kWh = _design.IndustryPointCosts * (_factionDataStore?.EnergyPerPoint(_design.IndustryTypeID) ?? 0);
+            }
+            _design.EnergyCost = double.IsFinite(kWh) ? Math.Max(0, kWh) : 0;
+        }
+
         public Dictionary<string, long> ResourceCostValues => _design.ResourceCosts;
         internal Dictionary<string, ChainedExpression> ResourceCostFormulas { get; set; }
         public void SetResourceCosts()
@@ -328,7 +402,9 @@ namespace Pulsar4X.Components
             foreach (var kvp in ResourceCostFormulas)
             {
                 kvp.Value.Evaluate();
-                dict.Add(kvp.Key, kvp.Value.LongResult);
+                // A line that comes to 0 (e.g. a material the design does not use) is left out.
+                if (kvp.Value.LongResult != 0)
+                    dict.Add(kvp.Key, kvp.Value.LongResult);
             }
             _design.ResourceCosts = dict;
         }
@@ -404,6 +480,22 @@ namespace Pulsar4X.Components
         }
 
         public Dictionary<string, ComponentDesignProperty> ComponentDesignProperties = new Dictionary<string, ComponentDesignProperty>();
+
+        // Former property name -> current name, from the template's FormerNames.
+        Dictionary<string, string> _formerPropertyNames = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Finds a property by its name, or by a name it had before a rename, so designs and
+        /// saves keyed by the old name still apply.
+        /// </summary>
+        public bool TryGetProperty(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ComponentDesignProperty? property)
+        {
+            if (ComponentDesignProperties.TryGetValue(name, out property))
+                return true;
+            if (_formerPropertyNames.TryGetValue(name, out var currentName))
+                return ComponentDesignProperties.TryGetValue(currentName, out property);
+            return false;
+        }
         public Dictionary<Type, IComponentDesignAttribute> Attributes
         {
             get { return _design.AttributesByType; }

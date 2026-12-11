@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless scripted playthrough runner: engine only, no client or UI references. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Pulsar4X.Playthrough</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
+  </ItemGroup>
+
+  <!-- The mods (GameData) go to <output>/Data, the default mods path. Full replace, as in Pulsar4X.Tests. -->
+  <Target Name="CopyJsonData" AfterTargets="Build">
+    <RemoveDir Directories="$(OutputPath)\Data" Condition="Exists('$(OutputPath)\Data')" />
+    <ItemGroup>
+      <JsonDataFiles Include="..\GameData\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
+  </Target>
+</Project>

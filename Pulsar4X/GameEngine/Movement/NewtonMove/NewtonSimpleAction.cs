@@ -28,8 +28,23 @@ public class NewtonSimpleAction : EntityAction
     string _details = "";
 
     Entity _factionEntity;
-    Entity _entityCommanding;
     internal override Entity EntityCommanding { get { return _entityCommanding; } }
+
+    public override void Rehydrate(Game game)
+    {
+        base.Rehydrate(game);
+        AttachSimpleBurn();
+    }
+
+    void AttachSimpleBurn()
+    {
+        if (Status != ActionStatus.Running)
+            return;
+        if (_entityCommanding != null && _entityCommanding.TryGetDataBlob<NewtonSimpleMoveDB>(out var burn))
+            _db = burn;
+        else
+            Fail("The burn is missing.");
+    }
     public Vector3 OrbitrelativeDeltaV;
     public KeplerElements StartKE;
     public KeplerElements TargetKE;
@@ -111,6 +126,13 @@ public class NewtonSimpleAction : EntityAction
         }
     }
 
+    public override void Stop(DateTime at)
+    {
+        if (_entityCommanding == null || _db == null)
+            return;
+        NewtonSimpleProcessor.Abort(_entityCommanding, at);
+    }
+
     public override void UpdateDetailString()
     {
         if(ActionOnDate > _entityCommanding.StarSysDateTime)
@@ -124,7 +146,7 @@ public class NewtonSimpleAction : EntityAction
     {
         if (IsRunning && _db != null && _db.IsFailed)
         {
-            Status = ActionStatus.Failed;
+            Fail("not enough ΔV");
             return _isFinished = true;
         }
         if (IsRunning && _db != null && _db.IsComplete)
@@ -144,6 +166,33 @@ public class NewtonSimpleAction : EntityAction
 
     public override EntityAction Clone()
     {
-        throw new NotImplementedException();
+        var copy = new NewtonSimpleAction
+        {
+            UseActionLanes = UseActionLanes,
+            ParentGoalId = ParentGoalId,
+            RequestingFactionGuid = RequestingFactionGuid,
+            EntityCommandingGuid = EntityCommandingGuid,
+            _entityCommanding = _entityCommanding,
+            CreatedDate = CreatedDate,
+            ActionOnDate = ActionOnDate,
+            OrbitrelativeDeltaV = OrbitrelativeDeltaV,
+            StartKE = StartKE,
+            TargetKE = TargetKE,
+            _vectorDateTime = _vectorDateTime,
+            _name = _name,
+        };
+        if (_entityCommanding != null)
+            copy.UpdateDetailString();
+        return copy;
+    }
+
+    /// <summary>Fuel already burned versus the burn's planned fuel, once the simple-move blob has a total.</summary>
+    public double? TryGetProgress()
+    {
+        if (_db == null)
+            return null;
+        if (_db.IsComplete)
+            return 1.0;
+        return Pulsar4X.Api.OrderProgress.Fraction(_db.FuelBurned, _db.FuelTotal);
     }
 }

@@ -74,6 +74,34 @@ public sealed class InProcessAdapter : IGameClient
         return Task.FromResult(_server.SubmitCommand(Session, command));
     }
 
+    public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null)
+    {
+        if (!IsConnected)
+            return TripPreview.None("not connected");
+        return _server.PreviewMove(Session, shipId, bodyId, options);
+    }
+
+    public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1)
+    {
+        if (!IsConnected)
+            return GoodAppraisal.None(cargoId ?? "", cargoId ?? "", quantity, "not connected");
+        return _server.AppraiseGood(Session, colonyId, cargoId, quantity);
+    }
+
+    public PriceIntelView GetPriceIntel(int colonyId)
+    {
+        if (!IsConnected)
+            return PriceIntelView.Locked(colonyId, "not connected");
+        return _server.GetPriceIntel(Session, colonyId);
+    }
+
+    public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
+    {
+        if (!IsConnected)
+            return TransferWindowTable.None(systemId ?? "", originBodyId ?? -1, "not connected");
+        return _server.PreviewTransferWindows(Session, systemId, originBodyId);
+    }
+
     public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -148,6 +176,10 @@ public sealed class InProcessAdapter : IGameClient
 
             case GameEventType.CommandersChanged:
                 if (evt.Commanders != null) _galaxy.SetCommanders(evt.Commanders);
+                return;
+
+            case GameEventType.StancesChanged:
+                if (evt.Stances != null) _galaxy.SetStances(evt.Stances);
                 return;
 
             case GameEventType.LogEvent:

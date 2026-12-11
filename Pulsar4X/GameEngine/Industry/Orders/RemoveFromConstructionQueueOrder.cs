@@ -18,6 +18,7 @@ public class RemoveFromConstructionQueueOrder : EntityAction
     public override string Details => "Removes an item from the local construction queue";
 
     internal override Entity EntityCommanding => _colonyEntity;
+    protected override void BindCommanding(Entity entity) => _colonyEntity = entity;
 
     private Entity _colonyEntity;
     private LocalConstructionJob _job;
@@ -50,6 +51,7 @@ public class RemoveFromConstructionQueueOrder : EntityAction
         var queueList = constructionDB.BuildQueue.ToList();
         queueList.Remove(_job);
         constructionDB.BuildQueue = new Queue<LocalConstructionJob>(queueList);
+        Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(_colonyEntity);
     }
 
     internal override bool IsFinished()

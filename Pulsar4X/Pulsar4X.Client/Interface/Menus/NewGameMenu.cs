@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -8,13 +7,6 @@ using ImGuiNET;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client;
-
-enum Page
-{
-    SelectMods,
-    ConfigureGalaxy,
-    SelectDetails
-}
 
 static class Helper
 {
@@ -27,40 +19,39 @@ static class Helper
 public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 {
     private const int NAME_BUFFER_SIZE = 32;
-    private const int SHORTNAME_BUFFER_SIZE = 5;
-    private const string DEFAULT_NAME = "United Earth Corp";
-    private const string DEFAULT_ABBREVIATION = "UEC";
-    private const int MIN_STARTING_FUNDS = 1_000_000;
-    private const int MAX_STARTING_FUNDS = 1_000_000_000;
-    private const int DEFAULT_NUM_SYSTEMS = 10; // mirrors the engine's NewGameSettings default
+    private const int SHORTNAME_BUFFER_SIZE = 6;
 
-    Page _currentPage = Page.SelectMods;
-
-    // The mod list and the option catalog come from the lifecycle seam (composition-root work);
-    // this window only holds the player's selections.
+    // The mod list, the scenario list and the option catalog come from the lifecycle seam
+    // (composition-root work); this window only holds the player's selections.
     IReadOnlyList<ModOption> _availableMods = Array.Empty<ModOption>();
+    IReadOnlyList<ScenarioOption> _availableScenarios = Array.Empty<ScenarioOption>();
     Dictionary<string, bool> _modEnabled = new ();
+    string _selectedScenarioId = "";
+    bool _scenariosLoaded;
+    bool _scenarioListFailed;
+    // Selected once after the next scenario list reload (see RefreshScenarios).
+    string? _pendingSelectId;
     NewGameCatalog? _catalog;
 
-    string _selectedSpeciesId = "";
-    string _selectedThemeId = "";
-    string _selectedSystemId = "";
-    string _selectedBodyId = "";
-    string _selectedColonyId = "";
-    private bool _eleStart = true;
+    // Scenario id and enabled mod paths the current _catalog was loaded for. Reloaded when either
+    // differs; a failed load leaves _catalog null so Create stays disabled.
+    string? _catalogScenarioId;
+    List<string>? _catalogModPaths;
 
-    List<string> _enabledSystems = new ();
+    // The last failure from loading mods or creating the game, shown on the page so the wizard
+    // never fails silently or takes the whole client down.
+    string _errorMessage = "";
 
-    int _maxSystems = DEFAULT_NUM_SYSTEMS;
-    int _startingFunds = 100_000_000;
+    byte[] _corporationNameBuffer = Utils.BytesFromString("", NAME_BUFFER_SIZE);
+    byte[] _corporationAbbreviationBuffer = Utils.BytesFromString("", SHORTNAME_BUFFER_SIZE);
 
-    byte[] _corporationNameBuffer = Utils.BytesFromString(DEFAULT_NAME, NAME_BUFFER_SIZE);
-    byte[] _corporationAbbreviationBuffer = Utils.BytesFromString(DEFAULT_ABBREVIATION, SHORTNAME_BUFFER_SIZE);
-    byte[] _passInputBuffer = Utils.BytesFromString("", 16);
+    // The galaxy seed, shared by this screen and its quickstart button: it starts on the default and keeps what the
+    // player typed or rerolled, so quickstart uses whatever this screen shows.
+    int _masterSeed = NewGameRequests.DefaultMasterSeed;
 
-    byte[] _smPassInputbuffer = Utils.BytesFromString("", 16);
-
-    int _masterSeed = 12345678;
+    // Galaxy options, shared with quickstart like the seed. Galaxy size 0 means the scenario's own size.
+    NewGameGalaxyOptions _galaxy = new();
+    int _galaxySize = 0;
 
     Vector2 _contentRegion = new Vector2();
     Vector2 _windowPos = new Vector2();
@@ -70,7 +61,6 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     float _buttonWidth = 100f;
     private NewGameMenu()
     {
-        _masterSeed = RandomNumberGenerator.GetInt32(999999999);
     }
 
     internal static NewGameMenu GetInstance()
@@ -87,31 +77,42 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     {
         if(!IsActive) return;
 
-        if (Window.Begin("New Game Setup", _flags | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse))
+        // Without an explicit size ImGui auto-fits the first frame around the empty child regions
+        // (their height is derived from the window height) and saves a tiny window to imgui.ini.
+        // Open at a usable size, and never allow a window smaller than the wizard needs.
+        var viewport = new Vector2(_uiState.ViewPort.Size.Width, _uiState.ViewPort.Size.Height);
+        var openSize = new Vector2(Math.Min(720f, viewport.X - 40f), Math.Min(560f, viewport.Y - 40f));
+        ImGui.SetNextWindowSize(openSize, ImGuiCond.Appearing);
+        ImGui.SetNextWindowPos((viewport - openSize) / 2f, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(Math.Min(480f, openSize.X), Math.Min(360f, openSize.Y)),
+            new Vector2(float.MaxValue, float.MaxValue));
+        using (var w = Window.Scope("New Game Setup", _flags | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse))
         {
-            _contentRegion = ImGui.GetContentRegionAvail();
-            // Get window dimensions
-            _windowPos = ImGui.GetWindowPos();
-            _windowSize = ImGui.GetContentRegionAvail();
-            _footerHeight = ImGui.GetFrameHeightWithSpacing();
-
-            // Calculate content area height (window height minus footer)
-            _contentHeight = _windowSize.Y - _footerHeight;// - ImGui.GetFrameHeightWithSpacing();
-
-            switch(_currentPage)
+            if (w.Visible)
             {
-                case Page.SelectMods:
-                    DisplayModsPage();
-                    break;
-                case Page.ConfigureGalaxy:
-                    DisplayConfigureGalaxy();
-                    break;
-                case Page.SelectDetails:
-                    DisplayDetailsPage();
-                    break;
+                _contentRegion = ImGui.GetContentRegionAvail();
+                // Get window dimensions
+                _windowPos = ImGui.GetWindowPos();
+                _windowSize = ImGui.GetContentRegionAvail();
+                _footerHeight = ImGui.GetFrameHeightWithSpacing();
+
+                // Calculate content area height (window height minus footer)
+                _contentHeight = _windowSize.Y - _footerHeight;// - ImGui.GetFrameHeightWithSpacing();
+
+                DisplayPage();
+        
             }
-            Window.End();
         }
+    }
+
+    private void DisplayError()
+    {
+        if (string.IsNullOrEmpty(_errorMessage))
+            return;
+
+        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+        ImGui.TextWrapped(_errorMessage);
+        ImGui.PopStyleColor();
     }
 
     private void RefreshAvailableMods()
@@ -119,277 +120,364 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         _availableMods = _uiState.Lifecycle?.GetAvailableMods() ?? Array.Empty<ModOption>();
         foreach (var mod in _availableMods)
         {
-            if (!_modEnabled.ContainsKey(mod.Name))
-                _modEnabled[mod.Name] = mod.EnabledByDefault;
+            if (!_modEnabled.ContainsKey(mod.Namespace))
+                _modEnabled[mod.Namespace] = mod.EnabledByDefault;
         }
     }
 
-    private void DisplayModsPage()
+    private void EnsureNewGameOptions()
     {
         if (_availableMods.Count == 0)
             RefreshAvailableMods();
 
-        ImGui.BeginChild("ScrollingRegion", new Vector2(0, _contentHeight), ImGuiChildFlags.None);
-
-        DisplayHelpers.Header("Select Mods to Enable");
-        if(ImGui.BeginTable("ModsList", 4, Styles.TableFlags))
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader("Mod Name");
-            ImGui.TableNextColumn();
-            ImGui.TableHeader("Version");
-            ImGui.TableNextColumn();
-            ImGui.TableHeader("Hash");
-            ImGui.TableNextColumn();
-            ImGui.TableHeader("Enable?");
-
-            foreach(var mod in _availableMods)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(mod.Name);
-                ImGui.TableNextColumn();
-                ImGui.Text(mod.Version);
-                ImGui.TableNextColumn();
-                ImGui.Text(mod.ManifestHash);
-                var isEnabled = _modEnabled[mod.Name];
-                ImGui.TableNextColumn();
-                if(ImGui.Checkbox("###" + mod.Name + "-checkbox", ref isEnabled))
-                {
-                    _modEnabled[mod.Name] = isEnabled;
-                }
-            }
-
-            ImGui.EndTable();
-        }
-
-        ImGui.EndChild();
-        ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-
-        CancelButton();
-        ImGui.SameLine();
-
-        // Right-align the button by calculating its position
-        float buttonX = _windowSize.X - _buttonWidth - ImGui.GetStyle().WindowPadding.X;
-        ImGui.SetCursorPosX(buttonX);
-        if (ImGui.Button("Next", new Vector2(_buttonWidth, 0)) || _uiState.debugnewgame)
-        {
-            _uiState.debugnewgame = false;
-            var enabledPaths = EnabledModPaths();
-
-            // FIXME: this should show some error in the UI if no mods are selected
-            if (enabledPaths.Count > 0 && _uiState.Lifecycle != null)
-            {
-                _catalog = _uiState.Lifecycle.LoadMods(enabledPaths);
-                _selectedSpeciesId = _catalog.Species.FirstOrDefault()?.Id ?? "";
-                _selectedThemeId = _catalog.Themes.FirstOrDefault()?.Id ?? "";
-                _selectedColonyId = _catalog.Colonies.FirstOrDefault()?.Id ?? "";
-
-                // Enable all the startable systems by default
-                _enabledSystems.Clear();
-                foreach (var system in _catalog.Systems)
-                {
-                    if (system.StartingBodies.Count == 0)
-                        continue;
-                    _enabledSystems.Add(system.Id);
-                }
-                _selectedSystemId = _enabledSystems.Any() ? _enabledSystems.First() : "";
-                ResetSelectedBodyId();
-
-                _currentPage = Page.ConfigureGalaxy;
-            }
-        }
-        ImGui.EndChild();
-    }
-
-    private void DisplayConfigureGalaxy()
-    {
-        ImGui.BeginChild("ScrollingRegion", new Vector2(0, _contentHeight), ImGuiChildFlags.None);
-
-        DisplayHelpers.Header("Select pre-configured Systems to include");
-
-        if(_catalog != null && ImGui.BeginTable("SystemsSelection", 2, Styles.TableFlags))
-        {
-            ImGui.TableSetupColumn("Name");
-            ImGui.TableSetupColumn("Include");
-            ImGui.TableHeadersRow();
-
-            foreach(var system in _catalog.Systems)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(system.Name);
-                ImGui.TableNextColumn();
-                bool enabled = _enabledSystems.Contains(system.Id);
-                if(ImGui.Checkbox("###" + system.Id, ref enabled))
-                {
-                    if(!enabled)
-                        _enabledSystems.Remove(system.Id);
-                    else
-                        _enabledSystems.Add(system.Id);
-                }
-
-            }
-            ImGui.EndTable();
-        }
-
-        ImGui.EndChild();
-        ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-
-        CancelButton();
-        ImGui.SameLine();
-
-        if (ImGui.Button("Back", new Vector2(_buttonWidth, 0)))
-        {
-            _currentPage = Page.SelectMods;
-        }
-        ImGui.SameLine();
-        // Right-align the button by calculating its position
-        float buttonX = _windowSize.X - _buttonWidth - ImGui.GetStyle().WindowPadding.X;
-        ImGui.SetCursorPosX(buttonX);
-        if (ImGui.Button("Next", new Vector2(_buttonWidth, 0)))
-        {
-            _currentPage = Page.SelectDetails;
-        }
-        ImGui.EndChild();
-    }
-
-    private void DisplayDetailsPage()
-    {
-        if (_catalog == null)
+        if (_scenariosLoaded || _uiState.Lifecycle == null)
             return;
 
+        try
+        {
+            _availableScenarios = _uiState.Lifecycle.GetAvailableScenarios();
+            _scenarioListFailed = false;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"New game: failed to list scenarios: {ex}");
+            _errorMessage = $"Could not list scenarios: {ex.Message}";
+            _availableScenarios = Array.Empty<ScenarioOption>();
+            _scenarioListFailed = true;
+        }
+
+        _scenariosLoaded = true;
+        if (_pendingSelectId != null)
+        {
+            var saved = _availableScenarios.FirstOrDefault(s => s.Id == _pendingSelectId);
+            _pendingSelectId = null;
+            if (saved != null)
+                SelectScenario(saved);
+        }
+        if (_scenarioListFailed || !string.IsNullOrEmpty(_selectedScenarioId))
+            return;
+
+        ScenarioOption? firstSelectable = null;
+        ScenarioOption? firstDefault = null;
+        foreach (var scenario in _availableScenarios)
+        {
+            if (ScenarioCompatibility.NotInstalledMods(scenario, _availableMods).Count > 0)
+                continue;
+            if (firstSelectable == null)
+                firstSelectable = scenario;
+            if (scenario.DefaultEnabled)
+            {
+                firstDefault = scenario;
+                break;
+            }
+        }
+
+        var pick = firstDefault ?? firstSelectable;
+        if (pick != null)
+            SelectScenario(pick);
+    }
+
+    /// <summary>Reloads the scenario list on the next frame and selects <paramref name="selectId"/>
+    /// when it is listed. The catalog reloads too, so a re-saved scenario shows its new start.</summary>
+    internal void RefreshScenarios(string selectId)
+    {
+        _scenariosLoaded = false;
+        _pendingSelectId = selectId;
+        _catalogScenarioId = null;
+    }
+
+    private ScenarioOption? SelectedScenario()
+        => _availableScenarios.FirstOrDefault(s => s.Id == _selectedScenarioId);
+
+    private void SelectScenario(ScenarioOption next)
+    {
+        var previous = SelectedScenario();
+        if (previous != null && previous.Id == next.Id)
+            return;
+        ScenarioCompatibility.ApplySelection(previous, next, _modEnabled, _availableMods);
+        _selectedScenarioId = next.Id;
+    }
+
+    /// <summary>
+    /// The red error for the scenario list. A load or create failure does not use these
+    /// messages, so a valid selection leaves that failure on screen.
+    /// </summary>
+    private void UpdateScenarioGate()
+    {
+        if (_scenarioListFailed)
+            return;
+
+        if (_availableScenarios.Count == 0)
+        {
+            _errorMessage = "No scenarios are installed. Add a folder with a scenarioInfo.json in a scenarios directory next to the mods.";
+            return;
+        }
+
+        var scenario = SelectedScenario();
+        if (scenario == null
+            || ScenarioCompatibility.NotInstalledMods(scenario, _availableMods).Count > 0)
+        {
+            _errorMessage = "Select a scenario to continue.";
+            return;
+        }
+
+        if (_errorMessage.StartsWith("No scenarios are installed.")
+            || _errorMessage == "Select a scenario to continue.")
+            _errorMessage = "";
+    }
+
+    /// <summary>
+    /// Reloads the catalog when the selected scenario or the enabled mod set is not what the
+    /// current catalog was loaded for. A scenario change (including the first selection) refills
+    /// the corporation name and abbreviation from DefaultStart; a mod toggle does not.
+    /// </summary>
+    private void EnsureCatalogCurrent()
+    {
+        var selected = SelectedScenario();
+        if (selected == null
+            || _scenarioListFailed
+            || ScenarioCompatibility.NotInstalledMods(selected, _availableMods).Count > 0)
+        {
+            return;
+        }
+
+        foreach (var mod in _availableMods)
+        {
+            if (ScenarioCompatibility.IsRequired(selected, mod.Namespace))
+                _modEnabled[mod.Namespace] = true;
+        }
+
+        var enabledPaths = EnabledModPaths();
+        bool scenarioChanged = _catalogScenarioId != _selectedScenarioId;
+        bool modsChanged = _catalogModPaths == null || !enabledPaths.SequenceEqual(_catalogModPaths);
+        if (!scenarioChanged && !modsChanged)
+            return;
+
+        _catalogScenarioId = _selectedScenarioId;
+        _catalogModPaths = new List<string>(enabledPaths);
+
+        NewGameCatalog? catalog = null;
+        if (enabledPaths.Count == 0)
+        {
+            _errorMessage = "Select at least one mod to continue.";
+        }
+        else if (_uiState.Lifecycle != null)
+        {
+            try
+            {
+                // The manifest path too: a user scenario is not in the discovered set, so its id alone does not load.
+                catalog = _uiState.Lifecycle.LoadMods(enabledPaths, _selectedScenarioId, selected.ManifestPath);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"New game: failed to load mods: {ex}");
+                _errorMessage = $"Could not load the selected mods: {ex.Message}";
+            }
+        }
+
+        _catalog = catalog;
+        if (catalog == null)
+            return;
+
+        _errorMessage = "";
+        if (!scenarioChanged)
+            return;
+
+        var start = catalog.DefaultStart;
+        _corporationNameBuffer = Utils.BytesFromString(start?.FactionName ?? "", NAME_BUFFER_SIZE);
+        _corporationAbbreviationBuffer = Utils.BytesFromString(start?.FactionAbbreviation ?? "", SHORTNAME_BUFFER_SIZE);
+    }
+
+    private void DisplayPage()
+    {
+        EnsureNewGameOptions();
+        UpdateScenarioGate();
+        EnsureCatalogCurrent();
+
         ImGui.BeginChild("ScrollingRegion", new Vector2(0, _contentHeight), ImGuiChildFlags.None);
 
-        DisplayHelpers.Header("CORPORTATION SETUP");
+        DisplayHelpers.Header("Select Scenario");
+        DisplayError();
+
+        foreach (var scenario in _availableScenarios)
+        {
+            var missing = ScenarioCompatibility.NotInstalledMods(scenario, _availableMods);
+            bool selectable = missing.Count == 0;
+            if (!selectable)
+                ImGui.BeginDisabled();
+
+            string label = scenario.IsUser ? scenario.Name + " (yours)" : scenario.Name;
+            if (ImGui.Selectable(label + "###" + scenario.Id, scenario.Id == _selectedScenarioId))
+                SelectScenario(scenario);
+
+            ImGui.Indent();
+            ImGui.Text(scenario.Id);
+            if (scenario.IsUser)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Edit###edit-" + scenario.Id))
+                {
+                    string folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(scenario.ManifestPath) ?? "");
+                    ScenarioCreatorWindow.GetInstance().OpenForEdit(folder);
+                }
+            }
+            if (!string.IsNullOrEmpty(scenario.Description))
+                ImGui.TextWrapped(scenario.Description);
+            if (scenario.RequiredMods.Count == 0)
+                ImGui.Text("Required mods: none");
+            else
+                ImGui.TextWrapped("Required mods: " + string.Join(", ", scenario.RequiredMods));
+            if (!selectable)
+                ImGui.Text("Missing mod: " + string.Join(", ", missing) + " (not installed)");
+            ImGui.Unindent();
+
+            if (!selectable)
+                ImGui.EndDisabled();
+            ImGui.Separator();
+        }
+
+        var selected = SelectedScenario();
+        var enabledNames = new List<string>();
+        foreach (var mod in _availableMods)
+        {
+            if (ScenarioCompatibility.IsRequired(selected, mod.Namespace))
+                _modEnabled[mod.Namespace] = true;
+            if (_modEnabled.TryGetValue(mod.Namespace, out bool on) && on)
+                enabledNames.Add(mod.Name);
+        }
+
+        string modsHeader = "Mods (" + enabledNames.Count + " enabled";
+        if (enabledNames.Count > 0)
+            modsHeader += ": " + string.Join(", ", enabledNames);
+        modsHeader += ")###mods-header";
+
+        if (ImGui.CollapsingHeader(modsHeader))
+        {
+            if (ImGui.BeginTable("ModsList", 4, Styles.TableFlags))
+            {
+                ImGui.TableNextColumn();
+                ImGui.TableHeader("Mod Name");
+                ImGui.TableNextColumn();
+                ImGui.TableHeader("Version");
+                ImGui.TableNextColumn();
+                ImGui.TableHeader("Hash");
+                ImGui.TableNextColumn();
+                ImGui.TableHeader("Enable?");
+
+                string requiredBy = selected == null ? "" : selected.Name;
+                foreach (var mod in _availableMods)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.Text(mod.Name);
+                    ImGui.TableNextColumn();
+                    ImGui.Text(mod.Version);
+                    ImGui.TableNextColumn();
+                    ImGui.Text(mod.ManifestHash);
+                    bool required = ScenarioCompatibility.IsRequired(selected, mod.Namespace);
+                    _modEnabled.TryGetValue(mod.Namespace, out bool isEnabled);
+                    if (required)
+                        isEnabled = true;
+                    ImGui.TableNextColumn();
+                    if (required)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Checkbox("###" + mod.Namespace + "-checkbox", ref isEnabled) && !required)
+                        _modEnabled[mod.Namespace] = isEnabled;
+                    if (required)
+                    {
+                        ImGui.EndDisabled();
+                        ImGui.SameLine();
+                        ImGui.Text("(required by " + requiredBy + ")");
+                    }
+                }
+
+                ImGui.EndTable();
+            }
+        }
+
+        EnsureCatalogCurrent();
+
+        DisplayHelpers.Header("CORPORATION");
         ImGui.InputText("Corporation Name", _corporationNameBuffer, NAME_BUFFER_SIZE);
         ImGui.InputText("Corporation Abbreviation", _corporationAbbreviationBuffer, SHORTNAME_BUFFER_SIZE);
 
-        var display = _catalog.Species.FirstOrDefault(s => s.Id == _selectedSpeciesId)?.Name ?? "";
-        if(ImGui.BeginCombo("Select Species", display))
-        {
-            foreach(var species in _catalog.Species)
-            {
-                if(ImGui.Selectable(species.Name, _selectedSpeciesId.Equals(species.Id)))
-                {
-                    _selectedSpeciesId = species.Id;
-                }
-            }
-            ImGui.EndCombo();
-        }
-
-        display = _catalog.Themes.FirstOrDefault(t => t.Id == _selectedThemeId)?.Name ?? "";
-        if(ImGui.BeginCombo("Select Theme", display))
-        {
-            foreach(var theme in _catalog.Themes)
-            {
-                if(ImGui.Selectable(theme.Name, _selectedThemeId.Equals(theme.Id)))
-                {
-                    _selectedThemeId = theme.Id;
-                }
-            }
-            ImGui.EndCombo();
-        }
-
-        display = _catalog.Colonies.FirstOrDefault(c => c.Id == _selectedColonyId)?.Name ?? "";
-        if(ImGui.BeginCombo("Starting Corporation Configuration", display))
-        {
-            foreach(var colony in _catalog.Colonies)
-            {
-                if(ImGui.Selectable(colony.Name, _selectedColonyId.Equals(colony.Id)))
-                {
-                    _selectedColonyId = colony.Id;
-                }
-            }
-            ImGui.EndCombo();
-        }
-
-        display = _catalog.Systems.FirstOrDefault(s => s.Id == _selectedSystemId)?.Name
-            ?? (_selectedSystemId.Equals("random") ? "Randomly Generated" : "");
-        if(ImGui.BeginCombo("Select Starting System", display))
-        {
-            foreach(var system in _catalog.Systems.Where(s => _enabledSystems.Contains(s.Id)))
-            {
-                if(ImGui.Selectable(system.Name, _selectedSystemId.Equals(system.Id)))
-                {
-                    _selectedSystemId = system.Id;
-                    ResetSelectedBodyId();
-                }
-            }
-            ImGui.Separator();
-            if(ImGui.Selectable("Randomly Generated", _selectedSystemId.Equals("random")))
-            {
-                _selectedSystemId = "random";
-            }
-            ImGui.EndCombo();
-        }
-
-        if(!_selectedSystemId.Equals("random") && !string.IsNullOrEmpty(_selectedSystemId))
-        {
-            var selectedSystem = _catalog.Systems.FirstOrDefault(s => s.Id == _selectedSystemId);
-            display = selectedSystem?.StartingBodies.FirstOrDefault(b => b.Id == _selectedBodyId)?.Name ?? "";
-            if(selectedSystem != null && ImGui.BeginCombo("Select Starting Location", display))
-            {
-                foreach(var body in selectedSystem.StartingBodies)
-                {
-                    if(ImGui.Selectable(body.Name, _selectedBodyId.Equals(body.Id)))
-                    {
-                        _selectedBodyId = body.Id;
-                    }
-                }
-                ImGui.EndCombo();
-            }
-        }
-
-        int tempStartingFunds = _startingFunds;
-
-        if (ImGui.SliderInt("Starting Funds", ref tempStartingFunds,
-                            MIN_STARTING_FUNDS, MAX_STARTING_FUNDS,
-                            tempStartingFunds.ToString("C0", CultureInfo.CurrentCulture),
-                            ImGuiSliderFlags.ClampOnInput))
-        {
-            // Round to the nearest million when the value changes
-            _startingFunds = (int)Math.Round(tempStartingFunds / 1000000.0) * 1000000;
-        }
-
         ImGui.NewLine();
         DisplayHelpers.Header("GAME OPTIONS");
-
         ImGui.InputInt("Game Seed", ref _masterSeed);
-        ImGui.InputInt("Galaxy Size", ref _maxSystems);
-        if(ImGui.IsItemHovered())
-        {
-            DisplayHelpers.DescriptiveTooltip(
-                "Galaxy Size",
-                "",
-                "How many playable star systems the galaxy will have.");
-        }
-        ImGui.Checkbox("Include ELE", ref _eleStart);
-        if(ImGui.IsItemHovered())
-        {
-            DisplayHelpers.DescriptiveTooltip(
-                "End of Life Event",
-                "",
-                "Adds an end of life event the player must endeavor to discover and prevent.");
-        }
+        ImGui.SameLine();
+        if (ImGui.Button("Reroll"))
+            _masterSeed = RandomNumberGenerator.GetInt32(999999999);
+
+        DisplayGalaxyOptions();
 
         ImGui.EndChild();
         ImGui.BeginChild("Footer", new Vector2(0, _footerHeight), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 
         CancelButton();
         ImGui.SameLine();
-
-        if (ImGui.Button("Back", new Vector2(_buttonWidth, 0)))
-        {
-            _currentPage = Page.ConfigureGalaxy;
-        }
+        if (_uiState.Scenarios == null)
+            ImGui.BeginDisabled();
+        if (ImGui.Button("Scenario creator..."))
+            ScenarioCreatorWindow.GetInstance().OpenNew();
+        if (_uiState.Scenarios == null)
+            ImGui.EndDisabled();
         ImGui.SameLine();
-        // Right-align the button by calculating its position
+
         float buttonX = _windowSize.X - _buttonWidth - ImGui.GetStyle().WindowPadding.X;
         ImGui.SetCursorPosX(buttonX);
-        if (ImGui.Button("Create Game!", new Vector2(_buttonWidth, 0)))
+        bool canCreate = selected != null
+            && !_scenarioListFailed
+            && ScenarioCompatibility.NotInstalledMods(selected, _availableMods).Count == 0
+            && _catalog != null;
+        if (!canCreate)
+            ImGui.BeginDisabled();
+        bool create = ImGui.Button("Create", new Vector2(_buttonWidth, 0));
+        if (!canCreate)
+            ImGui.EndDisabled();
+        if ((create || _uiState.debugnewgame) && canCreate)
         {
+            _uiState.debugnewgame = false;
             CreateNewGame();
         }
         ImGui.EndChild();
+    }
+
+    /// <summary>Galaxy size, shape, links per star and the starting-system band (see docs/design/determinism.md).</summary>
+    void DisplayGalaxyOptions()
+    {
+        ImGui.NewLine();
+        DisplayHelpers.Header("GALAXY");
+        int scenarioSize = _catalog?.DefaultStart?.MaxSystems ?? 0;
+        int size = _galaxySize > 0 ? _galaxySize : scenarioSize;
+        if (ImGui.InputInt("Galaxy Size (systems)", ref size))
+            _galaxySize = Math.Clamp(size, 2, NewGameGalaxyOptions.MaxGalaxySize);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Star systems in the galaxy, including the pre-made ones. Up to {NewGameGalaxyOptions.MaxGalaxySize}. Systems are only generated when explored.");
+
+        int shape = Math.Max(0, Array.IndexOf(NewGameGalaxyOptions.Shapes, _galaxy.Shape));
+        if (ImGui.Combo("Galaxy Shape", ref shape, NewGameGalaxyOptions.Shapes, NewGameGalaxyOptions.Shapes.Length))
+            _galaxy.Shape = NewGameGalaxyOptions.Shapes[shape];
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Layout of the galaxy map. Does not change which systems link up.");
+
+        int minLinks = _galaxy.MinLinks, maxLinks = _galaxy.MaxLinks;
+        float average = (float)_galaxy.AverageLinks;
+        if (ImGui.InputInt("Fewest Jump Points per System", ref minLinks))
+            _galaxy.MinLinks = Math.Clamp(minLinks, 1, _galaxy.MaxLinks);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("1 allows dead-end systems.");
+        if (ImGui.InputInt("Most Jump Points per System", ref maxLinks))
+            _galaxy.MaxLinks = Math.Clamp(maxLinks, _galaxy.MinLinks, 12);
+        if (DotSlider.SliderFloat("Average Jump Points per System", ref average, _galaxy.MinLinks, _galaxy.MaxLinks, "%.1f"))
+            _galaxy.AverageLinks = average;
+        _galaxy.AverageLinks = Math.Clamp(_galaxy.AverageLinks, _galaxy.MinLinks, _galaxy.MaxLinks);
+
+        int bandMin = _galaxy.MinStartSeparationJumps, bandMax = _galaxy.MaxStartSeparationJumps, startLinks = _galaxy.StartingSystemLinks;
+        if (ImGui.InputInt("Starting Systems at Least (jumps apart)", ref bandMin))
+            _galaxy.MinStartSeparationJumps = Math.Clamp(bandMin, 0, _galaxy.MaxStartSeparationJumps);
+        if (ImGui.InputInt("Starting Systems at Most (jumps apart)", ref bandMax))
+            _galaxy.MaxStartSeparationJumps = Math.Max(bandMax, _galaxy.MinStartSeparationJumps);
+        if (ImGui.InputInt("Jump Points from a Starting System", ref startLinks))
+            _galaxy.StartingSystemLinks = Math.Clamp(startLinks, 1, 6);
     }
 
     private List<string> EnabledModPaths()
@@ -398,7 +486,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         foreach(var mod in _availableMods)
         {
-            if(_modEnabled.TryGetValue(mod.Name, out bool enabled) && enabled)
+            if(_modEnabled.TryGetValue(mod.Namespace, out bool enabled) && enabled)
             {
                 enabledMods.Add(mod.ManifestPath);
             }
@@ -409,37 +497,47 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     void CreateNewGame()
     {
-        if (_uiState.Lifecycle == null)
+        if (_uiState.Lifecycle == null || _catalog == null)
             return;
 
-        var request = new NewGameRequest(
-            ModManifestPaths: EnabledModPaths(),
-            FactionName: Utils.StringFromBytes(_corporationNameBuffer),
-            FactionAbbreviation: Utils.StringFromBytes(_corporationAbbreviationBuffer),
-            SpeciesId: _selectedSpeciesId,
-            ColonyId: _selectedColonyId,
-            SystemId: _selectedSystemId,
-            BodyId: _selectedBodyId,
-            EnabledSystems: _enabledSystems.ToList(),
-            MaxSystems: _maxSystems,
-            MasterSeed: _masterSeed,
-            StartingFunds: _startingFunds,
-            EleStart: _eleStart,
-            SMPassword: Utils.StringFromBytes(_smPassInputbuffer),
-            PlayerPassword: Utils.StringFromBytes(_passInputBuffer));
+        try
+        {
+            var selectedScenario = SelectedScenario();
+            var request = NewGameRequests.FromDefaultStart(
+                _catalog,
+                EnabledModPaths(),
+                Utils.StringFromBytes(_corporationNameBuffer),
+                Utils.StringFromBytes(_corporationAbbreviationBuffer),
+                _masterSeed,
+                selectedScenario?.ManifestPath);
+            request = request with
+            {
+                Galaxy = _galaxy.Clone(),
+                MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
+            };
 
-        var activation = _uiState.Lifecycle.CreateNewGame(request);
-        if (activation == null) return;
+            var activation = _uiState.Lifecycle.CreateNewGame(request);
+            if (activation == null)
+            {
+                _errorMessage = "Could not create the game: the chosen system and starting location were not found.";
+                return;
+            }
 
-        _uiState.ActivateGameUI(activation);
+            _uiState.ActivateGameUI(activation);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"New game: failed to create the game: {ex}");
+            _errorMessage = $"Could not create the game: {ex.Message}";
+            return;
+        }
+
+        _errorMessage = "";
         IsActive = false;
-        _currentPage = Page.SelectMods;
-    }
-
-    private void ResetSelectedBodyId()
-    {
-        var system = _catalog?.Systems.FirstOrDefault(s => s.Id == _selectedSystemId);
-        _selectedBodyId = system?.StartingBodies.FirstOrDefault()?.Id ?? "";
+        // Reload and refill the corporation fields the next time the window opens.
+        _catalog = null;
+        _catalogScenarioId = null;
+        _catalogModPaths = null;
     }
 
     private void CancelButton()
@@ -452,13 +550,28 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     }
 
     /// <summary>
-    /// Creates a new game instantly with default settings, bypassing the wizard
+    /// Creates a new game instantly with default settings, bypassing the wizard.
+    /// Returns a player-facing error message, or null when the game was created.
     /// </summary>
-    public static void QuickstartGame()
+    public static string? QuickstartGame()
     {
-        var activation = _uiState.Lifecycle?.Quickstart();
-        if (activation == null) return;
+        try
+        {
+            // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
+            int seed = _uiState.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
+            var activation = screen != null
+                ? _uiState.Lifecycle?.Quickstart(seed, screen._galaxy.Clone(), screen._galaxySize > 0 ? screen._galaxySize : null)
+                : _uiState.Lifecycle?.Quickstart(seed);
+            if (activation == null)
+                return "Quickstart: could not create the game.";
 
-        _uiState.ActivateGameUI(activation);
+            _uiState.ActivateGameUI(activation);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Quickstart: {ex}");
+            return ex.Message;
+        }
     }
 }

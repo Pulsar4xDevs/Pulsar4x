@@ -18,6 +18,7 @@ public class AssignScientistOrder : EntityAction
     public override string Details => "Instantly assigns a scientist to a lab";
 
     internal override Entity EntityCommanding => _labEntity;
+    protected override void BindCommanding(Entity entity) => _labEntity = entity;
 
     private Entity _labEntity;
     private int _scientistId;
@@ -26,6 +27,7 @@ public class AssignScientistOrder : EntityAction
     {
         _labEntity = labEntity;
         _scientistId = scientistId;
+        UseActionLanes = false;
     }
 
     public static AssignScientistOrder Create(Entity labEntity, int scientistId)
@@ -40,6 +42,7 @@ public class AssignScientistOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
+        _isFinished = true;
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -49,12 +52,15 @@ public class AssignScientistOrder : EntityAction
         if(!scientist.TryGetDataBlob<CommanderDB>(out var commanderDB))
             return;
 
+        int previousId = researcherDB.ScientistId;
+
         // Need to find the current assignment and unassign them
         if(commanderDB.AssignedTo >= 0)
         {
             if(_labEntity.Manager.TryGetGlobalEntityById(commanderDB.AssignedTo, out var previousLab))
             {
-                var unassignOrder = UnassignScientistOrder.Create(previousLab, scientist.Id);
+                bool sameChair = previousLab.Id == _labEntity.Id;
+                var unassignOrder = UnassignScientistOrder.Create(previousLab, scientist.Id, silent: sameChair);
                 _labEntity.Manager.Game.OrderHandler.HandleOrder(unassignOrder);
             }
         }
@@ -63,8 +69,20 @@ public class AssignScientistOrder : EntityAction
         researcherDB.ScientistId = _scientistId;
         commanderDB.AssignedTo = _labEntity.Id;
 
+        if (previousId != _scientistId)
+        {
+            var book = ShipLogBook.LabBook(_labEntity);
+            if (book != null)
+            {
+                if (previousId >= 0
+                    && _labEntity.Manager.TryGetGlobalEntityById(previousId, out var previous))
+                    ShipLogBook.NoteLeftPost(book, previous, atDateTime, "the lab");
+                ShipLogBook.NoteTookPost(book, scientist, atDateTime, "the lab");
+            }
+        }
+
         // From the lab perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyLabScientistAssigned,
                     atDateTime,
@@ -74,7 +92,7 @@ public class AssignScientistOrder : EntityAction
                     _labEntity.Id));
 
         // From the scientist perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.ScientistAssignedToLab,
                     atDateTime,
@@ -86,7 +104,7 @@ public class AssignScientistOrder : EntityAction
 
     internal override bool IsFinished()
     {
-        return true;
+        return _isFinished;
     }
 
     internal override bool IsValidCommand(Game game)

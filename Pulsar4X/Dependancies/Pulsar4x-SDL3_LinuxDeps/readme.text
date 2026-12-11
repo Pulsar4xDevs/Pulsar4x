@@ -1,16 +1,11 @@
-This script attempts to create the SDL3 dependancies for linux distrubutions
-The goal is to build to the steam sniper SKD,
-This avoids versioning conflicts with eg glibc
-run the script `./Build-SDL3.sh` it will: 
-create a docker with the steam sniper SDK.
+Linux SDL3 / SDL_image / SDL_ttf / SDL3-CS build script.
 
-We should only need to run this script when we want to update to a newer version of SDL3 andor SDL3-cs
+Newcomers do not run this. The binaries are checked in under
+Pulsar4X.Client/Libs. Maintainers who are deliberately updating SDL should
+follow Pulsar4X/docs/native-deps.md: bump the pins in
+Pulsar4X/Dependancies/versions.sh, then run Build-SDL3.sh (from any
+directory; it needs Docker). The script builds inside the Steam Runtime
+sniper SDK so the natives keep a glibc 2.29 floor.
 
-Build SDL3
-Build SDL3 image
-Build ttf
-Build SDL3CS 
-
-note that we are forcing sdl3cs to use .net8 and langversion 12.
-.net 10 will have versioning issues with steam sniper. 
-
+The Windows and macOS natives have their own scripts: Windows_NativeDeps/Build-Windows.sh
+(cross-build on Linux) and macOS_NativeDeps/Build-macOS.sh (run on a Mac).

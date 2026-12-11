@@ -53,10 +53,11 @@
           "Units": "kg",
           "DescriptionFormula": "'Mass of explosive'",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -82,7 +83,7 @@
           "Name": "Frag Count",
           "DescriptionFormula": "'Number of individual fragments'",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "0",
           "StepFormula": "1",
@@ -112,7 +113,7 @@
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass0'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'))",
-          "AttributeType": "Pulsar4X.Atb.OrdnanceExplosivePayload"
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceExplosivePayload"
         },
         {
           "Name": "Liner Radius",
@@ -123,6 +124,7 @@
           "MaxFormula": "500",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "10"
         },
         {
@@ -174,7 +176,7 @@
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'))",
-          "AttributeType": "Pulsar4X.Atb.OrdnanceShapedPayload"
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
         },
         {
           "Name": "Submunition Type",
@@ -182,13 +184,13 @@
           "DescriptionFormula": "'Pre-Designed missile to use as a submunition'",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiOrdnanceSelectionList",
-          "PropertyFormula": "0"
+          "PropertyFormula": "''"
         },
         {
           "Name": "Submunition Count",
           "DescriptionFormula": "'Number of submunitions in this payload'",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "180",
           "MinFormula": "25",
           "StepFormula": "1",
@@ -213,7 +215,7 @@
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass2'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'))",
-          "AttributeType": "Pulsar4X.Atb.OrdnanceSubmunitionsPayload"
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceSubmunitionsPayload"
         }
       ]
     }
@@ -245,7 +247,7 @@
           "Name": "Engine Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the engine'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10",
           "MinFormula": "1",
           "StepFormula": "1",
@@ -331,6 +333,7 @@
           "MaxFormula": "2500",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "0.1"
         },
         {
@@ -350,6 +353,7 @@
           "MaxFormula": "1e12",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "470"
         },
         {
@@ -361,6 +365,7 @@
           "MaxFormula": "TechData('tech-antenna-bandwidth')",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -394,6 +399,7 @@
           "MaxFormula": "1000",
           "MinFormula": "0.1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -405,6 +411,7 @@
           "MaxFormula": "86400",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "3600"
         },
         {
@@ -419,7 +426,7 @@
           "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TriggerType)'",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'))",
-          "AttributeType": "Pulsar4X.Atb.ElectronicsSuite"
+          "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {
           "Name": "SensorDatablobArguments",
@@ -459,11 +466,12 @@
         {
           "Name": "Rack Size",
           "DescriptionFormula": "''",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {
@@ -481,6 +489,7 @@
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {
@@ -491,6 +500,7 @@
           "MaxFormula": "1000000",
           "MinFormula": "100",
           "StepFormula": "100",
+          "LogScale": true,
           "PropertyFormula": "50000"
         },
         {
@@ -504,13 +514,13 @@
           "Name": "DBargsStor",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs('ordnance-storage', PropertyValue('Total Cargo Stored'))",
-          "AttributeType": "Pulsar4X.Storage.VolumeStorageAtb"
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
         },
         {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
-          "AttributeType": "Pulsar4X.Datablobs.StorageTransferRateAtbDB"
+          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]
     }

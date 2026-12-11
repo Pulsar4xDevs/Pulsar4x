@@ -1,0 +1,49 @@
+<Project>
+  <!--
+    `dotnet publish Pulsar4X.Client.Host -c Release -r <rid> (self-contained)` makes the folder a player unzips and runs
+    (tools/release.py does that for every RID and zips it). Imported by Pulsar4X.Client.Host.csproj. Natives come from
+    build/Natives.targets; this file adds the rest of what a player needs.
+
+      - a folder publish, never single-file: OrbitalMath and the other LGPL libraries stay separate dlls, so they can be
+        replaced (LGPL relinking)
+      - no trimming (the engine and the mod loader use reflection and Json.NET)
+      - the mods (GameData) as <app>/Data, which Pulsar4X.Client.Host uses when it exists (see Program.cs)
+      - LICENSE, COPYING, THIRD-PARTY-NOTICES.md, LICENSES/ and OrbitalMath's licence texts
+      - Linux: invariant globalization, so the game starts on machines without libicu (-p:PulsarInvariantGlobalization=false
+        to turn it off)
+  -->
+  <PropertyGroup>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+    <PulsarRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</PulsarRepoRoot>
+    <PulsarInvariantGlobalization Condition="'$(PulsarInvariantGlobalization)' == '' And '$(RuntimeIdentifier)' != '' And $(RuntimeIdentifier.StartsWith('linux'))">true</PulsarInvariantGlobalization>
+    <InvariantGlobalization Condition="'$(PulsarInvariantGlobalization)' == 'true'">true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(MSBuildProjectDirectory)/../GameData/**/*" Link="Data/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PulsarRepoRoot)LICENSE;$(PulsarRepoRoot)COPYING;$(PulsarRepoRoot)THIRD-PARTY-NOTICES.md" Link="%(Filename)%(Extension)"
+             CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PulsarRepoRoot)LICENSES/**/*" Link="LICENSES/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <!-- OrbitalMath's licence texts: from the built library's folder, or from the source checkout when OrbitalMathPath is set. -->
+    <Content Include="$(OrbitalMathPath)/COPYING;$(OrbitalMathPath)/COPYING.LESSER;$(OrbitalMathPath)/LICENSE" Condition="'$(OrbitalMathPath)' != ''"
+             Link="LICENSES/OrbitalMath/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PulsarRepoRoot)Pulsar4X/lib/OrbitalMath/COPYING;$(PulsarRepoRoot)Pulsar4X/lib/OrbitalMath/COPYING.LESSER;$(PulsarRepoRoot)Pulsar4X/lib/OrbitalMath/LICENSE;$(PulsarRepoRoot)Pulsar4X/lib/OrbitalMath/ORBITALMATH_COMMIT" Condition="'$(OrbitalMathPath)' == ''"
+             Link="LICENSES/OrbitalMath/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PulsarRepoRoot)Pulsar4X/lib/OrbitalMath/LICENSES/*" Condition="'$(OrbitalMathPath)' == ''"
+             Link="LICENSES/OrbitalMath/%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The osx libraries are not checked in yet (build/Natives.targets); say so instead of publishing a folder that cannot start. -->
+  <Target Name="WarnIfNoNatives" BeforeTargets="PrepareForPublish" Condition="'$(PulsarNativeRid)' != ''">
+    <ItemGroup>
+      <_PulsarNativeFound Include="$(MSBuildProjectDirectory)/../Pulsar4X.Client/Libs/$(PulsarNativeRid)/*" Exclude="$(MSBuildProjectDirectory)/../Pulsar4X.Client/Libs/$(PulsarNativeRid)/README*" />
+    </ItemGroup>
+    <Warning Condition="'@(_PulsarNativeFound)' == ''"
+             Text="Pulsar4X.Client/Libs/$(PulsarNativeRid) has no native libraries yet, so this publish will not start. See Pulsar4X/docs/releasing.md." />
+  </Target>
+</Project>

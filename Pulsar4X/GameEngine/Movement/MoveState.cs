@@ -15,7 +15,7 @@ public class PositionDB : TreeHierarchyDB, IPosition
 {
     /// <summary>
     /// Most objects should have a movetype. none should be used in rare occasions eg anomalies/jump points.
-    /// ships at None type objects should remain warping with a speed of zero, but be using warp resources.
+    /// A ship that drops out of warp at one of these is parked on it until the next order.
     /// </summary>
     public enum MoveTypes
     {
@@ -25,18 +25,112 @@ public class PositionDB : TreeHierarchyDB, IPosition
         NewtonComplex,
         Warp,
     }
-    [JsonProperty]
     public MoveTypes MoveType { get; internal set; }
 
     public KeplerElements GetKeplerElements { get; internal set; }
 
-    public Vector3 RelativePosition { get; internal set; }
+    [JsonIgnore]
+    private Vector3 _relativePosition;
 
+    /// <summary>
+    /// Position relative to <see cref="TreeHierarchyDB.Parent"/>, in m.
+    /// A body on the slow orbit cadence (<see cref="OrbitUpdateSlowDB"/>) is not refreshed every
+    /// 5 minutes; its getter solves the orbit for the system's current time instead, so readers
+    /// (sensors, map, planners) never see an hour-old cache.
+    /// </summary>
+    public Vector3 RelativePosition
+    {
+        get
+        {
+            var orbit = ExactOrbit;
+            if (orbit != null)
+                return ExactRelativePosition(orbit);
+            return _relativePosition;
+        }
+        internal set
+        {
+            var lk = _exactLock;
+            if (lk == null)
+            {
+                _relativePosition = value;
+                return;
+            }
+            lock (lk)
+            {
+                _relativePosition = value;
+                _exactValid = false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Set while the owning body is on the slow orbit cadence. Not saved: the orbit
+    /// processor relinks it on its first pass after a load.
+    /// </summary>
+    [JsonIgnore]
+    internal OrbitDB? ExactOrbit { get; private set; }
+    [JsonIgnore]
+    private DateTime _exactAt;
+    [JsonIgnore]
+    private bool _exactValid;
+    [JsonIgnore]
+    private object? _exactLock;
+
+    internal void LinkExactOrbit(OrbitDB orbit)
+    {
+        _exactLock ??= new object();
+        lock (_exactLock)
+        {
+            ExactOrbit = orbit;
+            _exactValid = false;
+        }
+    }
+
+    internal void UnlinkExactOrbit()
+    {
+        var lk = _exactLock;
+        if (lk == null)
+        {
+            ExactOrbit = null;
+            return;
+        }
+        lock (lk)
+        {
+            // Keep the last solved value as the plain cached position.
+            ExactOrbit = null;
+            _exactValid = false;
+        }
+    }
+
+    private Vector3 ExactRelativePosition(OrbitDB orbit)
+    {
+        var owner = _owningEntity_;
+        var manager = owner?.Manager;
+        // A replaced or removed orbit (OrbitDB.OwningEntity cleared) falls back to the cache.
+        if (owner == null || manager == null || orbit.OwningEntity != owner || manager.ManagerSubpulses == null)
+            return _relativePosition;
+        // The time hotloops and instance processors are working at; StarSysDateTime when idle.
+        DateTime at = manager.ManagerSubpulses.NextSafeInterruptTime;
+        lock (_exactLock!)
+        {
+            if (_exactValid && _exactAt == at)
+                return _relativePosition;
+            // Same maths and fallbacks as the 5-minute pass, flattened to the plane like it.
+            if (OrbitProcessor.TryRelativePosition(orbit, at, out var rel, out _))
+                _relativePosition = (Vector3)(Vector2)rel;
+            _exactAt = at;
+            _exactValid = true;
+            return _relativePosition;
+        }
+    }
+
+    [JsonIgnore]
     public Vector2 RelativePosition2
     {
         get { return (Vector2)RelativePosition; }
         set { RelativePosition = (Vector3)value; }
     }
+    [JsonIgnore]
     public Vector3 AbsolutePosition
     {
         get
@@ -65,13 +159,12 @@ public class PositionDB : TreeHierarchyDB, IPosition
         }
     }
 
+    [JsonIgnore]
     public Vector2 AbsolutePosition2     {
         get { return (Vector2)AbsolutePosition; }
         set { AbsolutePosition = (Vector3)value; }
     }
-    [JsonProperty]
     public Vector2 Velocity { get; internal set; }
-    [JsonProperty]
     public double SGP { get; internal set; }
 
     [JsonConstructor]
@@ -162,6 +255,14 @@ public class MoveStateProcessor : IInstanceProcessor
     public void Init(Game game)
     {
 
+    }
+
+    static bool IsUsableRelative(Vector3 r)
+    {
+        if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z))
+            return false;
+        double len = r.Length();
+        return len >= 1 && len <= 1e14;
     }
 
     public static void ProcessForType(List<OrbitDB> orbits, DateTime atDateTime)
@@ -278,6 +379,10 @@ public class MoveStateProcessor : IInstanceProcessor
         var pMass = movedb.ParentMass;
         stateDB.SGP = GeneralMath.StandardGravitationalParameter(myMass + pMass);
         var state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, atDateTime);
+        if (!IsUsableRelative(state.position) && movedb.ActionOnDateTime != atDateTime)
+            state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, movedb.ActionOnDateTime);
+        if (!IsUsableRelative(state.position))
+            return;
         stateDB.RelativePosition = state.position;
         stateDB.Velocity = state.velocity;
         // Live Kepler for debug/clients that read PositionDB. Do not SetDataBlob(OrbitDB):

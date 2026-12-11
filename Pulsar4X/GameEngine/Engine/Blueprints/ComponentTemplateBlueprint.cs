@@ -25,5 +25,22 @@ namespace Pulsar4X.Blueprints
         public string IndustryTypeID { get; set;}
         public string CargoTypeID { get; set;}
         public List<ComponentTemplatePropertyBlueprint> Properties { get; set; }
+
+        /// <summary>
+        /// Template ids this template replaced, each with the inputs that make it reproduce a design of that old
+        /// template (its defaults). Design JSON and start lists that name an old id get this template.
+        /// </summary>
+        public Dictionary<string, List<ComponentDesignBlueprint.Property>>? FormerIds { get; set; }
+
+        /// <summary>The template among <paramref name="templates"/> that lists <paramref name="id"/> as a former id, or null.</summary>
+        public static ComponentTemplateBlueprint? FindByFormerId(IEnumerable<ComponentTemplateBlueprint> templates, string id)
+        {
+            foreach (var template in templates)
+            {
+                if (template.FormerIds != null && template.FormerIds.ContainsKey(id))
+                    return template;
+            }
+            return null;
+        }
     }
 }

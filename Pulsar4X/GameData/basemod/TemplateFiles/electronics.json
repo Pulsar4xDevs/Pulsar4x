@@ -9,8 +9,8 @@
         "Mass": "PropertyValue('Mass')",
         "Volume": "PropertyValue('Mass')",
         "HTK": "0.5",
-        "CrewReq": "Max(1, [Mass] * 0.01)",
-        "ResearchCost": "[Mass] * 2",
+        "CrewReq": "Max(1, 0.05 * Pow([Mass], 0.75))",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
       },
@@ -26,14 +26,29 @@
       "CargoTypeID": "general-storage",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.01 kW per square metre of antenna (cooled detectors and processing). On a ship it runs on spare output once the batteries are full, so it is shed during warp.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Antenna Size') * 0.01"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Antenna Size",
           "Units": "m^2",
           "DescriptionFormula": "'Gives an effective area of:  '",
           "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "2500",
+          "MaxFormula": "50000",
           "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "1.25"
+          "LogScale": true,
+          "PropertyFormula": "5.5"
         },
         {
           "Name": "Effective Size",
@@ -49,6 +64,7 @@
           "MaxFormula": "1e12",
           "MinFormula": "0.01",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "600"
         },
         {
@@ -59,6 +75,7 @@
           "MaxFormula": "TechData('tech-antenna-bandwidth')",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "250"
         },
         {
@@ -83,11 +100,12 @@
         {
           "Name": "Resolution",
           "Units": "MegaPixel",
-          "DescriptionFormula": "'How much detail it can get from a detection. affects likelyhood of component detection etc. '",
+          "DescriptionFormula": "'How much detail it can get from a detection. affects likelihood of component detection etc. '",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000",
           "MinFormula": "0.1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "1"
         },
         {
@@ -98,6 +116,7 @@
           "MaxFormula": "86400",
           "MinFormula": "1",
           "StepFormula": "1",
+          "LogScale": true,
           "PropertyFormula": "3600"
         },
         {
@@ -127,7 +146,7 @@
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "[Mass]",
+        "CrewReq": "Max(1, 0.16 * Pow([Mass], 0.65))",
         "ResearchCost": "[Mass]",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
@@ -206,16 +225,16 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "geo-surveyor",
-      "Name": "Geological Surveyor",
+      "Name": "Surface Surveyor",
       "Formulas": {
-        "Description": "Surveys the geological conditions of a system body.",
+        "Description": "A ship-mounted surveyor for the Surface survey (level 1): enough to found a colony on a body and to read its large, easily reached crust deposits. It cannot do the Crust survey; that needs a Crust Surveyor.",
         "Mass": "PropertyValue('Mass')",
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
-        "CrewReq": "Pow(PropertyValue('Survey Speed') * 2, 3)",
-        "ResearchCost": "Pow(PropertyValue('Survey Speed'), 2)",
-        "CreditCost": "[Mass]",
-        "BuildPointCost": "[Mass]"
+        "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
       },
       "ResourceCost": {
         "stainless-steel": "[Mass] * 0.4",
@@ -229,12 +248,25 @@
       "IndustryTypeID": "component-construction",
       "Properties":[
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Survey Speed",
           "Units": "survey per hour",
           "DescriptionFormula": "'Each point in speed provides one survey point per hour'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
-          "MaxFormula": "10",
+          "MaxFormula": "10 * TechData('tech-geo-surveyor')",
           "MinFormula": "1",
           "StepFormula": "1",
           "PropertyFormula": "1"
@@ -244,13 +276,80 @@
           "Units": "kg",
           "DescriptionFormula": "'Mass Calculation'",
           "GuiHint": "None",
-          "PropertyFormula": "Pow(10 * PropertyValue('Survey Speed'), 2)"
+          "PropertyFormula": "100 * PropertyValue('Survey Speed')"
         },
         {
           "Name": "DBargs",
           "GuiHint": "None",
           "DataDict": {},
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Survey Speed'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Survey Speed'), 1)",
+          "AttributeType": "Pulsar4X.GeoSurveys.GeoSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "crust-surveyor",
+      "Name": "Crust Surveyor",
+      "Formulas": {
+        "Description": "A ship-mounted surveyor that does the Surface survey and then the Crust survey (level 2), revealing the rest of a body's crust deposits, asteroids included. Heavier and dearer than a Surface Surveyor of the same speed. Unlocked by Crust Survey. Existing Surface Surveyors are not upgraded by the tech: fit a Crust Surveyor.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] * 0.1)",
+        "HTK": "0.5",
+        "CrewReq": "Max(2, 2 * Pow(PropertyValue('Survey Speed'), 0.7))",
+        "ResearchCost": "Min(500, 100 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
+        "CreditCost": "2 * [Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.4",
+        "plastic": "[Mass] * 0.2",
+        "aluminium": "[Mass] * 0.1",
+        "copper": "[Mass] * 0.3"
+      },
+      "ComponentType": "Science",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties":[
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey per hour",
+          "DescriptionFormula": "'Each point in speed provides one survey point per hour'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10 * TechData('tech-geo-surveyor')",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass Calculation'",
+          "GuiHint": "None",
+          "PropertyFormula": "150 * PropertyValue('Survey Speed')"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Survey Speed'), 2)",
           "AttributeType": "Pulsar4X.GeoSurveys.GeoSurveyAtb"
         }
       ]
@@ -262,14 +361,14 @@
       "UniqueID": "gravitational-surveyor",
       "Name": "Gravitational Surveyor",
       "Formulas": {
-        "Description": "Surveys gravatational anomalies",
+        "Description": "Surveys gravitational anomalies",
         "Mass": "PropertyValue('Mass')",
         "Volume": "Max(1, [Mass] * 0.1)",
         "HTK": "0.5",
-        "CrewReq": "Pow(PropertyValue('Survey Speed') * 2, 3)",
-        "ResearchCost": "Pow(PropertyValue('Survey Speed'), 2)",
-        "CreditCost": "[Mass]",
-        "BuildPointCost": "[Mass]"
+        "CrewReq": "Max(2, 20 * Pow(PropertyValue('Survey Speed') / 10.0, 0.7))",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 1, 0.5))",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Survey Speed') / 1, 0.15)"
       },
       "ResourceCost": {
         "stainless-steel": "[Mass] * 0.4",
@@ -282,6 +381,19 @@
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
       "Properties":[
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(1 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
         {
           "Name": "Survey Speed",
           "Units": "survey points per day",
@@ -298,7 +410,7 @@
           "Units": "kg",
           "DescriptionFormula": "'Mass Calculation'",
           "GuiHint": "None",
-          "PropertyFormula": "Pow(10 * PropertyValue('Survey Speed'), 2)"
+          "PropertyFormula": "100 * PropertyValue('Survey Speed')"
         },
         {
           "Name": "DBargs",

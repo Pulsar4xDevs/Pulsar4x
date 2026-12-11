@@ -2,28 +2,26 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "mine",
+      "UniqueID": "dedicated-mine",
       "Name": "Mine",
       "Formulas": {
-        "Description": "A large-scale mining operation with vehicles, structures, and extensive infrastructure for resource extraction.",
+        "Description": "A mine that digs one chosen mineral at five times the old general-mine per-mineral rate. Where the ore geology gives one, by-products come along at a quarter of the main rate (set per mineral in the mineral data).",
         "Mass": "PropertyValue('Area') * 0.05",
         "Volume": "PropertyValue('Area') * 0.01",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Area') * 0.005",
-        "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "120 *Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.35",
-        "aluminium": "[Mass] * 0.2",
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
         "copper": "[Mass] * 0.05",
-        "tungsten": "[Mass] * 0.05",
-        "silicon": "[Mass] * 0.1",
-        "graphite": "[Mass] * 0.05",
-        "nickel": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.05",
-        "space-crete": "[Mass] * 0.05"
+        "graphite": "[Mass] * 0.05"
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -31,19 +29,125 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg of the main mineral plus any by-products (20 times the 0.05 kWh/kg extraction energy used for mineral prices). Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 1.0 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Area",
           "DescriptionFormula": "'Area covered by this mining operation in square meters'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "100000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "1000000"
         },
         {
+          "Name": "Mineral Type",
+          "DescriptionFormula": "'The mineral this mine digs. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery. Every ore but hydrocarbons and water ice also brings up regolith at that rate, where the crust has regolith.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Iron": "'iron'",
+            "Hydrocarbons": "'hydrocarbons'",
+            "Aluminium": "'aluminium'",
+            "Copper": "'copper'",
+            "Titanium (iron by-product)": "'titanium'",
+            "Lithium": "'lithium'",
+            "Chromium": "'chromium'",
+            "Fissionables": "'fissionables'",
+            "Silicon": "'silicon'",
+            "Graphite": "'graphite'",
+            "Tungsten": "'tungsten'",
+            "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Water ice": "'water'",
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
+          },
+          "PropertyFormula": "'iron'"
+        },
+        {
           "Name": "MiningAmount",
-          "DescriptionFormula": "'Mining rate in units per time'",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: five times the old general-mine per-mineral rate, times the Mining Production Efficiency multiplier at the moment you design it. Any by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Area') * 0.000001"
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')))",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "automine",
+      "Name": "Prefab RoboMiner",
+      "Formulas": {
+        "Description": "A freightable unmanned resources collector. The site mine is the heavier twin.",
+        "Mass": "PropertyValue('Size') * 800",
+        "Volume": "PropertyValue('Size')",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Size') / 5, 0.5))",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 5, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 5, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.35",
+        "titanium": "[Mass] * 0.30",
+        "silicon": "[Mass] * 0.10",
+        "copper": "[Mass] * 0.05",
+        "plastic": "[Mass] * 0.05",
+        "rare-earth-elements": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg across the 15 minerals, at full accessibility (same intensity as a dedicated mine). Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * 15 * 1.0 / 24) * Pow(PropertyValue('Size') / 5, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size (volume) of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "5000",
+          "MinFormula": "5",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "5"
+        },
+        {
+          "Name": "MiningAmount",
+          "DescriptionFormula": "'Kilograms per day of each mineral on this body, before accessibility. Mining Production Efficiency multiplies it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 100 * TechData('tech-mining-production')"
         },
         {
           "Name": "MiningAmountDict",
@@ -75,70 +179,126 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "automine",
-      "Name": "RoboMiner",
+      "UniqueID": "spice-harvester",
+      "Name": "Spice Harvester",
       "Formulas": {
-        "Description": "An unmanned, transportable resources collector",
-        "Mass": "PropertyValue('Size') * 2000.0",
-        "Volume": "PropertyValue('Size')",
+        "Description": "Crawls the open sand of Arrakis and gathers spice, the only thing it gathers. Normal mines do not touch spice. Worms now and then cost it a day's harvest.",
+        "Mass": "PropertyValue('Area') * 0.05",
+        "Volume": "PropertyValue('Area') * 0.01",
         "HTK": "0.5",
-        "CrewReq": "0",
+        "CrewReq": "PropertyValue('Area') * 0.0008 * Pow(PropertyValue('Area') / 1000000, -0.25)",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "120 * Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.2",
-        "aluminium": "[Mass] * 0.4",
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
         "copper": "[Mass] * 0.05",
-        "titanium": "[Mass] * 0.2",
-        "silicon": "[Mass] * 0.1",
-        "graphite": "[Mass] * 0.05",
-        "plastic": "[Mass] * 0.05"
+        "graphite": "[Mass] * 0.05"
       },
       "ComponentType": "Facility",
-      "MountType": "ShipCargo, PlanetInstallation",
-      "CargoTypeID": "general-storage",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Size",
-          "DescriptionFormula": "'Size (volume) of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "5000",
-          "MinFormula": "5",
-          "StepFormula": "1",
-          "PropertyFormula": "5"
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 1 kWh per kg of spice. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('HarvestAmount') * 1.0 / 24"
         },
         {
-          "Name": "MiningAmount",
-          "DescriptionFormula": "'Mining rate'",
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area of sand this harvester works, in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "LogScale": true,
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "HarvestAmount",
+          "DescriptionFormula": "'Kilograms of spice per day, before accessibility.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Size') * 0.005"
+          "PropertyFormula": "PropertyValue('Area') * 0.001"
         },
         {
           "Name": "MiningAmountDict",
           "DescriptionFormula": "''",
           "GuiHint": "None",
           "DataDict": {
-            "hydrocarbons": "PropertyValue('MiningAmount')",
-            "iron": "PropertyValue('MiningAmount')",
-            "aluminium": "PropertyValue('MiningAmount')",
-            "copper": "PropertyValue('MiningAmount')",
-            "lithium": "PropertyValue('MiningAmount')",
-            "chromium": "PropertyValue('MiningAmount')",
-            "fissionables": "PropertyValue('MiningAmount')",
-            "titanium": "PropertyValue('MiningAmount')",
-            "tungsten": "PropertyValue('MiningAmount')",
-            "silicon": "PropertyValue('MiningAmount')",
-            "graphite": "PropertyValue('MiningAmount')",
-            "nickel": "PropertyValue('MiningAmount')",
-            "water": "PropertyValue('MiningAmount')",
-            "rare-earth-elements": "PropertyValue('MiningAmount')",
-            "regolith": "PropertyValue('MiningAmount')"
+            "spice": "PropertyValue('HarvestAmount')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "asteroid-miner",
+      "Name": "Asteroid Miner",
+      "Formulas": {
+        "Description": "Mines an asteroid the ship is orbiting.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] * 0.1)",
+        "HTK": "0.5",
+        "CrewReq": "1",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Mining Rate') / 100, 0.5))",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mining Rate') / 1, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mining Rate') / 1, 0.15)"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.4",
+        "plastic": "[Mass] * 0.2",
+        "aluminium": "[Mass] * 0.1",
+        "copper": "[Mass] * 0.3"
+      },
+      "ComponentType": "Science",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mining Rate",
+          "Units": "units per day",
+          "DescriptionFormula": "'Units of each mineral mined per day'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass Calculation'",
+          "GuiHint": "None",
+          "PropertyFormula": "PropertyValue('Mining Rate') * 10"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Mining Rate'))",
+          "AttributeType": "Pulsar4X.Industry.AsteroidMinerAtb"
         }
       ]
     }
@@ -153,26 +313,41 @@
         "Mass": "100000",
         "Volume": "1000",
         "HTK": "0.5",
-        "CrewReq": "20",
-        "ResearchCost": "10",
+        "CrewReq": "80",
+        "ResearchCost": "0",
         "CreditCost": "120",
-        "BuildPointCost": "[Mass] / 2"
+        "BuildPointCost": "10000"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.75",
-        "aluminium": "[Mass] * 0.2",
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
       },
       "ComponentType":"Facility",
-      "MountType": "ShipCargo, PlanetInstallation",
-      "CargoTypeID": "general-storage",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Instruments, fume hoods and compute at standard funding: 1.5 MW. A working lab draws more with more funding (1.5x at level 2 up to 3x at level 5); with no project it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1500"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 7)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
         {
           "Name": "Research Points",
           "DescriptionFormula": "'Research points produced per day'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "10"
+          "PropertyFormula": "5"
         },
         {
           "Name": "Cost Per Day",
@@ -201,21 +376,23 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "refinery",
-      "Name": "Refinery",
+      "Name": "Prefab Refinery",
       "Formulas": {
-        "Description": "An installation designed to refine base minerals into materials",
-        "Mass": "PropertyValue('Size')",
+        "Description": "A freightable refinery. The site refinery is the heavier twin.",
+        "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "[Mass] * 0.1",
+        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 1000, -0.25)",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.75",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.05"
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.25",
+        "titanium": "[Mass] * 0.35",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
       },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -223,9 +400,105 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 144 kWh per refining point per day (process heat, pumps, chillers, HVAC, controls), drawn in full while a batch runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 144 / 7"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the refinery can turn into work: 7 kWh per refining point (a recipe average). It caps the energy a day can spend, so it sets how fast heavy recipes refine.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Refinery Points') * 7 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Refinery Points",
+          "DescriptionFormula": "'Refines at a rate of'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "RefineAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "refining": "PropertyValue('Refinery Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "refinery-site",
+      "Name": "Refinery",
+      "Formulas": {
+        "Description": "A site-built refinery. Assembled in place. It cannot be freighted.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.04 * Pow(PropertyValue('Size') / 5000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 144 kWh per refining point per day (process heat, pumps, chillers, HVAC, controls), drawn in full while a batch runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 144 / 7"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the refinery can turn into work: 7 kWh per refining point (a recipe average). It caps the energy a day can spend, so it sets how fast heavy recipes refine.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Refinery Points') * 7 / 24) * Pow(PropertyValue('Size') / 5000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1000",
           "StepFormula": "50",
@@ -254,21 +527,23 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "factory",
-      "Name": "Factory",
+      "Name": "Prefab Factory",
       "Formulas": {
-        "Description": "Constructs Facilities, Fighters, Ammo and Components",
-        "Mass": "PropertyValue('Size') * 1000",
-        "Volume": "PropertyValue('Size') * 1.5",
+        "Description": "A freightable factory. The site factory is the heavier twin.",
+        "Mass": "PropertyValue('Size') * 0.4",
+        "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Size') * 5",
+        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 200, -0.25)",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "PropertyValue('Size') * 20"
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 200, 1.1)",
+        "BuildPointCost": "PropertyValue('Size') * 9 * Pow(PropertyValue('Size') / 200, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.75",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.05"
+        "iron": "[Mass] * 0.15",
+        "aluminium": "[Mass] * 0.25",
+        "titanium": "[Mass] * 0.35",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
       },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -276,13 +551,34 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 12"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the factory can turn into work: 10 kWh per construction point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "((PropertyValue('Component Construction Points') + PropertyValue('Installation Construction Points') + PropertyValue('Fighter Construction Points') + PropertyValue('Ordnance Construction Points')) * 10 / 24) * Pow(PropertyValue('Size') / 200, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Size",
-          "DescriptionFormula": "'Size of the factory, larger factories produce more construction points'",
+          "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "200",
           "StepFormula": "50",
-          "PropertyFormula": "5000"
+          "PropertyFormula": "200"
         },
         {
           "Name": "Component Construction Points",
@@ -307,12 +603,119 @@
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
         {
+          "Name": "Manufacturing Points",
+          "DescriptionFormula": "'Daily production towards manufactured goods'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
           "Name": "Construction Points",
           "GuiHint": "None",
           "DataDict": {
             "component-construction": "PropertyValue('Component Construction Points')",
             "installation-construction": "PropertyValue('Installation Construction Points')",
-            "ordnance-construction": "PropertyValue('Ordnance Construction Points')"
+            "ordnance-construction": "PropertyValue('Ordnance Construction Points')",
+            "manufacturing": "PropertyValue('Manufacturing Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "factory-site",
+      "Name": "Factory",
+      "Formulas": {
+        "Description": "A site-built factory. Assembled in place. It cannot be freighted.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.08 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 12"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the factory can turn into work: 10 kWh per construction point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "((PropertyValue('Component Construction Points') + PropertyValue('Installation Construction Points') + PropertyValue('Fighter Construction Points') + PropertyValue('Ordnance Construction Points')) * 10 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "TechData('tech-factory-max-size')",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Component Construction Points",
+          "DescriptionFormula": "'Daily production towards components'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Installation Construction Points",
+          "DescriptionFormula": "'Daily production towards installations'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Fighter Construction Points",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ordnance Construction Points",
+          "DescriptionFormula": "'Daily production towards ordnance'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Manufacturing Points",
+          "DescriptionFormula": "'Daily production towards manufactured goods'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Construction Points",
+          "GuiHint": "None",
+          "DataDict": {
+            "component-construction": "PropertyValue('Component Construction Points')",
+            "installation-construction": "PropertyValue('Installation Construction Points')",
+            "ordnance-construction": "PropertyValue('Ordnance Construction Points')",
+            "manufacturing": "PropertyValue('Manufacturing Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
@@ -332,58 +735,86 @@
         "HTK": "0.5",
         "CrewReq": "PropertyValue('Crew Size')",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "120 * Pow(PropertyValue('Slip Size') / 85000, 1.1)",
+        "BuildPointCost": "20000 * Pow(PropertyValue('Slip Size') / 85000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
       },
       "ComponentType":"Facility",
-      "MountType": "ShipCargo, PlanetInstallation",
-      "CargoTypeID": "general-storage",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Component Construction Points",
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 75 kWh per assembly point per day plus a 250 kW yard hotel load (cranes, lighting, gantries), drawn in full while a hull is built; idle it draws 20 %. Refits share the yard and add nothing.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Crew Size') * 0.01"
+          "PropertyFormula": "(PropertyValue('Ship Assembly Points') * 75) / 24 + 250 * Pow(PropertyValue('Slip Size') / 85000, 0.85)"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the yard can turn into work: 5 kWh per assembly point plus 50 kW hotel. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Ship Assembly Points') * 5) / 24 + 50 * Pow(PropertyValue('Slip Size') / 85000, 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
           "Name": "Ship Assembly Points",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Crew Size') * 0.02"
+          "PropertyFormula": "PropertyValue('Crew Size') * 0.2"
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum gross tonnage this slip can work on'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg)'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "TechData('tech-shipyard-slip-max-size') + 20000",
+          "MaxFormula": "TechData('tech-shipyard-slip-max-size') + 80000",
           "MinFormula": "1000",
           "StepFormula": "1000",
-          "PropertyFormula": "10000"
+          "PropertyFormula": "85000"
         },
         {
           "Name": "Crew Size",
           "DescriptionFormula": "'More crew leads to faster build times'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "1000000",
-          "MinFormula": "1000",
-          "StepFormula": "1000",
-          "PropertyFormula": "10000"
+          "MaxFormula": "100000",
+          "MinFormula": "250",
+          "StepFormula": "250",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Refit Points",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Crew Size') * 0.005"
         },
         {
           "Name": "db",
           "GuiHint": "None",
           "DataDict": {
-            "component-construction": "PropertyValue('Component Construction Points')",
             "ship-assembly": "PropertyValue('Ship Assembly Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict], PropertyValue('Slip Size'))",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Construction",
+          "GuiHint": "None",
+          "DataDict": {
+            "ship-refit": "PropertyValue('Refit Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
         }
       ]
     }
@@ -392,23 +823,22 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "logistics-office",
-      "Name": "Logistics Office",
+      "Name": "Prefab Logistics Office",
       "Formulas": {
-        "Description": "Handles import and Export of goods",
-        "Mass": "5000",
+        "Description": "A freightable office for import and export. The site office handles more goods.",
+        "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "10",
+        "CrewReq": "2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "60 * Pow(PropertyValue('Logistic Capacity') / 2, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Logistic Capacity') / 2, 0.4)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "aluminium": "[Mass] * 0.40",
+        "titanium": "[Mass] * 0.30",
+        "plastic": "[Mass] * 0.20",
+        "copper": "[Mass] * 0.10"
       },
       "ComponentType":"Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -416,43 +846,126 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * 2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Logistic Capacity",
           "DescriptionFormula": "'How many different items this office can handle'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
-          "MaxFormula": "100",
-          "MinFormula": "5",
-          "StepFormula": "5",
-          "PropertyFormula": "5"
+          "MaxFormula": "5",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "2"
         },
         {
           "Name": "db",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
-          "AttributeType": "Pulsar4X.Atb.LogiBaseAtb"
+          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
         }
       ]
     }
   },
-
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "fuel-cargo-hold",
-      "Name": "Fuel Storage",
+      "UniqueID": "logistics-office-site",
+      "Name": "Logistics Office",
       "Formulas": {
-        "Description": "Stores Fuel",
-        "Mass": "PropertyValue('Tank Radius')",
+        "Description": "A site-built office for import and export. Assembled in place. It cannot be freighted.",
+        "Mass": "25000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Tank Volume')",
+        "CrewReq": "40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "[Mass]",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "120 * Pow(PropertyValue('Logistic Capacity') / 20, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Logistic Capacity') / 20, 1.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.75",
-        "aluminium": "[Mass] * 0.25"
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType":"Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * 40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Logistic Capacity",
+          "DescriptionFormula": "'How many different items this office can handle'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "80",
+          "MinFormula": "10",
+          "StepFormula": "5",
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "db",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
+          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "fuel-tank",
+      "Name": "Fuel Tank",
+      "FormerIds": {
+        "fuel-cargo-hold": [
+          { "Key": "Shell Material", "Value": "stainless-steel" },
+          { "Key": "Tank Radius", "Value": 8 }
+        ],
+        "stainless-steel-fuel-tank": [
+          { "Key": "Shell Material", "Value": "stainless-steel" },
+          { "Key": "Tank Volume", "Value": 2500 }
+        ]
+      },
+      "Formulas": {
+        "Description": "Stores Fuel. Set the volume or the radius; the other follows. The shell material sets the mass, cost and build time.",
+        "Mass": "PropertyValue('Dry Weight')",
+        "Volume": "PropertyValue('Tank Volume')",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "if(PropertyValue('Shell Material') = 'carbon-fibre', Min(1000, 100 * Pow(PropertyValue('Tank Volume') / 2500, 0.5)), 0)",
+        "CreditCost": "[Mass] * PropertyValue('Credits per kg')",
+        "BuildPointCost": "[Mass] * PropertyValue('Build Points per kg')"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * PropertyValue('Stainless Steel Share')",
+        "aluminium": "[Mass] * PropertyValue('Aluminium Share')",
+        "carbon-fibre": "[Mass] * PropertyValue('Carbon Fibre Share')"
       },
       "ComponentType":"Fuel Storage",
       "MountType": "ShipComponent, ShipCargo, PlanetInstallation, Fighter",
@@ -460,27 +973,127 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Tank Radius",
-          "DescriptionFormula": "'The radius of this tank in m'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "1000000",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "2500"
+          "Name": "Shell Material",
+          "DescriptionFormula": "'What the tank shell is made of. It sets the shell strength, minimum gauge and density, the build points and credits per kg, and the material the tank needs.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Stainless steel": "'stainless-steel'",
+            "Aluminium": "'aluminium'",
+            "Carbon fibre": "'carbon-fibre'"
+          },
+          "FormerValues": {
+            "legacy-fuel-hold": "stainless-steel",
+            "legacy-stainless-tank": "stainless-steel"
+          },
+          "PropertyFormula": "'stainless-steel'"
         },
         {
           "Name": "Tank Volume",
           "Units": "m^3",
-          "DescriptionFormula": "'The volume of this tank.'",
+          "DescriptionFormula": "'The volume of this tank. Setting it sets the radius.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "2500",
+          "LinkedPropertyName": "Tank Radius",
+          "LinkedFormula": "(4 / 3) * Pi * Pow(PropertyValue('Tank Radius'), 3)"
+        },
+        {
+          "Name": "Tank Radius",
+          "Units": "m",
+          "DescriptionFormula": "'The radius of this tank. Setting it sets the volume.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "62",
+          "MinFormula": "0.5",
+          "StepFormula": "0.1",
+          "LogScale": true,
+          "PropertyFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)",
+          "LinkedPropertyName": "Tank Volume",
+          "LinkedFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)"
+        },
+        {
+          "Name": "Tank Pressure",
+          "Units": "MPa",
+          "DescriptionFormula": "'Design pressure of the propellant tank (3 bar).'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(4 / 3) * Pi * Pow(PropertyValue('Tank Radius'), 3)"
+          "PropertyFormula": "0.3"
+        },
+        {
+          "Name": "Safety Factor",
+          "DescriptionFormula": "'The shell is designed to the material strength divided by this.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "Shell Strength",
+          "Units": "MPa",
+          "DescriptionFormula": "'Design allowable stress of the shell material, before the safety factor. Stainless steel is cold-worked cryogenic steel: 900 MPa, and 100 MPa more a level of Cryogenic Steel Alloys.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 250, if(PropertyValue('Shell Material') = 'carbon-fibre', 600, 900 + 100 * TechData('tech-cryogenic-steel-alloys')))"
+        },
+        {
+          "Name": "Minimum Gauge",
+          "Units": "m",
+          "DescriptionFormula": "'The thinnest wall that can be made and handled. Small tanks use this; large tanks are thicker to hold the pressure. Stainless steel: 4 mm, down to 3 mm with Cryogenic Steel Alloys.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.004, if(PropertyValue('Shell Material') = 'carbon-fibre', 0.002, if(TechData('tech-cryogenic-steel-alloys') = 4, 0.003, if(TechData('tech-cryogenic-steel-alloys') = 3, 0.0033, if(TechData('tech-cryogenic-steel-alloys') = 2, 0.0036, if(TechData('tech-cryogenic-steel-alloys') = 1, 0.0038, 0.004))))))"
+        },
+        {
+          "Name": "Shell Thickness",
+          "Units": "m",
+          "DescriptionFormula": "'Wall thickness of the shell: the minimum gauge, or the thickness that holds the tank pressure (pressure * radius / (2 * strength / safety factor)), whichever is more.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Tank Radius') / (2 * PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))"
+        },
+        {
+          "Name": "Shell Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of the shell material.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 2700, if(PropertyValue('Shell Material') = 'carbon-fibre', 1600, 8000))"
+        },
+        {
+          "Name": "Fittings Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Valves, feed lines and sensors, the same for every tank.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "50"
+        },
+        {
+          "Name": "Build Points per kg",
+          "DescriptionFormula": "'Build points per kg of tank.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0.15, if(PropertyValue('Shell Material') = 'carbon-fibre', 1.5, 0.1))"
+        },
+        {
+          "Name": "Credits per kg",
+          "DescriptionFormula": "'Credits per kg of tank.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 1.1, if(PropertyValue('Shell Material') = 'carbon-fibre', 12, 1))"
+        },
+        {
+          "Name": "Stainless Steel Share",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 0, if(PropertyValue('Shell Material') = 'carbon-fibre', 0, 1))"
+        },
+        {
+          "Name": "Aluminium Share",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'aluminium', 1, 0)"
+        },
+        {
+          "Name": "Carbon Fibre Share",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Shell Material') = 'carbon-fibre', 1, 0)"
         },
         {
           "Name": "Dry Weight",
           "Units": "kg",
-          "DescriptionFormula": "'The weight of the empty tank'",
+          "DescriptionFormula": "'The weight of the empty tank: the shell plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(4 * Pi * PropertyValue('Tank Radius') * PropertyValue('Tank Radius')) * 23.5 "
+          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius'),3) - Pow( PropertyValue('Tank Radius') - PropertyValue('Shell Thickness'), 3)  ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
         },
         {
           "Name": "DBargs",
@@ -494,10 +1107,10 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "stainless-steel-fuel-tank",
-      "Name": "Stainless Steel Fuel Tank",
+      "UniqueID": "fuel-farm",
+      "Name": "Fuel Farm",
       "Formulas": {
-        "Description": "Stores Fuel",
+        "Description": "Bulk fuel storage on the ground: a flat-bottomed stainless steel tank at near-atmospheric pressure (0.2 bar), as tall as it is wide. It carries no flight loads, so it is much lighter per m^3 than a flight-rated fuel tank. Colonies only; build more than one for more than a million m^3.",
         "Mass": "PropertyValue('Dry Weight')",
         "Volume": "PropertyValue('Tank Volume')",
         "HTK": "0.5",
@@ -510,32 +1123,89 @@
         "stainless-steel": "[Mass]"
       },
       "ComponentType":"Fuel Storage",
-      "MountType": "ShipComponent, ShipCargo, PlanetInstallation, Fighter",
+      "MountType": "PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
           "Name": "Tank Volume",
-          "DescriptionFormula": "'The Volume of this tank'",
+          "Units": "m^3",
+          "DescriptionFormula": "'The volume of the farm.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000000",
-          "MinFormula": "1",
+          "MinFormula": "100",
           "StepFormula": "1",
-          "PropertyFormula": "2500"
+          "LogScale": true,
+          "PropertyFormula": "100000"
         },
         {
           "Name": "Tank Radius",
-          "DescriptionFormula": "'The radius of this tank.'",
           "Units": "m",
+          "DescriptionFormula": "'The radius of the tank. Its height is its diameter.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)"
+          "PropertyFormula": "Pow(PropertyValue('Tank Volume') / (2 * Pi), 1/3)"
+        },
+        {
+          "Name": "Tank Pressure",
+          "Units": "MPa",
+          "DescriptionFormula": "'Design pressure of the ground tank (0.2 bar, near atmospheric).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.02"
+        },
+        {
+          "Name": "Safety Factor",
+          "DescriptionFormula": "'The shell is designed to the material strength divided by this.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "Shell Strength",
+          "Units": "MPa",
+          "DescriptionFormula": "'Design allowable stress of the stainless steel shell, before the safety factor.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "900"
+        },
+        {
+          "Name": "Minimum Gauge",
+          "Units": "m",
+          "DescriptionFormula": "'The thinnest plate the tank is built from.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.0035"
+        },
+        {
+          "Name": "Shell Thickness",
+          "Units": "m",
+          "DescriptionFormula": "'Wall thickness: the minimum gauge, or the thickness that holds the tank pressure (pressure * radius / (strength / safety factor)), whichever is more.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Tank Radius') / (PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))"
+        },
+        {
+          "Name": "Shell Area",
+          "Units": "m^2",
+          "DescriptionFormula": "'Floor, roof and wall of the tank: 6 * Pi * radius^2.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "6 * Pi * Pow(PropertyValue('Tank Radius'), 2)"
+        },
+        {
+          "Name": "Shell Density",
+          "Units": "kg/m^3",
+          "DescriptionFormula": "'Density of stainless steel.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "8000"
+        },
+        {
+          "Name": "Fittings Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Pumps, valves, vapour return and pipework.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "500"
         },
         {
           "Name": "Dry Weight",
-          "DescriptionFormula": "'The weight of the empty tank'",
           "Units": "kg",
+          "DescriptionFormula": "'The weight of the empty farm: the shell plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius'),3) - Pow( PropertyValue('Tank Radius') - 0.004, 3)  ) * 8000)"
+          "PropertyFormula": "PropertyValue('Shell Area') * PropertyValue('Shell Thickness') * PropertyValue('Shell Density') + PropertyValue('Fittings Mass')"
         },
         {
           "Name": "DBargs",
@@ -553,13 +1223,13 @@
       "Name": "Naval Academy",
       "Formulas": {
         "Description": "Graduates Naval officers",
-        "Mass": "PropertyValue('Class Size') * 100",
+        "Mass": "80000 + (PropertyValue('Class Size') * 5000)",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Class Size') * 0.25",
-        "ResearchCost": "PropertyValue('Class Size') * 0.5",
+        "CrewReq": "40 + PropertyValue('Class Size')",
+        "ResearchCost": "0",
         "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.5",
@@ -574,28 +1244,60 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * (40 + PropertyValue('Class Size'))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Class Size",
-          "DescriptionFormula": "'How big the graduating class size of the academy will be each year.'",
+          "DescriptionFormula": "'How many students can be in class at once. Each recruit or officer uses one seat.'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "2500",
-          "MinFormula": "10",
-          "StepFormula": "10",
-          "PropertyFormula": "1000"
+          "MaxFormula": "8 + TechData('tech-academy-larger-classes')",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "2"
         },
         {
           "Name": "Class Length",
-          "DescriptionFormula": "'How many months it takes to graduate a class. Longer training graduates officers with better experience and potential.'",
+          "DescriptionFormula": "Text('How many months the course runs. Mean experience cap ', 100 + (PropertyValue('Class Length') - 24) + TechData('tech-academy-better-instruction'), '.')",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "48",
+          "MinFormula": "6",
+          "StepFormula": "1",
+          "PropertyFormula": "12"
+        },
+        {
+          "Name": "Crew Seats",
+          "DescriptionFormula": "'How many ship crew can train at once, separate from the officer class. Each trainee is one colonist.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "1000",
+          "MinFormula": "0",
+          "StepFormula": "10",
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Crew Course Length",
+          "DescriptionFormula": "'How many months the crew course runs. Graduates join the colony crew pool.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "12",
           "MinFormula": "1",
           "StepFormula": "1",
-          "PropertyFormula": "24"
+          "PropertyFormula": "3"
         },
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Class Size'), PropertyValue('Class Length'))",
-          "AttributeType": "Pulsar4X.Atb.NavalAcademyAtb"
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Class Size'), PropertyValue('Class Length'), PropertyValue('Crew Seats'), PropertyValue('Crew Course Length'))",
+          "AttributeType": "Pulsar4X.People.NavalAcademyAtb"
         }
       ]
     }
@@ -603,85 +1305,68 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "spaceport",
-      "Name": "Planetary Spaceport Complex",
+      "UniqueID": "planetary-spaceport-crate",
+      "Name": "Prefab Spaceport",
       "Formulas": {
-        "Description": "A generic does everything space facility",
-        "Mass": "PropertyValue('Warehouse Size')",
+        "Description": "A freightable cargo transfer point. It moves cargo and does not store it.",
+        "Mass": "1000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Size Efficiency') * 0.1",
+        "CrewReq": "2 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "60 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.4)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "aluminium": "[Mass] * 0.40",
+        "titanium": "[Mass] * 0.35",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10"
       },
       "ComponentType":"Facility",
-      "MountType": "PlanetInstallation",
+      "MountType": "ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Warehouse Size",
-          "DescriptionFormula": "''",
-          "GuiHint": "GuiSelectionMaxMin",
-          "DataDict": {},
-          "MaxFormula": "1000000",
-          "MinFormula": "100",
-          "StepFormula": "100",
-          "PropertyFormula": "50000"
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Cargo handling, 25 kW per kg/s of transfer rate: 250 kW at the default 10 kg/s, in line with the site-built spaceport.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Cargo Transfer Rate') * 25 * Pow(PropertyValue('Cargo Transfer Rate') / 10, -0.15)"
         },
         {
-          "Name": "Size Efficiency",
-          "DescriptionFormula": "'The amount of tonnage taken up by racking, office space etc.'",
-          "GuiHint": "GuiTextDisplay",
-          "DataDict": {},
-          "PropertyFormula": "PropertyValue('Warehouse Size') * 0.01"
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
           "Name": "Cargo Transfer Rate",
-          "DescriptionFormula": "'How much cargo can be transfered per secong in kg.'",
+          "DescriptionFormula": "'How much cargo can be transferred per second in kg.'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
-          "MaxFormula": "10000",
+          "MaxFormula": "25",
           "MinFormula": "1",
-          "StepFormula": "10",
-          "PropertyFormula": "5"
+          "StepFormula": "1",
+          "PropertyFormula": "10"
         },
         {
           "Name": "Transfer Range",
           "DescriptionFormula": "'How much Dv can be expended to transfer cargo'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
-          "MaxFormula": "1000000",
+          "MaxFormula": "2000",
           "MinFormula": "100",
           "StepFormula": "100",
-          "PropertyFormula": "50000"
-        },
-        {
-          "Name": "Total Cargo Stored",
-          "DescriptionFormula": "'The volume of cargo this can store.'",
-          "GuiHint": "GuiTextDisplay",
-          "DataDict": {},
-          "PropertyFormula": "PropertyValue('Warehouse Size') - PropertyValue('Size Efficiency') - PropertyValue('Cargo Transfer Rate')"
+          "PropertyFormula": "1000"
         },
         {
           "Name": "DBargsTransfer",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
-          "AttributeType": "Pulsar4X.Datablobs.CargoTransferAtbDB"
-        },
-        {
-          "Name": "DBargsStorage",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs('general-storage', PropertyValue('Total Cargo Stored'))",
-          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         }
       ]
     }
@@ -690,23 +1375,22 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "infrastructure",
-      "Name": "Infrastructure",
+      "Name": "Prefab Infrastructure",
       "Formulas": {
-        "Description": "The underlying support a colony needs to function: power, roads, utilities and housing. Provides the support capacity that every other installation on the body draws on, and houses colonists on hostile worlds.",
-        "Mass": "1000",
+        "Description": "A freightable colony support crate: power, roads, utilities, housing, and a small warehouse. An empty colony mounts this to get its first storage. The site template is the heavier twin and stores nothing.",
+        "Mass": "400",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "10",
+        "CrewReq": "4",
         "ResearchCost": "0",
         "CreditCost": "0",
         "BuildPointCost": "100"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "iron": "[Mass] * 0.2",
+        "aluminium": "[Mass] * 0.1",
+        "titanium": "[Mass] * 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962",
+        "tungsten": "[Mass] * 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2"
       },
       "ComponentType":"Infrastructure",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -717,47 +1401,47 @@
           "Name": "Support Colonists",
           "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "500"
+          "PropertyFormula": "200"
         },
         {
           "Name": "Storage Amount",
           "DescriptionFormula": "'The amount of space that is dedicated to storage space. '",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "500"
+          "PropertyFormula": "200"
         },
         {
           "Name": "Support Capacity",
           "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1000"
+          "PropertyFormula": "400"
         },
         {
           "Name": "Min Gravity",
           "DescriptionFormula": "'Surface gravity range (m/s²) this infrastructure can operate in. Earth standard is 9.81 m/s². Drag the left/right handles to set the bounds; drag the bar between them to shift the whole range.'",
           "GuiHint": "GuiSelectionMinMaxRange",
           "PairedPropertyName": "Max Gravity",
-          "MaxFormula": "Min(100, 9.81 * (1.0 + TechData('tech-infra-gravity-range') + TechData('tech-infra-gravity-max-extension')))",
-          "MinFormula": "Max(0, 9.81 * (1.0 - TechData('tech-infra-gravity-range') - TechData('tech-infra-gravity-min-extension')))",
+          "MaxFormula": "Min(100, 9.81 * (1.0 + 0.1 + TechData('tech-infra-gravity-max-extension')))",
+          "MinFormula": "Max(0, 9.81 * (1.0 - 0.1 - TechData('tech-infra-gravity-min-extension')))",
           "MaxRangeFormula": "9.81 * 2.0 * TechData('tech-infra-gravity-range')",
           "StepFormula": "0.1",
-          "PropertyFormula": "8.8"
+          "PropertyFormula": "8.829"
         },
         {
           "Name": "Max Gravity",
           "DescriptionFormula": "'Upper bound of the gravity operating range. Configured via the Min Gravity range slider.'",
           "GuiHint": "None",
-          "MaxFormula": "Min(100, 9.81 * (1.0 + TechData('tech-infra-gravity-range') + TechData('tech-infra-gravity-max-extension')))",
-          "MinFormula": "Max(0, 9.81 * (1.0 - TechData('tech-infra-gravity-range') - TechData('tech-infra-gravity-min-extension')))",
+          "MaxFormula": "Min(100, 9.81 * (1.0 + 0.1 + TechData('tech-infra-gravity-max-extension')))",
+          "MinFormula": "Max(0, 9.81 * (1.0 - 0.1 - TechData('tech-infra-gravity-min-extension')))",
           "StepFormula": "0.1",
-          "PropertyFormula": "10.8"
+          "PropertyFormula": "10.791"
         },
         {
           "Name": "Min Pressure",
           "DescriptionFormula": "'Atmospheric pressure range (Earth atmospheres) this infrastructure can operate in. Drag the handles to set the bounds; drag the bar between them to shift the whole range.'",
           "GuiHint": "GuiSelectionMinMaxRange",
           "PairedPropertyName": "Max Pressure",
-          "MaxFormula": "1.0 + TechData('tech-infra-pressure-range') + TechData('tech-infra-pressure-max-extension')",
-          "MinFormula": "Max(0, 1.0 - TechData('tech-infra-pressure-range') - TechData('tech-infra-pressure-min-extension'))",
+          "MaxFormula": "Min(10, 1.15 + TechData('tech-infra-pressure-max-extension'))",
+          "MinFormula": "0",
           "MaxRangeFormula": "2.0 * TechData('tech-infra-pressure-range')",
           "StepFormula": "0.1",
           "PropertyFormula": "0.9"
@@ -766,8 +1450,8 @@
           "Name": "Max Pressure",
           "DescriptionFormula": "'Upper bound of the pressure operating range. Configured via the Min Pressure range slider.'",
           "GuiHint": "None",
-          "MaxFormula": "1.0 + TechData('tech-infra-pressure-range') + TechData('tech-infra-pressure-max-extension')",
-          "MinFormula": "Max(0, 1.0 - TechData('tech-infra-pressure-range') - TechData('tech-infra-pressure-min-extension'))",
+          "MaxFormula": "Min(10, 1.15 + TechData('tech-infra-pressure-max-extension'))",
+          "MinFormula": "0",
           "StepFormula": "0.1",
           "PropertyFormula": "1.1"
         },
@@ -800,6 +1484,14 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Pressure'), PropertyValue('Max Pressure'))",
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
         }
       ]
     }
@@ -807,55 +1499,118 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "space-port",
-      "Name": "Space Port",
+      "UniqueID": "infrastructure-site",
+      "Name": "Infrastructure",
       "Formulas": {
-        "Description": "Facilities for transfering cargo",
-        "Mass": "500000",
+        "Description": "Site-built colony support. Assembled in place. The gravity and pressure windows are the same width as the prefab, on a track that runs the full range, so a site can be aimed at any body a prefab can. Cost rises as the window moves away from Earth. It does not store cargo. The prefab crate is what gives an empty colony its first warehouse.",
+        "Mass": "20000",
         "Volume": "[Mass]",
         "HTK": "0.5",
-        "CrewReq": "1000000",
+        "CrewReq": "80",
         "ResearchCost": "0",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "0",
+        "BuildPointCost": "5000"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "iron": "[Mass] * 0.45 * PropertyValue('Hostility')",
+        "space-crete": "[Mass] * 0.25 * PropertyValue('Hostility')",
+        "stainless-steel": "[Mass] * 0.15 * PropertyValue('Hostility')",
+        "copper": "[Mass] * 0.05 * PropertyValue('Hostility')"
       },
-      "ComponentType":"Facility",
-      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
-      "CargoTypeID": "general-storage",
+      "ComponentType":"Infrastructure",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
-          "Name": "Cargo Transfer Rate",
-          "DescriptionFormula": "'How much cargo can be transfered per second in kg.'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "DataDict": {},
-          "MaxFormula": "10000",
-          "MinFormula": "1",
-          "StepFormula": "10",
-          "PropertyFormula": "5"
+          "Name": "Support Colonists",
+          "DescriptionFormula": "'Population supported when the gravity and atmosphere of the body fall within tolerance. Out-of-tolerance bodies receive no support from this design.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "4000"
         },
         {
-          "Name": "Transfer Range",
-          "DescriptionFormula": "'How much Dv can be expended to transfer cargo'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "DataDict": {},
-          "MaxFormula": "1000000",
-          "MinFormula": "100",
-          "StepFormula": "100",
-          "PropertyFormula": "50000"
+          "Name": "Support Capacity",
+          "DescriptionFormula": "'Support capacity each unit of this infrastructure provides to the colony. Other installations consume this capacity; if demand exceeds supply all colony output is reduced. Only counts on bodies within the gravity and pressure tolerances below.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "8000"
         },
         {
-          "Name": "db",
+          "Name": "Min Gravity",
+          "DescriptionFormula": "'Surface gravity range (m/s²). The track runs from 0 to 100. The window is the same width as the prefab. Drag the handles or the bar.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Gravity",
+          "MaxFormula": "100",
+          "MinFormula": "0",
+          "MaxRangeFormula": "9.81 * 2.0 * TechData('tech-infra-gravity-range')",
+          "StepFormula": "0.1",
+          "PropertyFormula": "9.6"
+        },
+        {
+          "Name": "Max Gravity",
+          "DescriptionFormula": "'Upper bound of the gravity operating range.'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
-          "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
+          "MaxFormula": "100",
+          "MinFormula": "0",
+          "StepFormula": "0.1",
+          "PropertyFormula": "10.0"
+        },
+        {
+          "Name": "Min Pressure",
+          "DescriptionFormula": "'Atmospheric pressure range (Earth atmospheres). The track runs from 0 to 10. The window is the same width as the prefab.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Pressure",
+          "MaxFormula": "10",
+          "MinFormula": "0",
+          "MaxRangeFormula": "2.0 * TechData('tech-infra-pressure-range')",
+          "StepFormula": "0.1",
+          "PropertyFormula": "0.9"
+        },
+        {
+          "Name": "Max Pressure",
+          "DescriptionFormula": "'Upper bound of the pressure operating range.'",
+          "GuiHint": "None",
+          "MaxFormula": "10",
+          "MinFormula": "0",
+          "StepFormula": "0.1",
+          "PropertyFormula": "1.1"
+        },
+        {
+          "Name": "Hostility",
+          "DescriptionFormula": "'Cost multiplier. Earth-centered is about 1. A window far from 9.81 m/s² and 1 atm costs more.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + Abs((PropertyValue('Min Gravity') + PropertyValue('Max Gravity')) / 2 - 9.81) / 9.81 + Abs((PropertyValue('Min Pressure') + PropertyValue('Max Pressure')) / 2 - 1)"
+        },
+        {
+          "Name": "DBargsPopSupport",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Support Colonists'))",
+          "AttributeType": "Pulsar4X.Galaxy.PopulationSupportAtbDB"
+        },
+        {
+          "Name": "DBargsCapacity",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Support Capacity'))",
+          "AttributeType": "Pulsar4X.Industry.InfrastructureCapacityAtb"
+        },
+        {
+          "Name": "DBargsGravity",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Gravity'), PropertyValue('Max Gravity'))",
+          "AttributeType": "Pulsar4X.Galaxy.GravityToleranceAtb"
+        },
+        {
+          "Name": "DBargsPressure",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Pressure'), PropertyValue('Max Pressure'))",
+          "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
         }
       ]
     }
@@ -870,10 +1625,10 @@
         "Mass": "PropertyValue('Office Space') * 100",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Office Space') * 0.25",
-        "ResearchCost": "PropertyValue('Office Space') * 0.5",
-        "CreditCost": "120",
-        "BuildPointCost": "[Mass]"
+        "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow(PropertyValue('Office Space') / 1000, 0.15)"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.5",
@@ -888,6 +1643,20 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(0.5 * PropertyValue('Office Space') * 0.25) * Pow(PropertyValue('Office Space') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Admin Level",
           "DescriptionFormula": "'Area of influence this  office covers'",
           "GuiHint": "GuiEnumSelectionList",
@@ -900,11 +1669,12 @@
         {
           "Name": "Office Space",
           "DescriptionFormula": "'Provides desk space for workers'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "10",
           "StepFormula": "100",
-          "PropertyFormula": "100"
+          "LogScale": true,
+          "PropertyFormula": "1000"
         },
         {
           "Name": "DBargs",
@@ -919,29 +1689,103 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "local-construction",
-      "Name": "Construction Services",
+      "Name": "Prefab Construction Office",
       "Formulas": {
-        "Description": "Provides construction points for construction projects at this colony",
-        "Mass": "PropertyValue('Level') * 5000",
+        "Description": "A freightable construction office. Each level gives five installation points a day. The site office is heavier and gives eight.",
+        "Mass": "PropertyValue('Level') * 2000",
         "Volume": "[Mass] * 0.1",
         "HTK": "1.0",
-        "CrewReq": "PropertyValue('Level') * 55",
+        "CrewReq": "PropertyValue('Level') * 10 * Pow(PropertyValue('Level') / 1, -0.25)",
         "ResearchCost": "0",
         "CreditCost": "0",
-        "BuildPointCost": "PropertyValue('Level') * 200"
+        "BuildPointCost": "PropertyValue('Level') * 200 * Pow(PropertyValue('Level') / 1, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.6",
-        "aluminium": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "aluminium": "[Mass] * 0.35",
+        "titanium": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.20",
+        "copper": "[Mass] * 0.15"
       },
       "ComponentType": "Facility",
-      "MountType": "PlanetInstallation",
+      "MountType": "ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 prefab office (5 points) is 75 kW. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Level') * 5 * 360 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Level",
+          "DescriptionFormula": "'Level of construction services provided, each level provides additional construction points per day.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "5",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {
+            "installation": "PropertyValue('Level') * 5"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "local-construction-site",
+      "Name": "Construction Office",
+      "Formulas": {
+        "Description": "A site-built construction office. Assembled in place. Each level gives eight installation points a day.",
+        "Mass": "PropertyValue('Level') * 15000",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "1.0",
+        "CrewReq": "PropertyValue('Level') * 80 * Pow(PropertyValue('Level') / 1, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "0",
+        "BuildPointCost": "PropertyValue('Level') * 2000 * Pow(PropertyValue('Level') / 1, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory (1.5 MW for 100 points a day). A level-1 site office (8 points) is 120 kW. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Level') * 8 * 360 / 24) * Pow(PropertyValue('Level') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
         {
           "Name": "Level",
           "DescriptionFormula": "'Level of construction services provided, each level provides additional construction points per day.'",
@@ -954,8 +1798,73 @@
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Level'), 5)",
-          "AttributeType": "Pulsar4X.Industry.LocalConstructionAtb"
+          "DataDict": {
+            "installation": "PropertyValue('Level') * 8"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ship-construction",
+      "Name": "Construction Bay",
+      "Formulas": {
+        "Description": "A crew-heavy module for a colony ship: five installation points a day and 20 crew per size, both linear in size. Construction Automation cuts the crew.",
+        "Mass": "PropertyValue('Size') * 5000",
+        "Volume": "[Mass] * 0.1",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, PropertyValue('Size') * 20 * TechData('tech-construction-automation'))",
+        "ResearchCost": "0",
+        "CreditCost": "0",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.6",
+        "aluminium": "[Mass] * 0.1",
+        "copper": "[Mass] * 0.1",
+        "plastic": "[Mass] * 0.1",
+        "stainless-steel": "[Mass] * 0.1"
+      },
+      "ComponentType": "Facility",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'360 kWh per installation point, the same energy per point as a factory and a construction office. A size-1 bay (5 points) is 75 kW. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Size') * 5 * 360 / 24) * Pow(PropertyValue('Size') / 1, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Larger modules install faster and need more crew.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {
+            "installation": "PropertyValue('Size') * 5"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
         }
       ]
     }
@@ -972,8 +1881,8 @@
         "HTK": "1.0",
         "CrewReq": "50",
         "ResearchCost": "0",
-        "CreditCost": "500",
-        "BuildPointCost": "[Mass]"
+        "CreditCost": "500 * Pow(PropertyValue('Max Tonnage') / 100000, 1.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Max Tonnage') / 100000, 0.15)"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.4",
@@ -988,19 +1897,490 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * 50"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
           "Name": "Max Tonnage",
           "DescriptionFormula": "'Maximum ship mass this launch pad can handle (kg)'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000000",
           "MinFormula": "10000",
           "StepFormula": "10000",
+          "LogScale": true,
           "PropertyFormula": "100000"
+        },
+        {
+          "Name": "Launch Fuel",
+          "DescriptionFormula": "'The propellant this pad burns to lift a ship to orbit'",
+          "GuiHint": "GuiFuelTypeSelection",
+          "DataDict": {
+            "fuel-storage": "'conventional'"
+          },
+          "PropertyFormula": "UniqueID('rp-1')"
         },
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Tonnage'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Tonnage'), PropertyValue('Launch Fuel'))",
           "AttributeType": "Pulsar4X.Ships.LaunchComplexAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "farm-site",
+      "Name": "Farm",
+      "Formulas": {
+        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass]",
+        "HTK": "0.5",
+        "CrewReq": "500 * PropertyValue('Size') / 5000",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'1 kWh per kg of food. The installed load equals the process capacity; a farm has no extra hotel load yet.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the farm can turn into work: 1 kWh per kg of food. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Farm Points') / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Farm Points",
+          "DescriptionFormula": "'Grows kg of food per day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.4"
+        },
+        {
+          "Name": "FarmAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "agriculture": "PropertyValue('Farm Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "crust-survey-station",
+      "Name": "Crust Survey Station",
+      "Formulas": {
+        "Description": "A colony's own crust survey station. It surveys the crust of the body it stands on, about twice as fast as a Surface Surveyor ship of the same tech, but only there. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 5000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "6 * Pow((PropertyValue('Survey Speed') / 2), 0.7)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
+        "CreditCost": "60 * Pow((PropertyValue('Survey Speed') / 2), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 2), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Sensor arrays and compute: about 20 kW at the smallest size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "20 * Pow((PropertyValue('Survey Speed') / 2), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the crust of this body. The maximum is twice the Surface Surveyor maximum and rises with Surface Surveyor levels, at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "20 * TechData('tech-geo-surveyor')",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('crust', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "mantle-survey-station",
+      "Name": "Mantle Survey Station",
+      "Formulas": {
+        "Description": "Deep-boring and seismic survey of the mantle under a colony. Mantle survey costs four times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 15000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "30 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "ResearchCost": "Min(2500, 250 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
+        "CreditCost": "360 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.15",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Seismic sources, drilling rigs and compute: about 450 kW at the default size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "450 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the mantle of this body. The maximum is ten times the Mantle Survey level at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10 * TechData('tech-mantle-survey')",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('mantle', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "seabed-survey-station",
+      "Name": "Seabed Survey Station",
+      "Formulas": {
+        "Description": "A colony's survey platform for the seabed. It needs a body with an ocean. Seabed survey costs three times the body's crust survey points. It surveys the body it stands on and nothing else. Speeds add across stations on a colony.",
+        "Mass": "PropertyValue('Survey Speed') * 6000",
+        "Volume": "[Mass] * 0.01",
+        "HTK": "0.5",
+        "CrewReq": "12 * Pow((PropertyValue('Survey Speed') / 10), 0.7)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Survey Speed') / 10, 0.5))",
+        "CreditCost": "150 * Pow((PropertyValue('Survey Speed') / 10), 1.1)",
+        "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.30",
+        "space-crete": "[Mass] * 0.15",
+        "stainless-steel": "[Mass] * 0.30",
+        "copper": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Sonar, submersibles, platform systems and compute: about 180 kW at the default size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "180 * Pow((PropertyValue('Survey Speed') / 10), 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Survey Speed",
+          "Units": "survey points per day",
+          "DescriptionFormula": "'Survey points per day on the seabed of this body. The maximum is ten times the Seabed Survey level at the moment you design it.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "10 * TechData('tech-seabed-survey')",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "DataDict": {},
+          "PropertyFormula": "AtbConstrArgs('seabed', PropertyValue('Survey Speed'))",
+          "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "mantle-mine",
+      "Name": "Mantle Mine",
+      "Formulas": {
+        "Description": "A deep mine that works the mantle under a colony: one chosen mineral, shafts and boring far below the crust. It digs 0.6 times as fast as a surface mine, needs twice the energy per kilogram, and weighs and costs twice as much. Needs the colony's mantle to be surveyed (Mantle Survey). Where the ore geology gives one, by-products come along at a quarter of the main rate, from the same layer.",
+        "Mass": "PropertyValue('Area') * 0.1",
+        "Volume": "PropertyValue('Area') * 0.02",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "Min(2500, 250 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "240 *Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
+        "copper": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load, in the mantle: 2 kWh per kg of the main mineral plus any by-products, twice a surface mine. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 2.0 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area covered by this mining operation in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "LogScale": true,
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Mineral Type",
+          "DescriptionFormula": "'The mineral this mine digs from the mantle. Only minerals that occur in the mantle are listed. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery, if the mantle deposit of it exists.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Iron": "'iron'",
+            "Hydrocarbons": "'hydrocarbons'",
+            "Aluminium": "'aluminium'",
+            "Copper": "'copper'",
+            "Titanium (iron by-product)": "'titanium'",
+            "Lithium": "'lithium'",
+            "Chromium": "'chromium'",
+            "Fissionables": "'fissionables'",
+            "Silicon": "'silicon'",
+            "Graphite": "'graphite'",
+            "Tungsten": "'tungsten'",
+            "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
+            "Water ice": "'water'",
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
+          },
+          "PropertyFormula": "'iron'"
+        },
+        {
+          "Name": "MiningAmount",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: 0.6 times a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Mantle deposits are less accessible than the crust; Mantle Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5 * 0.6"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')), 'mantle')",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "seabed-mine",
+      "Name": "Seabed Mine",
+      "Formulas": {
+        "Description": "An offshore mine that works the seabed under a colony's oceans: one chosen mineral, from a platform. It digs at the surface-mine rate, needs one and a half times the energy per kilogram, and weighs and costs three times as much. Needs the colony's seabed to be surveyed (Seabed Survey) and a body with an ocean. Where the ore geology gives one, by-products come along at a quarter of the main rate, from the same layer.",
+        "Mass": "PropertyValue('Area') * 0.15",
+        "Volume": "PropertyValue('Area') * 0.03",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Area') * if(PropertyValue('Mineral Type') = 'water', 0.0001, 0.0008) * Pow(PropertyValue('Area') / 1000000, -0.25)",
+        "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Area') / 1000000, 0.5))",
+        "CreditCost": "360 *Pow(PropertyValue('Area') / 1000000, 1.1)",
+        "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.20",
+        "stainless-steel": "[Mass] * 0.10",
+        "silicon": "[Mass] * 0.10",
+        "aluminium": "[Mass] * 0.05",
+        "copper": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.05"
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load, on the seabed: 1.5 kWh per kg of the main mineral plus any by-products, one and a half times a surface mine. Idle is 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('MiningAmount') * MineRateFactor(PropertyValue('Mineral Type'), TechData('tech-byproduct-recovery')) * 1.5 / 24) * Pow(PropertyValue('Area') / 1000000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 5)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Area",
+          "DescriptionFormula": "'Area covered by this mining operation in square meters'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000000",
+          "MinFormula": "10000",
+          "StepFormula": "10000",
+          "LogScale": true,
+          "PropertyFormula": "1000000"
+        },
+        {
+          "Name": "Mineral Type",
+          "DescriptionFormula": "'The mineral this mine digs from the seabed. Only minerals that occur on the seabed are listed. A by-product, if the ore has one, is listed beside it and comes along at 25% of the main rate, rising to 50% with By-product Recovery, if the seabed deposit of it exists.'",
+          "GuiHint": "GuiTextSelectionFormula",
+          "DataDict": {
+            "Iron": "'iron'",
+            "Hydrocarbons": "'hydrocarbons'",
+            "Aluminium": "'aluminium'",
+            "Copper": "'copper'",
+            "Titanium (iron by-product)": "'titanium'",
+            "Lithium": "'lithium'",
+            "Chromium": "'chromium'",
+            "Fissionables": "'fissionables'",
+            "Silicon": "'silicon'",
+            "Graphite": "'graphite'",
+            "Tungsten": "'tungsten'",
+            "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
+            "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
+          },
+          "PropertyFormula": "'iron'"
+        },
+        {
+          "Name": "MiningAmount",
+          "DescriptionFormula": "'Kilograms per day of the main mineral, before accessibility: the same as a surface mine of the same area, times the Mining Production Efficiency multiplier at the moment you design it. Seabed deposits are less accessible than the crust; Seabed Mining adds to that. A by-product is 25% of this, up to 50% with By-product Recovery at the moment you design it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Area') * 45 / 10000 * TechData('tech-mining-production') * 5"
+        },
+        {
+          "Name": "MiningAmountDict",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(MineRateDict(PropertyValue('Mineral Type'), PropertyValue('MiningAmount'), TechData('tech-byproduct-recovery')), 'seabed')",
+          "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
         }
       ]
     }

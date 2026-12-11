@@ -22,7 +22,7 @@ public class CargoInstallOrder : EntityAction
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Facility Installation";
+    public override string Name => "Facility Installation";
 
     public override string Details
     {
@@ -34,7 +34,6 @@ public class CargoInstallOrder : EntityAction
         }
     }
 
-    Entity _entityCommanding;
 
     internal override Entity EntityCommanding { get { return _entityCommanding; } }
     internal Entity InstallOnEntity { get; set; }
@@ -87,6 +86,8 @@ public class CargoInstallOrder : EntityAction
     {
         if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out factionEntity, out _entityCommanding))
         {
+            if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(facilityComponent?.Design, InstallOnEntity) != null)
+                return false;
             return true;
         }
         return false;

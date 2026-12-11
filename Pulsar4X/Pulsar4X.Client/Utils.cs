@@ -11,13 +11,26 @@ public static class Utils
     public static int EnumEntries<T>() where T : struct, System.Enum =>
         Enum.GetNames(typeof(T)).Length;
 
+    /// <summary>
+    /// Copies <paramref name="str"/> into a new ImGui-style byte buffer of <paramref name="sizeMax"/>
+    /// bytes. At most <c>sizeMax - 1</c> UTF-8 bytes are copied, never splitting a multi-byte
+    /// sequence, and the buffer always ends with a trailing NUL.
+    /// </summary>
     public static byte[] BytesFromString(string str, int sizeMax = 128)
     {
-        byte[] dstArray = new byte[sizeMax];
-        byte[] srsArray = System.Text.Encoding.UTF8.GetBytes(str);
-        int srsSize = Math.Min(srsArray.Length, sizeMax);
-        Buffer.BlockCopy(srsArray, 0, dstArray, 0, srsSize);
-        return dstArray;
+        if (sizeMax < 1)
+            throw new ArgumentOutOfRangeException(nameof(sizeMax), sizeMax, "Buffer must have room for a trailing NUL.");
+
+        byte[] dst = new byte[sizeMax];
+        byte[] src = System.Text.Encoding.UTF8.GetBytes(str ?? "");
+        int n = Math.Min(src.Length, sizeMax - 1);
+        // If the cut falls inside a multi-byte character, the first excluded byte is a
+        // continuation (10xxxxxx). Step back to drop the incomplete character.
+        while (n > 0 && n < src.Length && (src[n] & 0xC0) == 0x80)
+            n--;
+        if (n > 0)
+            Buffer.BlockCopy(src, 0, dst, 0, n);
+        return dst;
     }
 
     public static string StringFromBytes(byte[] byteArray)

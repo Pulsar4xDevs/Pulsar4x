@@ -93,6 +93,12 @@ public class SystemBodyBlueprint : Blueprint
     public OrbitBlueprint Orbit { get; set; }
     public AtmosphereBlueprint? Atmosphere { get; set; }
     public List<StartingMineralBlueprint>? Minerals { get; set; }
+    /// <summary>When present, overrides random mantle generation for this body.</summary>
+    public List<StartingMineralBlueprint>? MantleMinerals { get; set; }
+    /// <summary>When present, overrides random seabed generation for this body.</summary>
+    public List<StartingMineralBlueprint>? SeabedMinerals { get; set; }
+    /// <summary>When true, this body has a seabed layer even if its hydrosphere is below the ocean threshold.</summary>
+    public bool? Ocean { get; set; }
     public string? GenerateMinerals { get; set; }
 
 }

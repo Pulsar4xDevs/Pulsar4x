@@ -22,6 +22,8 @@ flowchart LR
     subgraph Production
         B1[Electronics]
         B2[Consumer Goods]
+        B3[Medical Supplies]
+        B4[Luxury Goods]
     end
     
     subgraph Refining
@@ -53,6 +55,14 @@ flowchart LR
     C6 --> B1
     A9 --> B1
     B1 --> B2
+    C6 --> B2
+    C1 --> B2
+    C6 --> B3
+    A1 --> B3
+    C6 --> B4
+    A5 --> B4
     B2 --> D1
+    B3 --> D1
+    B4 --> D1
     A13 --> D1
     E1 --> D1

@@ -1,0 +1,69 @@
+[
+  {
+    "Type": "SystemBody",
+    "Payload": {
+      "UniqueID": "planet-earth",
+      "Name": "Earth",
+      "CanStartHere": true,
+      "Colonizable": true,
+      "GenerateMinerals": "randomHW",
+      "MantleMinerals": [
+        { "Id": "iron", "Abundance": 65, "Accessibility": 0.10 },
+        { "Id": "nickel", "Abundance": 36, "Accessibility": 0.25 },
+        { "Id": "chromium", "Abundance": 36, "Accessibility": 0.22 },
+        { "Id": "copper", "Abundance": 36, "Accessibility": 0.20 },
+        { "Id": "cobalt", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "titanium", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "lithium", "Abundance": 36, "Accessibility": 0.16 },
+        { "Id": "rare-earth-elements", "Abundance": 36, "Accessibility": 0.15 },
+        { "Id": "tungsten", "Abundance": 36, "Accessibility": 0.14 },
+        { "Id": "fissionables", "Abundance": 36, "Accessibility": 0.12 }
+      ],
+      "SeabedMinerals": [
+        { "Id": "hydrocarbons", "Abundance": 43, "Accessibility": 0.20 },
+        { "Id": "nickel", "Abundance": 36, "Accessibility": 0.28 },
+        { "Id": "cobalt", "Abundance": 36, "Accessibility": 0.30 },
+        { "Id": "copper", "Abundance": 36, "Accessibility": 0.22 },
+        { "Id": "rare-earth-elements", "Abundance": 36, "Accessibility": 0.18 },
+        { "Id": "lithium", "Abundance": 36, "Accessibility": 0.16 },
+        { "Id": "titanium", "Abundance": 36, "Accessibility": 0.15 },
+        { "Id": "iron", "Abundance": 12, "Accessibility": 0.12 }
+      ],
+      "Info": {
+        "Gravity": 9.8,
+        "Type": "terrestrial",
+        "Albedo": 0.306,
+        "AxialTilt": 23.439,
+        "MagneticField": 45,
+        "Mass": 5.9726E24,
+        "Radius": 6378.1,
+        "Tectonics": "earth-like",
+        "LengthOfDay": "1.00:00:00"
+      },
+      "Orbit": {
+        "SemiMajorAxis_km": 149597887,
+        "Eccentricity": 0.01671022,
+        "EclipticInclination_d": 7.155,
+        "LoAN_d": -11.26064,
+        "AoP_d": 102.94719,
+        "MeanAnomaly_d": 358.617
+      },
+      "Atmosphere": {
+        "Pressure": 1,
+        "Hydrosphere": true,
+        "HydroExtent": 71,
+        "GreenhouseFactor": 1,
+        "GreenhousePressure": 1,
+        "SurfaceTemperature": 14.76,
+        "Gases": [
+          { "Symbol": "N2", "Percent": 0.7808 },
+          { "Symbol": "O2", "Percent": 0.2095 },
+          { "Symbol": "H2O", "Percent": 0.005 },
+          { "Symbol": "Ar", "Percent": 0.00934 },
+          { "Symbol": "CO2", "Percent": 0.000415 },
+          { "Symbol": "Ne", "Percent": 0.0000182 }
+        ]
+      }
+    }
+  }
+]

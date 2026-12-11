@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Fleets;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbits;
 using Pulsar4X.Ships;
@@ -13,6 +15,12 @@ namespace Pulsar4X.GeoSurveys;
 public class ServeyBodyPlanner : IGoalPlanner
 {
     public GoalType Type => GoalType.ServeyBodies;
+
+    /// <summary>0.2 AU. Asteroids this close to the one the fleet was sent to.</summary>
+    internal const double AsteroidSurveyRadius_m = 0.2 * SbdbSmallBodyImporter.AuInKm * 1000.0;
+
+    /// <summary>0.5 AU. The same neighborhood when the fleet has a tanker that can move.</summary>
+    internal const double AsteroidSurveyRadiusWithTanker_m = 0.5 * SbdbSmallBodyImporter.AuInKm * 1000.0;
 
     public PlanResult Plan(Entity managedEntity, Goal goal, DateTime atDateTime)
     {
@@ -41,7 +49,7 @@ public class ServeyBodyPlanner : IGoalPlanner
         {
             plan = PlanResult.Fail("Not a valid target");
         }
-        else if (surveyable.IsSurveyComplete(ship.FactionOwnerID))
+        else if (!surveyable.NeedsSurvey(ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
         {
             plan = PlanResult.Done();
         }
@@ -62,7 +70,8 @@ public class ServeyBodyPlanner : IGoalPlanner
                          ship,
                          targetEntity,
                          out var moveActions,
-                         out var moveReason))
+                         out var moveReason,
+                         goal))
             {
                 moveActions.Add(new GeoSurveyOrder(ship, targetEntity));
                 plan = PlanResult.Continue(moveActions);
@@ -78,8 +87,12 @@ public class ServeyBodyPlanner : IGoalPlanner
 
     /// <summary>
     /// Hand each capable free ship a different unfinished surveyable body.
-    /// Work order is the targeted parent first, then moons inner-to-outer
-    /// (SMA around the parent). Closest free ship takes the current POI.
+    /// A planet or moon: the targeted body first, then moons inner-to-outer.
+    /// An asteroid: that rock, then other asteroids within
+    /// <see cref="AsteroidSurveyRadius_m"/> (or <see cref="AsteroidSurveyRadiusWithTanker_m"/>
+    /// when a tanker can move), nearest first. Command span does not clip that sphere.
+    /// Closest free ship whose own scanners can still progress the body takes the current POI
+    /// (a Surface Surveyor is never sent to a body that only needs a Crust Surveyor).
     /// A flagged fleet tanker is sent to orbit the parent (<see cref="GoalType.MoveTo"/>).
     /// Does not mutate <paramref name="goal"/> — agent applies the returned status.
     /// Re-entrant: skips ships already working this parent goal; skips POIs already assigned.
@@ -92,13 +105,14 @@ public class ServeyBodyPlanner : IGoalPlanner
         if (!fleet.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var targetEntity))
             return PlanResult.Fail("invalid target");
 
-        var pointsOfInterest = CollectSurveyPois(targetEntity, fleet.FactionOwnerID);
+        TryGetFleetTanker(fleetDB, out var tanker);
+        var pointsOfInterest = IsAsteroid(targetEntity)
+            ? CollectAsteroidNeighborhood(targetEntity, AsteroidRadiusFor(tanker), fleet.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(fleet))
+            : CollectSurveyPois(targetEntity, CommandSpan.Effective(fleet), fleet.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(fleet));
 
         var claimedPoiIds = new HashSet<int>();
         var freeShips = new List<Entity>();
         bool tankerInFlight = false;
-
-        TryGetFleetTanker(fleetDB, out var tanker);
 
         foreach (var subunit in fleetDB.Children)
         {
@@ -114,14 +128,14 @@ public class ServeyBodyPlanner : IGoalPlanner
             if (!MovePlanner.CanMove(subunit, out _))
                 continue;
 
-            if (subunit.TryGetDataBlob<GoalsDB>(out var childGoals)
-                && childGoals.ActiveGoal != null
-                && childGoals.ActiveGoal.ParentGoalId == goal.Id
-                && childGoals.ActiveGoal.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+            if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(childGoals.ActiveGoal.TargetEntityID);
+                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
                 continue;
             }
+
+            if (FleetChildDuty.BusyWithOwnWork(subunit, goal))
+                continue;
 
             freeShips.Add(subunit);
         }
@@ -140,10 +154,12 @@ public class ServeyBodyPlanner : IGoalPlanner
             if (freeShips.Count == 0)
                 break;
 
-            Entity bestShip = freeShips[0];
+            Entity? bestShip = null;
             double bestDist = double.MaxValue;
             foreach (var ship in freeShips)
             {
+                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
+                    continue;
                 double d = ship.GetDataBlob<PositionDB>()
                     .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
                 if (d < bestDist)
@@ -153,6 +169,9 @@ public class ServeyBodyPlanner : IGoalPlanner
                 }
             }
 
+            if (bestShip == null)
+                continue;
+
             freeShips.Remove(bestShip);
             subGoals.Add((bestShip, new Goal(GoalType.ServeyBodies)
             {
@@ -161,8 +180,11 @@ public class ServeyBodyPlanner : IGoalPlanner
             }));
         }
 
+        // The sun is only the root of a system-wide order. Do not park the tanker on it.
         if (tanker != null
+            && !IsStar(targetEntity)
             && !TankerAlreadyTasked(tanker, goal, targetEntity.Id)
+            && !FleetChildDuty.BusyWithOwnWork(tanker, goal)
             && MovePlanner.CanMove(tanker, out _))
         {
             subGoals.Add((tanker, new Goal(GoalType.MoveTo)
@@ -217,30 +239,90 @@ public class ServeyBodyPlanner : IGoalPlanner
         return active.Type == GoalType.MoveTo && active.TargetEntityID == parentBodyId;
     }
 
-    /// <summary>
-    /// Target body first if still surveyable, then direct children inner-to-outer.
-    /// </summary>
-    static List<Entity> CollectSurveyPois(Entity targetEntity, int factionId)
+    static bool IsAsteroid(Entity entity)
     {
-        var pointsOfInterest = new List<Entity>();
-        if (CanScan(targetEntity, factionId))
-            pointsOfInterest.Add(targetEntity);
+        return entity.TryGetDataBlob<SystemBodyInfoDB>(out var info)
+               && info.BodyType == BodyType.Asteroid;
+    }
 
-        if (!targetEntity.TryGetDataBlob<PositionDB>(out var position))
-            return pointsOfInterest;
+    static bool IsStar(Entity entity) => entity.HasDataBlob<StarInfoDB>();
 
-        var moons = new List<(Entity body, double radius_m)>();
-        foreach (var childEntity in position.Children)
+    static double AsteroidRadiusFor(Entity? tanker)
+    {
+        if (tanker != null && MovePlanner.CanMove(tanker, out _))
+            return AsteroidSurveyRadiusWithTanker_m;
+        return AsteroidSurveyRadius_m;
+    }
+
+    /// <summary>
+    /// The anchor first, then other unfinished asteroids in its system whose
+    /// current distance from the anchor is within <paramref name="radius_m"/>.
+    /// </summary>
+    static List<Entity> CollectAsteroidNeighborhood(Entity anchor, double radius_m, int factionId, int tier)
+    {
+        var found = new List<(Entity body, double distance_m)>();
+        if (anchor.Manager == null || !anchor.TryGetDataBlob<PositionDB>(out var anchorPos))
         {
-            if (!CanScan(childEntity, factionId))
-                continue;
-            moons.Add((childEntity, SemiMajorOrDistance_m(childEntity, targetEntity)));
+            if (CanScan(anchor, factionId, tier))
+                return new List<Entity> { anchor };
+            return new List<Entity>();
         }
 
-        moons.Sort((a, b) => a.radius_m.CompareTo(b.radius_m));
-        foreach (var (body, _) in moons)
-            pointsOfInterest.Add(body);
+        foreach (var entity in anchor.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
+        {
+            if (!IsAsteroid(entity) || !CanScan(entity, factionId, tier))
+                continue;
+            if (!entity.TryGetDataBlob<PositionDB>(out var pos))
+                continue;
 
+            double distance = entity.Id == anchor.Id ? -1 : pos.GetDistanceTo_m(anchorPos);
+            if (distance > radius_m)
+                continue;
+            found.Add((entity, distance));
+        }
+
+        found.Sort((a, b) => a.distance_m.CompareTo(b.distance_m));
+        var ordered = new List<Entity>(found.Count);
+        foreach (var item in found)
+            ordered.Add(item.body);
+        return ordered;
+    }
+
+    /// <summary>
+    /// Target body first if still surveyable, then descendant extras allowed by
+    /// command span (Well: direct moons inner-to-outer; System: all descendants).
+    /// Parents and siblings of the target are never included.
+    /// </summary>
+    static List<Entity> CollectSurveyPois(Entity targetEntity, CommandSpanKind span, int factionId, int tier)
+    {
+        var expanded = CommandSpan.Expand(targetEntity, span, e => CanScan(e, factionId, tier));
+        var extras = new List<Entity>();
+        Entity target = null!;
+        bool hasTarget = false;
+        foreach (var e in expanded)
+        {
+            if (e.Id == targetEntity.Id)
+            {
+                target = e;
+                hasTarget = true;
+            }
+            else
+            {
+                extras.Add(e);
+            }
+        }
+
+        if (extras.Count > 1)
+        {
+            extras.Sort((a, b) => SemiMajorOrDistance_m(a, targetEntity)
+                .CompareTo(SemiMajorOrDistance_m(b, targetEntity)));
+        }
+
+        var pointsOfInterest = new List<Entity>(extras.Count + (hasTarget ? 1 : 0));
+        if (hasTarget)
+            pointsOfInterest.Add(target);
+        foreach (var extra in extras)
+            pointsOfInterest.Add(extra);
         return pointsOfInterest;
     }
 
@@ -254,11 +336,13 @@ public class ServeyBodyPlanner : IGoalPlanner
         return double.MaxValue;
     }
 
-    static bool CanScan(Entity targetEntity, int factionID)
+    static bool CanScan(Entity targetEntity, int factionID, int tier)
     {
+        if (IsStar(targetEntity))
+            return false;
         if (targetEntity.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
         {
-            if (!surveyable.IsSurveyComplete(factionID))
+            if (surveyable.NeedsSurvey(factionID, tier))
                 return true;
         }
         return false;

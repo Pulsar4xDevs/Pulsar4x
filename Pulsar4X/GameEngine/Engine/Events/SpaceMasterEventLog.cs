@@ -1,5 +1,7 @@
+using System;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Engine;
 
 namespace Pulsar4X.Events;
 
@@ -8,28 +10,48 @@ public class SpaceMasterEventLog : IEventLog
     [JsonProperty]
     private SafeList<Event> _events = new ();
 
+    [JsonProperty]
+    private long _trimmed;
+
+    private DateTime _lastAgeTrimDay;
+
     private SpaceMasterEventLog() { }
 
-    public static SpaceMasterEventLog Create()
+    public static SpaceMasterEventLog Create(EventLogRetention? retention = null)
     {
-        return new SpaceMasterEventLog();
+        return new SpaceMasterEventLog() { Retention = retention };
     }
 
     public SafeList<Event> GetEvents() => _events;
 
-    public void Subscribe()
+    [JsonIgnore]
+    public long Trimmed => _trimmed;
+
+    [JsonIgnore]
+    public EventLogRetention? Retention { get; set; }
+
+    // The bus this log listens on. Not saved: Game.Load subscribes it again.
+    private EventManager? _subscribedTo;
+
+    public void Subscribe(EventManager events)
     {
-        var allEvents = EventTypeHelper.GetAllEventTypes();
-        EventManager.Instance.Subscribe(allEvents, OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = events;
+        events.SubscribeAll(OnEvent);
     }
 
     public void Unsubscribe()
     {
-        var allEvents = EventTypeHelper.GetAllEventTypes();
-        EventManager.Instance.Unsubscribe(allEvents, OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = null;
     }
 
     public void ToggleHaltsOn(EventType eventType)
+    {
+        // Do nothing, the SM log shouldn't ever halt the game
+    }
+
+    public void SetHaltsOn(EventType eventType, bool halt)
     {
         // Do nothing, the SM log shouldn't ever halt the game
     }
@@ -42,5 +64,6 @@ public class SpaceMasterEventLog : IEventLog
     private void OnEvent(Event e)
     {
         _events.Add(e);
+        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
     }
 }

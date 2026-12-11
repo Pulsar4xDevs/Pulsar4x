@@ -19,8 +19,10 @@ namespace Pulsar4X.Names
         private Dictionary<int, string> _names = new ();
 
         [PublicAPI]
+        [JsonIgnore]
         public string DefaultName => _names[-1];
 
+        [JsonIgnore]
         public string OwnersName
         {
             get
@@ -81,7 +83,8 @@ namespace Pulsar4X.Names
         {
             _names[requestingFaction] = specifiedName;
 
-            MessagePublisher.Instance.Publish(
+            // A name not yet on an entity in a game has nobody to tell.
+            OwningEntity?.Manager?.Game?.Messages.Publish(
                 Message.Create(
                     MessageTypes.EntityRenamed,
                     OwningEntity?.Id,
@@ -102,7 +105,7 @@ namespace Pulsar4X.Names
         {
             _names[-1] = name;
 
-            MessagePublisher.Instance.Publish(
+            OwningEntity?.Manager?.Game?.Messages.Publish(
                 Message.Create(
                     MessageTypes.EntityRenamed,
                     OwningEntity?.Id));

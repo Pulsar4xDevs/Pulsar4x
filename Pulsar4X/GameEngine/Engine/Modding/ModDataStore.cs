@@ -7,6 +7,13 @@ namespace Pulsar4X.Modding
 {
     public class ModDataStore
     {
+        /// <summary>
+        /// The cargoable ids this store's minerals and materials took while <see cref="ModLoader"/> read them. Not a
+        /// game's: a game made from this store starts its own cargoable count after them. Not saved.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore]
+        internal Pulsar4X.Engine.IdCounters Ids { get; } = new();
+
         public List<ModManifest> ModManifests { get; set; } = new ();
         public Dictionary<string, ArmorBlueprint> Armor { get; set; } = new ();
         public Dictionary<string, GasBlueprint> AtmosphericGas { get; set; } = new ();
@@ -30,7 +37,23 @@ namespace Pulsar4X.Modding
         public Dictionary<string, SystemBodyBlueprint> SystemBodies { get; set; } = new ();
         public Dictionary<string, StarBlueprint> Stars { get; set; } = new ();
         public Dictionary<string, ColonyBlueprint> Colonies { get; set; } = new ();
+        public Dictionary<string, FactionBlueprint> Factions { get; set; } = new ();
         public Dictionary<string, ComponentDesignBlueprint> ComponentDesigns { get; set; } = new ();
         public Dictionary<string, ShipDesignBlueprint> ShipDesigns { get; set; } = new ();
+        public Dictionary<string, BootstrapDefaultsBlueprint> BootstrapDefaults { get; set; } = new ();
+        public Dictionary<string, NpcCompanyKitBlueprint> NpcCompanyKits { get; set; } = new ();
+        public Dictionary<string, NpcCompanySettingsBlueprint> NpcCompanySettings { get; set; } = new ();
+
+        /// <summary>Namespace of the scenario applied on top of the mods, if any. Null on
+        /// stores that loaded no scenario and on saves from before this field existed.</summary>
+        public string? ScenarioNamespace { get; set; }
+
+        /// <summary>Effective DefaultStart of the applied scenario chain, base first.
+        /// A later scenario overwrites only the fields it sets. Null when none set one.</summary>
+        public ScenarioManifest.ScenarioStart? ScenarioDefaultStart { get; set; }
+
+        /// <summary>Namespaces of the system packs applied, in order. Old saves that omit
+        /// this field still load.</summary>
+        public List<string> LoadedSystems { get; set; } = new ();
     }
 }

@@ -8,11 +8,10 @@ public class ResupplyAction : EntityAction
 {
     public override string Name => "Resupply";
     public override string Details => "Resupply the fleet, must be at a location where supplies are availablle.";
-        public override ActionLaneTypes ActionLanes { get; } = ActionLaneTypes.IneteractWithSelf | ActionLaneTypes.InteractWithEntitySameFleet;
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InteractWithSelf | ActionLaneTypes.InteractWithEntitySameFleet;
 
     public override bool IsBlocking => true;
 
-    private Entity _entityCommanding;
     internal override Entity EntityCommanding
     {
         get { return _entityCommanding; }

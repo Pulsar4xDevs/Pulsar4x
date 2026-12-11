@@ -35,7 +35,7 @@ public class CargoTransferOrder : EntityAction
 
     public override bool IsBlocking => true;
 
-    public override string Name { get; } = "Cargo Transfer";
+    public override string Name => "Cargo Transfer";
 
     public override string Details
     {
@@ -57,11 +57,20 @@ public class CargoTransferOrder : EntityAction
         }
     }
 
-    Entity _entityCommanding;
 
     internal override Entity EntityCommanding { get { return _entityCommanding; } }
 
-    private CargoTransferDataDB TransferData { get; }
+    [JsonProperty]
+    private CargoTransferDataDB TransferData { get; set; }
+
+    public override void Rehydrate(Game game)
+    {
+        base.Rehydrate(game);
+        if (Status == ActionStatus.Failed || Status != ActionStatus.Running)
+            return;
+        if (_entityCommanding == null || !_entityCommanding.HasDataBlob<CargoTransferDB>())
+            Fail("The cargo transfer is missing.");
+    }
 
 
 
@@ -130,6 +139,115 @@ public class CargoTransferOrder : EntityAction
             Condition = condition,
         };
         return (primary, secondary);
+    }
+
+    /// <summary>
+    /// Build an unload without enqueueing. Ship is primary. Each amount is negative so ore
+    /// leaves the ship. Caller submits secondary on the colony and returns primary in the plan.
+    /// Create this only once the ship is already at the colony. The constructor escrows immediately.
+    /// </summary>
+    public static (CargoTransferOrder primary, CargoTransferOrder secondary) CreateUnloadPair(
+        int faction,
+        Entity ship,
+        Entity colony,
+        List<(ICargoable item, long amount)> items)
+    {
+        var cargoData = new CargoTransferDataDB(ship, colony, items);
+        var now = ship.Manager.ManagerSubpulses.StarSysDateTime;
+
+        var primary = new CargoTransferOrder(cargoData)
+        {
+            RequestingFactionGuid = faction,
+            EntityCommandingGuid = ship.Id,
+            CreatedDate = now,
+            IsPrimaryEntity = true,
+            Condition = Conditionals.TakeAvailibleAtOrder,
+        };
+        var secondary = new CargoTransferOrder(cargoData)
+        {
+            RequestingFactionGuid = faction,
+            EntityCommandingGuid = colony.Id,
+            CreatedDate = now,
+            IsPrimaryEntity = false,
+            Condition = Conditionals.TakeAvailibleAtOrder,
+        };
+        return (primary, secondary);
+    }
+
+    /// <summary>
+    /// Build a load without enqueueing. Ship is primary. Each amount stays positive so goods
+    /// leave the colony. Caller submits secondary on the colony. The constructor escrows immediately.
+    /// </summary>
+    public static (CargoTransferOrder primary, CargoTransferOrder secondary) CreateLoadPair(
+        int faction,
+        Entity ship,
+        Entity colony,
+        List<(ICargoable item, long amount)> items)
+    {
+        var cargoData = new CargoTransferDataDB(ship, colony, items);
+        var now = ship.Manager.ManagerSubpulses.StarSysDateTime;
+
+        var primary = new CargoTransferOrder(cargoData)
+        {
+            RequestingFactionGuid = faction,
+            EntityCommandingGuid = ship.Id,
+            CreatedDate = now,
+            IsPrimaryEntity = true,
+            Condition = Conditionals.TakeAvailibleAtOrder,
+        };
+        var secondary = new CargoTransferOrder(cargoData)
+        {
+            RequestingFactionGuid = faction,
+            EntityCommandingGuid = colony.Id,
+            CreatedDate = now,
+            IsPrimaryEntity = false,
+            Condition = Conditionals.TakeAvailibleAtOrder,
+        };
+        return (primary, secondary);
+    }
+
+    /// <summary>Units this transfer actually escrowed for one item. Zero when the line did not fit.</summary>
+    internal long Taken(int itemId)
+    {
+        if (TransferData == null)
+            return 0;
+        long count = 0;
+        foreach (var tup in TransferData.EscroHeldInPrimary)
+        {
+            if (tup.item != null && tup.item.ID == itemId)
+                count += tup.count;
+        }
+        foreach (var tup in TransferData.EscroHeldInSecondary)
+        {
+            if (tup.item != null && tup.item.ID == itemId)
+                count += tup.count;
+        }
+        return count;
+    }
+
+    internal bool HasData(CargoTransferDataDB data) => ReferenceEquals(TransferData, data);
+
+    /// <summary>
+    /// Cancel returns escrow, then drops the partner order. The caller removes this line.
+    /// </summary>
+    public override void Stop(DateTime at)
+    {
+        var data = TransferData;
+        if (data == null)
+            return;
+        data.ReturnEscrow();
+        RemovePartner(data.PrimaryEntity, data);
+        RemovePartner(data.SecondaryEntity, data);
+    }
+
+    void RemovePartner(Entity entity, CargoTransferDataDB data)
+    {
+        if (entity == null || !entity.TryGetDataBlob<ActionQueueDB>(out var queue))
+            return;
+        queue.ActionList.RemoveAll(action =>
+            !ReferenceEquals(action, this)
+            && action is CargoTransferOrder other
+            && other.HasData(data));
     }
 
     /// <summary>
@@ -269,7 +387,10 @@ public class CargoTransferOrder : EntityAction
             default:
                 throw new ArgumentOutOfRangeException();
         }
-        if(_isFinished)
+        // ActionQueueProcessor queries IsFinished more than once per pass (status, then
+        // queue removal). The first true result detaches the transfer; later queries must
+        // not look the blob up again.
+        if(_isFinished && _entityCommanding.HasDataBlob<CargoTransferDB>())
         {
             //TransferData.PrimaryStorageDB.EscroItems.Remove(TransferData);
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);
@@ -291,6 +412,27 @@ public class CargoTransferOrder : EntityAction
             amount += tup.count;
         }
         return amount;
+    }
+
+    /// <summary>
+    /// Units already moved versus the original order. Null when there is no
+    /// measurable total (including a WaitTillFull top-up that exceeds it).
+    /// </summary>
+    public double? TryGetProgress()
+    {
+        if (TransferData == null)
+            return null;
+        long total = 0;
+        foreach (var tup in TransferData.OrderedToTransfer)
+            total += tup.amount >= 0 ? tup.amount : -tup.amount;
+        long left = AmountLeftToXfer();
+        if (left < 0)
+            left = 0;
+        if (total <= 0)
+            return left == 0 && IsRunning ? 1.0 : null;
+        if (left > total)
+            return null;
+        return Pulsar4X.Api.OrderProgress.Fraction(total - left, total);
     }
 
     public override EntityAction Clone()

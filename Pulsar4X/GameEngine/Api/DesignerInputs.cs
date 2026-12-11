@@ -9,6 +9,14 @@ using Pulsar4X.Factions;
 namespace Pulsar4X.Engine.Api
 {
     /// <summary>
+    /// One option of a designer dropdown and the design it gives (see <see cref="DesignerInputs.OptionStats"/>):
+    /// the label shown, the value it sets, and mass (kg), volume (m^3), credits, build points, resource costs and the
+    /// numeric display stats (for a fuel tank: Shell Thickness, Shell Density, Fittings Mass, Dry Weight, ...).
+    /// </summary>
+    public sealed record DesignerOptionStats(string Label, string Value, long Mass, double Volume, int CreditCost,
+        long BuildPoints, IReadOnlyDictionary<string, long> ResourceCosts, IReadOnlyDictionary<string, double> DisplayStats);
+
+    /// <summary>
     /// Converts between a live <see cref="ComponentDesigner"/> and the serializable
     /// <see cref="DesignerInput"/> form of its player-settable state. The interactive designer runs
     /// client-side; this is the shared seam on either end of the boundary: the client
@@ -32,7 +40,7 @@ namespace Pulsar4X.Engine.Api
         {
             foreach (var input in inputs)
             {
-                if (designer.ComponentDesignProperties.TryGetValue(input.PropertyName, out var property))
+                if (designer.TryGetProperty(input.PropertyName, out var property))
                     Apply(property, input);
             }
 
@@ -95,6 +103,8 @@ namespace Pulsar4X.Engine.Api
                     case GuiHint.GuiSelectionMaxMinInt:
                     case GuiHint.GuiSelectionMinMaxRange:
                     case GuiHint.GuiEnumSelectionList:
+                        if (property.IsLinkDerived)
+                            break; // of a linked pair only the input is replayed
                         if (TryGetNumeric(property, out double value))
                             inputs.Add(new DesignerInput(property.Name, value));
                         break;
@@ -116,6 +126,40 @@ namespace Pulsar4X.Engine.Api
                 }
             }
             return inputs;
+        }
+
+        /// <summary>
+        /// For a dropdown property (<see cref="GuiHint.GuiTextSelectionFormula"/>, e.g. a fuel tank's "Shell Material"):
+        /// each option with the stats a design would have with it and the other inputs as given. Each option is built
+        /// on its own designer; nothing passed in is changed. Empty when the template has no such dropdown.
+        /// </summary>
+        public static List<DesignerOptionStats> OptionStats(FactionDataStore data, FactionTechDB techs,
+            ComponentTemplateBlueprint template, IReadOnlyList<DesignerInput> inputs, string propertyName)
+        {
+            var result = new List<DesignerOptionStats>();
+            var probe = Build(data, techs, template, inputs);
+            if (!probe.TryGetProperty(propertyName, out var dropdown) || dropdown.GuidDictionary == null)
+                return result;
+
+            foreach (var label in dropdown.GuidDictionary.Keys)
+            {
+                // Applied last, so the option replaces any value for it in the inputs.
+                var withOption = new List<DesignerInput>(inputs) { new DesignerInput(dropdown.Name, StringValue: label) };
+                var designer = Build(data, techs, template, withOption);
+
+                var display = new Dictionary<string, double>();
+                foreach (var property in designer.ComponentDesignProperties.Values)
+                {
+                    if (property.GuiHint == GuiHint.GuiTextDisplay && property.IsEnabled
+                        && TryGetNumeric(property, out double value) && double.IsFinite(value))
+                        display[property.Name] = value;
+                }
+
+                result.Add(new DesignerOptionStats(label, designer.ComponentDesignProperties[dropdown.Name].ResultAsString,
+                    designer.MassValue, designer.VolumeM3Value, designer.CreditCostValue, designer.IndustryPointCostsValue,
+                    new Dictionary<string, long>(designer.ResourceCostValues), display));
+            }
+            return result;
         }
 
         // ChainedExpression's typed accessors throw when the result is the other type; an

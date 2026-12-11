@@ -4,6 +4,7 @@ using System.IO;
 using Pulsar4X.Client.Interface.Menus;
 using System.Numerics;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Feedback;
 using System.Diagnostics;
 
 namespace Pulsar4X.Client
@@ -12,6 +13,7 @@ namespace Pulsar4X.Client
     {
 
         bool _saveGame = false;
+        string _quickstartError = "";
         System.Numerics.Vector2 _buttonSize = new System.Numerics.Vector2(400, 24);
         new ImGuiWindowFlags _flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar;
         private MainMenuItems(){}
@@ -38,109 +40,128 @@ namespace Pulsar4X.Client
             ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new System.Numerics.Vector2(10, 10));
-            if (Window.Begin("Pulsar4X Main Menu", ref IsActive, _flags))
+            using (var w = Window.Scope("Pulsar4X Main Menu", ref IsActive, _flags))
             {
-                ImGui.Image(_uiState.Img_MainMenuLogo().ToTextureRef(), new System.Numerics.Vector2(400, 200));
+                if (w.Visible)
+                {
+                    ImGui.Image(_uiState.Img_MainMenuLogo().ToTextureRef(), new System.Numerics.Vector2(400, 200));
 
-                if (ImGui.Button("New Game...", _buttonSize) || _uiState.debugnewgame)
-                {
-                    //_uiState.NewGameOptions.IsActive = true;
-                    var newgameoptions = NewGameMenu.GetInstance();
-                    newgameoptions.SetActive(true);
-                    this.IsActive = false;
-                }
-                if (ImGui.Button("Quickstart", _buttonSize))
-                {
-                    NewGameMenu.QuickstartGame();
-                    this.IsActive = false;
-                }
-                if (_uiState.IsGameLoaded)
-                {
-                    if (ImGui.Button("Save Game...", _buttonSize))
+                    if (ImGui.Button("New Game...", _buttonSize) || _uiState.debugnewgame)
                     {
-                        _saveGame = !_saveGame;
+                        _quickstartError = "";
+                        //_uiState.NewGameOptions.IsActive = true;
+                        var newgameoptions = NewGameMenu.GetInstance();
+                        newgameoptions.SetActive(true);
+                        this.IsActive = false;
+                    }
+                    if (ImGui.Button("Quickstart", _buttonSize))
+                    {
+                        _quickstartError = "";
+                        var error = NewGameMenu.QuickstartGame();
+                        if (error == null)
+                            this.IsActive = false;
+                        else
+                            _quickstartError = error;
+                    }
+                    if (_uiState.IsGameLoaded)
+                    {
+                        if (ImGui.Button("Save Game...", _buttonSize))
+                        {
+                            _saveGame = !_saveGame;
 
-                        // Set the save name equal to the corporation name by default (player can change it in the dialog)
-                        string corpName = _uiState.GameClient?.Galaxy.Faction?.Name ?? "Unknown";
-                        string dateTime = _uiState.SelectedSystemTime.ToString("yyyy-MM-dd_HH-mm-ss");
-                        string unsanitizedName = $"{corpName} - {dateTime}";
+                            // Set the save name equal to the corporation name by default (player can change it in the dialog)
+                            string corpName = _uiState.GameClient?.Galaxy.Faction?.Name ?? "Unknown";
+                            string dateTime = _uiState.SelectedSystemTime.ToString("yyyy-MM-dd_HH-mm-ss");
+                            string unsanitizedName = $"{corpName} - {dateTime}";
 
-                        // Remove any invalid filename characters
-                        char[] invalidChars = Path.GetInvalidFileNameChars();
-                        string saveName = string.Join("_", unsanitizedName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
+                            // Remove any invalid filename characters
+                            char[] invalidChars = Path.GetInvalidFileNameChars();
+                            string saveName = string.Join("_", unsanitizedName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries));
 
-                        SaveGame.GetInstance().UpdateSaveName(saveName);
-                        SaveGame.GetInstance().ToggleActive();
+                            SaveGame.GetInstance().UpdateSaveName(saveName);
+                            SaveGame.GetInstance().ToggleActive();
+                            SetActive(false);
+                        }
+
+                        if (ImGui.Button("Settings", _buttonSize))
+                        {
+                            SettingsWindow.GetInstance().ToggleActive();
+                            this.SetActive(false);
+                        }
+
+                        // Host-registered dev tools that asked for a main-menu button (e.g. SM Mode).
+                        foreach (var tool in _uiState.DevTools)
+                        {
+                            if (tool.Placement != DevToolPlacement.MainMenu)
+                                continue;
+                            if (ImGui.Button(tool.Label, _buttonSize))
+                            {
+                                tool.Toggle();
+                                this.IsActive = false;
+                            }
+                        }
+                    }
+
+                    var disabled = !DoAnySavesExist();
+                    if(disabled)
+                        ImGui.BeginDisabled();
+                    if (ImGui.Button("Resume Last Save", _buttonSize))
+                    {
+                        var load = LoadGame.GetInstance();
+                        if (load.LoadLatest())
+                            SetActive(false);
+                        else
+                            load.SetActive(true);
+                    }
+                    if(disabled)
+                        ImGui.EndDisabled();
+                    if (ImGui.Button("Load Game...", _buttonSize))
+                    {
+                        LoadGame.GetInstance().ToggleActive();
+                        SetActive(false);
+                    }
+                
+
+                    if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))
+                    {
+                        try
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo
+                            {
+                                FileName = "https://discord.gg/3uwCQSn",
+                                UseShellExecute = true
+                            };
+                            Process.Start(psi);
+                        }
+                        catch (Exception ex)
+                        {
+                            // Handle any errors
+                            Console.WriteLine($"Error opening URL: {ex.Message}");
+                        }
+                    }
+
+                    if (ImGui.Button("Send Feedback... (F8)", _buttonSize))
+                    {
+                        FeedbackWindow.GetInstance().RequestOpenInGame();
                         SetActive(false);
                     }
 
-                    if (ImGui.Button("Settings", _buttonSize))
+                    if(ImGui.Button("Exit to Desktop", _buttonSize))
                     {
-                        SettingsWindow.GetInstance().ToggleActive();
-                        this.SetActive(false);
-                    }
-                    
-                    if(ImGui.Button("Preferences", _buttonSize))
-                    {
-                        SystemViewPreferences.GetInstance().ToggleActive();
-                        this.SetActive(false);
+                        SetActive(false);
+                        if (!FeedbackWindow.TryHoldQuit())
+                            _uiState.ViewPort.IsAlive = false;
                     }
 
-                    // Host-registered dev tools that asked for a main-menu button (e.g. SM Mode).
-                    foreach (var tool in _uiState.DevTools)
+                    if (!string.IsNullOrEmpty(_quickstartError))
                     {
-                        if (tool.Placement != DevToolPlacement.MainMenu)
-                            continue;
-                        if (ImGui.Button(tool.Label, _buttonSize))
-                        {
-                            tool.Toggle();
-                            this.IsActive = false;
-                        }
+                        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.35f, 0.35f, 1f));
+                        ImGui.TextWrapped(_quickstartError);
+                        ImGui.PopStyleColor();
                     }
-                }
-
-                var disabled = !DoAnySavesExist();
-                if(disabled)
-                    ImGui.BeginDisabled();
-                if (ImGui.Button("Resume Last Save", _buttonSize))
-                {
-                    LoadGame.GetInstance().LoadLatest();
-                    SetActive(false);
-                }
-                if(disabled)
-                    ImGui.EndDisabled();
-                if (ImGui.Button("Load Game...", _buttonSize))
-                {
-                    LoadGame.GetInstance().ToggleActive();
-                    SetActive(false);
-                }
-                
-
-                if(ImageButton.Begin(_uiState.Img_Discord(), "Discord", new Vector2(16, 12), _buttonSize))
-                {
-                    try
-                    {
-                        ProcessStartInfo psi = new ProcessStartInfo
-                        {
-                            FileName = "https://discord.gg/3uwCQSn",
-                            UseShellExecute = true
-                        };
-                        Process.Start(psi);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Handle any errors
-                        Console.WriteLine($"Error opening URL: {ex.Message}");
-                    }
-                }
-
-                if(ImGui.Button("Exit to Desktop", _buttonSize))
-                {
-                    _uiState.ViewPort.IsAlive = false;
+            
                 }
             }
-
-            Window.End();
             ImGui.PopStyleVar();
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using Pulsar4X.Engine.Auth;
 using Pulsar4X.Modding;
@@ -8,6 +9,10 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine.Orders;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
 using System.Runtime.CompilerServices;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Events;
@@ -16,9 +21,11 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.Energy;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Sensors;
-using Pulsar4X.Logistics;
 using Pulsar4X.Messaging;
+using Pulsar4X.Logistics;
+using Pulsar4X.Movement;
 [assembly: InternalsVisibleTo("Pulsar4X.Tests")]
+[assembly: InternalsVisibleTo("Pulsar4X.Playthrough")]
 
 namespace Pulsar4X.Engine
 {
@@ -83,11 +90,29 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public GameSettings Settings { get; internal set; }
 
+        /// <summary>Multi-faction phase 9: clocks, caps and live charters for runtime NPC companies.</summary>
+        [JsonProperty]
+        public NpcCompanyBook NpcCompanies { get; internal set; } = new();
+
         [JsonProperty]
         public ModDataStore StartingGameData { get; private set; }
 
         [JsonProperty]
         public GalaxyFactory GalaxyGen { get; private set; }
+
+        /// <summary>
+        /// The lazy galaxy graph and which of its stars are built. Null for a save from before the lazy galaxy (every
+        /// system built, jump points already paired) and for games made without one (tests that build systems by hand).
+        /// </summary>
+        [JsonProperty]
+        public LazyGalaxy? Galaxy { get; internal set; }
+
+        /// <summary>
+        /// Transfers between systems asked for during a step, applied on the main thread at the end of the step. Not
+        /// saved: the queue is empty between steps.
+        /// </summary>
+        [JsonIgnore]
+        internal PendingTransfers Transfers { get; } = new();
 
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
@@ -104,50 +129,173 @@ namespace Pulsar4X.Engine
         /// </summary>
         public const int MaxFactions = 32;
 
-        // This is horribly named, it generates the ID's for the ICargoables NOT Entities
+        /// <summary>
+        /// Faction the local host binds on load. A future server ignores this when a connection names its own faction.
+        /// -1 means this save has no human faction.
+        /// </summary>
         [JsonProperty]
-        private int EntityIDCounterValue => EntityIDCounter;
+        public int LocalHumanFactionId { get; set; } = -1;
+
+        /// <summary>This game's own event bus. Not saved: subscribers attach again after a load.</summary>
+        [JsonIgnore]
+        public EventManager Events { get; } = new();
+
+        /// <summary>This game's own message bus. Not saved.</summary>
+        [JsonIgnore]
+        public MessagePublisher Messages { get; } = new();
+
+        /// <summary>This game's entity and cargoable id counters. Saved as <see cref="NextEntityID"/> and <see cref="EntityIDCounter"/>.</summary>
+        [JsonIgnore]
+        internal IdCounters Ids { get; } = new();
+
+        // This is horribly named, it is the next id for the ICargoables NOT Entities. The save name stays.
+        // Field initializers call GetEntityID while the graph is built (and draw from this game, see OnDeserializing),
+        // so OnDeserialized writes the saved values again after that walk.
+        [JsonProperty]
+        private int EntityIDCounterValue
+        {
+            get => EntityIDCounter;
+            set
+            {
+                _restoredEntityIdCounter = value;
+                EntityIDCounter = value;
+            }
+        }
 
         [JsonProperty]
-        internal int NextEntityID => EntityIDGenerator.NextId;
+        internal int NextEntityID
+        {
+            get => Ids.NextEntity;
+            set
+            {
+                _restoredNextEntityId = value;
+                Ids.NextEntity = value;
+            }
+        }
 
-        private static int EntityIDCounter = 0;
+        private int _restoredEntityIdCounter;
+        private int _restoredNextEntityId;
+
+        /// <summary>The next cargoable id of this game.</summary>
+        internal int EntityIDCounter
+        {
+            get => Ids.NextCargo;
+            set => Ids.NextCargo = value;
+        }
+
+        [OnDeserializing]
+        private void ScopeIdsWhileLoading(StreamingContext context)
+        {
+            // Game.Load opened a load on this thread: what the save's constructors draw comes from this game, never from
+            // another game current on this thread. The draws are thrown away by RestoreIdCounters.
+            if (t_loading)
+                t_scope = this;
+        }
+
+        [OnDeserialized]
+        private void RestoreIdCounters(StreamingContext context)
+        {
+            EntityIDCounter = _restoredEntityIdCounter;
+            Ids.NextEntity = _restoredNextEntityId;
+        }
+
+        #region Current game on this thread
+
+        [ThreadStatic] static Game? t_scope;
+        [ThreadStatic] static bool t_loading;
+        [ThreadStatic] static WeakReference<Game>? t_lastMade;
+
+        /// <summary>
+        /// The game code on this thread works for, for the static paths that have no game in reach (entity and cargoable
+        /// ids, <see cref="EventManager.Instance"/>): the system being processed on this thread
+        /// (<see cref="EntityManager.Current"/>), else the game whose <see cref="EnterScope"/> is open, else the last game
+        /// made or loaded on this thread (held weakly). Null when there is none. Never a process-wide game.
+        /// </summary>
+        internal static Game? Current
+        {
+            get
+            {
+                if (EntityManager.Current?.Game is { } processing)
+                    return processing;
+                if (t_scope != null)
+                    return t_scope;
+                if (t_lastMade != null && t_lastMade.TryGetTarget(out var last))
+                    return last;
+                return null;
+            }
+        }
+
+        /// <summary>True on a system's processing thread or inside an open <see cref="EnterScope"/> (not the last-made fallback).</summary>
+        internal static bool HasScope => EntityManager.Current?.Game != null || t_scope != null;
+
+        internal static Game RequireCurrent(string what)
+            => Current ?? throw new InvalidOperationException(
+                $"No game is current on this thread to take {what} from. Make or load the game on this thread, or open game.EnterScope().");
+
+        /// <summary>Makes this game <see cref="Current"/> on this thread until the returned scope is disposed.</summary>
+        public Scope EnterScope() => new(this);
+
+        public readonly struct Scope : IDisposable
+        {
+            readonly Game? _previous;
+            internal Scope(Game game)
+            {
+                _previous = t_scope;
+                t_scope = game;
+            }
+            public void Dispose() => t_scope = _previous;
+        }
+
+        #endregion
 
         internal event EventHandler PostLoad;
 
-        internal Random RNG => GlobalManager.RNG;
+        /// <summary>
+        /// The game-wide stream, except on a system's processing thread, where it is that system's own stream. A
+        /// processor that rolls through game.RNG (ship names, commander names, ages) then never shares a stream with
+        /// a system on another thread, and a threaded run rolls the same as a single-threaded one.
+        /// </summary>
+        internal Random RNG => EntityManager.Current?.RNG ?? GlobalManager.RNG;
+
+        /// <summary>The next portrait seed, from the running system's counter on a processing thread, else the global manager's.</summary>
+        internal int NextPortraitSeed() => (EntityManager.Current ?? GlobalManager).NextPortraitSeed();
 
         public Game() { }
 
         /// <summary>
-        /// Clears all static/singleton state to prepare for a new game session.
-        /// This must be called before creating a new game to prevent state leakage
-        /// from a previous game session.
+        /// A new game, with its own event and message buses and id counters: another game in this process is not
+        /// touched. Becomes <see cref="Current"/> for this thread (see <see cref="Current"/>).
         /// </summary>
-        internal static void ClearGlobalState()
-        {
-            EventManager.Instance.Clear();
-            MessagePublisher.Instance.Clear();
-            LogisticsCycle.Clear();
-        }
-
         public Game(NewGameSettings settings, ModDataStore modDataStore)
         {
-            ClearGlobalState();
-            ApplyModData(modDataStore);
-            ApplySettings(settings);
+            // A start list that names an id which is not loaded fails here, before a game exists, and
+            // lists every such reference at once. Forgetting to call this still fails closed in the
+            // factories with the same ModLoadException naming the one reference.
+            var missingReferences = ModDataReferences.FindMissing(modDataStore);
+            if (missingReferences.Count > 0)
+                throw new ModLoadException(missingReferences);
 
-            if(SystemGenSettings == null) throw new ArgumentNullException("SystemGenSettings cannot be null");
-            if(Settings == null) throw new ArgumentNullException("Settings cannot be null");
+            // The store's minerals and materials took cargoable ids while it loaded; this game's count after them.
+            EntityIDCounter = modDataStore.Ids.NextCargo;
 
-            TimePulse = new (this);
-            TimePulse.Initialize(this);
-            ProcessorManager = new ProcessorManager(this);
-            OrderHandler = new StandAloneOrderHandler(this);
-            GlobalManager = new EntityManager();
-            GlobalManager.Initialize(this, settings.MasterSeed);
-            GameMasterFaction = FactionFactory.CreateSpaceMasterFaction(this, SpaceMaster, "SpaceMaster Faction");
-            GalaxyGen = new GalaxyFactory(SystemGenSettings);
+            using (EnterScope())
+            {
+                ApplyModData(modDataStore);
+                ApplySettings(settings);
+
+                if(SystemGenSettings == null) throw new ArgumentNullException("SystemGenSettings cannot be null");
+                if(Settings == null) throw new ArgumentNullException("Settings cannot be null");
+
+                TimePulse = new (this);
+                TimePulse.Initialize(this);
+                ProcessorManager = new ProcessorManager(this);
+                OrderHandler = new StandAloneOrderHandler(this);
+                GlobalManager = new EntityManager();
+                GlobalManager.Initialize(this, settings.MasterSeed);
+                GameMasterFaction = FactionFactory.CreateSpaceMasterFaction(this, SpaceMaster, "SpaceMaster Faction");
+                GalaxyGen = new GalaxyFactory(SystemGenSettings);
+            }
+            t_lastMade = new WeakReference<Game>(this);
         }
 
         public void ApplySettings(NewGameSettings settings)
@@ -181,7 +329,19 @@ namespace Pulsar4X.Engine
             return AtmosphericGases.Values.Where(g => g.ChemicalSymbol.Equals(symbol)).First();
         }
 
-        public static int GetEntityID() => EntityIDCounter++;
+        /// <summary>
+        /// The next cargoable id. While a mod store loads on this thread it comes from the store's counter. On a
+        /// system's processing thread it comes from that system's block (see <see cref="EntityManager.TopUpIdBlocks"/>),
+        /// elsewhere from the counter of the game current on this thread (<see cref="Current"/>), under a lock.
+        /// </summary>
+        public static int GetEntityID()
+        {
+            if (EntityIDGenerator.ModStoreIds is { } store)
+                return store.TakeCargoId();
+            if (EntityManager.Current is { } system && system.TryTakeCargoId(out int id))
+                return id;
+            return RequireCurrent("a cargoable id").Ids.TakeCargoId();
+        }
 
         /// <summary>
         /// Allocates and returns the next available faction mask index.
@@ -195,46 +355,218 @@ namespace Pulsar4X.Engine
             return NextFactionMaskIndex++;
         }
 
+        /// <summary>One resolver for every save and load, so its contract cache is built once.</summary>
+        static readonly NonPublicResolver SaveResolver = new();
+
+        static JsonSerializerSettings SaveSettings() => new JsonSerializerSettings()
+        {
+            Formatting = Formatting.None,
+            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
+            TypeNameHandling = TypeNameHandling.Objects,
+            ContractResolver = SaveResolver,
+        };
+
+        /// <summary>The save as plain (not indented, not compressed) json. Files are written by <see cref="SaveToFile"/>.</summary>
         public static string Save(Game game)
         {
-            JsonSerializerSettings settings = new JsonSerializerSettings() {
-                Formatting = Formatting.Indented,
-                PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-                TypeNameHandling = TypeNameHandling.Objects,
-                ContractResolver = new NonPublicResolver()
-            };
-
-            return JsonConvert.SerializeObject(game, settings);
+            return JsonConvert.SerializeObject(game, SaveSettings());
         }
 
-        public static Game Load(string json)
+        /// <summary>
+        /// Streams the save into <paramref name="output"/> as compact json, gzip-compressed unless
+        /// <paramref name="compress"/> is false, without building the whole json in memory. Leaves the stream open.
+        /// </summary>
+        public static void Save(Game game, Stream output, bool compress = true)
         {
-            JsonSerializerSettings settings = new JsonSerializerSettings() {
-                Formatting = Formatting.Indented,
-                PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-                TypeNameHandling = TypeNameHandling.Objects,
-                ContractResolver = new NonPublicResolver(),
-            };
-            var loadedGame = JsonConvert.DeserializeObject<Game>(json, settings);
+            using var target = compress ? new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true) : (Stream?)null;
+            using var writer = new StreamWriter(target ?? output, new UTF8Encoding(false), 1 << 16, leaveOpen: true);
+            using (var json = new JsonTextWriter(writer) { Formatting = Formatting.None, CloseOutput = false })
+                JsonSerializer.CreateDefault(SaveSettings()).Serialize(json, game);
+            writer.Flush();
+        }
 
-            ClearGlobalState();
+        /// <summary>
+        /// Writes the save to <paramref name="path"/> (gzip-compressed json; the extension is the caller's), through a
+        /// temporary file beside it so a failed save does not leave half a file in its place.
+        /// </summary>
+        public static void SaveToFile(Game game, string path, bool compress = true)
+        {
+            string temp = path + ".tmp";
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+                Save(game, file, compress);
+            File.Move(temp, path, overwrite: true);
+        }
+
+        /// <summary>True when <paramref name="start"/> begins with the gzip magic bytes 1F 8B.</summary>
+        public static bool IsGzip(ReadOnlySpan<byte> start) => start.Length >= 2 && start[0] == 0x1F && start[1] == 0x8B;
+
+        /// <summary>
+        /// Loads a save from a seekable stream (a file or memory): gzip-compressed (magic 1F 8B) or plain json, told apart
+        /// by the first bytes, so saves from before compression still load.
+        /// </summary>
+        public static Game Load(Stream input, Action<Game>? accept = null)
+        {
+            if (!input.CanSeek)
+                throw new NotSupportedException("Game.Load needs a seekable stream (a file or a MemoryStream).");
+            Span<byte> head = stackalloc byte[2];
+            long start = input.Position;
+            int read = input.ReadAtLeast(head, 2, throwOnEndOfStream: false);
+            input.Position = start;
+            bool gzip = IsGzip(head[..read]);
+            var buffered = input;
+            return LoadWith(() =>
+            {
+                using var source = gzip ? new GZipStream(buffered, CompressionMode.Decompress, leaveOpen: true) : (Stream?)null;
+                using var reader = new StreamReader(source ?? buffered, Encoding.UTF8, true, 1 << 16, leaveOpen: true);
+                using var json = new JsonTextReader(reader) { CloseInput = false };
+                return JsonSerializer.CreateDefault(SaveSettings()).Deserialize<Game>(json)
+                    ?? throw new InvalidOperationException("Could not read that save.");
+            }, accept);
+        }
+
+        /// <summary><see cref="Load(Stream, Action{Game}?)"/> from a file: a gzip save or an older plain-json one.</summary>
+        public static Game LoadFromFile(string path, Action<Game>? accept = null)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+            return Load(file, accept);
+        }
+
+        public static Game Load(string json, Action<Game>? accept = null) => LoadWith(() => ReadGame(json), accept);
+
+        /// <summary>
+        /// Reads a save into a new game with its own buses and counters (restored from the save). Another game in this
+        /// process, current on this thread or not, is not touched, and a load that fails leaves nothing behind. The
+        /// loaded game becomes <see cref="Current"/> for this thread.
+        /// </summary>
+        static Game LoadWith(Func<Game> read, Action<Game>? accept)
+        {
+            var previousScope = t_scope;
+            bool previousLoading = t_loading;
+            Game loadedGame;
+            try
+            {
+                // The game being read makes itself current as soon as it exists (ScopeIdsWhileLoading).
+                t_loading = true;
+                loadedGame = read();
+                t_loading = previousLoading;
+                t_scope = loadedGame;
+
+                // Manager is null until SetEntities. The host reads FactionInfoDB
+                // through Entity.TryGetDataBlob, so entities are attached before
+                // accept. Processor setup stays in Rehydrate, after accept succeeds.
+                foreach (var mgr in loadedGame.GlobalManagerDictionary)
+                    mgr.Value.SetEntities();
+
+                // Refuses a galaxy made by another generator version, and recomputes the unexplored galaxy from the seed.
+                loadedGame.Galaxy?.AfterLoad(loadedGame);
+
+                accept?.Invoke(loadedGame);
+
+                Rehydrate(loadedGame);
+            }
+            finally
+            {
+                t_loading = previousLoading;
+                t_scope = previousScope;
+            }
+            t_lastMade = new WeakReference<Game>(loadedGame);
+            return loadedGame;
+        }
+
+        static Game ReadGame(string json)
+        {
+            var loadedGame = JsonConvert.DeserializeObject<Game>(json, SaveSettings());
+            if (loadedGame == null)
+                throw new InvalidOperationException("Could not read that save.");
+            return loadedGame;
+        }
+
+        static void Rehydrate(Game loadedGame)
+        {
+            // Only this game's own buses: whatever subscribed while the save was read starts over, as before.
+            loadedGame.Events.Clear();
+            loadedGame.Messages.Clear();
             loadedGame.TimePulse.Initialize(loadedGame);
             loadedGame.ProcessorManager = new ProcessorManager(loadedGame);
             loadedGame.OrderHandler = new StandAloneOrderHandler(loadedGame);
-            loadedGame.GlobalManager.Initialize(loadedGame);
 
             foreach (var mgr in loadedGame.GlobalManagerDictionary)
-            {
-                mgr.Value.Initialize(loadedGame);
-                mgr.Value.ManagerSubpulses.Initialize(mgr.Value, loadedGame.ProcessorManager);
-            }
+                mgr.Value.Initialize(loadedGame, postLoad: true);
 
-            // Hook up the event logs
+            // Hook up the event logs. MasterTimePulse and the retention limits are not serialized on the log, so re-attach them.
+            // A save from before the retention settings loads the defaults.
+            loadedGame.Settings.Retention ??= new DataRetentionSettings();
             foreach(var (id, faction) in loadedGame.Factions)
             {
-                faction.GetDataBlob<FactionInfoDB>().EventLog.Subscribe();
+                var info = faction.GetDataBlob<FactionInfoDB>();
+                FactionStanceRules.MigrateGrants(info);
+                if (info.EventLog is FactionEventLog factionLog)
+                    factionLog.AttachTimePulse(loadedGame.TimePulse);
+                info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
+                info.EventLog.Subscribe(loadedGame.Events);
             }
-            loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog.Subscribe();
+            // The space master faction is also in Factions (CreatePlayerFaction adds it), so the loop above already
+            // subscribed its log. Subscribing again would log every event twice.
+            if (!loadedGame.Factions.ContainsKey(loadedGame.GameMasterFaction.Id))
+            {
+                var masterLog = loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+                masterLog.Retention = loadedGame.Settings.Retention.EventLog;
+                masterLog.Subscribe(loadedGame.Events);
+            }
+
+            foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
+                RehydrateActions(loadedGame, manager);
+
+            // Power state saved under older rules (demand, battery limits) is brought up to date.
+            Pulsar4X.Energy.EnergyLoadRefresh.AfterLoad(loadedGame);
+
+            // A seat left pointing at a dead or foreign person (from before a commander's death cleared it) is emptied.
+            GameEngine.People.IndustrySeat.AfterLoad(loadedGame);
+            GameEngine.People.MarketSeat.AfterLoad(loadedGame);
+
+            // A save from before component designs had a DesignVersion: a design still locked (research not done) is a
+            // prototype again (0), every other one loaded at 1. Before the unlock re-check, which may unlock some.
+            Pulsar4X.Components.ComponentDesignVersions.AfterLoad(loadedGame);
+
+            // A save from before a tech id was renamed: the old ids in its tech trees and research queues become the new ones.
+            Pulsar4X.Technology.TechIdMigration.AfterLoad(loadedGame);
+
+            // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
+            // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
+            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
+
+            // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
+            Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);
+
+            // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
+            Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
+
+            // A save from before the fuel tank's legacy shells were removed: its template copies lose them, and a
+            // saved input that names one loads as stainless steel.
+            Pulsar4X.Components.FuelTankShellMigration.AfterLoad(loadedGame);
+
+            // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
+            Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
+
+            // Market price history past the daily tier rolls up (a save from before the tiers kept 730 daily buckets per good).
+            Pulsar4X.Logistics.MarketHistory.AfterLoad(loadedGame);
+
+            // Each faction forgets contacts on entities destroyed long ago (a save from before kept every one it ever saw).
+            Pulsar4X.Sensors.SensorContactRetention.AfterLoad(loadedGame);
+
+            // Ship, fleet and colony log books are held to their limits (a save from before kept every line).
+            GameEngine.Engine.Orders.ShipLogBook.AfterLoad(loadedGame);
+
+            // A save from before portraits has no seeds: each person gets the one derived from their id.
+            Pulsar4X.People.Portraits.AfterLoad(loadedGame);
+
+            // A save from before captains counted as crew boards each seated captain once; a bridgeless ship is automated and carries no crew.
+            foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
+                foreach (var ship in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>())
+                    Pulsar4X.Ships.ShipCrew.AfterLoad(ship);
+
+            foreach (var system in loadedGame.Systems)
+                system.UpdateActivityState();
 
             // settings.Context = new StreamingContext(StreamingContextStates.All, loadedGame);
             // loadedGame.TimePulse = JsonConvert.DeserializeObject<MasterTimePulse>(JObject.Parse(json)["GameInfo"]["TimePulse"].ToString(), settings);
@@ -245,15 +577,20 @@ namespace Pulsar4X.Engine
             // loadedGame.GameMasterFaction = JsonConvert.DeserializeObject<Entity>(JObject.Parse(json)["GameInfo"]["GameMasterFaction"].ToString(), settings);
             // StandAloneOrderHandler currently doesn't need to be serialized
             // loadedGame.OrderHandler = JsonConvert.DeserializeObject<StandAloneOrderHandler>(JObject.Parse(json)["OrderHandler"].ToString(), settings);
+        }
 
-            return loadedGame;
+        static void RehydrateActions(Game game, EntityManager manager)
+        {
+            foreach (var entity in manager.GetAllEntitiesWithDataBlob<ActionQueueDB>())
+            {
+                var queue = entity.GetDataBlob<ActionQueueDB>();
+                foreach (var action in queue.ActionList)
+                    action.Rehydrate(game);
+            }
         }
 
         public void PostNewGameInitialization()
         {
-            // Link all JumpPoints between systems
-            JPFactory.LinkAllJumpPoints(this);
-
             // There are few DB's that need to run the processor when the game begins
             foreach(var system in Systems)
             {
@@ -272,6 +609,112 @@ namespace Pulsar4X.Engine
                 // Systems with faction entities start as Background, others stay Stasis (default)
                 system.UpdateActivityState();
             }
+
+            // New games start with a month of seeded market history (flavor only). Not run on load or mid-game founding.
+            foreach (var system in Systems)
+            {
+                foreach (var office in system.GetAllEntitiesWithDataBlob<LogiBaseDB>())
+                    MarketHistory.SeedPriorDays(office);
+            }
+        }
+
+        /// <summary>
+        /// Re-arm the pulse's earliest-wins halt cap from live game state: in-flight
+        /// warps the faction will pause on (standing WarpExited or a one-shot on that
+        /// warp order), and current not-started one-shot orders with a future start.
+        /// A follower behind a blocking order is not current, even if its ActionOnDate
+        /// is already past — arming that would re-halt during the earlier warp.
+        /// </summary>
+        internal void RefreshHaltingInterupts()
+        {
+            TimePulse.ClearHaltingInterupt();
+            DateTime now = TimePulse.GameGlobalDateTime;
+            foreach (var system in Systems)
+                ArmHaltingInterupts(system, now);
+            if (GlobalManager != null)
+                ArmHaltingInterupts(GlobalManager, now);
+        }
+
+        void ArmHaltingInterupts(EntityManager manager, DateTime now)
+        {
+            foreach (var entity in manager.GetAllEntitiesWithDataBlob<WarpMovingDB>())
+            {
+                if (!entity.TryGetDataBlob<WarpMovingDB>(out var warp))
+                    continue;
+                if (!warp.HasStarted || warp.IsAtTarget || warp.PredictedExitTime <= now)
+                    continue;
+                bool wantHalt = FactionHaltsOn(entity, EventType.WarpExited);
+                if (!wantHalt && entity.TryGetDataBlob<ActionQueueDB>(out var warpQueue))
+                {
+                    foreach (var action in warpQueue.ActionList)
+                    {
+                        if (action is WarpMoveAction && action.PauseOnAction && !IsDone(action)
+                            && FactionCanHaltClock(action.RequestingFactionGuid))
+                        {
+                            wantHalt = true;
+                            break;
+                        }
+                    }
+                }
+                if (wantHalt)
+                    TimePulse.AddHaltingInterupt(warp.PredictedExitTime);
+            }
+
+            foreach (var entity in manager.GetAllEntitiesWithDataBlob<ActionQueueDB>())
+            {
+                if (!entity.TryGetDataBlob<ActionQueueDB>(out var queue))
+                    continue;
+                int mask = 0;
+                foreach (var action in queue.ActionList)
+                {
+                    if (IsDone(action))
+                    {
+                        // Goal-tagged finished work still holds the lane, same as ActionQueueProcessor.
+                        if (!string.IsNullOrEmpty(action.ParentGoalId) && action.IsBlocking)
+                            mask |= (int)action.ActionLanes;
+                        continue;
+                    }
+                    bool current = (mask & (int)action.ActionLanes) == 0;
+                    if (action.IsBlocking)
+                        mask |= (int)action.ActionLanes;
+                    if (!current || !action.PauseOnAction || action.IsRunning
+                        || !FactionCanHaltClock(action.RequestingFactionGuid))
+                        continue;
+                    // Future start only. A past ActionOnDate on a current-but-blocked
+                    // follower never reaches here; a current one due now is started
+                    // in this step, not capped at "now" (that would zero-length-loop).
+                    if (action.ActionOnDate > now)
+                        TimePulse.AddHaltingInterupt(action.ActionOnDate);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether pauses for <paramref name="factionId"/> may stop the shared clock. Every faction,
+        /// NPCs included, gets the default halt settings and its own event log, but only the local
+        /// human faction should stop time: an NPC survey ship's WarpExited used to pause the game
+        /// with the reason filed under the NPC, so the player saw a plain "Paused". A game with no
+        /// human faction recorded (headless, tests) lets any faction pause, as before.
+        /// </summary>
+        internal bool FactionCanHaltClock(int factionId)
+            => LocalHumanFactionId < 0 || factionId == LocalHumanFactionId;
+
+        bool FactionHaltsOn(Entity entity, EventType eventType)
+        {
+            if (!FactionCanHaltClock(entity.FactionOwnerID))
+                return false;
+            if (!Factions.TryGetValue(entity.FactionOwnerID, out var faction))
+                return false;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.EventLog == null)
+                return false;
+            return info.EventLog.HaltsOn(eventType);
+        }
+
+        static bool IsDone(EntityAction action)
+        {
+            if (action.Status == ActionStatus.Succeeded || action.Status == ActionStatus.Failed)
+                return true;
+            return action.IsFinished();
         }
     }
 

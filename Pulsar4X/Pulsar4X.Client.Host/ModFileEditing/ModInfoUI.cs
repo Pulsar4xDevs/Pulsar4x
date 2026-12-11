@@ -1,9 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Client.Interface.Menus;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Modding;
 
@@ -52,7 +57,7 @@ public class ModInfoUI
 
             ImGui.BeginChild(label,_childSize, ImGuiChildFlags.Borders);
 
-            ImGui.Columns(2);
+            ImGui.Columns(2, "##mod-info-header", true);
             ImGui.SetColumnWidth(0,150);
             ImGui.SetColumnWidth(1,500);
 
@@ -98,14 +103,14 @@ public class ModInfoUI
 
         if (_showSaveDialog)
         {
-            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showSaveDialog))
+            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showSaveDialog, FileDialogLocations.ModEditorSave()))
             {
                 Save();
             }
         }
         if (_showLoadDialog)
         {
-            if (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadDialog))
+            if (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadDialog, FileDialogLocations.ModEditorLoad()))
             {
                 Load(_fileDialogPath, _fileName);
             }
@@ -127,7 +132,8 @@ public class ModInfoUI
 
         if (ImGui.Begin($"Tech Category Editor: {name}###{selectedItem.Namespace}", ref _isActive[selectedIndex]))
         {
-            ImGui.Columns(2);
+
+            ImGui.Columns(2, "##mod-info-body", true);
             ImGui.SetColumnWidth(0,150);
             ImGui.SetColumnWidth(1,500);
             ImGui.Text("Name: ");
@@ -195,12 +201,12 @@ public class ModInfoUI
                 selectedItem.DataFiles.RemoveAt(removeDatafileIndex);
             }
 
-            if (_showLoadFileDialogDatafiles && (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadFileDialogDatafiles)))
+            if (_showLoadFileDialogDatafiles && (FileDialog.DisplayLoad(ref _fileDialogPath, ref _fileName, ref _showLoadFileDialogDatafiles, FileDialogLocations.ModEditorLoad())))
             {
                 selectedItem.DataFiles.Add(_fileName);
             }
-            ImGui.End();
         }
+        ImGui.End();
     }
 
     private void Save()
@@ -220,9 +226,11 @@ public class ModInfoUI
 
     private void Load(string path, string filename)
     {
-        ModLoader modLoader = new ModLoader();
-        ModDataStore modDataStore = new ModDataStore();
-        modLoader.LoadModManifest(Path.Combine(path,filename), modDataStore);
+        var manifestPath = Path.Combine(path, filename);
+        var available = ModsState.AvailableMods.Select(m => m.Path).ToList();
+        if (!available.Contains(manifestPath))
+            available.Add(manifestPath);
+        var modDataStore = GameLifecycle.LoadModStore(new[] { manifestPath }, available);
         var editor = ModFileEditor.GetInstance();
         editor.Refresh(modDataStore);
     }

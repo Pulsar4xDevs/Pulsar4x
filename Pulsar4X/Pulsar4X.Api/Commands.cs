@@ -22,7 +22,271 @@ public sealed record CommandResult(bool Accepted, string? CommandId = null, stri
 
 public sealed record RenameCommand(int TargetEntityId, string NewName) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Set how the commanded faction treats <see cref="OtherFactionId"/>. Targets the faction entity.
+/// Writes only that faction's stance table.
+/// </summary>
+public sealed record SetFactionStanceCommand(int TargetEntityId, int OtherFactionId, FactionStance Stance)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Turn one grant on or off toward <see cref="OtherFactionId"/>. Targets the faction entity.
+/// Writes only that faction's grant table. <see cref="Grant"/> is a single flag.
+/// </summary>
+public sealed record SetFactionGrantCommand(int TargetEntityId, int OtherFactionId, FactionGrants Grant, bool Enabled)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Set whether the commanded faction's game log pauses the clock when an event of
+/// <see cref="EventType"/> is recorded. Targets the faction entity. <see cref="EventType"/> is
+/// the engine event-type name (for example <c>ResearchCompleted</c>).
+/// </summary>
+public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, bool Halt)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Set one cargo row of a colony's market policy. Targets the colony.
+/// The book is posted later by <see cref="RunMarketCommand"/>.
+/// </summary>
+public sealed record SetMarketPolicyCommand(
+    int TargetEntityId,
+    string CargoId,
+    long Min,
+    long Max,
+    bool AutoProduce,
+    decimal Ask,
+    decimal Bid) : GameCommand(TargetEntityId);
+
+/// <summary>Remove one cargo row from a colony's market policy. Targets the colony.</summary>
+public sealed record ClearMarketPolicyCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
+
+/// <summary>Tell a colony to keep its market book posted. Targets the colony.</summary>
+public sealed record RunMarketCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>How a colony supply order treats the offices its command bridge can see.</summary>
+public enum SupplyMode
+{
+    Run,
+    Balance,
+    Stockpile,
+}
+
+/// <summary>Hand market work to owned colonies around this one. Targets the colony.</summary>
+public sealed record SupplyLocalCommand(int TargetEntityId, SupplyMode Mode) : GameCommand(TargetEntityId);
+
+/// <summary>Tell one cargo ship to buy in this system and sell where the bid covers the trip. Targets the ship.</summary>
+public sealed record TradeCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Tell one cargo ship to haul a posted good between this faction's colonies. Targets the ship.</summary>
+public sealed record FreighterCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
+public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+
+/// <summary>Parcel owned hauls across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
+public sealed record FleetFreighterCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+
+/// <summary>Split one owned haul across a fleet. Targets the fleet. The two colonies do not grow with command span.</summary>
+public sealed record FleetHaulContractCommand(int TargetEntityId, int SourceId, int DestId, string CargoId)
+    : GameCommand(TargetEntityId);
+
+/// <summary>One trip. A captained ship carries these warehouse piles between two owned colonies.</summary>
+public sealed record MoveGoodsCommand(
+    int TargetEntityId,
+    int SourceId,
+    int DestId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Multi-faction phase 2: move warehouse piles from the targeted colony to another of the faction's colonies on the
+/// same body, at once and for free (no ship). Rejected when the two colonies are on different bodies.
+/// </summary>
+public sealed record MoveGoodsSameBodyCommand(
+    int TargetEntityId,
+    int DestId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+/// <summary>
+/// Multi-faction phase 5: contract staff (commuters) from the bloc that owns <paramref name="BlocColonyId"/>, on the
+/// same body. A positive count hires (no fee; within the bloc's labour pool and the colony's open posts), a negative
+/// count ends that many. Needs Friendly relations both ways.
+/// </summary>
+public sealed record ContractStaffCommand(int TargetEntityId, int BlocColonyId, long Count) : GameCommand(TargetEntityId);
+
+/// <summary>Multi-faction phase 5: turn this many commuters from that bloc into residents ("Relocate to company"), 100 cr each, paid to the bloc.</summary>
+public sealed record RelocateCommutersCommand(int TargetEntityId, int BlocColonyId, long Count) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Multi-faction phase 8: list (or delist) this colony's spare trained crew on its crew market. The colony keeps
+/// <paramref name="Reserve"/> crew back; <paramref name="Ask"/> is the fee per crew (null or below the default fee uses the default).
+/// </summary>
+public sealed record ListCrewCommand(int TargetEntityId, bool Listed, long Reserve, decimal? Ask) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Multi-faction phase 8: buy <paramref name="Count"/> trained crew of a species from the listed colony
+/// <paramref name="SellerColonyId"/> on the same body. The fee is charged now; the crew join this colony's pool at once.
+/// </summary>
+public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int SpeciesId, long Count) : GameCommand(TargetEntityId);
+
+/// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
+public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
+
+/// <summary>This many finished crates of one component design.</summary>
+public sealed record BootstrapCrateRequest(string DesignId, int Count);
+
+/// <summary>
+/// One captained ship with a Construction Bay. It loads the crates at the source colony, flies to the
+/// destination colony and its bay mounts them there from its own hold.
+/// </summary>
+public sealed record BootstrapColonyCommand(
+    int TargetEntityId,
+    int SourceId,
+    int DestId,
+    IReadOnlyList<BootstrapCrateRequest> Crates) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The fleet Bootstrap order. Crates are listed in priority order: the fleet's ships, sub-fleets included,
+/// take them first to last, over as many trips as it takes. The same design listed twice counts once, at its
+/// first place. Targets the fleet. At order build the crates and resources are sealed into packages at the
+/// source, so nothing else can use them (<c>fleet-bootstrap-stub.md</c> decision 15).
+/// <para>
+/// <c>SiteBuilds</c> are site-only facilities the player wants built at the destination. They are not shipped. The
+/// resources they cost (cost x count) are derived by the server and sealed with the crates, to arrive once every crate has.
+/// </para>
+/// <para>
+/// <c>InfrastructureDesignId</c> is the infrastructure design the player wants, the tweak on the default. Null lets the
+/// server pick the best fit for the destination body from the source cargo. Every infrastructure line in <c>Crates</c>
+/// is merged into the one design. A list with no infrastructure line skips the check. When no design in the source
+/// cargo fits the destination, the order is rejected with "No suitable infrastructure for [destination planet]".
+/// </para>
+/// </summary>
+public sealed record FleetBootstrapCommand(
+    int TargetEntityId,
+    int SourceId,
+    int DestId,
+    IReadOnlyList<BootstrapCrateRequest> Crates,
+    IReadOnlyList<BootstrapCrateRequest>? SiteBuilds = null,
+    string? InfrastructureDesignId = null) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair. Plot the flight to the source and a load. The load plots the destination when it finishes.</summary>
+public sealed record QueueMoveGoodsCommand(
+    int TargetEntityId,
+    int SourceId,
+    int DestId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair, in cargo range. Load these piles from the colony. Escrow waits until the action starts.</summary>
+public sealed record LoadGoodsCommand(
+    int TargetEntityId,
+    int ColonyId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair, in cargo range. Unload these piles from the ship onto the colony.</summary>
+public sealed record UnloadGoodsCommand(
+    int TargetEntityId,
+    int ColonyId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+
+/// <summary>Hold in the action queue until this instant. Empty-chair or a captain can enqueue it.</summary>
+public sealed record WaitUntilCommand(int TargetEntityId, DateTime Until) : GameCommand(TargetEntityId);
+
+/// <summary>Hold for this many seconds once the line becomes current, not when it is queued.</summary>
+public sealed record WaitForDurationCommand(int TargetEntityId, double DurationSeconds) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hold until the colony has at least this many units of the item. Waits only while
+/// that item is in the colony's industry queue; otherwise the order fails.
+/// </summary>
+public sealed record WaitForStockCommand(
+    int TargetEntityId,
+    int ColonyId,
+    int ItemId,
+    long Units) : GameCommand(TargetEntityId);
+
+/// <summary>One trip for one captained cargo ship in the fleet. The lines are not split.</summary>
+public sealed record FleetMoveGoodsCommand(
+    int TargetEntityId,
+    int SourceId,
+    int DestId,
+    IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Post or replace one cargo row on a colony's market book, and keep the matching policy row
+/// in step so a running market wake uses these prices and reserve. Targets the colony.
+/// </summary>
+public sealed record SetMarketListingCommand(
+    int TargetEntityId,
+    string CargoId,
+    long SellQuantity,
+    decimal Ask,
+    long BuyQuantity,
+    decimal Bid,
+    long Reserve) : GameCommand(TargetEntityId);
+
+/// <summary>Remove one cargo row from the book and from market policy. Targets the colony.</summary>
+public sealed record ClearMarketListingCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
+
+/// <summary>A secret a logistics office can list. Geo, Pin, and Jump are the survey kinds.</summary>
+public enum IntelKind
+{
+    Geo,
+    Pin,
+    Jump,
+    /// <summary>A sealed shipment waiting for a carrier. <c>Subject</c> is the shipment id, <c>Ask</c> the freight fee.</summary>
+    Haul,
+}
+
+/// <summary>
+/// Post or replace one intel row on a colony's office. Targets the colony.
+/// <see cref="Subject"/> is the secret's id. Survey kinds store an entity id in invariant decimal form.
+/// </summary>
+public sealed record SetIntelListingCommand(
+    int TargetEntityId,
+    string Subject,
+    IntelKind Kind,
+    decimal Ask,
+    bool ForSale) : GameCommand(TargetEntityId);
+
+/// <summary>Drop one intel row. A missing row succeeds. Targets the colony.</summary>
+public sealed record ClearIntelListingCommand(
+    int TargetEntityId,
+    string Subject,
+    IntelKind Kind) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Buy one intel row from a colony's office. Targets the colony. The commanding faction is the buyer.
+/// </summary>
+public sealed record BuyIntelCommand(
+    int TargetEntityId,
+    string Subject,
+    IntelKind Kind) : GameCommand(TargetEntityId);
+
+/// <summary>One line of a seal: a cargo unique id as the market lists it, and the units wanted.</summary>
+public sealed record SealLine(string CargoId, long Units);
+
+/// <summary>
+/// Seal goods into one shipment per cargo type at <see cref="SellerId"/>'s warehouse and post the haul on the
+/// target's office. Targets the buying office, which is the destination. The lines are cargo unique ids as the market lists them, taken from the seller's warehouse and priced by its book (the buyer's own
+/// bids when <see cref="FillBid"/>). Each line is clamped to what the book offers and the buyer can pay.
+/// <see cref="Fee"/> is the freight fee a carrier earns, shared over the shipments.
+/// </summary>
+public sealed record SealShipmentCommand(
+    int TargetEntityId,
+    int SellerId,
+    IReadOnlyList<SealLine> Items,
+    decimal Fee,
+    bool FillBid = false) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// A ship claims one posted haul and is given the delivery. Targets the office that holds the row.
+/// <see cref="Subject"/> is the shipment id. A second claim on the same row is rejected.
+/// </summary>
+public sealed record ClaimHaulCommand(
+    int TargetEntityId,
+    string Subject,
+    int ShipId) : GameCommand(TargetEntityId);
+
 // ----- fleet organisation (commanded entity: the faction for create, otherwise the fleet/ship) -----
+#region Fleet Organization Commands
 
 /// <summary>Create a new (empty, server-named) fleet in the given system. Targets the faction itself.</summary>
 public sealed record CreateFleetCommand(int TargetEntityId, string SystemId) : GameCommand(TargetEntityId);
@@ -40,7 +304,145 @@ public sealed record ChangeFleetParentCommand(int TargetEntityId, int NewParentI
 /// from whichever fleet (or the faction root) currently holds it.</summary>
 public sealed record ReassignShipCommand(int TargetEntityId, int ToFleetId) : GameCommand(TargetEntityId);
 
+/// <summary>Take a ship out of its fleet. It stays owned, and shows with the unassigned ships.
+/// Targets the ship.</summary>
+public sealed record DetachShipCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
 public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Seat a navy officer as this ship's captain, or clear the chair when <see cref="CommanderId"/>
+/// is negative. Targets the ship. The fleet commander is the flagship's captain, so the fleet
+/// UI sends this against the flagship. One officer, one ship: a person already captaining
+/// another ship leaves that chair.
+/// </summary>
+public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Seat a civilian as this colony's administrator, or clear the chair when <see cref="CommanderId"/>
+/// is negative. Targets the colony. The chair is the first post at colony level or wider.
+/// A civilian already posted elsewhere leaves that post first. A navy officer or a scientist is rejected.
+/// </summary>
+public sealed record AssignAdministratorCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Seats a hired civilian (unassigned administrator) as the industry head of the colony <c>TargetEntityId</c>.
+/// Rejected when the person holds a city-hall chair, is not a civilian of this faction, or is unknown.
+/// A person already heading another colony's industry moves; whoever sat this seat leaves it.
+/// </summary>
+public sealed record SeatIndustryHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>Empties the industry seat of the colony <c>TargetEntityId</c>. Accepted when the seat is already empty.</summary>
+public sealed record UnseatIndustryHeadCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Seats a hired civilian as the market head of the colony <c>TargetEntityId</c>. With a market head the colony's market
+/// prices its own listings and sells stock above the warehouse Max. Rejected when the person holds a city-hall chair or
+/// the industry seat, is not a civilian of this faction, or is unknown. A head of another colony's market moves.
+/// </summary>
+public sealed record SeatMarketHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>Empties the market seat of the colony <c>TargetEntityId</c>. Accepted when the seat is already empty.</summary>
+public sealed record UnseatMarketHeadCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Sets the warehouse IndustryMin and MarketMax for one item at the colony <c>TargetEntityId</c>, keeping its
+/// MarketMin and IndustryMax. <see cref="Min"/> is the IndustryMin (Make): a production target, NOT a purchase: it
+/// posts no bid and buys nothing (use <see cref="SetStockRangeCommand"/>'s MarketMin to buy), and it isn't held
+/// back from sale. With the industry seat filled, production is queued toward it. <see cref="Max"/> is the
+/// MarketMax (Sell above): with the market seat filled, stock above it is listed for sale, even if Make is higher.
+/// It is a sale threshold, not a cap on stock: mines and factories keep producing past it.
+/// These two bounds are independent of each other and of the kept pair, so Max may sit below Min; each pair only
+/// needs its own min &lt;= max. Industry never recycles below MarketMin. Where the ranges overlap, the higher min
+/// / lower max acts first, with a 30-day wait. Null leaves a bound unset; both null clears the whole rule.
+/// Rejected for a negative bound or an item the faction does not know.
+/// </summary>
+public sealed record SetStockRuleCommand(int TargetEntityId, string CargoId, long? Min, long? Max) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Sets the whole warehouse range for one item at the colony <c>TargetEntityId</c>. The market range
+/// (<see cref="MarketMin"/> buy up to, market seat: the bid opens at the best ask the colony can reach, else the full
+/// seed ask; <see cref="MarketMax"/> sell above, market seat: a sale threshold, not a cap) and the
+/// industry range (<see cref="IndustryMin"/> produce toward, industry seat; <see cref="IndustryMax"/> recycle
+/// above, industry seat) are independent: each pair only needs its own min &lt;= max, and either range may sit
+/// inside, overlap or lie outside the other. IndustryMin is a production target that isn't held back from sale:
+/// the market sells above MarketMax even when IndustryMin is higher. Industry never recycles below MarketMin.
+/// Where the ranges overlap, the higher min / lower max acts first; the other side waits 30 days
+/// for an unfilled bid or unsold offer, then acts on what's left. Nulls are unset; all four null clears the rule.
+/// Rejected for a negative bound, a pair out of order, an IndustryMax on a good that cannot be recycled, or an item
+/// the faction does not know. <see cref="SetStockRuleCommand"/> sets IndustryMin/MarketMax only and keeps the other two.
+/// </summary>
+public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Turns the colony administrator's warehouse management on or off for the colony <c>ColonyEntityId</c>. While on, the
+/// admin sets and adjusts admin-set rules every 10 days from the colony's needs; player-set rules are never touched
+/// (a player SetStockRange / SetStockRule makes a rule player-set). On by default for NPC colonies, off for the player.
+/// </summary>
+public sealed record SetAdminManagesWarehouse(int ColonyEntityId, bool Enabled) : GameCommand(ColonyEntityId);
+
+/// <summary>
+/// Sets the colony <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ColonyPowerView.PriorityOrder"/>).
+/// The list must hold every <see cref="PowerPriorityEntry"/> exactly once; an incomplete or duplicate list is rejected.
+/// </summary>
+public sealed record SetPowerPriorityCommand(int TargetEntityId, IReadOnlyList<PowerPriorityEntry> Order) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Sets the ship <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ShipPowerView.PriorityOrder"/>).
+/// The list must hold every <see cref="ShipPowerPriorityEntry"/> exactly once with MustRun first; anything else is rejected.
+/// </summary>
+public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyList<ShipPowerPriorityEntry> Order) : GameCommand(TargetEntityId);
+
+/// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
+public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Hire one candidate from this colony's pool. Targets the colony whose pool holds the candidate. One person
+/// leaves the population. An administrator joins unassigned, or takes <see cref="PostColonyId"/>'s chair when
+/// that is set. A lab technician is housed on the candidate's colony.
+/// </summary>
+public sealed record HireCandidateCommand(int TargetEntityId, int CandidateId, HireRole Role, int PostColonyId = -1)
+    : GameCommand(TargetEntityId);
+
+public enum HireRole
+{
+    Administrator,
+    LabTechnician,
+}
+
+/// <summary>Start a recruit cohort at one mounted academy. Targets the colony. Count is how many ensigns this run enrolls.</summary>
+public sealed record TrainAcademyClassCommand(int TargetEntityId, int ComponentId, int Count) : GameCommand(TargetEntityId);
+
+/// <summary>Send one unassigned officer through one academy's command course. Targets the colony.</summary>
+public sealed record AcademyCommandCourseCommand(int TargetEntityId, int ComponentId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop one cohort and return the people that cohort took. Targets the colony. Works for crew cohorts too.</summary>
+public sealed record CancelAcademyCourseCommand(int TargetEntityId, int ComponentId, int CohortId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Start a crew (ratings) course at one mounted academy. Targets the colony. <see cref="Count"/> colonists
+/// enrol, one per trainee, on the academy's crew seats (not its officer seats); at graduation they join the
+/// colony's crew pool. <see cref="SpeciesId"/> picks whose people train; -1 takes the colony's largest species.
+/// </summary>
+public sealed record TrainAcademyCrewCommand(int TargetEntityId, int ComponentId, int Count, int SpeciesId = -1) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Take trained crew from a colony's pool aboard a ship in orbit of it. Targets the ship. <see cref="Count"/>
+/// -1 fills up to min(required, berths). Crew plan phase 3: refused as "not yet" until crew aboard is tracked.
+/// </summary>
+public sealed record TopUpCrewCommand(int TargetEntityId, int ColonyId, int Count = -1) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Send crew from a ship down into the pool of a colony it orbits. Targets the ship. <see cref="Count"/> -1 sends
+/// everyone aboard. Crew plan phase 3: refused as "not yet" until crew aboard is tracked.
+/// </summary>
+public sealed record CrewToPoolCommand(int TargetEntityId, int ColonyId, int Count = -1) : GameCommand(TargetEntityId);
+
+/// <summary>One posted haul between two colonies. Targets the ship. Both ends must sit inside its freight reach.</summary>
+public sealed record HaulPairCommand(int TargetEntityId, int SourceId, int DestId, string CargoId) : GameCommand(TargetEntityId);
+
+/// <summary>One buy and one sell. Targets the ship. Both ends must sit inside its freight reach.</summary>
+public sealed record TradePairCommand(int TargetEntityId, int SourceId, int DestId, string CargoId) : GameCommand(TargetEntityId);
 
 /// <summary>Replace a fleet's standing (conditional) orders with the given list. The editor runs
 /// client-side; this is the single authoritative write — the server rebuilds engine conditions and
@@ -49,12 +451,26 @@ public sealed record SetStandingOrdersCommand(
     int TargetEntityId,
     IReadOnlyList<StandingOrder> Orders) : GameCommand(TargetEntityId);
 
-// ----- fleet movement/activity orders (commanded entity: the fleet) -----
+#endregion
 
-public sealed record MoveToBodyCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+// ----- fleet movement/activity orders (commanded entity: the fleet) -----
+#region Fleet Movement Commands
+
+public sealed record MoveToBodyCommand(
+    int TargetEntityId,
+    int BodyId,
+    double ArrivalPeriapsis = 0,
+    double ArrivalApoapsis = 0,
+    MoveDriveChoice Mode = MoveDriveChoice.Auto,
+    DepartureTiming Timing = DepartureTiming.BestWindow,
+    WindowChoice? PickedWindow = null,
+    ArrivalKind Arrival = ArrivalKind.Orbit) : GameCommand(TargetEntityId);
 
 /// <summary>Warp to the body and geo-survey it.</summary>
 public sealed record GeoSurveyCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+
+/// <summary>Mine surveyed asteroids in the current system and haul the ore home. No body is named.</summary>
+public sealed record MineAsteroidsCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
 /// <summary>Warp to the location and gravitationally survey it for jump points.</summary>
 public sealed record GravSurveyCommand(int TargetEntityId, int LocationId) : GameCommand(TargetEntityId);
@@ -62,10 +478,16 @@ public sealed record GravSurveyCommand(int TargetEntityId, int LocationId) : Gam
 /// <summary>Warp to the jump point and transit through it.</summary>
 public sealed record JumpCommand(int TargetEntityId, int JumpPointId) : GameCommand(TargetEntityId);
 
-/// <summary>Warp to the colony and refuel the fleet's ships from its stores.</summary>
+/// <summary>
+/// Refuel from this colony. A fleet warps there and fills its ships. A captained ship is given
+/// the Refuel goal, and the captain plots the flight. An empty chair uses a load instead.
+/// </summary>
 public sealed record RefuelAtCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);
 
+#endregion
+
 // ----- research (commanded entity: the lab) -----
+#region Faction Research Commands
 
 public sealed record AssignScientistCommand(int TargetEntityId, int ScientistId) : GameCommand(TargetEntityId);
 
@@ -81,13 +503,33 @@ public sealed record RemoveTechFromQueueCommand(int TargetEntityId, string TechI
 /// <summary>Move a queued tech one slot up (towards active) or down.</summary>
 public sealed record MoveTechInQueueCommand(int TargetEntityId, string TechId, bool MoveUp) : GameCommand(TargetEntityId);
 
+#endregion
+
 // ----- installations/components (commanded entity: the colony or ship holding them) -----
+#region Faction Installation / Component Commands
+
+/// <summary>
+/// Scrap a ship at the colony <c>TargetEntityId</c>. The ship must be this faction's, in transfer range of the colony and
+/// not in a refit; the colony needs a shipyard line (<see cref="ProductionLineId"/>, or its first shipyard when null).
+/// The job spends the yard's ship-assembly points; when done everything aboard is unloaded to the colony, the crew go to
+/// its pool, the captain is left unassigned and part of the build resources come back to the warehouse.
+/// </summary>
+public sealed record RecycleShipCommand(int TargetEntityId, int ShipEntityId, string? ProductionLineId = null) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Recycle <see cref="Quantity"/> units of a component or (uninstalled) installation design held in the warehouse of the
+/// colony <c>TargetEntityId</c>, on a factory line that builds that design (<see cref="ProductionLineId"/>, or the fastest
+/// one when null). Each unit returns part of its build resources.
+/// </summary>
+public sealed record RecycleComponentCommand(int TargetEntityId, string DesignId, int Quantity, string? ProductionLineId = null) : GameCommand(TargetEntityId);
 
 /// <summary>Uninstall one installed component of the given design and move it into cargo storage.</summary>
 public sealed record UninstallComponentCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
-/// <summary>Install a component instance (<see cref="CargoItemView.Id"/>) out of cargo storage.</summary>
-public sealed record InstallComponentCommand(int TargetEntityId, int ComponentId) : GameCommand(TargetEntityId);
+/// <summary>Queue a mount of a crate in the commanded entity's cargo (<see cref="CargoItemView.Id"/>).
+/// A colony mounts it on itself. A ship passes <paramref name="ColonyId"/> and mounts it on that colony.
+/// Does not mount the part and does not remove it from cargo until the mount finishes.</summary>
+public sealed record InstallComponentCommand(int TargetEntityId, int ComponentId, int? ColonyId = null) : GameCommand(TargetEntityId);
 
 // ----- cargo transfer (commanded entity: the source, which must hold the items) -----
 
@@ -103,15 +545,32 @@ public sealed record TransferCargoCommand(
     int PartnerEntityId,
     IReadOnlyList<CargoTransferItem> Items) : GameCommand(TargetEntityId);
 
+#endregion
+
 // ----- order queue (commanded entity: the entity holding the order) -----
+#region Entity Order Queue Commands
 
 /// <summary>Set whether the simulation pauses when the given queued order actions
 /// (<see cref="OrderSnapshot.OrderId"/>).</summary>
 public sealed record SetOrderPauseCommand(int TargetEntityId, string OrderId, bool Pause) : GameCommand(TargetEntityId);
 
-/// <summary>Remove a queued order (<see cref="OrderSnapshot.OrderId"/>) that has not started
-/// running yet.</summary>
+/// <summary>Remove one order (<see cref="OrderSnapshot.OrderId"/>). A running line is stopped.
+/// A warp line also drops the circularise that was waiting behind it.</summary>
 public sealed record CancelOrderCommand(int TargetEntityId, string OrderId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop now, or let the step that has already started finish and do not start the next.</summary>
+public enum CancelTiming
+{
+    Now,
+    WhenConvenient,
+}
+
+/// <summary>Cancel the commanded ship or fleet's current goal.</summary>
+public sealed record CancelGoalCommand(int TargetEntityId, CancelTiming Timing) : GameCommand(TargetEntityId);
+
+#endregion
+
+#region Ship Commands
 
 // ----- ship movement orders (commanded entity: the ship) -----
 
@@ -129,6 +588,44 @@ public sealed record WarpMoveCommand(
     int TargetEntityId,
     int DestinationId,
     Vec3? InsertionPointRelative = null) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Empty chair: fly one porkchop cell to <see cref="BodyId"/>. Depart and arrive v-infinity
+/// are a hint. The planner re-solves the patched conic from the ship's real parking orbit.
+/// </summary>
+public sealed record TransferFromWindowCommand(
+    int TargetEntityId,
+    int BodyId,
+    DateTime Depart,
+    DateTime Arrive,
+    Vec3 DepartDeltaVMps,
+    Vec3 ArriveDeltaVMps) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair: queue the same plot <c>MovePlanner</c> would build for this body.
+/// No goal, no replan. A seated captain uses <see cref="MoveToBodyCommand"/> instead.</summary>
+public sealed record GoToBodyCommand(
+    int TargetEntityId,
+    int BodyId,
+    double ArrivalPeriapsis = 0,
+    double ArrivalApoapsis = 0,
+    MoveDriveChoice Mode = MoveDriveChoice.Auto,
+    DepartureTiming Timing = DepartureTiming.BestWindow,
+    WindowChoice? PickedWindow = null,
+    ArrivalKind Arrival = ArrivalKind.Orbit) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair: warp to the body with the planner drop-in and circularise.
+/// Forces warp even when a newtonian transfer would also work.</summary>
+public sealed record WarpToBodyCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair: circularise around the current SOI parent at current radius.</summary>
+public sealed record CirculariseCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair: Hohmann to a circular orbit of <see cref="RadiusMetres"/>
+/// around the current SOI parent. Circularise first if leftover is eccentric.</summary>
+public sealed record ChangeAltitudeCommand(int TargetEntityId, double RadiusMetres) : GameCommand(TargetEntityId);
+
+/// <summary>Empty chair: rendezvous onto <see cref="BodyId"/>'s orbit around the shared parent.</summary>
+public sealed record MatchOrbitCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 
 // ----- fire control (commanded entity: the ship) -----
 
@@ -156,6 +653,10 @@ public sealed record SetFireModeCommand(
     string FireControlId,
     bool OpenFire) : GameCommand(TargetEntityId);
 
+#endregion
+
+#region Faction Design Commands
+
 // ----- component design (commanded entity: the faction itself) -----
 
 /// <summary>Create (save) a component design. The interactive designer runs client-side; this is
@@ -177,7 +678,10 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// live stats) runs client-side; this is the single authoritative write: the server resolves the
 /// referenced component/armor ids against the faction's own designs, recalculates the derived
 /// values, computes validity, and registers the design. <see cref="DesignId"/> null/empty creates a
-/// new design (server-generated id); otherwise the existing design is updated in place.</summary>
+/// new design (server-generated id). With an id, a prototype design (never built: DesignVersion 0,
+/// shown "P" in the designer) is updated in place; a design that has been built is kept unchanged and
+/// a design change (name, components, armor, tanker) is saved as a new design (DesignVersion 0) with a
+/// unique name. An obsolete-only change, or no change, is applied in place.</summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -190,21 +694,47 @@ public sealed record SaveShipDesignCommand(
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
-/// <summary>Mark a ship design obsolete: it disappears from the designer's list and can no longer
-/// be produced, but ships already built from it are unaffected.</summary>
-public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+/// <summary>Mark a ship design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production, but ships already built from it
+/// and jobs already queued are unaffected.</summary>
+public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+/// <summary>Mark a component design obsolete (<paramref name="Obsolete"/> true) or current again (false).
+/// An obsolete design can no longer be started as new production; parts already built, stored or
+/// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
+public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+#endregion
 
 // ----- industry / local construction (commanded entity: the colony) -----
+#region Colony Development Commands
 
 /// <summary>Queue a batch job on one of the entity's production lines. When <see cref="AutoInstall"/>
-/// is set and the design is a colony installation, completed output installs on the entity itself.</summary>
+/// is set, the design is a colony installation, and the colony has installation points, completion
+/// queues a construction mount of that instance. It does not mount the part.
+/// <para><paramref name="StockBelow"/> makes it a stock order: a repeat job that idles while the colony's stock of the item is
+/// at or above that level and runs one batch of <paramref name="Quantity"/> when stock drops below it. It needs
+/// <paramref name="Repeat"/>, an item the colony stores (not a ship), and an industry head seated on the colony; the
+/// level is cleared if the head leaves. Null (the default) is a plain job.</para></summary>
 public sealed record QueueIndustryJobCommand(
     int TargetEntityId,
     string ProductionLineId,
     string DesignId,
     int Quantity,
     bool Repeat,
-    bool AutoInstall) : GameCommand(TargetEntityId);
+    bool AutoInstall,
+    long? StockBelow = null) : GameCommand(TargetEntityId);
+
+/// <summary>Change a queued job's quantity, repeat flag and stock level in one step. It states the whole job: a null
+/// <paramref name="StockBelow"/> turns a stock order back into a plain repeat job. A batch already under way finishes.
+/// The same stock-order rules as <see cref="QueueIndustryJobCommand"/> apply.</summary>
+public sealed record EditIndustryJobCommand(
+    int TargetEntityId,
+    string ProductionLineId,
+    string JobId,
+    int Quantity,
+    bool Repeat,
+    long? StockBelow = null) : GameCommand(TargetEntityId);
 
 /// <summary>Move a queued industry job up (negative delta) or down within its production line.</summary>
 public sealed record ChangeIndustryJobPriorityCommand(
@@ -218,9 +748,38 @@ public sealed record CancelIndustryJobCommand(
     string ProductionLineId,
     string JobId) : GameCommand(TargetEntityId);
 
-public sealed record AddToConstructionQueueCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+/// <summary>Queue a site-only assemble, or a mount when <paramref name="ComponentId"/> names a stored crate.
+/// A colony mounts on itself. A ship passes <paramref name="ColonyId"/> and mounts on that colony.</summary>
+public sealed record AddToConstructionQueueCommand(int TargetEntityId, string DesignId, int? ComponentId = null, int? ColonyId = null) : GameCommand(TargetEntityId);
+
+/// <summary>Queue a shipyard refit. The yard spends ship-refit points. The ship is one in transfer range.
+/// Removed instances return to the warehouse when the job finishes. Mounted instances leave it.</summary>
+public sealed record QueueShipRefitCommand(
+    int TargetEntityId,
+    string ProductionLineId,
+    int ShipEntityId,
+    IReadOnlyList<int> RemoveInstanceIds,
+    IReadOnlyList<int> MountInstanceIds,
+    /// <summary>When set, a finished refit whose parts match this design adopts it. Null keeps the old design.</summary>
+    string? TargetDesignId = null,
+    /// <summary>Parts the refit needs that are not in the warehouse yet: component design ids, one per part
+    /// (<see cref="RefitDesignDiffResult.Missing"/> gives them). The job waits ("Waiting for X"), spends no
+    /// points, and claims a stored part of each design when one appears. Storage type never blocks it.</summary>
+    IReadOnlyList<string>? MountDesignIds = null) : GameCommand(TargetEntityId);
+
+/// <summary>Replace the facility behind a production line with another design of the same template.
+/// The colony queues the new design as a normal mount (a stored crate) or assemble (site-only). When it finishes
+/// the old facility comes off and the line's jobs move to the new line. <paramref name="ComponentId"/> picks the
+/// crate. Null takes any free crate of the design.</summary>
+public sealed record UpgradeFacilityCommand(
+    int TargetEntityId,
+    string ProductionLineId,
+    string DesignId,
+    int? ComponentId = null) : GameCommand(TargetEntityId);
 
 /// <summary>Move a job in the local-construction queue by its current position.</summary>
 public sealed record MoveConstructionJobCommand(int TargetEntityId, int QueueIndex, bool MoveUp) : GameCommand(TargetEntityId);
 
 public sealed record RemoveConstructionJobCommand(int TargetEntityId, int QueueIndex) : GameCommand(TargetEntityId);
+
+#endregion

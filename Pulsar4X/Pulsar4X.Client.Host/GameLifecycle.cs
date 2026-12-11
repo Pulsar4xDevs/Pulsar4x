@@ -27,10 +27,8 @@ namespace Pulsar4X.Client.Host;
 /// </summary>
 public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 {
-    private const string DEFAULT_NAME = "United Earth Corp";
-    private const string DEFAULT_ABBREVIATION = "UEC";
-
     private readonly GlobalUIState _state;
+    private readonly UserScenarioStore _userScenarios;
     private ModDataStore _modDataStore = new ();
 
     private Game? _game;
@@ -38,16 +36,27 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     private IGameClient? _client;
     private Entity? _playerFaction;
 
+    /// <summary>
+    /// Held while a game is built or loaded. <c>new Game</c> and <c>Game.Load</c> clear the process-wide
+    /// <c>EventManager</c> and <c>MessagePublisher</c> the live game subscribes to, so the scenario creator's start
+    /// score (built on a background thread, <see cref="UserScenarioStore.Appraise"/>) and a new game or a load never
+    /// overlap. A new game or load started during a score waits for it to finish.
+    /// </summary>
+    internal static readonly object EngineBuildLock = new();
+
     /// <summary>The lifecycle instance the composition root built, for the host's dev tools —
     /// their window into the live engine objects the UI library no longer exposes.</summary>
     public static GameLifecycle? Instance { get; private set; }
 
-    public GameLifecycle(GlobalUIState state)
+    /// <param name="userScenarios">Where the scenario creator's scenarios are listed from;
+    /// the default app data folder when null.</param>
+    public GameLifecycle(GlobalUIState state, UserScenarioStore? userScenarios = null)
     {
         // Ensure the composition root only constructs one lifecycle, so Instance is well-defined for the dev tools.
         Debug.Assert(Instance is null, "GameLifecycle constructed more than once; Instance would be overwritten.");
 
         _state = state;
+        _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
     }
@@ -69,25 +78,74 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
 
     public IReadOnlyList<ModOption> GetAvailableMods()
         => ModsState.AvailableMods
-            .Select(m => new ModOption(m.Mod.ModName, m.Mod.Version, m.ManifestHash, m.Path,
-                ModsState.IsModEnabled.TryGetValue(m.Mod.ModName, out bool enabled) && enabled))
+            .Select(m => new ModOption(m.Mod.ModName, m.Mod.Namespace, m.Mod.Version, m.ManifestHash, m.Path,
+                ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool enabled) && enabled))
             .ToList();
 
-    public NewGameCatalog LoadMods(IReadOnlyList<string> modManifestPaths)
+    public IReadOnlyList<ScenarioOption> GetAvailableScenarios()
+        => ListScenarios(ModsState.AvailableMods.Select(m => m.Path), _userScenarios);
+
+    /// <summary>The shipped scenarios next to the given mods, by namespace, then the user
+    /// scenarios of <paramref name="userScenarios"/> (none when null). A broken user folder, or
+    /// one that reuses a shipped namespace, is skipped.</summary>
+    internal static List<ScenarioOption> ListScenarios(IEnumerable<string> modManifestPaths, UserScenarioStore? userScenarios)
     {
-        var modLoader = new ModLoader();
-        _modDataStore = new ModDataStore();
-        foreach (var manifestPath in modManifestPaths)
-        {
-            modLoader.LoadModManifest(manifestPath, _modDataStore);
-        }
+        var discovered = new ModLoader().DiscoverScenarios(ScenarioRoots(modManifestPaths));
+        var scenarios = discovered.Values
+            .OrderBy(s => s.Namespace, StringComparer.Ordinal)
+            .Select(s => new ScenarioOption(
+                s.Namespace,
+                s.ScenarioName,
+                s.Description,
+                s.DefaultEnabled,
+                s.RequiredMods ?? new List<string>(),
+                Path.Combine(s.ScenarioDirectory, "scenarioInfo.json")))
+            .ToList();
+        if (userScenarios != null)
+            scenarios.AddRange(userScenarios.List(discovered.Keys));
+        return scenarios;
+    }
+
+    public NewGameCatalog LoadMods(
+        IReadOnlyList<string> modManifestPaths,
+        string? scenarioId = null,
+        string? scenarioManifestPath = null)
+    {
+        // Load into a fresh store and keep it only if every mod and the start scenario load, so a
+        // failed attempt never leaves a half-loaded set behind. Dependencies are pulled in and loaded
+        // first, then the chosen scenario (or the default among those whose RequiredMods are loaded).
+        var modDataStore = LoadModStore(
+            modManifestPaths, ModsState.AvailableMods.Select(m => m.Path), scenarioId, scenarioManifestPath);
+        _modDataStore = modDataStore;
 
         return BuildCatalog(_modDataStore);
     }
 
-    private static NewGameCatalog BuildCatalog(ModDataStore data)
+    /// <summary>Loads the mods (and the mods they depend on, found among
+    /// <paramref name="availableManifestPaths"/>) into a fresh store, then the chosen
+    /// scenario and the system packs it includes. When neither <paramref name="scenarioId"/> nor
+    /// <paramref name="scenarioManifestPath"/> is given, the default among discovered
+    /// scenarios whose RequiredMods are loaded is applied. A store with no qualifying
+    /// scenario loads no scenario.</summary>
+    internal static ModDataStore LoadModStore(
+        IEnumerable<string> modManifestPaths,
+        IEnumerable<string> availableManifestPaths,
+        string? scenarioId = null,
+        string? scenarioManifestPath = null)
+        => GameSetup.LoadModStore(modManifestPaths, availableManifestPaths, scenarioId, scenarioManifestPath);
+
+    /// <summary>Scenario folders next to the folders that contain the given mod manifests,
+    /// existing ones only, each once.</summary>
+    internal static List<string> ScenarioRoots(IEnumerable<string> modManifestPaths) => GameSetup.ScenarioRoots(modManifestPaths);
+
+    /// <summary>System pack folders next to the folders that contain the given mod manifests,
+    /// existing ones only, each once.</summary>
+    internal static List<string> SystemRoots(IEnumerable<string> modManifestPaths) => GameSetup.SystemRoots(modManifestPaths);
+
+    internal static NewGameCatalog BuildCatalog(ModDataStore data)
     {
         var systems = new List<CatalogSystemOption>();
+        var includedSystemIds = new List<string>();
         foreach (var (id, system) in data.Systems)
         {
             var startingBodies = data.SystemBodies
@@ -95,119 +153,182 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 .Select(kvp => new CatalogOption(kvp.Key, kvp.Value.Name))
                 .ToList();
             systems.Add(new CatalogSystemOption(id, system.Name, startingBodies));
+            if (data.LoadedSystems.Contains(system.ModNamespace))
+                includedSystemIds.Add(id);
+        }
+
+        CatalogDefaultStart? defaultStart = null;
+        if (data.ScenarioDefaultStart != null)
+        {
+            var start = data.ScenarioDefaultStart;
+            defaultStart = new CatalogDefaultStart(
+                start.Species,
+                start.Colony,
+                start.System,
+                start.Body,
+                start.Theme,
+                start.StartingFunds,
+                start.MaxSystems,
+                start.EleStart,
+                start.FactionName,
+                start.FactionAbbreviation);
         }
 
         return new NewGameCatalog(
             data.Species.Where(kvp => kvp.Value.Playable)
                 .Select(kvp => new CatalogOption(kvp.Key, kvp.Value.Name)).ToList(),
             data.Themes.Select(kvp => new CatalogOption(kvp.Key, kvp.Value.Name)).ToList(),
-            data.Colonies.Select(kvp => new CatalogOption(kvp.Key, kvp.Value.Name)).ToList(),
-            systems);
+            data.Colonies
+                .Where(kvp => string.IsNullOrEmpty(kvp.Value.OwnerFaction) && string.IsNullOrEmpty(kvp.Value.Body))
+                .Select(kvp => new CatalogOption(kvp.Key, kvp.Value.Name)).ToList(),
+            systems,
+            defaultStart,
+            data.ScenarioNamespace)
+        {
+            IncludedSystemIds = includedSystemIds,
+            Gases = data.AtmosphericGas.Values
+                .Where(g => !string.IsNullOrEmpty(g.ChemicalSymbol))
+                .Select(g => new CatalogOption(g.ChemicalSymbol, g.Name ?? g.ChemicalSymbol))
+                .OrderBy(g => g.Name, StringComparer.Ordinal)
+                .ToList(),
+        };
     }
 
     public GameActivation? CreateNewGame(NewGameRequest request)
     {
         // Reload the requested mod set so creation is self-contained (Quickstart and a re-entered
         // wizard both pass through here with their own paths).
-        LoadMods(request.ModManifestPaths);
+        LoadMods(request.ModManifestPaths, request.ScenarioId, request.ScenarioManifestPath);
 
-        var result = CreateGameCore(_modDataStore, request);
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
         return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
-    public GameActivation? Quickstart()
+    public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
     {
-        try
+        var defaultEnabled = ModsState.AvailableMods
+            .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
+            .ToList();
+        var enabledNamespaces = new HashSet<string>(defaultEnabled.Select(m => m.Mod.Namespace));
+        var scenario = GetAvailableScenarios()
+            .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
+            .OrderBy(s => s.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+
+        var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
+        if (scenario != null)
         {
-            var modManifestPaths = GetAvailableMods()
-                .Where(m => m.EnabledByDefault)
-                .Select(m => m.ManifestPath)
-                .ToList();
-            var catalog = LoadMods(modManifestPaths);
-
-            if (catalog.Species.Count == 0)
+            foreach (var ns in scenario.RequiredMods)
             {
-                Console.WriteLine("Quickstart Error: No playable species found in loaded mods");
-                return null;
+                var mod = ModsState.AvailableMods.FirstOrDefault(m => m.Mod.Namespace == ns);
+                if (mod != null && !modManifestPaths.Contains(mod.Path))
+                    modManifestPaths.Add(mod.Path);
             }
-
-            if (catalog.Colonies.Count == 0)
-            {
-                Console.WriteLine("Quickstart Error: No colonies found in loaded mods");
-                return null;
-            }
-
-            var startableSystems = catalog.Systems.Where(s => s.StartingBodies.Count > 0).ToList();
-            if (startableSystems.Count == 0)
-            {
-                Console.WriteLine("Quickstart Error: No compatible starting systems found");
-                return null;
-            }
-
-            var startingSystem = startableSystems.First();
-            var request = new NewGameRequest(
-                ModManifestPaths: modManifestPaths,
-                FactionName: DEFAULT_NAME,
-                FactionAbbreviation: DEFAULT_ABBREVIATION,
-                SpeciesId: catalog.Species.First().Id,
-                ColonyId: catalog.Colonies.First().Id,
-                SystemId: startingSystem.Id,
-                BodyId: startingSystem.StartingBodies.First().Id,
-                EnabledSystems: startableSystems.Select(s => s.Id).ToList(),
-                MaxSystems: NewGameSettings.DEFAULT_NUM_SYSTEMS,
-                MasterSeed: RandomNumberGenerator.GetInt32(999999999),
-                StartingFunds: 100_000_000,
-                EleStart: true,
-                SMPassword: "",
-                PlayerPassword: "");
-
-            var result = CreateGameCore(_modDataStore, request);
-            if (result == null)
-            {
-                Console.WriteLine("Quickstart Error: Could not create game");
-                return null;
-            }
-
-            var (game, playerFaction, system, startingBody) = result.Value;
-            return Activate(game, playerFaction, system.ManagerID, startingBody);
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Quickstart Error: {ex.Message}");
-            Console.WriteLine(ex.StackTrace);
-            return null;
-        }
+
+        var catalog = LoadMods(modManifestPaths, scenario?.Id);
+        // The seed the new-game screen shows (its default, or what the player typed or rerolled there).
+        var request = BuildQuickstartRequest(modManifestPaths, catalog, masterSeed);
+        // ...and its galaxy settings, when the screen was opened.
+        request = request with { Galaxy = galaxy, MaxSystems = galaxySize ?? request.MaxSystems };
+
+        (Game game, Entity faction, StarSystem system, Entity body)? result;
+        lock (EngineBuildLock)
+            result = CreateGameCore(_modDataStore, request);
+        if (result == null)
+            throw new InvalidOperationException(
+                "Quickstart: could not create the game: the starting system or body was not found.");
+
+        var (game, playerFaction, system, startingBody) = result.Value;
+        return Activate(game, playerFaction, system.ManagerID, startingBody);
+    }
+
+    /// <summary>Builds the quickstart NewGameRequest from the catalog's DefaultStart.
+    /// Throws with a player-facing message when the catalog has nothing a quickstart
+    /// game can start from, or when that DefaultStart is incomplete.</summary>
+    internal static NewGameRequest BuildQuickstartRequest(
+        IReadOnlyList<string> modManifestPaths,
+        NewGameCatalog catalog,
+        int masterSeed)
+    {
+        if (catalog.Species.Count == 0)
+            throw new InvalidOperationException("Quickstart: the loaded mods have no playable species.");
+
+        if (catalog.Colonies.Count == 0)
+            throw new InvalidOperationException("Quickstart: the loaded mods have no colonies.");
+
+        if (!catalog.Systems.Any(system => system.StartingBodies.Count > 0))
+            throw new InvalidOperationException("Quickstart: the loaded mods have no startable systems.");
+
+        var start = catalog.DefaultStart;
+        return NewGameRequests.FromDefaultStart(
+            catalog,
+            modManifestPaths,
+            start?.FactionName ?? "",
+            start?.FactionAbbreviation ?? "",
+            masterSeed);
     }
 
     public GameActivation? LoadGame(string filePath)
     {
-        string contents = File.ReadAllText(filePath);
-        var loadedGame = Game.Load(contents);
-
-        // TODO: need to figure out a way to properly handle faction selection on load
-        (int id, Entity faction) = loadedGame.Factions.Last();
+        Entity? faction = null;
+        string? systemId = null;
+        // A gzip save or an older plain-json one.
+        Game loadedGame;
+        lock (EngineBuildLock)
+        {
+            loadedGame = Game.LoadFromFile(filePath, candidate =>
+            {
+                faction = RequireHumanFaction(candidate, out var known);
+                systemId = known;
+            });
+        }
 
         _state.ClearGameState();
         SetGame(loadedGame);
-        BindFaction(faction, setAsPlayer: true);
+        BindFaction(faction!, setAsPlayer: true);
 
-        return faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)
-            ? new GameActivation(factionInfoDB.KnownSystems[0])
-            : null;
+        return new GameActivation(systemId!);
     }
 
     public void SaveGame(string filePath)
     {
         if (_game == null) return;
 
+        if (_game.TimePulse.IsRunning)
+        {
+            _game.TimePulse.PauseTime();
+            _game.TimePulse.WaitUntilStopped();
+        }
+
         // Update the save git hash
         _game.LastSaveGitHash = AssemblyInfo.GetGitHash();
 
-        string gameJson = Game.Save(_game);
-        File.WriteAllText(filePath, gameJson);
+        // Streamed as gzip-compressed json, without the whole save in memory as one string.
+        Game.SaveToFile(_game, filePath);
+    }
+
+    private static Entity RequireHumanFaction(Game game, out string systemId)
+    {
+        systemId = "";
+        if (!game.Factions.TryGetValue(game.LocalHumanFactionId, out var faction))
+            throw new InvalidOperationException("This save has no human faction.");
+
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.KnownSystems.Count == 0)
+            throw new InvalidOperationException("This faction has no known system.");
+
+        string known = info.KnownSystems[0];
+        if (game.Systems.All(system => system.ID != known))
+            throw new InvalidOperationException("This faction's system is not in the save.");
+
+        systemId = known;
+
+        return faction;
     }
 
     public void SetGameMasterMode(bool enabled)
@@ -296,134 +417,31 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         };
     }
 
-    private static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(
+    /// <summary>The new-game screen's galaxy options as engine settings; null keeps the engine defaults.</summary>
+    internal static Pulsar4X.Galaxy.GalaxyGraphSettings? ToGalaxySettings(NewGameGalaxyOptions? options)
+    {
+        if (options == null) return null;
+        return new Pulsar4X.Galaxy.GalaxyGraphSettings
+        {
+            Shape = Enum.TryParse<Pulsar4X.Galaxy.GalaxyShape>(options.Shape, out var shape) ? shape : Pulsar4X.Galaxy.GalaxyShape.Disc,
+            MinLinks = options.MinLinks,
+            MaxLinks = options.MaxLinks,
+            AverageLinks = options.AverageLinks,
+            MinStartSeparationJumps = options.MinStartSeparationJumps,
+            MaxStartSeparationJumps = options.MaxStartSeparationJumps,
+            StartingSystemLinks = options.StartingSystemLinks,
+        };
+    }
+
+    /// <summary>Creates the game through the engine's <see cref="GameSetup.Create"/>, stamped with this build's git hash.</summary>
+    internal static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(
         ModDataStore modDataStore, NewGameRequest request)
     {
-        var gameSettings = new NewGameSettings
-        {
-            MaxSystems = Math.Min(request.MaxSystems, NewGameSettings.DEFAULT_MAX_SYSTEMS),
-            SMPassword = request.SMPassword,
-            CreatePlayerFaction = true,
-            DefaultFactionName = request.FactionName,
-            DefaultPlayerPassword = request.PlayerPassword,
-            DefaultSolStart = true,
-            MasterSeed = request.MasterSeed,
-            EleStart = request.EleStart
-        };
-
-        Game game = GameFactory.CreateGame(modDataStore, gameSettings);
-        game.CreatedOnGitHash = AssemblyInfo.GetGitHash();
-        game.LastSaveGitHash = AssemblyInfo.GetGitHash();
-
-        // Generate random systems up to the number of "Galaxy Size" minus the
-        // number of included pre-made systems
-        int numberToGenerate = request.MaxSystems - request.EnabledSystems.Count;
-        if (numberToGenerate > 0)
-        {
-            for (int i = 0; i < numberToGenerate; i++)
-            {
-                string systemName = NameFactory.GetSystemName(game);
-                var seed = game.GlobalManager.RNG.Next();
-                game.GalaxyGen.GenerateSystem(game, systemName, seed);
-            }
-        }
-
-        // Load in the pre-made systems
-        foreach (var id in request.EnabledSystems)
-        {
-            StarSystemFactory.LoadFromBlueprint(game, modDataStore.Systems[id]);
-        }
-
-        StarSystem? startingSystem = null;
-        Entity? startingBody = null;
-
-        if (request.SystemId.Equals("random"))
-        {
-            // Pick a random system that has a terrestrial planet
-            var candidates = new List<(StarSystem system, Entity body)>();
-            foreach (var system in game.Systems)
-            {
-                foreach (var bodyInfo in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
-                {
-                    if (bodyInfo.BodyType == BodyType.Terrestrial && bodyInfo.OwningEntity != null)
-                    {
-                        candidates.Add((system, bodyInfo.OwningEntity));
-                    }
-                }
-            }
-
-            if (candidates.Count == 0) return null;
-
-            var pick = candidates[RandomNumberGenerator.GetInt32(candidates.Count)];
-            startingSystem = pick.system;
-            startingBody = pick.body;
-        }
-        else
-        {
-            var startingBodyBlueprint = modDataStore.SystemBodies[request.BodyId];
-
-            foreach (var system in game.Systems)
-            {
-                if (system.ManagerID != request.SystemId) continue;
-
-                startingSystem = system;
-                foreach (var systemBody in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
-                {
-                    if (systemBody.OwningEntity?.GetDefaultName()?.Equals(startingBodyBlueprint.Name) == true)
-                    {
-                        startingBody = systemBody.OwningEntity;
-                    }
-                }
-            }
-        }
-
-        if (startingSystem == null || startingBody == null) return null;
-
-        // Create the player's faction
-        var playerFaction = FactionFactory.CreateBasicFaction(
-            game,
-            request.FactionName,
-            request.FactionAbbreviation,
-            request.StartingFunds);
-
-        if (playerFaction == null) return null;
-        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB))
-        {
-            throw new Exception("Missing FactionInfoDB on the players faction");
-        }
-
-        playerFaction.FactionOwnerID = playerFaction.Id;
-        factionInfoDB.KnownSystems.Add(startingSystem.ID);
-
-        var playerSpecies = SpeciesFactory.CreateFromBlueprint(startingSystem, modDataStore.Species[request.SpeciesId]);
-        playerSpecies.FactionOwnerID = playerFaction.Id;
-        factionInfoDB.Species.Add(playerSpecies);
-
-        // Setup the starting colony
-        ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[request.ColonyId]);
-        if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
-
-        // Create starting people
-        var scientistDB = CommanderFactory.CreateScientist(game);
-        var scientist = CommanderFactory.Create(startingSystem, playerFaction.Id, scientistDB);
-
-        var adminDB = CommanderFactory.CreateAdmin(game);
-        CommanderFactory.Create(startingSystem, playerFaction.Id, adminDB);
-
-        if (scientist.TryGetDataBlob<BonusesDB>(out var bonusesDB))
-        {
-            bonusesDB.Bonuses.Add(new Bonus(
-                "Research Points",
-                0.1,
-                BonusType.Perentage,
-                BonusCategory.ResearchPoints,
-                "tech-category-power-propulsion"
-            ));
-        }
-
-        game.PostNewGameInitialization();
-
-        return (game, playerFaction, startingSystem, startingBody);
+        var created = GameSetup.Create(modDataStore, new NewGameOptions(
+            request.SpeciesId, request.ColonyId, request.SystemId, request.BodyId, request.EnabledSystems,
+            request.MaxSystems, request.MasterSeed, request.StartingFunds, request.EleStart,
+            request.FactionName, request.FactionAbbreviation, request.SMPassword, request.PlayerPassword,
+            request.ThemeId, AssemblyInfo.GetGitHash(), ToGalaxySettings(request.Galaxy)));
+        return created == null ? null : (created.Game, created.Faction, created.System, created.Body);
     }
 }

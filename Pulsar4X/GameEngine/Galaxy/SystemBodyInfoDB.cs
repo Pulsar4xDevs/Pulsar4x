@@ -22,14 +22,19 @@ namespace Pulsar4X.Galaxy
         /// Type of body this is. <see cref="BodyType"/>
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public BodyType BodyType { get; internal set; }
+
+        /// <summary>
+        /// Blueprint Ocean flag: the body has a seabed layer even if hydrosphere extent is below 30.
+        /// Combined with atmosphere in <c>MiningHelper.HasOcean</c>.
+        /// </summary>
+        [JsonProperty]
+        public bool Ocean { get; internal set; }
 
         /// <summary>
         /// Gets or sets the albedo(Bond).
         /// </summary>
         /// <value>The albedo(Bond)</value>
-        [JsonProperty]
         public PercentValue Albedo { get; internal set; }
 
         /// <summary>
@@ -37,7 +42,6 @@ namespace Pulsar4X.Galaxy
         /// Influences magnitic field. maybe this should be in the processor?
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public TectonicActivity Tectonics { get; internal set; }
 
         /// <summary>
@@ -45,7 +49,6 @@ namespace Pulsar4X.Galaxy
         /// Measured in degrees.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public float AxialTilt { get; internal set; }
 
         /// <summary>
@@ -53,7 +56,6 @@ namespace Pulsar4X.Galaxy
         /// In Microtesla (uT)
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public float MagneticField { get; internal set; }
 
         /// <summary>
@@ -62,21 +64,18 @@ namespace Pulsar4X.Galaxy
         /// In Degrees C.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public float BaseTemperature { get; internal set; }
 
         /// <summary>
         /// Amount of radiation on this body. Affects ColonyCost.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public float RadiationLevel { get; internal set; }
 
         /// <summary>
         /// Amount of atmosphic dust on this body. Affects ColonyCost.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public float AtmosphericDust { get; internal set; }
 
         /// <summary>
@@ -89,21 +88,18 @@ namespace Pulsar4X.Galaxy
         /// Maybe this should be at the species level.
         /// </remarks>
         [PublicAPI]
-        [JsonProperty]
         public bool SupportsPopulations { get; internal set; }
 
         /// <summary>
         /// Length of day for this body. Mostly fluff.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public TimeSpan LengthOfDay { get; internal set; }
 
         /// <summary>
         /// Gravity on this body measured in m/s/s. Affects ColonyCost.
         /// </summary>
         [PublicAPI]
-        [JsonProperty]
         public double Gravity { get; internal set; }
 
 
@@ -131,6 +127,7 @@ namespace Pulsar4X.Galaxy
             SupportsPopulations = systemBodyDB.SupportsPopulations;
             LengthOfDay = systemBodyDB.LengthOfDay;
             Gravity = systemBodyDB.Gravity;
+            Ocean = systemBodyDB.Ocean;
         }
 
         public override object Clone()
@@ -171,6 +168,7 @@ namespace Pulsar4X.Galaxy
             SupportsPopulations = originalDB.SupportsPopulations;
             LengthOfDay = originalDB.LengthOfDay;
             Gravity = originalDB.Gravity;
+            Ocean = originalDB.Ocean;
         }
 
         SystemBodyInfoDB(SystemBodyInfoDB originalDB, SensorInfoDB sensorInfo)

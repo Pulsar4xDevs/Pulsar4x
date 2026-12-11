@@ -18,19 +18,24 @@ public class UnassignScientistOrder : EntityAction
     public override string Details => "Instantly unassigns a scientist from a lab";
 
     internal override Entity EntityCommanding => _labEntity;
+    protected override void BindCommanding(Entity entity) => _labEntity = entity;
 
     private Entity _labEntity;
     private int _scientistId;
 
-    private UnassignScientistOrder(Entity labEntity, int scientistId)
+    private readonly bool _silent;
+
+    private UnassignScientistOrder(Entity labEntity, int scientistId, bool silent)
     {
         _labEntity = labEntity;
         _scientistId = scientistId;
+        _silent = silent;
+        UseActionLanes = false;
     }
 
-    public static UnassignScientistOrder Create(Entity labEntity, int scientistId)
+    public static UnassignScientistOrder Create(Entity labEntity, int scientistId, bool silent = false)
     {
-        return new UnassignScientistOrder(labEntity, scientistId);
+        return new UnassignScientistOrder(labEntity, scientistId, silent);
     }
 
     public override EntityAction Clone()
@@ -40,6 +45,7 @@ public class UnassignScientistOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
+        _isFinished = true;
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -52,9 +58,15 @@ public class UnassignScientistOrder : EntityAction
         // Clear the assignments
         commanderDB.AssignedTo = -1;
         researcherDB.ScientistId = -1;
+        if (!_silent)
+        {
+            var book = ShipLogBook.LabBook(_labEntity);
+            if (book != null)
+                ShipLogBook.NoteLeftPost(book, scientist, atDateTime, "the lab");
+        }
 
         // From the lab perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyLabScientistUnassigned,
                     atDateTime,
@@ -64,7 +76,7 @@ public class UnassignScientistOrder : EntityAction
                     _labEntity.Id));
 
         // From the scientist perspective
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.ScientistUnassignedFromLab,
                     atDateTime,
@@ -76,7 +88,7 @@ public class UnassignScientistOrder : EntityAction
 
     internal override bool IsFinished()
     {
-        return true;
+        return _isFinished;
     }
 
     internal override bool IsValidCommand(Game game)

@@ -44,6 +44,11 @@ public class RefuelShipPlanner : IGoalPlanner
         if (!source.TryGetDataBlob<CargoStorageDB>(out _))
             return PlanResult.Fail("refuel source has no cargo storage");
 
+        // A tank full of some other good has no stored fuel and no free mass.
+        // That is not a full tank of this fuel.
+        if (snap.MassStored <= 0 && snap.MassCapacity <= 0)
+            return PlanResult.Fail("no room in the tank for " + (snap.FuelType?.Name ?? "fuel"));
+
         // Already full enough — nothing to do.
         if (snap.Fraction >= 0.98f)
             return PlanResult.Done("tanks full");
@@ -65,9 +70,17 @@ public class RefuelShipPlanner : IGoalPlanner
         var plan = new List<EntityAction>();
 
         // 1. Get alongside the source (empty if already there).
-        if (!MovePlanner.TryBuildMoveActions(ship, source, out var moveActions, out var moveReason))
+        if (!MovePlanner.TryBuildMoveActions(ship, source, out var moveActions, out var moveReason, goal))
             return PlanResult.Fail(moveReason);
         plan.AddRange(moveActions);
+
+        // Not alongside yet. The pair is built only once the ship is there. Building it now
+        // escrowed the supplier's whole fuel order at once, started the supplier's half
+        // immediately, and held the supplier's single transfer slot (and queue lane) for the
+        // whole trip. When the last move succeeds the agent re-plans, finds no move left, and
+        // builds the pair then.
+        if (moveActions.Count > 0)
+            return PlanResult.Continue(plan);
 
         // 2. Transfer: receiver is primary. Secondary must also run on the supplier;
         //    agent only enqueues on the planning unit, so submit secondary here.
@@ -109,6 +122,7 @@ public class RefuelShipPlanner : IGoalPlanner
 
         var subGoals = new List<(Entity subordinate, Goal goal)>();
         int alreadyWorking = 0;
+        int deferred = 0;
 
         foreach (var subunit in fleetDB.Children)
         {
@@ -119,12 +133,15 @@ public class RefuelShipPlanner : IGoalPlanner
             if (!FuelSituation.TryGetFuelMass(subunit, out _, out _, out _))
                 continue;
 
-            if (subunit.TryGetDataBlob<GoalsDB>(out var childGoals)
-                && childGoals.ActiveGoal != null
-                && childGoals.ActiveGoal.ParentGoalId == goal.Id
-                && childGoals.ActiveGoal.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+            if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
                 alreadyWorking++;
+                continue;
+            }
+
+            if (FleetChildDuty.BusyWithOwnWork(subunit, goal))
+            {
+                deferred++;
                 continue;
             }
 
@@ -141,7 +158,7 @@ public class RefuelShipPlanner : IGoalPlanner
 
         if (subGoals.Count == 0)
         {
-            if (alreadyWorking > 0)
+            if (alreadyWorking > 0 || deferred > 0)
                 return PlanResult.Continue(new List<(Entity subordinate, Goal goal)>());
             return PlanResult.Done("no ships need fuel");
         }

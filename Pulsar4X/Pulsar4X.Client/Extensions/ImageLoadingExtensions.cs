@@ -175,6 +175,11 @@ namespace Pulsar4X.Client
             return _uiState.ImgByName("Pin", "PinIco");
         }
 
+        public static IntPtr Img_ZoomToThis(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("ZoomToThis", "ZoomToThisIco");
+        }
+
         public static IntPtr Img_Rename(this GlobalUIState _uiState)
         {
             //LoadImg("Rename", Path.Combine(rf, "RenameIco.bmp"));
@@ -185,6 +190,21 @@ namespace Pulsar4X.Client
         {
             //LoadImg("Select", Path.Combine(rf, "SelectIco.bmp"));
             return _uiState.ImgByName("Select", "SelectIco");
+        }
+
+        public static IntPtr Img_FleetShips(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("FleetShips", "FleetShipsIco");
+        }
+
+        public static IntPtr Img_Commanders(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("Commanders", "CommandersIco");
+        }
+
+        public static IntPtr Img_Factions(this GlobalUIState _uiState)
+        {
+            return _uiState.ImgByName("Factions", "FactionsIco");
         }
 
         public static IntPtr Img_Tree(this GlobalUIState _uiState)
@@ -201,11 +221,6 @@ namespace Pulsar4X.Client
         public static IntPtr Img_Discord(this GlobalUIState _uiState)
         {
             return _uiState.ImgByName("discord", "discord-mark-white", ".png");
-        }
-
-        public static IntPtr Img_Character(this GlobalUIState _uiState)
-        {
-            return _uiState.ImgByName("character", "character", ".png");
         }
         #endregion
     }

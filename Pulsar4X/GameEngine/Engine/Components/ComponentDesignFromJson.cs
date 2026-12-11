@@ -1,10 +1,8 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
-using Pulsar4X.Datablobs;
-using Pulsar4X.Events;
 using Pulsar4X.Factions;
 
 namespace Pulsar4X.Engine.Factories;
@@ -15,36 +13,50 @@ public static class ComponentDesignFromJson
     {
         ComponentDesign componentDesign;
 
-        if(!factionDataStore.ComponentTemplates.ContainsKey(componentDesignBlueprint.TemplateId))
+        // A template id that was merged into another (e.g. the two old fuel tanks) gets that template, with the
+        // old template's defaults applied first so the design comes out as it did.
+        string templateId = componentDesignBlueprint.TemplateId;
+        var properties = new List<ComponentDesignBlueprint.Property>();
+        if(!factionDataStore.ComponentTemplates.TryGetValue(templateId, out var componentTemplateBlueprint) || componentTemplateBlueprint == null)
         {
-            throw new Exception($"{componentDesignBlueprint.TemplateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
+            componentTemplateBlueprint = ComponentTemplateBlueprint.FindByFormerId(factionDataStore.ComponentTemplates.Values, templateId);
+            if(componentTemplateBlueprint == null)
+                throw new Exception($"{templateId} was not found in the faction data store. Please check the TemplateId matches a ComponentTemplate UniqueId");
+            properties.AddRange(componentTemplateBlueprint.FormerIds![templateId]);
         }
+        if(componentDesignBlueprint.Properties != null)
+            properties.AddRange(componentDesignBlueprint.Properties);
 
-        var componentTemplateBlueprint = factionDataStore.ComponentTemplates[componentDesignBlueprint.TemplateId];
         var designer = new ComponentDesigner(componentTemplateBlueprint, factionDataStore, faction.GetDataBlob<FactionTechDB>(), componentDesignBlueprint.UniqueID) {
             Name = componentDesignBlueprint.Name
         };
 
-        if(componentDesignBlueprint.Properties != null)
+        foreach(var property in properties)
         {
-            foreach(var property in componentDesignBlueprint.Properties)
+            // A key the template no longer has (and no former name matches) is an error, as before.
+            if(!designer.TryGetProperty(property.Key, out var designProperty))
+                throw new KeyNotFoundException($"Component design {componentDesignBlueprint.UniqueID}: template {templateId} has no property '{property.Key}'.");
+
+            if(property.Value.Type == JTokenType.Integer)
             {
-                if(property.Value.Type == JTokenType.Integer)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsInt);
-                }
-                else if(property.Value.Type == JTokenType.Float)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromInput(property.AsDouble);
-                }
-                else if(property.AsString != null)
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.AsString);
-                }
-                else
-                {
-                    designer.ComponentDesignProperties[property.Key].SetValueFromString(property.Value.ToString());
-                }
+                designProperty.SetValueFromInput(property.AsInt, clampToTrack: false);
+            }
+            else if(property.Value.Type == JTokenType.Float)
+            {
+                designProperty.SetValueFromInput(property.AsDouble, clampToTrack: false);
+            }
+            else if(property.AsString != null && designProperty.GuidDictionary != null && designProperty.GuidDictionary.ContainsKey(property.AsString))
+            {
+                // A dropdown label (e.g. "Aluminium") picks that option.
+                designProperty.SetValueFromDictionaryExpression(property.AsString);
+            }
+            else if(property.AsString != null)
+            {
+                designProperty.SetValueFromString(property.AsString);
+            }
+            else
+            {
+                designProperty.SetValueFromString(property.Value.ToString());
             }
         }
 
@@ -52,56 +64,5 @@ public static class ComponentDesignFromJson
         factionDataStore.IncrementTechLevel(componentDesign.TechID);
 
         return componentDesign;
-    }
-
-    public static ComponentDesign Create(Entity faction, FactionDataStore factionDataStore, string filePath)
-    {
-        string fileContents = File.ReadAllText(filePath);
-        var rootJson = JObject.Parse(fileContents);
-
-        var templateName = rootJson["templateId"].ToString();
-        var designName = rootJson["name"].ToString();
-        var id = rootJson["id"] == null ? null : rootJson["id"].ToString();
-
-        ComponentDesign design;
-        if (!factionDataStore.ComponentTemplates.ContainsKey(templateName))
-        {
-            var factionID = faction.Id;
-            string errstr = templateName + " not found in faction data store, this  may be due to the faction data being incorrect or needs to be included in DefaultItems";
-            var e = Event.Create(EventType.DataParseError, DateTime.Now, errstr, factionID, null, factionID, null  );
-            Events.EventManager.Instance.Publish(e);
-            throw new Exception(errstr);
-        }
-        var blueprint = factionDataStore.ComponentTemplates[templateName];
-        var designer = new ComponentDesigner(blueprint, factionDataStore, faction.GetDataBlob<FactionTechDB>(), id){
-            Name = designName
-        };
-
-        var properties = (JArray?)rootJson["Properties"];
-        if(properties != null)
-        {
-            foreach(var prop in properties)
-            {
-                var key = prop["key"].ToString();
-                var valueType = prop["value"];
-                if(valueType.Type == JTokenType.Integer)
-                {
-                    designer.ComponentDesignProperties[key].SetValueFromInput((int?)prop["value"] ?? 0);
-                }
-                else if(valueType.Type == JTokenType.Float)
-                {
-                    designer.ComponentDesignProperties[key].SetValueFromInput((double?)prop["value"] ?? 0.0);
-                }
-                else
-                {
-                    designer.ComponentDesignProperties[key].SetValueFromString(prop["value"].ToString());
-                }
-            }
-        }
-
-        design = designer.CreateDesign(faction);
-        factionDataStore.IncrementTechLevel(design.TechID);
-
-        return design;
     }
 }

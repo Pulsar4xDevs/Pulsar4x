@@ -98,13 +98,14 @@ namespace Pulsar4X.Client
             Matrix mtx = mirrorMtx * scaleMtx * posMtx;
 
             int shapeCount = Shapes.Count;
-            int dsi = 0;
-            DrawShapes = new Shape[shapeCount];
+            int dsi = DebugShowCenter ? 3 : 0;
+            // Reuse last frame's arrays when the shape layout is unchanged: this runs for every
+            // icon every frame, and fresh arrays each time were a steady source of GC churn.
+            if (DrawShapes == null || DrawShapes.Length != shapeCount + dsi)
+                DrawShapes = new Shape[shapeCount + dsi];
 
             if (DebugShowCenter)
             {
-                dsi = 3;
-                DrawShapes = new Shape[shapeCount+dsi];
                 var mtxb = Matrix.IDTranslate(ViewScreenPos.X, ViewScreenPos.Y);
                 DrawShapes[0] = CreatePrimitiveShapes.CenterWidget(mtxb);
 
@@ -135,10 +136,18 @@ namespace Pulsar4X.Client
             for (int i = 0; i < shapeCount; i++)
             {
                 var shape = Shapes[i];
-                var manipulatedShape = new Shape();
-                manipulatedShape.Points = mtx.TransformToVector2(shape.Points);
+                var manipulatedShape = DrawShapes[i + dsi];
+                if (manipulatedShape == null || ReferenceEquals(manipulatedShape, shape)
+                    || manipulatedShape.Points == null || manipulatedShape.Points.Length != shape.Points.Length)
+                {
+                    manipulatedShape = new Shape { Points = new Orbital.Vector2[shape.Points.Length] };
+                    DrawShapes[i + dsi] = manipulatedShape;
+                }
+                var src = shape.Points;
+                var dst = manipulatedShape.Points;
+                for (int p = 0; p < src.Length; p++)
+                    dst[p] = mtx.TransformToVector2(src[p]);
                 manipulatedShape.Color = shape.Color;
-                DrawShapes[i+dsi] = manipulatedShape;
             }
         }
 
@@ -153,48 +162,14 @@ namespace Pulsar4X.Client
             {
                 SDL.SetRenderDrawColor(rendererPtr, shape.Color.R, shape.Color.G, shape.Color.B, shape.Color.A);
 
+                PolylineBatch.Begin(rendererPtr, camera);
                 for (int i = 0; i < shape.Points.Length - 1; i++)
                 {
-                    //if the point is within int32 range, convert(round) else use max or min.
-                    int x1;
-
-                    if (shape.Points[i].X > int.MaxValue)
-                        x1 = int.MaxValue;
-                    else if ((shape.Points[i].X < int.MinValue))
-                        x1 = int.MinValue;
-                    else
-                        x1 = Convert.ToInt32(shape.Points[i].X);
-
-                    int y1;
-
-                    if (shape.Points[i].Y > int.MaxValue)
-                        y1 = int.MaxValue;
-                    else if ((shape.Points[i].Y < int.MinValue))
-                        y1 = int.MinValue;
-                    else
-                        y1 = Convert.ToInt32(shape.Points[i].Y);
-
-
-                    int x2;
-
-                    if (shape.Points[i+1].X > int.MaxValue)
-                        x2 = int.MaxValue;
-                    else if ((shape.Points[i+1].X < int.MinValue))
-                        x2 = int.MinValue;
-                    else
-                        x2 = Convert.ToInt32(shape.Points[i+1].X);
-
-                    int y2;
-
-                    if (shape.Points[i+1].Y > int.MaxValue)
-                        y2 = int.MaxValue;
-                    else if ((shape.Points[i+1].Y < int.MinValue))
-                        y2 = int.MinValue;
-                    else
-                        y2 = Convert.ToInt32(shape.Points[i+1].Y);
-
-                    SDL.RenderLine(rendererPtr, x1, y1, x2, y2);
+                    PolylineBatch.Add(
+                        shape.Points[i].X, shape.Points[i].Y,
+                        shape.Points[i + 1].X, shape.Points[i + 1].Y);
                 }
+                PolylineBatch.Flush();
             }
 
         }
@@ -240,11 +215,9 @@ namespace Pulsar4X.Client
 
             for (int i = 0; i < _shape.Points.Length - 1; i++)
             {
-                var x0 = Convert.ToInt32(_drawShape.Points[i].X);
-                var y0 = Convert.ToInt32(_drawShape.Points[i].Y);
-                var x1 = Convert.ToInt32(_drawShape.Points[i + 1].X);
-                var y1 = Convert.ToInt32(_drawShape.Points[i + 1].Y);
-                SDL.RenderLine(rendererPtr, x0, y0, x1, y1);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera,
+                    _drawShape.Points[i].X, _drawShape.Points[i].Y,
+                    _drawShape.Points[i + 1].X, _drawShape.Points[i + 1].Y);
             }
         }
 
@@ -316,11 +289,9 @@ namespace Pulsar4X.Client
 
             for (int i = 0; i < _shape.Points.Length - 1; i++)
             {
-                var x0 = Convert.ToInt32(_drawShape.Points[i].X);
-                var y0 = Convert.ToInt32(_drawShape.Points[i].Y);
-                var x1 = Convert.ToInt32(_drawShape.Points[i + 1].X);
-                var y1 = Convert.ToInt32(_drawShape.Points[i + 1].Y);
-                SDL.RenderLine(rendererPtr, x0, y0, x1, y1);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera,
+                    _drawShape.Points[i].X, _drawShape.Points[i].Y,
+                    _drawShape.Points[i + 1].X, _drawShape.Points[i + 1].Y);
             }
         }
 

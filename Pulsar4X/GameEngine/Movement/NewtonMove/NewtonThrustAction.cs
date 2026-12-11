@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
 using Pulsar4X.Extensions;
@@ -32,8 +33,18 @@ namespace Pulsar4X.Movement
         string _details = "";
 
         Entity _factionEntity;
-        Entity _entityCommanding;
         internal override Entity EntityCommanding { get { return _entityCommanding; } }
+
+        public override void Rehydrate(Game game)
+        {
+            base.Rehydrate(game);
+            if (Status != ActionStatus.Running)
+                return;
+            if (_entityCommanding != null && _entityCommanding.TryGetDataBlob<NewtonMoveDB>(out var burn))
+                _db = burn;
+            else
+                Fail("The burn is missing.");
+        }
 
         public Vector3 OrbitrelativeDeltaV;
         //private Vector3 _parentRalitiveDeltaV;
@@ -216,6 +227,19 @@ namespace Pulsar4X.Movement
             }
         }
 
+        public override void Stop(DateTime at)
+        {
+            if (_entityCommanding == null || _db == null || _db.SOIParent == null)
+                return;
+            var parent = _db.SOIParent;
+            var pos = _entityCommanding.GetDataBlob<PositionDB>().RelativePosition;
+            double myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassTotal;
+            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassTotal;
+            double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
+            var ke = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, _db.CurrentVector_ms, at);
+            _entityCommanding.SetDataBlob(OrbitDB.FromKeplerElements(parent, myMass, ke, at));
+        }
+
         public override void UpdateDetailString()
         {
             if(_entityCommanding != null && ActionOnDate > _entityCommanding.StarSysDateTime)
@@ -244,7 +268,22 @@ namespace Pulsar4X.Movement
 
         public override EntityAction Clone()
         {
-            throw new NotImplementedException();
+            var copy = new NewtonThrustAction
+            {
+                UseActionLanes = UseActionLanes,
+                ParentGoalId = ParentGoalId,
+                RequestingFactionGuid = RequestingFactionGuid,
+                EntityCommandingGuid = EntityCommandingGuid,
+                _entityCommanding = _entityCommanding,
+                CreatedDate = CreatedDate,
+                ActionOnDate = ActionOnDate,
+                OrbitrelativeDeltaV = OrbitrelativeDeltaV,
+                _vectorDateTime = _vectorDateTime,
+                _name = _name,
+            };
+            if (_entityCommanding != null)
+                copy.UpdateDetailString();
+            return copy;
         }
     }
 
@@ -254,7 +293,7 @@ namespace Pulsar4X.Movement
     public class ThrustToTargetCmd : EntityAction
     {
 
-        public override string Name { get; } = "Nav: Intercept/Collide with target";
+        public override string Name => "Nav: Intercept/Collide with target";
 
         public override string Details
         {
@@ -269,19 +308,41 @@ namespace Pulsar4X.Movement
         public override bool IsBlocking => true;
 
         Entity _factionEntity;
-        Entity _entityCommanding;
         // private OrdnanceDesign _missileDesign;
         internal override Entity EntityCommanding { get { return _entityCommanding; } }
 
+        [JsonProperty]
         private Entity _targetEntity;
         NewtonMoveDB _newtonMovedb;
         NewtonThrustAbilityDB _newtonAbilityDB;
+        [JsonProperty]
         private double _startDV;
         // private double _startBurnTime;
+        [JsonProperty]
         private double _fuelBurnRate;
+        [JsonProperty]
         private double _totalFuel;
 
+        [JsonProperty]
         private double _soiParentMass;
+
+        public override void Rehydrate(Game game)
+        {
+            base.Rehydrate(game);
+            AttachThrustBurn();
+        }
+
+        void AttachThrustBurn()
+        {
+            if (Status == ActionStatus.Failed)
+                return;
+            if (Status != ActionStatus.Running)
+                return;
+            if (_entityCommanding == null
+                || !_entityCommanding.TryGetDataBlob<NewtonMoveDB>(out _newtonMovedb)
+                || !_entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out _newtonAbilityDB))
+                Fail("The burn is missing.");
+        }
 
         public static ThrustToTargetCmd CreateCommand(int factionId, Entity orderEntity, DateTime actionDateTime, Entity targetEntity)
         {
@@ -465,7 +526,17 @@ namespace Pulsar4X.Movement
 
         public override EntityAction Clone()
         {
-            throw new NotImplementedException();
+            return new ThrustToTargetCmd
+            {
+                UseActionLanes = UseActionLanes,
+                ParentGoalId = ParentGoalId,
+                RequestingFactionGuid = RequestingFactionGuid,
+                EntityCommandingGuid = EntityCommandingGuid,
+                _entityCommanding = _entityCommanding,
+                _targetEntity = _targetEntity,
+                CreatedDate = CreatedDate,
+                ActionOnDate = ActionOnDate,
+            };
         }
     }
 
@@ -477,7 +548,7 @@ namespace Pulsar4X.Movement
     /// </summary>
     public class Thrust90ToTargetCmd : EntityAction
     {
-        public override string Name { get; } = "Nav: Intercept/Collide with target";
+        public override string Name => "Nav: Intercept/Collide with target";
 
         public override string Details
         {
@@ -492,18 +563,33 @@ namespace Pulsar4X.Movement
         public override bool IsBlocking => true;
 
         Entity _factionEntity;
-        Entity _entityCommanding;
         // private OrdnanceDesign _missileDesign;
         internal override Entity EntityCommanding { get { return _entityCommanding; } }
 
+        [JsonProperty]
         private Entity _targetEntity;
         NewtonMoveDB _newtonMovedb;
         NewtonThrustAbilityDB _newtonAbilityDB;
+        [JsonProperty]
         private double _startDV;
         // private double _startBurnTime;
+        [JsonProperty]
         private double _fuelBurnRate;
+        [JsonProperty]
         private double _totalFuel;
+        [JsonProperty]
         private double _soiParentMass;
+
+        public override void Rehydrate(Game game)
+        {
+            base.Rehydrate(game);
+            if (Status == ActionStatus.Failed || Status != ActionStatus.Running)
+                return;
+            if (_entityCommanding == null
+                || !_entityCommanding.TryGetDataBlob<NewtonMoveDB>(out _newtonMovedb)
+                || !_entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out _newtonAbilityDB))
+                Fail("The burn is missing.");
+        }
 
         public static Thrust90ToTargetCmd CreateCommand(int faction, Entity orderEntity, DateTime actionDateTime, Entity targetEntity)
         {
@@ -672,7 +758,17 @@ namespace Pulsar4X.Movement
 
         public override EntityAction Clone()
         {
-            throw new NotImplementedException();
+            return new Thrust90ToTargetCmd
+            {
+                UseActionLanes = UseActionLanes,
+                ParentGoalId = ParentGoalId,
+                RequestingFactionGuid = RequestingFactionGuid,
+                EntityCommandingGuid = EntityCommandingGuid,
+                _entityCommanding = _entityCommanding,
+                _targetEntity = _targetEntity,
+                CreatedDate = CreatedDate,
+                ActionOnDate = ActionOnDate,
+            };
         }
     }
 

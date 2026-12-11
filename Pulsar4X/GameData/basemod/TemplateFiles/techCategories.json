@@ -52,15 +52,31 @@
     "Payload": {
       "UniqueID": "tech-category-missiles-kinetic-weapons",
       "Name": "Missiles & Kinetic Weapons",
-      "Description": "Research into missles and kinetic weaponry"
+      "Description": "Research into missiles and kinetic weaponry"
     }
   },
   {
     "Type": "TechCategory",
     "Payload": {
       "UniqueID": "tech-category-power-propulsion",
-      "Name": "Power & Propulsion",
-      "Description": "Research into rocket engine power"
+      "Name": "Propulsion",
+      "Description": "Research into rocket, nuclear and electric drives, gravitics, warp and jump points"
+    }
+  },
+  {
+    "Type": "TechCategory",
+    "Payload": {
+      "UniqueID": "tech-category-power",
+      "Name": "Power & Energy",
+      "Description": "Research into generating, storing and distributing electricity: power plants, reactors, solar panels, batteries and the grid"
+    }
+  },
+  {
+    "Type": "TechCategory",
+    "Payload": {
+      "UniqueID": "tech-category-mining",
+      "Name": "Mining",
+      "Description": "Research into mining output, by-products, deposit access and mineral groups"
     }
   },
   {
@@ -75,8 +91,8 @@
     "Type": "TechCategory",
     "Payload": {
       "UniqueID": "tech-category-bureaucracy",
-      "Name": "Bureaucracy",
-      "Description": "Research into improvements in bureaucracy and administration"
+      "Name": "Administration & Training",
+      "Description": "Research into administration and into training people at the academies"
     }
   }
 ]

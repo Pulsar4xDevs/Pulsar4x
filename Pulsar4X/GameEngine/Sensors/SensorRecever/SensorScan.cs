@@ -52,13 +52,16 @@ namespace Pulsar4X.Sensors
                             
                             if (sensorAtb.IsEnergyGen)//if solar array not sensor
                             {
-                                var genAbil = entity.GetDataBlob<EnergyGenAbilityDB>();
-                                genAbil.LocalFuel = genAbil.TotalFuelUseAtMax.maxUse * sensorAtb.ScanTime;
+                                // A solar array is not a sensor and makes no contacts. Its output is
+                                // set by EnergyGenHotloopProcessor; it has no fuel.
                             }
                             else if (sensorMgr.SensorContactExists(detectableEntity.Id))
                             {
                                 //sensorInfo = knownContacts[detectableEntity.ID].GetDataBlob<SensorInfoDB>();
                                 sensorInfo = sensorMgr.GetSensorContact(detectableEntity.Id).SensorInfo;
+                                // DetectedEntity is not saved. The next scan still has the body.
+                                if (sensorInfo.DetectedEntity == null)
+                                    sensorInfo.DetectedEntity = detectableEntity;
                                 sensorInfo.LatestDetectionQuality = detectionValues;
                                 sensorInfo.LastDetection = atDateTime;
                                 if (sensorInfo.HighestDetectionQuality.SignalQuality < detectionValues.SignalQuality)

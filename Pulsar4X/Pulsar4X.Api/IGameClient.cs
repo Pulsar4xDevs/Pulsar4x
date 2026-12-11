@@ -26,6 +26,20 @@ public interface IGameClient
     /// <summary>Submit a command. Over a network the token cancels the <i>wait</i> for the server's
     /// result — not the command's effect, which the server may still apply once it arrives.</summary>
     Task<CommandResult> SubmitCommandAsync(GameCommand command, CancellationToken cancellationToken = default);
+
+    /// <summary>Plan a move for the clicked target. A null <paramref name="options"/> is today's defaults.</summary>
+    TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null);
+
+    /// <summary>Estimate what a good or component design costs to make, from its recipe or factory job at current market prices on this colony's body.
+    /// For a component, <paramref name="cargoId"/> is the design's UniqueID.</summary>
+    GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1);
+
+    /// <summary>Same-body trade-partner price snapshot for this colony. See <see cref="PriceIntelView"/> for locked vs empty.</summary>
+    PriceIntelView GetPriceIntel(int colonyId);
+    /// <summary>Transfer windows from one body to every other body in this system, for the System window column.
+    /// A null <paramref name="originBodyId"/> uses the start colony body; the table's OriginId says which body was used.</summary>
+    TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null);
+
     Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Tell the server which system the player is watching (engine processing priority).</summary>

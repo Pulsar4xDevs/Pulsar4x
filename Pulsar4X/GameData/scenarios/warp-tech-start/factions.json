@@ -1,0 +1,100 @@
+[
+  {
+    "Type": "Faction",
+    "Payload": {
+      "UniqueID": "faction-strata-survey",
+      "Name": "Strata Survey",
+      "Abbreviation": "SS",
+      "Species": "species-human",
+      "Stance": "Friendly",
+      "System": "system-sol",
+      "Body": "Ceres",
+      "StartingFunds": 100,
+      "ComponentDesigns": [
+        "default-design-passive-sensor-s50",
+        "default-design-Cockpit",
+        "default-design-bridge-well",
+        "default-design-geo-surveyor",
+        "default-design-crust-surveyor",
+        "default-design-fuel-tank-1000",
+        "default-design-alcubierre-500",
+        "default-design-jump-drive-1k",
+        "default-design-battery-2t",
+        "default-design-reactor-2t",
+        "default-design-reactor-4t",
+        "default-design-raptor",
+        "default-design-passenger-hold",
+        "default-design-crew-quarters-1",
+        "default-design-crew-quarters-7",
+        "default-design-crew-quarters-10",
+        "default-design-crew-quarters-25"
+      ],
+      "ShipDesigns": [
+        "default-ship-design-geo-surveyor"
+      ],
+      "Fleets": [
+        {
+          "Name": "Survey Flight",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-geo-surveyor",
+              "Name": "Pathfinder",
+              "Cargo": [
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Faction",
+    "Payload": {
+      "UniqueID": "faction-lode-mining",
+      "Name": "Lode Mining",
+      "Abbreviation": "LM",
+      "Species": "species-human",
+      "Stance": "Friendly",
+      "System": "system-sol",
+      "Body": "Ceres",
+      "StartingFunds": 100,
+      "ComponentDesigns": [
+        "default-design-passive-sensor-s50",
+        "default-design-Cockpit",
+        "default-design-bridge-well",
+        "default-design-asteroid-miner",
+        "default-design-cargo-hold-1t",
+        "default-design-fuel-tank-1000",
+        "default-design-alcubierre-500",
+        "default-design-jump-drive-1k",
+        "default-design-battery-2t",
+        "default-design-reactor-2t",
+        "default-design-reactor-3t",
+        "default-design-raptor",
+        "default-design-passenger-hold",
+        "default-design-crew-quarters-1",
+        "default-design-crew-quarters-7",
+        "default-design-crew-quarters-10",
+        "default-design-crew-quarters-25"
+      ],
+      "ShipDesigns": [
+        "ship-design-lode-prospector"
+      ],
+      "Fleets": [
+        {
+          "Name": "Mining Flight",
+          "Ships": [
+            {
+              "DesignId": "ship-design-lode-prospector",
+              "Name": "Prospector",
+              "Cargo": [
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

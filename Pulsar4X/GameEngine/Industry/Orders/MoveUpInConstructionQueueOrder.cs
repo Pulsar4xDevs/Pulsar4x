@@ -18,6 +18,7 @@ public class MoveUpInConstructionQueueOrder : EntityAction
     public override string Details => "Moves an item up in the local construction queue";
 
     internal override Entity EntityCommanding => _colonyEntity;
+    protected override void BindCommanding(Entity entity) => _colonyEntity = entity;
 
     private Entity _colonyEntity;
     private LocalConstructionJob _job;
@@ -58,6 +59,8 @@ public class MoveUpInConstructionQueueOrder : EntityAction
             queueList.RemoveAt(index);
             queueList.Insert(index - 1, _job);
             constructionDB.BuildQueue = new Queue<LocalConstructionJob>(queueList);
+            // Today's points go to the queue head first, so the order sets the scrap draw.
+            Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(_colonyEntity);
         }
     }
 

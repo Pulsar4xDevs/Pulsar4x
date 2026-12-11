@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
@@ -25,10 +26,27 @@ public class MatchOrbitAction : EntityAction
     public override string Details => _details;
 
     Entity _factionEntity;
-    Entity _entityCommanding;
     Entity _targetEntity;
     public int TargetEntityGuid { get; private set; }
     internal override Entity EntityCommanding => _entityCommanding;
+
+    public override void Rehydrate(Game game)
+    {
+        base.Rehydrate(game);
+        if (Status == ActionStatus.Failed || Status == ActionStatus.Succeeded)
+            return;
+        if (_targetEntity == null && _entityCommanding != null)
+            _entityCommanding.Manager.TryGetGlobalEntityById(TargetEntityGuid, out _targetEntity);
+        if (_targetEntity == null)
+        {
+            Fail("The orbit target is missing.");
+            return;
+        }
+        if (Status != ActionStatus.Running)
+            return;
+        if (_entityCommanding.TryGetDataBlob<NewtonSimpleMoveDB>(out var burn))
+            _db = burn;
+    }
 
     const double MaxEccentricityForTransfer = 0.01;
     const double CoOrbitalRadiusTolerance = 0.001;
@@ -36,7 +54,9 @@ public class MatchOrbitAction : EntityAction
     const double ArrivedWithinLowOrbits = 3.0;
     const double ArrivedWithin_m = 10_000;
 
-    readonly List<(KeplerElements start, KeplerElements end, DateTime at)> _burns = new();
+    [JsonProperty]
+    List<(KeplerElements start, KeplerElements end, DateTime at)> _burns = new();
+    [JsonProperty]
     int _next;
     NewtonSimpleMoveDB? _db;
 
@@ -67,7 +87,7 @@ public class MatchOrbitAction : EntityAction
             if (_targetEntity == null
                 && !_entityCommanding.Manager.TryGetGlobalEntityById(TargetEntityGuid, out _targetEntity))
             {
-                Status = ActionStatus.Failed;
+                Fail("target gone");
                 _isFinished = true;
                 _details = "target gone";
                 return;
@@ -75,7 +95,7 @@ public class MatchOrbitAction : EntityAction
 
             if (!TryPlanBurns(_entityCommanding, _targetEntity, atDateTime, out var burns, out var reason))
             {
-                Status = ActionStatus.Failed;
+                Fail(reason);
                 _isFinished = true;
                 _details = reason;
                 return;
@@ -90,6 +110,15 @@ public class MatchOrbitAction : EntityAction
                 _isFinished = true;
                 _details = "Already matching";
                 return;
+            }
+
+            // The departure is the first burn after now (a plane flip burns now). Planned once.
+            foreach (var b in _burns)
+            {
+                if (b.at <= atDateTime)
+                    continue;
+                ShipLogBook.NoteWaitingForWindow(_entityCommanding, atDateTime, b.at);
+                break;
             }
         }
 
@@ -168,16 +197,36 @@ public class MatchOrbitAction : EntityAction
         double separation = ((Vector3)MoveMath.GetAbsoluteFuturePosition(ship, now)
                              - (Vector3)MoveMath.GetAbsoluteFuturePosition(target, now)).Length();
 
-        // Warp drop-in leaves us dest+offset; that is arrived even if leftover SMA ≠ a.
-        if (separation <= along)
+        // Warp drop-in leaves us dest+offset; that is arrived when the leftover is the same
+        // sense and roughly the same altitude. Retrograde leftovers flip first, then match.
+        double incl = RelativeInclination(shipOrbit, targetOrbit);
+        const double maxIncl = 2.0 * Math.PI / 180.0;
+        if (separation <= along && incl <= maxIncl && IsCoOrbital(shipRadius, targetRadius, target))
             return true;
 
-        if (IsCoOrbital(shipRadius, targetRadius, target) && Math.Abs(phaseAngle) <= phaseTol)
+        if (IsCoOrbital(shipRadius, targetRadius, target) && incl <= maxIncl
+            && Math.Abs(phaseAngle) <= phaseTol)
             return true;
+
+        var startKE = shipOrbit.GetElements();
+        if (incl > maxIncl)
+        {
+            if (!TryPlaneChangeBurn(ship, targetOrbit, sgp, now, startKE, out var flipEnd, out reason))
+                return false;
+            burns.Add((startKE, flipEnd, now));
+            startKE = flipEnd;
+            shipRadius = flipEnd.SemiMajorAxis;
+            // Recompute angles from the post-flip orbit.
+            shipAngle = AngleOfKepler(startKE, now);
+            phaseAngle = NormaliseAngle(targetAngle - shipAngle);
+        }
+
+        if (IsCoOrbital(shipRadius, targetRadius, target) && Math.Abs(phaseAngle) <= phaseTol)
+            return true; // plane-change alone may already be enough
 
         (Vector3 deltaV, double timeInSeconds)[] manuvers;
         if (IsCoOrbital(shipRadius, targetRadius, target))
-            manuvers = OrbitalMath.OrbitPhasingManuvers(shipOrbit.GetElements(), sgp, now, phaseAngle);
+            manuvers = OrbitalMath.OrbitPhasingManuvers(startKE, sgp, now, phaseAngle);
         else
         {
             manuvers = OrbitalMath.HohmannOE(sgp, shipRadius, shipAngle, targetRadius, targetAngle);
@@ -185,7 +234,6 @@ public class MatchOrbitAction : EntityAction
                 manuvers[1].timeInSeconds += manuvers[0].timeInSeconds;
         }
 
-        var startKE = shipOrbit.GetElements();
         foreach (var manuver in manuvers)
         {
             DateTime nodeTime = now + TimeSpan.FromSeconds(manuver.timeInSeconds);
@@ -204,6 +252,75 @@ public class MatchOrbitAction : EntityAction
         }
 
         return burns.Count > 0;
+    }
+
+    static bool TryPlaneChangeBurn(
+        Entity ship, OrbitDB targetOrbit, double sgp, DateTime now, KeplerElements startKE,
+        out KeplerElements endKE, out string reason)
+    {
+        endKE = default;
+        reason = string.Empty;
+        var state = OrbitalMath.GetStateVectors(startKE, now);
+        var pos = state.position;
+        var vel = (Vector3)state.velocity;
+        double r = pos.Length();
+        if (!(r > 1))
+        {
+            reason = "no usable radius for plane change";
+            return false;
+        }
+        var tgtState = OrbitMath.GetStateVectors(targetOrbit, now);
+        var planeN = Vector3.Cross(tgtState.pos, tgtState.Velocity);
+        if (planeN.Length() < 1e-12)
+        {
+            reason = "target orbit plane is degenerate";
+            return false;
+        }
+        planeN = Vector3.Normalise(planeN);
+        var radial = Vector3.Normalise(pos);
+        var desiredDir = Vector3.Cross(planeN, radial);
+        if (desiredDir.Length() < 1e-12)
+        {
+            reason = "plane-change direction is degenerate";
+            return false;
+        }
+        desiredDir = Vector3.Normalise(desiredDir);
+        double vCirc = Math.Sqrt(sgp / r);
+        if (!double.IsFinite(vCirc) || vCirc <= 0)
+        {
+            reason = "circular speed for plane change is not finite";
+            return false;
+        }
+        var desiredVel = desiredDir * vCirc;
+        endKE = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, desiredVel, now);
+        if (!double.IsFinite(endKE.SemiMajorAxis) || !double.IsFinite(endKE.Eccentricity)
+            || endKE.Eccentricity > MaxEccentricityForTransfer)
+        {
+            reason = "plane-change solution did not converge";
+            return false;
+        }
+        return true;
+    }
+
+    static double AngleOfKepler(KeplerElements ke, DateTime at)
+    {
+        var state = OrbitalMath.GetStateVectors(ke, at);
+        var pos = state.position;
+        var vel = (Vector3)state.velocity;
+        double longitude = Math.Atan2(pos.Y, pos.X);
+        double hz = pos.X * vel.Y - pos.Y * vel.X;
+        return hz < 0 ? -longitude : longitude;
+    }
+
+
+    static double RelativeInclination(OrbitDB a, OrbitDB b)
+    {
+        double cos = Math.Cos(a.Inclination) * Math.Cos(b.Inclination)
+            + Math.Sin(a.Inclination) * Math.Sin(b.Inclination)
+              * Math.Cos(a.LongitudeOfAscendingNode - b.LongitudeOfAscendingNode);
+        if (cos > 1) cos = 1;
+        if (cos < -1) cos = -1;
+        return Math.Acos(cos);
     }
 
     static bool IsCoOrbital(double shipRadius, double targetRadius, Entity target)
@@ -229,8 +346,25 @@ public class MatchOrbitAction : EntityAction
 
     static double AngleOf(Entity entity, DateTime at)
     {
-        var pos = MoveMath.GetRelativeFuturePosition(entity, at);
-        return Math.Atan2(pos.Y, pos.X);
+        // Longitude increases against a retrograde orbit, so phase would point the
+        // wrong way. Measure the angle along the motion instead.
+        Vector3 pos;
+        Vector3 vel;
+        if (entity.TryGetDataBlob<OrbitDB>(out var orbit))
+        {
+            var state = OrbitMath.GetStateVectors(orbit, at);
+            pos = state.pos;
+            vel = state.Velocity;
+        }
+        else
+        {
+            var raw = MoveMath.GetRelativeFutureState(entity, at);
+            pos = raw.pos;
+            vel = raw.Velocity;
+        }
+        double longitude = Math.Atan2(pos.Y, pos.X);
+        double hz = pos.X * vel.Y - pos.Y * vel.X;
+        return hz < 0 ? -longitude : longitude;
     }
 
     static double NormaliseAngle(double radians)
@@ -238,6 +372,13 @@ public class MatchOrbitAction : EntityAction
         while (radians > Math.PI) radians -= 2 * Math.PI;
         while (radians <= -Math.PI) radians += 2 * Math.PI;
         return radians;
+    }
+
+    public override void Stop(DateTime at)
+    {
+        if (_entityCommanding == null || _db == null)
+            return;
+        NewtonSimpleProcessor.Abort(_entityCommanding, at);
     }
 
     public override void UpdateDetailString()
@@ -256,7 +397,7 @@ public class MatchOrbitAction : EntityAction
             return true;
         if (IsRunning && _db != null && _db.IsFailed)
         {
-            Status = ActionStatus.Failed;
+            Fail("not enough ΔV");
             return _isFinished = true;
         }
         if (IsRunning && _next >= _burns.Count && (_db == null || _db.IsComplete))
@@ -275,6 +416,30 @@ public class MatchOrbitAction : EntityAction
 
     public override EntityAction Clone()
     {
-        throw new NotImplementedException();
+        var copy = new MatchOrbitAction
+        {
+            UseActionLanes = UseActionLanes,
+            ParentGoalId = ParentGoalId,
+            RequestingFactionGuid = RequestingFactionGuid,
+            EntityCommandingGuid = EntityCommandingGuid,
+            _entityCommanding = _entityCommanding,
+            _targetEntity = _targetEntity,
+            TargetEntityGuid = TargetEntityGuid,
+            CreatedDate = CreatedDate,
+            ActionOnDate = ActionOnDate,
+            _name = _name,
+        };
+        copy.UpdateDetailString();
+        return copy;
+    }
+
+    /// <summary>Fuel already burned versus the burn's planned fuel, once the simple-move blob has a total.</summary>
+    public double? TryGetProgress()
+    {
+        if (_db == null)
+            return null;
+        if (_db.IsComplete)
+            return 1.0;
+        return Pulsar4X.Api.OrderProgress.Fraction(_db.FuelBurned, _db.FuelTotal);
     }
 }

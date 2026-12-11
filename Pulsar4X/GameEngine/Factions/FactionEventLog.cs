@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -13,30 +15,58 @@ public class FactionEventLog : IEventLog
     [JsonProperty]
     private int _factionId;
     private MasterTimePulse _masterTimePulse;
-    
+
     [JsonProperty]
-    private SafeList<EventType> _haltsOn = new();
+    private Dictionary<EventType, bool> _haltsOn = new();
+
+    [JsonProperty]
+    private long _trimmed;
+
+    private DateTime _lastAgeTrimDay;
+
     private FactionEventLog() { }
 
-    public static FactionEventLog Create(int factionId, MasterTimePulse masterTimePulse)
+    public static FactionEventLog Create(int factionId, MasterTimePulse masterTimePulse, IReadOnlyDictionary<EventType, bool>? defaultHalts = null,
+        EventLogRetention? retention = null)
     {
-        return new FactionEventLog()
+        var log = new FactionEventLog()
         {
             _factionId = factionId,
-            _masterTimePulse = masterTimePulse
+            _masterTimePulse = masterTimePulse,
+            Retention = retention,
         };
+        if (defaultHalts != null)
+        {
+            foreach (var kv in defaultHalts)
+                log._haltsOn[kv.Key] = kv.Value;
+        }
+        return log;
     }
 
-    public void Subscribe()
+    /// <summary>
+    /// <see cref="_masterTimePulse"/> is not serialized. Call this after load so pause works again.
+    /// </summary>
+    public void AttachTimePulse(MasterTimePulse masterTimePulse)
     {
-        EventType allEvents = EventTypeHelper.GetAllEventTypes();
-        EventManager.Instance.Subscribe(allEvents, OnEvent);
+        _masterTimePulse = masterTimePulse;
+    }
+
+    public IReadOnlyDictionary<EventType, bool> HaltSettings => _haltsOn;
+
+    // The bus this log listens on. Not saved: Game.Load subscribes it again.
+    private EventManager? _subscribedTo;
+
+    public void Subscribe(EventManager events)
+    {
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = events;
+        events.SubscribeAll(OnEvent);
     }
 
     public void Unsubscribe()
     {
-        EventType allEvents = EventTypeHelper.GetAllEventTypes();
-        EventManager.Instance.Unsubscribe(allEvents, OnEvent);
+        _subscribedTo?.UnsubscribeAll(OnEvent);
+        _subscribedTo = null;
     }
 
     public void OnEvent(Event e)
@@ -47,27 +77,32 @@ public class FactionEventLog : IEventLog
             return;
         }
 
-        if (_haltsOn.Contains(e.EventType))
+        if (HaltsOn(e.EventType) && _masterTimePulse != null)
         {
-            _masterTimePulse.PauseTime();
+            _masterTimePulse.PauseTime(_factionId, e);
         }
 
         _events.Add(e);
+        _trimmed += EventLogTrim.AfterAppend(_events, e, Retention, ref _lastAgeTrimDay);
     }
 
     public void ToggleHaltsOn(EventType eventType)
     {
-        if (_haltsOn.Contains(eventType))
-        {
-            _haltsOn.Remove(eventType);
-        }
-        else
-        {
-            _haltsOn.Add(eventType);    
-        }
+        SetHaltsOn(eventType, !HaltsOn(eventType));
     }
 
-    public bool HaltsOn(EventType eventType) => _haltsOn.Contains(eventType);
+    public void SetHaltsOn(EventType eventType, bool halt)
+    {
+        _haltsOn[eventType] = halt;
+    }
+
+    public bool HaltsOn(EventType eventType) => _haltsOn.TryGetValue(eventType, out var on) && on;
 
     public SafeList<Event> GetEvents() => _events;
+
+    [JsonIgnore]
+    public long Trimmed => _trimmed;
+
+    [JsonIgnore]
+    public EventLogRetention? Retention { get; set; }
 }

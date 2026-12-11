@@ -1,0 +1,361 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Engine;
+using Pulsar4X.Galaxy;
+using Pulsar4X.JumpPoints;
+using Pulsar4X.Ships;
+using Pulsar4X.Thrumbrood;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Backlog item 18, slice 1 (docs/plans/thrumbrood.md): the queen and her spawning, growth, the 12 evolution triggers,
+/// new-queen growth, and save/load. The creatures are made in test code; no scenario has them.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ThrumbroodTests
+{
+    const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
+    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+
+    sealed record Scene(Game Game, Entity Brood, Entity Body, DateTime Start)
+    {
+        public EntityManager System => Body.Manager!;
+        public ThrumbroodSettings Settings => Brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
+        public DateTime Day(double days) => Start + TimeSpan.FromDays(days);
+        public List<Entity> Creatures => System.GetAllEntitiesWithDataBlob<ThrumbroodDB>()
+            .Where(e => e.FactionOwnerID == Brood.Id).OrderBy(e => e.Id).ToList();
+    }
+
+    /// <summary>An early-tech game with a Thrumbrood faction and no creatures yet; the home body is where they live.</summary>
+    static Scene Build(int seed = 1801, ThrumbroodSettings? settings = null)
+    {
+        var created = GameSetup.NewFromScenario("Data", EarlyTech, seed);
+        var brood = ThrumbroodFactory.CreateFaction(created.Game, settings);
+        return new Scene(created.Game, brood, created.Body, created.Body.StarSysDateTime);
+    }
+
+    static ThrumbroodDB Db(Entity e) => e.GetDataBlob<ThrumbroodDB>();
+
+    static List<string> OrganIds(Entity e) => Db(e).Organs.Select(o => o.Id).ToList();
+
+    // ----- normal games -----
+
+    [TestCase(EarlyTech)]
+    [TestCase(WarpTechStart)]
+    public void ANormalScenario_HasNoThrumbrood(string scenario)
+    {
+        var game = GameSetup.NewFromScenario("Data", scenario, 1800).Game;
+        Assert.That(game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ThrumbroodDB>()), Is.Empty);
+        Assert.That(game.Factions.Values.Where(f => f.HasDataBlob<ThrumbroodFactionDB>()), Is.Empty);
+    }
+
+    // ----- growth and the evolution triggers -----
+
+    [Test]
+    public void ALarva_IsBornAtStage1_WithTheStage1Organ()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var db = Db(larva);
+        Assert.That(db.Stage, Is.EqualTo(1));
+        Assert.That(db.IsQueen, Is.False);
+        Assert.That(db.TriggersFired, Is.EqualTo(new[] { 1 }));
+        Assert.That(OrganIds(larva), Is.EqualTo(new[] { s.Settings.EvolutionOrgans[0] }));
+        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(s.Settings.NewOrganMass_kg));
+        Assert.That(larva.HasDataBlob<JumpDriveAbilityDB>(), Is.False);
+    }
+
+    [Test]
+    public void EachOfThe12Stages_StartsExactlyAtItsThreshold_AndAddsItsOrgan()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var t = s.Settings.StageThresholds_kg;
+        Assert.That(t.Count, Is.EqualTo(12));
+        for (int stage = 2; stage <= 12; stage++)
+        {
+            ThrumbroodGrowth.Feed(larva, t[stage - 1] - 1 - Db(larva).GrowthMass_kg);
+            Assert.That(Db(larva).Stage, Is.EqualTo(stage - 1), $"1 kg short of stage {stage}");
+            Assert.That(Db(larva).Organs.Count, Is.EqualTo(stage - 1));
+
+            ThrumbroodGrowth.Feed(larva, 1);
+            Assert.That(Db(larva).Stage, Is.EqualTo(stage), $"at the stage {stage} threshold");
+            Assert.That(OrganIds(larva), Is.EqualTo(s.Settings.EvolutionOrgans.Take(stage)));
+        }
+        Assert.That(Db(larva).TriggersFired, Is.EqualTo(Enumerable.Range(1, 12)));
+    }
+
+    [Test]
+    public void OneBigMeal_FiresEveryTriggerOnceInOrder_AndStage12IsTheLast()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 1_000_000);
+        Assert.That(Db(larva).Stage, Is.EqualTo(12));
+        Assert.That(Db(larva).TriggersFired, Is.EqualTo(Enumerable.Range(1, 12)));
+        Assert.That(OrganIds(larva), Is.EqualTo(s.Settings.EvolutionOrgans));
+
+        ThrumbroodGrowth.Feed(larva, 1_000_000);
+        Assert.That(Db(larva).Stage, Is.EqualTo(12));
+        Assert.That(Db(larva).Organs.Count, Is.EqualTo(12), "no organ past the last stage");
+        Assert.That(ThrumbroodGrowth.FireTrigger(Db(larva), s.Settings, 5), Is.False, "a fired trigger does not fire again");
+        Assert.That(Db(larva).Organs.Count, Is.EqualTo(12));
+    }
+
+    [Test]
+    public void BetweenTriggers_GrowthOnlyEnlargesTheOrgans()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[2]); // stage 3
+        Assert.That(Db(larva).Stage, Is.EqualTo(3));
+        var before = Db(larva).Organs.Select(o => o.Mass_kg).ToList();
+        double massBefore = larva.GetDataBlob<MassVolumeDB>().MassDry;
+
+        double meal = s.Settings.StageThresholds_kg[3] - s.Settings.StageThresholds_kg[2] - 1; // up to 1 kg short of stage 4
+        ThrumbroodGrowth.Feed(larva, meal);
+
+        Assert.That(Db(larva).Stage, Is.EqualTo(3));
+        var after = Db(larva).Organs.Select(o => o.Mass_kg).ToList();
+        Assert.That(after.Count, Is.EqualTo(before.Count), "no new organ between triggers");
+        for (int i = 0; i < after.Count; i++)
+            Assert.That(after[i], Is.GreaterThanOrEqualTo(before[i]));
+        Assert.That(after.Sum() - before.Sum(), Is.EqualTo(meal).Within(1e-6), "the whole meal went into the existing organs");
+        Assert.That(after.Zip(before).Count(p => p.First > p.Second), Is.GreaterThan(1), "the chunks spread over more than one organ");
+        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(massBefore + meal).Within(1e-6));
+    }
+
+    [Test]
+    public void SettingsOverride_ChangesTheThresholdsAndTheOrgans()
+    {
+        var settings = new ThrumbroodSettings
+        {
+            StageThresholds_kg = new() { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 },
+            EvolutionOrgans = Enumerable.Range(1, 12).Select(i => "organ-" + i).ToList(),
+            NewOrganMass_kg = 7,
+        };
+        var s = Build(settings: settings);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 25);
+        Assert.That(Db(larva).Stage, Is.EqualTo(3));
+        Assert.That(OrganIds(larva), Is.EqualTo(new[] { "organ-1", "organ-2", "organ-3" }));
+        Assert.That(Db(larva).Organs.Sum(o => o.Mass_kg), Is.EqualTo(3 * 7 + 25).Within(1e-9));
+    }
+
+    [Test]
+    public void TheSameSeed_GrowsTheSameCreature()
+    {
+        static List<double> Grow(int seed)
+        {
+            var s = Build(seed);
+            var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+            foreach (double meal in new[] { 250.0, 1_300, 4_000, 9_999, 40_000 })
+                ThrumbroodGrowth.Feed(larva, meal);
+            return Db(larva).Organs.Select(o => o.Mass_kg).ToList();
+        }
+
+        var a = Grow(1802);
+        var b = Grow(1802);
+        Assert.That(b, Is.EqualTo(a));
+        Assert.That(Grow(1803), Is.Not.EqualTo(a), "another seed enlarges other organs");
+    }
+
+    // ----- the queen -----
+
+    [Test]
+    public void TheQueen_SpawnsAfterTheInterval_AndNotBefore()
+    {
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        Assert.That(Db(queen).IsQueen, Is.True);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(29));
+        Assert.That(s.Creatures.Count, Is.EqualTo(1), "day 29: before the interval");
+
+        ThrumbroodProcessor.Step(s.System, s.Day(30));
+        Assert.That(s.Creatures.Count, Is.EqualTo(2), "day 30: one larva");
+        var larva = s.Creatures.Single(c => c != queen);
+        Assert.That(Db(larva).Stage, Is.EqualTo(1));
+        Assert.That(Db(larva).IsQueen, Is.False);
+        double perDay = ThrumbroodProcessor.SolarKW(queen) * 24 * s.Settings.ReserveKgPerKWh; // slice 2: from her solar skin
+        Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(30 * perDay - s.Settings.SpawnMassCost_kg).Within(1e-9));
+
+        ThrumbroodProcessor.Step(s.System, s.Day(31));
+        ThrumbroodProcessor.Step(s.System, s.Day(59));
+        Assert.That(s.Creatures.Count, Is.EqualTo(2), "the next one waits a whole interval");
+        ThrumbroodProcessor.Step(s.System, s.Day(60));
+        Assert.That(s.Creatures.Count, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ASlowerReserve_DelaysTheSpawn()
+    {
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        s.Settings.ReserveKgPerKWh = 5.001 / (ThrumbroodProcessor.SolarKW(queen) * 24); // a little over 5 kg a day: 400 kg takes 80 days
+        ThrumbroodProcessor.Step(s.System, s.Day(30));
+        ThrumbroodProcessor.Step(s.System, s.Day(79));
+        Assert.That(s.Creatures.Count, Is.EqualTo(1), "the reserve is short");
+        ThrumbroodProcessor.Step(s.System, s.Day(80));
+        Assert.That(s.Creatures.Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void FeedingTheQueen_FillsHerReserve_AndSheStopsAtTheCap()
+    {
+        var s = Build(settings: new ThrumbroodSettings { SpawnInterval_days = 1, ReserveKgPerKWh = 0, MaxPerSystem = 4 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(queen, 10 * s.Settings.SpawnMassCost_kg);
+        Assert.That(Db(queen).Stage, Is.EqualTo(1), "a queen's meal goes to spawning, not her growth");
+        Assert.That(Db(queen).GrowthMass_kg, Is.EqualTo(0));
+
+        for (int day = 1; day <= 10; day++)
+            ThrumbroodProcessor.Step(s.System, s.Day(day));
+        Assert.That(s.Creatures.Count, Is.EqualTo(4), "the queen counts towards the cap");
+        Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(7 * s.Settings.SpawnMassCost_kg).Within(1e-9), "only three larvae were paid for");
+    }
+
+    [Test]
+    public void OneQueenPerSystem()
+    {
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+
+        Assert.Throws<InvalidOperationException>(() => ThrumbroodFactory.SeedQueen(s.Brood, s.Body));
+        Assert.That(ThrumbroodFactory.TryMakeQueen(larva, s.Day(1)), Is.False);
+        Assert.That(s.Creatures.Count(c => Db(c).IsQueen), Is.EqualTo(1));
+        Assert.That(ThrumbroodFactory.QueenIn(s.System, s.Brood.Id), Is.SameAs(queen));
+
+        ThrumbroodProcessor.Step(s.System, s.Day(400));
+        Assert.That(s.Creatures.Count(c => Db(c).IsQueen), Is.EqualTo(1), "no second queen grows while one lives");
+        Assert.That(Db(larva).QueenGrowthStartedAt, Is.Null);
+    }
+
+    [Test]
+    public void TheQueen_HasNoJumpDrive_AndLosesOneWhenCrowned()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        larva.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 0)); // as if it had eaten a jump drive
+        Assert.That(JumpDrive.CanJump(larva, out _), Is.True);
+
+        Assert.That(ThrumbroodFactory.TryMakeQueen(larva, s.Day(0)), Is.True);
+        Assert.That(larva.HasDataBlob<JumpDriveAbilityDB>(), Is.False);
+        Assert.That(JumpDrive.CanJump(larva, out var reason), Is.False);
+        Assert.That(reason, Is.EqualTo("no jump drive"));
+    }
+
+    [Test]
+    public void ALostQueen_IsRegrownFromTheBiggestCreature_AfterTheGrowthTime()
+    {
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var small = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var big = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(big, 2_000);
+        ShipFactory.DestroyShip(queen);
+        Assert.That(ThrumbroodFactory.QueenIn(s.System, s.Brood.Id), Is.Null);
+
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        Assert.That(Db(big).QueenGrowthStartedAt, Is.EqualTo(s.Day(1)), "the biggest starts growing into a queen");
+        Assert.That(Db(small).QueenGrowthStartedAt, Is.Null);
+
+        double growth = s.Settings.NewQueenGrowth_days;
+        ThrumbroodProcessor.Step(s.System, s.Day(growth)); // one day short
+        Assert.That(Db(big).IsQueen, Is.False);
+        ThrumbroodProcessor.Step(s.System, s.Day(1 + growth));
+        Assert.That(Db(big).IsQueen, Is.True);
+        Assert.That(Db(big).QueenGrowthStartedAt, Is.Null);
+        Assert.That(Db(small).IsQueen, Is.False);
+    }
+
+    [Test]
+    public void ACandidateThatDies_IsReplaced_AndTheTimeStartsOver()
+    {
+        var s = Build(settings: new ThrumbroodSettings { NewQueenGrowth_days = 100 });
+        var first = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var second = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        Assert.That(Db(first).QueenGrowthStartedAt, Is.EqualTo(s.Day(1)), "equal size: the lower id");
+
+        ShipFactory.DestroyShip(first);
+        ThrumbroodProcessor.Step(s.System, s.Day(50));
+        Assert.That(Db(second).QueenGrowthStartedAt, Is.EqualTo(s.Day(50)));
+        ThrumbroodProcessor.Step(s.System, s.Day(149));
+        Assert.That(Db(second).IsQueen, Is.False);
+        ThrumbroodProcessor.Step(s.System, s.Day(150));
+        Assert.That(Db(second).IsQueen, Is.True);
+    }
+
+    // ----- the clock and save/load -----
+
+    [Test]
+    public void TheGameClock_RunsTheProcessor_AndTheQueenSpawns()
+    {
+        var s = Build();
+        ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        s.Game.Settings.EnforceSingleThread = true;
+        var target = s.Game.TimePulse.GameGlobalDateTime.AddDays(32);
+        for (int step = 0; step < 50 * 32 && s.Game.TimePulse.GameGlobalDateTime < target; step++)
+        {
+            s.Game.TimePulse.TimeStep(target);
+            Assert.That(s.Game.TimePulse.LastFault, Is.Null, () => s.Game.TimePulse.LastFault!.Report);
+        }
+        Assert.That(s.Game.TimePulse.GameGlobalDateTime, Is.EqualTo(target));
+        Assert.That(s.Creatures.Count, Is.EqualTo(2), "the daily pass spawned one larva after 30 days");
+    }
+
+    [Test]
+    public void SaveAndLoad_KeepsStageGrowthOrgansQueenAndSettings_AndGrowthGoesOnTheSame()
+    {
+        var s = Build(settings: new ThrumbroodSettings { MaxPerSystem = 7 });
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 5_000);
+        ThrumbroodGrowth.Feed(queen, 123);
+        ThrumbroodProcessor.Step(s.System, s.Day(10));
+        var big = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        Db(big).QueenGrowthStartedAt = s.Day(3); // not a real state with a queen alive; only to see the field saved
+
+        string json = Game.Save(s.Game);
+        var loaded = GameSetup.LoadSaveJson(json).Game;
+
+        Entity Find(Entity e)
+        {
+            Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(e.Id, out var found), Is.True);
+            return found;
+        }
+
+        foreach (var original in new[] { queen, larva, big })
+        {
+            var a = Db(original);
+            var b = Db(Find(original));
+            Assert.That(b.Stage, Is.EqualTo(a.Stage));
+            Assert.That(b.GrowthMass_kg, Is.EqualTo(a.GrowthMass_kg));
+            Assert.That(b.TriggersFired, Is.EqualTo(a.TriggersFired));
+            Assert.That(b.Organs.Select(o => (o.Id, o.Mass_kg)), Is.EqualTo(a.Organs.Select(o => (o.Id, o.Mass_kg))));
+            Assert.That(b.IsQueen, Is.EqualTo(a.IsQueen));
+            Assert.That(b.SpawnReserve_kg, Is.EqualTo(a.SpawnReserve_kg));
+            Assert.That(b.NextSpawnAt, Is.EqualTo(a.NextSpawnAt));
+            Assert.That(b.LastStepAt, Is.EqualTo(a.LastStepAt));
+            Assert.That(b.QueenGrowthStartedAt, Is.EqualTo(a.QueenGrowthStartedAt));
+        }
+        Assert.That(Db(Find(larva)).Stage, Is.EqualTo(4), "5 000 kg is past the 3 500 kg threshold of stage 4");
+
+        var brood = loaded.Factions[s.Brood.Id].GetDataBlob<ThrumbroodFactionDB>();
+        Assert.That(brood.Settings.MaxPerSystem, Is.EqualTo(7));
+        Assert.That(brood.Settings.StageThresholds_kg, Is.EqualTo(new ThrumbroodSettings().StageThresholds_kg), "the defaults are replaced, not appended to");
+        Assert.That(brood.Settings.EvolutionOrgans, Is.EqualTo(new ThrumbroodSettings().EvolutionOrgans));
+        Assert.That(brood.Born, Is.EqualTo(3));
+
+        ThrumbroodGrowth.Feed(larva, 30_000);
+        ThrumbroodGrowth.Feed(Find(larva), 30_000);
+        Assert.That(Db(Find(larva)).Organs.Select(o => o.Mass_kg), Is.EqualTo(Db(larva).Organs.Select(o => o.Mass_kg)),
+            "the system's random stream is saved, so growth after a load picks the same organs");
+    }
+}

@@ -17,6 +17,7 @@ public class MoveUpInQueueOrder : EntityAction
     public override string Details => "Instantly moves the given tech up in the given labs queue";
 
     internal override Entity EntityCommanding => _labEntity;
+    protected override void BindCommanding(Entity entity) => _labEntity = entity;
 
     private Entity _labEntity;
     private string _techId;
@@ -39,6 +40,7 @@ public class MoveUpInQueueOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
+        _isFinished = true;
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -47,7 +49,7 @@ public class MoveUpInQueueOrder : EntityAction
 
         researcherDB.TechQueue.TryMoveUp(_techId);
 
-        EventManager.Instance.Publish(
+        _labEntity.Manager.Game.Events.Publish(
             Event.Create(
                     EventType.TechnologyMovedInQueue,
                     atDateTime,
@@ -59,7 +61,7 @@ public class MoveUpInQueueOrder : EntityAction
 
     internal override bool IsFinished()
     {
-        return true;
+        return _isFinished;
     }
 
     internal override bool IsValidCommand(Game game)

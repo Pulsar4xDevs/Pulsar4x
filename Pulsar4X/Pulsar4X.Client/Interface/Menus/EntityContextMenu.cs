@@ -38,6 +38,7 @@ namespace Pulsar4X.Client
 
             //Creates all the context buttons
             ContextButton(typeof(SelectPrimaryBlankMenuHelper));
+            ContextButton(typeof(ZoomToThisBlankMenuHelper));
             ContextButton(typeof(PinCameraBlankMenuHelper));
             ContextButton(typeof(RenameWindow));
             ContextButton(typeof(FireControl));
@@ -47,6 +48,12 @@ namespace Pulsar4X.Client
             ContextButton(typeof(ChangeCurrentOrbitWindow));
             ContextButton(typeof(NavWindow));
             ContextButton(typeof(OrdersListWindow));
+            if (_entityState.BodyType == UserOrbitSettings.OrbitBodyType.Ship
+                && ImGui.SmallButton("Give orders"))
+            {
+                FleetWindow.GetInstance().OrderShip(_entityState.Id);
+                ImGui.CloseCurrentPopup();
+            }
             ImGui.EndGroup();
 
         }

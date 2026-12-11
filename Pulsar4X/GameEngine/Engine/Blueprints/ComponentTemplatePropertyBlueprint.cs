@@ -30,5 +30,38 @@ namespace Pulsar4X.Blueprints
         /// If omitted, no gap constraint is applied.
         /// </summary>
         public string MaxRangeFormula { get; set; }
+
+        /// <summary>
+        /// Names this property had before a rename. Designs and saves that still key the
+        /// old name apply to this property.
+        /// </summary>
+        public List<string> FormerNames { get; set; }
+
+        /// <summary>
+        /// Values this property no longer offers, each with the value it loads as (e.g. a fuel tank's removed legacy
+        /// shells load as stainless steel). Design JSON and saved inputs that still carry an old value get the new one.
+        /// </summary>
+        public Dictionary<string, string> FormerValues { get; set; }
+
+        /// <summary>
+        /// A linked pair of inputs (e.g. a tank's volume and radius): the Name of the partner. Whichever of the two
+        /// the player sets last is the input; the other follows its <see cref="LinkedFormula"/>.
+        /// </summary>
+        public string LinkedPropertyName { get; set; }
+
+        /// <summary>
+        /// This property's formula while its <see cref="LinkedPropertyName"/> partner is the input. The one of the
+        /// pair whose PropertyFormula equals its LinkedFormula starts derived.
+        /// </summary>
+        public string LinkedFormula { get; set; }
+
+        /// <summary>
+        /// For GuiSelectionMaxMinInt and GuiSelectionMaxMin: the designer slider runs on a log scale
+        /// (min * (max/min)^t), the dot sits under the pointer, and a dragged value snaps to the step
+        /// (a whole-number slider with a step of 0 snaps to whole numbers; a decimal slider with a step
+        /// of 0 does not snap, and its track ends give min and max exactly). Needs a min above zero and
+        /// a max above min, else the slider stays linear. The number box is unchanged. Off when omitted.
+        /// </summary>
+        public bool LogScale { get; set; }
     }
 }

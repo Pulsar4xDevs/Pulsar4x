@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Client.Interface.Menus;
 using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Modding;
@@ -115,7 +116,7 @@ public abstract class BluePrintsUI
 
             ImGui.BeginChild(label,_childSize, ImGuiChildFlags.Borders);
 
-            ImGui.Columns(2);
+            ImGui.Columns(2, "##blueprints-ui", true);
             ImGui.SetColumnWidth(0,150);
             ImGui.SetColumnWidth(1,500);
 
@@ -145,7 +146,7 @@ public abstract class BluePrintsUI
 
         if (_showFileDialog)
         {
-            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showFileDialog))
+            if (FileDialog.DisplaySave(ref _fileDialogPath, ref _fileName, ref _showFileDialog, FileDialogLocations.ModEditorSave()))
             {
                 Save();
             }

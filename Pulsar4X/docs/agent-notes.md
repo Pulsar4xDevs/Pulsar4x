@@ -1,0 +1,116 @@
+# Agent notes
+
+Inbox for small bugs and follow-ups that came up while doing something else. Any agent session in this repo should read this at the start and append to it.
+
+## How to use this file
+
+- One item, one heading. Say what happens, the file and function, and how you know. A repro or a test name is enough. Skip a story about how you found it.
+- Read the open items before you edit. If you are already in that code and the fix is small, do it in the same pass, then mark the note done.
+- A new problem that is unrelated to the task, or that is not a small change, gets an entry and stays unfixed.
+- When you fix one, replace the body with the date and the one-line outcome, or delete the entry. An open heading means it is still open.
+- Longer writeups already have a home. Link them. Do not paste them here.
+- Plans own their own "later" lists, and the master plan carries the ones from deleted plans. Do not copy those into this file.
+- No secrets, no save files, no logs.
+
+## Longer notes, already written
+
+Everything is linked from [master-plan.md](master-plan.md): the work queue, the open plans in `plans/`, and the reference notes in `design/`. This file is only the bug inbox.
+
+## Done
+
+### Colonies list warehouse stock
+
+2026-10-03. A blueprint colony with a logistics office is assigned `GoalType.OfferStock` after its cargo is loaded. `OfferStockPlan` adds a Min 0 policy row for each warehouse pile that has none, largest first, up to office capacity, then `RunMarket` posts the sell. Luna Concord lists iron, titanium, silicon, and methalox. New rows ask and bid 0. `OfferStockTests`, `EarthStartTests`, and `LunaConcordTests.PlacedColony_ListsItsWarehouse` pass.
+
+### Sol start: the first mining hour kills the clock
+
+2026-10-03. A mine rate for a mineral the body does not have is omitted in `MiningHelper.CalculateActualMiningRates`, and `MineResourcesProcessor.MineResources` skips a rate whose deposit is missing. `TimeStopDiagnosticTests.SolStart_FirstHour_MiningDoesNotKillTheClock` passes.
+
+### Master pulse keeps a jump interrupt forever
+
+2026-10-17. `ProcessNextInterupt` removes the datetime key it just ran. A later key stays. `AgentWakeTests.JumpKey_IsGoneAfterThePulse_AndTheNextStepMovesOn` passes. Live jumps stay on `ShipJumpAction`.
+
+### Geo survey: finishing a site can hang the subpulse
+
+2026-10-17. `FleetSurvey_MarsAndMoons_ShipsSurvey_TankerMovesToParent` runs to 30 hours and Mars is complete. `FleetGravSurvey_OnSite_CompletesAssignedAnomalies` includes the outer anomaly and returns. A second pass still due at the current instant throws and names the processor. A ship parked on a `MoveTypes.None` site can plot the next warp.
+
+### Escrow of a moving load does not finish
+
+2026-11-08. Escrow reserves units only. Delivery frees that volume once and subtracts the mass of the units that left. A sub-unit remainder no longer sticks in escrow. Passenger load and unload do not index a colony passenger store.
+
+### Only the first mine gets a Space-Crete input job
+
+2026-12-07. Four mines each needing 10,000 Space-Crete got one 10,000 feeder: `IndustryTools.InputShortfalls` counted the first feeder's output as supply for every later mine. It now takes what the colony's other queued jobs still need (`RemainingResourceDemand`, idle stock orders and refits left out) off the stock first, then off the queued output, so the feeders together cover all four. The missing-inputs view shares the numbers. `IndustryChainingTests.FourFactoryJobs_AreFedForAllFour` passes.
+
+### Launcher ordnance combo shows one name and blanks
+
+2026-12-07. Found during backlog 32. `ComponentDesignDisplay.GuiHintOrdnanceSelection` filled its names and designs in a `foreach` that never advanced the index, so every missile design wrote row 0 and the rest stayed null; picking a blank row dereferenced null. The rows now come from `OrdnanceSelectionList.Build` (Client.Host, no ImGui), one per design in order. `OrdnanceSelectionListTests` passes.
+
+### Warp Tech ships two component designs whose templates are not loaded
+
+2026-12-07. Data fix (Tweaker). `default-design-missle-sensors` and `default-design-prox-frag-5kg` in `scenarios/warp-tech-start/designs/componentDesigns.json` named `missle-electronics-suite` and `missle-payload`; they now name `missile-electronics-suite` and `missile-payload` (design ids unchanged). The basemod ordnance templates named attribute classes that had moved: `Pulsar4X.Atb.*` is now `Pulsar4X.Weapons.*` (three payload kinds, `ElectronicsSuite`), and `ordnance-cargo-hold` used `VolumeStorageAtb` and `StorageTransferRateAtbDB`, now `Pulsar4X.Storage.CargoStorageAtb` and `CargoTransferAtb` (same argument shapes). `missile-payload`'s `Submunition Type` default was `0`, an int where the ordnance list holds a design id, so creating any payload design threw; it is now `''`. All five Warp Tech missile and ordnance designs now load, and `PrefabFacilitiesTests.EveryTemplate_OpensInTheDesigner_WithGoodsStillLocked` no longer skips the three ordnance templates. Still open, not done here: `ModDataReferences.FindMissing` checks TemplateId only for listed designs (engine; it could now cover every design); `missile-electronics-suite` costs `gallicite` and `ordnance-cargo-hold` costs `duranium` and `mercassium`, which are not loaded, so those parts cost no material (a cost choice); `OrdnanceSubmunitionsPayload` takes a `Guid`, but design ids are strings, so payload type 2 cannot build.
+
+### Fleet window reads CanJump as "can warp"
+
+2026-12-07. The Trip panel's Warp mode now reads the previewed ship's `WarpAbilityView` (`FleetWindow.DisplayTrip`), not `CanJump`, so a warp ship with no jump drive keeps Warp. The Jump goal row and the uncaptained ship's Jump action are now greyed, not hidden, when `CanJump` is false, with the tooltip from `JumpDriveGate.Refusal`. `JumpDriveUiTests` passes.
+
+### Jump refusal reasons are not on the snapshot (for Progex)
+
+2026-12-07. The new Api fields are wired (`uxie/jump-tooltips-20261207`). `JumpDriveGate.Refusal(ShipSnapshot)` greys Jump from `JumpRefusal` with the server's `JumpRefusalText` (no drive, hull too heavy, store too small); StillCharging is not a refusal, and `JumpDriveGate.Note` gives the charging line as a hover tooltip and in the Jump panel. The fleet row greys from `AnyShipCanJump`, naming the first ship's reason. The Jump panel lists the ship's `JumpDriveView` (`JumpDriveSnapshotStats.ForShip`: max hull mass or "no limit", energy per tonne, energy for this jump). `JumpDriveUiTests` passes.
+
+## Open
+
+### Phobos transfer completes when the departure burn finishes
+
+2026-11-04. Orders-window plan slice 7d. A Phobos move now queues two `NewtonThrustAction` burns named `Transfer window` (depart, then arrive). When the departure succeeds, the ship agent drops the still-queued arrival and replans (`AgentProcessor.cs`, ship Active path, around line 312). A later wake with an empty queue sets the goal `Completed` (line 344) without checking that the ship has arrived. `MoveToPlanner.PlanActions` (around line 85) also returns done when every action still on the goal has succeeded, and that check does not look at the orbit. `ApplyPlanMessage` leaves the `Transfer to …` text when done carries an empty message. The old one-action circularise hid this. Do not weaken `AssertArrivedMatchingPhobos`, and do not put circularise back. Failing tests: the Phobos cases of `WarpOrder_EarthToPhobos_ArrivesOnTimeInPlaceWithWellFormedOrbit` (prograde, eccentric, retrograde), `LeftoverCircularAtMarsRetrograde`, the fueled one-day tick, and `MoveToPlan_HyperbolicAroundMarsNearPhobos_MatchesPhobosOrbit`. The Mars cases of that warp test still pass. The empty-tank long tick passes: the goal fails and the ship stays bound to Mars. Fix only when asked.
+
+### A processor fault stops the clock quietly — the dialog is in, the crash save is not
+
+2026-10-03. The silent half is done. `MasterTimePulse.AdvanceOneStep` catches one step, `Debugger.Break()` when a debugger is attached, and stores `LastFault` (exception text, `CurrentProcess`, system, both clocks). `NotifyWhenStopped` records a fault that escapes the task instead of dropping `t.Exception`. The client gets `GameEventType.SimulationFaulted` and shows a modal. `TimeStopDiagnosticTests.ProcessorFault_stops_the_clock_and_keeps_the_report` passes. No save is written.
+
+The crash-save half is still unbuilt. Do not build it until asked. Two files: a `Game.Save` of the live game plus the fault text (a replay dump — the step may already be torn), and a resume file taken after `GameGlobalDateTime` is assigned, every few minutes. The half-finished step is discarded. Offer the checkpoint from the dialog. If it dies on the next unpause, say so. A data bug already in the checkpoint throws again. If `EnableMultiThreading` is on, checkpoint before the parallel pass. `DiscordCrashLogger` is not this path.
+
+### Quickstart failure leaves a blank window
+
+`MainMenuItems` sets `IsActive = false` after `NewGameMenu.QuickstartGame()` whether or not a game was created (`Pulsar4X.Client/Interface/Menus/MainMenuItems.cs`). `QuickstartGame` returns immediately when `GameLifecycle.Quickstart()` returns null, and does not turn the menu back on (`NewGameMenu.cs`). `Quickstart` catches failures and returns null (`Pulsar4X.Client.Host/GameLifecycle.cs`). The result is a blank viewport and no Escape menu.
+
+### Price finding is a later economy session
+
+2026-10-10. `OfferStockPlan` posts a new row at ask 0 and bid 0 because cargo has no catalog price. Strata Survey, Lode Mining, and Ceres Depot need non-zero prices so charts, fuel, and ore actually move cash. Do not build price finding in the faction-goal pass. What a chart, a unit of ore, and a unit of fuel are worth, and how a bid moves, belongs in an economy session. [design/colony-administrator.md](design/colony-administrator.md) already holds the bid notes. Do not implement them from this inbox item.
+
+Interim for the Ceres trade test only. Methalox already has `WealthCost` 3 on the processed-material blueprint. Use that as the depot's fuel ask. Ore and survey charts have no catalog number, so their starting rows use fixed non-zero ask and bid, with the bid below the ask. Leave `OfferStockPlan`'s default of 0 in place. Luna Concord and Earth keep listing at 0 until that session.
+
+### A single-ship faction cannot post its own buy or sell orders
+
+2026-10-10. Strata Survey and Lode Mining have a ship and no colony. A market order is stored on the colony that owns the logistics office. `EngineGameServer.SubmitCommand` rejects a command against an entity the faction does not own. `BuyIntelCommand` is the exception, and it buys a chart the owner already listed. A friendly ship can fill an existing listing with `MarketExchangeAction` when `FactionStanceRules.CanTrade` is true and the ship is in cargo-transfer range. It cannot add a bid or an ask. `MarketView.CanEdit` is true only for the owner. Do not build a visitor order book unless asked.
+
+### Warehouse sector filter has no industry type to read
+
+2026-12-06. Backlog 33. The warehouse filter (`WarehouseSectors.Producers`, `Pulsar4X.Client/Interface/Displays/WarehouseSectors.cs`) finds a good's producing sector from which of the faction's production lines accept it (`IndustryView` constructibles), because no Api view carries `IndustryTypeID`. That works for refinery, farm, factory and shipyard. The factory split into ship components and colony facilities goes by mount type, not by component- or installation-construction, because those do not follow the mount in basemod (cargo holds and crew quarters are installation-construction; passive sensors are component-construction and planet-mountable). A good no faction line accepts yet (not researched, or no such facility) shows under "No producer", and a mineral that is only a market choice has no ItemKind and lands there too. An `IndustryTypeId` on `ConstructibleItemView` and `StockRuleView` (GameProjector) would remove the guesswork. Test: `WarehouseSectorTests`.
+
+### Head card chatter has no head-specific stream (for Progex)
+
+2026-12-06. Backlog 29. Clicking a seated administrator, industry head, or market head portrait opens `HeadCardWindow`: `DisplayHelpers.PersonCard` (the commander window's right pane), then a Chatter section built by `HeadCardUi.Chatter` from what the Api already has. The market head shows Price intel (`IGameClient.GetPriceIntel`, sharing `PriceIntelDisplay.Cache`) and the colony's `MarketTradesSummary` / `MarketTradeSettled` log entries. The industry head shows the colony's `ProductionCompleted` entries. The administrator has none ("Nothing to report yet."). These are colony events matched by `LogEvent.EntityId` and event-type name, not things the head said. Missing hooks: (1) a log event or view field naming the acting head (a commander id on `LogEvent`, or per-seat entries) for auto-pricing and surplus sales, which today emit nothing of their own; (2) industry-head stock-order decisions (what it queued and why); (3) a pushed Price intel result, or a change signal, so the card does not need the manual Refresh on the Market tab to update; (4) anything for the city-hall chair once it does colony work. Test: `HeadCardUiTests`.
+
+### EarlyTech Earth cannot build its first mines: Regolith and Silicon loops
+
+2026-12-07. Playthrough `earlytech-crust-extend.json`, seed 12345678, 878 days. The 4 Space-Crete feeders (100 batches each) are stuck from 2050-01-04 to the end on "Regolith short 7000 (have 0)", so the 4 mines are stuck too. This is a design and data issue, not a chaining bug:
+- **No Regolith source.** Regolith is a raw mineral (`basemod/TemplateFiles/minerals.json`, `regolith`). No recipe makes it, the EarlyTech Earth start has none (`scenarios/early-tech/colonies.json`, Cargo), and no bloc buys or sells it. Only a Regolith Mine (`dedicated-mine`, 10,000 Space-Crete at the default area) or a RoboMiner (`automine`, not in the EarlyTech design list) can produce it. Earth's crust does have a deposit (`randomHW`).
+- **The chaining is correct.** `IndustryTools.AutoAddSubJobs` stops at a raw input (`shortfall.Builder` is null for a `Mineral`), so a Space-Crete feeder gets no Regolith job. Space-Crete is `regolith 70, silicon 10, aluminium 10, iron 5, water 5` → 100 per batch, so 100 batches need 7,000 Regolith. The quantities match.
+- **Silicon is a second loop.** Start silicon is 5,000. One mine needs 5,000 silicon plus 1,000 more for its 10,000 Space-Crete, so even one mine is 1,000 short. Silicon comes only from the Silicon Mine, and no bloc sells it. All four mines with their feeders need 24,000. Graphite is also short: 5,000 in stock against 2,500 per mine plus 200 for the battery, and nobody sells it.
+- **Snapshot "have 0".** The Space-Crete feeders show Silicon "have 0" while stock is 5,000, because the mines they feed claim the stock first (`InputShortfalls` nets out other jobs). The numbers are right, but the feeders are effectively starved by the jobs they serve.
+- **Stainless held for stuck jobs.** The market now holds 20,000 stainless (4 × 5,000) for the four mines for the whole run, even though they can never start.
+
+Options (none applied, and the numbers below are balance changes that Tweaker should review):
+1. Starting data. Add Regolith (≥ 7,000) and more Silicon (≥ 6,000 per mine) to the EarlyTech Earth cargo, or add some Space-Crete (10,000 per mine).
+2. Add the Prefab RoboMiner (`automine`) to the EarlyTech design list, so Regolith can be mined without Space-Crete.
+3. A bloc that sells Regolith, Silicon, Graphite and/or Space-Crete on Earth.
+4. Give the start a placed Regolith Mine, the way it already places the start iron, aluminium and copper mines (`colonies.json`, Installations).
+5. Do not hold market stock for jobs blocked on a raw input that has no source. Also, the missing-inputs view could flag "no source" for a raw input that nothing on the colony mines or the market lists.
+
+2026-12-09 update: the Regolith loop is partly addressed. The Regolith Mine is retired, and in a new game the start iron, aluminium and copper mines bring up regolith at 0.25 as a by-product (`docs/plans/regolith-byproduct.md`, As built); saves made before that do not. The Silicon and Graphite loops are unchanged, so this item stays open.
+
+
+### Off-Earth water industry is a later step
+
+2026-12-06. Item 34 gave habitable ocean worlds (Earth) free water: `ColonyNeeds.LocalWaterDays`, 10 t a day up to 30 t (a water Make rule does not raise that cap). Every other colony still gets water only from an Ice Mine (a `dedicated-mine` costing 10 t of Space-Crete at 1 km²) or the market. Off Earth that loop is still closed: a new colony cannot build its first Ice Mine without Space-Crete, which needs water. Ideas for that session, not to be built from this note: an Ice Mine variant (or a small prefab ice harvester) that needs no Space-Crete; an ice melter on comets and icy moons (the `Ocean` flag) fed by regolith or ice ore; water as a hauled good from Earth, priced from `ExtractionEnergy`; and dropping water from the Space-Crete recipe off Earth. Keep free water to self-supplied ocean worlds.

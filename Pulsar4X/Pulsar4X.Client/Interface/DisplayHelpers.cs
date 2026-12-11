@@ -1,8 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Api;
+
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
@@ -16,6 +20,17 @@ namespace Pulsar4X.Client
         public static unsafe ImTextureRef ToTextureRef(this IntPtr textureId)
         {
             return new ImTextureRef { _TexData = null, _TexID = textureId };
+        }
+
+        /// <summary>
+        /// ImGui.SetTooltip treats its argument as a printf format string, so a literal '%'
+        /// (or any user/runtime text that happens to contain one) garbles the tooltip.
+        /// </summary>
+        public static void SetTooltipUnformatted(string text)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
         }
         public static void Header(string text, string? tooltip = null)
         {
@@ -77,9 +92,22 @@ namespace Pulsar4X.Client
                 }
             }
 
-            var meta = ship.CommanderName == null ? "" : "Commanded by: " + ship.CommanderName;
+            var meta = ship.Automated
+                ? CrewRules.AutomatedState
+                : (ship.CommanderName == null ? "" : "Commanded by: " + ship.CommanderName);
 
-            DescriptiveTooltip(ship.Name, ship.DesignName, description, () => ImGui.Text(meta));
+            DescriptiveTooltip(ship.Name, ship.DesignName, description, () =>
+            {
+                if (meta.Length > 0)
+                    ImGui.Text(meta);
+                if (!ship.Automated && ship.CrewTracked)
+                {
+                    ImGui.TextUnformatted(CrewRules.CrewLine(ship.CrewAboard, ship.CrewRequired, ship.CrewBerths));
+                    ImGui.TextUnformatted(CrewRules.OfficersLine(ship.OfficersAboard, ship.OfficerSlots));
+                    if (ship.NoCaptain)
+                        ImGui.TextUnformatted("No captain");
+                }
+            });
         }
 
         public static void DescriptiveTooltipRaw(string name, string type, string description, Action? callback = null, bool hideTypeIfSameAsName = false, bool hideDescriptionColor = false)
@@ -140,13 +168,136 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// Portrait, service lines, skill domains, known skills, and bonuses. The personnel
+        /// card, the assign chooser, and the entity card all use this.
+        /// </summary>
+        public static void PersonCard(GlobalUIState state, CommanderSnapshot person, DateTime now, float portraitSize = PortraitRenderer.SmallSize)
+        {
+            float headerPadding = 4f;
+            float headerHeight = portraitSize + headerPadding * 2;
+
+            var drawList = ImGui.GetWindowDrawList();
+            Vector2 headerMin = ImGui.GetCursorScreenPos();
+            Vector2 headerMax = new Vector2(
+                headerMin.X + ImGui.GetContentRegionAvail().X,
+                headerMin.Y + headerHeight);
+            uint headerBgColor = ImGui.ColorConvertFloat4ToU32(new Vector4(0.2f, 0.2f, 0.25f, 1.0f));
+            drawList.AddRectFilled(headerMin, headerMax, headerBgColor, 4.0f);
+
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + headerPadding);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + headerPadding);
+
+            PortraitRenderer.For(state).DrawPerson(person, portraitSize);
+            ImGui.SameLine();
+
+            float textHeight = ImGui.GetTextLineHeight();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (portraitSize - textHeight) / 2);
+            ImGui.Text(person.Name);
+
+            ImGui.SetCursorPosY(headerMin.Y - ImGui.GetWindowPos().Y + headerHeight + headerPadding);
+
+            ImGui.Columns(2, "PersonCardColumns", false);
+            ImGui.SetColumnWidth(0, 120);
+
+            PrintFormattedCell("Type:");
+            PrintCell(person.Kind.ToString());
+
+            PrintFormattedCell("Rank:");
+            PrintCell(string.IsNullOrEmpty(person.RankName) ? "Rank " + person.Rank : person.RankName);
+
+            PrintFormattedCell("Commissioned:");
+            PrintCell(DateDisplay.FormatDate(person.CommissionedOn),
+                YearsInService(person.CommissionedOn, now).ToString("F1") + " years of service");
+
+            PrintFormattedCell("Promoted:");
+            PrintCell(DateDisplay.FormatDate(person.RankedOn),
+                YearsInService(person.RankedOn, now).ToString("F1") + " years in rank");
+
+            PrintFormattedCell("Experience:");
+            PrintCell(person.Experience + " / " + person.ExperienceCap);
+
+            PrintFormattedCell("Status:");
+            ImGui.PushStyleColor(ImGuiCol.Text, person.IsAssigned ? Styles.OkColor : Styles.GoodColor);
+            PrintCell(person.IsAssigned ? "Assigned" : "Available");
+            ImGui.PopStyleColor();
+
+            if (person.AssignmentName != null)
+            {
+                PrintFormattedCell("Assignment:");
+                PrintCell(person.AssignmentName);
+            }
+
+            ImGui.Columns(1);
+
+            if (person.Domains.Count > 0 || person.Skills.Count > 0)
+            {
+                ImGui.NewLine();
+                Header("Skills");
+                if (person.Domains.Count > 0)
+                {
+                    ImGui.Columns(2, "SkillDomainColumns", false);
+                    ImGui.SetColumnWidth(0, 120);
+                    foreach (var domain in person.Domains)
+                    {
+                        PrintFormattedCell(domain.Name + ":", domain.Line);
+                        PrintCell(domain.Points.ToString(),
+                            "Quality " + domain.Quality.ToString("0.00", CultureInfo.InvariantCulture)
+                            + ". Caps at " + domain.Cap + ".");
+                    }
+                    ImGui.Columns(1);
+                }
+
+                if (person.Skills.Count > 0)
+                {
+                    if (person.Domains.Count > 0)
+                        ImGui.NewLine();
+                    foreach (var skill in person.Skills)
+                    {
+                        ImGui.Text(skill.Name);
+                        if (!string.IsNullOrEmpty(skill.Line))
+                        {
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                            ImGui.TextWrapped(skill.Line);
+                            ImGui.PopStyleColor();
+                        }
+                    }
+                }
+            }
+
+            if (person.Bonuses.Count > 0)
+            {
+                ImGui.NewLine();
+                Header("Bonuses");
+                foreach (var bonus in person.Bonuses)
+                {
+                    string valueStr = bonus.IsPercentage
+                        ? $"{bonus.Value * 100:+0.#;-0.#}%"
+                        : $"{bonus.Value:+0.#;-0.#}";
+                    string bonusText = bonus.Name;
+                    if (!string.IsNullOrEmpty(bonus.FilterName))
+                        bonusText += " (" + bonus.FilterName + ")";
+
+                    ImGui.PushStyleColor(ImGuiCol.Text, bonus.Value >= 0 ? Styles.GoodColor : Styles.BadColor);
+                    ImGui.TextUnformatted(valueStr);
+                    ImGui.PopStyleColor();
+                    ImGui.SameLine();
+                    ImGui.Text(bonusText);
+                }
+            }
+        }
+
+        static double YearsInService(DateTime from, DateTime to)
+            => (to - from).TotalDays / 365.25;
+
+        /// <summary>
         /// Snapshot-based people chooser for UI ported to the API galaxy model: pass the candidate
         /// commanders (already filtered by kind, e.g. <c>Galaxy.Research.Scientists</c>). Returns the
         /// chosen commander's id when Assign is pressed (-1 for "None"), otherwise
         /// <paramref name="currentlySelectedId"/> unchanged.
         /// </summary>
         public static int PeopleChooser(GlobalUIState state, IReadOnlyList<Pulsar4X.Api.CommanderSnapshot> people,
-            int currentlySelectedId, string instanceKey = "default", Action? onCancel = null)
+            int currentlySelectedId, string instanceKey = "default", Action? onCancel = null,
+            Func<Pulsar4X.Api.CommanderSnapshot, string>? rowLabel = null, float listWidth = 200f)
         {
             // Track which person is selected in the UI (not yet assigned)
             string selectionKey = $"{instanceKey}_snapshot";
@@ -159,7 +310,7 @@ namespace Pulsar4X.Client
             var available = people.Where(p => p.Id != currentlySelectedId).ToList();
 
             Vector2 contentSize = ImGui.GetContentRegionAvail();
-            float leftWidth = 200f;
+            float leftWidth = listWidth;
             float rightWidth = Math.Max(contentSize.X - leftWidth - 8, 400f);
             float panelHeight = Math.Max(300f, contentSize.Y);
 
@@ -184,9 +335,13 @@ namespace Pulsar4X.Client
                 {
                     bool isSelected = uiSelectedId == person.Id;
 
-                    // Show assignment status
-                    string displayName = person.IsAssigned ? person.Name + " *" : person.Name;
+                    // Show assignment status. A custom row already names the posting.
+                    string displayName = rowLabel != null
+                        ? rowLabel(person)
+                        : person.IsAssigned ? person.Name + " *" : person.Name;
 
+                    PortraitRenderer.For(state).DrawPerson(person, PortraitRenderer.SmallSize);
+                    ImGui.SameLine();
                     if(ImGui.Selectable(displayName + $"###{person.Id}", isSelected))
                     {
                         _peopleChooserSelections[selectionKey] = person.Id;
@@ -194,7 +349,9 @@ namespace Pulsar4X.Client
 
                     if(ImGui.IsItemHovered() && person.IsAssigned)
                     {
-                        ImGui.SetTooltip("Currently assigned elsewhere");
+                        ImGui.SetTooltip(rowLabel != null && !string.IsNullOrEmpty(person.AssignmentName)
+                            ? "Currently aboard " + person.AssignmentName + ". Choosing them moves them."
+                            : "Currently assigned elsewhere");
                     }
                 }
             }
@@ -222,79 +379,7 @@ namespace Pulsar4X.Client
                     }
                     else if(selectedPerson != null)
                     {
-                        // Portrait and name header with background
-                        float portraitSize = 32f;
-                        float headerPadding = 4f;
-                        float headerHeight = portraitSize + headerPadding * 2;
-
-                        var drawList = ImGui.GetWindowDrawList();
-                        Vector2 headerMin = ImGui.GetCursorScreenPos();
-                        Vector2 headerMax = new Vector2(
-                            headerMin.X + ImGui.GetContentRegionAvail().X,
-                            headerMin.Y + headerHeight);
-                        uint headerBgColor = ImGui.ColorConvertFloat4ToU32(new Vector4(0.2f, 0.2f, 0.25f, 1.0f));
-                        drawList.AddRectFilled(headerMin, headerMax, headerBgColor, 4.0f);
-
-                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + headerPadding);
-                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + headerPadding);
-
-                        IntPtr portraitTexture = state.Img_Character();
-                        if(portraitTexture != IntPtr.Zero)
-                        {
-                            ImGui.Image(portraitTexture.ToTextureRef(), new Vector2(portraitSize, portraitSize));
-                            ImGui.SameLine();
-                        }
-
-                        float textHeight = ImGui.GetTextLineHeight();
-                        float verticalOffset = (portraitSize - textHeight) / 2;
-                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + verticalOffset);
-                        ImGui.Text(selectedPerson.Name);
-
-                        ImGui.SetCursorPosY(headerMin.Y - ImGui.GetWindowPos().Y + headerHeight + headerPadding);
-
-                        ImGui.Columns(2, "PersonDetailsColumns", false);
-                        ImGui.SetColumnWidth(0, 120);
-
-                        PrintFormattedCell("Type:");
-                        PrintCell(selectedPerson.Kind.ToString());
-
-                        PrintFormattedCell("Experience:");
-                        PrintCell($"{selectedPerson.Experience} / {selectedPerson.ExperienceCap}");
-
-                        PrintFormattedCell("Commissioned:");
-                        PrintCell(selectedPerson.CommissionedOn.ToString("yyyy-MM-dd"));
-
-                        PrintFormattedCell("Status:");
-                        ImGui.PushStyleColor(ImGuiCol.Text, selectedPerson.IsAssigned ? Styles.OkColor : Styles.GoodColor);
-                        PrintCell(selectedPerson.IsAssigned ? "Assigned" : "Available");
-                        ImGui.PopStyleColor();
-
-                        ImGui.Columns(1);
-
-                        if(selectedPerson.Bonuses.Count > 0)
-                        {
-                            ImGui.NewLine();
-                            Header("Bonuses");
-
-                            foreach(var bonus in selectedPerson.Bonuses)
-                            {
-                                string valueStr = bonus.IsPercentage
-                                    ? $"{bonus.Value * 100:+0.#;-0.#}%"
-                                    : $"{bonus.Value:+0.#;-0.#}";
-
-                                string bonusText = bonus.Name;
-                                if(!string.IsNullOrEmpty(bonus.FilterName))
-                                {
-                                    bonusText += $" ({bonus.FilterName})";
-                                }
-
-                                ImGui.PushStyleColor(ImGuiCol.Text, bonus.Value >= 0 ? Styles.GoodColor : Styles.BadColor);
-                                ImGui.TextUnformatted(valueStr);
-                                ImGui.PopStyleColor();
-                                ImGui.SameLine();
-                                ImGui.Text(bonusText);
-                            }
-                        }
+                        PersonCard(state, selectedPerson, DateTime.UtcNow, PortraitRenderer.SmallSize);
                     }
                     else
                     {

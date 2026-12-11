@@ -1,13 +1,14 @@
 ﻿using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Feedback;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Input;
 using Pulsar4X.Orbital;
 using SDL3;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using Pulsar4X.Api;
-using Pulsar4X.Input;
-using Pulsar4X.Client.Rendering;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace Pulsar4X.Client
 {
@@ -24,8 +25,13 @@ namespace Pulsar4X.Client
         public event StarSystemAddedEventHandler? OnStarSystemAdded;
 
         public bool debugnewgame = false;
+
+        /// <summary>Set when the server reports that a processor threw and the clock stopped.
+        /// The main window shows it and clears it when the player dismisses the dialog.</summary>
+        internal string? SimulationFaultReport { get; set; }
         //internal PulsarGuiWindow distanceRulerWindow { get; set; }
         internal static readonly Dictionary<Type, string> NamesForMenus = new() {
+            {typeof(ZoomToThisBlankMenuHelper), "Zoom to this"},
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
             {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
@@ -74,6 +80,9 @@ namespace Pulsar4X.Client
         /// an engine <c>Game</c> itself.</summary>
         public IGameLifecycle? Lifecycle { get; set; }
 
+        /// <summary>The scenario-creator seam, implemented and assigned by the composition root.</summary>
+        public IScenarioStore? Scenarios { get; set; }
+
         /// <summary>The UI half of bringing a game on screen, after <see cref="Lifecycle"/> has
         /// bound the faction and built the client: select the system, point the camera, open the
         /// default windows.</summary>
@@ -97,7 +106,6 @@ namespace Pulsar4X.Client
         internal bool ShowDemoWindow;
         internal IntPtr SDLRendererPtr { get; private set; }
         internal GalacticMapRender? GalacticMap;
-        internal List<UpdateWindowState> UpdateableWindows { get; init; } = new();
         internal DateTime LastGameUpdateTime = new();
         internal DateTime SelectedSystemTime => GameClient?.Galaxy.GetSystem(SelectedStarSystemId)?.DateTime ?? default;
         internal DateTime SelectedSysLastUpdateTime = new();
@@ -105,11 +113,21 @@ namespace Pulsar4X.Client
         internal SystemMapRendering? SelectedSysMapRender => GalacticMap == null ? null : GalacticMap.SelectedSysMapRender;
         internal DateTime PrimarySystemDateTime;
         internal EntityContextMenu? ContextMenu { get; set; }
+        private int? _mapContextMenuEntityId;
+        private bool _openMapContextMenu;
         internal Camera Camera;
         internal SDL3Window ViewPort { get; private set; }
 
-        internal Dictionary<Type, UniquePulsarGuiWindow> LoadedWindows { get; init; } = new();
-        internal Dictionary<string, NamedPulsarGuiWindow> LoadedNonUniqueWindows { get; init; } = new();
+        internal WindowManager WindowManager { get; init; } = new();
+
+        [Obsolete("Use WindowManager.AllWindows instead", DiagnosticId = "P4X0001")]
+        internal List<UpdateWindowState> UpdateableWindows => WindowManager.AllWindows;
+        
+        [Obsolete("Use WindowManager.UniqueWindows instead", DiagnosticId = "P4X0001")]
+        internal Dictionary<Type, UniquePulsarGuiWindow> LoadedWindows => WindowManager.UniqueWindows;
+        
+        [Obsolete("Use WindowManager.NamedWindows instead", DiagnosticId = "P4X0001")]
+        internal Dictionary<string, NamedPulsarGuiWindow> LoadedNonUniqueWindows => WindowManager.NamedWindows;
 
         internal UniquePulsarGuiWindow? ActiveWindow { get; set; }
         internal List<List<UserOrbitSettings>> UserOrbitSettingsMtx = new();
@@ -121,7 +139,8 @@ namespace Pulsar4X.Client
         internal EntityState? PrimaryEntity { get; private set; }
         //internal SpaceMasterVM SpaceMasterVM;
         internal bool SMenabled = false;
-        internal Dictionary<int, EntityWindow> EntityWindows { get; private set; } = new();
+        /// <summary>The live lazy galaxy for the SM galaxy browser, set by the host. Read-only.</summary>
+        internal ISmGalaxySource? SmGalaxySource { get; set; }
         private string _previousSystemIdBeforeSM = "";
 
         internal Stack<IHotKeyHandler> HotKeys { get; private set; } = new();
@@ -154,6 +173,7 @@ namespace Pulsar4X.Client
 
             // Load game settings
             GameSettings = GameSettings.Load();
+            Interface.Widgets.PowerRingStyleState.SyncFrom(GameSettings);
 
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Star, 2f);
             DrawNameZoomLvl.Add(UserOrbitSettings.OrbitBodyType.Planet, 32f);
@@ -173,6 +193,7 @@ namespace Pulsar4X.Client
                     UserOrbitSettingsMtx[i].Add(new UserOrbitSettings());
                 }
             }
+            UserOrbitSettings.ApplyMissingIconSizes(UserOrbitSettingsMtx);
 
             // Stars: yellowish, ~120 degree tail
             foreach (var settings in UserOrbitSettingsMtx[(int)UserOrbitSettings.OrbitBodyType.Star])
@@ -195,15 +216,16 @@ namespace Pulsar4X.Client
                 }
             }
 
-            // Asteroids: subtle dark gray, very short tail
+            // Asteroids: subtle dark gray, half-orbit trail at 25% opacity.
+            // The other half stays undrawn (ghost alpha 0) so a field does not fill the map.
             foreach (var settings in UserOrbitSettingsMtx[(int)UserOrbitSettings.OrbitBodyType.Asteroid])
             {
                 settings.Red = 55;
                 settings.Grn = 55;
                 settings.Blu = 55;
-                settings.MaxAlpha = 160;
+                settings.MaxAlpha = 64; // 25% of 255
                 settings.GhostOrbitAlpha = 0;
-                settings.EllipseSweepRadians = 0.26f; // ~15 degrees
+                settings.EllipseSweepRadians = MathF.PI; // 180 degrees
             }
 
             // Ships: short tail, ghost orbit enabled
@@ -247,6 +269,7 @@ namespace Pulsar4X.Client
             this.Img_OneStep();
             this.Img_Pause();
             this.Img_Pin();
+            this.Img_ZoomToThis();
             this.Img_Play();
             this.Img_Power();
             this.Img_Rename();
@@ -254,6 +277,9 @@ namespace Pulsar4X.Client
             this.Img_Research();
             this.Img_Ruler();
             this.Img_Select();
+            this.Img_FleetShips();
+            this.Img_Commanders();
+            this.Img_Factions();
             this.Img_Tree();
             this.Img_Up();
 
@@ -329,83 +355,26 @@ namespace Pulsar4X.Client
             };
         }
 
-        internal NamedPulsarGuiWindow? GetNamedWindow(string name)
-        {
-            if (TryGetNamedWindow(name, out var window))
-            {
-                return window;
-            }
-            return null;
-        }
-
-        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window)
-        {
-            if (LoadedNonUniqueWindows.TryGetValue(name, out var foundWindow))
-            {
-                window = foundWindow;
-                return true;
-            }
-
-            window = null;
-            return false;
-        }
-
-        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow
-        {
-            if (TryGetNamedWindow(name, out var foundWindow))
-            {
-                window = (T)foundWindow;
-                return true;
-            }
-            window = null;
-            return false;
-        }
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal NamedPulsarGuiWindow? GetNamedWindow(string name) => GetNamedWindow(name);
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window) => TryGetNamedWindow(name, out window);
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow => TryGetNamedWindow(name, out window);
 
         /// <summary>
         /// Gets a unique window of type T. Only one instance of a unique window can exist at a time. 
         /// </summary>
         /// <typeparam name="T">The type of window.</typeparam>
         /// <returns>The unique window instance, or <see langword="null"/> if no instance exists.</returns>
-        internal T? GetUniqueWindow<T>() where T : UniquePulsarGuiWindow
-        {
-            if(TryGetUniqueWindow<T>(out var window))
-            {
-                return window;
-            }
-            return null;
-        }
-
-        internal bool TryGetUniqueWindow<T>([NotNullWhen(true)]out T? window) where T : UniquePulsarGuiWindow
-        {
-            if (LoadedWindows.TryGetValue(typeof(T), out var foundWindow))
-            {
-                window = (T)foundWindow;
-                return true;
-            }
-
-            window = null;
-            return false;
-        }
-
-        internal T AddNamedWindow<T>(string name, T window) where T : NamedPulsarGuiWindow
-        {
-            LoadedNonUniqueWindows.Add(name, window);
-            return window;
-        }
-
-        internal T AddUniqueWindow<T>(T window) where T : UniquePulsarGuiWindow
-        {
-            LoadedWindows.Add(typeof(T), window);
-            return window;
-        }
-
-        private void DeactivateAllClosableWindows()
-        {
-            foreach (var window in LoadedWindows)
-            {
-                window.Value.SetActive(false);
-            }
-        }
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal T? GetUniqueWindow<T>() where T : UniquePulsarGuiWindow => WindowManager.GetUniqueWindow<T>();
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal bool TryGetUniqueWindow<T>([NotNullWhen(true)]out T? window) where T : UniquePulsarGuiWindow => WindowManager.TryGetUniqueWindow<T>(out window);
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal T AddNamedWindow<T>(string name, T window) where T : NamedPulsarGuiWindow => WindowManager.AddNamedWindow(name, window);
+        [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
+        internal T AddUniqueWindow<T>(T window) where T : UniquePulsarGuiWindow => WindowManager.AddUniqueWindow(window);
 
         /// <summary>
         /// Clears all cached UI state to prepare for a new game.
@@ -417,14 +386,14 @@ namespace Pulsar4X.Client
             GameClient?.DisconnectAsync();
             GameClient = null;
             GameInfo = null;
-            LoadedWindows.Clear();
-            LoadedNonUniqueWindows.Clear();
-            EntityWindows.Clear();
+            WindowManager.UnloadAllWindows();
             _savedCameraStates.Clear();
             LastClickedEntity = null;
             PrimaryEntity = null;
             SelectedStarSystemId = "";
             ContextMenu = null;
+            _mapContextMenuEntityId = null;
+            _openMapContextMenu = false;
             ActiveWindow = null;
             SMenabled = false;
         }
@@ -435,6 +404,26 @@ namespace Pulsar4X.Client
         /// </summary>
         internal void Update()
         {
+            // Apply any server updates received since last frame as one atomic batch on this (UI)
+            // thread, before any window reads the galaxy model this frame.
+            GameClient?.Update();
+
+            //update and refresh state for GameDateTimechange
+            if (GameClient is not null)
+            {
+                //update and refresh state for SystemDateTimechage
+                var curTime = SelectedSystemTime;
+                if (curTime != SelectedSysLastUpdateTime)
+                {
+                    foreach (var item in WindowManager.GetActiveWindows())
+                    {
+                        item.OnSystemTickChange(curTime);
+                    }
+
+                    SelectedSysLastUpdateTime = curTime;
+                }
+            }
+
             GalacticMap?.Update();
         }
 
@@ -447,15 +436,15 @@ namespace Pulsar4X.Client
         {
             // A rebind may reuse the same client (reconnected to another faction) — only a
             // different instance means there's an old connection to tear down.
-            if (!ReferenceEquals(GameClient, gameClient))
+            if (!ReferenceEquals(FeedbackWindowCommands.Unwrap(GameClient), gameClient))
             {
                 if (GameClient != null)
                 {
-                    GameClient.EventReceived -= OnGameEvent;
+                    FeedbackWindowCommands.Unwrap(GameClient).EventReceived -= OnGameEvent;
                     GameClient.DisconnectAsync();
                 }
 
-                GameClient = gameClient;
+                GameClient = FeedbackWindowCommands.Wrap(gameClient);
                 gameClient.EventReceived += OnGameEvent;
             }
 
@@ -468,6 +457,8 @@ namespace Pulsar4X.Client
         {
             if (envelope.Type == GameEventType.SystemRevealed && envelope.SystemId is { } systemId)
                 OnStarSystemAdded?.Invoke(this, systemId);
+            if (envelope.Type == GameEventType.SimulationFaulted && !string.IsNullOrEmpty(envelope.FaultReport))
+                SimulationFaultReport = envelope.FaultReport;
         }
 
         internal void SetActiveSystem(string activeSysID, bool refresh = false)
@@ -829,6 +820,39 @@ namespace Pulsar4X.Client
             ActiveWindow?.EntitySelectedAsPrimary(PrimaryEntity);
         }
 
+        /// <summary>
+        /// Open the map entity context menu (rename / pin / primary) on the next ImGui frame.
+        /// Used for both nametag and body-disc right clicks; OpenPopup must run during ImGui.
+        /// </summary>
+        internal void RequestMapContextMenu(int entityId)
+        {
+            ContextMenu = new EntityContextMenu(this, entityId);
+            _mapContextMenuEntityId = entityId;
+            _openMapContextMenu = true;
+        }
+
+        internal void DisplayMapContextMenu()
+        {
+            if (_mapContextMenuEntityId is not int id)
+                return;
+            string name = "MapEntityContext##" + id;
+            if (_openMapContextMenu)
+            {
+                ImGui.OpenPopup(name);
+                _openMapContextMenu = false;
+            }
+            if (ImGui.BeginPopup(name))
+            {
+                ContextMenu?.Display();
+                ImGui.EndPopup();
+            }
+            else
+            {
+                _mapContextMenuEntityId = null;
+                ContextMenu = null;
+            }
+        }
+
         internal void EntityClicked(int entityGuid, string starSys, MouseButtons button)
         {
             if (SelectedSysMapRender == null) throw new NullReferenceException("SelectedSysMapRender is null");
@@ -850,21 +874,7 @@ namespace Pulsar4X.Client
 
             if (button == MouseButtons.Primary)
             {
-                if (!EntityWindows.ContainsKey(entityGuid))
-                {
-                    EntityWindows.Add(entityGuid, new EntityWindow(entityGuid, starSys));
-                }
-                EntityWindows[entityGuid].ToggleActive();
-
-                if (!ViewPort.IsCtrlPressed)
-                {
-                    foreach (var (id, window) in EntityWindows)
-                    {
-                        if (id == entityGuid) continue;
-
-                        window.SetActive(false);
-                    }
-                }
+                WindowManager.ActivateEntityCard(new EntityCardEntity(entityGuid, starSys));
             }
         }
 

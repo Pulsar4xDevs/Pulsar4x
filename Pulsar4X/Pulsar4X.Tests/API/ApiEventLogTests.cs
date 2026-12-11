@@ -29,7 +29,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "research done",
                 session.FactionId, systemId, entityId));
 
@@ -52,7 +52,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "not for you",
                 factionId: -12345));
 
@@ -67,7 +67,7 @@ namespace Pulsar4X.Tests
             using var _ = _server.Subscribe(session, received.Add);
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ShipDestroyed, _game.TimePulse.GameGlobalDateTime, "mutual battle",
                 factionId: -12345, concernedFactions: new List<int> { session.FactionId }));
 
@@ -82,7 +82,7 @@ namespace Pulsar4X.Tests
             var session = Connect();
 
             // Published before subscribing: lands only in the faction's persisted event log.
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.MineralsLocated, _game.TimePulse.GameGlobalDateTime, "from the backlog",
                 session.FactionId));
 
@@ -102,11 +102,46 @@ namespace Pulsar4X.Tests
             subscription.Dispose();
             received.Clear();
 
-            EventManager.Instance.Publish(Event.Create(
+            _game.Events.Publish(Event.Create(
                 EventType.ResearchCompleted, _game.TimePulse.GameGlobalDateTime, "after dispose",
                 session.FactionId));
 
             Assert.That(LogEntries(received), Is.Empty);
+        }
+
+        [Test]
+        public void SetEventHaltCommand_flips_the_setting_and_is_visible_on_the_snapshot()
+        {
+            var session = Connect();
+            var before = _projector.ProjectFaction(session.FactionId);
+            Assert.That(before, Is.Not.Null);
+            Assert.That(before!.EventHaltSettings, Is.Not.Null);
+            Assert.That(before.EventHaltSettings[nameof(EventType.ResearchCompleted)], Is.True);
+            Assert.That(before.EventHaltSettings[nameof(EventType.OrdersCompleted)], Is.False);
+
+            var received = new List<GameEventEnvelope>();
+            using var _ = _server.Subscribe(session, received.Add);
+            received.Clear();
+
+            var result = _server.SubmitCommand(session, new SetEventHaltCommand(
+                session.FactionId, nameof(EventType.ResearchCompleted), false));
+            Assert.That(result.Accepted, Is.True, result.RejectionReason ?? "command rejected");
+
+            var after = _projector.ProjectFaction(session.FactionId);
+            Assert.That(after!.EventHaltSettings[nameof(EventType.ResearchCompleted)], Is.False);
+
+            var pushed = received.Where(e => e.Type == GameEventType.FactionChanged && e.Faction != null).ToList();
+            Assert.That(pushed, Is.Not.Empty, "accepted SetEventHaltCommand should push FactionChanged");
+            Assert.That(pushed[^1].Faction!.EventHaltSettings[nameof(EventType.ResearchCompleted)], Is.False);
+        }
+
+        [Test]
+        public void SetEventHaltCommand_rejects_an_unknown_event_type()
+        {
+            var session = Connect();
+            var result = _server.SubmitCommand(session, new SetEventHaltCommand(
+                session.FactionId, "NotARealEventType", true));
+            Assert.That(result.Accepted, Is.False);
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Client;
 using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Client.Interface;
@@ -8,7 +9,7 @@ namespace Pulsar4X.Client.Interface;
 public class Displays
 {
     /// <summary>Snapshot-based gravitational-anomaly display for UI ported to the API galaxy model.</summary>
-    public static void GravitationalAnomlay(Pulsar4X.Api.GravSurveyView gravSurvey)
+    public static void GravitationalAnomlay(Pulsar4X.Api.GravSurveyView gravSurvey, Pulsar4X.Api.EntitySnapshot entity, Pulsar4X.Api.IClientSystem system, GlobalUIState uiState)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
         ImGui.TextWrapped("Order a fleet equipped with a gravitational surveyor here. A successful survey may reveal a Jump Point to another system.");
@@ -33,6 +34,8 @@ public class Displays
         ImGui.NextColumn();
 
         ImGui.Columns(1);
+        if (!gravSurvey.IsSurveyComplete)
+            IntelDisplay.OfferLine(system, entity.Id, Pulsar4X.Api.IntelKind.Pin, "pin cleared", uiState);
     }
 
     /// <summary>Snapshot-based ship tooltip: remaining ΔV against full tanks.</summary>
@@ -45,7 +48,7 @@ public class Displays
     }
 
     /// <summary>Snapshot-based system-body tooltip.</summary>
-    public static void SystemBody(Pulsar4X.Api.EntitySnapshot body, Pulsar4X.Api.IClientSystem system)
+    public static void SystemBody(Pulsar4X.Api.EntitySnapshot body, Pulsar4X.Api.IClientSystem system, GlobalUIState uiState)
     {
         var bodyView = body.GetView<Pulsar4X.Api.BodyView>();
         if (bodyView == null) return;
@@ -87,19 +90,11 @@ public class Displays
         TooltipLabel("Geo Survey");
         if (body.GetView<Pulsar4X.Api.GeoSurveyView>() is { } geoSurvey)
         {
-            if (geoSurvey.IsSurveyComplete)
-            {
-                isSurveyed = true;
-                ImGui.TextColored(Styles.GoodColor, "Complete");
-            }
-            else if (geoSurvey.HasSurveyStarted)
-            {
-                ImGui.TextColored(Styles.OkColor, "In progress " + geoSurvey.PercentComplete.ToString("0.#") + "%");
-            }
-            else
-            {
-                ImGui.TextColored(Styles.BadColor, "Not started");
-            }
+            // Recon is enough to read the body's basics; crust and the deeper layers add detail.
+            isSurveyed = GeoSurveyUi.HasRecon(geoSurvey);
+            ImGui.TextColored(GeoSurveyDisplay.ToneColor(GeoSurveyUi.SummaryTone(geoSurvey)), GeoSurveyUi.Summary(geoSurvey));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(GeoSurveyUi.Tooltip(geoSurvey));
         }
         else
         {
@@ -154,7 +149,8 @@ public class Displays
 
             TooltipLabel("Minerals");
             if (body.HasView<Pulsar4X.Api.MineralDepositsView>())
-                ImGui.TextColored(Styles.GoodColor, "Detected");
+                ImGui.TextColored(GeoSurveyUi.MineralsArePartial(body.GetView<Pulsar4X.Api.GeoSurveyView>()) ? Styles.OkColor : Styles.GoodColor,
+                    GeoSurveyUi.MineralsArePartial(body.GetView<Pulsar4X.Api.GeoSurveyView>()) ? "Detected (partial)" : "Detected");
             else
                 ImGui.TextColored(Styles.NeutralColor, "None");
             ImGui.NextColumn();
@@ -175,6 +171,8 @@ public class Displays
         }
 
         ImGui.Columns(1);
+        if (!isSurveyed)
+            IntelDisplay.OfferLine(system, body.Id, Pulsar4X.Api.IntelKind.Geo, "geo chart", uiState);
     }
 
     /// <summary>Snapshot-based star tooltip.</summary>

@@ -11,12 +11,11 @@ namespace Pulsar4X.Names
 
         public override bool IsBlocking => false;
 
-        public override string Name { get; } = "Rename";
+        public override string Name => "Rename";
 
-        public override string Details { get; } = "Renames This Entity";
+        public override string Details => "Renames This Entity";
 
         Entity _factionEntity;
-        Entity _entityCommanding;
         internal override Entity EntityCommanding { get { return _entityCommanding; } }
         string NewName;
 

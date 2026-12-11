@@ -1,6 +1,8 @@
-using ImGuiNET;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
 // Engine using: Stringify formatting helpers only.
@@ -9,6 +11,14 @@ namespace Pulsar4X.Client;
 public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
 {
     private const string SystemViewPreferencesKey = "system-viewer";
+
+    // Transfer-window cache: filled on open, origin change, or Refresh — never every frame.
+    bool _wasOpen;
+    int? _requestedOriginId;
+    string? _cachedSystemId;
+    int? _cachedOriginRequest;
+    TransferWindowTable? _cachedTable;
+    DateTime _systemDate;
 
     internal static SystemWindow GetInstance() {
         if(_uiState.TryGetUniqueWindow<SystemWindow>(out var window))
@@ -22,71 +32,138 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
     //displays selected entity info
     internal override void Display()
     {
+        bool justOpened = IsActive && !_wasOpen;
+        _wasOpen = IsActive;
         if(!IsActive) return;
 
-        if (Window.Begin("System Viewer", ref IsActive, _flags))
+        ImGui.SetNextWindowSize(new Vector2(1350, 750), ImGuiCond.FirstUseEver);
+        using (var w = Window.Scope("System Viewer", ref IsActive, _flags))
         {
-            var system = _uiState.GameClient?.Galaxy.GetSystem(_uiState.SelectedStarSystemId);
-            if (system != null)
+            if (w.Visible)
             {
-                ImGui.Text("View Options: ");
-                ImGui.SameLine();
-                SystemViewPreferences.GetInstance().DisplayCombo(SystemViewPreferencesKey, selectedIndex => {});
-
-                // The celestial bodies, their orbital hierarchy, and the faction's colonies keyed by
-                // the body they sit on — rebuilt each frame from the (faction-filtered) snapshot.
-                var bodies = system.Entities
-                    .Where(e => e.HasView<StarView>() || e.HasView<BodyView>())
-                    .ToDictionary(e => e.Id);
-
-                var children = new Dictionary<int, List<EntitySnapshot>>();
-                foreach (var body in bodies.Values)
+                var system = _uiState.GameClient?.Galaxy.GetSystem(_uiState.SelectedStarSystemId);
+                if (system != null)
                 {
-                    if (ParentIdOf(body) is { } parentId && parentId != body.Id && bodies.ContainsKey(parentId))
+                    _systemDate = system.DateTime;
+                    ImGui.Text("View Options: ");
+                    ImGui.SameLine();
+                    SystemViewPreferences.GetInstance().DisplayCombo(SystemViewPreferencesKey, selectedIndex => {});
+
+                    // The celestial bodies, their orbital hierarchy, and the faction's colonies keyed by
+                    // the body they sit on — rebuilt each frame from the (faction-filtered) snapshot.
+                    var bodies = system.Entities
+                        .Where(e => e.HasView<StarView>() || e.HasView<BodyView>())
+                        .ToDictionary(e => e.Id);
+
+                    var children = new Dictionary<int, List<EntitySnapshot>>();
+                    foreach (var body in bodies.Values)
                     {
-                        if (!children.TryGetValue(parentId, out var list))
+                        if (ParentIdOf(body) is { } parentId && parentId != body.Id && bodies.ContainsKey(parentId))
                         {
-                            list = new List<EntitySnapshot>();
-                            children[parentId] = list;
+                            if (!children.TryGetValue(parentId, out var list))
+                            {
+                                list = new List<EntitySnapshot>();
+                                children[parentId] = list;
+                            }
+                            list.Add(body);
                         }
-                        list.Add(body);
                     }
-                }
 
-                var coloniesByBody = system.Entities
-                    .Where(e => e.Kind == BodyKind.Colony && e.Relation == OwnerRelation.Owned)
-                    .Select(e => (Colony: e, PlanetId: e.GetView<ColonyView>()?.PlanetEntityId))
-                    .Where(c => c.PlanetId != null)
-                    .ToDictionary(c => c.PlanetId!.Value, c => c.Colony);
+                    var coloniesByBody = system.Entities
+                        .Where(e => e.Kind == BodyKind.Colony)
+                        .Select(e => (Colony: e, PlanetId: e.GetView<ColonyView>()?.PlanetEntityId))
+                        .Where(c => c.PlanetId != null)
+                        .GroupBy(c => c.PlanetId!.Value)
+                        .ToDictionary(g => g.Key, g => g.Select(c => c.Colony).ToList());
 
-                var stars = bodies.Values
-                    .Where(e => e.HasView<StarView>())
-                    .OrderBy(DistanceFromRoot)
-                    .ToList();
+                    var stars = bodies.Values
+                        .Where(e => e.HasView<StarView>())
+                        .OrderBy(DistanceFromRoot)
+                        .ToList();
 
-                if(ImGui.BeginTable("DesignStatsTables", 9, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
-                {
-                    ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.15f);
-                    ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.15f);
-                    ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("GeoSurvey", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("Gravity", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("Temperature", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("Atm Pressure", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("Oxygen", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableSetupColumn("Minerals", ImGuiTableColumnFlags.None, 0.1f);
-                    ImGui.TableHeadersRow();
+                    _requestedOriginId = TransferWindowUi.CoerceOrigin(_requestedOriginId, bodies.Keys);
+                    DrawTransferOriginBar(bodies);
+                    bool refresh = false;
+                    ImGui.SameLine();
+                    if (ImGui.Button("Refresh"))
+                        refresh = true;
 
-                    foreach (var star in stars)
+                    if (TransferWindowUi.ShouldRefetch(
+                            _cachedSystemId, _cachedOriginRequest, _cachedTable != null,
+                            system.SystemId, _requestedOriginId,
+                            justOpened, refresh)
+                        && _uiState.GameClient != null)
                     {
-                        TreeGen(star, children, coloniesByBody);
+                        _cachedTable = _uiState.GameClient.PreviewTransferWindows(system.SystemId, _requestedOriginId);
+                        _cachedSystemId = system.SystemId;
+                        _cachedOriginRequest = _requestedOriginId;
                     }
 
-                    ImGui.EndTable();
+                    if(ImGui.BeginTable("DesignStatsTables", 10, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+                    {
+                        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.14f);
+                        ImGui.TableSetupColumn("Type", ImGuiTableColumnFlags.None, 0.12f);
+                        ImGui.TableSetupColumn("Colony", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("GeoSurvey", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Window", ImGuiTableColumnFlags.None, 0.12f);
+                        ImGui.TableSetupColumn("Gravity", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Temperature", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Atm Pressure", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Oxygen", ImGuiTableColumnFlags.None, 0.09f);
+                        ImGui.TableSetupColumn("Minerals", ImGuiTableColumnFlags.None, 0.08f);
+                        ImGui.TableHeadersRow();
+
+                        foreach (var star in stars)
+                        {
+                            TreeGen(star, children, coloniesByBody);
+                        }
+
+                        ImGui.EndTable();
+                    }
                 }
+        
             }
         }
-        Window.End();
+    }
+
+    void DrawTransferOriginBar(Dictionary<int, EntitySnapshot> bodies)
+    {
+        ImGui.SameLine();
+        ImGui.Text("Origin:");
+        ImGui.SameLine();
+        string preview = _requestedOriginId is { } selected && bodies.TryGetValue(selected, out var chosen)
+            ? (chosen.GetView<NameView>()?.Name ?? ("body " + selected))
+            : TransferWindowUi.DefaultOriginLabel;
+        if (ImGui.BeginCombo("##transfer-origin", preview))
+        {
+            if (ImGui.Selectable(TransferWindowUi.DefaultOriginLabel, _requestedOriginId == null))
+                _requestedOriginId = null;
+            foreach (var body in bodies.Values.OrderBy(b => b.GetView<NameView>()?.Name ?? ""))
+            {
+                var geo = body.GetView<GeoSurveyView>();
+                bool unsurveyed = geo != null && !GeoSurveyUi.HasRecon(geo);
+                string name = body.GetView<NameView>()?.Name ?? ("body " + body.Id);
+                if (unsurveyed)
+                {
+                    ImGui.BeginDisabled();
+                    ImGui.Selectable(name, false);
+                    ImGui.EndDisabled();
+                    continue;
+                }
+                if (ImGui.Selectable(name, _requestedOriginId == body.Id))
+                    _requestedOriginId = body.Id;
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.Text("Using: " + TransferWindowUi.OriginCaption(_cachedTable, id =>
+            bodies.TryGetValue(id, out var origin) ? origin.GetView<NameView>()?.Name : null));
+        if (_cachedTable != null && !string.IsNullOrEmpty(_cachedTable.Reason) && _cachedTable.OriginId > 0
+            && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(_cachedTable.Reason);
+        }
     }
 
     private static int? ParentIdOf(EntitySnapshot body)
@@ -104,7 +181,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                  .ThenBy(b => b.GetView<NameView>()?.Name ?? "");
 
     void TreeGen(EntitySnapshot currentBody, Dictionary<int, List<EntitySnapshot>> children,
-        Dictionary<int, EntitySnapshot> coloniesByBody, int depth = 0)
+        Dictionary<int, List<EntitySnapshot>> coloniesByBody, int depth = 0)
     {
         if(SystemViewPreferences.GetInstance().ShouldDisplay(SystemViewPreferencesKey, UserOrbitSettings.FromBodyKind(currentBody.Kind)))
             PrintEntity(currentBody, coloniesByBody, depth);
@@ -118,33 +195,49 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         }
     }
 
-    private void PrintEntity(EntitySnapshot entity, Dictionary<int, EntitySnapshot> coloniesByBody, int depth = 0)
+    private void PrintEntity(EntitySnapshot entity, Dictionary<int, List<EntitySnapshot>> coloniesByBody, int depth = 0)
     {
         var bodyType = entity.HasView<StarView>() ? "Star" : entity.GetView<BodyView>()?.BodyType ?? "";
 
         var geoSurvey = entity.GetView<GeoSurveyView>();
-        bool isSurveyComplete = geoSurvey?.IsSurveyComplete ?? false;
+        // Recon (level 1) is enough to read a body's basics and found a colony; the survey column shows how far it goes.
+        bool hasRecon = GeoSurveyUi.HasRecon(geoSurvey);
+        bool unsurveyed = geoSurvey != null && !hasRecon;
 
         ImGui.TableNextColumn();
         if(depth > 0) ImGui.Indent(16 * depth);
-        ImGui.Text(entity.GetView<NameView>()?.Name ?? "Unknown");
+        if (unsurveyed)
+            ImGui.TextDisabled(entity.GetView<NameView>()?.Name ?? "Unknown");
+        else
+            ImGui.Text(entity.GetView<NameView>()?.Name ?? "Unknown");
         if(depth > 0) ImGui.Unindent(16 * depth);
         ImGui.TableNextColumn();
         ImGui.Text(bodyType);
         ImGui.TableNextColumn();
 
-        if(coloniesByBody.TryGetValue(entity.Id, out var colony))
+        if(coloniesByBody.TryGetValue(entity.Id, out var colonies))
         {
-            var colonyName = colony.GetView<NameView>()?.Name ?? "Colony";
-            if(ImGui.SmallButton(colonyName + "###" + colony.Id))
+            foreach (var colony in colonies)
             {
-                ColonyManagementWindow.GetInstance().SetActive(true);
-                ColonyManagementWindow.GetInstance().SelectColony(colony.Id, _uiState.SelectedStarSystemId);
+                var colonyName = colony.GetView<NameView>()?.Name ?? "Colony";
+                if(ImGui.SmallButton(colonyName + "###" + colony.Id))
+                {
+                    if (colony.Relation == OwnerRelation.Owned)
+                    {
+                        ColonyManagementWindow.GetInstance().SetActive(true);
+                        ColonyManagementWindow.GetInstance().SelectColony(colony.Id, _uiState.SelectedStarSystemId);
+                    }
+                    else
+                    {
+                        _uiState.WindowManager.ActivateEntityCard(
+                            new EntityCardEntity(colony.Id, _uiState.SelectedStarSystemId));
+                    }
+                }
             }
         }
         else
         {
-            if(isSurveyComplete && entity.HasView<ColonizableView>())
+            if(GeoSurveyUi.CanFoundColony(geoSurvey) && entity.HasView<ColonizableView>())
             {
                 if(ImGui.SmallButton("Colonize") && _uiState.GameClient != null)
                 {
@@ -160,28 +253,28 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
         ImGui.TableNextColumn();
         if(geoSurvey != null)
         {
-            if(geoSurvey.HasSurveyStarted)
-            {
-                if(isSurveyComplete)
-                {
-                    ImGui.Text("Complete");
-                }
-                else
-                {
-                    ImGui.Text(geoSurvey.PercentComplete.ToString("#.##") + "%%");
-                }
-            }
-            else
-            {
-                ImGui.Text("Surveyable");
-            }
+            ImGui.TextUnformatted(GeoSurveyUi.Badge(geoSurvey));
+            if(ImGui.IsItemHovered())
+                ImGui.SetTooltip(GeoSurveyUi.Tooltip(geoSurvey));
         }
         else
         {
             ImGui.Text("");
         }
 
-        if(isSurveyComplete)
+        ImGui.TableNextColumn();
+        var estimate = TransferWindowUi.RowFor(_cachedTable, entity.Id);
+        bool hideWindow = TransferWindowUi.IsUnsurveyed(estimate);
+        string windowText = TransferWindowUi.FormatCell(estimate, _cachedTable?.AsOf, _systemDate);
+        if (hideWindow)
+            ImGui.TextDisabled(windowText);
+        else
+            ImGui.Text(windowText);
+        string tip = TransferWindowUi.Tooltip(estimate);
+        if (!string.IsNullOrEmpty(tip) && ImGui.IsItemHovered())
+            ImGui.SetTooltip(tip);
+
+        if(hasRecon)
         {
             var body = entity.GetView<BodyView>();
             ImGui.TableNextColumn();

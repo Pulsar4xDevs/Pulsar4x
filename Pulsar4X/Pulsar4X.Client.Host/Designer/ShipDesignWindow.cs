@@ -26,7 +26,7 @@ namespace Pulsar4X.Client
     public class ShipDesignWindow : UniquePulsarGuiWindow<ShipDesignWindow>
     {
         private bool ShowNoDesigns = false;
-        private byte[] SelectedDesignName =  Utils.BytesFromString("foo", 32);
+        private byte[] SelectedDesignName = Utils.BytesFromString("foo", ShipDesignUi.NameBufferSize);
         private List<string> _existingShipDesignNames = new();
         private List<string> _existingShipDesignIDs = new();
         private string SelectedExistingDesignID = String.Empty;
@@ -39,8 +39,16 @@ namespace Pulsar4X.Client
         private List<ComponentDesign> AllShipComponents = new();
         private static string[]? _sortedComponentNames;
         private int _componentFilterIndex = 0;
+        private string _componentSearch = "";
+        // Hide obsolete ship designs in the Existing Designs list, and obsolete parts in Available Components.
+        private bool _hideObsoleteDesigns = true;
+        private bool _hideObsoleteComponents = true;
 
         List<(ComponentDesign design, int count)> SelectedComponents = new List<(ComponentDesign design, int count)>();
+
+        // Drag-and-drop reorder of the installed rows: the payload carries nothing, the dragged row index lives here.
+        private const string ComponentRowPayload = "SHIP_DESIGN_COMPONENT_ROW";
+        private int _dragComponentRow = -1;
 
         private IntPtr _shipImgPtr;
 
@@ -61,16 +69,34 @@ namespace Pulsar4X.Client
         //energy
         private double _estor;
         private double _egen;
+        private double _solarArea;
+        // Item 7: solar output at 1 AU from the viewed system's main star (fallback: the capital's system).
+        private readonly SolarAt1AU _solar = new();
+        private double _lifeSupportPower;
+        private int _lifeSupportCapacity;
+        private double _lifeSupportPerCrew;
+        private double _lifeSupportFactor;
+        private double _auxPower;
+        private List<string> _auxPowerLines = new();
 
         //mass
         private double _massDry;
         private double _massWet;
-        private double _grossTonnage;
+        private double _volume;
         //warp
         private double _wcc;
         private double _wsc;
         private double _wec;
         private double _wspd;
+        private double _wpow;
+        private List<string> _warpWarnings = new();
+        private List<string> _crewWarnings = new();
+        private int _designCrew;
+        private int _crewBerths;
+        private int _officerSlots;
+        private bool _designAutomated;
+        private List<string> _berthRows = new();
+        private List<string> _slotRows = new();
         //newt
         private double _tn;
         private double _ttwr;
@@ -83,12 +109,22 @@ namespace Pulsar4X.Client
         private double _cvol = 0;
         private double _trnge = 0;
         private double _trate = 0;
+        private IReadOnlyList<CargoTypeCapacity> _cargoByType = Array.Empty<CargoTypeCapacity>();
+        private bool _hasWarpDrive;
+        // Max hull mass, energy per tonne and energy per jump; empty with no jump drive fitted.
+        private IReadOnlyList<JumpDriveStatRow> _jumpRows = Array.Empty<JumpDriveStatRow>();
+        private bool _hasNewtonianEngine;
+        private bool _hasFuelStorage;
 
 
         bool displayimage = true;
         private EntityDamageProfileDB? _profile;
         private bool existingdesignsstatus = true;
         bool DesignChanged = false;
+        // DesignChanged only means "recalculate stats this frame". Unsaved user edits
+        // are tracked separately so switching or creating a design can ask first.
+        private bool _dirty;
+        private Action? _pendingDiscard;
         // Set when the server rejects a save; shown so a failed save isn't silent.
         private string? _saveError;
         // True while editing a not-yet-saved design (it has no server-side id), so the per-tick
@@ -165,7 +201,7 @@ namespace Pulsar4X.Client
 
         void RefreshExistingClasses()
         {
-            var designs = _factionInfoDB.ShipDesigns.Values.Where(d => !d.IsObsolete).ToList();
+            var designs = ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns);
             designs.Sort((a, b) => a.Name.CompareTo(b.Name));
             _existingShipDesignNames = new List<string>();
             _existingShipDesignIDs = new List<string>();
@@ -211,7 +247,7 @@ namespace Pulsar4X.Client
             _workingDesign = design.Clone(_factionInfoDB);
             SelectedExistingDesignID = design.UniqueID;
             _editingNewDesign = false;
-            SelectedDesignName = Utils.BytesFromString(_workingDesign.Name, 32);
+            SelectedDesignName = Utils.BytesFromString(_workingDesign.Name, ShipDesignUi.NameBufferSize);
             SelectedComponents = _workingDesign.Components;
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
@@ -219,6 +255,8 @@ namespace Pulsar4X.Client
             _armorIndex = _armorSelection.IndexOf(_armor);
             _armorThickness = _workingDesign.Armor.thickness;
             DesignChanged = true;
+            _dirty = false;
+            _pendingDiscard = null;
             UpdateShipStats();
         }
 
@@ -226,60 +264,135 @@ namespace Pulsar4X.Client
         {
             if(!IsActive) return;
 
-            if (Window.Begin("Ship Design", ref IsActive, _flags))
+            // Fit the viewport left of the 256 px selector (Systems / Celestial Bodies tree), so at 1280 px the
+            // tree doesn't cover the Statistics column and its warnings.
+            var viewport = ImGui.GetMainViewport();
+            var fit = FitDesignerSize(viewport.WorkSize, SelectorWidth);
+            ImGui.SetNextWindowPos(viewport.WorkPos + new Vector2(DesignerMargin, DesignerTop), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(fit, ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(Math.Min(640f, fit.X), Math.Min(400f, fit.Y)), viewport.WorkSize);
+
+            using (var w = Window.Scope("Ship Design", ref IsActive, _flags))
             {
-                if(_existingShipDesignNames.Count != _factionInfoDB.ShipDesigns.Values.Count(d => !d.IsObsolete))
+                if (w.Visible)
                 {
-                    RefreshExistingClasses();
-                }
-                if (AllShipComponents.Count != _factionInfoDB.ComponentDesigns.Values.Count)
-                {
-                    RefreshComponentDesigns();
-                }
+                    if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
+                    {
+                        RefreshExistingClasses();
+                    }
+                    if (AllShipComponents.Count != _factionInfoDB.ComponentDesigns.Values.Count)
+                    {
+                        RefreshComponentDesigns();
+                    }
 
-                DisplayExistingDesigns();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
+                    DisplayExistingDesigns();
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(27f);
 
-                if(ShowNoDesigns)
-                {
-                    ImGui.Text("Create a new design to begin editing.");
-                    return;
-                }
+                    if(ShowNoDesigns)
+                    {
+                        ImGui.Text("Create a new design to begin editing.");
+                        DrawUnsavedPopup();
+                        return;
+                    }
 
-                Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                var firstChildSize = new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
-                var secondChildSize = new Vector2(windowContentSize.X * 0.33f, windowContentSize.Y);
-                var thirdChildSize = new Vector2(windowContentSize.X * 0.33f - (windowContentSize.X * 0.01f), windowContentSize.Y);
-                if(ImGui.BeginChild("ShipDesign1", firstChildSize, ImGuiChildFlags.Borders))
-                {
-                    DisplayComponentSelection();
+                    UpdateShipStats();
+                    var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
+                        ShipDesignUi.HasPowerStats(_egen, _estor, _lifeSupportPower, _auxPower, _solarArea), _cargoByType.Count,
+                        _jumpRows.Count > 0);
+
+                    // Available Components runs the full height on the left. The Current Design and the
+                    // Statistics + Details panels sit above a ship image band that spans both of them.
+                    Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+                    var style = ImGui.GetStyle();
+                    var shares = DesignerColumnShares(windowContentSize.X);
+                    float bandWidth = windowContentSize.X * (shares.Y + shares.Z - 0.01f) + style.ItemSpacing.X;
+                    bool imageShown = displayimage && _shipImgPtr != IntPtr.Zero;
+                    float imageHeight = ShipDesignUi.ImageBandHeight(bandWidth - style.WindowPadding.X * 2f,
+                        imageShown ? rawimagewidth : 0, imageShown ? rawimageheight : 0,
+                        ImGui.GetFrameHeightWithSpacing() + style.WindowPadding.Y * 2f, windowContentSize.Y * 0.4f);
+                    float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
+                    var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
+                    var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
+                    var thirdChildSize = new Vector2(windowContentSize.X * shares.Z - (windowContentSize.X * 0.01f), topHeight);
+                    if(ImGui.BeginChild("ShipDesign1", firstChildSize, ImGuiChildFlags.Borders))
+                    {
+                        DisplayComponentSelection();
+                    }
+                    ImGui.EndChild();
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(27f);
+                    float secondX = ImGui.GetCursorPosX();
+                    if(ImGui.BeginChild("ShipDesign2", secondChildSize, ImGuiChildFlags.Borders))
+                    {
+                        DisplayComponents();
+                    }
+                    ImGui.EndChild();
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(27f);
+                    float thirdX = ImGui.GetCursorPosX();
+                    if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
+                    {
+                        DisplayStats(statSections);
+                        DisplayDetails();
+                    }
+                    ImGui.EndChild();
+                    ImGui.SetCursorPos(new Vector2(secondX, 27f + topHeight + style.ItemSpacing.Y));
+                    if(ImGui.BeginChild("ShipDesignImage", new Vector2(thirdX + thirdChildSize.X - secondX, imageHeight), ImGuiChildFlags.Borders))
+                    {
+                        // The image is only built on a recalculation, so turning it back on asks for one.
+                        if (ImGui.Checkbox("Show Pic", ref displayimage) && displayimage)
+                            DesignChanged = true;
+                        var size = ImGui.GetContentRegionAvail();
+                        if (size.X > 0 && size.Y > 0)
+                            DisplayImage(size.X, size.Y);
+                    }
+                    ImGui.EndChild();
+
+                    DrawUnsavedPopup();
                 }
-                ImGui.EndChild();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
-                if(ImGui.BeginChild("ShipDesign2", secondChildSize, ImGuiChildFlags.Borders))
-                {
-                    DisplayComponents();
-                }
-                ImGui.EndChild();
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(27f);
-                if(ImGui.BeginChild("ShipDesign3", thirdChildSize, ImGuiChildFlags.Borders))
-                {
-                    DisplayStats();
-                }
-                ImGui.EndChild();
             }
-            Window.End();
         }
+
+        internal const float SelectorWidth = 256f;
+        internal const float DesignerMargin = 8f;
+        internal const float DesignerTop = 48f;
+        static readonly Vector2 PreferredDesignerSize = new(1350, 825);
+
+        /// <summary>
+        /// The designer's first-use size: its preferred 1350x825, shrunk to fit the viewport left of the right-hand
+        /// selector and below the top bar.
+        /// </summary>
+        internal static Vector2 FitDesignerSize(Vector2 workSize, float selectorWidth)
+        {
+            float w = Math.Min(PreferredDesignerSize.X, workSize.X - selectorWidth - 2 * DesignerMargin);
+            float h = Math.Min(PreferredDesignerSize.Y, workSize.Y - DesignerTop - DesignerMargin);
+            return new Vector2(Math.Max(320f, w), Math.Max(240f, h));
+        }
+
+        /// <summary>
+        /// Width shares of the Available Components, Current Design and Statistics panels (the ship image band spans
+        /// the last two). Equal thirds when there is room (1100 px or more of content); narrower, the Statistics panel
+        /// takes 42% so its rows and wrapped warnings fit.
+        /// </summary>
+        internal static Vector3 DesignerColumnShares(float contentWidth)
+            => contentWidth >= 1100f ? new Vector3(0.33f, 0.33f, 0.33f) : new Vector3(0.30f, 0.28f, 0.42f);
 
         internal void NewShipButton()
         {
-            if (ImGui.Button("Save Design"))
+            var name = Utils.StringFromBytes(SelectedDesignName);
+            // The server keeps a design that has been built (not a prototype, DesignVersion above 0) and saves an
+            // edit to it as a new design; the label previews that with the engine's own rule.
+            ShipDesign? stored = null;
+            bool savesAsCopy = !_editingNewDesign && _armor != null
+                && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
+                && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
+                    _armor, _armorThickness, SelectedDesignTanker);
+            bool clicked = ImGui.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design");
+            if (savesAsCopy && ImGui.IsItemHovered())
+                ImGui.SetTooltip(ShipDesignSaveUi.CopyTooltip(stored!.DesignVersion));
+            if (clicked)
             {
-                var name = Utils.StringFromBytes(SelectedDesignName);
-
                 if(name.IsNotNullOrEmpty() && _armor != null)
                 {
                     // The working design is a local edit buffer; the server resolves the referenced
@@ -290,6 +403,7 @@ namespace Pulsar4X.Client
                     var components = SelectedComponents
                         .Select(c => new ShipComponentCount(c.design.UniqueID, c.count))
                         .ToList();
+                    var idsBefore = _factionInfoDB.ShipDesigns.Keys.ToList();
 
                     SubmitCommand(new SaveShipDesignCommand(
                         _uiState.GameClient!.Session.FactionId,
@@ -309,15 +423,14 @@ namespace Pulsar4X.Client
                             }
 
                             _editingNewDesign = false;
-                            if (wasObsolete)
+                            _dirty = false;
+                            // A new design, or the copy of a design that has been built, gets its id
+                            // server-side. Pick it up by id: the server may have renamed a copy.
+                            string? savedId = ShipDesignSaveUi.SelectAfterSave(designId, idsBefore, _factionInfoDB.ShipDesigns.Keys);
+                            if (wasObsolete && _hideObsoleteDesigns)
                                 SelectedExistingDesignID = String.Empty;
-                            else if (designId == null)
-                            {
-                                // A new design gets its id server-side; pick it up by name.
-                                var saved = _factionInfoDB.ShipDesigns.Values.FirstOrDefault(d => d.Name.Equals(name));
-                                if (saved != null)
-                                    SelectedExistingDesignID = saved.UniqueID;
-                            }
+                            else if (savedId != designId && savedId != null)
+                                Select(_factionInfoDB.ShipDesigns[savedId]);
 
                             RefreshExistingClasses();
                         });
@@ -328,20 +441,37 @@ namespace Pulsar4X.Client
         internal void DisplayExistingDesigns()
         {
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            if(ImGui.BeginChild("ComponentDesignSelection", new Vector2(Styles.LeftColumnWidth, windowContentSize.Y - 24f), ImGuiChildFlags.Borders, ImGuiWindowFlags.ChildWindow))
+            // Leave room for "Create New Design" and "Copy Design" plus the gap between them.
+            float buttonsHeight = ImGui.GetFrameHeightWithSpacing() * 2 + ImGui.GetStyle().ItemSpacing.Y;
+            float childHeight = Math.Max(1f, windowContentSize.Y - buttonsHeight);
+            if(ImGui.BeginChild("ComponentDesignSelection", new Vector2(Styles.LeftColumnWidth, childHeight), ImGuiChildFlags.Borders, ImGuiWindowFlags.ChildWindow))
             {
-                DisplayHelpers.Header("Existing Designs", "Select an existing ship design to edit it.");
-                ImGui.Columns(2);
+                DisplayHelpers.Header("Existing Designs", "Select an existing ship design to edit it.\n" +
+                                                          "Right-click a design to mark it obsolete or current. An obsolete design\n" +
+                                                          "is not offered for new production; ships already built keep working.");
+                if (ObsoleteDesignUi.AnyObsolete(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete)
+                    && ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-ships", ref _hideObsoleteDesigns))
+                    RefreshExistingClasses();
+                ImGui.Columns(2, "##existing-designs", true);
                 ImGui.SetColumnWidth(0, Styles.LeftColumnWidth - 24);
                 ImGui.SetColumnWidth(1, 24);
                 for (int index = 0; index < _existingShipDesignNames.Count; index++)
                 {
                     string? designID = _existingShipDesignIDs[index];
                     string designName = _existingShipDesignNames[index];
-                    if (ImGui.Selectable(designName + "###existing-design-" + designID, designID.Equals(SelectedExistingDesignID)))
+                    bool isSelected = designID.Equals(SelectedExistingDesignID);
+                    // Read live: a flag change does not change the list count, so the cached names would not refresh.
+                    bool obsolete = _factionInfoDB.ShipDesigns[designID].IsObsolete;
+                    string label = ObsoleteDesignUi.Label(isSelected ? ShipDesignUi.DirtyName(designName, _dirty) : designName, obsolete);
+                    if (obsolete)
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    if (ImGui.Selectable(label + "###existing-design-" + designID, isSelected) && !isSelected)
                     {
-                        Select(_factionInfoDB.ShipDesigns[designID]);
+                        string id = designID;
+                        RequestIfClean(() => Select(_factionInfoDB.ShipDesigns[id]));
                     }
+                    if (obsolete)
+                        ImGui.PopStyleColor();
 
                     if (ImGui.BeginPopupContextItem())
                     {
@@ -354,12 +484,23 @@ namespace Pulsar4X.Client
                                     RefreshExistingClasses();
                                 });
                         }
-                        if (ImGui.MenuItem("Obsolete###obsolete-" + designID))
+                        if (ImGui.MenuItem(ObsoleteDesignUi.ToggleLabel(obsolete) + "###obsolete-" + designID))
                         {
-                            SubmitCommand(new SetShipDesignObsoleteCommand(_uiState.GameClient!.Session.FactionId, designID),
-                                _ =>
+                            string id = designID;
+                            bool nowObsolete = !obsolete;
+                            SubmitCommand(ObsoleteDesignUi.ToggleShip(_uiState.GameClient!.Session.FactionId, id, obsolete),
+                                result =>
                                 {
-                                    SelectedExistingDesignID = String.Empty;
+                                    if (!result.Accepted)
+                                        return;
+                                    if (id.Equals(SelectedExistingDesignID))
+                                    {
+                                        // A hidden design leaves the editor; a shown one keeps the editor's checkbox in step so a save does not undo the toggle.
+                                        if (nowObsolete && _hideObsoleteDesigns)
+                                            SelectedExistingDesignID = String.Empty;
+                                        else
+                                            SelectedDesignObsolete = nowObsolete;
+                                    }
                                     RefreshExistingClasses();
                                 });
                         }
@@ -378,35 +519,85 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
 
             if(ImGui.Button("Create New Design", new Vector2(204f, 0f)))
+                RequestIfClean(CreateNewDesign);
+
+            // Copy the selected design (as currently shown in the editor) into an unsaved draft.
+            // Clearing SelectedExistingDesignID makes Save take the no-id create path, so the
+            // original design is never overwritten.
+            bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
+            if(!canCopy) ImGui.BeginDisabled();
+            if(ImGui.Button("Copy Design", new Vector2(204f, 0f)) && canCopy)
+                CopySelectedDesign();
+            if(!canCopy) ImGui.EndDisabled();
+            if(ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(canCopy
+                    ? "Start a new, unsaved design from this one. Saving creates a separate design."
+                    : "Select an existing design to copy it.");
+        }
+
+        void CreateNewDesign()
+        {
+            string originalName = NameFactory.GetShipName(GameLifecycle.Instance!.Game!), name = originalName;
+            int counter = 1;
+            while(_factionInfoDB.ShipDesigns.Values.Any(d => d.Name.Equals(name)))
             {
-                string originalName = NameFactory.GetShipName(GameLifecycle.Instance!.Game!), name = originalName;
-                int counter = 1;
-                while(_factionInfoDB.ShipDesigns.Values.Any(d => d.Name.Equals(name)))
-                {
-                    name = originalName + " " + counter.ToString();
-                    counter++;
-                }
-                SelectedDesignName = Utils.BytesFromString(name);
-                SelectedComponents = new List<(ComponentDesign design, int count)>();
-                RefreshArmor();
-                DesignChanged = true;
-
-                if(_armor == null)
-                    throw new NullReferenceException();
-
-                // A new design stays a local working copy until it's saved — the server assigns
-                // its real id then, so nothing is selected in the existing list yet.
-                _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness))
-                {
-                    IsValid = false
-                };
-                SelectedDesignObsolete = false;
-                SelectedDesignTanker = false;
-                SelectedExistingDesignID = String.Empty;
-                _editingNewDesign = true;
-                ShowNoDesigns = false;
-                _saveError = null;
+                name = originalName + " " + counter.ToString();
+                counter++;
             }
+            SelectedDesignName = Utils.BytesFromString(name, ShipDesignUi.NameBufferSize);
+            SelectedComponents = new List<(ComponentDesign design, int count)>();
+            RefreshArmor();
+            DesignChanged = true;
+            _dirty = false;
+            _pendingDiscard = null;
+
+            if(_armor == null)
+                throw new NullReferenceException();
+
+            // A new design stays a local working copy until it's saved — the server assigns
+            // its real id then, so nothing is selected in the existing list yet.
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness))
+            {
+                IsValid = false
+            };
+            SelectedDesignObsolete = false;
+            SelectedDesignTanker = false;
+            SelectedExistingDesignID = String.Empty;
+            _editingNewDesign = true;
+            ShowNoDesigns = false;
+            _saveError = null;
+        }
+
+        void CopySelectedDesign()
+        {
+            string sourceName = Utils.StringFromBytes(SelectedDesignName);
+            if(sourceName.IsNullOrEmpty())
+                sourceName = _workingDesign?.Name ?? "Design";
+            string baseName = sourceName + " copy", name = baseName;
+            int counter = 2;
+            while(_factionInfoDB.ShipDesigns.Values.Any(d => d.Name.Equals(name)))
+            {
+                name = baseName + " " + counter.ToString();
+                counter++;
+            }
+
+            // Fresh lists so edits to the draft never touch the source design.
+            SelectedComponents = new List<(ComponentDesign design, int count)>(SelectedComponents);
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness))
+            {
+                Tanker = SelectedDesignTanker,
+                IsValid = false
+            };
+            SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
+            SelectedDesignObsolete = false;
+            SelectedExistingDesignID = String.Empty;
+            _editingNewDesign = true;
+            ShowNoDesigns = false;
+            _saveError = null;
+            DesignChanged = true;
+            // A copy is an unsaved draft; leaving it would throw the work away.
+            _dirty = true;
+            UpdateShipStats();
         }
 
         internal void DisplayComponents()
@@ -442,7 +633,7 @@ namespace Pulsar4X.Client
                 if (ImGui.Combo("##Armor Selection", ref _armorIndex, _armorNames, _armorNames.Length))
                 {
                     _armor = _armorSelection[_armorIndex];
-                    DesignChanged = true;
+                    MarkEdited();
                 }
 
                 ImGui.TableNextColumn();
@@ -456,17 +647,22 @@ namespace Pulsar4X.Client
                 ImGui.Text(_armorThickness.ToString());
 
                 ImGui.SameLine();
+                var armorDelta = DesignerModifierStep.Amount(1, ImGui.GetIO().KeyShift, ImGui.GetIO().KeyCtrl);
                 if (ImGui.SmallButton("+##armor")) //todo: imagebutton
                 {
-                    _armorThickness++;
-                    DesignChanged = true;
+                    _armorThickness += armorDelta;
+                    MarkEdited();
                 }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
                 ImGui.SameLine();
                 if (ImGui.SmallButton("-##armor") && _armorThickness > 0) //todo: imagebutton
                 {
-                    _armorThickness--;
-                    DesignChanged = true;
+                    _armorThickness = Math.Max(0, _armorThickness - armorDelta);
+                    MarkEdited();
                 }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(DesignerModifierStep.Tooltip);
 
                 ImGui.TableNextColumn();
                 ImGui.Text("Mass");
@@ -480,49 +676,105 @@ namespace Pulsar4X.Client
 
         internal void DisplayComponentsTable()
         {
-            if(ImGui.BeginTable("CurrentShipDesignTable", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            if(ImGui.BeginTable("CurrentShipDesignTable", 6, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable))
             {
-                ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.5f);
-                ImGui.TableSetupColumn("Amount", ImGuiTableColumnFlags.None, 0.25f);
-                ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.None, 0.25f);
+                ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.30f);
+                ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.None, 0.16f);
+                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.14f);
+                ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.14f);
+                ImGui.TableSetupColumn("Crew", ImGuiTableColumnFlags.None, 0.10f);
+                var style = ImGui.GetStyle();
+                float actionBtn = ImGui.CalcTextSize("^").X + style.FramePadding.X * 2f;
+                ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed,
+                    ShipDesignUi.ActionsColumnWidth(actionBtn, style.ItemSpacing.X, style.CellPadding.X));
                 ImGui.TableHeadersRow();
 
                 int selectedItem = -1;
+                var io = ImGui.GetIO();
+                int delta = DesignerModifierStep.Amount(1, io.KeyShift, io.KeyCtrl);
                 for (int i = 0; i < SelectedComponents.Count; i++)
                 {
-                    string name = SelectedComponents[i].design.Name;
+                    var design = SelectedComponents[i].design;
                     int number = SelectedComponents[i].count;
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(name);
+                    bool prototype = DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, design);
+                    // A selectable (not plain text) so the name has an id to drag from and drop onto.
+                    if (prototype)
+                        ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                    ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i);
+                    if (prototype)
+                        ImGui.PopStyleColor();
 
                     bool hovered = ImGui.IsItemHovered();
-                    if (hovered)
+                    if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;
-                        DisplayHelpers.DescriptiveTooltip(SelectedComponents[i].design.Name, SelectedComponents[i].design.TemplateName, SelectedComponents[i].design.Description);
+                        if (prototype)
+                            DisplayHelpers.DescriptiveTooltip(design.Name, design.TemplateName, design.Description, () =>
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                                ImGui.TextWrapped(PrototypeDesignUi.Tooltip);
+                                ImGui.PopStyleColor();
+                            });
+                        else
+                            DisplayHelpers.DescriptiveTooltip(design.Name, design.TemplateName, design.Description);
+                    }
+
+                    if (ImGui.BeginDragDropSource())
+                    {
+                        _dragComponentRow = i;
+                        ImGui.SetDragDropPayload(ComponentRowPayload, IntPtr.Zero, 0);
+                        ImGui.Text(design.Name);
+                        ImGui.EndDragDropSource();
+                    }
+                    // A line in the gap shows where the row lands, instead of a box around this row.
+                    int dropTo = ReorderDrop.Target(ComponentRowPayload, _dragComponentRow, i);
+                    if (dropTo >= 0)
+                    {
+                        if (ShipDesignUi.MoveItem(SelectedComponents, _dragComponentRow, dropTo))
+                            MarkEdited();
+                        _dragComponentRow = -1;
                     }
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(number.ToString());
+                    ImGui.Text(number.ToString(Styles.IntFormat));
 
                     ImGui.SameLine();
                     if (ImGui.SmallButton("+##" + i)) //todo: imagebutton
                     {
-                        SelectedComponents[i] = (SelectedComponents[i].design, SelectedComponents[i].count + 1);
-                        DesignChanged = true;
+                        SelectedComponents[i] = (design, number + delta);
+                        MarkEdited();
                     }
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(DesignerModifierStep.Tooltip);
                     ImGui.SameLine();
                     if (ImGui.SmallButton("-##" + i) && number > 0) //todo: imagebutton
                     {
-                        SelectedComponents[i] = (SelectedComponents[i].design, SelectedComponents[i].count - 1);
-                        DesignChanged = true;
+                        SelectedComponents[i] = (design, Math.Max(0, number - delta));
+                        MarkEdited();
                     }
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+
+                    ImGui.TableNextColumn();
+                    ImGui.Text(Stringify.Mass(design.MassPerUnit * (long)number));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(Stringify.Mass(design.MassPerUnit) + " each");
+                    ImGui.TableNextColumn();
+                    ImGui.Text(Stringify.Volume(design.VolumePerUnit * number));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(Stringify.Volume(design.VolumePerUnit) + " each");
+                    ImGui.TableNextColumn();
+                    ImGui.Text((design.CrewReq * number).ToString(Styles.IntFormat));
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(design.CrewReq.ToString(Styles.IntFormat) + " each");
+
                     ImGui.TableNextColumn();
                     if (ImGui.SmallButton("x##" + i)) //todo: imagebutton
                     {
                         SelectedComponents.RemoveAt(i);
-                        DesignChanged = true;
+                        MarkEdited();
                     }
 
                     if (i > 0)
@@ -530,24 +782,23 @@ namespace Pulsar4X.Client
                         ImGui.SameLine();
                         if (ImGui.SmallButton("^##" + i)) //todo: imagebutton
                         {
-
-                            (ComponentDesign design, int count) item = SelectedComponents[i];
-                            SelectedComponents.RemoveAt(i);
-                            SelectedComponents.Insert(i - 1, item);
-
-                            DesignChanged = true;
+                            // Shift jumps to the top; it is not the +/- 10x step used on the count buttons.
+                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
+                                MarkEdited();
                         }
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
                     if (i < SelectedComponents.Count - 1)
                     {
                         ImGui.SameLine();
                         if (ImGui.SmallButton("v##" + i)) //todo: imagebutton
                         {
-                            (ComponentDesign design, int count) item = SelectedComponents[i];
-                            SelectedComponents.RemoveAt(i);
-                            SelectedComponents.Insert(i + 1, item);
-                            DesignChanged = true;
+                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
+                                MarkEdited();
                         }
+                        if (ImGui.IsItemHovered())
+                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
                     }
                 }
 
@@ -577,6 +828,13 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
 
+            ImGui.SetNextItemWidth(availableSize.X);
+            ImGui.InputTextWithHint("###component-search", "Search name...", ref _componentSearch, (uint)ShipDesignUi.NameBufferSize);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Filter by name, case-insensitive.");
+            if (ObsoleteDesignUi.AnyObsolete(AvailableShipComponents, d => d.IsObsolete))
+                ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-parts", ref _hideObsoleteComponents);
+
             if(ImGui.BeginTable("DesignStatsTables", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
             {
                 ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.5f);
@@ -590,17 +848,43 @@ namespace Pulsar4X.Client
                         continue;
 
                     var design = AvailableShipComponents[i];
-                    string name = design.Name;
+                    if (!ShipDesignUi.NameMatches(design.Name, _componentSearch))
+                        continue;
+                    // Checked per frame: the flag can change without the component count changing.
+                    if (_hideObsoleteComponents && design.IsObsolete)
+                        continue;
+                    bool prototype = DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, design);
+                    string name = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(name);
+                    // A prototype keeps its colour when also obsolete: not being buildable matters more.
+                    if (prototype)
+                        ImGui.TextColored(PrototypeDesignUi.Colour, name);
+                    else if (design.IsObsolete)
+                        ImGui.TextColored(Styles.DescriptiveColor, name);
+                    else
+                        ImGui.Text(name);
                     if(ImGui.IsItemHovered())
                     {
                         void TooltipExtension()
                         {
+                            if (prototype)
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                                ImGui.TextWrapped(PrototypeDesignUi.Tooltip);
+                                ImGui.PopStyleColor();
+                            }
                             ImGui.Text("Mass: " + Stringify.Mass(AvailableShipComponents[i].MassPerUnit));
                             ImGui.Text("Volume: " + Stringify.Volume(AvailableShipComponents[i].VolumePerUnit));
                             ImGui.Text("Crew Required: " + AvailableShipComponents[i].CrewReq);
+                            int bunksPerCopy = ShipCrew.BerthsPer(AvailableShipComponents[i]);
+                            int slotsPerCopy = ShipCrew.SlotsPer(AvailableShipComponents[i]);
+                            if (bunksPerCopy > 0)
+                                ImGui.Text("Bunks: " + bunksPerCopy);
+                            if (slotsPerCopy > 0)
+                                ImGui.Text("Officer slots: " + slotsPerCopy);
+                            if (ShipCrew.IsBridge(AvailableShipComponents[i]))
+                                ImGui.Text("Bridge");
                         }
 
                         DisplayHelpers.DescriptiveTooltip(AvailableShipComponents[i].Name, AvailableShipComponents[i].TemplateName, AvailableShipComponents[i].Description, TooltipExtension);
@@ -612,8 +896,8 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if(ImGui.SmallButton("+ Add###add-component-" + i))
                     {
-                        SelectedComponents.Add((AvailableShipComponents[i], 1));
-                        DesignChanged = true;
+                        ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
+                        MarkEdited();
                     }
                 }
 
@@ -632,127 +916,300 @@ namespace Pulsar4X.Client
             _imagecreated = true;
         }
 
-        internal void DisplayStats()
+        /// <summary>The statistics, one table of sections at the top of the right column.</summary>
+        internal void DisplayStats(IReadOnlyList<StatSectionRows> sections)
         {
-            DisplayHelpers.Header("Statisitcs", "The attributes of the ship are calculated based on the components you have added to the design.");
+            DisplayHelpers.Header("Statistics", "The attributes of the ship are calculated based on the components you have added to the design.");
+            DisplayStatsTable("DesignStatsTables", sections, 0, sections.Count);
+            ImGui.NewLine();
+        }
 
-            UpdateShipStats();
-            if(ImGui.BeginTable("DesignStatsTables", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchSame))
+        void DisplayStatsTable(string id, IReadOnlyList<StatSectionRows> sections, int from, int to)
+        {
+            if (from >= to)
+                return;
+            if (!ImGui.BeginTable(id, 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+                return;
+            ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.WidthStretch, 0.55f);
+            ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch, 0.45f);
+            for (int i = from; i < to; i++)
             {
-                ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.None);
-                ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.None);
-                ImGui.TableHeadersRow();
+                // Each draws the number of rows StatSections counts for it.
+                switch (sections[i].Section)
+                {
+                    case StatSection.Mass: DisplayMassStats(); break;
+                    case StatSection.Crew: DisplayCrewStats(); break;
+                    case StatSection.Propulsion: DisplayPropulsionStats(); break;
+                    case StatSection.Warp: DisplayWarpStats(); break;
+                    case StatSection.Jump: DisplayJumpStats(); break;
+                    case StatSection.Power: DisplayPowerStats(); break;
+                    case StatSection.Cargo: DisplayCargoStats(); break;
+                }
+            }
+            ImGui.EndTable();
+        }
 
-                ImGui.TableNextColumn();
-                ImGui.Text("Gross Tonnage");
-                ImGui.TableNextColumn();
-                ImGui.Text(_grossTonnage.ToString(Styles.IntFormat));
+        void DisplayMassStats()
+        {
+            StatSectionHeader("Mass");
 
-                ImGui.TableNextColumn();
-                ImGui.Text("Mass (Dry)");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Mass(_massDry));
+            ImGui.TableNextColumn();
+            ImGui.Text("Mass");
+            ImGui.TableNextColumn();
+            ImGui.Text(Stringify.Mass(_massDry));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Dry. Wet: " + Stringify.Mass(_massWet) + "\nVolume: " + Stringify.Volume(_volume));
+        }
+
+        void DisplayCrewStats()
+        {
+            StatSectionHeader("Crew");
+
+            ImGui.TableNextColumn();
+            ImGui.Text("Crew / Bunks");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Part crew when the design has a bridge; 0 when it is automated (no bridge).\nBunks come from crew quarters only. Bridge cabins are officer slots, not bunks.");
+            ImGui.TableNextColumn();
+            if (_designAutomated)
+            {
+                ImGui.TextUnformatted("0  " + CrewRules.AutomatedLabel);
                 if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("No bridge: this design is automated. It needs no crew, bunks or officer slots, and a finished ship takes no orders of its own.");
+            }
+            else
+            {
+                bool bunkShort = _crewBerths < _designCrew;
+                ImGui.PushStyleColor(ImGuiCol.Text, bunkShort ? CrewBars.ShortColour : Styles.GoodColor);
+                ImGui.TextUnformatted(_designCrew.ToString(Styles.IntFormat) + " / " + _crewBerths.ToString(Styles.IntFormat));
+                ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered() && _berthRows.Count + _slotRows.Count > 0)
                 {
-                    ImGui.SetTooltip("Wet: " + Stringify.Mass(_massDry + _fuelStoreMass));
+                    ImGui.BeginTooltip();
+                    ImGui.TextUnformatted(string.Join("\n", SelectedComponents.Where(c => c.count > 0 && c.design != null && c.design.CrewReq != 0)
+                        .Select(c => $"{c.design.Name}: {c.design.CrewReq} crew x {c.count} = {c.design.CrewReq * c.count}")
+                        .Concat(_berthRows)));
+                    ImGui.EndTooltip();
                 }
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Total Thrust");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Thrust(_tn));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Thrust to Mass Ratio");
-                ImGui.TableNextColumn();
-                ImGui.Text(_ttwr.ToString(Styles.DecimalFormat));
-
-                ImGui.TableNextColumn();
-                var fuelName = _fuelType?.Name ?? "Unknown";
-                ImGui.Text("Fuel Capacity (" + fuelName + ")");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Mass(_fuelStoreMass));
                 ImGui.SameLine();
-                ImGui.Text(Stringify.VolumeLtr(_fuelStoreVolume));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Delta V");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Velocity(_dv));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Warp Speed");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Velocity(_wspd));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Warp Bubble Creation");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Power(_wcc));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Warp Bubble Sustain");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Power(_wsc));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Warp Bubble Collapse");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Power(_wec));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Energy Output");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Power(_egen));
-
-                ImGui.TableNextColumn();
-                ImGui.Text("Energy Storage");
-                ImGui.TableNextColumn();
-                ImGui.Text(Stringify.Energy(_estor));
-
-                if (_cvol > 0)
-                {
-                    ImGui.TableNextColumn();
-                    ImGui.Text("Cargo Storage");
-                    ImGui.TableNextColumn();
-                    ImGui.Text(Stringify.VolumeLtr(_cvol));
-
-
-                    ImGui.TableNextColumn();
-                    ImGui.Text("Cargo Transfer Rate");
-                    ImGui.TableNextColumn();
-                    if(_trate == 0)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-                    ImGui.Text(Stringify.Mass(_trate));
-                    if(_trate == 0)
-                        ImGui.PopStyleColor();
-                    ImGui.TableNextColumn();
-                    ImGui.Text("Cargo Transfer Range");
-                    ImGui.TableNextColumn();
-                    if(_trnge == 0)
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-                    ImGui.Text(Stringify.Velocity(_trnge));
-                    if(_trnge == 0)
-                        ImGui.PopStyleColor();
-
-                }
-
-                ImGui.EndTable();
+                PowerBars.InlineBar(CrewBars.Fill(_crewBerths, _designCrew), bunkShort ? CrewBars.ShortColour : PowerRing.FullColour, 48f);
             }
 
-            ImGui.NewLine();
+            ImGui.TableNextColumn();
+            ImGui.Text("Officer slots");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Officer slots on the bridge, including the captain's. A bridge with no slot cannot take a captain.");
+            ImGui.TableNextColumn();
+            bool noSlot = !_designAutomated && _officerSlots < 1;
+            ImGui.PushStyleColor(ImGuiCol.Text, noSlot ? CrewBars.ShortColour : Styles.GoodColor);
+            ImGui.TextUnformatted(_officerSlots.ToString(Styles.IntFormat));
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered() && _slotRows.Count > 0)
+            {
+                ImGui.BeginTooltip();
+                ImGui.TextUnformatted(string.Join("\n", _slotRows));
+                ImGui.EndTooltip();
+            }
+        }
+
+        void DisplayPropulsionStats()
+        {
+            StatSectionHeader("Propulsion");
+
+            string ttmTip = "Acceleration in metres per second squared (m/s²).\nTotal thrust: " + Stringify.Thrust(_tn);
+            ImGui.TableNextColumn();
+            ImGui.Text("Thrust to Mass Ratio");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(ttmTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(ThrustToMassFormat.Format(_ttwr) + " m/s²");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(ttmTip);
+
+            ImGui.TableNextColumn();
+            ImGui.Text("Delta V");
+            ImGui.TableNextColumn();
+            ImGui.Text(Stringify.Velocity(_dv));
+
+            if (ShipDesignUi.ShowFuel(_hasFuelStorage))
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text("Fuel (" + (_fuelType?.Name ?? "Unknown") + ")");
+                ImGui.TableNextColumn();
+                ImGui.Text(Stringify.Mass(_fuelStoreMass));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(Stringify.Volume(_fuelStoreVolume) + " of tankage");
+            }
+        }
+
+        void DisplayWarpStats()
+        {
+            StatSectionHeader("Warp");
+
+            string speedTip = "Drive speed with empty holds and tanks.\nFalling toward a star it is capped by the drive's bleed.\nClimbing away from a star it is limited by plant output and the loaded mass.\nWarp power " + _wpow.ToString("N0") + ".";
+            ImGui.TableNextColumn();
+            ImGui.Text("Max warp speed (empty)");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(speedTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(Stringify.Velocity(_wspd));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(speedTip);
+
+            string bubbleTip = "Power while the bubble is held.\nCreation: " + Stringify.Power(_wcc) + "\nCollapse: " + Stringify.Power(_wec);
+            ImGui.TableNextColumn();
+            ImGui.Text("Bubble Sustain");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(bubbleTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(Stringify.Power(_wsc));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(bubbleTip);
+        }
+
+        void DisplayJumpStats()
+        {
+            StatSectionHeader("Jump");
+
+            foreach (var row in _jumpRows)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text(row.Label);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+                ImGui.TableNextColumn();
+                if (row.Short)
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                ImGui.Text(row.Value);
+                if (row.Short)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(row.Tooltip);
+            }
+        }
+
+        void DisplayPowerStats()
+        {
+            StatSectionHeader("Power");
+
+            RefreshSolarAt1AU(force: false);
+            var power = ShipDesignUi.SummarisePower(_egen, _solarArea, _solar.Output, _lifeSupportPower, _auxPower);
+
+            string outputTip = "Generators: " + Stringify.Power(_egen);
+            if (double.IsNaN(_solarArea))
+                outputTip += "\nSolar: invalid collector data or area overflow.";
+            else if (_solarArea > 0)
+            {
+                outputTip += "\nSolar collectors: " + Stringify.Quantity(_solarArea) + " m²";
+                outputTip += double.IsFinite(_solar.Output)
+                    ? "\n" + _solar.Label + ": " + Stringify.Power(_solar.Output) + "\n" + _solar.Tooltip("What the fitted collectors absorb")
+                    : "\nSolar output depends on local illumination and spectrum (no star to measure against).";
+            }
+            ImGui.TableNextColumn();
+            ImGui.Text("Output");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
+            ImGui.TableNextColumn();
+            ImGui.Text(power.SolarUnknown ? Stringify.Power(power.Output) + " + solar" : Stringify.Power(power.Output));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(outputTip);
+
+            string drawTip = "Life support: " + Stringify.Power(_lifeSupportPower)
+                + "\n  people capacity " + _lifeSupportCapacity.ToString(Styles.IntFormat)
+                + " (crew the bunks hold, plus the captain when a slot exists),"
+                + "\n  " + Stringify.Power(_lifeSupportPerCrew) + " per person × "
+                + _lifeSupportFactor.ToString(Styles.DecimalFormat) + " life-support factor."
+                + "\nComponent loads: " + Stringify.Power(_auxPower);
+            foreach (var line in _auxPowerLines)
+                drawTip += "\n  " + line;
+            drawTip += "\nWarp bubble costs are under Warp.";
+            if (power.Deficit)
+                drawTip += _solarArea > 0
+                    ? "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " even with solar output at 1 AU from " + _solar.StarName + "."
+                    : "\nDeficit " + Stringify.Power(power.Draw - power.Output) + " with no solar collectors fitted.";
+            ImGui.TableNextColumn();
+            ImGui.Text("Draw");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(drawTip);
+            ImGui.TableNextColumn();
+            if (power.Deficit)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+            ImGui.Text(Stringify.Power(power.Draw));
+            if (power.Deficit)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(drawTip);
+
+            ImGui.TableNextColumn();
+            ImGui.Text("Storage");
+            ImGui.TableNextColumn();
+            ImGui.Text(Stringify.Energy(_estor));
+        }
+
+        void DisplayCargoStats()
+        {
+            StatSectionHeader("Cargo");
+
+            foreach (var store in _cargoByType)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text(store.TypeName + " Storage");
+                ImGui.TableNextColumn();
+                ImGui.Text(Stringify.Volume(store.Volume));
+            }
+
+            string transferTip = "How quickly this design can move cargo when it is doing the handling.\nRange: " + Stringify.Velocity(_trnge);
+            bool noHandling = _trate == 0 || _trnge == 0;
+            ImGui.TableNextColumn();
+            ImGui.Text("Cargo Transfer Rate");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(transferTip);
+            ImGui.TableNextColumn();
+            if (noHandling)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+            ImGui.Text(Stringify.Mass(_trate));
+            if (noHandling)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(transferTip);
+        }
+
+        /// <summary>Warnings, the design's name and flags, why it is invalid, and Save.</summary>
+        internal void DisplayDetails()
+        {
+            // Warp / fuel warnings (red) and crew warnings (amber), wrapped to the panel's full width.
+            if (_warpWarnings.Count > 0 || _crewWarnings.Count > 0)
+            {
+                ImGui.PushTextWrapPos(0f);
+                foreach (var warning in _warpWarnings)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                    ImGui.TextWrapped(warning.Replace("%", "%%"));
+                    ImGui.PopStyleColor();
+                }
+                // An under-berthed ship still launches, under-crewed.
+                foreach (var warning in _crewWarnings)
+                    CrewBars.Warning(warning);
+                ImGui.PopTextWrapPos();
+                ImGui.NewLine();
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             ImGui.Text("Details");
             ImGui.PopStyleColor();
             ImGui.Separator();
 
-            ImGui.Text("Design Name:");
-            ImGui.InputText("###Design Name", SelectedDesignName, (uint)SelectedDesignName.Length);
+            ImGui.Text(_dirty ? "Design Name: *" : "Design Name:");
+            if (ImGui.IsItemHovered() && _dirty)
+                ImGui.SetTooltip("This design has unsaved changes.");
+            if (ImGui.InputText("###Design Name", SelectedDesignName, (uint)SelectedDesignName.Length))
+                _dirty = true;
             ImGui.NewLine();
             ImGui.Text("Is Obsolete?");
-            ImGui.Checkbox("###IsObsolete", ref SelectedDesignObsolete);
+            if (ImGui.Checkbox("###IsObsolete", ref SelectedDesignObsolete))
+                _dirty = true;
             ImGui.Text("Tanker");
-            ImGui.Checkbox("###Tanker", ref SelectedDesignTanker);
+            if (ImGui.Checkbox("###Tanker", ref SelectedDesignTanker))
+                _dirty = true;
             if (ImGui.IsItemHovered())
             {
                 string hint = "Fleet role: park at a survey parent, do not take survey jobs.";
@@ -762,20 +1219,53 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(hint);
             }
 
-            if(!IsDesignValid())
+            var invalidReasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea);
+            if (invalidReasons.Count > 0)
             {
                 ImGui.NewLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
                 ImGui.Text("Current design is invalid!");
-                // TODO: tell the player what is invalid about their design
                 if(ImGui.IsItemHovered())
                     ImGui.SetTooltip("You will not be able to construct ships with an invalid design.");
+                foreach (var reason in invalidReasons)
+                    ImGui.TextWrapped(reason);
                 ImGui.PopStyleColor();
             }
 
-            foreach (var warning in Warnings())
+            // Advisory only: the design still saves and builds. Checked per frame, since a part can be
+            // marked obsolete without the design changing.
+            var obsoleteParts = ObsoleteDesignUi.PartsWarning(
+                SelectedComponents.Where(c => c.count > 0 && c.design != null),
+                c => c.design.Name, c => c.design.IsObsolete);
+            if (obsoleteParts != null)
             {
-                ImGui.Text(warning);
+                ImGui.NewLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                ImGui.TextWrapped(obsoleteParts);
+                ImGui.PopStyleColor();
+            }
+
+            // Advisory only, like the obsolete line: prototypes save on a design but cannot be built until researched.
+            var prototypeParts = PrototypeDesignUi.PartsWarning(
+                SelectedComponents.Where(c => c.count > 0 && c.design != null),
+                c => c.design.UniqueID, c => DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, c.design));
+            if (prototypeParts != null)
+            {
+                ImGui.NewLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, PrototypeDesignUi.Colour);
+                ImGui.TextWrapped(prototypeParts);
+                ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(PrototypeDesignUi.Tooltip);
+            }
+
+            // Advisory only: a transfer sums both ends' handling (CargoTransferProcessor.CalcTransferRate),
+            // so a hold without its own handling still loads and unloads where the other side has some.
+            if (_cvol > 0 && (_trate == 0 || _trnge == 0))
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
+                ImGui.TextWrapped("No onboard cargo handling. Transfers require cargo-handling capability at the other location.");
+                ImGui.PopStyleColor();
             }
 
             if (_saveError != null)
@@ -788,12 +1278,13 @@ namespace Pulsar4X.Client
 
             ImGui.NewLine();
             NewShipButton();
-            ImGui.SameLine();
-            ImGui.Checkbox("Show Pic", ref displayimage);
-            ImGui.NewLine();
+        }
 
-            var size = ImGui.GetContentRegionAvail();
-            DisplayImage(size.X, size.Y);
+        /// <summary>Recomputes <see cref="_solar"/> when the design changed (<paramref name="force"/>) or the viewed system changed.</summary>
+        void RefreshSolarAt1AU(bool force)
+        {
+            var lifecycle = GameLifecycle.Instance;
+            _solar.Refresh(lifecycle?.SelectedSystem, _factionInfoDB, lifecycle?.Faction?.Id ?? -1, SelectedComponents, force);
         }
 
         private void UpdateShipStats()
@@ -824,13 +1315,18 @@ namespace Pulsar4X.Client
             Dictionary<string, double> cstore = new Dictionary<string, double>();
 
             double volume = 0;
+            bool hasWarpDrive = false;
+            bool hasEngine = false;
 
             foreach (var component in SelectedComponents)
             {
+                if (component.count <= 0 || component.design == null)
+                    continue;
                 mass += component.design.MassPerUnit * component.count;
                 volume += component.design.VolumePerUnit * component.count;
                 if (component.design.HasAttribute<NewtonionThrustAtb>())
                 {
+                    hasEngine = true;
                     var atb = component.design.GetAttribute<NewtonionThrustAtb>();
                     ev = atb.ExhaustVelocity;
                     fu += atb.FuelBurnRate * component.count;
@@ -840,6 +1336,7 @@ namespace Pulsar4X.Client
 
                 if (component.design.HasAttribute<WarpDriveAtb>())
                 {
+                    hasWarpDrive = true;
                     var atb = component.design.GetAttribute<WarpDriveAtb>();
                     wp += atb.WarpPower * component.count;
                     wcc += atb.BubbleCreationCost * component.count;
@@ -890,9 +1387,7 @@ namespace Pulsar4X.Client
             _armorMass = ShipDesign.GetArmorMass(_profile, _factionInfoDB.Data.CargoGoods);
             mass += (long)Math.Round(_armorMass);
 
-            var K = 0.2 + 0.02 * Math.Log10(volume);
-
-            _grossTonnage = volume * K; // GT = V * K from: https://en.wikipedia.org/wiki/Gross_tonnage
+            _volume = volume;
             _massDry = mass;
             _tn = tn;
             _ttwr = (tn / mass) * 0.01;
@@ -900,7 +1395,62 @@ namespace Pulsar4X.Client
             _wec = wec;
             _wsc = wsc;
             _wspd = WarpMath.MaxSpeedCalc(wp, mass);
+            _wpow = wp;
+            var designParts = SelectedComponents
+                .Where(c => c.count > 0 && c.design != null)
+                .Select(c => new CrewRules.DesignPart(
+                    c.design.CrewReq,
+                    ShipCrew.BerthsPer(c.design),
+                    ShipCrew.SlotsPer(c.design),
+                    ShipCrew.IsBridge(c.design),
+                    c.count));
+            var crewTotals = CrewRules.Totals(designParts);
+            _designCrew = crewTotals.Crew;
+            _crewBerths = crewTotals.Bunks;
+            _officerSlots = crewTotals.OfficerSlots;
+            _designAutomated = crewTotals.Automated;
+            _crewWarnings = CrewRules.DesignWarnings(crewTotals).ToList();
+            _berthRows = SelectedComponents
+                .Where(c => c.count > 0 && c.design != null)
+                .Select(c => (c.design.Name, c.count, per: ShipCrew.BerthsPer(c.design)))
+                .Where(r => r.per > 0)
+                .Select(r => $"{r.Name}: {r.per} bunks x {r.count} = {r.per * r.count}")
+                .ToList();
+            _slotRows = SelectedComponents
+                .Where(c => c.count > 0 && c.design != null)
+                .Select(c => (c.design.Name, c.count, per: ShipCrew.SlotsPer(c.design)))
+                .Where(r => r.per > 0)
+                .Select(r => $"{r.Name}: {r.per} officer slots x {r.count} = {r.per * r.count}")
+                .ToList();
             _egen = egen;
+            _solarArea = ShipDesign.GetSolarCollectionArea(SelectedComponents);
+
+            var factionEntity = GameLifecycle.Instance?.Faction;
+            _lifeSupportPerCrew = factionEntity?.Manager?.Game?.Settings?.ShipLifeSupport_kWPerCrew
+                ?? GameLifecycle.Instance?.Game?.Settings?.ShipLifeSupport_kWPerCrew
+                ?? Pulsar4X.Engine.GameSettings.DefaultShipLifeSupport_kWPerCrew;
+            _lifeSupportFactor = CrewTech.LifeSupportFactor(_factionInfoDB.Data);
+            _lifeSupportCapacity = crewTotals.PeopleCapacity;
+            _lifeSupportPower = _lifeSupportCapacity * _lifeSupportPerCrew * _lifeSupportFactor;
+            // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row
+            // above, and warns when a Newtonian engine has no tank for its fuel.
+            _warpWarnings = WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew,
+                _factionInfoDB.Data.CargoGoods);
+            RefreshSolarAt1AU(force: true);
+
+            _auxPower = 0;
+            _auxPowerLines = new List<string>();
+            foreach (var c in SelectedComponents)
+            {
+                if (c.count <= 0 || c.design == null)
+                    continue;
+                if (!c.design.TryGetAttribute<PowerConsumerAtb>(out var consumer) || !(consumer.Draw_kW > 0))
+                    continue;
+                double draw = consumer.Draw_kW * c.count;
+                _auxPower += draw;
+                _auxPowerLines.Add($"{c.design.Name} x{c.count}: {Stringify.Power(draw)}");
+            }
+
             _estor = estor;
             _trate = cargoTransfer.rate;
             if(double.IsNaN(cargoTransfer.range))
@@ -908,9 +1458,13 @@ namespace Pulsar4X.Client
             else
                 _trnge = cargoTransfer.range;
             //double fuelMass = 0;
+            // Reset first, so removing the last tank (or engine) doesn't leave the old capacity showing.
+            _fuelType = null;
+            _fuelStoreVolume = 0;
+            _fuelStoreMass = 0;
             if (thrusterFuel.IsNotNullOrEmpty())
             {
-                _fuelType = _factionInfoDB.Data.CargoGoods.GetAny(thrusterFuel);
+                _fuelType = DesignerWidgetHelper.FindGood(_factionInfoDB, thrusterFuel);
                 if (_fuelType != null && cstore.ContainsKey(_fuelType.CargoTypeID))
                 {
                     _fuelStoreVolume = cstore[_fuelType.CargoTypeID];
@@ -927,19 +1481,103 @@ namespace Pulsar4X.Client
                     _cvol += store.Value;
             }
 
+            _hasWarpDrive = hasWarpDrive;
+            _jumpRows = JumpDriveStats.ForShipDesign(SelectedComponents, _massDry);
+            _hasNewtonianEngine = hasEngine;
+            _hasFuelStorage = _fuelStoreVolume > 0;
+            // The fuel's store is the Propulsion fuel row, so it is not listed again under Cargo.
+            _cargoByType = ShipDesignUi.CapacitiesByType(ShipDesignUi.WithoutFuelStore(cstore, _fuelType?.CargoTypeID), id =>
+            {
+                if (_factionInfoDB.Data.CargoTypes.TryGetValue(id, out var type))
+                    return type.Name;
+                return id;
+            });
+
             _massWet = _massDry + _fuelStoreMass;
             _dv = OrbitMath.TsiolkovskyRocketEquation(_massWet, _massDry, ev);
 
             DesignChanged = false;
         }
 
-        private bool IsDesignValid()
+        void MarkEdited()
         {
-            return _massDry > 0 &&
-                    _tn > 0 &&
-                    _ttwr > 0 &&
-                    _egen > 0 &&
-                    _estor > 0;
+            DesignChanged = true;
+            _dirty = true;
+        }
+
+        void RequestIfClean(Action action)
+        {
+            if (!_dirty)
+            {
+                action();
+                return;
+            }
+            _pendingDiscard = action;
+        }
+
+        void DrawUnsavedPopup()
+        {
+            if (_pendingDiscard != null)
+                ImGui.OpenPopup("###unsaved-ship-design");
+
+            bool open = true;
+            if (ImGui.BeginPopupModal("Unsaved Changes###unsaved-ship-design", ref open, ImGuiWindowFlags.AlwaysAutoResize))
+            {
+                ImGui.Text("This design has unsaved changes.");
+                ImGui.Text("Discard them and continue?");
+                ImGui.Spacing();
+                if (ImGui.Button("Discard", new Vector2(120, 0)))
+                {
+                    var action = _pendingDiscard;
+                    _pendingDiscard = null;
+                    _dirty = false;
+                    ImGui.CloseCurrentPopup();
+                    action?.Invoke();
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("Cancel", new Vector2(120, 0)))
+                {
+                    _pendingDiscard = null;
+                    ImGui.CloseCurrentPopup();
+                }
+                ImGui.EndPopup();
+            }
+            else if (!open)
+            {
+                _pendingDiscard = null;
+            }
+        }
+
+        void StatSectionHeader(string title)
+        {
+            ImGui.TableNextColumn();
+            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            ImGui.Text(title);
+            ImGui.PopStyleColor();
+            ImGui.TableNextColumn();
+            ImGui.Dummy(Vector2.Zero);
+        }
+
+        // The invalid banner and its explanations share the same predicates. Keep strict > 0:
+        // !(value > 0) also explains NaN (for example 0 / 0 thrust-to-mass on an empty design).
+        // Warp and cargo handling are not validity requirements.
+        public static List<string> GetInvalidDesignReasons(double mass, double thrust, double thrustToMass,
+            double energyGeneration, double energyStorage, double solarCollectionArea = 0)
+        {
+            var reasons = new List<string>();
+            if (!(mass > 0))
+                reasons.Add("Design mass must be greater than zero.");
+            if (!(thrust > 0))
+                reasons.Add("Newtonian thrust must be greater than zero.");
+            if (!(thrustToMass > 0))
+                reasons.Add("Thrust-to-mass ratio must be greater than zero.");
+            if (!(energyGeneration > 0) && !(solarCollectionArea > 0))
+                reasons.Add(double.IsNaN(solarCollectionArea)
+                    ? "Solar collector data is invalid or its total area overflows. Check the panel designs."
+                    : "Add a working generator or solar collector to generate energy.");
+            if (!(energyStorage > 0))
+                reasons.Add("Energy storage must be greater than zero.");
+            return reasons;
         }
 
         internal bool CheckDisplayImage(float maxwidth, float maxheight, float checkwidth)
@@ -983,25 +1621,6 @@ namespace Pulsar4X.Client
 
                 ImGui.Image(_shipImgPtr.ToTextureRef(), new System.Numerics.Vector2(rawimagewidth * scale, rawimageheight * scale));
             }
-        }
-
-        private List<string> Warnings()
-        {
-            List<string> warnings = new List<string>();
-            if (_cvol > 0 && _trate == 0 || _trnge == 0)
-            {
-                warnings.Add("This ship has cargo space but no way to transfer cargo by itself");
-            }
-            if (_wspd == 0)
-            {
-                warnings.Add("This ship has no warp ability");
-            }
-
-            if (_ttwr == 0)
-            {
-                warnings.Add("This ship has no newtonion thrust");
-            }
-            return warnings;
         }
     }
 }

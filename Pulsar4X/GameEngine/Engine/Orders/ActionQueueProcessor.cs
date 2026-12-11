@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Ships;
 
 namespace GameEngine.Engine.Orders
 {
@@ -44,12 +47,24 @@ namespace GameEngine.Engine.Orders
         {
             if(entity.TryGetDataBlob<ActionQueueDB>(out var orderableDB))
             {
+                // Give back a cargo transfer whose other half is gone (see CargoTransferOrphans).
+                Pulsar4X.Storage.CargoTransferOrphans.Sweep(entity, atDateTime);
+
                 int mask = 0;
                 bool wakeAgent = false;
+                // The instance-processor copy is a second Activator instance and is
+                // never Init'd, so _game is null on WakeActionQueue / HandleOrder.
+                // The hotloop copy is Init'd. Always take Game from the entity.
+                var game = entity.Manager?.Game ?? _game;
+                // PauseTime cancels the running step's CTS. Yield unstarted work in
+                // this same pass so a warp drop-in that just paused does not start
+                // circularise at this same instant.
+                bool pulseStopping = game != null && game.TimePulse.IsStopping;
 
                 foreach(var entityCommand in orderableDB.ActionList)
                 {
-                    if(entityCommand.Status == ActionStatus.Succeeded)
+                    if(entityCommand.Status == ActionStatus.Succeeded
+                        || entityCommand.Status == ActionStatus.Failed)
                         continue;
 
                     // Processor-side truth can lead Status: warp drop-in sets IsAtTarget
@@ -58,12 +73,23 @@ namespace GameEngine.Engine.Orders
                     // lane until the agent drops unstarted follow-ons and Plan()s.
                     if (entityCommand.IsFinished())
                     {
-                        entityCommand.Status = ActionStatus.Succeeded;
+                        // IsFinished may already have set Failed (short ΔV, and the like).
+                        // A success is the only status this loop fills in.
+                        if (entityCommand.Status != ActionStatus.Failed)
+                            entityCommand.Status = ActionStatus.Succeeded;
                         if (!string.IsNullOrEmpty(entityCommand.ParentGoalId))
                         {
                             wakeAgent = true;
                             if (entityCommand.IsBlocking)
                                 mask = mask | ((int)entityCommand.ActionLanes);
+                        }
+                        // One-shot at finish, only for this order (it was current).
+                        // Warp drop-in takes this path; PauseOnAction is left set
+                        // through departure so it fires here, not at TryStartWarp.
+                        if (entityCommand.PauseOnAction)
+                        {
+                            if (HaltOnOneShot(entityCommand, atDateTime))
+                                pulseStopping = true;
                         }
                         continue;
                     }
@@ -76,15 +102,17 @@ namespace GameEngine.Engine.Orders
                         }
                         if (atDateTime >= entityCommand.ActionOnDate)
                         {
-                            if(entityCommand.PauseOnAction &! entityCommand.IsRunning)
+                            // Not current-and-starting while the pulse is already
+                            // stopping: a follower with a past ActionOnDate must not
+                            // halt or Execute during the earlier warp's drop-in pass.
+                            if (pulseStopping && !entityCommand.IsRunning)
+                                continue;
+
+                            if (entityCommand.PauseOnAction && !entityCommand.IsRunning
+                                && entityCommand is not WarpMoveAction)
                             {
-                                var e = Event.Create(EventType.OrdersHalt,
-                                                        atDateTime,
-                                                        "",
-                                                        entityCommand.RequestingFactionGuid,
-                                                        entityCommand.EntityCommanding.Manager.ManagerID,
-                                                        entityCommand.EntityCommandingGuid);
-                                EventManager.Instance.Publish(e);
+                                if (HaltOnOneShot(entityCommand, atDateTime))
+                                    pulseStopping = true;
                             }
                             entityCommand.Execute(atDateTime);
                         }
@@ -106,7 +134,12 @@ namespace GameEngine.Engine.Orders
 
                     if (action.IsFinished())
                     {
-                        if (action.Status != ActionStatus.Succeeded)   // transition
+                        if (action.Status == ActionStatus.Failed)
+                        {
+                            if (!string.IsNullOrEmpty(action.ParentGoalId))
+                                wakeAgent = true;
+                        }
+                        else if (action.Status != ActionStatus.Succeeded)   // transition
                         {
                             action.Status = ActionStatus.Succeeded;
                             if (!string.IsNullOrEmpty(action.ParentGoalId))
@@ -119,11 +152,56 @@ namespace GameEngine.Engine.Orders
                     }
                 }
 
-                orderableDB.ActionList.RemoveAll(e => e.IsFinished() && string.IsNullOrEmpty(e.ParentGoalId));
+                orderableDB.ActionList.RemoveAll(e =>
+                    e.Status != ActionStatus.Failed
+                    && e.IsFinished()
+                    && string.IsNullOrEmpty(e.ParentGoalId));
+
+                // A finished line of a goal the ship no longer holds (a new order replaced it)
+                // has no agent to remove it. Left in place it shows as the ship's order forever.
+                if (entity.HasDataBlob<ShipInfoDB>())
+                {
+                    entity.TryGetDataBlob<GoalsDB>(out var goals);
+                    string? active = goals?.ActiveGoal?.Id;
+                    string? given = goals?.GivenGoal?.Id;
+                    orderableDB.ActionList.RemoveAll(e =>
+                        e.Status is ActionStatus.Succeeded or ActionStatus.Failed
+                        && !string.IsNullOrEmpty(e.ParentGoalId)
+                        && e.ParentGoalId != active
+                        && e.ParentGoalId != given);
+                }
 
                 if (wakeAgent)//run the agent to check off goal progression.
                     AgentProcessor.RunAgentNow(entity, atDateTime);
             }
+        }
+
+        /// <summary>
+        /// One-shot PauseOnAction: publish OrdersHalt, pause the pulse ourselves
+        /// (OrdersHalt is off by default and is not a standing special case), then
+        /// clear the flag so unpause does not re-halt. Does not touch OrdersCompleted.
+        /// Returns whether the clock was told to stop (a faction that may not halt it does not).
+        /// </summary>
+        bool HaltOnOneShot(EntityAction action, DateTime atDateTime)
+        {
+            var commanded = action.EntityCommanding;
+            string name = commanded != null && commanded.TryGetDataBlob<NameDB>(out var names)
+                ? names.GetName(action.RequestingFactionGuid)
+                : "";
+            string message = string.IsNullOrEmpty(name) ? action.Name : $"{name}: {action.Name}";
+            var ev = Event.Create(
+                EventType.OrdersHalt,
+                atDateTime,
+                message,
+                action.RequestingFactionGuid,
+                commanded?.Manager?.ManagerID,
+                action.EntityCommandingGuid);
+            var game = action.EntityCommanding?.Manager?.Game ?? _game;
+            game?.Events.Publish(ev);
+            var pulse = game?.TimePulse;
+            bool stopped = pulse?.PauseTime(action.RequestingFactionGuid, ev, action.Name) ?? false;
+            action.PauseOnAction = false;
+            return stopped;
         }
     }
 }

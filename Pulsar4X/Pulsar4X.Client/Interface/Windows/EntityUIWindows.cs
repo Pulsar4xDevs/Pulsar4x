@@ -13,6 +13,14 @@ namespace Pulsar4X.Client
     }
 
     //a do nothing helper class that is plugged into generics for static checks
+    public class ZoomToThisBlankMenuHelper : UniquePulsarGuiWindow<ZoomToThisBlankMenuHelper>
+    {
+        internal override void Display()
+        {
+        }
+    }
+
+    //a do nothing helper class that is plugged into generics for static checks
     public class GotoSystemBlankMenuHelper : UniquePulsarGuiWindow<GotoSystemBlankMenuHelper>
     {
         internal override void Display()
@@ -32,7 +40,7 @@ namespace Pulsar4X.Client
     }
 
     //has all initialization rutines for common entity management related UI windows, also has a function that checks if a window can be opened for a given EntityState
-    public class EntityUIWindows
+    public static class EntityUIWindows
     {
         /// <summary>The clicked entity's faction-scoped snapshot. The views the server projected
         /// for this faction gate which actions make sense (and visibility/ownership rules are
@@ -46,7 +54,7 @@ namespace Pulsar4X.Client
         internal static bool CheckIfCanOpenWindow(Type T, EntityState entityState, GlobalUIState state)
         {
             // Always-available actions that don't read the entity.
-            if (T == typeof(PinCameraBlankMenuHelper) || T == typeof(SelectPrimaryBlankMenuHelper)
+            if (T == typeof(PinCameraBlankMenuHelper) || T == typeof(ZoomToThisBlankMenuHelper) || T == typeof(SelectPrimaryBlankMenuHelper)
                 || T == typeof(RenameWindow))
             {
                 return true;
@@ -83,7 +91,16 @@ namespace Pulsar4X.Client
             {
                 //If the user has requested a menu be opened and if
                 //Menu is pin menu
-                if (T == typeof(PinCameraBlankMenuHelper))
+                if (T == typeof(ZoomToThisBlankMenuHelper))
+                {
+                    MapZoomTo.ZoomAndPin(_state, _entityState);
+                    if (managesUIPopUps)
+                    {
+                        ImGui.CloseCurrentPopup();
+                    }
+                }
+                //Menu is pin menu
+                else if (T == typeof(PinCameraBlankMenuHelper))
                 {
                     if (_entityState.StarSystemId != null)
                         _state.Camera.PinToEntity(_entityState.Id, _entityState.StarSystemId, _state);
@@ -115,7 +132,7 @@ namespace Pulsar4X.Client
                     ChangeCurrentOrbitWindow.GetInstance(_entityState).ToggleActive();
                     _state.ActiveWindow = ChangeCurrentOrbitWindow.GetInstance(_entityState);
                 }
-                //Menu is ficrecontrol menu
+                //Menu is fire control menu
                 else if (T == typeof(FireControl))
                 {
                     var instance = FireControl.GetInstance(_entityState);
@@ -156,30 +173,44 @@ namespace Pulsar4X.Client
                 }
                 else if (T == typeof(OrdersListWindow))
                 {
-                    var instance = OrdersListWindow.GetInstance(_entityState, _state);
-                    instance.ToggleActive();
+                    _state.WindowManager.ActivateOrderListWindow(_entityState);
                 }
             }
         }
 
         public static bool CheckOpenUIWindow(Type T, EntityState _entityState, GlobalUIState _state)
         {
-            //If the user has requested a menu be opened and if
-            bool returnval;
-
             // Global Windows
-            if (T == typeof(WarpOrderWindow)) returnval = WarpOrderWindow.GetInstance(_entityState).GetActive();
-            else if (T == typeof(ChangeCurrentOrbitWindow)) returnval = ChangeCurrentOrbitWindow.GetInstance(_entityState).GetActive();
-            else if (T == typeof(FireControl)) returnval = FireControl.GetInstance(_entityState).GetActive();
-            else if (T == typeof(NavWindow)) returnval = NavWindow.GetInstance(_entityState).GetActive();
-            else if (T == typeof(CreateTransferWindow)) returnval = CreateTransferWindow.GetInstance().GetActive();
-            else if (T == typeof(PowerGenWindow)) returnval = PowerGenWindow.GetInstance().GetActive();
+            if (T == typeof(WarpOrderWindow))
+            {
+                return WarpOrderWindow.GetInstance(_entityState).GetActive();
+            }
+            else if (T == typeof(ChangeCurrentOrbitWindow))
+            {
+                return ChangeCurrentOrbitWindow.GetInstance(_entityState).GetActive();
+            }
+            else if (T == typeof(FireControl))
+            {
+                return FireControl.GetInstance(_entityState).GetActive();
+            }
+            else if (T == typeof(NavWindow))
+            {
+                return NavWindow.GetInstance(_entityState).GetActive();
+            }
+            else if (T == typeof(CreateTransferWindow))
+            {
+                return CreateTransferWindow.GetInstance().GetActive();
+            }
+            else if (T == typeof(PowerGenWindow))
+            {
+                return PowerGenWindow.GetInstance().GetActive();
+            }
             // Instance Windows
-            else if (T == typeof(OrdersListWindow)) returnval = OrdersListWindow.GetInstance(_entityState, _state).GetActive();
-            else returnval = false;
-            return returnval;
-
-
+            else if (T == typeof(OrdersListWindow))
+            {
+                return OrdersListWindow.GetInstance(_entityState).GetActive();
+            }
+            else return false;
         }
     }
 

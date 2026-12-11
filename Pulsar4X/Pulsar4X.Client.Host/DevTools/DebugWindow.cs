@@ -164,20 +164,23 @@ namespace Pulsar4X.Client
             if (!IsActive) return;
 
             _isRunningFrame = true;
-            if(Window.Begin("Debug Window", ref IsActive))
+            using (var w = Window.Scope("Debug Window", ref IsActive))
             {
-                if(ImGui.BeginTabBar("DebugTabs"))
+                if (w.Visible)
                 {
-                    DisplayInfoTab();
-                    DisplayEntitiesTab();
-                    DisplaySystemsTab();
-                    DisplayInstanceProcessorsTab();
-                    DisplayHotLoopProcessorsTab();
+                    if(ImGui.BeginTabBar("DebugTabs"))
+                    {
+                        DisplayInfoTab();
+                        DisplayEntitiesTab();
+                        DisplaySystemsTab();
+                        DisplayInstanceProcessorsTab();
+                        DisplayHotLoopProcessorsTab();
 
-                    ImGui.EndTabBar();
+                        ImGui.EndTabBar();
+                    }
+            
                 }
             }
-            Window.End();
 
             _isRunningFrame = false;
             _dateChangeSinceLastFrame = false;
@@ -254,6 +257,12 @@ namespace Pulsar4X.Client
                         {
                             EntityInspector.DisplayDatablobs(SelectedEntity);
                             ImGui.NewLine();
+                        }
+
+                        if (AgentDebugDisplay.Applies(SelectedEntity)
+                            && ImGui.CollapsingHeader("Agent###AgentHeader", ImGuiTreeNodeFlags.DefaultOpen))
+                        {
+                            AgentDebugDisplay.Display(SelectedEntity, _uiState.GameSettings.GetDateTimeFormat());
                         }
 
 
@@ -337,7 +346,7 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Orbital Period:" + orbitDB.OrbitalPeriod.TotalSeconds);
 
                                 var ke = OrbitMath.KeplerFromOrbitDB(orbitDB);
-                                ImGui.Columns(3);
+                                ImGui.Columns(3, "##debug-entities", true);
                                 ImGui.SetColumnWidth(0, 128);
                                 ImGui.SetColumnWidth(1, 128);
                                 ImGui.SetColumnWidth(2, 128);
@@ -549,7 +558,7 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Current Speed: " + db.CurrentNonNewtonionVectorMS.Length());
                                 ImGui.Text("NewtonionVector " + db.SavedNewtonionVector);
 
-                                ImGui.Text("EDA " + db.PredictedExitTime.ToString());
+                                ImGui.Text("EDA " + DateDisplay.FormatDateTime(db.PredictedExitTime, seconds: true));
                                 double distance = Distance.DistanceBetween(db.EntryPointAbsolute, db.ExitPointAbsolute);
                                 ImGui.Text("Distance " + Stringify.Distance(distance));
                                 ImGui.SameLine();
@@ -560,7 +569,7 @@ namespace Pulsar4X.Client
                                 double speed = ((distance) / totalTime.TotalSeconds);
                                 ImGui.Text("speed2 " + speed);
                                 ImGui.Text("LastDateTime: ");
-                                ImGui.Text(db.LastProcessDateTime.ToString());
+                                ImGui.Text(DateDisplay.FormatDateTime(db.LastProcessDateTime, seconds: true));
                                 ImGui.Text("Time Since Last: ");
                                 var timelen = _uiState.PrimarySystemDateTime - db.LastProcessDateTime;
                                 ImGui.Text(timelen.ToString());
@@ -688,7 +697,7 @@ namespace Pulsar4X.Client
             {
                 var game = GameLifecycle.Instance!.Game!;
                 ImGui.Text($"Total Systems: {game.Systems.Count}");
-                ImGui.Text($"Global Time: {game.TimePulse.GameGlobalDateTime.ToString(_uiState.GameSettings.GetDateTimeFormat())}");
+                ImGui.Text($"Global Time: {DateDisplay.FormatDateTime(game.TimePulse.GameGlobalDateTime, seconds: true)}");
 
                 int stasisCount = game.Systems.Count(s => s.ActivityState == SystemActivityState.Stasis);
                 int bgCount = game.Systems.Count(s => s.ActivityState == SystemActivityState.Background);
@@ -715,7 +724,7 @@ namespace Pulsar4X.Client
                         ImGui.TableSetColumnIndex(1);
                         ImGui.Text(system.ActivityState.ToString());
                         ImGui.TableSetColumnIndex(2);
-                        ImGui.Text(system.StarSysDateTime.ToString(_uiState.GameSettings.GetDateTimeFormat()));
+                        ImGui.Text(DateDisplay.FormatDateTime(system.StarSysDateTime, seconds: true));
                         ImGui.TableSetColumnIndex(3);
                         var lag = game.TimePulse.GameGlobalDateTime - system.StarSysDateTime;
                         ImGui.Text(lag.TotalSeconds > 0 ? lag.ToString() : "-");
@@ -920,7 +929,7 @@ namespace Pulsar4X.Client
 
                         ImGui.TableNextRow();
                         ImGui.TableSetColumnIndex(0);
-                        ImGui.Text(qi.Time.ToString(_uiState.GameSettings.GetDateTimeFormat()));
+                        ImGui.Text(DateDisplay.FormatDateTime(qi.Time, seconds: true));
                         ImGui.TableSetColumnIndex(1);
                         ImGui.Text(s);
                         ImGui.TableSetColumnIndex(2);
@@ -950,7 +959,7 @@ namespace Pulsar4X.Client
                     {
                         ImGui.TableNextRow();
                         ImGui.TableSetColumnIndex(0);
-                        ImGui.Text(dateTime?.ToString(_uiState.GameSettings.GetDateTimeFormat()) ?? "N/A");
+                        ImGui.Text((dateTime is { } dt ? DateDisplay.FormatDateTime(dt, seconds: true) : "N/A"));
                         ImGui.TableSetColumnIndex(1);
                         ImGui.Text("System");
                         ImGui.TableSetColumnIndex(2);
@@ -1087,7 +1096,7 @@ namespace Pulsar4X.Client
             for (int i = 0; i < loopto; i++)
             {
                 ImGui.BeginChild("TopItems", new System.Numerics.Vector2(400, heightt));
-                ImGui.Columns(2);
+                ImGui.Columns(2, "##debug-top-" + i, true);
                 ImGui.SetColumnWidth(0, 300);
 
                 ImGui.BeginGroup();
@@ -1117,7 +1126,7 @@ namespace Pulsar4X.Client
                 ImGui.PushStyleVar(ImGuiStyleVar.ChildBorderSize, 0.5f);
                 ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 2f);
                 ImGui.BeginChild("Buttons", new System.Numerics.Vector2(400, hoverHeigt), ImGuiChildFlags.Borders);
-                ImGui.Columns(2);
+                ImGui.Columns(2, "##debug-hover-buttons", true);
                 ImGui.SetColumnWidth(0, 300);
 
                 var queueItem = _listfoo[_hvSelectedIndex];
@@ -1165,7 +1174,7 @@ namespace Pulsar4X.Client
                 for (int i = _hvSelectedIndex + 1; i < _listfoo.Count; i++)
                 {
                     ImGui.BeginChild("Bottom", new System.Numerics.Vector2(400, heightb));
-                    ImGui.Columns(2);
+                    ImGui.Columns(2, "##debug-bottom-" + i, true);
                     ImGui.SetColumnWidth(0, 300);
 
                     ImGui.BeginGroup();
@@ -1272,7 +1281,7 @@ namespace Pulsar4X.Client
 
             ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 4f);
             ImGui.BeginChild("ButtonBoxList", new System.Numerics.Vector2(280, 100), ImGuiChildFlags.Borders, ImGuiWindowFlags.ChildWindow);
-            ImGui.Columns(2);
+            ImGui.Columns(2, "##debug-button-box", true);
             for (int i = 0; i < _listfoo.Count; i++)
             {
 

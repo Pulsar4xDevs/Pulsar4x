@@ -1,3 +1,5 @@
+using System;
+using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
@@ -24,12 +26,26 @@ namespace Pulsar4X.Movement
         /// </summary>
         public double FuelBurnRate;
 
+        /// <summary>Nameplate electrical draw while thrusting, in kW. 0 when the template omits Power Draw (chemical and NTR engines).</summary>
+        public double PowerDraw_kW;
+
         public NewtonionThrustAtb(double exhaustVelocity, string fuelType, double fuelBurnRate)
+            : this(exhaustVelocity, fuelType, fuelBurnRate, 0)
         {
-            //ThrustInNewtons = thrust;
+        }
+
+        /// <summary>
+        /// Json.NET needs one marked constructor when there are two. The parameter name
+        /// <paramref name="PowerDraw_kW"/> matches the serialized field. Old saves omit it;
+        /// the default 0 is used and does not throw.
+        /// </summary>
+        [JsonConstructor]
+        public NewtonionThrustAtb(double exhaustVelocity, string fuelType, double fuelBurnRate, double PowerDraw_kW = 0)
+        {
             ExhaustVelocity = exhaustVelocity;
             FuelType = fuelType;
             FuelBurnRate = fuelBurnRate;
+            this.PowerDraw_kW = double.IsFinite(PowerDraw_kW) ? Math.Max(0, PowerDraw_kW) : 0;
         }
 
 
@@ -55,6 +71,7 @@ namespace Pulsar4X.Movement
             db.ExhaustVelocity = ExhaustVelocity;
             db.FuelBurnRate += FuelBurnRate;
             db.ThrustInNewtons += ExhaustVelocity * FuelBurnRate;
+            db.PowerDraw_kW += PowerDraw_kW;
 
             /*
             var wetmass = parentEntity.GetDataBlob<MassVolumeDB>().Mass;

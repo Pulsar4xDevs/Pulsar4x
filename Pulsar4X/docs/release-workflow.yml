@@ -1,0 +1,152 @@
+# Release workflow for the alpha zips. It lives here (not in .github/workflows) until a maintainer copies it to
+# .github/workflows/release.yml, which needs a token with the workflow scope. See Pulsar4X/docs/releasing.md.
+#
+# Runs on a v* tag or by hand. Each runner builds and tests the zip for its own platform, then one job attaches
+# the zips that were produced to a DRAFT GitHub release for a person to review and publish.
+#
+# Action versions are pinned by commit SHA (the tag is in the comment). runs-on images are pinned to a
+# version, not "latest". checkout / upload-artifact / download-artifact SHAs match docs/native-deps-workflow.yml.
+#
+# macOS: Libs/osx-arm64 and Libs/osx-x64 currently hold only a README. Those jobs check for .dylib files
+# first and skip (they do not upload a zip) with a clear notice, so an all-RIDs run can still draft the
+# Windows and Linux zips. A local `python3 tools/release.py --rids osx-arm64` (that RID alone) fails
+# instead of writing a broken zip; see Pulsar4X/docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update, for example v0.1.0-alpha.1'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  # The tag that is being released: the pushed tag, or the one given by hand.
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  package:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025,    rid: win-x64 }
+          - { os: ubuntu-24.04,    rid: linux-x64 }
+          - { os: macos-15,        rid: osx-arm64 }   # Apple silicon
+          - { os: macos-15-intel,  rid: osx-x64 }    # Intel (macos-13 was retired by GitHub)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # tags, for the version
+          # No submodules: the built OrbitalMath library is committed in Pulsar4X/lib/OrbitalMath.
+
+      - name: Check macOS natives are present
+        id: natives
+        if: startsWith(matrix.rid, 'osx-')
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dylibs=(Pulsar4X/Pulsar4X.Client/Libs/${{ matrix.rid }}/*.dylib)
+          if [ ${#dylibs[@]} -eq 0 ]; then
+            echo "No .dylib files in Pulsar4X.Client/Libs/${{ matrix.rid }}."
+            echo "The macOS zip would not start. Skipping this job rather than shipping a broken zip."
+            echo "Add the natives (Pulsar4X/docs/native-deps.md) and re-run."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.natives.outputs.present != 'false'
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.natives.outputs.present != 'false'
+        with:
+          python-version: '3.x'
+
+      - name: Version
+        if: steps.natives.outputs.present != 'false'
+        shell: bash
+        run: echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Publish and zip
+        if: steps.natives.outputs.present != 'false'
+        shell: bash
+        run: python tools/release.py --version "$VERSION" --rids ${{ matrix.rid }} --out dist
+
+      - name: Unzip the zip that was made
+        if: steps.natives.outputs.present != 'false'
+        shell: bash
+        run: |
+          mkdir smoke
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z x -osmoke dist/Pulsar4X-*-${{ matrix.rid }}.zip > /dev/null
+          else
+            unzip -q -d smoke dist/Pulsar4X-*-${{ matrix.rid }}.zip   # unzip keeps the executable bits
+          fi
+
+      - name: Smoke test, --version
+        if: steps.natives.outputs.present != 'false'
+        shell: bash
+        run: |
+          cd smoke/Pulsar4X-*-${{ matrix.rid }}
+          exe=./Pulsar4X.Client.Host
+          [ "$RUNNER_OS" = "Windows" ] && exe=./Pulsar4X.Client.Host.exe
+          out=$("$exe" --version)
+          echo "$out"
+          case "$out" in "Pulsar4X $VERSION"*) ;; *) echo "unexpected version output"; exit 1 ;; esac
+          test -d Data/basemod && test -f LICENSE && test -f THIRD-PARTY-NOTICES.md && test -d LICENSES
+          test -f LICENSES/FTL.TXT && test -f LICENSES/HarfBuzz-COPYING
+          test -f Pulsar4X.Orbital.dll   # OrbitalMath stays a separate file (LGPL)
+
+      - name: Smoke test, start the game with a dummy display (Linux)
+        if: runner.os == 'Linux' && steps.natives.outputs.present != 'false'
+        shell: bash
+        run: |
+          cd smoke/Pulsar4X-*-${{ matrix.rid }}
+          set +e
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy XDG_DATA_HOME="$RUNNER_TEMP/xdg" timeout 15 ./Pulsar4X.Client.Host
+          code=$?
+          # 124: still running when the timeout stopped it, so the natives loaded and the window loop ran.
+          [ "$code" = "124" ] || { echo "the game exited early with code $code"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.natives.outputs.present != 'false'
+        with:
+          name: zip-${{ matrix.rid }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: zip-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt

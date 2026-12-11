@@ -6,10 +6,39 @@ using Pulsar4X.Api;
 using Pulsar4X.Orbital;
 using SDL3;
 
+using Pulsar4X.Client;
+
 namespace Pulsar4X.Client.Rendering
 {
+    /// <summary>Pure map-icon helpers, kept out of ImGui / SDL so they can be unit tested.</summary>
+    public static class SystemMapIcons
+    {
+        /// <summary>
+        /// False when a snapshot has no views. SM mode can surface those (the GameMaster sees
+        /// entities the player projection left empty). <c>Views[0]</c> used to throw on them.
+        /// </summary>
+        public static bool CanIcon(EntitySnapshot entity)
+            => entity.Views is { Count: > 0 };
+
+        /// <summary>
+        /// Body icons stay clickable when the name is hidden at this zoom.
+        /// Labels are only enabled when the type is shown and the layout has chosen
+        /// to draw the name. View prefs hide both.
+        /// </summary>
+        public static bool InteractableEnabled(bool viewPrefAllows, bool isLabel, bool labelShown)
+        {
+            if (!viewPrefAllows)
+                return false;
+            if (isLabel)
+                return labelShown;
+            return true;
+        }
+    }
+
     internal class SystemMapRendering : UpdateWindowState
     {
+        static readonly ProfileMarker s_DrawUpdatePerfMark = new("DrawUpdate");
+
         GlobalUIState _state;
         string? _systemId;
         Camera _camera;
@@ -31,6 +60,9 @@ namespace Pulsar4X.Client.Rendering
         // so a reference change means the entity changed and its icons need rebuilding. This is
         // sync bookkeeping only — nothing reads game data from it.
         Dictionary<int, EntitySnapshot> _iconedSnapshots = new ();
+        readonly HashSet<int> _syncSeen = new ();
+        IClientSystem? _syncedSystem;
+        int _syncedVersion;
 
         DateTime _lastPhysicsTime;
 
@@ -78,7 +110,7 @@ namespace Pulsar4X.Client.Rendering
 
             var mainWin = (PulsarMainWindow)window;
             mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) => {
-                if (mainWin.PlatformBackend.WantsMouseCapture())
+                if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
 
                 foreach (var i in _interactableGrouped)
@@ -104,7 +136,7 @@ namespace Pulsar4X.Client.Rendering
                 }
             };
             mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
-                if (mainWin.PlatformBackend.WantsMouseCapture())
+                if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
 
                 foreach (var i in _interactableGrouped)
@@ -130,6 +162,8 @@ namespace Pulsar4X.Client.Rendering
                 }
             };
             mainWin.MouseMoveOccured += (object sender, SDL.Event e) => {
+                if (!_isDisplayed)
+                    return;
                 foreach (var i in _interactableGrouped)
                 {
                     var key = i.Key;
@@ -216,9 +250,8 @@ namespace Pulsar4X.Client.Rendering
 
         void AddIconable(EntitySnapshot entity)
         {
-            if (_systemId == null)
+            if (_systemId == null || !SystemMapIcons.CanIcon(entity))
                 return;
-            var name = entity.Views[0];
             var position = new SnapshotPosition(_state, _systemId, entity.Id);
             var bodyType = UserOrbitSettings.FromBodyKind(entity.Kind);
             var massVolume = entity.GetView<MassVolumeView>();
@@ -238,7 +271,7 @@ namespace Pulsar4X.Client.Rendering
                 if (orbit.Eccentricity < 1)
                     _orbitRings.TryAdd(entity.Id,
                         new OrbitEllipseIcon(orbit, position, parentPosition, bodyType, _state.UserOrbitSettingsMtx));
-                else if (orbit.ParentSoiRadiusM > 0)
+                else if (orbit.ParentSoiRadiusM > 0 && double.IsFinite(orbit.ParentSoiRadiusM))
                     _orbitRings.TryAdd(entity.Id,
                         new OrbitHyperbolicIcon2(orbit, position, parentPosition, bodyType, _state.UserOrbitSettingsMtx));
             }
@@ -268,7 +301,9 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.GetView<StarView>() is { } star && massVolume != null)
             {
-                AddEntityIcon(entity, new StarIcon(star, massVolume, position));
+                var starIcon = new StarIcon(star, massVolume, position);
+                starIcon.AttachState(_state);
+                AddEntityIcon(entity, starIcon);
             }
 
             if (entity.HasView<BodyView>() && entity.Kind != BodyKind.Star && massVolume != null)
@@ -303,7 +338,9 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
             {
-                AddEntityIcon(entity, new PointOfInterestIcon(position));
+                var system = _systemId == null ? null : _state.GameClient?.Galaxy.GetSystem(_systemId);
+                bool listed = IntelDisplay.ListedPin(system, entity.Id);
+                AddEntityIcon(entity, new PointOfInterestIcon(position, listed));
             }
         }
 
@@ -322,6 +359,11 @@ namespace Pulsar4X.Client.Rendering
         /// placement); null when the entity has no orbit ring.</summary>
         internal OrbitIconBase? GetOrbitIcon(int entityId)
             => _orbitRings.TryGetValue(entityId, out var icon) ? icon as OrbitIconBase : null;
+
+        /// <summary>Kepler overlay for the debug window. NewtonSimpleIcon implements
+        /// IKepler without being an OrbitIconBase, so GetOrbitIcon misses it.</summary>
+        internal IKepler? GetKeplerIcon(int entityId)
+            => _orbitRings.TryGetValue(entityId, out var icon) ? icon as IKepler : null;
 
         public void UpdateUserOrbitSettings()
         {
@@ -342,8 +384,15 @@ namespace Pulsar4X.Client.Rendering
             if (system == null)
                 return;
 
+            // Nothing to reconcile when the system's entity set hasn't changed since last time.
+            if (ReferenceEquals(system, _syncedSystem) && system.Version == _syncedVersion)
+                return;
+            _syncedSystem = system;
+            _syncedVersion = system.Version;
+
             bool changed = false;
-            var seen = new HashSet<int>();
+            var seen = _syncSeen;
+            seen.Clear();
             foreach (var entity in system.Entities)
             {
                 seen.Add(entity.Id);
@@ -359,19 +408,27 @@ namespace Pulsar4X.Client.Rendering
                 changed = true;
             }
 
-            foreach (var entityId in _iconedSnapshots.Keys.Where(id => !seen.Contains(id)).ToList())
+            // Every seen entity is in _iconedSnapshots, so equal counts mean nothing departed.
+            if (_iconedSnapshots.Count != seen.Count)
             {
-                RemoveIconable(entityId);
-                _iconedSnapshots.Remove(entityId);
-                changed = true;
+                foreach (var entityId in _iconedSnapshots.Keys.Where(id => !seen.Contains(id)).ToList())
+                {
+                    RemoveIconable(entityId);
+                    _iconedSnapshots.Remove(entityId);
+                    changed = true;
+                }
             }
 
             if (changed)
                 _updateLabels = true;
         }
 
-        internal void Update()
+        /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
+        bool _isDisplayed;
+
+        internal void Update(bool frameUpdate = true)
         {
+            _isDisplayed = frameUpdate;
             if (_systemId == null) return;
 
             SyncIcons();
@@ -384,6 +441,9 @@ namespace Pulsar4X.Client.Rendering
                 _lastPhysicsTime = time;
                 RunPhysicsUpdate();
             }
+
+            if (!frameUpdate)
+                return;
 
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
@@ -412,14 +472,9 @@ namespace Pulsar4X.Client.Rendering
                 _updateLabels = false;
 
                 var prefs = SystemViewPreferences.GetInstance();
-
-                foreach (var item in _interactable.Values)
-                {
-                    foreach (var i in item)
-                        i.IsDisabled = true;
-                }
-
                 var zoom = _camera.ZoomLevel;
+
+                var shownLabels = new HashSet<int>();
                 var lbl = _allLabels
                     .Where(x => prefs.ShouldDisplay("map", x.BodyType)
                         && zoom >= _minZoomForLabel[x.BodyType]);
@@ -427,11 +482,22 @@ namespace Pulsar4X.Client.Rendering
                 _visibleLabels.Clear();
                 foreach (var i in _distributor(lbl))
                 {
-                    if (!_interactable.TryGetValue(i.EntityId, out var states))
-                        continue;
-                    foreach (var j in states)
-                        j.IsDisabled = false;
+                    shownLabels.Add(i.EntityId);
                     _visibleLabels.Add(i);
+                }
+
+                foreach (var (entityId, states) in _interactable)
+                {
+                    var label = states.Select(s => s.Item).OfType<EntityLabel>().FirstOrDefault();
+                    bool viewPrefAllows = label == null
+                        || prefs.ShouldDisplay("map", label.BodyType);
+                    bool labelShown = shownLabels.Contains(entityId);
+                    foreach (var state in states)
+                    {
+                        bool isLabel = state.Item is EntityLabel;
+                        state.IsDisabled = !SystemMapIcons.InteractableEnabled(
+                            viewPrefAllows, isLabel, labelShown);
+                    }
                 }
 
                 _interactableGrouped = _interactable
@@ -466,17 +532,48 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
+        static readonly ProfileMarker s_PerfMarkDrawUI = new("DrawUI");
+        static readonly ProfileMarker s_PerfMarkDrawOrbit = new("DrawOrbit");
+        static readonly ProfileMarker s_PerfMarkDrawMoveIcons = new("DrawMovabbles");
+        static readonly ProfileMarker s_PerfMarkDrawEntity = new("DrawEntity");
+        static readonly ProfileMarker s_PerfMarkDrawBody = new("DrawBody");
+        static readonly ProfileMarker s_PerfMarkDrawExtra = new("DrawExtras");
+        static readonly ProfileMarker s_PerfMarkDrawLabels = new("DrawLabels");
+
         internal void Draw()
         {
-            DrawIcons(UIWidgets.Values);
-            DrawIcons(_orbitRings.Values);
-            DrawIcons(_moveIcons.Values);
-            DrawIcons(_entityIcons.Values);
-            DrawIcons(_bodyIcons.Values);
-            DrawIcons(SelectedEntityExtras);
+            s_DrawUpdatePerfMark.Begin();
 
+            s_PerfMarkDrawUI.Begin();
+            DrawIcons(UIWidgets.Values);
+            s_PerfMarkDrawUI.End();
+
+            s_PerfMarkDrawOrbit.Begin();
+            DrawIcons(_orbitRings.Values);
+            s_PerfMarkDrawOrbit.End();
+
+            s_PerfMarkDrawMoveIcons.Begin();
+            DrawIcons(_moveIcons.Values);
+            s_PerfMarkDrawMoveIcons.End();
+
+            s_PerfMarkDrawEntity.Begin();
+            DrawIcons(_entityIcons.Values);
+            s_PerfMarkDrawEntity.End();
+
+            s_PerfMarkDrawBody.Begin();
+            DrawIcons(_bodyIcons.Values);
+            s_PerfMarkDrawBody.End();
+
+            s_PerfMarkDrawExtra.Begin();
+            DrawIcons(SelectedEntityExtras);
+            s_PerfMarkDrawExtra.End();
+
+            s_PerfMarkDrawLabels.Begin();
             foreach (var i in _visibleLabels)
                 i.Draw(_window.Renderer, _camera);
+            s_PerfMarkDrawLabels.End();
+
+            s_DrawUpdatePerfMark.End();
         }
 
         void DrawIcons(IEnumerable<IDrawData> icons)

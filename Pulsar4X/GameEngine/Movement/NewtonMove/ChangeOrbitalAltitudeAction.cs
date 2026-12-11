@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
@@ -24,14 +25,24 @@ public class ChangeOrbitalAltitudeAction : EntityAction
     string _details = "Change altitude";
 
     Entity _factionEntity;
-    Entity _entityCommanding;
     internal override Entity EntityCommanding => _entityCommanding;
+
+    public override void Rehydrate(Game game)
+    {
+        base.Rehydrate(game);
+        if (Status != ActionStatus.Running)
+            return;
+        if (_entityCommanding != null && _entityCommanding.TryGetDataBlob<NewtonSimpleMoveDB>(out var burn))
+            _db = burn;
+    }
 
     public double TargetRadius_m { get; private set; }
 
     const double MaxEccentricityForTransfer = 0.01;
 
-    readonly List<(KeplerElements start, KeplerElements end, DateTime at)> _burns = new();
+    [JsonProperty]
+    List<(KeplerElements start, KeplerElements end, DateTime at)> _burns = new();
+    [JsonProperty]
     int _next;
     NewtonSimpleMoveDB? _db;
 
@@ -59,7 +70,7 @@ public class ChangeOrbitalAltitudeAction : EntityAction
         {
             if (!TryPlanBurns(_entityCommanding, TargetRadius_m, atDateTime, out var burns, out var reason))
             {
-                Status = ActionStatus.Failed;
+                Fail(reason);
                 _isFinished = true;
                 _details = reason;
                 return;
@@ -111,15 +122,19 @@ public class ChangeOrbitalAltitudeAction : EntityAction
             _isFinished = true;
     }
 
-    internal static bool TryPlanBurns(
-        Entity ship, double targetRadius_m, DateTime now,
-        out List<(KeplerElements start, KeplerElements end, DateTime at)> burns,
-        out string reason)
+    /// <summary>
+    /// The refusals a change of altitude checks before it plans: a stable, near-circular orbit,
+    /// a target radius outside the parent body, finite radii. <paramref name="alreadyThere"/> is
+    /// set when the ship is within tolerance of the target radius (no burns needed).
+    /// Shared with <see cref="MoveCostCalculator.Hohmann(Entity, double)"/>.
+    /// </summary>
+    internal static bool TryCheckTransfer(
+        Entity ship, double targetRadius_m, out OrbitDB shipOrbit, out bool alreadyThere, out string reason)
     {
-        burns = new List<(KeplerElements, KeplerElements, DateTime)>();
         reason = string.Empty;
+        alreadyThere = false;
 
-        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit) || shipOrbit.Parent == null)
+        if (!ship.TryGetDataBlob<OrbitDB>(out shipOrbit) || shipOrbit.Parent == null)
         {
             reason = "ship is not in a stable orbit";
             return false;
@@ -146,11 +161,27 @@ public class ChangeOrbitalAltitudeAction : EntityAction
             return false;
         }
 
-        double sgp = OrbitMath.SGP(parent, ship);
         // Already at this altitude (same tolerance as planner co-orbital).
         double tol = Math.Max(r2 * 0.001, 1_000);
-        if (Math.Abs(r1 - r2) <= tol)
+        alreadyThere = Math.Abs(r1 - r2) <= tol;
+        return true;
+    }
+
+    internal static bool TryPlanBurns(
+        Entity ship, double targetRadius_m, DateTime now,
+        out List<(KeplerElements start, KeplerElements end, DateTime at)> burns,
+        out string reason)
+    {
+        burns = new List<(KeplerElements, KeplerElements, DateTime)>();
+        if (!TryCheckTransfer(ship, targetRadius_m, out var shipOrbit, out bool alreadyThere, out reason))
+            return false;
+        if (alreadyThere)
             return true;
+
+        var parent = shipOrbit.Parent;
+        double r1 = shipOrbit.SemiMajorAxis;
+        double r2 = targetRadius_m;
+        double sgp = OrbitMath.SGP(parent, ship);
 
         var manuvers = OrbitalMath.Hohmann2(sgp, r1, r2);
         var startKE = shipOrbit.GetElements();
@@ -174,6 +205,13 @@ public class ChangeOrbitalAltitudeAction : EntityAction
         return burns.Count > 0;
     }
 
+    public override void Stop(DateTime at)
+    {
+        if (_entityCommanding == null || _db == null)
+            return;
+        NewtonSimpleProcessor.Abort(_entityCommanding, at);
+    }
+
     public override void UpdateDetailString()
     {
         if (_burns.Count == 0)
@@ -190,7 +228,7 @@ public class ChangeOrbitalAltitudeAction : EntityAction
             return true;
         if (IsRunning && _db != null && _db.IsFailed)
         {
-            Status = ActionStatus.Failed;
+            Fail("not enough ΔV");
             return _isFinished = true;
         }
         if (IsRunning && _next >= _burns.Count && (_db == null || _db.IsComplete))
@@ -207,6 +245,28 @@ public class ChangeOrbitalAltitudeAction : EntityAction
 
     public override EntityAction Clone()
     {
-        throw new NotImplementedException();
+        var copy = new ChangeOrbitalAltitudeAction
+        {
+            UseActionLanes = UseActionLanes,
+            ParentGoalId = ParentGoalId,
+            RequestingFactionGuid = RequestingFactionGuid,
+            EntityCommandingGuid = EntityCommandingGuid,
+            _entityCommanding = _entityCommanding,
+            CreatedDate = CreatedDate,
+            ActionOnDate = ActionOnDate,
+            TargetRadius_m = TargetRadius_m,
+        };
+        copy.UpdateDetailString();
+        return copy;
+    }
+
+    /// <summary>Fuel already burned versus the burn's planned fuel, once the simple-move blob has a total.</summary>
+    public double? TryGetProgress()
+    {
+        if (_db == null)
+            return null;
+        if (_db.IsComplete)
+            return 1.0;
+        return Pulsar4X.Api.OrderProgress.Fraction(_db.FuelBurned, _db.FuelTotal);
     }
 }

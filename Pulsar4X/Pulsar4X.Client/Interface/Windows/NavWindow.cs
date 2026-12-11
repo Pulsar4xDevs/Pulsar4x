@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
@@ -22,6 +23,17 @@ namespace Pulsar4X.Client
         private int _selectedUncleId = -1;
         private float _targetSMA = 0;
         private (Vector3 deltaV, double tSec)[]? _manuvers;
+
+        private readonly PorkchopPanel _pork = new();
+        private float _porkDepartDays;
+        private float _porkTofMinDays;
+        private float _porkTofMaxDays;
+        private int _porkSteps = 48;
+        private float _porkCeiling;
+        private bool _porkPrograde = true;
+        private int _porkAxesForId = int.MinValue;
+        private Task<CommandResult>? _plotTask;
+        private string _plotError = "";
 
         private ManuverLinesComplete _manuverLines = new ManuverLinesComplete();
 
@@ -61,6 +73,12 @@ namespace Pulsar4X.Client
             _targetSMA = 0;
             _manuvers = null;
             _atDatetime = _uiState.PrimarySystemDateTime;
+            _pork.Reset();
+            _porkAxesForId = int.MinValue;
+            _porkCeiling = 0;
+            _porkDepartDays = 0;
+            _plotTask = null;
+            _plotError = "";
 
             var system = _uiState.GameClient?.Galaxy.GetSystem(_systemId);
             var entity = system?.GetEntity(_entityId);
@@ -89,7 +107,8 @@ namespace Pulsar4X.Client
             HohmannTransfer,
             InterplanetaryTransfer,
             PhaseChange,
-            EscapeSOI
+            EscapeSOI,
+            Porkchop
         }
 
         private NavMode _navMode = NavMode.None;
@@ -199,89 +218,112 @@ namespace Pulsar4X.Client
                 _targetSMA = (float)currentKE.SemiMajorAxis;
 
             string entityName = entity.GetView<NameView>()?.Name ?? "Unknown";
-            ImGui.SetNextWindowSize(new Vector2(600f, 400f), ImGuiCond.FirstUseEver);
-            if (Window.Begin("Nav Control: " + entityName, ref IsActive, _flags))
+            ImGui.SetNextWindowSize(new Vector2(860f, 560f), ImGuiCond.FirstUseEver);
+            using (var w = Window.Scope("Nav Control: " + entityName, ref IsActive, _flags))
             {
-                ImGui.Columns(2);
-                ManuverTree(_manuverLines.RootSequence);
-                ImGui.NextColumn();
-                if (_navMode == NavMode.None)
+                if (w.Visible)
                 {
-                    if (ImGui.Button("Manual Thrust"))
+                    ImGui.Columns(2, "##nav-window", true);
+                    ManuverTree(_manuverLines.RootSequence);
+                    ImGui.NextColumn();
+                    if (_navMode == NavMode.None)
                     {
-                        _manuverLines.AddNewEditNode(_uiState, _systemId, _entityId, _atDatetime);
-                        _navMode = NavMode.Thrust;
+                        if (ImGui.Button("Manual Thrust"))
+                        {
+                            _manuverLines.AddNewEditNode(_uiState, _systemId, _entityId, _atDatetime);
+                            _navMode = NavMode.Thrust;
+                        }
+
+                        if (ImGui.Button("Hohmann Transfer"))
+                        {
+                            _manuverLines.EditingNodes = new ManuverNode[2];
+                            _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
+                            var halfOrbit = _manuverLines.EditingNodes[0].TargetOrbit.Period * 0.5;
+                            _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime + TimeSpan.FromSeconds(halfOrbit));
+                            _navMode = NavMode.HohmannTransfer;
+                        }
+
+                        ImGui.SameLine();
+                        if (ImGui.Button("Transfer Windows"))
+                        {
+                            _manuverLines.EditingNodes = new ManuverNode[2];
+                            _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
+                            _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
+                            if (_porkCeiling <= 0)
+                                _porkCeiling = (float)thrust.DeltaVMps;
+                            _navMode = NavMode.Porkchop;
+                        }
+
+                        if (ImGui.Button("Interplanetary Transfer"))
+                        {
+                            _pork.Reset();
+                            _porkAxesForId = int.MinValue;
+                            _plotTask = null;
+                            _plotError = "";
+                            if (_porkCeiling <= 0)
+                                _porkCeiling = (float)thrust.DeltaVMps;
+                            _navMode = NavMode.InterplanetaryTransfer;
+                        }
+
+                        if (ImGui.Button("Phase Change"))
+                        {
+                            _manuverLines.EditingNodes = new ManuverNode[2];
+                            _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
+                            var halfOrbit = _manuverLines.EditingNodes[0].TargetOrbit.Period * 0.5;
+                            _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime + TimeSpan.FromSeconds(halfOrbit));
+                            _navMode = NavMode.PhaseChange;
+                        }
+
+                        if (ImGui.Button("Escape SOI"))
+                        {
+                            _manuverLines.EditingNodes = new ManuverNode[1];
+                            _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
+                            _navMode = NavMode.EscapeSOI;
+                        }
                     }
 
-                    if (ImGui.Button("Hohmann Transfer"))
+                    switch (_navMode)
                     {
-                        _manuverLines.EditingNodes = new ManuverNode[2];
-                        _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
-                        var halfOrbit = _manuverLines.EditingNodes[0].TargetOrbit.Period * 0.5;
-                        _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime + TimeSpan.FromSeconds(halfOrbit));
-                        _navMode = NavMode.HohmannTransfer;
+                        case NavMode.Edit:
+                            DisplayEditMode(thrust);
+                            break;
+                        case NavMode.Thrust:
+                            DisplayThrustMode(thrust);
+                            break;
+                        case NavMode.PhaseChange:
+                            DisplayPhaseChangeMode(system, entity, thrust, massVolume, currentKE);
+                            break;
+                        case NavMode.HohmannTransfer:
+                            DisplayHohmannMode(system, entity, soiParent, thrust, massVolume, currentKE);
+                            break;
+                        case NavMode.Porkchop:
+                            DisplayPorkchopMode(system, soiParent, thrust, currentKE);
+                            break;
+                        case NavMode.InterplanetaryTransfer:
+                            DisplayInterplanetaryMode(system, soiParent, thrust, massVolume, currentKE);
+                            break;
+                        case NavMode.EscapeSOI:
+                            DisplayEscapeSOI(system, entity, soiParent, thrust, massVolume, currentKE, orbit);
+                            break;
+                        case NavMode.None:
+                            break;
+                        default:
+                            break;
                     }
-
-                    if (ImGui.Button("Interplanetary Transfer"))
-                    {
-                        _navMode = NavMode.InterplanetaryTransfer;
-                    }
-
-                    if (ImGui.Button("Phase Change"))
-                    {
-                        _manuverLines.EditingNodes = new ManuverNode[2];
-                        _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
-                        var halfOrbit = _manuverLines.EditingNodes[0].TargetOrbit.Period * 0.5;
-                        _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime + TimeSpan.FromSeconds(halfOrbit));
-                        _navMode = NavMode.PhaseChange;
-                    }
-
-                    if (ImGui.Button("Escape SOI"))
-                    {
-                        _manuverLines.EditingNodes = new ManuverNode[1];
-                        _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, _atDatetime);
-                        _navMode = NavMode.EscapeSOI;
-                    }
+                    ImGui.Columns(1);
+                    ImGui.NewLine();
+                    double fuelMass = thrust.TotalFuelKg;
+                    double cargoMass = entity.GetView<CargoStorageView>()?.TotalStoredMassKg ?? 0;
+                    ImGui.Text("Availible Δv: " + Stringify.Velocity(thrust.DeltaVMps));
+                    ImGui.Text("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
+                    ImGui.Text("Total Mass: " + Stringify.Mass(massVolume.MassKg));
+                    ImGui.Text("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
+                    var fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "Unknown" : thrust.FuelName;
+                    ImGui.Text(fuelName + " Fuel: " + Stringify.Mass(fuelMass));
+                    ImGui.Text("Total Thrust: " + Stringify.Thrust(thrust.ThrustNewtons));
+            
                 }
-
-                switch (_navMode)
-                {
-                    case NavMode.Edit:
-                        DisplayEditMode(thrust);
-                        break;
-                    case NavMode.Thrust:
-                        DisplayThrustMode(thrust);
-                        break;
-                    case NavMode.PhaseChange:
-                        DisplayPhaseChangeMode(system, entity, thrust, massVolume, currentKE);
-                        break;
-                    case NavMode.HohmannTransfer:
-                        DisplayHohmannMode(system, entity, soiParent, thrust, massVolume, currentKE);
-                        break;
-                    case NavMode.InterplanetaryTransfer:
-                        DisplayInterPlanetaryHohmannMode(system, entity, soiParent, thrust, massVolume);
-                        break;
-                    case NavMode.EscapeSOI:
-                        DisplayEscapeSOI(system, entity, soiParent, thrust, massVolume, currentKE, orbit);
-                        break;
-                    case NavMode.None:
-                        break;
-                    default:
-                        break;
-                }
-                ImGui.Columns(1);
-                ImGui.NewLine();
-                double fuelMass = thrust.TotalFuelKg;
-                double cargoMass = entity.GetView<CargoStorageView>()?.TotalStoredMassKg ?? 0;
-                ImGui.Text("Availible Δv: " + Stringify.Velocity(thrust.DeltaVMps));
-                ImGui.Text("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
-                ImGui.Text("Total Mass: " + Stringify.Mass(massVolume.MassKg));
-                ImGui.Text("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
-                var fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "Unknown" : thrust.FuelName;
-                ImGui.Text(fuelName + " Fuel: " + Stringify.Mass(fuelMass));
-                ImGui.Text("Total Thrust: " + Stringify.Thrust(thrust.ThrustNewtons));
             }
-            Window.End();
         }
 
         /// <summary>Submits one queued burn; the node time centres the burn like the engine does.</summary>
@@ -324,7 +366,7 @@ namespace Pulsar4X.Client
                 _progradeDV += 1;
                 changes = true;
             }ImGui.SameLine();
-            if (ImGui.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 changes = true;
             }
@@ -339,12 +381,12 @@ namespace Pulsar4X.Client
                 _radialDV += 1;
                 changes = true;
             } ImGui.SameLine();
-            if (ImGui.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
+            if (DotSlider.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
             {
                 changes = true;
             }
 
-            ImGui.Text("Time: " + _atDatetime); //ImGui.SameLine();
+            ImGui.Text("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
 
             if (ImGui.Button("-1##t"))
             {
@@ -405,7 +447,7 @@ namespace Pulsar4X.Client
                 _progradeDV += 1;
                 changes = true;
             }ImGui.SameLine();
-            if (ImGui.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
+            if (DotSlider.SliderFloat("Prograde Δv", ref _progradeDV, -maxprogradeDV, maxprogradeDV))
             {
                 changes = true;
             }
@@ -420,12 +462,12 @@ namespace Pulsar4X.Client
                 _radialDV += 1;
                 changes = true;
             } ImGui.SameLine();
-            if (ImGui.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
+            if (DotSlider.SliderFloat("Radial Δv", ref _radialDV, -maxradialDV, maxradialDV))
             {
                 changes = true;
             }
 
-            ImGui.Text("Time: " + _atDatetime); //ImGui.SameLine();
+            ImGui.Text("Time: " + DateDisplay.FormatDateTime(_atDatetime, seconds: true)); //ImGui.SameLine();
 
             if (ImGui.Button("-1##t"))
             {
@@ -518,7 +560,7 @@ namespace Pulsar4X.Client
             TargetBodyCombo(ChildrenOf(system, soiParent.Id), ref _selectedSiblingId);
 
             //TODO this should be radius from orbiting body not major axies.
-            ImGui.SliderFloat("Target SemiMajorAxis", ref _targetSMA, smaMin, smaMax);
+            DotSlider.SliderFloat("Target SemiMajorAxis", ref _targetSMA, smaMin, smaMax);
             _manuvers = OrbitalMath.Hohmann2(currentKE.StandardGravParameter, mySMA, _targetSMA);
 
             double totalManuverDV = 0;
@@ -561,55 +603,149 @@ namespace Pulsar4X.Client
             }
         }
 
-        void DisplayInterPlanetaryHohmannMode(IClientSystem system, EntitySnapshot entity, EntitySnapshot soiParent, ThrustView thrust, MassVolumeView massVolume)
+        void DisplayInterplanetaryMode(IClientSystem system, EntitySnapshot soiParent, ThrustView thrust, MassVolumeView massVolume, KeplerElements currentKE)
         {
-            // Bodies orbiting the grandparent (e.g. other planets when orbiting a planet's moonspace)
+            TakePlotResult();
+            if (_navMode != NavMode.InterplanetaryTransfer)
+                return;
+            _pork.Take();
+
             var grandParent = soiParent.GetSoiParent(system);
-            var uncles = grandParent != null
-                ? ChildrenOf(system, grandParent.Id)
-                : new List<(EntitySnapshot Body, OrbitView Orbit)>();
-            uncles.RemoveAll(u => u.Body.Id == soiParent.Id);
-
-            var selectedUncle = TargetBodyCombo(uncles, ref _selectedUncleId);
-
-            if (selectedUncle != null)
+            if (grandParent == null)
             {
-                _manuvers = SnapshotMoves.InterPlanetaryHohmann(soiParent, selectedUncle, entity, system, _atDatetime);
-
-                double totalManuverDV = 0;
-                foreach (var manuver in _manuvers)
-                {
-                    var dv = manuver.deltaV.Length();
-                    totalManuverDV += dv;
-                    double fuelBurned = OrbitalMath.TsiolkovskyFuelUse(massVolume.MassKg, thrust.ExhaustVelocityMps, dv);
-                    double secondsBurn = thrust.FuelBurnRateKgPerSec > 0 ? fuelBurned / thrust.FuelBurnRateKgPerSec : 0;
-                    ImGui.Text(dv + "Δv");
-                    ImGui.Text(fuelBurned + " fuel");
-                    ImGui.Text(Stringify.Quantity(secondsBurn, "0.###") + " Second Burn");
-
-                }
-
-                if (totalManuverDV > thrust.DeltaVMps)
-                    ImGui.TextColored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
-                else
-                    ImGui.Text("Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
-
-                if (ImGui.Button("Make it so"))
-                {
-                    var date = _atDatetime;
-                    var mass = massVolume.MassKg;
-                    foreach (var manuver in _manuvers)
-                    {
-                        double fuelBurned = OrbitalMath.TsiolkovskyFuelUse(mass, thrust.ExhaustVelocityMps, manuver.deltaV.Length());
-                        double secondsBurn = thrust.FuelBurnRateKgPerSec > 0 ? fuelBurned / thrust.FuelBurnRateKgPerSec : 0;
-                        date += TimeSpan.FromSeconds(manuver.tSec);
-                        var manuverNodeTime = date + TimeSpan.FromSeconds(secondsBurn * 0.5);
-                        mass -= fuelBurned;
-
-                        SubmitBurn(manuver.deltaV, manuverNodeTime);
-                    }
-                }
+                ImGui.Text("Orbit a planet first. This plots a transfer to one of its siblings.");
+                return;
             }
+
+            var uncles = ChildrenOf(system, grandParent.Id);
+            uncles.RemoveAll(u => u.Body.Id == soiParent.Id);
+            var selected = TargetBodyCombo(uncles, ref _selectedUncleId);
+            var originOrbit = soiParent.ResolveOrbit();
+            var targetOrbit = selected?.ResolveOrbit();
+            if (selected == null || originOrbit == null || targetOrbit == null)
+            {
+                ImGui.Text("Pick another planet.");
+                return;
+            }
+
+            double targetRadius = selected.LowOrbitRadiusM();
+            double targetMass = selected.GetView<MassVolumeView>()?.MassKg ?? 0;
+            if (!(targetRadius > 1) || !(targetMass > 0))
+            {
+                ImGui.Text("That body has no radius to capture at.");
+                return;
+            }
+
+            KeplerElements originKe = originOrbit.ToKeplerElements();
+            KeplerElements targetKe = targetOrbit.ToKeplerElements();
+            if (selected.Id != _porkAxesForId || _porkDepartDays <= 0)
+            {
+                SuggestPorkchopAxes(originKe, targetKe);
+                _porkAxesForId = selected.Id;
+                _pork.Reset();
+            }
+
+            if (_porkCeiling <= 0)
+                _porkCeiling = (float)thrust.DeltaVMps;
+
+            DotSlider.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
+            DotSlider.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderInt("Grid size", ref _porkSteps, 8, 120);
+            float ceilMax = Math.Max(1000f, Math.Max(_porkCeiling, (float)thrust.DeltaVMps * 2f));
+            DotSlider.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
+            ImGui.Checkbox("Prograde", ref _porkPrograde);
+
+            (Vector3 pos, Vector3 vel) park = PorkchopPanel.KeplerState(currentKE, _uiState.PrimarySystemDateTime);
+            double rPark = park.pos.Length();
+            double muPlanet = currentKE.StandardGravParameter;
+            double muTarget = GeneralMath.StandardGravitationalParameter(massVolume.MassKg + targetMass);
+            double rp = targetRadius;
+
+            bool computing = _pork.Scanning;
+            if (computing)
+                ImGui.Text("Computing…");
+            else if (ImGui.Button("Compute"))
+            {
+                _pork.Start(originKe, targetKe, _uiState.PrimarySystemDateTime,
+                    Math.Max(1.0, _porkDepartDays) * 86400.0,
+                    Math.Max(1.0, _porkTofMinDays) * 86400.0,
+                    _porkTofMaxDays * 86400.0,
+                    _porkSteps, _porkPrograde,
+                    (vInf, _) => BurnCost(vInf, v => OrbitalMath.EscapeBurn(muPlanet, rPark, v)),
+                    (vInf, _) => BurnCost(vInf, v => OrbitalMath.CaptureBurn(muTarget, v, rp)));
+            }
+            if (_pork.Error.Length > 0)
+                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
+            if (_plotError.Length > 0)
+                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _plotError);
+            if (_pork.Grid == null)
+                return;
+
+            _pork.Draw(_porkCeiling, tripCost: true);
+            if (_pork.Selected is not TransferWindow chosen)
+                return;
+            if (!chosen.IsFinite)
+            {
+                ImGui.Text("That cell has no solution.");
+                return;
+            }
+
+            double escape = OrbitalMath.EscapeBurn(muPlanet, rPark, chosen.VInfDepart);
+            double capture = OrbitalMath.CaptureBurn(muTarget, chosen.VInfArrive, rp);
+            double allowance = TransferWindows.CorrectionAllowanceMps;
+            double need = escape + capture + allowance;
+            ImGui.Text("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
+            ImGui.Text("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
+            ImGui.Text("Escape " + Stringify.Velocity(escape));
+            ImGui.Text("Correction allowance " + Stringify.Velocity(allowance));
+            ImGui.Text("Capture " + Stringify.Velocity(capture));
+            if (!double.IsFinite(need) || need > thrust.DeltaVMps)
+                ImGui.TextColored(new Vector4(0.9f, 0f, 0f, 1f),
+                    $"needs {need:N0} m/s Δv, have {thrust.DeltaVMps:N0} m/s");
+
+            bool plotting = _plotTask != null && !_plotTask.IsCompleted;
+            if (plotting)
+                ImGui.Text("Plotting…");
+            else if (ImGui.Button("Make it so"))
+            {
+                _plotError = "";
+                _plotTask = _uiState.GameClient?.SubmitCommandAsync(new TransferFromWindowCommand(
+                    _entityId,
+                    selected.Id,
+                    chosen.Depart,
+                    chosen.Arrive,
+                    new Vec3(chosen.DepartDeltaV.X, chosen.DepartDeltaV.Y, chosen.DepartDeltaV.Z),
+                    new Vec3(chosen.ArriveDeltaV.X, chosen.ArriveDeltaV.Y, chosen.ArriveDeltaV.Z)));
+            }
+        }
+
+        static double BurnCost(Vector3 vInf, Func<double, double> burn)
+        {
+            double v = vInf.Length();
+            if (!(v > 1) || !double.IsFinite(v))
+                return double.NaN;
+            double dv = burn(v);
+            return double.IsFinite(dv) && dv >= 0 ? dv : double.NaN;
+        }
+
+        void TakePlotResult()
+        {
+            if (_plotTask == null || !_plotTask.IsCompleted)
+                return;
+            if (_plotTask.Status == TaskStatus.RanToCompletion)
+            {
+                CommandResult result = _plotTask.Result;
+                if (result.Accepted)
+                    _navMode = NavMode.None;
+                else
+                    _plotError = string.IsNullOrEmpty(result.RejectionReason)
+                        ? "transfer did not converge"
+                        : result.RejectionReason;
+            }
+            else if (_plotTask.IsFaulted)
+                _plotError = _plotTask.Exception?.GetBaseException().Message ?? "transfer did not converge";
+            _plotTask = null;
         }
 
         private bool _EscapeVelocityHigh = true;
@@ -642,10 +778,11 @@ namespace Pulsar4X.Client
                 ImGui.Text("Already orbiting the system primary — there is no SOI to escape.");
                 return;
             }
-            var manuver = OrbitalMath.Hohmann2(currentKE.StandardGravParameter, manuverPos.Length(), soi)[0];
-
-            manuver.deltaV.Y += 1;
-            var totalManuverDV = manuver.deltaV.Length();
+            double escapeDv = OrbitalMath.EscapeBurn(currentKE.StandardGravParameter, manuverPos.Length(), 0);
+            if (!double.IsFinite(escapeDv) || escapeDv < 0)
+                escapeDv = 0;
+            var burn = new Vector3(0, escapeDv, 0);
+            var totalManuverDV = burn.Length();
             if(totalManuverDV > thrust.DeltaVMps)
                 ImGui.TextColored(new Vector4(0.9f, 0, 0, 1), "Total Δv for all manuvers: " + Stringify.Velocity(totalManuverDV));
             else
@@ -653,9 +790,151 @@ namespace Pulsar4X.Client
 
             if (ImGui.Button("Make it so"))
             {
-                SubmitBurn(manuver.deltaV, manuverDateTime);
+                SubmitBurn(burn, manuverDateTime);
             }
 
         }
+
+        void DisplayPorkchopMode(IClientSystem system, EntitySnapshot soiParent, ThrustView thrust, KeplerElements currentKE)
+        {
+            _pork.Take();
+            var selected = TargetBodyCombo(ChildrenOf(system, soiParent.Id), ref _selectedSiblingId);
+            var targetOrbit = selected?.GetView<OrbitView>();
+            if (selected == null || targetOrbit == null)
+            {
+                ImGui.Text("Pick a body orbiting the same parent.");
+                return;
+            }
+
+            KeplerElements targetKe = targetOrbit.ToKeplerElements();
+            if (selected.Id != _porkAxesForId || _porkDepartDays <= 0)
+            {
+                SuggestPorkchopAxes(currentKE, targetKe);
+                _porkAxesForId = selected.Id;
+                _pork.Reset();
+            }
+
+            if (_porkCeiling <= 0)
+                _porkCeiling = (float)thrust.DeltaVMps;
+
+            DotSlider.SliderFloat("Departure span (days)", ref _porkDepartDays, 1f, 2000f, "%.1f");
+            DotSlider.SliderFloat("TOF min (days)", ref _porkTofMinDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderFloat("TOF max (days)", ref _porkTofMaxDays, 0.05f, 2000f, "%.2f");
+            DotSlider.SliderInt("Grid size", ref _porkSteps, 8, 120);
+            float ceilMax = Math.Max(1000f, Math.Max(_porkCeiling, (float)thrust.DeltaVMps * 2f));
+            DotSlider.SliderFloat("Δv ceiling", ref _porkCeiling, 0f, ceilMax, "%.0f m/s");
+            ImGui.Checkbox("Prograde", ref _porkPrograde);
+
+            bool computing = _pork.Scanning;
+            if (computing)
+                ImGui.Text("Computing…");
+            else if (ImGui.Button("Compute"))
+            {
+                _pork.Start(currentKE, targetKe, _uiState.PrimarySystemDateTime,
+                    Math.Max(1.0, _porkDepartDays) * 86400.0,
+                    Math.Max(1.0, _porkTofMinDays) * 86400.0,
+                    _porkTofMaxDays * 86400.0,
+                    _porkSteps, _porkPrograde,
+                    null, null);
+            }
+            if (_pork.Error.Length > 0)
+                ImGui.TextColored(new Vector4(0.9f, 0.3f, 0.2f, 1f), _pork.Error);
+
+            if (_pork.Grid == null)
+                return;
+
+            _pork.Draw(_porkCeiling, tripCost: false);
+            if (_pork.Selected is not TransferWindow chosen)
+                return;
+            if (!chosen.IsFinite)
+            {
+                ImGui.Text("That cell has no solution.");
+                return;
+            }
+
+            PreviewPorkchop(chosen, currentKE, targetKe);
+            ImGui.Text("Depart " + DateDisplay.FormatDateTime(chosen.Depart));
+            ImGui.Text("Arrive " + DateDisplay.FormatDateTime(chosen.Arrive));
+            ImGui.Text("Δv " + Stringify.Velocity(chosen.TotalDeltaV)
+                + "  (depart " + Stringify.Velocity(chosen.DepartDeltaV.Length())
+                + ", arrive " + Stringify.Velocity(chosen.ArriveDeltaV.Length()) + ")");
+            if (chosen.TotalDeltaV > thrust.DeltaVMps)
+                ImGui.TextColored(new Vector4(0.9f, 0f, 0f, 1f), "Over the ship's budget.");
+            if (ImGui.Button("Make it so"))
+                CommitPorkchop(chosen, currentKE, targetKe);
+        }
+
+        void SuggestPorkchopAxes(KeplerElements shipKe, KeplerElements targetKe)
+        {
+            double synodic = TransferWindows.SynodicSeconds(shipKe.Period, targetKe.Period);
+            double days = double.IsFinite(synodic) && synodic > 0 ? synodic / 86400.0 : 365.25;
+            if (days < 1)
+                days = 1;
+            if (days > 2000)
+                days = 2000;
+            _porkDepartDays = (float)days;
+
+            (Vector3 pos, Vector3 vel) shipNow = PorkchopPanel.KeplerState(shipKe, _uiState.PrimarySystemDateTime);
+            (Vector3 pos, Vector3 vel) targetNow = PorkchopPanel.KeplerState(targetKe, _uiState.PrimarySystemDateTime);
+            var band = TransferWindows.HohmannTofBand(shipKe.StandardGravParameter, shipNow.pos.Length(), targetNow.pos.Length());
+            if (double.IsFinite(band.tofMin) && double.IsFinite(band.tofMax) && band.tofMax > band.tofMin)
+            {
+                _porkTofMinDays = (float)(band.tofMin / 86400.0);
+                _porkTofMaxDays = (float)(band.tofMax / 86400.0);
+            }
+            else
+            {
+                _porkTofMinDays = 1f;
+                _porkTofMaxDays = 30f;
+            }
+
+            _porkPrograde = shipNow.pos.X * shipNow.vel.Y - shipNow.pos.Y * shipNow.vel.X >= 0;
+        }
+
+
+        void PreviewPorkchop(TransferWindow window, KeplerElements shipKe, KeplerElements targetKe)
+        {
+            if (_manuverLines.EditingNodes.Length < 2)
+            {
+                _manuverLines.EditingNodes = new ManuverNode[2];
+                _manuverLines.EditingNodes[0] = new ManuverNode(_uiState, _systemId, _entityId, window.Depart);
+                _manuverLines.EditingNodes[1] = new ManuverNode(_uiState, _systemId, _entityId, window.Arrive);
+            }
+
+            (Vector3 depart, Vector3 arrive) burns = PorkchopBurns(window, shipKe, targetKe);
+            _manuverLines.EditingNodes[0].SetNode(burns.depart, window.Depart);
+            _manuverLines.EditingNodes[1].PriorOrbit = _manuverLines.EditingNodes[0].TargetOrbit;
+            _manuverLines.EditingNodes[1].SetNode(burns.arrive, window.Arrive);
+        }
+
+        void CommitPorkchop(TransferWindow window, KeplerElements shipKe, KeplerElements targetKe)
+        {
+            (Vector3 depart, Vector3 arrive) burns = PorkchopBurns(window, shipKe, targetKe);
+            SubmitBurn(burns.depart, window.Depart);
+            SubmitBurn(burns.arrive, window.Arrive);
+
+            var sequence = new ManuverSequence();
+            sequence.SequenceName = "Transfer window";
+            if (_manuverLines.EditingNodes.Length >= 2)
+            {
+                _manuverLines.EditingNodes[0].NodeName = "Depart";
+                _manuverLines.EditingNodes[1].NodeName = "Arrive";
+                sequence.ManuverNodes.Add(_manuverLines.EditingNodes[0]);
+                sequence.ManuverNodes.Add(_manuverLines.EditingNodes[1]);
+            }
+            _manuverLines.SelectedSequence.ManuverSequences.Add(sequence);
+            _navMode = NavMode.None;
+        }
+
+        static (Vector3 depart, Vector3 arrive) PorkchopBurns(TransferWindow window, KeplerElements shipKe, KeplerElements targetKe)
+        {
+            (Vector3 pos, Vector3 vel) from = PorkchopPanel.KeplerState(shipKe, window.Depart);
+            (Vector3 pos, Vector3 vel) to = PorkchopPanel.KeplerState(targetKe, window.Arrive);
+            Vector3 depart = OrbitalMath.ToProgradeFrame(window.DepartDeltaV, from.pos, from.vel);
+            Vector3 arrivalVelocity = to.vel + window.ArriveDeltaV;
+            Vector3 arrive = OrbitalMath.ToProgradeFrame(-window.ArriveDeltaV, to.pos, arrivalVelocity);
+            return (depart, arrive);
+        }
+
     }
 }

@@ -6,7 +6,7 @@ namespace Pulsar4X.Engine.Orders
 {
     public class InstallComponentInstanceOrder : EntityAction
     {
-        public override ActionLaneTypes ActionLanes => ActionLaneTypes.IneteractWithSelf | ActionLaneTypes.InteractWithExternalEntity | ActionLaneTypes.InstantOrder;
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InteractWithSelf | ActionLaneTypes.InteractWithExternalEntity | ActionLaneTypes.InstantOrder;
 
         public override bool IsBlocking => true;
 
@@ -14,13 +14,12 @@ namespace Pulsar4X.Engine.Orders
 
         public override string Details => "Add a component to an entity";
 
-        internal override Entity EntityCommanding { get; }
         public ComponentInstance ComponentInstance { get; private set; }
 
 
         internal InstallComponentInstanceOrder(Entity entity, ComponentInstance componentInstance)
         {
-            EntityCommanding = entity;
+            _entityCommanding = entity;
             ComponentInstance = componentInstance;
         }
 
@@ -55,7 +54,7 @@ namespace Pulsar4X.Engine.Orders
 
         internal override bool IsValidCommand(Game game)
         {
-            return true;
+            return Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(ComponentInstance?.Design, EntityCommanding) == null;
         }
     }
 }

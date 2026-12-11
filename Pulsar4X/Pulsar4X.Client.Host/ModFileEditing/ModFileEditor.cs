@@ -1,6 +1,8 @@
 using System.IO;
 using ImGuiNET;
+using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Client.Host;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.Client.ModFileEditing;
@@ -28,11 +30,9 @@ public class ModFileEditor : UniquePulsarGuiWindow<ModFileEditor>
         if (!_uiState.LoadedWindows.ContainsKey(typeof(ModFileEditor)))
         {
             instance = new ModFileEditor();
-            ModLoader modLoader = new ModLoader();
-            ModDataStore modDataStore = new ModDataStore();
             string? appDataDirectory = PulsarMainWindow.GetAppDataPath();
             string modPath = Path.Combine(appDataDirectory, PulsarMainWindow.ModsPath, "basemod/modInfo.json");
-            modLoader.LoadModManifest(modPath, modDataStore);
+            var modDataStore = GameLifecycle.LoadModStore(new[] { modPath }, new[] { modPath });
             instance.Refresh(modDataStore);
         }
         else
@@ -62,29 +62,30 @@ public class ModFileEditor : UniquePulsarGuiWindow<ModFileEditor>
 
         if (IsActive)
         {
-            if (ImGui.Begin("Editor", ref IsActive))
+            using (var w = Window.Scope("Editor", ref IsActive))
             {
-                _modInfoUI.Display("Mod Info");
-                ImGui.NewLine();
-                _techCatBlueprintUI.Display("Tech Categorys");
-                ImGui.NewLine();
-                _techBlueprintUI.Display("Techs");
-                ImGui.NewLine();
-                _componentBluprintUI.Display("Components");
-                ImGui.NewLine();
-                _cargoTypeBlueprintUI.Display("Cargo Types");
-                ImGui.NewLine();
-                _armorBlueprintUI.Display("Armor");
-                ImGui.NewLine();
-                _processedMaterialsUI.Display("Processed Materials");
-                ImGui.NewLine();
-                _mineralsBlueprintUI.Display("Minerals");
-                ImGui.NewLine();
-                _shipDesignBlueprintUI.Display("Ship Designs");
-                ImGui.NewLine();
+                if (w.Visible)
+                {
+                    _modInfoUI.Display("Mod Info");
+                    ImGui.NewLine();
+                    _techCatBlueprintUI.Display("Tech Categorys");
+                    ImGui.NewLine();
+                    _techBlueprintUI.Display("Techs");
+                    ImGui.NewLine();
+                    _componentBluprintUI.Display("Components");
+                    ImGui.NewLine();
+                    _cargoTypeBlueprintUI.Display("Cargo Types");
+                    ImGui.NewLine();
+                    _armorBlueprintUI.Display("Armor");
+                    ImGui.NewLine();
+                    _processedMaterialsUI.Display("Processed Materials");
+                    ImGui.NewLine();
+                    _mineralsBlueprintUI.Display("Minerals");
+                    ImGui.NewLine();
+                    _shipDesignBlueprintUI.Display("Ship Designs");
+                    ImGui.NewLine();
+                }
             }
-
-            ImGui.End();
         }
     }
 }

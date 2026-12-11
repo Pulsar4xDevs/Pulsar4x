@@ -56,6 +56,18 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "portrait-builder", "Show Portrait Builder",
+            () => PortraitBuilderWindow.GetInstance().ToggleActive(),
+            () => PortraitBuilderWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "tech-tree-visualiser", "Show Tech Tree Visualiser",
+            () => TechTreeVisualizerWindow.GetInstance().ToggleActive(),
+            () => TechTreeVisualizerWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "performance-window", "Show Pulsar Performance Window",
             () => PerformanceWindow.GetInstance().ToggleActive(),
             () => PerformanceWindow.GetInstance().GetActive(),
@@ -122,6 +134,9 @@ public static class DevToolWindows
             },
             () => SMWindow.GetInstance().GetActive(),
             DevToolPlacement.MainMenu));
+
+        // The SM galaxy browser reads the live lazy galaxy through this (read-only; previews run detached).
+        state.SmGalaxySource = new EngineSmGalaxySource(() => GameLifecycle.Instance?.Game);
 
         // The debug window tracks engine game events; rehook whenever a game is created or loaded.
         state.OnGameLoaded += () => DebugWindow.GetInstance().SetGameEvents();

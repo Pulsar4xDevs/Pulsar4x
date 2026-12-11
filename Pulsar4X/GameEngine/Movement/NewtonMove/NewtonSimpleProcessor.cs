@@ -137,6 +137,14 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         db.LastProcessDateTime = at;
     }
 
+    internal static void Abort(Entity entity, DateTime at)
+    {
+        if (!entity.TryGetDataBlob<NewtonSimpleMoveDB>(out var db) || db.SOIParent == null)
+            return;
+        double mass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+        Fail(db, entity, mass, at);
+    }
+
     /// <summary>
     /// Blend start→target at the burn node, not at "now". Evaluating both Kepler
     /// states at the current time then lerping r,v is a chord between two drifted
@@ -165,6 +173,8 @@ public class NewtonSimpleProcessor : IHotloopProcessor
             return (Vector3.Zero, Vector3.Zero);
         }
         var state = OrbitMath.GetStateVectors(db.CurrentTrajectory, atDateTime);
+        if (!IsFiniteState(state) && db.ActionOnDateTime != atDateTime)
+            state = OrbitMath.GetStateVectors(db.CurrentTrajectory, db.ActionOnDateTime);
         return (state.position, (Vector3)state.velocity);
     }
     public static (Vector3 pos, Vector3 vel) GetAbsoluteState(Entity entity, DateTime atDateTime)
@@ -176,5 +186,15 @@ public class NewtonSimpleProcessor : IHotloopProcessor
             vel += MoveMath.GetAbsoluteFutureVelocity(posdb.Parent, atDateTime);
         }
         return (pos, vel);
+    }
+
+    static bool IsFiniteState((Vector3 position, Vector2 velocity) state)
+    {
+        var r = state.position;
+        if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z)
+            || !double.IsFinite(state.velocity.X) || !double.IsFinite(state.velocity.Y))
+            return false;
+        double len = r.Length();
+        return len >= 1 && len <= 1e14;
     }
 }

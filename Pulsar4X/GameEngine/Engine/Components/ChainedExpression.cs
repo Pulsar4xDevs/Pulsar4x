@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NCalc;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Factions;
+using Pulsar4X.Industry;
 
 namespace Pulsar4X.Components
 {
@@ -53,6 +54,8 @@ namespace Pulsar4X.Components
                         return (int)val;
                     case float val:
                         return (int)val;
+                    case decimal val:
+                        return (int)val;
                     case long val:
                         return Convert.ToInt32(val);
                     case int val:
@@ -83,6 +86,8 @@ namespace Pulsar4X.Components
                     case double val:
                         return (long)val;
                     case float val:
+                        return (long)val;
+                    case decimal val:
                         return (long)val;
                     case int val:
                         return Convert.ToInt64(val);
@@ -115,6 +120,8 @@ namespace Pulsar4X.Components
                         return val;
                     case float val:
                         return val;
+                    case decimal val:
+                        return (double)val;
                     case int val:
                         return val;
                     default:
@@ -179,7 +186,9 @@ namespace Pulsar4X.Components
         internal void Evaluate()
         {
             Result = _expression.Evaluate();
-            foreach (var dependant in DependantExpressions)
+            // Snapshot: a dependant (e.g. a Text() description) may register new temporary
+            // expressions on this list while it is being evaluated.
+            foreach (var dependant in DependantExpressions.ToArray())
             {
                 dependant.Evaluate();
             }
@@ -229,6 +238,7 @@ namespace Pulsar4X.Components
         /// <param name="staticDataStore"></param>
         private ChainedExpression(Expression expression, ComponentDesigner designer, FactionDataStore factionTech, FactionTechDB factionTechDB)
         {
+            _isDependant = false;
             _factionDataStore = factionTech;
             _factionTechDB = factionTechDB;
             _designer = designer;
@@ -246,6 +256,7 @@ namespace Pulsar4X.Components
         /// <param name="staticDataStore"></param>
         private ChainedExpression(Expression expression, ComponentDesignProperty designAbility, FactionDataStore factionTech, FactionTechDB factionTechDB)
         {
+            _isDependant = false;
             _factionDataStore = factionTech;
             _factionTechDB = factionTechDB;
             _designer = designAbility.ParentComponent;
@@ -482,9 +493,24 @@ namespace Pulsar4X.Components
                     args.Result = dict;
                     break;
 
+                case "Text":
+                    var text = "";
+                    foreach (var argParam in args.Parameters)
+                    {
+                        var argExpression = new ChainedExpression(argParam, _designProperty, _factionDataStore, _factionTechDB);
+                        argExpression._isDependant = false;
+                        argExpression.Evaluate();
+                        text += argExpression.Result;
+                    }
+                    args.Result = text;
+                    break;
+
                 case "TechData":
                     techID = (string)args.EvaluateParameters()[0];
-                    var tech = _factionDataStore.Techs[techID];
+                    // A tech the faction has not opened yet counts at level 0.
+                    var tech = _factionDataStore.Techs.TryGetValue(techID, out var openTech) && openTech != null
+                        ? openTech
+                        : _factionDataStore.LockedTechs[techID];
                     args.Result = tech.TechDataFormula();
                     break;
 
@@ -518,7 +544,7 @@ namespace Pulsar4X.Components
                     foreach (var argParam in args.Parameters)
                     {
                         ChainedExpression argExpression = new ChainedExpression(argParam, _designProperty, _factionDataStore, _factionTechDB);
-                        _isDependant = false;
+                        argExpression._isDependant = false;
                         argExpression.Evaluate();
                         argList.Add(argExpression.Result);
                     }
@@ -531,6 +557,42 @@ namespace Pulsar4X.Components
                     Expression dataExpression = new Expression(cargo.Formulas["ExhaustVelocity"]);
                     args.Result = dataExpression.Evaluate();
                     break;
+                // Chemical energy of a propellant mix, kJ per kg of fuel and oxidiser (the material's
+                // "ChemicalEnergy" formula). 0 for a material without one.
+                case "ChemicalEnergyLookup":
+                {
+                    string fuelId = (string)args.EvaluateParameters()[0];
+                    var fuel = (_factionDataStore.CargoGoods.GetAny(fuelId) ?? _factionDataStore.LockedCargoGoods.GetAny(fuelId)) as ProcessedMaterialBlueprint;
+                    double energy = 0;
+                    if (fuel?.Formulas != null && fuel.Formulas.TryGetValue("ChemicalEnergy", out var formula))
+                        energy = Convert.ToDouble(new Expression(formula).Evaluate());
+                    args.Result = energy;
+                    break;
+                }
+                // Dedicated-mine rate map: primary at amount, plus each known by-product at
+                // amount * EffectiveFraction(fraction, optional byProductMultiplier).
+                // mineralId is a UniqueID ("iron") or the mineral's display Name ("Iron").
+                case "MineRateDict":
+                {
+                    var values = args.EvaluateParameters();
+                    if (values == null || values.Length < 2)
+                        throw new Exception("MineRateDict(mineralId, amount) needs two arguments");
+                    string? id = values[0]?.ToString();
+                    double amount = Convert.ToDouble(values[1]);
+                    double multiplier = values.Length >= 3 ? Convert.ToDouble(values[2]) : 1;
+                    args.Result = MineRates.Dict(_factionDataStore, id, amount, multiplier);
+                    break;
+                }
+                // 1 + sum of known effective by-product fractions, for power draw on a dedicated mine.
+                case "MineRateFactor":
+                {
+                    var values = args.EvaluateParameters();
+                    if (values == null || values.Length < 1)
+                        throw new Exception("MineRateFactor(mineralId) needs a mineral id");
+                    double multiplier = values.Length >= 2 ? Convert.ToDouble(values[1]) : 1;
+                    args.Result = MineRates.Factor(_factionDataStore, values[0]?.ToString(), multiplier);
+                    break;
+                }
             }
         }
     }

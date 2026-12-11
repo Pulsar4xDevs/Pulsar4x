@@ -60,6 +60,11 @@ namespace Pulsar4X.Client
 
         public Vector2 ViewPortCenter {
             get {
+                if (_viewPortSize != null)
+                {
+                    var v = _viewPortSize();
+                    return new Orbital.Vector2(v.X * 0.5, v.Y * 0.5);
+                }
                 var s = _viewPort.Size;
                 return new Orbital.Vector2(s.Width * 0.5f, s.Height * 0.5f);
             }
@@ -68,10 +73,15 @@ namespace Pulsar4X.Client
         public Vector2 ViewPortSize
         {
             get {
+                if (_viewPortSize != null)
+                    return _viewPortSize();
                 var s = _viewPort.Size;
                 return new Orbital.Vector2(s.Width, s.Height);
             }
         }
+
+        // Set for an off-screen camera (one not tied to the main window), which takes its size from here instead.
+        readonly Func<Vector2>? _viewPortSize;
 
         public float ZoomLevel { get; set; } = 200;
         public double ZoomLevel_m { get; set; } = 1.496e11 / 200;
@@ -79,8 +89,10 @@ namespace Pulsar4X.Client
 
         public SDL3Window _viewPort;
 
-        double MAX_ZOOMLEVEL = 1.496e+11;
-        double MIN_ZOOMLEVEL = 1e-2; // Reasonable min zoom to prevent zooming out so far that coordinates overflow
+        /// <summary>Pixels per AU at maximum zoom-in (about 1 px per metre).</summary>
+        public const double MaxZoomLevel = 1.496e+11;
+        /// <summary>Pixels per AU at maximum zoom-out. Prevents coordinates overflowing.</summary>
+        public const double MinZoomLevel = 1e-2;
 
         /// <summary>
         /// Construct a new Camera class within the Graphic Control Viewport.
@@ -95,6 +107,16 @@ namespace Pulsar4X.Client
                 _mouseY = e.Motion.Y;
             };
 
+        }
+
+        /// <summary>
+        /// A camera for an off-screen view of the given size, such as a map drawn into an image inside a window. It is
+        /// not tied to the main window: no window events, and <see cref="MouseWorldCoordinate_m"/> is not tracked.
+        /// </summary>
+        internal Camera(Func<Vector2> viewPortSize)
+        {
+            _viewPort = null!;
+            _viewPortSize = viewPortSize;
         }
 
         public bool IsInViewm(Orbital.Vector3 worldPos)
@@ -150,6 +172,18 @@ namespace Pulsar4X.Client
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
         }
 
+        /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
+        /// <see cref="MaxZoomLevel"/>, and notifies listeners so map labels refresh.
+        /// There is no smooth-zoom animation; this is instant, matching <see cref="ZoomIn"/> /
+        /// <see cref="ZoomOut"/>.</summary>
+        public void SetZoomLevel(float zoom)
+        {
+            if (float.IsNaN(zoom) || float.IsInfinity(zoom))
+                return;
+            ZoomLevel = (float)Math.Clamp((double)zoom, MinZoomLevel, MaxZoomLevel);
+            ZoomOccured?.Invoke(this, ZoomLevel);
+        }
+
         public CameraState SaveState()
         {
             return new CameraState
@@ -192,10 +226,27 @@ namespace Pulsar4X.Client
             return ViewCoordinateV2_m((Vector2)worldCoord_m);
         }
 
+        /// <summary>
+        /// Convert a screen-space coordinate to an <see cref="int"/> without wrapping.
+        /// A raw <c>(int)</c> of a value past ±2.1e9 is implementation-defined; this saturates
+        /// so a body many AU off-screen at deep zoom stays off-screen instead of landing
+        /// inside the window. Non-finite values become 0.
+        /// </summary>
+        public static int SaturateToInt(double value)
+        {
+            if (!double.IsFinite(value))
+                return 0;
+            if (value >= int.MaxValue)
+                return int.MaxValue;
+            if (value <= int.MinValue)
+                return int.MinValue;
+            return (int)value;
+        }
+
         public Point ViewCoordinate_m(Orbital.Vector2 worldCoord_m)
         {
             Orbital.Vector2 coordinate = ViewCoordinateV2_m(worldCoord_m);
-            return new Point { X = (int)coordinate.X, Y = (int)coordinate.Y };
+            return new Point { X = SaturateToInt(coordinate.X), Y = SaturateToInt(coordinate.Y) };
         }
 
         public Point ViewCoordinate_m(Orbital.Vector3 worldCoord_m)
@@ -318,7 +369,7 @@ namespace Pulsar4X.Client
         public void ZoomIn(int mouseX, int mouseY)
         {
             var worldCoord = WorldCoordinate_m(mouseX, mouseY);
-            if (ZoomLevel < MAX_ZOOMLEVEL)
+            if (ZoomLevel < MaxZoomLevel)
             {
                 ZoomLevel *= zoomSpeed;
                 double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) * zoomSpeed;
@@ -337,7 +388,7 @@ namespace Pulsar4X.Client
         {
             var worldCoord = WorldCoordinate_m(mouseX, mouseY);
 
-            if (ZoomLevel > MIN_ZOOMLEVEL)
+            if (ZoomLevel > MinZoomLevel)
             {
                 ZoomLevel /= zoomSpeed;
                 double xOffset = mouseX - ViewPortCenter.X - (mouseX - ViewPortCenter.X) / zoomSpeed;
@@ -360,8 +411,8 @@ namespace Pulsar4X.Client
 
         public Matrix GetPanMatrix()
         {
-            int x = (int)((0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X);
-            int y = -(int)((0 - CameraWorldPosition_AU.Y) * ZoomLevel - ViewPortCenter.Y);
+            double x = (0 - CameraWorldPosition_AU.X) * ZoomLevel + ViewPortCenter.X;
+            double y = -((0 - CameraWorldPosition_AU.Y) * ZoomLevel - ViewPortCenter.Y);
             return Matrix.IDTranslate(x, y);
         }
 

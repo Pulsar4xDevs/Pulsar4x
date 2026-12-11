@@ -82,52 +82,56 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             var research = galaxy?.Research;
 
-            if (Window.Begin("Research and Development", ref IsActive, _flags))
+            ImGui.SetNextWindowSize(new Vector2(1050, 675), ImGuiCond.FirstUseEver);
+            using (var w = Window.Scope("Research and Development", ref IsActive, _flags))
             {
-                if(galaxy != null && research != null)
+                if (w.Visible)
                 {
-                    if (!ReferenceEquals(research, _research))
-                        RefreshDerivedData(research);
-
-                    // Labs are the faction's researcher entities in the viewed system (the server only
-                    // projects ResearcherView for the owning faction).
-                    var system = galaxy.GetSystem(_uiState.SelectedStarSystemId);
-                    var labs = system == null
-                        ? new List<EntitySnapshot>()
-                        : system.Entities.Where(e => e.HasView<ResearcherView>()).ToList();
-
-                    // Keep the selection valid, defaulting to the first lab so the
-                    // window is immediately usable without an extra click.
-                    EntitySnapshot? selectedLab = null;
-                    if(labs.Count > 0)
+                    if(galaxy != null && research != null)
                     {
-                        selectedLab = labs.FirstOrDefault(l => l.Id == _selectedLabId) ?? labs[0];
-                    }
-                    _selectedLabId = selectedLab?.Id;
+                        if (!ReferenceEquals(research, _research))
+                            RefreshDerivedData(research);
 
-                    Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                    var labListSize = new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y);
-                    var detailSize = new Vector2(windowContentSize.X - Styles.LeftColumnWidthLg - 8, windowContentSize.Y);
+                        // Labs are the faction's researcher entities in the viewed system (the server only
+                        // projects ResearcherView for the owning faction).
+                        var system = galaxy.GetSystem(_uiState.SelectedStarSystemId);
+                        var labs = system == null
+                            ? new List<EntitySnapshot>()
+                            : system.Entities.Where(e => e.HasView<ResearcherView>()).ToList();
 
-                    if(ImGui.BeginChild("LabList", labListSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayHelpers.Header("Research Labs", "Select a lab to manage its research queue");
-                        DisplayLabList(labs);
-                    }
-                    ImGui.EndChild();
+                        // Keep the selection valid, defaulting to the first lab so the
+                        // window is immediately usable without an extra click.
+                        EntitySnapshot? selectedLab = null;
+                        if(labs.Count > 0)
+                        {
+                            selectedLab = labs.FirstOrDefault(l => l.Id == _selectedLabId) ?? labs[0];
+                        }
+                        _selectedLabId = selectedLab?.Id;
 
-                    ImGui.SameLine();
-                    if(ImGui.BeginChild("LabDetail", detailSize, ImGuiChildFlags.Borders))
-                    {
-                        if(selectedLab != null)
-                            DisplayLabDetail(selectedLab, research);
-                        else
-                            ImGui.TextColored(Styles.DescriptiveColor, "No research labs in this system.");
+                        Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+                        var labListSize = new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y);
+                        var detailSize = new Vector2(windowContentSize.X - Styles.LeftColumnWidthLg - 8, windowContentSize.Y);
+
+                        if(ImGui.BeginChild("LabList", labListSize, ImGuiChildFlags.Borders))
+                        {
+                            DisplayHelpers.Header("Research Labs", "Select a lab to manage its research queue");
+                            DisplayLabList(labs);
+                        }
+                        ImGui.EndChild();
+
+                        ImGui.SameLine();
+                        if(ImGui.BeginChild("LabDetail", detailSize, ImGuiChildFlags.Borders))
+                        {
+                            if(selectedLab != null)
+                                DisplayLabDetail(selectedLab, research);
+                            else
+                                ImGui.TextColored(Styles.DescriptiveColor, "No research labs in this system.");
+                        }
+                        ImGui.EndChild();
                     }
-                    ImGui.EndChild();
+            
                 }
             }
-            Window.End();
         }
 
         private void DisplayLabList(List<EntitySnapshot> labs)
@@ -182,10 +186,19 @@ namespace Pulsar4X.Client
             // Lab stats in an aligned label/value grid, two pairs per row
             if(ImGui.BeginTable("LabSummary", 4, ImGuiTableFlags.SizingStretchProp))
             {
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.13f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.37f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.13f);
-                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.37f);
+                // Label columns are fixed to their widest label plus a gap so
+                // labels never touch their values; value columns share the rest.
+                float labelGap = ImGui.GetStyle().ItemSpacing.X * 2;
+                float leftLabelWidth = Math.Max(
+                    Math.Max(ImGui.CalcTextSize("Location").X, ImGui.CalcTextSize("Cost per Month").X),
+                    ImGui.CalcTextSize("Funding").X) + labelGap;
+                float rightLabelWidth = Math.Max(
+                    ImGui.CalcTextSize("Scientist").X,
+                    ImGui.CalcTextSize("Progress per Day").X) + labelGap;
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, leftLabelWidth);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, rightLabelWidth);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthStretch, 1f);
 
                 ImGui.TableNextColumn();
                 ImGui.AlignTextToFramePadding();
@@ -199,6 +212,8 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, "Scientist");
                 ImGui.TableNextColumn();
                 var nameDisplay = researcher.ScientistName ?? "Assign Scientist###assignbtn" + lab.Id;
+                PortraitRenderer.For(_uiState).Draw(PortraitIdentity.Scientist(researcher), PortraitRenderer.SmallSize);
+                ImGui.SameLine();
                 if(ImGui.Button(nameDisplay))
                 {
                     _showAssignmentModal = lab.Id;
@@ -206,50 +221,34 @@ namespace Pulsar4X.Client
 
                 if(_showAssignmentModal > 0 && _showAssignmentModal == lab.Id)
                 {
-                    ResultModal.GetInstance().DisplayCustomButtons(
+                    int currentScientistId = researcher.ScientistId ?? -1;
+                    PersonAssignmentWindow.GetInstance().Present(
                         "Assign Scientist",
-                        () => _showAssignmentModal = -1, // onClose
-                        (closeModal) => // Custom render with close action
-                        {
-                            int currentScientistId = researcher.ScientistId ?? -1;
-                            int selectedId = DisplayHelpers.PeopleChooser(
-                                _uiState,
-                                research.Scientists,
-                                currentScientistId,
-                                $"lab_{lab.Id}",
-                                closeModal); // Pass close action as cancel
-
-                            if (selectedId != currentScientistId)
-                            {
-                                if (selectedId == -1)
-                                {
-                                    // Unassign the scientist, the player selected "None"
-                                    SubmitCommand(new UnassignScientistCommand(lab.Id, currentScientistId));
-                                }
-                                else if (selectedId > 0)
-                                {
-                                    // Assign the new scientist
-                                    SubmitCommand(new AssignScientistCommand(lab.Id, selectedId));
-                                }
-                                closeModal();
-                            }
-                        });
+                        string.IsNullOrEmpty(researcher.DesignName) ? "Research lab" : researcher.DesignName,
+                        () => research.Scientists,
+                        currentScientistId,
+                        selectedId => SubmitCommand(new AssignScientistCommand(lab.Id, selectedId)),
+                        currentScientistId >= 0
+                            ? () => SubmitCommand(new UnassignScientistCommand(lab.Id, currentScientistId))
+                            : null,
+                        () => _showAssignmentModal = -1);
                 }
 
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, "Cost per Day");
+                ImGui.TextColored(Styles.DescriptiveColor, "Cost per Month");
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(researcher.CostPerDay.Value.ToString("C0", CultureInfo.CurrentCulture));
+                ImGui.TextUnformatted(Stringify.Money(researcher.CostPerMonth, 0, CultureInfo.CurrentCulture));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
-                        "Cost per Day",
-                        "",
-                        $"{researcher.CostPerDay.BaseValue.ToString("C0", CultureInfo.CurrentCulture)} Base Value",
+                        "Cost per Month",
+                        Stringify.Money(researcher.CostPerDay.Value, 0, CultureInfo.CurrentCulture) + " a day",
+                        LabCostTooltip(researcher) + "\n\n"
+                            + $"{Stringify.Money(researcher.CostPerDay.BaseValue, 0, CultureInfo.CurrentCulture)} a day Base Value",
                         delegate {
                             foreach(var modifier in researcher.CostPerDay.Modifiers)
                             {
-                                ImGui.TextUnformatted($"{modifier.Delta.ToString("C0", CultureInfo.CurrentCulture)} {modifier.Name}");
+                                ImGui.TextUnformatted($"{Stringify.Money(modifier.Delta, 0, CultureInfo.CurrentCulture)} {modifier.Name}");
                             }
                         });
                 }
@@ -257,7 +256,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Styles.DescriptiveColor, "Progress per Day");
                 ImGui.TableNextColumn();
-                ImGui.Text(researcher.PointsPerDay.Value.ToString());
+                ImGui.Text(researcher.PointsPerDay.Value.ToString("0.##"));
                 if(ImGui.IsItemHovered())
                 {
                     DisplayHelpers.DescriptiveTooltip(
@@ -267,7 +266,7 @@ namespace Pulsar4X.Client
                         delegate {
                             foreach(var modifier in researcher.PointsPerDay.Modifiers)
                             {
-                                ImGui.TextUnformatted($"{modifier.Delta} {modifier.Name}");
+                                ImGui.TextUnformatted($"{modifier.Delta:0.##} {modifier.Name}");
                             }
                         });
                 }
@@ -288,7 +287,7 @@ namespace Pulsar4X.Client
                     _ => ""
                 };
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-                if(ImGui.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
+                if(DotSlider.SliderInt($"###{lab.Id}-funding", ref funding, 0, 5, label))
                 {
                     SubmitCommand(new SetResearchFundingCommand(lab.Id, funding));
                 }
@@ -365,8 +364,16 @@ namespace Pulsar4X.Client
                     ImGui.TableNextColumn();
                     ImGui.Text($"{index + 1}");
                     ImGui.TableNextColumn();
-                    ImGui.Text(tech.Name);
-                    DisplayHelpers.TechTooltip(tech);
+                    string queuedName = FitText(tech.Name, ImGui.GetContentRegionAvail().X, t => ImGui.CalcTextSize(t).X);
+                    ImGui.TextUnformatted(queuedName);
+                    if (queuedName != tech.Name && ImGui.IsItemHovered())
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.TextUnformatted(tech.Name);
+                        ImGui.EndTooltip();
+                    }
+                    else
+                        DisplayHelpers.TechTooltip(tech);
                     ImGui.TableNextColumn();
                     Buttons(labId, researcher, techId, ref index);
                     index++;
@@ -392,6 +399,8 @@ namespace Pulsar4X.Client
                         var height = ImGui.GetTextLineHeight();
                         var pos = ImGui.GetCursorPos();
                         ImGui.ProgressBar(frac, new Vector2(size.X, height), "");
+                        // Long names are cut with "..." to fit the row; the hover shows the full name.
+                        string shownName = FitText(tech.DisplayName, size.X - 4f, t => ImGui.CalcTextSize(t).X);
                         if (ImGui.IsItemHovered())
                         {
                             string metaInfo = "";
@@ -411,11 +420,11 @@ namespace Pulsar4X.Client
                             DisplayHelpers.DescriptiveTooltip(
                                 tech.DisplayName,
                                 tech.CategoryName,
-                                tech.Description,
-                                () => ImGui.Text(metaInfo));
+                                FullNameLine(tech.DisplayName, shownName) + tech.Description,
+                                () => ImGui.TextUnformatted(metaInfo));
                         }
                         ImGui.SetCursorPos(new Vector2(pos.X + 2f, pos.Y));
-                        ImGui.Text(tech.DisplayName);
+                        ImGui.TextUnformatted(shownName);
 
                         if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(0))
                         {
@@ -468,5 +477,42 @@ namespace Pulsar4X.Client
         }
 
         private void SubmitCommand(GameCommand command) => _uiState.GameClient?.SubmitCommandAsync(command);
+
+        public const string Ellipsis = "...";
+
+        /// <summary>
+        /// <paramref name="text"/> if it fits <paramref name="width"/> (as measured), else the longest prefix that fits
+        /// with "..." after it. Never returns more than the original text.
+        /// </summary>
+        public static string FitText(string text, float width, Func<string, float> measure)
+        {
+            if (string.IsNullOrEmpty(text) || measure(text) <= width)
+                return text ?? "";
+            int lo = 0, hi = text.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (measure(text.Substring(0, mid).TrimEnd() + Ellipsis) <= width)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            return lo == 0 ? Ellipsis : text.Substring(0, lo).TrimEnd() + Ellipsis;
+        }
+
+        /// <summary>The full name as the tooltip's first line when the list shows it cut; empty otherwise. '%' is escaped (the tooltip text is a format string).</summary>
+        public static string FullNameLine(string fullName, string shownName)
+            => shownName == fullName ? "" : fullName.Replace("%", "%%") + "\n\n";
+
+        /// <summary>The lab cost tooltip: the daily rate, this month's days, and when the bill is booked.</summary>
+        public static string LabCostTooltip(ResearcherView researcher)
+        {
+            string text = Stringify.Money(researcher.CostPerDay.Value, 0, CultureInfo.CurrentCulture) + " a day x "
+                + researcher.DaysInMonth + " days this month. Accrues each day the lab researches";
+            text += researcher.NextPayday is { } payday
+                ? " and is billed on " + DateDisplay.FormatDate(payday) + "."
+                : " and is billed on the 1st of next month.";
+            return text + " A lab only runs when funds, less what is already owed this month, cover its day.";
+        }
     }
 }

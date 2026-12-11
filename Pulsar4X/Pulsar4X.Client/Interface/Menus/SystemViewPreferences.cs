@@ -10,9 +10,8 @@ using SDL3;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// This class acts as an editor window for the view preferences
-/// but also loads and saves the preferences and holds the
-/// currently selected views for various parts of the game.
+/// Loads and saves system-view preferences and holds the currently selected views
+/// for various parts of the game. The editor UI lives in Settings &gt; Map.
 /// </summary>
 public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences>
 {
@@ -68,7 +67,12 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
 
     internal bool ShouldDisplay(string key, UserOrbitSettings.OrbitBodyType orbitBodyType)
     {
-        return ViewIndexes.ContainsKey(key) ? Views[ViewIndexes[key]].FilterCheckmarks[orbitBodyType] : true;
+        // GetViewIndex registers an unknown key against view 0 (the default view), so the
+        // default filters apply from the first frame instead of "show everything".
+        return Views.TryGetValue(GetViewIndex(key), out var view)
+               && view.FilterCheckmarks.TryGetValue(orbitBodyType, out var visible)
+            ? visible
+            : true;
     }
 
     internal void ToggleFilter(string key, UserOrbitSettings.OrbitBodyType orbitBodyType)
@@ -159,7 +163,7 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
         }
         else
         {
-            values.Add(UserOrbitSettings.OrbitBodyType.Asteroid, true);
+            values.Add(UserOrbitSettings.OrbitBodyType.Asteroid, false);
         }
 
         // Colonies
@@ -286,7 +290,7 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
             writer.WriteLine("[meta]");
             writer.WriteLine("name=Default");
             writer.WriteLine("[views]");
-            writer.WriteLine("asteroids=True");
+            writer.WriteLine("asteroids=False");
             writer.WriteLine("colonies=True");
             writer.WriteLine("comets=True");
             writer.WriteLine("moons=True");
@@ -298,74 +302,76 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
         }
     }
 
-    internal override void Display()
+    /// <summary>
+    /// The view-filter editor, drawn inside Settings &gt; Map (not as its own window).
+    /// Saves each change to the view's ini immediately, same as the old Preferences window.
+    /// </summary>
+    internal void DisplayEditor()
     {
-        if(!IsActive) return;
-
         if(_selectedEditorViewNames == null)
-                throw new NullReferenceException();
+            throw new NullReferenceException();
 
-        if(Window.Begin("System View Preferences", ref IsActive))
+        ImGui.Combo("###view-selector", ref _selectedEditorViewIndex, _selectedEditorViewNames, _selectedEditorViewNames.Length);
+        ImGui.SameLine();
+        if(ImGui.Button("New..."))
         {
-            if(ImGui.Combo("###view-selector", ref _selectedEditorViewIndex, _selectedEditorViewNames, _selectedEditorViewNames.Length))
-            {
-                ImGui.EndCombo();
-            }
-            ImGui.SameLine();
-            if(ImGui.Button("New..."))
-            {
-                _showModal = true;
-            }
+            _showModal = true;
+        }
 
-            if(_showModal)
-            {
-                TextModal.GetInstance().DisplayModal("New View Preference", returnedString => {
-                    // Create new preference file here
-                    var view = new View(returnedString.Trim().ToLower() + ".ini", returnedString, -1)
+        if(_showModal)
+        {
+            TextModal.GetInstance().DisplayModal("New View Preference", returnedString => {
+                // Create new preference file here
+                var view = new View(returnedString.Trim().ToLower() + ".ini", returnedString, -1)
+                {
+                    FilterCheckmarks = new ()
                     {
-                        FilterCheckmarks = new ()
-                        {
-                            { UserOrbitSettings.OrbitBodyType.Asteroid, true },
-                            { UserOrbitSettings.OrbitBodyType.Colony, true },
-                            { UserOrbitSettings.OrbitBodyType.Comet, true },
-                            { UserOrbitSettings.OrbitBodyType.Moon, true },
-                            { UserOrbitSettings.OrbitBodyType.Planet, true },
-                            { UserOrbitSettings.OrbitBodyType.DwarfPlanet, true },
-                            { UserOrbitSettings.OrbitBodyType.Ship, true },
-                            { UserOrbitSettings.OrbitBodyType.Star, true },
-                            { UserOrbitSettings.OrbitBodyType.Unknown, true }
-                        }
-                    };
+                        { UserOrbitSettings.OrbitBodyType.Asteroid, false },
+                        { UserOrbitSettings.OrbitBodyType.Colony, true },
+                        { UserOrbitSettings.OrbitBodyType.Comet, true },
+                        { UserOrbitSettings.OrbitBodyType.Moon, true },
+                        { UserOrbitSettings.OrbitBodyType.Planet, true },
+                        { UserOrbitSettings.OrbitBodyType.DwarfPlanet, true },
+                        { UserOrbitSettings.OrbitBodyType.Ship, true },
+                        { UserOrbitSettings.OrbitBodyType.Star, true },
+                        { UserOrbitSettings.OrbitBodyType.Unknown, true }
+                    }
+                };
 
-                    SaveViewIni(view);
-                    LoadAllIni();
-                    _showModal = false;
-                    ViewUpdateOccured?.Invoke(this, view);
-                }, delegate
-                {
-                    // Cancel was clicked
-                    _showModal = false;
-                });
-            }
-
-
-            ImGui.Separator();
-
-            foreach (UserOrbitSettings.OrbitBodyType type in Enum.GetValues(typeof(UserOrbitSettings.OrbitBodyType)))
+                SaveViewIni(view);
+                LoadAllIni();
+                _showModal = false;
+                ViewUpdateOccured?.Invoke(this, view);
+            }, delegate
             {
-                var idx = (int)type;
-                var tip = UserOrbitSettings.OrbitBodyTypeTooltips[idx];
+                // Cancel was clicked
+                _showModal = false;
+            });
+        }
 
-                bool isChecked = Views[_selectedEditorViewIndex].FilterCheckmarks[type];
-                if(ImGui.Checkbox(tip, ref isChecked))
-                {
-                    Views[_selectedEditorViewIndex].FilterCheckmarks[type] = isChecked;
-                    SaveViewIni(Views[_selectedEditorViewIndex]);
-                    ViewUpdateOccured?.Invoke(this, Views[_selectedEditorViewIndex]);
-                }
+        ImGui.Separator();
+
+        foreach (UserOrbitSettings.OrbitBodyType type in Enum.GetValues(typeof(UserOrbitSettings.OrbitBodyType)))
+        {
+            var idx = (int)type;
+            var tip = UserOrbitSettings.OrbitBodyTypeTooltips[idx];
+
+            bool isChecked = Views[_selectedEditorViewIndex].FilterCheckmarks[type];
+            if(ImGui.Checkbox($"{tip}##view-filter-{(int)type}", ref isChecked))
+            {
+                Views[_selectedEditorViewIndex].FilterCheckmarks[type] = isChecked;
+                SaveViewIni(Views[_selectedEditorViewIndex]);
+                ViewUpdateOccured?.Invoke(this, Views[_selectedEditorViewIndex]);
             }
         }
-        Window.End();
+    }
+
+    internal override void Display()
+    {
+        // The editor now lives in Settings > Map. If this window was left open, send the player there.
+        if(!IsActive) return;
+        IsActive = false;
+        SettingsWindow.GetInstance().OpenOnMapTab();
     }
 
     internal void DisplayCombo(string key, Action<int> onItemSelected)
@@ -387,7 +393,7 @@ public class SystemViewPreferences : UniquePulsarGuiWindow<SystemViewPreferences
             if(ImGui.Selectable("Edit..."))
             {
                 _selectedEditorViewIndex = viewIndex;
-                SetActive(true);
+                SettingsWindow.GetInstance().OpenOnMapTab();
             }
             ImGui.EndCombo();
         }

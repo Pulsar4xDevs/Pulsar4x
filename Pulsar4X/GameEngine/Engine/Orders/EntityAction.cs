@@ -23,7 +23,7 @@ namespace GameEngine.Engine.Orders
             Movement = 1,
             InteractWithExternalEntity = 2,
             InteractWithEntitySameFleet = 4,
-            IneteractWithSelf = 8,
+            InteractWithSelf = 8,
         }
 
         [JsonProperty]
@@ -45,6 +45,25 @@ namespace GameEngine.Engine.Orders
         public abstract bool IsBlocking { get; }
         public abstract string Name { get; }
         public abstract string Details { get; }
+
+        /// <summary>
+        /// Shown in place of <see cref="Details"/> after a rehydrate failure.
+        /// </summary>
+        public string FailureMessage { get; private set; } = "";
+
+        public string DetailText => string.IsNullOrEmpty(FailureMessage) ? Details : FailureMessage;
+
+        /// <summary>
+        /// True while the action is holding for an external condition (stock still in production).
+        /// The action stays in the queue and is not finished.
+        /// </summary>
+        public virtual bool IsWaiting => false;
+
+        /// <summary>
+        /// Short status for a snapshot row, e.g. "Waiting for stock: Iron in production".
+        /// Empty when there is no extra status. Uxie can show this on the order row.
+        /// </summary>
+        public virtual string StatusText => "";
 
         public virtual void UpdateDetailString()
         {}
@@ -85,8 +104,41 @@ namespace GameEngine.Engine.Orders
         [JsonProperty]
         public DateTime ActionedOnDate { get; set; }
 
+        protected Entity _entityCommanding;
 
-        internal abstract Entity EntityCommanding { get; }
+        internal virtual Entity EntityCommanding
+        {
+            get => _entityCommanding;
+            private set => _entityCommanding = value;
+        }
+
+        /// <summary>
+        /// Point this order at the entities and datablobs already in the save.
+        /// The action processor then keeps calling <see cref="Execute"/>.
+        /// </summary>
+        public virtual void Rehydrate(Game game)
+        {
+            if (game.GlobalManager.TryGetGlobalEntityById(EntityCommandingGuid, out var entity))
+                BindCommanding(entity);
+            else if (Status != ActionStatus.Failed && Status != ActionStatus.Succeeded)
+                Fail("The commanding entity is missing.");
+
+            if (Status == ActionStatus.Running)
+                IsRunning = true;
+        }
+
+        protected virtual void BindCommanding(Entity entity)
+        {
+            _entityCommanding = entity;
+        }
+
+        protected void Fail(string message)
+        {
+            Status = ActionStatus.Failed;
+            FailureMessage = message;
+            IsRunning = false;
+            ShipLogBook.NoteFailed(this);
+        }
 
         /// <summary>
         /// checks that the entities exsist and that the entity is owned by the faction.
@@ -99,8 +151,17 @@ namespace GameEngine.Engine.Orders
         /// <param name="game">Game.</param>
         internal abstract void Execute(DateTime atDateTime);
 
+        /// <summary>
+        /// Stop motion this action already started. The caller removes the line.
+        /// The default has no motion of its own.
+        /// </summary>
+        public virtual void Stop(DateTime at)
+        {
+        }
+
         public bool PauseOnAction = false;
 
+        [JsonIgnore]
         [Obsolete]
         public bool IsRunning { get; protected set; } = false;
         [Obsolete]

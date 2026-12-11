@@ -1,7 +1,16 @@
 using System;
+using System.IO;
+using System.IO.Compression;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Pulsar4X.DataStructures
 {
+    /// <summary>
+    /// Saved compactly by <see cref="RawBmpJsonConverter"/>: the pixels deflate-compressed (damage bitmaps are mostly one
+    /// colour), instead of base64 of every byte.
+    /// </summary>
+    [JsonConverter(typeof(RawBmpJsonConverter))]
     public struct RawBmp
     {
         public byte[] ByteArray;
@@ -67,5 +76,70 @@ namespace Pulsar4X.DataStructures
         }
 
 
+    }
+
+    /// <summary>
+    /// Writes a <see cref="RawBmp"/> as <c>{"Width","Height","Depth","Stride","Deflate":base64}</c>, the pixels
+    /// deflate-compressed. Reads that, and the older form with the pixels as a plain base64 <c>ByteArray</c> (bare or
+    /// wrapped as <c>{"$type":"System.Byte[]","$value":...}</c>), so older saves still load.
+    /// </summary>
+    public sealed class RawBmpJsonConverter : JsonConverter<RawBmp>
+    {
+        public override void WriteJson(JsonWriter writer, RawBmp value, JsonSerializer serializer)
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName(nameof(RawBmp.Width)); writer.WriteValue(value.Width);
+            writer.WritePropertyName(nameof(RawBmp.Height)); writer.WriteValue(value.Height);
+            writer.WritePropertyName(nameof(RawBmp.Depth)); writer.WriteValue(value.Depth);
+            writer.WritePropertyName(nameof(RawBmp.Stride)); writer.WriteValue(value.Stride);
+            writer.WritePropertyName("Deflate");
+            if (value.ByteArray == null)
+                writer.WriteNull();
+            else
+                writer.WriteValue(Deflate(value.ByteArray));
+            writer.WriteEndObject();
+        }
+
+        public override RawBmp ReadJson(JsonReader reader, Type objectType, RawBmp existingValue, bool hasExistingValue, JsonSerializer serializer)
+        {
+            if (reader.TokenType == JsonToken.Null)
+                return default;
+            var o = JObject.Load(reader);
+            var bmp = new RawBmp
+            {
+                Width = o.Value<int?>(nameof(RawBmp.Width)) ?? 0,
+                Height = o.Value<int?>(nameof(RawBmp.Height)) ?? 0,
+                Depth = o.Value<int?>(nameof(RawBmp.Depth)) ?? 0,
+                Stride = o.Value<int?>(nameof(RawBmp.Stride)) ?? 0,
+            };
+            if (o.TryGetValue("Deflate", out var packed) && packed.Type == JTokenType.String)
+                bmp.ByteArray = Inflate(Convert.FromBase64String((string)packed!));
+            else if (o.TryGetValue(nameof(RawBmp.ByteArray), out var raw))
+                bmp.ByteArray = raw.Type switch
+                {
+                    JTokenType.String => Convert.FromBase64String((string)raw!),
+                    JTokenType.Bytes => (byte[])raw!,
+                    JTokenType.Object when raw["$value"] is { } inner => Convert.FromBase64String((string)inner!),
+                    _ => null!,
+                };
+            return bmp;
+        }
+
+        internal static string Deflate(byte[] bytes)
+        {
+            using var output = new MemoryStream();
+            using (var deflate = new DeflateStream(output, CompressionLevel.Fastest, leaveOpen: true))
+                deflate.Write(bytes, 0, bytes.Length);
+            return Convert.ToBase64String(output.GetBuffer(), 0, (int)output.Length);
+        }
+
+        internal static byte[] Inflate(byte[] packed)
+        {
+            using var input = new MemoryStream(packed);
+            using var deflate = new DeflateStream(input, CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            deflate.CopyTo(output);
+            return output.ToArray();
+        }
     }
 }

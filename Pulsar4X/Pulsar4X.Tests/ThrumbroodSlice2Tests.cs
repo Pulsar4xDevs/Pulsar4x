@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Industry;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+using Pulsar4X.Sensors;
+using Pulsar4X.Thrumbrood;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Backlog item 18, slice 2 (docs/plans/thrumbrood.md): organs are real components on the creature and grow with it,
+/// the queen's reserve comes from her solar organs and falls off with distance from the star, and creatures with
+/// mandibles eat the asteroid they are at. The creatures and the asteroid are made in test code.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ThrumbroodSlice2Tests
+{
+    const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
+    const double AU = 1.495978707e11;
+
+    sealed record Scene(Game Game, Entity Brood, Entity Body, DateTime Start)
+    {
+        public EntityManager System => Body.Manager!;
+        public ThrumbroodSettings Settings => Brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
+        public Entity Star => Body.GetDataBlob<PositionDB>().Parent!;
+        public DateTime Day(double days) => Start + TimeSpan.FromDays(days);
+    }
+
+    static Scene Build(int seed = 1811, ThrumbroodSettings? settings = null)
+    {
+        var created = GameSetup.NewFromScenario("Data", EarlyTech, seed);
+        var brood = ThrumbroodFactory.CreateFaction(created.Game, settings);
+        return new Scene(created.Game, brood, created.Body, created.Body.StarSysDateTime);
+    }
+
+    static ThrumbroodDB Db(Entity e) => e.GetDataBlob<ThrumbroodDB>();
+
+    static ThrumbroodOrgan Organ(Entity e, string id) => Db(e).Organs.Single(o => o.Id == id);
+
+    static ComponentDesign DesignOf(Entity e, string organId) => ThrumbroodOrgans.ComponentOf(e, Organ(e, organId))!.Design;
+
+    /// <summary>An asteroid circling the star at <paramref name="distance_m"/> with one iron deposit.</summary>
+    static Entity Rock(Scene s, double distance_m, long iron = 100_000, BodyType kind = BodyType.Asteroid)
+    {
+        var rock = Entity.Create();
+        var pos = new PositionDB();
+        s.System.AddEntity(rock, new BaseDataBlob[]
+        {
+            pos,
+            MassVolumeDB.NewFromMassAndRadius_m(1e18, 100_000),
+            new NameDB("Thrumbrood test rock"),
+            new MineralsDB(),
+        });
+        rock.SetDataBlob(new SystemBodyInfoDB { BodyType = kind });
+        pos.SetParent(s.Star);
+        pos.AbsolutePosition = s.Star.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(distance_m, 0, 0);
+        pos.MoveType = PositionDB.MoveTypes.None;
+        rock.SetDataBlob(OrbitDB.FromPosition(s.Star, rock, s.Start));
+        var data = s.Brood.GetDataBlob<FactionInfoDB>().Data;
+        data.Unlock("iron");
+        var ironMineral = data.CargoGoods.GetMineral("iron");
+        rock.GetDataBlob<MineralsDB>().Minerals[ironMineral.ID] = new MineralDeposit
+        {
+            Amount = new Masked<long>(iron, AccessLevel.Full),
+            HalfOriginalAmount = iron / 2,
+            Accessibility = 1,
+        };
+        return rock;
+    }
+
+    static long Iron(Entity rock) => rock.GetDataBlob<MineralsDB>().Minerals.Values.Single().Amount.Actual;
+
+    static double DistanceToStar(Scene s, Entity e)
+        => Vector3.Distance(e.GetDataBlob<PositionDB>().AbsolutePosition, s.Star.GetDataBlob<PositionDB>().AbsolutePosition);
+
+    // ----- organs are components -----
+
+    [Test]
+    public void EveryOrgan_IsAnInstalledComponent_WithItsAbility()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 1_000_000);
+        var db = Db(larva);
+        Assert.That(db.Organs.Count, Is.EqualTo(12));
+        var instances = larva.GetDataBlob<ComponentInstancesDB>();
+        Assert.That(instances.AllComponents.Count, Is.EqualTo(12), "one component per organ");
+        foreach (var organ in db.Organs)
+        {
+            var part = ThrumbroodOrgans.ComponentOf(larva, organ);
+            Assert.That(part, Is.Not.Null, organ.Id);
+            Assert.That(part!.Design.MassPerUnit, Is.EqualTo((long)Math.Round(organ.Mass_kg)), organ.Id);
+        }
+
+        Assert.That(DesignOf(larva, "solar-skin").GetAttribute<EnergySolarGenerationAtb>().Area_m2,
+            Is.EqualTo(Organ(larva, "solar-skin").Mass_kg * s.Settings.SolarArea_m2PerKg).Within(1e-9));
+        Assert.That(DesignOf(larva, "solar-fins").HasAttribute<EnergySolarGenerationAtb>(), Is.True);
+        var gen = larva.GetDataBlob<EnergyGenAbilityDB>();
+        Assert.That(gen.SolarPanels, Has.Count.EqualTo(2));
+        Assert.That(gen.MaxOutputFromSolar, Is.GreaterThan(0), "the solar organs make power at 1 AU");
+        Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(Organ(larva, "energy-store").Mass_kg * s.Settings.StoreKJPerKg).Within(1e-6));
+        Assert.That(larva.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0), "the ion drive organ installs thrust");
+        Assert.That(larva.HasDataBlob<SensorAbilityDB>(), Is.True, "the sensor pits join the sensor ability");
+        Assert.That(ThrumbroodOrgans.BitePerDay(larva),
+            Is.EqualTo(s.Settings.AsteroidBite_kgPerDay * Organ(larva, "mandibles").Mass_kg / s.Settings.NewOrganMass_kg).Within(1e-9));
+        foreach (var marker in new[] { "carapace", "gut", "spine-launcher", "heat-vents", "brood-sac", "resonance-crown" })
+            Assert.That(DesignOf(larva, marker).GetAttribute<ThrumbroodOrganAtb>().OrganId, Is.EqualTo(marker));
+        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(db.OrganMass_kg).Within(1e-6), "the mass is still the organs");
+    }
+
+    [Test]
+    public void Enlarging_ScalesTheOrgansOutput()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[2]); // stage 3: solar-skin, ion-drive, energy-store
+        var gen = larva.GetDataBlob<EnergyGenAbilityDB>();
+        double skinBefore = Organ(larva, "solar-skin").Mass_kg;
+        double solarBefore = gen.MaxOutputFromSolar;
+        double storeBefore = gen.EnergyStoreMax["electricity"];
+
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[3] - s.Settings.StageThresholds_kg[2] - 1);
+        Assert.That(Db(larva).Stage, Is.EqualTo(3));
+        double skin = Organ(larva, "solar-skin").Mass_kg;
+        double store = Organ(larva, "energy-store").Mass_kg;
+        Assert.That(skin, Is.GreaterThan(skinBefore), "this seed enlarges the skin");
+        Assert.That(DesignOf(larva, "solar-skin").GetAttribute<EnergySolarGenerationAtb>().Area_m2, Is.EqualTo(skin * s.Settings.SolarArea_m2PerKg).Within(1e-9));
+        Assert.That(gen.MaxOutputFromSolar, Is.EqualTo(solarBefore * skin / skinBefore).Within(solarBefore * 1e-9), "solar output follows the skin's mass");
+
+        var battery = DesignOf(larva, "energy-store").GetAttribute<EnergyStoreAtb>();
+        Assert.That(battery.MaxStore, Is.EqualTo(store * s.Settings.StoreKJPerKg).Within(1e-6));
+        Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(battery.MaxStore).Within(1e-6));
+        Assert.That(gen.EnergyStoreMax["electricity"], Is.GreaterThanOrEqualTo(storeBefore));
+        Assert.That(gen.StoreCharge_kW, Is.EqualTo(battery.MaxCharge_kW).Within(1e-9), "the rates follow too");
+        Assert.That(larva.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(3), "enlarging adds no component");
+    }
+
+    // ----- solar -----
+
+    [Test]
+    public void SolarIntake_FallsOffWithDistance()
+    {
+        var s = Build();
+        var near = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        var far = ThrumbroodFactory.SpawnLarva(s.Brood, Rock(s, 3 * AU));
+        double nearKW = ThrumbroodProcessor.SolarKW(near);
+        double farKW = ThrumbroodProcessor.SolarKW(far);
+        Assert.That(nearKW, Is.GreaterThan(0));
+        double expected = Math.Pow(DistanceToStar(s, near) / DistanceToStar(s, far), 2);
+        Assert.That(farKW / nearKW, Is.EqualTo(expected).Within(expected * 0.05), "inverse square");
+    }
+
+    [Test]
+    public void TheQueensReserve_FollowsHerSolarIntake_LessFarFromTheStar()
+    {
+        double Gain(bool far)
+        {
+            var s = Build();
+            var queen = ThrumbroodFactory.SeedQueen(s.Brood, far ? Rock(s, 3 * AU, iron: 0) : s.Body);
+            double kW = ThrumbroodProcessor.SolarKW(queen);
+            ThrumbroodProcessor.Step(s.System, s.Day(10));
+            Assert.That(Db(queen).SpawnReserve_kg, Is.EqualTo(kW * 24 * 10 * s.Settings.ReserveKgPerKWh).Within(1e-9));
+            return Db(queen).SpawnReserve_kg;
+        }
+
+        double near = Gain(false);
+        double far = Gain(true);
+        Assert.That(near, Is.GreaterThan(0));
+        Assert.That(far, Is.LessThan(near / 5), "about a ninth of the 1 AU gain at 3 AU");
+    }
+
+    // ----- eating -----
+
+    [Test]
+    public void ACreatureWithMandibles_EatsTheAsteroidItOrbits_AndGrowsByTheYield()
+    {
+        var s = Build();
+        var rock = Rock(s, 2.5 * AU);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, rock);
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[3]); // stage 4: mandibles
+        Assert.That(Db(larva).Stage, Is.EqualTo(4));
+        double bite = ThrumbroodOrgans.BitePerDay(larva);
+        double growth = Db(larva).GrowthMass_kg;
+        Assert.That(bite, Is.EqualTo(s.Settings.AsteroidBite_kgPerDay).Within(1e-9), "new mandibles bite the base rate");
+
+        ThrumbroodProcessor.Step(s.System, s.Day(3));
+
+        long eaten = (long)Math.Floor(3 * bite + 1e-9);
+        Assert.That(Iron(rock), Is.EqualTo(100_000 - eaten), "the asteroid's minerals really go down");
+        Assert.That(Db(larva).GrowthMass_kg, Is.EqualTo(growth + eaten * s.Settings.AsteroidGrowthYield).Within(1e-9));
+    }
+
+    [Test]
+    public void ACreature_EatsARockWithinRange_ButNotOneOutOfRange()
+    {
+        var s = Build();
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[3]);
+        var here = larva.GetDataBlob<PositionDB>().AbsolutePosition - s.Star.GetDataBlob<PositionDB>().AbsolutePosition;
+        double r = here.Length();
+        var outOfRange = Rock(s, r + 2 * s.Settings.EatRange_km * 1000);
+        outOfRange.GetDataBlob<PositionDB>().AbsolutePosition = larva.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(0, 0, 2 * s.Settings.EatRange_km * 1000);
+        Assert.That(ThrumbroodProcessor.FoodFor(larva, s.Settings), Is.Null, "Earth is not edible and the rock is too far");
+
+        var inRange = Rock(s, r);
+        inRange.GetDataBlob<PositionDB>().AbsolutePosition = larva.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(0, 0, s.Settings.EatRange_km * 500);
+        Assert.That(ThrumbroodProcessor.FoodFor(larva, s.Settings), Is.SameAs(inRange));
+        ThrumbroodProcessor.Step(s.System, s.Day(1));
+        Assert.That(Iron(inRange), Is.LessThan(100_000));
+        Assert.That(Iron(outOfRange), Is.EqualTo(100_000));
+    }
+
+    [Test]
+    public void NoMandibles_OrNoAsteroid_EatsNothing()
+    {
+        var s = Build();
+        var rock = Rock(s, 2.5 * AU);
+        var young = ThrumbroodFactory.SpawnLarva(s.Brood, rock); // stage 1: no mandibles
+        var hungry = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(hungry, s.Settings.StageThresholds_kg[3]);
+        double youngGrowth = Db(young).GrowthMass_kg;
+        double hungryGrowth = Db(hungry).GrowthMass_kg;
+
+        ThrumbroodProcessor.Step(s.System, s.Day(5));
+
+        Assert.That(Iron(rock), Is.EqualTo(100_000));
+        Assert.That(Db(young).GrowthMass_kg, Is.EqualTo(youngGrowth));
+        Assert.That(Db(hungry).GrowthMass_kg, Is.EqualTo(hungryGrowth), "Earth is not an asteroid");
+    }
+
+    [Test]
+    public void Eating_StopsWhenTheRockIsBare()
+    {
+        var s = Build();
+        var rock = Rock(s, 2.5 * AU, iron: 30);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, rock);
+        ThrumbroodGrowth.Feed(larva, s.Settings.StageThresholds_kg[3]);
+        double growth = Db(larva).GrowthMass_kg;
+        ThrumbroodProcessor.Step(s.System, s.Day(2));
+        Assert.That(Iron(rock), Is.EqualTo(0));
+        Assert.That(Db(larva).GrowthMass_kg, Is.EqualTo(growth + 30 * s.Settings.AsteroidGrowthYield).Within(1e-9));
+    }
+
+    // ----- save and load -----
+
+    [Test]
+    public void SaveAndLoad_KeepsTheOrganComponents_AndTheyStillGrow()
+    {
+        var s = Build();
+        var queen = ThrumbroodFactory.SeedQueen(s.Brood, s.Body);
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 60_000);
+        ThrumbroodProcessor.Step(s.System, s.Day(5));
+
+        var loaded = GameSetup.LoadSaveJson(Game.Save(s.Game)).Game;
+        Entity Find(Entity e)
+        {
+            Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(e.Id, out var found), Is.True);
+            return found;
+        }
+
+        var after = Find(larva);
+        Assert.That(Db(Find(queen)).SpawnReserve_kg, Is.EqualTo(Db(queen).SpawnReserve_kg));
+        foreach (var organ in Db(larva).Organs)
+        {
+            var a = ThrumbroodOrgans.ComponentOf(larva, organ)!;
+            var b = ThrumbroodOrgans.ComponentOf(after, Organ(after, organ.Id))!;
+            Assert.That(b, Is.Not.Null, organ.Id);
+            Assert.That(b.UniqueID, Is.EqualTo(a.UniqueID));
+            Assert.That(b.Design.AttributesByType.Keys, Is.EquivalentTo(a.Design.AttributesByType.Keys), organ.Id);
+        }
+        var gen = after.GetDataBlob<EnergyGenAbilityDB>();
+        Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(larva.GetDataBlob<EnergyGenAbilityDB>().EnergyStoreMax["electricity"]).Within(1e-6));
+        Assert.That(gen.SolarPanels, Does.Contain(DesignOf(after, "solar-skin").GetAttribute<EnergySolarGenerationAtb>()),
+            "the plant holds the organ's own attribute, so resizing it reaches the plant");
+        Assert.That(ThrumbroodOrgans.BitePerDay(after), Is.EqualTo(ThrumbroodOrgans.BitePerDay(larva)));
+
+        ThrumbroodGrowth.Feed(larva, 5_000);
+        ThrumbroodGrowth.Feed(after, 5_000);
+        foreach (var organ in Db(larva).Organs)
+            Assert.That(DesignOf(after, organ.Id).MassPerUnit, Is.EqualTo(DesignOf(larva, organ.Id).MassPerUnit), organ.Id);
+        Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar,
+            Is.EqualTo(larva.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar).Within(1e-9));
+    }
+
+    [Test]
+    public void ASlice1Save_GetsItsOrganComponents_AndIgnoresTheOldReserveSetting()
+    {
+        var s = Build(settings: new ThrumbroodSettings { ReserveKgPerKWh = 3 });
+        var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
+        ThrumbroodGrowth.Feed(larva, 8_000); // stage 5
+        // Slice 1 had the organs as records only: take the components off and forget them.
+        foreach (var organ in Db(larva).Organs)
+        {
+            larva.RemoveComponent(ThrumbroodOrgans.ComponentOf(larva, organ)!);
+            organ.ComponentId = "";
+        }
+        Assert.That(larva.GetDataBlob<ComponentInstancesDB>().AllComponents, Is.Empty);
+        // ...and its settings named the flat reserve rate.
+        string json = Game.Save(s.Game).Replace("\"ReserveKgPerKWh\":", "\"QueenReservePerDay_kg\":");
+
+        var loaded = GameSetup.LoadSaveJson(json).Game;
+        Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(larva.Id, out var after), Is.True);
+        var brood = loaded.Factions[s.Brood.Id].GetDataBlob<ThrumbroodFactionDB>();
+        Assert.That(brood.Settings.ReserveKgPerKWh, Is.EqualTo(new ThrumbroodSettings().ReserveKgPerKWh), "the old name is ignored; the default applies");
+
+        ThrumbroodProcessor.Step(after.Manager!, s.Day(1));
+        Assert.That(after.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(5), "the next pass installs every organ");
+        foreach (var organ in Db(after).Organs)
+            Assert.That(ThrumbroodOrgans.ComponentOf(after, organ)!.Design.MassPerUnit, Is.EqualTo((long)Math.Round(organ.Mass_kg)), organ.Id);
+        Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().SolarPanels, Has.Count.EqualTo(1));
+    }
+}

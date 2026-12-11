@@ -99,7 +99,15 @@ namespace Pulsar4X.Client
         public static void SetClock(string cultureName)
         {
             var c = (CultureInfo)CultureInfo.CurrentCulture.Clone();
-            c.DateTimeFormat = CultureInfo.GetCultureInfo(cultureName).DateTimeFormat;
+            try
+            {
+                c.DateTimeFormat = CultureInfo.GetCultureInfo(cultureName).DateTimeFormat;
+            }
+            catch (CultureNotFoundException)
+            {
+                // Named cultures are unavailable under InvariantGlobalization (Linux releases).
+                c.DateTimeFormat = CultureInfo.InvariantCulture.DateTimeFormat;
+            }
             CultureInfo.CurrentCulture = c;
         }
     }
@@ -220,7 +228,10 @@ namespace Pulsar4X.Client
             var rgnSize = ImGui.GetContentRegionAvail();
 
             ImGui.NextColumn();
-            ImGui.Columns(colomnCount);
+            if (colomnCount > 1)
+                ImGui.Columns(colomnCount, "##borderlist-restore-" + _nestIndex, true);
+            else
+                ImGui.Columns(colomnCount);
             var scpos = ImGui.GetCursorScreenPos();
             ImGui.Unindent(_dentFactor);
 
@@ -526,31 +537,7 @@ namespace Pulsar4X.Client
                 format = "";
             }
 
-            //double step = attribute.StepValue;
-            //double fstep = step * 10;
-            double val = value;
-            IntPtr valPtr;
-            IntPtr maxPtr;
-            IntPtr minPtr;
-            //IntPtr stepPtr;
-            //IntPtr fstepPtr;
-
-            unsafe
-            {
-                valPtr = new IntPtr(&val);
-                maxPtr = new IntPtr(&max);
-                minPtr = new IntPtr(&min);
-                //stepPtr = new IntPtr(&step);
-                //fstepPtr = new IntPtr(&fstep);
-            }
-
-            bool changed = false;
-            if(ImGui.SliderScalar(label, ImGuiDataType.Double, valPtr, minPtr, maxPtr, format, flags))
-            {
-                value = val;
-                changed = true;
-            }
-            return changed;
+            return DotSlider.SliderDouble(label, ref value, min, max, format, flags);
         }
 
         public static bool DragDouble(string label, ref double value, float v_speed, double min, double max, string format, ImGuiSliderFlags flags)
@@ -692,9 +679,9 @@ namespace Pulsar4X.Client
             }
 
 
-            if (ImGui.SliderInt("X", ref x, minVal, maxVal))
+            if (DotSlider.SliderInt("X", ref x, minVal, maxVal))
                 changed = true;
-            if (ImGui.SliderInt("Y", ref y, minVal, maxVal))
+            if (DotSlider.SliderInt("Y", ref y, minVal, maxVal))
                 changed = true;
 
 

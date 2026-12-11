@@ -1,8 +1,10 @@
 using System;
 using GameEngine.Engine.Orders;
+using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Orders;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry.Orders;
 
@@ -14,23 +16,51 @@ public class AddToConstructionQueueOrder : EntityAction
 
     public override string Name => "Add To Construction Queue";
 
-    public override string Details => "Adds a component design to the local construction queue";
+    public override string Details => _upgradeLineId != null
+        ? "Upgrade to " + (_design?.Name ?? "design")
+        : _instance != null
+            ? "Install " + (_instance.Design?.Name ?? "component")
+            : "Install " + (_design?.Name ?? "design");
 
-    internal override Entity EntityCommanding => _colonyEntity;
+    internal override Entity EntityCommanding => _actor;
+    protected override void BindCommanding(Entity entity) => _actor = entity;
 
-    private Entity _colonyEntity;
-    private ComponentDesign _design;
+    private Entity _actor;
+    private Entity? _targetColony;
+    private ComponentDesign? _design;
+    private ComponentInstance? _instance;
+    private string? _upgradeLineId;
 
-    private AddToConstructionQueueOrder(Entity colonyEntity, ComponentDesign design)
+    private AddToConstructionQueueOrder(Entity actor, ComponentDesign? design, ComponentInstance? instance, Entity? targetColony)
     {
-        _colonyEntity = colonyEntity;
+        _actor = actor;
+        _targetColony = targetColony;
         _design = design;
+        _instance = instance;
+        RequestingFactionGuid = actor.FactionOwnerID;
+        EntityCommandingGuid = actor.Id;
+        CreatedDate = actor.StarSysDateTime;
+        UseActionLanes = false;
     }
 
-    public static AddToConstructionQueueOrder Create(Entity colonyEntity, ComponentDesign design)
-    {
-        return new AddToConstructionQueueOrder(colonyEntity, design);
-    }
+    public static AddToConstructionQueueOrder CreateMount(Entity actor, ComponentInstance instance)
+        => new AddToConstructionQueueOrder(actor, instance.Design, instance, null);
+
+    public static AddToConstructionQueueOrder CreateMount(Entity actor, ComponentInstance instance, Entity colony)
+        => new AddToConstructionQueueOrder(actor, instance.Design, instance, colony);
+
+    public static AddToConstructionQueueOrder CreateAssemble(Entity actor, ComponentDesign design)
+        => new AddToConstructionQueueOrder(actor, design, null, null);
+
+    public static AddToConstructionQueueOrder CreateAssemble(Entity actor, ComponentDesign design, Entity colony)
+        => new AddToConstructionQueueOrder(actor, design, null, colony);
+
+    /// <summary>
+    /// Replace the facility behind <paramref name="lineId"/> with <paramref name="design"/>.
+    /// A crate design names the warehouse crate to mount. A site-only design passes null and assembles.
+    /// </summary>
+    public static AddToConstructionQueueOrder CreateUpgrade(Entity colony, string lineId, ComponentDesign design, ComponentInstance? crate)
+        => new AddToConstructionQueueOrder(colony, design, crate, null) { _upgradeLineId = lineId };
 
     public override EntityAction Clone()
     {
@@ -39,14 +69,20 @@ public class AddToConstructionQueueOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (!_colonyEntity.TryGetDataBlob<LocalConstructionDB>(out var constructionDB))
+        if (!_actor.TryGetDataBlob<LocalConstructionDB>(out var constructionDB))
             return;
 
-        if (_design == null)
-            return;
-
-        var job = new LocalConstructionJob(_design);
+        LocalConstructionJob job = _instance != null
+            ? new LocalConstructionJob(_instance.Design, _instance)
+            : new LocalConstructionJob(_design!);
+        if (_targetColony != null)
+            job.TargetEntityId = _targetColony.Id;
+        job.UpgradeLineId = _upgradeLineId;
+        if (_upgradeLineId != null)
+            job.ScrapEnergy = FacilityUpgrade.ScrapEnergy(_actor, _upgradeLineId);
         constructionDB.BuildQueue.Enqueue(job);
+        // An upgrade's scrap energy is a grid load from now.
+        Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(_actor);
     }
 
     internal override bool IsFinished()
@@ -56,6 +92,39 @@ public class AddToConstructionQueueOrder : EntityAction
 
     internal override bool IsValidCommand(Game game)
     {
-        return _colonyEntity != null && _design != null;
+        if (_actor == null)
+            return false;
+        if (_upgradeLineId != null)
+            return _design != null && FacilityUpgrade.Rejection(_actor, _upgradeLineId, _design, _instance) == null;
+        if (Pulsar4X.GeoSurveys.GeoSurveyLevels.InstallRefusal(_instance?.Design ?? _design, _targetColony ?? _actor) != null)
+            return false;
+        if (!_actor.TryGetDataBlob<LocalConstructionDB>(out var construction) || construction.PointsPerDay <= 0)
+            return false;
+        if (_targetColony != null)
+        {
+            if (!_targetColony.HasDataBlob<ColonyInfoDB>()
+                || _targetColony.FactionOwnerID != _actor.FactionOwnerID
+                || !LocalConstructionProcessor.InTransferRange(_actor, _targetColony))
+                return false;
+        }
+        else if (!_actor.HasDataBlob<ColonyInfoDB>())
+            return false;
+
+        if (_instance != null)
+        {
+            if (!LocalConstructionJob.IsCrate(_instance.Design))
+                return false;
+            if (!_actor.TryGetDataBlob<CargoStorageDB>(out var storage)
+                || storage.GetUnitsStored(_instance, false) < 1)
+                return false;
+            foreach (var job in construction.BuildQueue)
+            {
+                if (job.Instance != null && job.Instance.ID == _instance.ID)
+                    return false;
+            }
+            return true;
+        }
+
+        return _design != null && LocalConstructionJob.IsSiteOnly(_design);
     }
 }

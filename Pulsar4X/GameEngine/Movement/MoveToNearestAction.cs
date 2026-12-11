@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
@@ -19,14 +20,13 @@ namespace Pulsar4X.Movement
         public override string Name => "Move to Nearest";
         public override string Details => "Moves the fleet to the nearest X by filter.";
 
-        public override ActionLaneTypes ActionLanes { get; } = ActionLaneTypes.IneteractWithSelf | ActionLaneTypes.InteractWithEntitySameFleet | ActionLaneTypes.Movement;
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InteractWithSelf | ActionLaneTypes.InteractWithEntitySameFleet | ActionLaneTypes.Movement;
 
         public override bool IsBlocking => true;
 
         /// <summary>
         /// Entity commanding is a fleet in this action
         /// </summary>
-        protected Entity _entityCommanding;
         internal override Entity EntityCommanding
         {
             get { return _entityCommanding; }
@@ -38,6 +38,7 @@ namespace Pulsar4X.Movement
         public EntitySelector? TargetSelector { get; protected set; }
         public EntityFilter EntityFactionFilter { get; protected set; } = EntityFilter.Friendly | EntityFilter.Neutral | EntityFilter.Hostile;
 
+        [JsonProperty]
         private List<EntityAction> _shipCommands = new List<EntityAction>();
 
         internal override bool IsFinished()

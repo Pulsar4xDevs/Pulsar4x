@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>..\Pulsar4X.Client\Resources\pulsaricon.ico</ApplicationIcon>
@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Pulsar4X.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
     <ProjectReference Include="..\Pulsar4X.Client\Pulsar4X.Client.csproj" />
   </ItemGroup>
@@ -32,6 +36,11 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Native libraries for the build/publish RID (or this machine's): build/Natives.targets.
+       Self-contained publish (alpha release zips): build/Publish.targets. -->
+  <Import Project="..\build\Natives.targets" />
+  <Import Project="..\build\Publish.targets" />
+
   <PropertyGroup>
     <AppDataPath Condition="'$(OS)' == 'Windows_NT'">$(APPDATA)\Pulsar4X\Pulsar4X</AppDataPath>
     <AppDataPath Condition="'$(OS)' != 'Windows_NT'">$(HOME)/.local/share/Pulsar4X/Pulsar4X</AppDataPath>
@@ -42,4 +51,5 @@
     </ItemGroup>
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(AppDataPath)\Mods\%(RecursiveDir)" />
   </Target>
+  <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>

@@ -5,7 +5,7 @@ using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Engine;
 
-public class ProtoEntity : IHasDataBlobs
+public class ProtoEntity : IDataBlobContainer
 {
     public HashSet<Type> DataBlobTypes { get; } = new();
     public List<BaseDataBlob> DataBlobs { get; } = new();

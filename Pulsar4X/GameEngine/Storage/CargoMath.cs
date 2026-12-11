@@ -1,10 +1,30 @@
 using System;
 using System.Linq;
+using Pulsar4X.Components;
+using Pulsar4X.Industry;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Storage
 {
     public static class CargoMath
     {
+        /// <summary>
+        /// Whether this store may hold the item at all. A site-only facility (mounts on a planet but has
+        /// no ShipCargo mount) is not freight, so a ship's hold refuses it. Colony storage is not
+        /// restricted here: factory output and uninstalled facilities can still sit in a warehouse.
+        /// </summary>
+        public static bool Accepts(this CargoStorageDB db, ICargoable cargoItem)
+        {
+            var design = cargoItem switch
+            {
+                ComponentInstance instance => instance.Design,
+                ComponentDesign d => d,
+                _ => null
+            };
+            if (design == null || !LocalConstructionJob.IsSiteOnly(design))
+                return true;
+            return !(db.OwningEntity is { IsValid: true } owner && owner.HasDataBlob<ShipInfoDB>());
+        }
         
         /// <summary>
         /// Add or remove cargo by volume.
@@ -15,6 +35,8 @@ namespace Pulsar4X.Storage
         /// <returns>amount of volume successfuly added or removed</returns>
         internal static double AddRemoveCargoByVolume(this CargoStorageDB db, ICargoable cargoItem, double volume)
         {
+            if (volume > 0 && !db.Accepts(cargoItem))
+                return 0;
             //check we're actualy capable of
             if (!db.TypeStores.ContainsKey(cargoItem.CargoTypeID))
             {
@@ -57,6 +79,8 @@ namespace Pulsar4X.Storage
         /// <returns>amount succesfully added or removed</returns>
         internal static double AddRemoveCargoByMass(this CargoStorageDB db, ICargoable cargoItem, double mass)
         {
+            if (mass > 0 && !db.Accepts(cargoItem))
+                return 0;
             //check we're actualy capable of
 
             if (!db.TypeStores.ContainsKey(cargoItem.CargoTypeID))
@@ -102,6 +126,8 @@ namespace Pulsar4X.Storage
         /// <returns>amount succesfully added</returns>
         internal static long AddCargoByUnit(this CargoStorageDB db, ICargoable cargoItem, long count)
         {
+            if (count > 0 && !db.Accepts(cargoItem))
+                return 0;
             //check we're actualy capable of
 
             if (!db.TypeStores.ContainsKey(cargoItem.CargoTypeID))
@@ -124,7 +150,11 @@ namespace Pulsar4X.Storage
             double totalVolume = volumePerUnit * count;
             TypeStore store = db.TypeStores[cargoItem.CargoTypeID];
 
-            long amountToAdd = (long)(Math.Min(totalVolume, store.FreeVolume) / cargoItem.VolumePerUnit);
+            // When it all fits, all of it goes in: dividing the volume back by the unit volume can land a hair under the
+            // count (3 x 0.0002202643 / 0.0002202643 is 2.999...) and the cast would drop a unit.
+            long amountToAdd = totalVolume <= store.FreeVolume
+                ? count
+                : (long)(store.FreeVolume / cargoItem.VolumePerUnit);
 
             if (!store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
             {
@@ -140,6 +170,56 @@ namespace Pulsar4X.Storage
             db.TotalStoredMass += amountToAdd * cargoItem.MassPerUnit;
 
             return amountToAdd;
+        }
+
+        /// <summary>
+        /// Stores one unit whatever the free volume: used for a part a refit takes off a ship, which is never
+        /// refused for lack of room. It goes into the store of its own cargo type; when that store is full the
+        /// unit is kept anyway and the store runs a volume deficit until stock leaves. Returns 0 only when this
+        /// entity has no store of that type at all.
+        /// </summary>
+        /// <summary>
+        /// <see cref="AddCargoByUnitUnbounded(CargoStorageDB, ICargoable)"/> for many units: what fits goes in normally, the
+        /// rest is kept over capacity. Returns 0 only when this entity has no store of that type.
+        /// </summary>
+        internal static long AddCargoByUnitUnbounded(this CargoStorageDB db, ICargoable cargoItem, long units)
+        {
+            if (units <= 0)
+                return 0;
+            long added = db.AddCargoByUnit(cargoItem, units);
+            long rest = units - added;
+            if (rest <= 0 || !db.TypeStores.TryGetValue(cargoItem.CargoTypeID, out var store))
+                return added;
+            if (store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
+                store.CurrentStoreInUnits[cargoItem.ID] += rest;
+            else
+            {
+                store.CurrentStoreInUnits.Add(cargoItem.ID, rest);
+                store.Cargoables.Add(cargoItem.ID, cargoItem);
+            }
+            store.FreeVolume -= cargoItem.VolumePerUnit * rest;
+            db.TotalStoredMass += cargoItem.MassPerUnit * rest;
+            return units;
+        }
+
+        internal static long AddCargoByUnitUnbounded(this CargoStorageDB db, ICargoable cargoItem)
+        {
+            if (db.AddCargoByUnit(cargoItem, 1) >= 1)
+                return 1;
+            if (!db.TypeStores.TryGetValue(cargoItem.CargoTypeID, out var store))
+                return 0;
+            if (store.CurrentStoreInUnits.ContainsKey(cargoItem.ID))
+            {
+                store.CurrentStoreInUnits[cargoItem.ID] += 1;
+            }
+            else
+            {
+                store.CurrentStoreInUnits.Add(cargoItem.ID, 1);
+                store.Cargoables.Add(cargoItem.ID, cargoItem);
+            }
+            store.FreeVolume -= cargoItem.VolumePerUnit;
+            db.TotalStoredMass += cargoItem.MassPerUnit;
+            return 1;
         }
 
         /// <summary>
@@ -271,6 +351,58 @@ namespace Pulsar4X.Storage
         }
 
         /// <summary>
+        /// Units of a component design in this store, counting both storage forms: stacked by the design's own ID
+        /// and individual <see cref="ComponentInstance"/> entries of that design (what a factory produces: one
+        /// entry per part, each with its own ID). Everything else falls back to <see cref="GetUnitsStored"/>.
+        /// </summary>
+        public static long GetUnitsStoredByDesign(this CargoStorageDB db, ICargoable cargoItem, bool includeEscro = false)
+        {
+            long units = db.GetUnitsStored(cargoItem, includeEscro);
+            if (cargoItem is not ComponentDesign design)
+                return units;
+            foreach (var (instance, count) in InstancesOf(db, design))
+                units += count;
+            return units;
+        }
+
+        /// <summary>
+        /// Removes up to <paramref name="count"/> units of a component design from either storage form: the stack
+        /// kept under the design's ID first, then individual instances of that design (lowest ID first).
+        /// Other items are removed as stacks. Returns the number removed.
+        /// </summary>
+        public static long RemoveUnitsByDesign(this CargoStorageDB db, ICargoable cargoItem, long count)
+        {
+            if (count <= 0)
+                return 0;
+            long removed = db.RemoveCargoByUnit(cargoItem, count);
+            if (cargoItem is not ComponentDesign design)
+                return removed;
+            foreach (var (instance, units) in InstancesOf(db, design))
+            {
+                if (removed >= count)
+                    break;
+                removed += db.RemoveCargoByUnit(instance, Math.Min(units, count - removed));
+            }
+            return removed;
+        }
+
+        internal static System.Collections.Generic.List<(ComponentInstance instance, long units)> InstancesOf(CargoStorageDB db, ComponentDesign design)
+        {
+            var found = new System.Collections.Generic.List<(ComponentInstance, long)>();
+            if (!db.TypeStores.ContainsKey(design.CargoTypeID))
+                return found;
+            var store = db.TypeStores[design.CargoTypeID];
+            foreach (var (id, cargoable) in store.Cargoables.OrderBy(kv => kv.Key))
+            {
+                if (cargoable is ComponentInstance instance && instance.Design != null
+                    && (ReferenceEquals(instance.Design, design) || instance.Design.UniqueID == design.UniqueID)
+                    && store.CurrentStoreInUnits.TryGetValue(id, out var units) && units > 0)
+                    found.Add((instance, units));
+            }
+            return found;
+        }
+
+        /// <summary>
         /// Gives the amount of units that are stored of a given item
         /// </summary>
         /// <param name="cargoItem"></param>
@@ -296,7 +428,7 @@ namespace Pulsar4X.Storage
         public static double GetFreeMass(this CargoStorageDB db, ICargoable cargoItem)
         {
             var type = cargoItem.CargoTypeID;
-            if (!db.TypeStores.ContainsKey(type))
+            if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
             return db.TypeStores[type].FreeVolume / cargoItem.VolumePerUnit * cargoItem.MassPerUnit;
         }
@@ -310,7 +442,7 @@ namespace Pulsar4X.Storage
         public static double GetFreeVolume(this CargoStorageDB db, ICargoable cargoItem)
         {
             var type = cargoItem.CargoTypeID;
-            if (!db.TypeStores.ContainsKey(type))
+            if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
             return db.TypeStores[type].FreeVolume;
         }
@@ -347,9 +479,9 @@ namespace Pulsar4X.Storage
         public static long GetFreeUnitSpace(this CargoStorageDB db, ICargoable cargoItem, bool includeEscro = true)
         {
             var type = cargoItem.CargoTypeID;
-            if (!db.TypeStores.ContainsKey(type))
+            if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
-            long items = (int)(db.TypeStores[type].FreeVolume / cargoItem.VolumePerUnit);
+            long items = (long)(db.TypeStores[type].FreeVolume / cargoItem.VolumePerUnit);
             if(includeEscro)
                 items -= GetUnitCountInEscro(db, cargoItem);
             return items;

@@ -3,88 +3,17 @@
     <!-- UI library; the executable shell is Pulsar4X.Client.Host (the composition root). -->
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <FileUpgradeFlags>40</FileUpgradeFlags>
-    <OldToolsVersion>Current</OldToolsVersion>
     <Nullable>enable</Nullable>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pulsar4X.Client.Host" />
+    <InternalsVisibleTo Include="Pulsar4X.Tests" />
   </ItemGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' " />
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Linux_x64' ">
-    <IntermediateOutputPath>obj\Linux_x64\Debug</IntermediateOutputPath>
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Linux_x64\Debug</OutputPath>
-    <DefineConstants>DEBUG</DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DefineConstants>DEBUG</DefineConstants>
     <NoWarn>0414;0649;0169</NoWarn>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Linux_x64' ">
-    <IntermediateOutputPath>obj\Linux_x64\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>..\build\bin\Linux_x64\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>Pulsar4X</AssemblyName>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Windows_x64' ">
-    <IntermediateOutputPath>obj\Windows_x64\Debug</IntermediateOutputPath>
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Windows_x64\Debug</OutputPath>
-    <DefineConstants>DEBUG</DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Windows_x64' ">
-    <IntermediateOutputPath>obj\Windows_x64\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Windows_x64\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Windows_x86' ">
-    <IntermediateOutputPath>obj\Windows_x86\Debug</IntermediateOutputPath>
-    <DebugSymbols>false</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Windows_x86\Debug</OutputPath>
-    <DefineConstants>DEBUG</DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Windows_x86' ">
-    <IntermediateOutputPath>obj\Windows_x86\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Windows_x86\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
 
@@ -93,43 +22,25 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pulsar4X.Api\Pulsar4X.Api.csproj" />
-    <ProjectReference Include="..\Pulsar4X.OrbitalMath\Pulsar4X.Orbital.csproj" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX)))' ">
-    <Content Include="..\external\ImGui.NET\deps\cimgui\osx\cimgui.dylib">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>cimgui.dylib</Link>
-    </Content>
   </ItemGroup>
 
   <ItemGroup>
     <!-- Copy all resource files with PreserveNewest -->
-    <Content Include="Resources\**\*.bmp;Resources\**\*.png;Resources\**\*.ico;Resources\**\*.ttf">
+    <Content Include="Resources\**\*.bmp;Resources\**\*.png;Resources\**\*.ico;Resources\**\*.ttf" Exclude="Resources\Portraits\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Resources\Portraits\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
 
-    <ItemGroup>
-        <!-- Linux dependencies -->
-        <Content Include="Libs/linux-x64/*" Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Linux)))' ">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-            <Link>%(Filename)%(Extension)</Link>
-        </Content>
-    </ItemGroup>
-    <ItemGroup>
-        <!-- Windows dependencies -->
-        <Content Include="Libs/win-x64/*" Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))' ">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-            <Link>%(Filename)%(Extension)</Link>
-        </Content>
-    </ItemGroup>
-
+  <!-- The native libraries in Libs/<rid> are copied by the Host project: build/Natives.targets -->
   <ItemGroup>
     <Reference Include="ImGui.NET">
-      <HintPath>Libs\linux-x64\ImGui.NET.dll</HintPath>
+      <HintPath>Libs\ImGui.NET.dll</HintPath>
     </Reference>
     <Reference Include="SDL3-CS">
-      <HintPath>Libs\linux-x64\SDL3-CS.dll</HintPath>
+      <HintPath>Libs\SDL3-CS.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -168,4 +79,6 @@
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(AppDataPath)\Mods\%(RecursiveDir)" />
   </Target>
 
+
+  <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>

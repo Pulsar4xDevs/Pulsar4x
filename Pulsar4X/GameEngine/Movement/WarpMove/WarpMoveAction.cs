@@ -42,7 +42,10 @@ namespace Pulsar4X.Movement
         public override void UpdateDetailString()
         {
             if (_entityCommanding == null)
+            {
                 _details = "";
+                return;
+            }
 
             // Not started yet — charge wait lives here (Execute keeps retrying)
             if (Status == ActionStatus.Queued)
@@ -60,8 +63,7 @@ namespace Pulsar4X.Movement
             // In transit — processor owns motion; action only reports
             else if (_warpingDB != null && !_warpingDB.IsAtTarget)
             {
-                // optional: distance / ETA from _warpingDB positions + MaxSpeed
-                _details =  "Warping";
+                _details = string.IsNullOrEmpty(_warpingDB.LimitLine) ? "Warping" : _warpingDB.LimitLine;
             }
             else
                 _details =  "Arriving";
@@ -81,8 +83,25 @@ namespace Pulsar4X.Movement
         WarpMovingDB _warpingDB;
 
 
-        Entity _entityCommanding;
         internal override Entity EntityCommanding { get { return _entityCommanding; } }
+
+        public override void Rehydrate(Game game)
+        {
+            base.Rehydrate(game);
+            if (Status == ActionStatus.Failed)
+                return;
+            if (!game.GlobalManager.TryGetGlobalEntityById(TargetEntityGuid, out _targetEntity))
+            {
+                Fail("The warp target is missing.");
+                return;
+            }
+            if (Status != ActionStatus.Running)
+                return;
+            if (_entityCommanding != null && _entityCommanding.TryGetDataBlob<WarpMovingDB>(out var bubble))
+                _warpingDB = bubble;
+            else
+                Fail("The warp bubble is missing.");
+        }
 
         public DateTime TransitStartDateTime;
         public Vector3 EndpointRelitivePosition { get; set; }
@@ -180,6 +199,8 @@ namespace Pulsar4X.Movement
 
             var cmd = new WarpMoveAction()
             {
+                _entityCommanding = orderEntity,
+                _targetEntity = targetEntity,
                 RequestingFactionGuid = orderEntity.FactionOwnerID,
                 EntityCommandingGuid = orderEntity.Id,
                 CreatedDate = orderEntity.Manager.ManagerSubpulses.StarSysDateTime,
@@ -197,9 +218,8 @@ namespace Pulsar4X.Movement
                 case PositionDB.MoveTypes.Orbit:
                 {
                     var sgp = OrbitMath.SGP(targetEntity, orderEntity);
-                    var lowOrbitRadius = OrbitMath.LowOrbitRadius(targetEntity);
-                    var perpVec = Vector3.Normalise(new Vector3(departureState.vel.Y * -1, departureState.vel.X, 0));
-                    var lowOrbitPos = perpVec * lowOrbitRadius;
+                    var lowOrbitPos = MovePlanner.PlannedWarpExitOffset(
+                        orderEntity, targetEntity, departureState.vel);
                     (Vector3 pos, DateTime eti) targetIntercept  = WarpMath.GetInterceptPosition(orderEntity, targetEntity, transitStartDatetime, lowOrbitPos);
                     var lowOrbit = OrbitMath.KeplerCircularFromPosition(sgp, lowOrbitPos, targetIntercept.eti);
                     var lowOrbitState = OrbitMath.GetStateVectors(lowOrbit, targetIntercept.eti);
@@ -257,20 +277,44 @@ namespace Pulsar4X.Movement
                 if (!_entityCommanding.TryGetDataBlob<WarpAbilityDB>(out var warpDB)
                     || !_entityCommanding.TryGetDataBlob<EnergyGenAbilityDB>(out var powerDB))
                 {
-                    Status = ActionStatus.Failed;
+                    Fail("No working warp drive");
                     return;
                 }
 
                 string eType = warpDB.EnergyType;
-                double estored = powerDB.EnergyStored[eType];
+                if (string.IsNullOrEmpty(eType)
+                    || !powerDB.EnergyStored.TryGetValue(eType, out double estored))
+                {
+                    Fail("not enough power to open a warp");
+                    return;
+                }
+
                 double creationCost = warpDB.BubbleCreationCost;
 
                 if (creationCost > estored)
                 {
+                    // A ship that is only short keeps waiting. One that can never
+                    // store the cost, or has nothing generating that type, fails.
+                    bool storeCanHold = powerDB.EnergyStoreMax.TryGetValue(eType, out double storeMax)
+                        && storeMax + 1e-6 >= creationCost;
+                    if (!storeCanHold || powerDB.TotalOutputMax <= 0)
+                    {
+                        Fail("not enough power to open a warp");
+                        return;
+                    }
                     Status = ActionStatus.Queued;
                     return;
                 }
                 
+                // Same gate TryStartWarp applies: the plant must hold a speed of at least
+                // WarpMath.MinWarpSpeed_ms on this heading, or the order fails and says why.
+                var cruise = WarpMath.PriceCruise(_entityCommanding, _targetEntity, atDateTime, EndpointRelitivePosition);
+                if (!string.IsNullOrEmpty(cruise.refusal))
+                {
+                    Fail(cruise.refusal);
+                    return;
+                }
+
                 _warpingDB = new WarpMovingDB(_entityCommanding, _targetEntity, EndpointRelitivePosition, EndpointTargetOrbit);
 
                 //if we're already in a warp moving state,
@@ -286,6 +330,7 @@ namespace Pulsar4X.Movement
                 WarpMoveProcessor.TryStartWarp(EntityCommanding, _warpingDB, atDateTime);
                 Status = ActionStatus.Running;
                 IsRunning = true;
+                UpdateDetailString();
 
                 // CreateCommand / CreateCommandEZ used to circularise inside drop-in.
                 // Queue a CirculariseAction so leftover r,v is read at exit, not predicted here.
@@ -301,6 +346,13 @@ namespace Pulsar4X.Movement
 
         
 
+        public override void Stop(DateTime at)
+        {
+            if (_entityCommanding == null)
+                return;
+            WarpMoveProcessor.Abort(_entityCommanding, at);
+        }
+
         internal override bool IsFinished()
         {
             if (_warpingDB != null && _warpingDB.IsAtTarget)
@@ -314,7 +366,59 @@ namespace Pulsar4X.Movement
 
         public override EntityAction Clone()
         {
-            throw new NotImplementedException();
+            // A standing order copies the plot, not a live bubble.
+            var copy = new WarpMoveAction
+            {
+                UseActionLanes = UseActionLanes,
+                ParentGoalId = ParentGoalId,
+                RequestingFactionGuid = RequestingFactionGuid,
+                EntityCommandingGuid = EntityCommandingGuid,
+                _entityCommanding = _entityCommanding,
+                _targetEntity = _targetEntity,
+                CreatedDate = CreatedDate,
+                ActionOnDate = ActionOnDate,
+                TargetEntityGuid = TargetEntityGuid,
+                TransitStartDateTime = TransitStartDateTime,
+                EndpointRelitivePosition = EndpointRelitivePosition,
+                EndpointTargetOrbit = EndpointTargetOrbit,
+            };
+            if (_entityCommanding != null)
+                copy.UpdateDetailString();
+            return copy;
+        }
+
+        /// <summary>
+        /// Battery charge before the bubble opens, then elapsed transit versus
+        /// predicted exit (or distance covered if no exit time is stored).
+        /// </summary>
+        public double? TryGetProgress(DateTime now)
+        {
+            if (_warpingDB != null && _warpingDB.IsAtTarget)
+                return 1.0;
+            if (_warpingDB != null && _warpingDB.HasStarted)
+            {
+                if (_warpingDB.PredictedExitTime > _warpingDB.EntryDateTime)
+                    return Pulsar4X.Api.OrderProgress.Elapsed(_warpingDB.EntryDateTime, now, _warpingDB.PredictedExitTime);
+                var span = _warpingDB.ExitPointAbsolute - _warpingDB.EntryPointAbsolute;
+                double total = span.Length();
+                if (total > 0 && _entityCommanding != null
+                    && _entityCommanding.TryGetDataBlob<PositionDB>(out var pos))
+                {
+                    double done = (pos.AbsolutePosition - _warpingDB.EntryPointAbsolute).Length();
+                    return Pulsar4X.Api.OrderProgress.Fraction(done, total);
+                }
+                return null;
+            }
+
+            if (_entityCommanding != null
+                && _entityCommanding.TryGetDataBlob<WarpAbilityDB>(out var warp)
+                && _entityCommanding.TryGetDataBlob<EnergyGenAbilityDB>(out var power)
+                && power.EnergyStored.TryGetValue(warp.EnergyType, out double have))
+            {
+                return Pulsar4X.Api.OrderProgress.Fraction(have, warp.BubbleCreationCost);
+            }
+
+            return null;
         }
     }
 }

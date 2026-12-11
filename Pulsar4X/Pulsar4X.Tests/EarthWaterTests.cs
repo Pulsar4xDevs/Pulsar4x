@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Industry;
+using Pulsar4X.Modding;
+using Pulsar4X.Names;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Item 34: cheap water on Earth. The early Earth start had no water and no way to get any: the Ice Mine costs
+/// Space-Crete, and Space-Crete needs water. A habitable ocean world now gives its colonies water free, up to a stock.
+/// </summary>
+[TestFixture]
+public class EarthWaterTests
+{
+    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+    const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
+    const string SpaceCrete = "space-crete";
+    const string IceMine = "default-design-ice-mine";
+
+    Game _game = null!;
+    Entity _player = null!;
+
+    void Start(string scenario)
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), scenario);
+        var request = GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678);
+        var result = GameLifecycle.CreateGameCore(store, request);
+        Assert.That(result, Is.Not.Null);
+        (_game, _player) = (result!.Value.game, result.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+    }
+
+    List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
+    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+
+    Entity PlayerEarth() => Colonies().Single(c => c.FactionOwnerID == _player.Id
+        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+
+    void SetStock(Entity c, string id, long units)
+    {
+        var storage = c.GetDataBlob<CargoStorageDB>();
+        var good = Info.Data.CargoGoods.GetAny(id)!;
+        long have = storage.GetUnitsStored(good, false);
+        if (have > units) storage.RemoveCargoByUnit(good, have - units);
+        else if (units > have) storage.AddCargoByUnit(good, units - have);
+    }
+
+    long Stock(Entity c, string id) => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
+
+    [Test]
+    public void EarlyTechEarth_StartsDry_AndTheOceanFillsItsStock()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        Assert.That(ColonyNeeds.HasLocalWater(earth), Is.True);
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        var t = earth.StarSysDateTime;
+        ColonyNeeds.RunDay(earth, t);
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterPerDay));
+        for (int i = 1; i <= 10; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock), "fills to the stock, then stops");
+    }
+
+    /// <summary>A player's water Make is filled by industry or the market, not by the free water.</summary>
+    [Test]
+    public void AWaterMakeRule_IsNotFilledFree()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ColonyNeeds.LocalWaterStock * 3, null), Is.Null);
+        var t = earth.StarSysDateTime;
+        for (int i = 0; i <= 10; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock));
+    }
+
+    /// <summary>
+    /// Regolith answer 11 (interim, until the water industry is redesigned): the free water stops at the warehouse's water
+    /// IndustryMax when one is set, higher or lower than the 30,000 kg it stops at otherwise.
+    /// </summary>
+    [Test]
+    public void TheFreeWater_StopsAtTheWaterIndustryMax_Else30000()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        var t = earth.StarSysDateTime;
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "no rule: the fixed stock");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
+            "water may have an IndustryMax");
+        for (int i = 0; i <= 10; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000), "fills to the IndustryMax");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 12_000, null), Is.Null);
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        for (int i = 11; i <= 20; i++)
+            ColonyNeeds.RunDay(earth, t.AddDays(i));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
+            "a rule with no IndustryMax");
+        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "falls back to the fixed stock");
+    }
+
+    [Test]
+    public void OnlyHabitableOceanWorldsGetFreeWater()
+    {
+        Start(WarpTechStart);
+        foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
+            Assert.That(ColonyNeeds.HasLocalWater(Named(name)), Is.True, name);
+        foreach (var name in new[] { "Mars HQ", "Luna Concord", "Ceres Depot" })
+        {
+            var colony = Named(name);
+            Assert.That(ColonyNeeds.HasLocalWater(colony), Is.False, name);
+            long before = Stock(colony, ColonyNeeds.WaterId);
+            Assert.That(ColonyNeeds.LocalWaterDays(colony, 1), Is.EqualTo(0), name);
+            Assert.That(Stock(colony, ColonyNeeds.WaterId), Is.EqualTo(before), name);
+        }
+    }
+
+    /// <summary>
+    /// The playthrough deadlock: an Ice Mine waits on 10,000 Space-Crete, and Space-Crete waits on water. With the other
+    /// inputs stocked and no water at all, Earth's own water lets the refinery make the Space-Crete and the mine draw it.
+    /// </summary>
+    [Test]
+    public void EarlyTechEarth_WithNoWater_MakesSpaceCrete_AndUnsticksTheIceMine()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+
+        var crete = Info.IndustryDesigns[SpaceCrete];
+        var mine = Info.IndustryDesigns[IceMine];
+        long creteNeeded = mine.ResourceCosts[SpaceCrete];
+        Assert.That(creteNeeded, Is.EqualTo(10_000), "an Ice Mine costs 10 t of Space-Crete");
+        int batches = (int)Math.Ceiling(creteNeeded / (double)crete.OutputAmount);
+
+        SetStock(earth, ColonyNeeds.WaterId, 0);
+        SetStock(earth, SpaceCrete, 0);
+        // Every input but water, enough for the Space-Crete and the mine.
+        foreach (var (id, amount) in crete.ResourceCosts.Where(kv => kv.Key != ColonyNeeds.WaterId))
+            SetStock(earth, id, Stock(earth, id) + amount * batches);
+        foreach (var (id, amount) in mine.ResourceCosts.Where(kv => kv.Key != SpaceCrete))
+            SetStock(earth, id, Stock(earth, id) + amount);
+
+        var refinery = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey(crete.IndustryTypeID));
+        var builder = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey(mine.IndustryTypeID));
+        var creteJob = new IndustryJob(Info, SpaceCrete);
+        creteJob.InitialiseJob((ushort)batches, false);
+        refinery.Jobs.Add(creteJob);
+        var mineJob = new IndustryJob(Info, IceMine);
+        mineJob.InitialiseJob(1, false);
+        builder.Jobs.Add(mineJob);
+
+        var t = earth.StarSysDateTime;
+        var processor = new IndustryProcessor();
+        int day = 0;
+        for (; day < 30 && mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete) > 0; day++)
+        {
+            ColonyNeeds.RunDay(earth, t.AddDays(day));
+            ColonyPowerProcessor.Recalc(earth);
+            processor.ProcessEntity(earth, 0);
+        }
+        TestContext.Out.WriteLine($"Day {day}: Space-Crete batches {creteJob.NumberCompleted}/{batches}, " +
+                                  $"mine still needs {mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete)} Space-Crete, water {Stock(earth, ColonyNeeds.WaterId)}");
+
+        Assert.That(creteJob.NumberCompleted, Is.EqualTo(batches), "the refinery made every batch of Space-Crete");
+        Assert.That(mineJob.ResourcesRequiredRemaining.GetValueOrDefault(SpaceCrete), Is.EqualTo(0), "the Ice Mine drew all its Space-Crete");
+        Assert.That(mineJob.Status, Is.Not.EqualTo(IndustryJobStatus.MissingResources));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThan(0), "Earth is not left dry");
+    }
+}

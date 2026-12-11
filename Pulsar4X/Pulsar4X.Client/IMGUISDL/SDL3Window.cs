@@ -2,7 +2,9 @@
 using SDL3;
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Pulsar4X.Client
 {
@@ -63,13 +65,10 @@ namespace Pulsar4X.Client
         /// Width of the window
         /// </summary>
         public int Width {
-            get {
-                SDL.GetWindowSize(Window, out int x, out _);
-                return x;
-            }
+            get => _cachedWidth;
             set {
-                SDL.GetWindowSize(Window, out _, out int y);
-                SDL.SetWindowSize(Window, value, y);
+                SDL.SetWindowSize(Window, value, _cachedHeight);
+                RefreshCachedSize();
             }
         }
 
@@ -77,27 +76,34 @@ namespace Pulsar4X.Client
         /// Height of the window
         /// </summary>
         public int Height {
-            get {
-                SDL.GetWindowSize(Window, out _, out int y);
-                return y;
-            }
+            get => _cachedHeight;
             set {
-                SDL.GetWindowSize(Window, out int x, out _);
-                SDL.SetWindowSize(Window, x, value);
+                SDL.SetWindowSize(Window, _cachedWidth, value);
+                RefreshCachedSize();
             }
         }
 
+        /// <summary>
+        /// Window size in window coordinates. Cached: the map asks for it several times per
+        /// line segment, and a native SDL_GetWindowSize call for each was a large share of the
+        /// frame. Refreshed on WindowResized and whenever the size is set from here.
+        /// </summary>
         public System.Drawing.Size Size
         {
-            get
-            {
-                SDL.GetWindowSize(Window, out int w, out int h);
-                return new(w, h);
-            }
+            get => new(_cachedWidth, _cachedHeight);
             set
             {
                 SDL.SetWindowSize(Window, value.Width, value.Height);
+                RefreshCachedSize();
             }
+        }
+
+        private int _cachedWidth;
+        private int _cachedHeight;
+
+        private void RefreshCachedSize()
+        {
+            SDL.GetWindowSize(Window, out _cachedWidth, out _cachedHeight);
         }
 
         public SDL.WindowFlags Flags => (SDL.WindowFlags) SDL.GetWindowFlags(Window);
@@ -118,13 +124,21 @@ namespace Pulsar4X.Client
             if (!SDL3.TTF.Init())
                 throw new Exception("SDL TTF init failed");
 
+            // Draw lines with the GPU's line primitive. SDL's default (method 1) rasterizes every
+            // line on the CPU with Bresenham and submits it as points, which made the orbit-heavy
+            // system map CPU-bound. Must be set before the renderer is created.
+            SDL.SetHint("SDL_RENDER_LINE_METHOD", "2");
+
             // Create window & renderer
             if(!SDL.CreateWindowAndRenderer(title, width, height, flags, out Window, out Renderer))
                 throw new Exception($"SDL_CreateWindowAndRenderer failed: {SDL.GetError()}");
 
+            TrySetWindowIcon();
+
             // Create ImGui context
             ImGuiContext = ImGui.CreateContext();
             ImGui.SetCurrentContext(ImGuiContext);
+            SetImGuiIniPath();
 
             // Init platform and imgui renderer
             PlatformBackend = new (Window, Renderer);
@@ -135,6 +149,62 @@ namespace Pulsar4X.Client
 
             // Set the background color
             SetRenderDrawColor(0, 0, 28, 255);
+        }
+
+        // ImGui keeps the raw pointer, so this must stay allocated for the lifetime of the context.
+        private static nint _iniFilenamePtr;
+
+        /// <summary>
+        /// Stores imgui.ini next to preferences.ini in the app data folder instead of the
+        /// current working directory, so window sizes/positions don't depend on where the game is launched from.
+        /// </summary>
+        private static unsafe void SetImGuiIniPath()
+        {
+            string? dir = GetAppDataPath();
+            if (string.IsNullOrEmpty(dir))
+                return; // keep ImGui's default (imgui.ini in the working directory)
+
+            // Allocated once and never freed: any live ImGui context may still point at it.
+            if (_iniFilenamePtr == 0)
+                _iniFilenamePtr = Marshal.StringToHGlobalAnsi(Path.Combine(dir, "imgui.ini"));
+            ImGui.GetIO().NativePtr->IniFilename = (byte*)_iniFilenamePtr;
+        }
+
+        /// <summary>
+        /// Sets the window (and on Linux, often the taskbar) icon. ELF binaries cannot
+        /// embed a Windows-style icon; the PNG is shipped in Resources/ next to the program.
+        /// The surface can be freed immediately: SDL copies it.
+        /// </summary>
+        private void TrySetWindowIcon()
+        {
+            try
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "Resources", "pulsaricon.png");
+                if (!File.Exists(path))
+                    path = Path.Combine(AppContext.BaseDirectory, "Resources", "Pulsar4xSquare.png");
+                if (!File.Exists(path))
+                    return;
+
+                var surface = SDL.LoadPNG(path);
+                if (surface == IntPtr.Zero)
+                {
+                    Trace.WriteLine("SetWindowIcon: SDL_LoadPNG failed: " + SDL.GetError());
+                    return;
+                }
+                try
+                {
+                    if (!SDL.SetWindowIcon(Window, surface))
+                        Trace.WriteLine("SetWindowIcon failed: " + SDL.GetError());
+                }
+                finally
+                {
+                    SDL.DestroySurface(surface);
+                }
+            }
+            catch (Exception e)
+            {
+                Trace.WriteLine("SetWindowIcon: " + e.Message);
+            }
         }
 
         public bool IsVisible => (Flags & SDL.WindowFlags.Hidden) == 0;
@@ -238,11 +308,18 @@ namespace Pulsar4X.Client
             ImGui.Render();
             ImGuiRenderer.RenderDrawData(ImGui.GetDrawData());
 
+            // After the frame is drawn, before the swap — used to capture a screenshot
+            // that does not include a window opened at the start of the next frame.
+            OnBeforePresent();
+
             // Swap the buffer to screen
             SDL.RenderPresent(Renderer);
         }
 
         public virtual void PostFrameUpdate() {}
+
+        /// <summary>Called after ImGui has been drawn to the renderer and before <c>RenderPresent</c>.</summary>
+        protected virtual void OnBeforePresent() {}
 
         public virtual void Exit() {}
 
@@ -270,13 +347,13 @@ namespace Pulsar4X.Client
 
         private void SetupScreenClipRect()
         {
-            SDL.GetWindowSize(Window, out int w, out int h);
+            RefreshCachedSize();
             _screenClipRect = new()
             {
                 X = 0,
                 Y = 0,
-                W = w,
-                H = h
+                W = _cachedWidth,
+                H = _cachedHeight
             };
         }
 

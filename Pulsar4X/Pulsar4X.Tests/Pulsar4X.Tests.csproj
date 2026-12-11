@@ -5,91 +5,25 @@
     <Product>Pulsar4x.Tests</Product>
     <Version>1.0.0</Version>
     <PackageId>Pulsar4X.Tests</PackageId>
-    <FileUpgradeFlags>40</FileUpgradeFlags>
-    <UpgradeBackupLocation>C:\Users\matia\source\repos\Pulsar4x\Pulsar4X\Backup\Pulsar4X.Tests\</UpgradeBackupLocation>
-    <OldToolsVersion>2.0</OldToolsVersion>
     <Nullable>enable</Nullable>
-    <TargetFramework>net8.0</TargetFramework>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Linux_x64' ">
-    <IntermediateOutputPath>obj\Linux_x64\Debug</IntermediateOutputPath>
-    <DebugSymbols>false</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Linux_x64\Debug</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
+    <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' " />
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' " />
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Linux_x64' ">
-    <IntermediateOutputPath>obj\Linux_x64\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Linux_x64\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Windows_x64' ">
-    <IntermediateOutputPath>obj\Windows_x64\Debug</IntermediateOutputPath>
-    <DebugSymbols>false</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Windows_x64\Debug</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Windows_x64' ">
-    <IntermediateOutputPath>obj\Windows_x64\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Windows_x64\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|Windows_x86' ">
-    <IntermediateOutputPath>obj\Windows_x86\Debug</IntermediateOutputPath>
-    <DebugSymbols>false</DebugSymbols>
-    <DebugType>
-    </DebugType>
-    <OutputPath>bin\Windows_x86\Debug</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|Windows_x86' ">
-    <IntermediateOutputPath>obj\Windows_x86\Release</IntermediateOutputPath>
-    <DebugType>
-    </DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Windows_x86\Release</OutputPath>
-    <DefineConstants>
-    </DefineConstants>
-    <NoWarn>
-    </NoWarn>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CoreCLR-NCalc" Version="2.2.113" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.7.2" />
     <PackageReference Include="NUnit" Version="3.13.3" />
-    <PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
     <Compile Remove="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
+    <!-- The new game menu path (mod loading + CreateGameCore) lives in the host; tests drive it directly. -->
+    <ProjectReference Include="..\Pulsar4X.Client.Host\Pulsar4X.Client.Host.csproj" />
+    <!-- The headless playthrough script parser and runner. -->
+    <ProjectReference Include="..\Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Remove="mono_crash.197419f3c8.0.json" />
@@ -111,10 +45,15 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <!-- Full-replace output Data so leftover official folders (e.g. old scenarios) cannot linger after GameData changes. Recopy this project's Data because CopyToOutputDirectory may already have run. -->
   <Target Name="CopyJsonData" AfterTargets="Build">
+    <RemoveDir Directories="$(OutputPath)\Data" Condition="Exists('$(OutputPath)\Data')" />
     <ItemGroup>
       <JsonDataFiles Include="..\GameData\**\*" />
+      <TestDataFiles Include="Data\**\*" />
     </ItemGroup>
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
+    <Copy SourceFiles="@(TestDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
   </Target>
+  <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>

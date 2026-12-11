@@ -1,0 +1,18 @@
+{
+  "comment": "Smoke test for the headless runner: every command verb once, on the WarpTech start. Run: Pulsar4X.Playthrough --script scripts/warptech-smoke.json --out out/smoke-report.json",
+  "start": { "scenario": "Pulsar4x.Scenario.WarpTechStart", "seed": 12345 },
+  "stuckDays": 30,
+  "steps": [
+    { "research": "Alcubierre Bleed" },
+    { "seatHead": { "colony": "Mars", "commander": "first-available" } },
+    { "build": { "colony": "Earth", "design": "Iron Mine", "qty": 2 } },
+    { "refit": { "ship": "Tanker I", "colony": "Earth", "toDesign": "Freighter" } },
+    { "move": { "ship": "Surveyor I", "to": "Mars" } },
+    { "raw": "SetEventHaltCommand", "args": { "EventType": "ColonyCreated", "Halt": true } },
+    { "colonise": { "body": "Luna" } },
+    { "days": 30 },
+    { "snapshot": "day-30" },
+    { "days": 60, "until": "event:ShipRefitCompleted" },
+    { "snapshot": "end" }
+  ]
+}

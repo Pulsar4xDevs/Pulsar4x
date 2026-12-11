@@ -113,13 +113,11 @@ namespace Pulsar4X.Ships
             starsys.AddEntity(ship, dataBlobs);
 
 
-            //some DB's need tobe created after the entity.
-            var namedb = new NameDB(ship.Id.ToString());
+            // some DBs need to be created after the entity. The default name is the ship's name, not its id, so two
+            // same-seed games in one process do not differ only because ids are process-wide.
             if (string.IsNullOrEmpty(shipName))
-            {
-                shipName = NameFactory.GetShipName(ownerFaction.Manager.Game);
-            }
-
+                shipName = NameFactory.GetShipName(ownerFaction.Manager.Game, starsys.RNG); // the system's stream: this can run on a system thread
+            var namedb = new NameDB(shipName);
             namedb.SetName(ownerFaction.Id, shipName);
 
             ship.SetDataBlob(namedb);
@@ -134,6 +132,10 @@ namespace Pulsar4X.Ships
             {
                 NewtonionMovementProcessor.UpdateNewtonThrustAbilityDB(ship);
             }
+
+            // Crew plan phase 3: a new ship starts fully crewed (scenario and test ships). A launch
+            // then sets its crew from the colony (ShipCrew.BoardAtLaunch).
+            ShipCrew.CrewFully(ship);
 
             return ship;
         }

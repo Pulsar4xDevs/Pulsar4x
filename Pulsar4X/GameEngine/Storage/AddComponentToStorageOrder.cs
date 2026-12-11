@@ -8,7 +8,7 @@ namespace Pulsar4X.Storage
 {
     public class AddComponentToStorageOrder : EntityAction
     {
-        public override ActionLaneTypes ActionLanes => ActionLaneTypes.IneteractWithSelf | ActionLaneTypes.InteractWithExternalEntity | ActionLaneTypes.InstantOrder;
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InteractWithSelf | ActionLaneTypes.InteractWithExternalEntity | ActionLaneTypes.InstantOrder;
 
         public override bool IsBlocking => true;
 
@@ -16,14 +16,13 @@ namespace Pulsar4X.Storage
 
         public override string Details => "Add a component to a cargo hold";
 
-        internal override Entity EntityCommanding { get; }
         public ComponentInstance ComponentInstance { get; private set; }
         public int Amount { get; private set; }
         private bool hasExecuted = false;
 
         internal AddComponentToStorageOrder(Entity entity, ComponentInstance componentInstance, int amount = 1)
         {
-            EntityCommanding = entity;
+            _entityCommanding = entity;
             ComponentInstance = componentInstance;
             Amount = amount;
         }

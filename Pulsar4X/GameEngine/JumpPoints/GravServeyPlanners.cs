@@ -69,7 +69,8 @@ public class ScanAnomalyPlan : IGoalPlanner
                          ship,
                          targetEntity,
                          out var moveActions,
-                         out var moveReason))
+                         out var moveReason,
+                         goal))
             {
                 moveActions.Add(new JPSurveyOrder(ship, targetEntity));
                 plan = PlanResult.Continue(moveActions);
@@ -85,7 +86,7 @@ public class ScanAnomalyPlan : IGoalPlanner
     
     /// <summary>
     /// Hand each capable free ship a different unfinished anomaly (nearest first).
-    /// Target a star to collect anomalies under it; target a single anomaly for that site only.
+    /// Fan-out is <see cref="CommandSpan"/> of the flagship bridge (Body / Well / System).
     /// Does not mutate <paramref name="goal"/> — agent applies the returned status.
     /// Re-entrant: skips ships already working this parent goal; skips POIs already assigned.
     /// </summary>
@@ -97,20 +98,7 @@ public class ScanAnomalyPlan : IGoalPlanner
         if (!fleet.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var targetEntity))
             return PlanResult.Fail("We have no target");
 
-        // POIs: the target itself if surveyable, plus children when the target is a star.
-        var pointsOfInterest = new List<Entity>();
-        if (CanScan(targetEntity, fleet.FactionOwnerID))
-            pointsOfInterest.Add(targetEntity);
-
-        if (targetEntity.HasDataBlob<StarInfoDB>()
-            && targetEntity.TryGetDataBlob<PositionDB>(out var position))
-        {
-            foreach (var childEntity in position.Children)
-            {
-                if (CanScan(childEntity, fleet.FactionOwnerID))
-                    pointsOfInterest.Add(childEntity);
-            }
-        }
+        var pointsOfInterest = CollectAnomalies(targetEntity, CommandSpan.Effective(fleet), fleet.FactionOwnerID);
 
         if (pointsOfInterest.Count == 0)
             return PlanResult.Done("nothing left to survey");
@@ -126,14 +114,14 @@ public class ScanAnomalyPlan : IGoalPlanner
             if (!MovePlanner.CanMove(subunit, out _))
                 continue;
 
-            if (subunit.TryGetDataBlob<GoalsDB>(out var childGoals)
-                && childGoals.ActiveGoal != null
-                && childGoals.ActiveGoal.ParentGoalId == goal.Id
-                && childGoals.ActiveGoal.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+            if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(childGoals.ActiveGoal.TargetEntityID);
-                continue; // already working this parent goal
+                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
+                continue;
             }
+
+            if (FleetChildDuty.BusyWithOwnWork(subunit, goal))
+                continue;
 
             freeShips.Add(subunit);
         }
@@ -185,8 +173,31 @@ public class ScanAnomalyPlan : IGoalPlanner
         return PlanResult.Continue(subGoals);
     }
     
-    bool CanScan(Entity targetEntity, int factionID)
+    /// <summary>
+    /// A system-span order on a star covers every unfinished anomaly in that system.
+    /// Factory rings are not parented to the star, so <see cref="CommandSpan.Expand"/>
+    /// would miss them. The star itself is never a destination.
+    /// </summary>
+    static List<Entity> CollectAnomalies(Entity target, CommandSpanKind span, int factionId)
     {
+        if (span == CommandSpanKind.System && target.HasDataBlob<StarInfoDB>() && target.Manager != null)
+        {
+            var list = new List<Entity>();
+            foreach (var anomaly in target.Manager.GetAllEntitiesWithDataBlob<JPSurveyableDB>())
+            {
+                if (CanScan(anomaly, factionId))
+                    list.Add(anomaly);
+            }
+            return list;
+        }
+
+        return CommandSpan.Expand(target, span, e => CanScan(e, factionId));
+    }
+
+    static bool CanScan(Entity targetEntity, int factionID)
+    {
+        if (targetEntity.HasDataBlob<StarInfoDB>())
+            return false;
         if (targetEntity.TryGetDataBlob<JPSurveyableDB>(out var anomalyDB))
         {
             if (!anomalyDB.IsSurveyComplete(factionID))
