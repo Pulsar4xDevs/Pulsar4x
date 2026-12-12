@@ -166,6 +166,15 @@ namespace Pulsar4X.Galaxy
             UpdateMassTotal(OwningEntity.GetDataBlob<CargoStorageDB>());
         }
 
+        /// <summary>
+        /// Total mass of an entity with no cargo store, whose propellant is held on its thrust ability (a launched
+        /// missile), as the propellant burns. Density is dry and is not changed.
+        /// </summary>
+        internal void SetMassTotal(double massTotal_kg)
+        {
+            MassTotal = massTotal_kg;
+        }
+
 
         /// <summary>
         /// Calculates volume in Km^3 from a radius in Au.
