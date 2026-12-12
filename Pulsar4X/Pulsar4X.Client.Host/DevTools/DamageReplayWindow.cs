@@ -37,6 +37,21 @@ namespace Pulsar4X.Client
         float _gridFps = 20;
         bool _showComponents = true;
 
+        /// <summary>
+        /// The canvas view: how it is picked (<see cref="_viewMode"/>), the manual view the wheel and drag set, the one drawn last
+        /// (for the zoom slider), the follow camera's closeness, and whether grid cells stay a whole number of pixels. Reset when
+        /// another hit is shown. The hit area and follow track are worked out once per record.
+        /// </summary>
+        ReplayViewMode _viewMode = ReplayViewMode.Whole;
+        ReplayView _view = ReplayView.Whole;
+        ReplayView _shownView = ReplayView.Whole;
+        float _closeness = (float)ReplayView.DefaultCloseness;
+        bool _crisp = true;
+        DamageReplayRecord? _viewRecord;
+        Rect2d? _focusArea;
+        bool _focusAreaKnown;
+        Vec2d[]? _followTrack;
+
         /// <summary>The made-up grid hit from "Load demo grid (dev)"; viewer only, never in the store.</summary>
         DamageReplayRecord? _demo;
         const long DemoSequence = -2;
@@ -189,9 +204,21 @@ namespace Pulsar4X.Client
         void Select(DamageReplayRecord r)
         {
             _selectedSequence = r.Sequence;
+            ResetView(r);
             // Keyframes start at the first; frames at "after".
             _step = r.Replay?.Keyframes.Count > 0 ? 0 : StepCount(r);
             _playing = false;
+        }
+
+        /// <summary>Back to the whole ship for <paramref name="r"/>, dropping what was worked out for the last record.</summary>
+        void ResetView(DamageReplayRecord? r)
+        {
+            _viewRecord = r;
+            _viewMode = ReplayViewMode.Whole;
+            _view = _shownView = ReplayView.Whole;
+            _focusArea = null;
+            _focusAreaKnown = false;
+            _followTrack = null;
         }
 
         /// <summary>Steps after "before": one per engine frame, or a single "after" when the engine recorded none.</summary>
@@ -200,6 +227,8 @@ namespace Pulsar4X.Client
         void DisplayRecord(DamageReplayRecord r)
         {
             UseGridOf(r);
+            if (!ReferenceEquals(r, _viewRecord))
+                ResetView(r);
             ImGui.Text($"{r.TargetName} (entity {r.TargetId}, faction {r.TargetFactionId})  at {r.GameTime:yyyy-MM-dd HH:mm:ss}");
             ImGui.Text($"Engine: {r.EngineId}   Status: {r.Status}   Scene: {r.Scene.SceneHash}");
             if (!string.IsNullOrEmpty(r.Message))
@@ -211,6 +240,7 @@ namespace Pulsar4X.Client
             {
                 DisplayKeyframeControls(r);
                 var kfHealth = HealthAtKeyframe(r, _step, _keyframes.Count);
+                DisplayViewControls(true);
                 float kfCanvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
                 DrawCanvas(r, kfHealth, _step, _keyframes[_step], new Vector2(ImGui.GetContentRegionAvail().X, kfCanvasHeight));
                 DisplaySlotTable(r, kfHealth);
@@ -247,6 +277,7 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Changed only", ref _changedOnly);
 
             var health = HealthAt(r, _step);
+            DisplayViewControls(false);
             float canvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
             DrawCanvas(r, health, _step, null, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
             DisplaySlotTable(r, health);
@@ -427,24 +458,155 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
+        /// The view buttons and sliders: whole ship, impact (the hit area), follow (keyframe replays: dives onto the hit and tracks
+        /// where the grid changes), the zoom slider, crisp cells and the follow closeness. Wheel and drag on the canvas set the
+        /// view by hand (<see cref="ReplayViewMode.Manual"/>).
+        /// </summary>
+        void DisplayViewControls(bool grid)
+        {
+            bool ModeButton(string label, ReplayViewMode mode, string tip, bool enabled = true)
+            {
+                bool active = _viewMode == mode;
+                if (active)
+                    ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+                if (!enabled)
+                    ImGui.BeginDisabled();
+                bool clicked = ImGui.Button(label);
+                if (!enabled)
+                    ImGui.EndDisabled();
+                if (active)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(tip);
+                return clicked && enabled;
+            }
+
+            ImGui.TextDisabled("View:");
+            ImGui.SameLine();
+            if (ModeButton("Whole ship", ReplayViewMode.Whole, "The whole ship, centred. Double-click the canvas does the same."))
+                _viewMode = ReplayViewMode.Whole;
+            ImGui.SameLine();
+            if (ModeButton("Impact", ReplayViewMode.Impact, "Frames the hit area: where the hits enter, the engine's rays and the cells that were damaged."))
+                _viewMode = ReplayViewMode.Impact;
+            ImGui.SameLine();
+            if (ModeButton("Follow", ReplayViewMode.Follow,
+                    "Starts on the whole ship, dives onto the hit, follows where the grid changes while it plays, and eases back out.\nKeyframe (grid) replays only.", grid && _keyframes.Count > 1))
+                _viewMode = ReplayViewMode.Follow;
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(130);
+            float zoom = (float)_shownView.Zoom;
+            if (ImGui.SliderFloat("##viewZoom", ref zoom, (float)ReplayView.MinZoom, (float)ReplayView.MaxZoom, "zoom %.2fx", ImGuiSliderFlags.Logarithmic))
+            {
+                _view = _shownView.ZoomCentred(zoom);
+                _viewMode = ReplayViewMode.Manual;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Mouse wheel zooms towards the cursor; drag (left, middle or right button) pans; double-click shows the whole ship.");
+            if (grid)
+            {
+                ImGui.SameLine();
+                ImGui.Checkbox("Crisp cells", ref _crisp);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Zoom lands on a whole number of screen pixels per grid cell, so cells stay evenly sized squares.");
+            }
+            if (_viewMode == ReplayViewMode.Follow)
+            {
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(130);
+                ImGui.SliderFloat("##followCloseness", ref _closeness, (float)ReplayView.MinCloseness, (float)ReplayView.MaxCloseness, "closer x%.1f", ImGuiSliderFlags.Logarithmic);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("How many times closer the follow close-up is than the whole ship.");
+            }
+        }
+
+        /// <summary>The view for this frame in the current mode (the stored manual view for <see cref="ReplayViewMode.Manual"/>).</summary>
+        ReplayView ViewFor(DamageReplayRecord r, ReplayCanvas canvas, ReplayKeyframe? keyframe, int step)
+        {
+            double cell = keyframe != null && _crisp ? ReplayView.CellSize(keyframe) : 0;
+            double? cellM = cell > 0 ? cell : null;
+            switch (_viewMode)
+            {
+                case ReplayViewMode.Impact:
+                    return FocusArea(r, canvas) is { } area ? ReplayView.Frame(canvas, area, ReplayView.FrameMargin, cellM) : ReplayView.Whole;
+                case ReplayViewMode.Follow when keyframe != null && _keyframes.Count > 1:
+                    _followTrack ??= ReplayView.FollowTrack(_keyframes, FocusArea(r, canvas)?.Center ?? Vec2d.Zero);
+                    return ReplayView.Follow(_followTrack, step, _closeness);
+                case ReplayViewMode.Manual:
+                    return _view.Sanitized();
+                default:
+                    return ReplayView.Whole;
+            }
+        }
+
+        /// <summary>The hit area, worked out once per record: hull entry points, ray ends and the damaged cells.</summary>
+        Rect2d? FocusArea(DamageReplayRecord r, ReplayCanvas canvas)
+        {
+            if (_focusAreaKnown)
+                return _focusArea;
+            var points = new List<Vec2d>();
+            foreach (var hit in r.Impacts)
+                points.Add(HullPoint(hit, canvas.ShipW, canvas.ShipH).Point);
+            var near = Rect2d.FromCenter(Vec2d.Zero, canvas.ShipW * 1.5, canvas.ShipH * 1.5);
+            foreach (var ray in (r.Replay?.Frames ?? Array.Empty<ReplayFrame>()).SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()))
+            {
+                points.Add(new Vec2d(ray.EndM.X, ray.EndM.Y));
+                if (near.Contains(new Vec2d(ray.OriginM.X, ray.OriginM.Y)))
+                    points.Add(new Vec2d(ray.OriginM.X, ray.OriginM.Y));
+            }
+            _focusArea = ReplayView.FocusArea(canvas, points, ReplayView.DamagedCells(_keyframes));
+            _focusAreaKnown = true;
+            return _focusArea;
+        }
+
+        /// <summary>
         /// The top-down view. With a <paramref name="keyframe"/> its cell grid is drawn first, and the components, arrows and rays
         /// only when "Show components" is on, their fills faint so the grid shows through.
         /// </summary>
         void DrawCanvas(DamageReplayRecord r, Dictionary<string, float> health, int step, ReplayKeyframe? keyframe, Vector2 size)
         {
             var origin = ImGui.GetCursorScreenPos();
-            ImGui.InvisibleButton("##replayCanvas", size);
+            double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
+            var canvas = new ReplayCanvas(size.X, size.Y, shipW, shipH);
+            ImGui.InvisibleButton("##replayCanvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
             bool hovered = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
+
+            // View: the mode's view, then the wheel (zoom at the cursor), a drag (pan) and a double-click (whole ship) on it.
+            var view = ViewFor(r, canvas, keyframe, step);
+            double cellSize = keyframe != null && _crisp ? ReplayView.CellSize(keyframe) : 0;
+            var content = ReplayView.ContentBounds(canvas, keyframe?.BoundsM, FocusArea(r, canvas));
+            var io = ImGui.GetIO();
+            var rel = io.MousePos - origin;
+            if (hovered && io.MouseWheel != 0)
+            {
+                ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+                view = view.ZoomAt(canvas, rel.X, rel.Y, io.MouseWheel, cellSize > 0 ? cellSize : null).Clamp(content);
+                _view = view;
+                _viewMode = ReplayViewMode.Manual;
+            }
+            if (ImGui.IsItemActive() && (io.MouseDelta.X != 0 || io.MouseDelta.Y != 0))
+            {
+                view = view.PanBy(canvas, io.MouseDelta.X, io.MouseDelta.Y).Clamp(content);
+                _view = view;
+                _viewMode = ReplayViewMode.Manual;
+            }
+            if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            {
+                view = ReplayView.Whole;
+                _viewMode = ReplayViewMode.Whole;
+            }
+            _shownView = view;
+            float scale = (float)view.Scale(canvas);
             draw.AddRectFilled(origin, origin + size, Colour(0.08f, 0.09f, 0.11f, 1));
             draw.PushClipRect(origin, origin + size, true);
 
-            // The ship takes the middle 70% of the canvas; the arrows come in from the margin.
-            double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
-            float scale = (float)Math.Min(size.X * 0.7 / shipW, size.Y * 0.7 / shipH);
-            var centre = origin + size / 2;
+            // At zoom 1 the ship takes the middle 70% of the canvas; the arrows come in from the margin.
             // Half a turn, like the Ship Designer's PlanTransform: +X (the nose) goes left and +Y (port) goes down the screen.
-            Vector2 toScreen(double x, double y) => new(centre.X - (float)x * scale, centre.Y + (float)y * scale);
+            Vector2 toScreen(double x, double y)
+            {
+                var (px, py) = view.ToScreen(canvas, x, y);
+                return origin + new Vector2((float)px, (float)py);
+            }
             static (Vector2 Min, Vector2 Max) box(Vector2 a, Vector2 b) => (Vector2.Min(a, b), Vector2.Max(a, b));
 
             if (keyframe != null)
@@ -544,6 +706,19 @@ namespace Pulsar4X.Client
                             Colour(1f, 0.3f, 0.9f, current ? 0.95f : 0.25f), weight);
                     }
                 }
+            }
+
+            // Scale bar and zoom, bottom left.
+            double barM = ReplayView.ScaleBarMetres(scale, 140);
+            if (barM > 0)
+            {
+                var a = origin + new Vector2(8, size.Y - 26);
+                var b = a + new Vector2((float)(barM * scale), 0);
+                uint barColour = Colour(0.85f, 0.85f, 0.85f, 1);
+                draw.AddLine(a, b, barColour, 2f);
+                draw.AddLine(a - new Vector2(0, 4), a + new Vector2(0, 4), barColour, 2f);
+                draw.AddLine(b - new Vector2(0, 4), b + new Vector2(0, 4), barColour, 2f);
+                draw.AddText(a + new Vector2(0, 5), barColour, FormattableString.Invariant($"{barM:0.###} m   zoom {view.Zoom:0.##}x ({_viewMode})"));
             }
 
             draw.PopClipRect();
