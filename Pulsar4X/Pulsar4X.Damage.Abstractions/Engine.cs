@@ -66,7 +66,7 @@ public sealed record DamageEngineInfo(string Id, string Version, string DisplayN
 
 /// <summary>What an engine instance is created with.</summary>
 /// <param name="Options">Engine options from the game settings (keys are engine specific; unknown keys are ignored).</param>
-/// <param name="ThreadCount">Threads the engine may use. 1 means only the calling thread.</param>
+/// <param name="ThreadCount">Threads the engine may use. 1 means only the calling thread; 0 means Auto, so the engine picks its own default.</param>
 /// <param name="Log">Optional log line sink.</param>
 /// <param name="WatchdogTimeout">How long Pulsar waits on one resolve before it cancels it; null for no limit.</param>
 public sealed record DamageEngineContext(

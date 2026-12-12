@@ -427,6 +427,37 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 SetTooltipUnformatted("The engine that works out what a hit on a ship destroys.\nAn engine that fails or cannot handle a hit falls back to Simple.");
 
+            int maxThreads = Math.Max(1, Environment.ProcessorCount);
+            int chosenThreads = Math.Clamp(rules.DamageEngineThreads, 0, maxThreads);
+            bool forcedSingle = rules.EnforceSingleThread;
+            string threadsPreview = forcedSingle ? "1 (single-thread mode)" : chosenThreads == 0 ? "Auto" : chosenThreads.ToString();
+            if (forcedSingle)
+                ImGui.BeginDisabled();
+            if (ImGui.BeginCombo("Damage Engine Threads##damage-engine-threads", threadsPreview))
+            {
+                if (ImGui.Selectable("Auto", chosenThreads == 0))
+                    _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = 0 });
+                if (chosenThreads == 0)
+                    ImGui.SetItemDefaultFocus();
+                for (int n = 1; n <= maxThreads; n++)
+                {
+                    bool selected = chosenThreads == n;
+                    if (ImGui.Selectable(n.ToString(), selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = n });
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (forcedSingle)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted(forcedSingle
+                    ? "EnforceSingleThread is on, so the damage engine uses 1 thread."
+                    : "Threads the damage engine may use.\nAuto lets the engine pick its own default; 1 to " + maxThreads + " asks for that many.");
+            if (forcedSingle)
+                ImGui.TextDisabled("(1 \u2014 single-thread mode)");
+
             bool useSimpleOutOfView = rules.UseSimpleForOutOfViewNpcCombat;
             if (ImGui.Checkbox("Use Simple for out-of-view NPC combat", ref useSimpleOutOfView))
             {

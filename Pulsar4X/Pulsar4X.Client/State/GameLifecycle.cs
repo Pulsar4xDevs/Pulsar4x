@@ -65,7 +65,8 @@ public sealed record GameRules(
     bool StrictNewtonion,
     string DamageEngineId,
     bool UseSimpleForOutOfViewNpcCombat,
-    IReadOnlyList<DamageEngineOption> DamageEngines);
+    IReadOnlyList<DamageEngineOption> DamageEngines,
+    int DamageEngineThreads = 0);
 
 /// <summary>A damage engine registered with the running game.</summary>
 /// <param name="Details">Version, capabilities and cost as text, for the picker's tooltip; empty when unknown.</param>

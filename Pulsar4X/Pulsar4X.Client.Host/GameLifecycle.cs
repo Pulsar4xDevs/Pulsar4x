@@ -352,11 +352,13 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.DamageEngineId,
                 _game.Settings.UseSimpleForOutOfViewNpcCombat,
                 _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName,
-                    $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList());
+                    $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList(),
+                _game.Settings.DamageEngineThreads);
 
     public void ApplyGameRules(GameRules rules)
     {
         if (_game == null) return;
+        bool wasSingleThread = _game.Settings.EnforceSingleThread;
 
         _game.Settings.EnableMultiThreading = rules.EnableMultiThreading;
         _game.Settings.EnforceSingleThread = rules.EnforceSingleThread;
@@ -364,6 +366,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _game.Settings.StrictNewtonion = rules.StrictNewtonion;
         _game.Settings.DamageEngineId = rules.DamageEngineId;
         _game.Settings.UseSimpleForOutOfViewNpcCombat = rules.UseSimpleForOutOfViewNpcCombat;
+        int threads = Math.Clamp(rules.DamageEngineThreads, 0, Math.Max(1, Environment.ProcessorCount));
+        bool threadsChanged = threads != _game.Settings.DamageEngineThreads;
+        _game.Settings.DamageEngineThreads = threads;
+        // Engines read their thread count when they are created, so drop them when it (or single-thread mode) changed.
+        if (threadsChanged || rules.EnforceSingleThread != wasSingleThread)
+            _game.Damage.ResetEngines();
     }
 
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)

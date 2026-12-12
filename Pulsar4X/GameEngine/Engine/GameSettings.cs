@@ -199,6 +199,13 @@ namespace Pulsar4X.Engine
         /// <summary>The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".</summary>
         public string DamageEngineId { get; set; } = Pulsar4X.Damage.SimpleDamageEngine.EngineId;
 
+        /// <summary>
+        /// Threads the damage engine may use: 0 (the default) is Auto, so the engine picks its own default; 1..N
+        /// (N = <see cref="Environment.ProcessorCount"/>) asks for that many. <see cref="EnforceSingleThread"/> forces 1.
+        /// See <see cref="Pulsar4X.Damage.DamageService.ResolveEffectiveThreads"/>.
+        /// </summary>
+        public int DamageEngineThreads { get; set; } = 0;
+
         /// <summary>Options handed to the damage engine when it is created. Keys are engine specific.</summary>
         public Dictionary<string, string> DamageEngineOptions { get; set; } = new();
 

@@ -48,6 +48,40 @@ public sealed class DamageService
         _game = game;
     }
 
+    /// <summary>The generic option key that carries an explicit damage thread count to engines ("1".."N"). Absent for Auto.</summary>
+    public const string ThreadsOptionKey = "threads";
+
+    /// <summary>
+    /// Threads handed to damage engines for the <see cref="GameSettings.DamageEngineThreads"/> setting:
+    /// 1 when <paramref name="enforceSingleThread"/> is set; the configured count (at least 1, at most
+    /// <see cref="Environment.ProcessorCount"/>) when it is above 0; otherwise 0, meaning Auto (the engine's own default).
+    /// </summary>
+    public static int ResolveEffectiveThreads(int configuredThreads, bool enforceSingleThread)
+    {
+        if (enforceSingleThread)
+            return 1;
+        if (configuredThreads > 0)
+            return Math.Clamp(configuredThreads, 1, Math.Max(1, Environment.ProcessorCount));
+        return 0;
+    }
+
+    /// <summary>
+    /// The engine context for the current settings. <see cref="DamageEngineContext.ThreadCount"/> is the effective
+    /// count, or 0 for Auto. An explicit count (or 1 forced by single-thread mode) is also written as the generic
+    /// option "threads"; for Auto it is left out unless single-thread mode is off and the settings already carry one.
+    /// </summary>
+    internal DamageEngineContext BuildContext()
+    {
+        var settings = _game.Settings;
+        int threads = ResolveEffectiveThreads(settings.DamageEngineThreads, settings.EnforceSingleThread);
+        var options = new Dictionary<string, string>(settings.DamageEngineOptions);
+        if (threads > 0)
+            options[ThreadsOptionKey] = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else if (settings.EnforceSingleThread)
+            options.Remove(ThreadsOptionKey);
+        return new(options, threads, m => Log?.Invoke(m));
+    }
+
     /// <summary>Drops created engines so the next hit makes them again from the current settings and registry.</summary>
     public void ResetEngines()
     {
@@ -378,7 +412,7 @@ public sealed class DamageService
             if (engine.Info.Has(DamageCaps.Deferred))
             {
                 // The game clock waits: this runs inside the tick, so the tick does not end until the engine answers.
-                var timeout = Context().WatchdogTimeout ?? DefaultWatchdog;
+                var timeout = BuildContext().WatchdogTimeout ?? DefaultWatchdog;
                 using var cancel = new CancellationTokenSource(timeout);
                 var task = engine.ResolveAsync(prepared, batch, budget, cancel.Token);
                 if (!task.Wait(timeout))
@@ -452,13 +486,11 @@ public sealed class DamageService
         {
             if (!_engines.TryGetValue(id, out var engine))
             {
-                engine = Registry.Create(id, Context());
+                engine = Registry.Create(id, BuildContext());
                 _engines[id] = engine;
             }
             return engine;
         }
     }
 
-    DamageEngineContext Context()
-        => new(new Dictionary<string, string>(_game.Settings.DamageEngineOptions), 1, m => Log?.Invoke(m));
 }
