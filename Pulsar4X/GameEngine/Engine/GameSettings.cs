@@ -196,8 +196,11 @@ namespace Pulsar4X.Engine
 
         #region Damage
 
-        /// <summary>The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".</summary>
-        public string DamageEngineId { get; set; } = Pulsar4X.Damage.SimpleDamageEngine.EngineId;
+        /// <summary>
+        /// The damage engine fights use (an id registered with <see cref="Pulsar4X.Damage.DamageEngineRegistry"/>). An unknown id falls back to "simple".
+        /// A new game starts with <see cref="Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId"/>: "sandsim" when that plugin is present, else "simple".
+        /// </summary>
+        public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
 
         /// <summary>
         /// Threads the damage engine may use: 0 (the default) is Auto, so the engine picks its own default; 1..N

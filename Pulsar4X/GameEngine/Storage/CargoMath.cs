@@ -505,9 +505,10 @@ namespace Pulsar4X.Storage
             {
                 var mgr = db.OwningEntity.Manager;
                 var indexlist = type.CurrentStoreInUnits.Keys.ToList();
-                while (type.FreeVolume < 0)
+                // Nothing (left) to dump, e.g. an empty store whose free volume was already short: stop instead of picking from an empty list.
+                while (type.FreeVolume < 0 && type.CurrentStoreInUnits.Count > 0 && indexlist.Count > 0)
                 {
-                    var prngIndex = mgr.RNGNext(0, type.CurrentStoreInUnits.Count - 1);
+                    var prngIndex = mgr.RNGNext(0, indexlist.Count - 1);
                     var cargoID = indexlist[prngIndex];
                     ICargoable cargoItem = cargoLibrary.GetAny(cargoID);
                     var volPerUnit = cargoItem.VolumePerUnit;
@@ -516,6 +517,8 @@ namespace Pulsar4X.Storage
                     type.FreeVolume += volumeRemoved;
                     indexlist.Remove(cargoID);
                 }
+                if (type.FreeVolume < 0)
+                    type.FreeVolume = type.CurrentStoreInUnits.Count == 0 ? type.MaxVolume : 0;
             }
         }
 

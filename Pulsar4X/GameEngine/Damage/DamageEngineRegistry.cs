@@ -19,6 +19,15 @@ public sealed class DamageEngineRegistry
         Register(new SimpleDamageEngineFactory());
     }
 
+    /// <summary>
+    /// The engine new games start with: "sandsim" when that plugin was loaded (<see cref="DamageEnginePluginLoader.Shared"/>),
+    /// otherwise "simple". A game that saved its own choice keeps it.
+    /// </summary>
+    public static string DefaultEngineId => DamageEnginePluginLoader.Shared.Plugins.Any(p => p.EngineId == SandSimEngineId) ? SandSimEngineId : SimpleDamageEngine.EngineId;
+
+    /// <summary>The id of the SandSim damage engine plugin.</summary>
+    public const string SandSimEngineId = "sandsim";
+
     /// <summary>Adds a factory, replacing one already registered under the same id.</summary>
     public void Register(IDamageEngineFactory factory)
     {

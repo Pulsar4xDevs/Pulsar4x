@@ -93,7 +93,7 @@ public sealed class DamageService
     public string EngineIdFor(Entity target, Entity? attacker)
     {
         var settings = _game.Settings;
-        string id = string.IsNullOrEmpty(settings.DamageEngineId) ? SimpleDamageEngine.EngineId : settings.DamageEngineId;
+        string id = string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId;
         if (id != SimpleDamageEngine.EngineId && settings.UseSimpleForOutOfViewNpcCombat && IsOutOfPlayerView(target, attacker))
             return SimpleDamageEngine.EngineId;
         return id;
