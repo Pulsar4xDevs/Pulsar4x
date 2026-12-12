@@ -20,10 +20,10 @@ namespace Pulsar4X.Weapons
     {
         public ConstructableGuiHints GuiHints { get; } = ConstructableGuiHints.IsOrdinance;
         public int ID { get; private set; } = Game.GetEntityID();
-        public string UniqueID { get; } = Guid.NewGuid().ToString();
+        public string UniqueID { get; private set; } = Guid.NewGuid().ToString();
         public string Name { get; set; }
         public bool IsValid {get; set; } = true;
-        public string CargoTypeID { get; }
+        public string CargoTypeID { get; private set; }
         public int DesignVersion = 0;
         public bool IsObsolete = false;
         public long MassPerUnit { get; set; }
@@ -32,11 +32,11 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// Wet Density;
         /// </summary>
-        public double Density { get; }
-        public double WetMass { get; }
-        public double DryMass { get; }
-        public double ExaustVelocity { get; }
-        public double BurnRate { get; }
+        public double Density { get; private set; }
+        public double WetMass { get; private set; }
+        public double DryMass { get; private set; }
+        public double ExaustVelocity { get; private set; }
+        public double BurnRate { get; private set; }
 
         /// <summary>Wet mass of the missiles carried in submunition bays, kg. Part of both <see cref="WetMass"/> and <see cref="DryMass"/>.</summary>
         [JsonProperty]
@@ -64,7 +64,7 @@ namespace Pulsar4X.Weapons
         public Dictionary<string, long> ComponentCosts = new Dictionary<string, long>();
         public Dictionary<string, long> ShipInstanceCost = new Dictionary<string, long>();
         public int CrewReq;
-        public long IndustryPointCosts { get; }
+        public long IndustryPointCosts { get; private set; }
 
         /// <summary>Build energy of one round, kWh: IP x ordnance-construction EnergyPerPoint.</summary>
         [JsonProperty]
@@ -72,7 +72,7 @@ namespace Pulsar4X.Weapons
 
         //TODO: this is one of those places where moddata has bled into hardcode...
         //the guid here is from IndustryTypeData.json "Ordinance Construction"
-        public string IndustryTypeID { get; } = "ordnance-construction"; //new Guid("5ADBF620-3740-4FD7-98BE-E8670D58945F");
+        public string IndustryTypeID { get; private set; } = "ordnance-construction"; //new Guid("5ADBF620-3740-4FD7-98BE-E8670D58945F");
         public ushort OutputAmount
         {
             get { return 1; }

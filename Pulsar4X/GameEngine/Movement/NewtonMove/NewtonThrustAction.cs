@@ -310,8 +310,12 @@ namespace Pulsar4X.Movement
         {
             get
             {
-                string targetName = _targetEntity.GetDataBlob<NameDB>().GetName(_factionEntity);
-                return "Attempting intercept on + " + targetName + ", with " + Stringify.Velocity(_newtonAbilityDB.DeltaV) + "Δv remaining.";
+                // _factionEntity is not saved, so a loaded order has none until it is checked again: name the target for the requesting faction.
+                string targetName = _targetEntity != null && _targetEntity.IsValid && _targetEntity.TryGetDataBlob<NameDB>(out var targetNameDB)
+                    ? targetNameDB.GetName(RequestingFactionGuid)
+                    : "no target";
+                double dvLeft = _newtonAbilityDB?.DeltaV ?? 0;
+                return "Attempting intercept on + " + targetName + ", with " + Stringify.Velocity(dvLeft) + "Δv remaining.";
             }
         }
 
@@ -550,8 +554,12 @@ namespace Pulsar4X.Movement
         {
             get
             {
-                string targetName = _targetEntity.GetDataBlob<NameDB>().GetName(_factionEntity);
-                return "Attempting intercept on + " + targetName + ", with " + Stringify.Velocity(_newtonAbilityDB.DeltaV) + "Δv remaining.";
+                // _factionEntity is not saved, so a loaded order has none until it is checked again: name the target for the requesting faction.
+                string targetName = _targetEntity != null && _targetEntity.IsValid && _targetEntity.TryGetDataBlob<NameDB>(out var targetNameDB)
+                    ? targetNameDB.GetName(RequestingFactionGuid)
+                    : "no target";
+                double dvLeft = _newtonAbilityDB?.DeltaV ?? 0;
+                return "Attempting intercept on + " + targetName + ", with " + Stringify.Velocity(dvLeft) + "Δv remaining.";
             }
         }
 

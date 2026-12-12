@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Orbits;
@@ -22,6 +23,11 @@ namespace Pulsar4X.Weapons
         public double[] LaunchForces = new double[0];
         public FireControlAbilityState[] FireControlStates = new FireControlAbilityState[0];
         public WeaponState[] WeaponStates = new WeaponState[0];
+
+        /// <summary>For loading a save. The arrays come back from the json; PreserveReferencesHandling keeps the
+        /// weapon and fire control states the same objects as the ship's live component ability states.</summary>
+        [JsonConstructor]
+        private GenericFiringWeaponsDB() { }
 
         internal GenericFiringWeaponsDB(ComponentInstance[] wpns)
         {
