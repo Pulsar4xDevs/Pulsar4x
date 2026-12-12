@@ -13,6 +13,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
@@ -161,6 +162,38 @@ public static class ExpanseFlashpointStart
 
         foreach (var ship in taskForces)
             OpenFire(ship, taskForces);
+
+        // Only now spread each task force out: fire controls pick their targets by distance, and the three task
+        // forces sit on an equilateral triangle, so moving the ships first would change who shoots whom.
+        foreach (var group in taskForces.GroupBy(s => s.FactionOwnerID))
+            SpreadAlongTrack(group.ToList(), ceres);
+    }
+
+    /// <summary>
+    /// Moves the ships of one task force (in creation order) <see cref="ShipSpacing_m"/> apart along their orbit about
+    /// Ceres, centred on where they were stacked. They were stacked out of plane (Z), which the map does not draw, and a
+    /// Z offset only tilts the orbit, whose height is ~0 where the task forces cross the node.
+    /// </summary>
+    static void SpreadAlongTrack(List<Entity> ships, Entity ceres)
+    {
+        for (int i = 0; i < ships.Count; i++)
+        {
+            var ship = ships[i];
+            var posDB = ship.GetDataBlob<PositionDB>();
+            var stacked = posDB.RelativePosition;
+            double along = (i - (ships.Count - 1) / 2.0) * ShipSpacing_m;
+            var orbit = OrbitDB.FromPosition(ceres, AlongTrack(stacked, along), ship.GetDataBlob<OrbitDB>()._myMass, ceres.StarSysDateTime);
+            ship.SetDataBlob(orbit);
+            posDB.RelativePosition = OrbitMath.GetPosition(orbit, ceres.StarSysDateTime);
+        }
+    }
+
+    /// <summary><paramref name="position"/> moved <paramref name="distance_m"/> along the circular orbit through it about Ceres, in the X/Y plane.</summary>
+    public static Vector3 AlongTrack(Vector3 position, double distance_m)
+    {
+        double angle = distance_m / Math.Sqrt(position.X * position.X + position.Y * position.Y);
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        return new Vector3(position.X * cos - position.Y * sin, position.X * sin + position.Y * cos, 0);
     }
 
     /// <summary>Where side <paramref name="index"/>'s task force sits, relative to Ceres: the corners of a triangle on the flashpoint orbit.</summary>
