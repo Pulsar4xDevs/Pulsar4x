@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Galaxy;
@@ -34,8 +35,9 @@ namespace Pulsar4X.Weapons
                 double targetRadius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
                 var facing = ShipFacing.GetFacing(target, result.DetonationTime);
                 var events = ToDamageEvents(result, facing, targetRadius);
-                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(target, events, attacker) : null;
+                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(target, events, attacker, Source(result)) : null;
                 Publish(result, target, applied, true);
+                Report(result, target, applied, true);
             }
 
             // Laser rods aimed at other ships near the burst.
@@ -51,9 +53,24 @@ namespace Pulsar4X.Weapons
                     continue;
                 var facing = ShipFacing.GetFacing(other, result.DetonationTime);
                 var events = LaserEvents(result, id, facing);
-                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(other, events, attacker) : null;
+                var applied = events.Count > 0 ? _game.Damage.ResolveAndApply(other, events, attacker, Source(result)) : null;
                 Publish(result, other, applied, false);
+                Report(result, other, applied, false);
             }
+        }
+
+        /// <summary>What hit the ship, as its own log names it.</summary>
+        static string Source(MissileDetonationResult result) => result.MissileCount > 1 ? "missiles" : "a missile";
+
+        /// <summary>The missile tells the ship that launched it what the burst did to <paramref name="target"/>.</summary>
+        void Report(MissileDetonationResult result, Entity target, DamageApplication? applied, bool isTheTarget)
+        {
+            if (!_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid)
+                return;
+            string? outcome = ShipCombatLog.DetonationOutcome(ShipCombatLog.TargetNameForLauncher(missile, target),
+                result.Trigger.ToString(), result.MissDistance_m, applied, isTheTarget);
+            if (outcome != null)
+                ShipCombatLog.NoteMissileReport(missile, outcome, result.DetonationTime);
         }
 
         void Publish(MissileDetonationResult result, Entity target, DamageApplication? applied, bool isTheTarget)

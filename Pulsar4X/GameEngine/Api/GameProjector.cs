@@ -3532,7 +3532,7 @@ namespace Pulsar4X.Engine.Api
         {
             var lines = new List<ShipLogLine>(log.Entries.Count);
             foreach (var entry in log.Entries)
-                lines.Add(new ShipLogLine(entry.At, entry.Kind, entry.Text ?? ""));
+                lines.Add(new ShipLogLine(entry.At, entry.Kind, entry.Text ?? "") { ReplaySequence = entry.ReplaySequence });
             return new ShipLogView(lines);
         }
 

@@ -108,7 +108,7 @@ public class KineticSalvoProcessor : IHotloopProcessor
 
         var hits = ToDamageEvents(salvo, ShipFacing.GetFacing(target, at), landed);
         var attacker = target.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
-        var applied = game.Damage.ResolveAndApply(target, hits, attacker);
+        var applied = game.Damage.ResolveAndApply(target, hits, attacker, salvo.WeaponName);
 
         if (applied.ShipDestroyed)
             game.Events.Publish(Event.Create(EventType.TargetDestroyed, at, "Target has been destroyed",

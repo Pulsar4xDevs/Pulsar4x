@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
@@ -177,6 +178,7 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         var impactVelocity = KineticBallistics.ImpactVelocity(shooterVel, aim, MuzzleVelocityMs, targetVel);
         KineticSalvoProcessor.FireSalvo(shooter, target, this, rounds, shooterPos, shooterVel + aim * MuzzleVelocityMs,
             impactVelocity, now + TimeSpan.FromSeconds(tof), sigma, gun.ComponentInstance.Design.Name);
+        ShipCombatLog.NoteWeaponFired(shooter, target, gun.ComponentInstance.Design.Name, rounds, "round", now);
         return rounds;
     }
 

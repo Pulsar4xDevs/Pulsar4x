@@ -1,3 +1,4 @@
+using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using System;
 using Pulsar4X.Engine;
@@ -103,6 +104,14 @@ namespace Pulsar4X.Weapons
             var beamLen = Math.Min(1, count * LenPerPulseInSeconds); //our beam can't be longer than the time period.
 
             BeamWeaponProcessor.FireBeamWeapon(launchingEntity, tgtEntity, true, Energy, WaveLength, BeamSpeed, beamLen, ApertureM, BeamQualityM2);
+        }
+
+        /// <summary>Fires one pulse, as <see cref="FireWeapon(Entity, Entity, int)"/>, and notes it in the ship's log under the gun's name.</summary>
+        public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
+        {
+            FireWeapon(launchingEntity, tgtEntity, count);
+            string name = state?.ComponentInstance?.Design?.Name ?? "beam weapon";
+            ShipCombatLog.NoteWeaponFired(launchingEntity, tgtEntity, name, 1, "pulse", launchingEntity.StarSysDateTime);
         }
 
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)
