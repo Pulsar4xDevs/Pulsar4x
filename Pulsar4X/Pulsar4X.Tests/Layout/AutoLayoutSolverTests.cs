@@ -120,13 +120,44 @@ public class AutoLayoutSolverTests
     {
         var style = LayoutStyle.Resolve(LayoutStylePresets.BalancedWarship, new LayoutStyle { Id = "crew-first", ProtectFirst = new[] { "s4" } });
         var slots = Warship();
-        // Make the crew section one row: the more protected crew module takes the centreline.
+        // Room for the crew section in one row: the more protected crew module still takes the centreline, and as the two are
+        // not equally protected they do not pair up; the other takes the centreline of the next row aft, so the rows stay symmetric.
         var layout = new AutoLayoutSolver().Solve(slots, Hull with { DiameterM = 12 }, style with { TargetAspect = 0.5 });
         var s3 = layout.Find("s3")!.RectM;
         var s4 = layout.Find("s4")!.RectM;
-        Assert.That(s3.Centre.X, Is.EqualTo(s4.Centre.X).Within(1e-9), "same row");
         Assert.That(s4.Centre.Y, Is.EqualTo(0).Within(1e-12));
-        Assert.That(Math.Abs(s3.Centre.Y), Is.GreaterThan(0));
+        Assert.That(s3.Centre.Y, Is.EqualTo(0).Within(1e-12));
+        Assert.That(s3.Centre.X, Is.LessThan(s4.Centre.X), "the less protected one is aft of it");
+    }
+
+    [Test]
+    public void InternalRows_AreSymmetric_PairsMirroredAndTheOddOneCentred()
+    {
+        // Three small reactors (one centred, a pair), three tiny fire controls (centred, a pair) and one battery. The two crew
+        // modules are too wide to sit side by side in this hull, so each takes the centreline of its own row.
+        var slots = Warship();
+        for (int i = 0; i < 3; i++)
+            slots.Add(Slot("aux" + i, "aux-reactor", 5, CoreCategory.Reactor));
+        for (int i = 0; i < 3; i++)
+            slots.Add(Slot("fc" + i, "fire-control", 0.5, CoreCategory.Other));
+        slots.Add(Slot("bat", "battery", 0.7, CoreCategory.Other));
+        var layout = Solve(slots);
+        var internals = layout.Slots.Where(s => LayoutRules.ClassifyKind(slots.Single(i => i.SlotId == s.SlotId)) == LayoutMountKind.Internal).ToList();
+        foreach (var slot in internals)
+        {
+            var c = slot.RectM.Centre;
+            if (Math.Abs(c.Y) <= 1e-9)
+                continue;
+            Assert.That(internals.Any(o => o != slot && o.ComponentDesignId == slot.ComponentDesignId
+                                           && Math.Abs(o.RectM.Centre.X - c.X) <= 1e-9 && Math.Abs(o.RectM.Centre.Y + c.Y) <= 1e-9),
+                Is.True, $"{slot.SlotId} at {c} has a mirrored twin");
+        }
+        foreach (var row in internals.GroupBy(s => Math.Round(s.RectM.Centre.X, 6)))
+            Assert.That(row.Count(s => Math.Abs(s.RectM.Centre.Y) <= 1e-9), Is.LessThanOrEqualTo(1), $"one centred slot in the row at x = {row.Key}");
+        var aux = internals.Where(s => s.ComponentDesignId == "aux-reactor").ToList();
+        Assert.That(aux.Count(s => Math.Abs(s.RectM.Centre.Y) <= 1e-9), Is.EqualTo(1), "the odd one is centred, the other two pair up");
+        Assert.That(aux.Select(s => Math.Round(s.RectM.Centre.X, 6)).Distinct().Count(), Is.EqualTo(1), "all three in one row");
+        Assert.That(Validate(layout, slots).Errors, Is.Empty, Describe(Validate(layout, slots)));
     }
 
     [Test]

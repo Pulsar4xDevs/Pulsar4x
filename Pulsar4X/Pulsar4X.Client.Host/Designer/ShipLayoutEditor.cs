@@ -124,13 +124,32 @@ namespace Pulsar4X.Client
             => layout.Slots.Where(s => Contains(s.RectM, point)).OrderBy(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal).FirstOrDefault();
 
         public static double Snap(double value) => Math.Round(value / SnapM) * SnapM;
+
+        /// <summary>Arrow-key nudge step for the selected slot, in metres.</summary>
+        public const double NudgeM = 0.25;
+
+        /// <summary>Arrow-key nudge step with Ctrl held, in metres.</summary>
+        public const double FineNudgeM = 0.05;
+
+        /// <summary>
+        /// The plan-view move for the arrow keys pressed this frame, matching what the slot does on screen with the nose left and
+        /// port down: Left moves it fore (+X), Right aft (-X), Up toward starboard (-Y), Down toward port (+Y). Each key is one
+        /// <see cref="NudgeM"/> step, or <see cref="FineNudgeM"/> when <paramref name="fine"/>.
+        /// </summary>
+        public static Vec2 NudgeDelta(bool left, bool right, bool up, bool down, bool fine)
+        {
+            double step = fine ? FineNudgeM : NudgeM;
+            return new Vec2((left ? step : 0) - (right ? step : 0), (down ? step : 0) - (up ? step : 0));
+        }
     }
 
     /// <summary>
     /// The Ship Designer's top-down layout editor: style choice, Auto-Layout, Reset Pins, the plan canvas (nose left; drag a slot
-    /// to move and pin it, and on release it snaps against the slot it is next to unless Shift is held; right-click to pin,
-    /// unpin or turn it) and the live layout check beside it. The contoured armour follows a dragged slot. Edits the working
-    /// <see cref="ShipDesign"/> in place; the designer sends the style and pins with the save.
+    /// to move and pin it, and on release it snaps against the slot it is next to, a weapon onto the armour; right-click to pin,
+    /// unpin or turn it) and the live layout check beside it. A slot with a mirror twin drags its twin along at the mirror image;
+    /// a lone slot moves alone. Shift places freely: no twin, no snap. A clicked slot stays selected, and the arrow keys nudge it
+    /// (and its twin, mirrored). The contoured armour follows a dragged slot. Edits the working <see cref="ShipDesign"/> in place;
+    /// the designer sends the style and pins with the save.
     /// </summary>
     public class ShipLayoutEditor
     {
@@ -140,6 +159,11 @@ namespace Pulsar4X.Client
         Vec2 _dragOffset;
         PlanTransform _dragTransform;
         bool _dragMoved;
+        // The dragged slot's mirror twin, where it was when the drag began, and whether Shift (free placement) was held last frame.
+        string? _dragTwinId;
+        SlotPlacement? _dragTwinStart;
+        bool _dragFree;
+        string? _selectedSlotId;
         string? _menuSlotId;
 
         // Recomputed when the design's layout object changes.
@@ -229,7 +253,11 @@ namespace Pulsar4X.Client
             ImGui.TextDisabled("(?)");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Top-down plan, nose to the left, port down.\nDrag a slot to move it; a moved slot is pinned.\n" +
-                                 "On release it snaps flush against the slot it is next to; hold Shift to place it freely.\n" +
+                                 "Its mirror twin, if it has one, follows on the other side; a lone slot moves alone.\n" +
+                                 "On release it snaps flush against the slot it is next to; a weapon snaps onto the armour.\n" +
+                                 "Hold Shift to place it freely: no twin, no snap.\n" +
+                                 "Click a slot to select it; the arrow keys nudge it " + ShipLayoutView.NudgeM + " m (Ctrl: " +
+                                 ShipLayoutView.FineNudgeM + " m), its twin mirrored (Shift: alone).\n" +
                                  "The armour follows the slots it holds.\n" +
                                  "Right-click a slot to pin, unpin or turn it.");
             return edited;
@@ -288,16 +316,23 @@ namespace Pulsar4X.Client
             var hit = hovered ? ShipLayoutView.SlotAt(layout, plan) : null;
 
             // ---- input ----
+            var io = ImGui.GetIO();
+            if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                _selectedSlotId = hit?.SlotId;
             if (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit != null)
             {
                 _dragSlotId = hit.SlotId;
                 _dragOffset = new Vec2(hit.RectM.Centre.X - plan.X, hit.RectM.Centre.Y - plan.Y);
                 _dragTransform = t;
                 _dragMoved = false;
+                _dragTwinId = ShipDesignLayout.MirrorTwinOf(layout, hit.SlotId);
+                _dragTwinStart = _dragTwinId != null ? layout.Find(_dragTwinId) : null;
+                _dragFree = io.KeyShift;
             }
             if (_dragSlotId != null)
             {
                 var dragged = layout.Find(_dragSlotId);
+                bool free = io.KeyShift;
                 if (dragged == null)
                 {
                     _dragSlotId = null;
@@ -306,26 +341,50 @@ namespace Pulsar4X.Client
                 {
                     double x = ShipLayoutView.Snap(plan.X + _dragOffset.X);
                     double y = ShipLayoutView.Snap(plan.Y + _dragOffset.Y);
-                    if (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y)
+                    if (x != dragged.RectM.Centre.X || y != dragged.RectM.Centre.Y || free != _dragFree)
                     {
-                        design.PinSlot(dragged.SlotId, x, y, dragged.RotationDeg);
+                        // The twin follows at the mirror image; with Shift held it goes back to where it was and stays.
+                        if (free)
+                            RestoreDragTwin(design);
+                        ShipDesignLayout.MoveSlot(design, dragged.SlotId, free ? null : _dragTwinId, x, y);
                         // The armour follows the slot while it is dragged; the rest are laid out on release.
                         design.Layout = ShipDesignLayout.Recontour(design, design.Layout!, data);
                         layout = design.Layout!;
+                        _dragFree = free;
                         _dragMoved = true;
                         edited = true;
                     }
                 }
                 else
                 {
-                    // Released: the rest flow around the slot where it was dropped, and it snaps against its neighbour
-                    // unless Shift is held.
+                    // Released: the rest flow around the slot (and its twin) where it was dropped, and it snaps against its
+                    // neighbour, or onto the armour, unless Shift is held.
                     if (_dragMoved)
                     {
-                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, snap: !ImGui.GetIO().KeyShift);
+                        if (free)
+                            RestoreDragTwin(design);
+                        ShipDesignLayout.DropSlot(design, dragged.SlotId, data, snap: !free, twinId: free ? null : _dragTwinId);
                         layout = design.Layout!;
                     }
                     _dragSlotId = null;
+                    _dragTwinId = null;
+                    _dragTwinStart = null;
+                }
+            }
+
+            // Arrow keys nudge the selected slot, its twin mirrored (Shift: alone; Ctrl: the fine step).
+            if (_selectedSlotId != null && design.Layout!.Find(_selectedSlotId) == null)
+                _selectedSlotId = null;
+            if (_selectedSlotId != null && _dragSlotId == null && !io.WantTextInput
+                && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+            {
+                var nudge = ShipLayoutView.NudgeDelta(ImGui.IsKeyPressed(ImGuiKey.LeftArrow), ImGui.IsKeyPressed(ImGuiKey.RightArrow),
+                    ImGui.IsKeyPressed(ImGuiKey.UpArrow), ImGui.IsKeyPressed(ImGuiKey.DownArrow), io.KeyCtrl);
+                if (nudge.X != 0 || nudge.Y != 0)
+                {
+                    ShipDesignLayout.NudgeSlot(design, _selectedSlotId, nudge.X, nudge.Y, data, mirror: !io.KeyShift);
+                    layout = design.Layout!;
+                    edited = true;
                 }
             }
             if (hovered && hit != null && _dragSlotId == null && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
@@ -352,6 +411,7 @@ namespace Pulsar4X.Client
             NoseMarker(draw, t, layout.ArmorOutlineM.Bounds, layout.SpacedArmorOutlineM?.Bounds);
 
             string? hoverId = _dragSlotId ?? hit?.SlotId;
+            string? twinId = _dragSlotId != null && !_dragFree ? _dragTwinId : null;
             foreach (var slot in layout.Slots.OrderByDescending(s => s.RectM.Area).ThenBy(s => s.SlotId, StringComparer.Ordinal))
             {
                 var component = ComponentOf(design, slot);
@@ -360,12 +420,14 @@ namespace Pulsar4X.Client
                 var (a, b) = t.ToScreen(slot.RectM);
                 if (b.X - a.X < 2f) b.X = a.X + 2f;
                 if (b.Y - a.Y < 2f) b.Y = a.Y + 2f;
-                bool isHover = slot.SlotId == hoverId;
+                bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId;
+                bool isSelected = slot.SlotId == _selectedSlotId;
                 draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.70f }));
                 uint border = _errorSlots.Contains(slot.SlotId) ? ImGui.GetColorU32(Styles.BadColor)
+                    : isSelected ? ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f))
                     : isHover ? ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f))
                     : ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.6f));
-                draw.AddRect(a, b, border, 0f, ImDrawFlags.None, isHover || _errorSlots.Contains(slot.SlotId) ? 2f : 1f);
+                draw.AddRect(a, b, border, 0f, ImDrawFlags.None, isHover || isSelected || _errorSlots.Contains(slot.SlotId) ? 2f : 1f);
                 if (slot.Pinned)
                 {
                     float r = Math.Clamp(Math.Min(b.X - a.X, b.Y - a.Y) * 0.18f, 2.5f, 5f);
@@ -387,6 +449,17 @@ namespace Pulsar4X.Client
             if (hit != null && _dragSlotId == null && !ImGui.IsPopupOpen("##ship-layout-slot-menu"))
                 SlotTooltip(design, hit);
             return edited;
+        }
+
+        /// <summary>Puts the dragged slot's twin back where it was when the drag began (Shift: the slot moves alone).</summary>
+        void RestoreDragTwin(ShipDesign design)
+        {
+            if (_dragTwinId == null || _dragTwinStart == null || design.Layout == null)
+                return;
+            design.Layout = design.Layout with
+            {
+                Slots = design.Layout.Slots.Select(s => s.SlotId == _dragTwinId ? _dragTwinStart : s).ToList(),
+            };
         }
 
         bool SlotMenu(ShipDesign design, ModDataStore? data)

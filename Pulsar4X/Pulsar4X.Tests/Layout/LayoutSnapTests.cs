@@ -24,6 +24,26 @@ public class LayoutSnapTests
     }
 
     [Test]
+    public void ArmourInset_PutsTheArmourLineOnTheHullsOuterFace_OnTheHighSideOfASlope()
+    {
+        // A box 20 m long, 4 m wide, nose corners cut 1 m at 45 degrees.
+        var hull = LayoutRules.ChamferedOutline(-10, 10, 2, 1);
+        // A port straddler 2 x 1 m, centred 3 m out: its armour line (half way in) is at 3, the hull at 2.
+        Assert.That(LayoutSnap.ArmourInset(new RectM(0, 3, 2, 1), LayoutFace.Port, hull, 0.5), Is.EqualTo(1.0).Within(1e-12));
+        // Deep inside: it must move out (negative).
+        Assert.That(LayoutSnap.ArmourInset(new RectM(0, 0, 2, 1), LayoutFace.Port, hull, 0.5), Is.EqualTo(-2.0).Within(1e-12));
+        // Starboard mirrors port; a surface slot (fraction 0) sits on the hull with its inner edge.
+        Assert.That(LayoutSnap.ArmourInset(new RectM(0, -3, 2, 1), LayoutFace.Starboard, hull, 0.5), Is.EqualTo(1.0).Within(1e-12));
+        Assert.That(LayoutSnap.ArmourInset(new RectM(0, 3, 2, 1), LayoutFace.Port, hull, 0), Is.EqualTo(0.5).Within(1e-12));
+        // Over the nose slope (x 8.5..9.5) the hull falls from 2 to 1.5; the slot sits on the high side, 2 at x = 9.
+        Assert.That(LayoutSnap.ArmourInset(new RectM(9, 3, 1, 1), LayoutFace.Port, hull, 0.5), Is.EqualTo(3 - 2.0).Within(1e-12));
+        // Fore: the nose face is at x = 10.
+        Assert.That(LayoutSnap.ArmourInset(new RectM(12, 0, 2, 1), LayoutFace.Fore, hull, 0.5), Is.EqualTo(2.0).Within(1e-12));
+        // Beyond the hull's length the span misses it.
+        Assert.That(LayoutSnap.ArmourInset(new RectM(20, 3, 2, 1), LayoutFace.Port, hull, 0.5), Is.Null);
+    }
+
+    [Test]
     public void OpenSpace_PullsStraightToTheNearestSlot_UntilFlush()
     {
         var obstacles = new[] { O(0, 0, 4, 2), O(0, 10, 4, 2) };

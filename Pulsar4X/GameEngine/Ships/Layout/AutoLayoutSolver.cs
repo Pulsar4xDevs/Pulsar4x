@@ -9,8 +9,8 @@ namespace Pulsar4X.Ships.Layout;
 /// <para>Stages:</para>
 /// <list type="number">
 /// <item>Classify every slot (internal, surface, external, straddle), its allowed faces and clear arc (<see cref="LayoutRules"/>).</item>
-/// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. In each section the most
-/// protected slot sits on the centreline and the rest stack outward, alternating port and starboard.</item>
+/// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. Each row is symmetric:
+/// one slot on the centreline (the most protected lone one), and pairs of one design mirrored port and starboard outward.</item>
 /// <item>Size a working box round the internals with BulkheadGapM clearance plus the armor; the exposed slots are placed against it.</item>
 /// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides.</item>
 /// <item>Place surface and external slots outside the hull on their faces, clear of every arc; port/starboard pairs mirror when Symmetric.
@@ -271,43 +271,84 @@ public sealed class AutoLayoutSolver
                 .ToList();
 
             // Pack each section into rows no wider than the width budget. Each row: (items, y offsets, first row of its section).
+            // Every row is symmetric: at most one slot on the centreline, the rest in mirrored pairs of one design stacked
+            // outward. A design with an odd count puts one on the centreline first. A lone slot that finds the centre taken
+            // starts a new row, and a pair too wide for an empty row is laid as two lone slots, one row each.
             var rows = new List<(List<Item> Items, List<double> Ys, bool NewSection)>();
+            double spacing = _s.InternalSpacingM;
             foreach (var section in sections)
             {
                 bool first = true;
-                List<Item>? rowItems = null;
-                List<double>? ys = null;
-                double port = 0, starboard = 0;
-                foreach (var item in section)
+                Item? centre = null;
+                var pairs = new List<(Item Port, Item Starboard)>();
+
+                double RowWidth(double centreWidth) => centreWidth + pairs.Sum(p => 2 * (spacing + p.Port.Width));
+                bool Fits(double rowWidth) => rowWidth <= width + _s.DistanceToleranceM;
+
+                void Close()
                 {
-                    double spacing = _s.InternalSpacingM;
-                    if (rowItems != null && port + starboard + spacing + item.Width > width + _s.DistanceToleranceM)
+                    if (centre == null && pairs.Count == 0)
+                        return;
+                    var items = new List<Item>();
+                    var ys = new List<double>();
+                    double edge = -spacing / 2;
+                    if (centre != null)
                     {
-                        rows.Add((rowItems, ys!, first));
-                        first = false;
-                        rowItems = null;
+                        items.Add(centre);
+                        ys.Add(0);
+                        edge = centre.Width / 2;
                     }
-                    if (rowItems == null)
+                    foreach (var (port, starboard) in pairs)
                     {
-                        rowItems = new List<Item> { item };
-                        ys = new List<double> { 0 };
-                        port = starboard = item.Width / 2;
-                        continue;
+                        double y = edge + spacing + port.Width / 2;
+                        items.Add(port);
+                        ys.Add(y);
+                        items.Add(starboard);
+                        ys.Add(-y);
+                        edge = y + port.Width / 2;
                     }
-                    rowItems.Add(item);
-                    if (port <= starboard)
-                    {
-                        ys!.Add(port + spacing + item.Width / 2);
-                        port += spacing + item.Width;
-                    }
-                    else
-                    {
-                        ys!.Add(-(starboard + spacing + item.Width / 2));
-                        starboard += spacing + item.Width;
-                    }
+                    rows.Add((items, ys, first));
+                    first = false;
+                    centre = null;
+                    pairs.Clear();
                 }
-                if (rowItems != null)
-                    rows.Add((rowItems, ys!, first));
+
+                void AddSingle(Item item)
+                {
+                    if (centre != null || (pairs.Count > 0 && !Fits(RowWidth(item.Width))))
+                        Close();
+                    centre = item;
+                }
+
+                void AddPair(Item port, Item starboard)
+                {
+                    if (centre != null || pairs.Count > 0)
+                    {
+                        double now = RowWidth(centre?.Width ?? -spacing);
+                        if (!Fits(now + 2 * (spacing + port.Width)))
+                            Close();
+                    }
+                    if (centre == null && pairs.Count == 0 && !Fits(2 * port.Width + spacing))
+                    {
+                        AddSingle(port);
+                        AddSingle(starboard);
+                        return;
+                    }
+                    pairs.Add((port, starboard));
+                }
+
+                // Only equally protected slots pair up: a more protected one keeps the centreline.
+                foreach (var group in section.GroupBy(i => (i.Input.ComponentDesignId, i.Length, i.Width,
+                             LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority)))
+                {
+                    var members = group.ToList();
+                    int k = 0;
+                    if (members.Count % 2 == 1)
+                        AddSingle(members[k++]);
+                    for (; k + 1 < members.Count; k += 2)
+                        AddPair(members[k], members[k + 1]);
+                }
+                Close();
             }
 
             double totalLength = 0;

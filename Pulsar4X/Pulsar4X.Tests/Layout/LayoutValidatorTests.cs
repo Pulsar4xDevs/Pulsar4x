@@ -230,16 +230,34 @@ public class LayoutValidatorTests
     public void SymmetryViolation_IsASoftWarning()
     {
         var symmetric = Plain with { Symmetric = true };
-        var result = Validate(Layout(BasePlacements()), BaseInputs, symmetric);
-        Assert.That(result.IsValid, Is.True, Describe(result));
-        Assert.That(result.Warnings.Single().Code, Is.EqualTo(LayoutIssueCode.SymmetryViolation), Describe(result));
-        Assert.That(result.Warnings.Single().SlotId, Is.EqualTo("solar"));
-
         var inputs = BaseInputs.Append(Slot("solar2", "solar", 1, CoreCategory.Solar)).ToArray();
+        var unmirrored = BasePlacements().Append(Place("solar2", "solar", 2, -5, 2, 1)).ToArray();
+        var result = Validate(Layout(unmirrored), inputs, symmetric);
+        Assert.That(result.IsValid, Is.True, Describe(result));
+        Assert.That(result.Warnings.Select(w => w.Code), Is.All.EqualTo(LayoutIssueCode.SymmetryViolation), Describe(result));
+        Assert.That(result.Warnings.Select(w => w.SlotId), Is.EquivalentTo(new[] { "solar", "solar2" }));
+
         var mirrored = BasePlacements().Append(Place("solar2", "solar", 0, -5, 2, 1)).ToArray();
         result = Validate(Layout(mirrored), inputs, symmetric);
         Assert.That(result.Errors, Is.Empty, Describe(result));
         Assert.That(result.Warnings, Is.Empty, Describe(result));
+    }
+
+    [Test]
+    public void SymmetryViolation_LetsTheOddOneOutSitOffTheCentrelineAlone()
+    {
+        var symmetric = Plain with { Symmetric = true };
+        // One solar panel off the centreline: it has no twin to mirror, so the layout is not asymmetric by choice.
+        Assert.That(Validate(Layout(BasePlacements()), BaseInputs, symmetric).Warnings, Is.Empty);
+
+        // Three: a mirrored pair and the odd one off the centreline is fine; with the odd one on the centreline, a slot moved off
+        // it alone leaves its pair broken, and that warns.
+        var inputs = BaseInputs.Append(Slot("solar2", "solar", 1, CoreCategory.Solar)).Append(Slot("solar3", "solar", 1, CoreCategory.Solar)).ToArray();
+        var oddOff = BasePlacements().Append(Place("solar2", "solar", 0, -5, 2, 1)).Append(Place("solar3", "solar", 4, -6, 2, 1)).ToArray();
+        Assert.That(Validate(Layout(oddOff), inputs, symmetric).Warnings, Is.Empty);
+        var brokenPair = BasePlacements().Append(Place("solar2", "solar", 2, -5, 2, 1)).Append(Place("solar3", "solar", 0, 0, 2, 1)).ToArray();
+        var result = Validate(Layout(brokenPair), inputs, symmetric);
+        Assert.That(result.Warnings.Where(w => w.Code == LayoutIssueCode.SymmetryViolation).Select(w => w.SlotId), Is.EquivalentTo(new[] { "solar", "solar2" }));
     }
 
     [Test]

@@ -230,25 +230,35 @@ public sealed class LayoutValidator
         }
     }
 
-    /// <summary>Every exposed slot off the centreline needs a twin of the same design mirrored across it.</summary>
+    /// <summary>
+    /// Every exposed slot off the centreline needs a twin of the same design mirrored across it, except the odd one out: a
+    /// design with an odd number of exposed slots, none of them on the centreline, may have one slot off it alone (a lone sensor
+    /// pushed aside by the guns, or a single slot the player dragged off the centreline).
+    /// </summary>
     private static void CheckSymmetry(Dictionary<string, SlotPlacement> byId, Dictionary<string, LayoutSlotInput> inputById,
         double distTol, Action<LayoutIssueCode, string, string> report)
     {
         var exposed = byId.Values
             .Where(s => inputById.TryGetValue(s.SlotId, out var input) && LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal)
             .ToList();
-        foreach (var slot in exposed)
+        foreach (var design in exposed.GroupBy(s => s.ComponentDesignId, StringComparer.Ordinal))
         {
-            var r = slot.RectM;
-            if (Math.Abs(r.Centre.Y) <= distTol)
+            var members = design.ToList();
+            bool anyCentred = members.Any(s => Math.Abs(s.RectM.Centre.Y) <= distTol);
+            var alone = members.Where(slot =>
+            {
+                var r = slot.RectM;
+                if (Math.Abs(r.Centre.Y) <= distTol)
+                    return false;
+                return !members.Any(o => !ReferenceEquals(o, slot)
+                    && Math.Abs(o.RectM.Centre.X - r.Centre.X) <= distTol
+                    && Math.Abs(o.RectM.Centre.Y + r.Centre.Y) <= distTol
+                    && Math.Abs(o.RectM.Length - r.Length) <= distTol
+                    && Math.Abs(o.RectM.Width - r.Width) <= distTol);
+            }).ToList();
+            if (alone.Count == 1 && members.Count % 2 == 1 && !anyCentred)
                 continue;
-            bool mirrored = exposed.Any(o => !ReferenceEquals(o, slot)
-                && string.Equals(o.ComponentDesignId, slot.ComponentDesignId, StringComparison.Ordinal)
-                && Math.Abs(o.RectM.Centre.X - r.Centre.X) <= distTol
-                && Math.Abs(o.RectM.Centre.Y + r.Centre.Y) <= distTol
-                && Math.Abs(o.RectM.Length - r.Length) <= distTol
-                && Math.Abs(o.RectM.Width - r.Width) <= distTol);
-            if (!mirrored)
+            foreach (var slot in alone)
                 report(LayoutIssueCode.SymmetryViolation, slot.SlotId, $"Slot '{slot.SlotId}' has no mirror twin across the centreline.");
         }
     }
