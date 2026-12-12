@@ -25,6 +25,8 @@
     <ProjectReference Include="..\Pulsar4X.Client.Host\Pulsar4X.Client.Host.csproj" />
     <!-- The headless playthrough script parser and runner. -->
     <ProjectReference Include="..\Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj" />
+    <!-- A tiny damage engine plugin (and the library it depends on) the plugin loader tests load for real. Built, not referenced; it is copied below. -->
+    <ProjectReference Include="..\Pulsar4X.Tests.DamagePlugin\Pulsar4X.Tests.DamagePlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Remove="mono_crash.197419f3c8.0.json" />
@@ -55,6 +57,14 @@
     </ItemGroup>
     <Copy SourceFiles="@(JsonDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
     <Copy SourceFiles="@(TestDataFiles)" DestinationFolder="$(OutputPath)\Data\%(RecursiveDir)" />
+  </Target>
+  <!-- The fixture plugin goes to damage-plugin-fixture/fixture-engine/ beside the tests, as a plugin folder would sit under damage-engines/. -->
+  <Target Name="CopyDamagePluginFixture" AfterTargets="Build">
+    <ItemGroup>
+      <FixturePluginFiles Include="..\Pulsar4X.Tests.DamagePlugin\bin\$(Configuration)\net10.0\*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(OutputPath)\damage-plugin-fixture" Condition="Exists('$(OutputPath)\damage-plugin-fixture')" />
+    <Copy SourceFiles="@(FixturePluginFiles)" DestinationFolder="$(OutputPath)\damage-plugin-fixture\fixture-engine" />
   </Target>
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
 </Project>

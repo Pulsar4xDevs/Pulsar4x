@@ -1,0 +1,78 @@
+# Damage engine plugins
+
+How a damage engine that is not built into Pulsar4X (for instance SandSim's `Pulsar4X.Damage.SandSim` adapter) gets into the game, and how
+to read the ship scene it is given. The contract itself is `Pulsar4X.Damage.Abstractions` (net10.0, no Pulsar4X references).
+
+## Folder layout
+
+```
+<app>/damage-engines/                    (DamageEnginePluginLoader.DefaultPluginsPath, next to AppContext.BaseDirectory)
+  sandsim/                               one folder per engine; the name is free
+    Pulsar4X.Damage.SandSim.dll          the plugin: references Pulsar4X.Damage.Abstractions
+    SandSim.Core.dll                     a dependency: managed, loaded on demand from this folder
+    libsandsim_c.so | sandsim_c.dll      a native library, found by the plugin's DllImport / NativeLibrary calls
+    Pulsar4X.Damage.SandSim.deps.json    optional; used when present
+    runtimes/<rid>/native/...            optional; also searched for native libraries
+```
+
+`PULSAR4X_DAMAGE_PLUGINS` is a list (`:` on Linux and macOS, `;` on Windows) of entries searched before the default folder; the first engine
+with an id wins. An entry may be a plugin folder (it holds a plugin DLL, e.g. a `bin/Debug/net10.0` of the adapter), a parent folder of
+plugin folders (`<entry>/<engine-name>/...`) or one plugin DLL. Dev builds can be loaded in place, no copying.
+
+A DLL is a plugin when it is a managed assembly in the folder itself that references `Pulsar4X.Damage.Abstractions`; this is read from
+its metadata, so dependencies, native libraries and the plugin folder's own copy of the abstractions are not loaded as plugins.
+
+## Engines in a plugin
+
+Each public, non-abstract class with a public parameterless constructor is an engine when it implements:
+
+* `IDamageEngineFactory`: made once; `Create(DamageEngineContext)` makes each engine (preferred, gets the context directly); or
+* `IDamageEngine`: a throwaway instance is made to read `Info`; every `Create` makes a new instance, then calls
+  `IDamageEngineConfigurable.Configure(DamageEngineContext)` if the engine implements it (added in abstractions 1.1.0), before any other call.
+
+A class that is both is taken as the factory. Ids are unique: the built-in `simple`, ids taken by an earlier plugin and ids reserved by the
+caller are skipped. A missing folder, a corrupt or incompatible DLL, a constructor that throws or a plugin with no usable engine is skipped
+and noted in `DamageEnginePluginLoader.Shared.Messages` (`DamageService.PluginMessages`); startup never fails. At play time an engine that throws
+or times out is already replaced by `simple` for that batch.
+
+## Load context
+
+Each plugin DLL gets its own `DamagePluginLoadContext` (non-collectible) backed by `AssemblyDependencyResolver(pluginDllPath)`:
+
+* `Pulsar4X.Damage.Abstractions`, and any assembly the default context already has loaded (the framework, Pulsar4X itself), always come
+  from the host, even if the plugin folder carries a copy, so `IDamageEngine` is the same type on both sides.
+* Other managed dependencies (`SandSim.Core.dll`): `ResolveAssemblyToPath`, then `<plugin folder>/<name>.dll`.
+* Native libraries: `ResolveUnmanagedDllToPath`, then the plugin folder and `runtimes/<os>-<arch>/native`, `runtimes/<os>/native`, trying
+  Linux `name`, `lib<name>.so`, `<name>.so`; Windows `name`, `<name>.dll`; macOS `name`, `lib<name>.dylib`, `<name>.dylib`. So `[DllImport("sandsim_c")]`
+  finds `libsandsim_c.so` beside the adapter.
+
+## Options
+
+`GameSettings.DamageEngineOptions` (saved with the game; string keys, engine specific, unknown keys ignored) is copied into
+`DamageEngineContext.Options` each time `DamageService` creates an engine (it keeps one instance per engine id until `ResetEngines()`).
+Prefix keys with the engine's own name (`sand.cellM`, `sand.DustMaxMassKg`). `ThreadCount` is 1 and `WatchdogTimeout` is null (the 30 s default) at the moment.
+There is no settings UI for options yet. The Settings window lists whatever the registry holds, so plugin engines show up in the Damage Engine picker.
+
+## Reading a ShipScene (for engine adapters)
+
+* `Materials`: only the materials the scene uses, ordinal order by `Key`; each `SceneBlock.MaterialKey` is in it. SI units. The profile's numbers are
+  the authority, a blend's included; `MaterialKeys.Parse(key)` (abstractions 1.1.0) says what the material is made of:
+
+  | key | kind | parts |
+  |---|---|---|
+  | `aluminium`, `stainless-steel`, ... | Resource | the resource id, 1.0 |
+  | `composite:copper=0.300\|stainless-steel=0.700` | Composite | mass fractions (3 places, sum 1), ordinal id order; `Dominant` is the largest |
+  | `armor:<resource id>` | Armor | the resource id; armour plates only |
+  | `component:<design id>` | Component | none: a generic structure blend, use the profile |
+  | `contents:<cargo id>` | Contents | the cargo id: loose bulk goods with no physics data, use the profile |
+
+  A single-resource key is the resource id (a one-part blend is not wrapped). Fuel and cargo blends are keyed the same way.
+* One material per block. The layered zones of a component are separate blocks: a hull or tank wall is a `RectangleShell`/`CircleShell` block with
+  `ThicknessM` and the structure blend; what a tank or hold holds is another block with the same `SlotId`, `BondKind.Loose`, `BlockContents.Fuel`/`Cargo`
+  and its own material. Contents blocks are in the scene but not in `SceneHash`.
+* `BlockContents` says what a block holds; `BondKind` how it is held (`Welded`, `Bolted`, `Loose`). Armour plates have `SlotId` starting
+  `armor.` (`ShipSceneBuilder.ArmorPrefix`) and `BlockContents.Armor`; their `MassKg` is their own length of plate.
+* Frame: `+X` fore, `+Y` port, `-Y` starboard; the first slice (`plan`) is the top-down cut, `DepthM` thick along Z. `CellHintM` is a suggested cell size.
+* Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
+  materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
+

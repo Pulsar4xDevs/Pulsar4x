@@ -24,7 +24,18 @@ public sealed class DamageService
     readonly object _lock = new();
     readonly Dictionary<string, IDamageEngine> _engines = new();
 
-    public DamageEngineRegistry Registry { get; } = new();
+    /// <summary>The engines this game can use: "simple" and the plugin engines found by <see cref="DamageEnginePluginLoader.Shared"/>.</summary>
+    public DamageEngineRegistry Registry { get; } = CreateRegistry();
+
+    /// <summary>What the plugin search skipped or failed on (see <see cref="DamagePluginLoadReport.Messages"/>). Not saved.</summary>
+    public IReadOnlyList<string> PluginMessages => DamageEnginePluginLoader.Shared.Messages;
+
+    static DamageEngineRegistry CreateRegistry()
+    {
+        var registry = new DamageEngineRegistry();
+        DamageEnginePluginLoader.Shared.RegisterInto(registry);
+        return registry;
+    }
 
     /// <summary>Recent hits a player could see, for the Hit Replay viewer. Not saved.</summary>
     public DamageReplayStore Replays { get; } = new();

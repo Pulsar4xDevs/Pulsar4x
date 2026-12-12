@@ -85,6 +85,16 @@ public interface IDamageEngineFactory
     IDamageEngine Create(DamageEngineContext context);
 }
 
+/// <summary>
+/// Optional. An engine that Pulsar loaded as a plugin by its parameterless constructor (rather than through an
+/// <see cref="IDamageEngineFactory"/>) implements this to receive its <see cref="DamageEngineContext"/> (options, thread count, log).
+/// Pulsar calls <see cref="Configure"/> once, right after construction and before any other call.
+/// </summary>
+public interface IDamageEngineConfigurable
+{
+    void Configure(DamageEngineContext context);
+}
+
 /// <summary>A damage engine. Pulsar talks to it only through these calls.</summary>
 public interface IDamageEngine
 {
