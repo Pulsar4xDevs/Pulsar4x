@@ -269,6 +269,86 @@
         "aluminium": "[Mass] * 0.1",
         "copper": "[Mass] * 0.3"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "power-control",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.15,
+            "H": 0.7,
+            "Resources": {
+              "copper": 0.5,
+              "plastic": 0.4,
+              "aluminium": 0.4
+            }
+          },
+          {
+            "Id": "ore-processing",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.35,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.6,
+              "plastic": 0.6
+            }
+          },
+          {
+            "Id": "drive-motors",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "copper": 1.0,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "drill-head",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.7,
+            "W": 0.3,
+            "H": 0.8,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "copper": 0.1
+            },
+            "ArmorLineX": 0.75,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "ore-out",
+            "Kind": "cargo",
+            "X": 0.3,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
       "ComponentType": "Science",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -1874,6 +1954,85 @@
         "copper": "[Mass] * 0.1",
         "plastic": "[Mass] * 0.1",
         "stainless-steel": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "gantry-frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "fabrication-machinery",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.5,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 0.6,
+              "copper": 0.5
+            }
+          },
+          {
+            "Id": "stores",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.25,
+            "H": 0.9,
+            "Resources": {
+              "aluminium": 1.0,
+              "iron": 0.2
+            }
+          },
+          {
+            "Id": "control-room",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.8,
+            "W": 0.15,
+            "H": 0.9,
+            "Resources": {
+              "plastic": 1.0,
+              "copper": 0.5,
+              "aluminium": 0.3
+            },
+            "Contents": "crew"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
       },
       "ComponentType": "Facility",
       "MountType": "ShipComponent, ShipCargo",

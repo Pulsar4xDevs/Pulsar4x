@@ -20,6 +20,99 @@
         "aluminium": "[Mass] * 0.2",
         "copper": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
+          "ClearArcDeg": 270
+        },
+        "Zones": [
+          {
+            "Id": "magazine",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.3,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "mount-drive",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.5,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "copper": 0.4,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "fire-director",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.25,
+            "Resources": {
+              "plastic": 1.0,
+              "copper": 0.6,
+              "aluminium": 0.4
+            },
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "turret",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 0.4
+            },
+            "ArmorLineX": 0.55,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "barrels",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.8,
+            "W": 0.2,
+            "H": 0.3,
+            "Resources": {
+              "stainless-steel": 0.5
+            },
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "muzzle",
+            "Kind": "kinetic",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType": "Weapon",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -103,6 +196,99 @@
         "plastic": "[Mass] * 0.2",
         "aluminium": "[Mass] * 0.2",
         "copper": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
+          "ClearArcDeg": 270
+        },
+        "Zones": [
+          {
+            "Id": "magazine",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.3,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "breech",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 0.8,
+              "copper": 0.3,
+              "plastic": 0.1
+            }
+          },
+          {
+            "Id": "tracking-sensor",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.2,
+            "H": 0.2,
+            "Resources": {
+              "plastic": 1.0,
+              "copper": 0.6,
+              "aluminium": 0.3
+            },
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "turret",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.2,
+            "H": 0.8,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.6
+            },
+            "ArmorLineX": 0.55,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "barrel",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.3,
+            "H": 0.2,
+            "Resources": {
+              "stainless-steel": 1.0
+            },
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "muzzle",
+            "Kind": "kinetic",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
       },
       "ComponentType": "Weapon",
       "MountType": "ShipComponent, ShipCargo",

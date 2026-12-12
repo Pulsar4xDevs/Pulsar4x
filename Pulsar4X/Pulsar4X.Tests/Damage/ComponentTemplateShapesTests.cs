@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Engine.Factories;
+using Pulsar4X.Factions;
+using Pulsar4X.Modding;
+using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests.Damage;
+
+/// <summary>
+/// The hand-written Shape blocks of the basemod component templates: every part that goes on a ship has one with at
+/// least two zones inside its envelope, its zones take the whole ResourceCost, and a ship built of shaped parts gives
+/// a scene of one block per zone with structure, each inside its part's placement and together weighing the part.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ComponentTemplateShapesTests
+{
+    /// <summary>Representative parts for the scene check: a reactor, a launcher, the bridge and a cargo hold.</summary>
+    static readonly string[] SceneTemplates = { "reactor", "missile-launcher", "ship-command", "general-cargo-hold" };
+
+    Game _game = null!;
+    Entity _faction = null!;
+    Entity _planet = null!;
+    FactionInfoDB _info = null!;
+    ModDataStore _store = null!;
+    int _designs;
+
+    FactionDataStore Data => _info.Data;
+
+    [OneTimeSetUp]
+    public void QuickstartGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
+        Assert.That(created, Is.Not.Null);
+        (_game, _faction) = (created!.Value.game, created.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+        _store = _game.StartingGameData;
+        _info = _faction.GetDataBlob<FactionInfoDB>();
+        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        foreach (var id in _store.ProcessedMaterials.Keys)
+            Data.Unlock(id);
+        foreach (var id in _store.ComponentTemplates.Keys)
+            Data.Unlock(id);
+    }
+
+    IEnumerable<ComponentTemplateBlueprint> ShipTemplates()
+        => _store.ComponentTemplates.Values.Where(t => t.MountType.HasFlag(ComponentMountType.ShipComponent)).OrderBy(t => t.UniqueID, StringComparer.Ordinal);
+
+    [Test]
+    public void EveryShipPart_HasAShapeOfAtLeastTwoZones_InsideItsEnvelope()
+    {
+        var templates = ShipTemplates().ToList();
+        Assert.That(templates, Has.Count.GreaterThanOrEqualTo(30));
+        foreach (var template in templates)
+        {
+            string id = template.UniqueID;
+            var shape = template.Shape;
+            Assert.That(shape, Is.Not.Null, $"{id} has no Shape block");
+            Assert.That(ComponentShapes.Validate(shape!), Is.Empty, id);
+            Assert.That(shape!.Envelope.Aspect, Is.GreaterThan(0), id);
+            Assert.That(shape.Zones, Has.Count.GreaterThanOrEqualTo(2), id);
+            Assert.That(shape.Zones.Select(z => z.Id), Is.Unique, id);
+            foreach (var zone in shape.Zones)
+            {
+                string at = $"{id}.{zone.Id}";
+                Assert.That(zone.Id, Does.Match("^[a-z0-9]+(-[a-z0-9]+)*$"), at + " id is lowercase-hyphen");
+                Assert.That(zone.X, Is.GreaterThanOrEqualTo(0), at);
+                Assert.That(zone.W, Is.GreaterThan(0), at);
+                Assert.That(zone.H, Is.GreaterThan(0).And.LessThanOrEqualTo(1), at);
+                Assert.That(zone.X + zone.W, Is.LessThanOrEqualTo(1 + 1e-9), at);
+                if (zone.Op == ZoneOp.Shell)
+                    Assert.That(zone.Thickness, Is.GreaterThan(0).And.LessThanOrEqualTo(0.5), at + " shell thickness");
+                if (zone.ArmorLineX is double line)
+                    Assert.That(line, Is.InRange(zone.X, zone.X + zone.W), at);
+                foreach (var resource in zone.Resources.Keys)
+                    Assert.That(template.ResourceCost.ContainsKey(resource), $"{at} names '{resource}', which the template does not cost");
+            }
+            foreach (var hardpoint in shape.Hardpoints)
+            {
+                Assert.That(hardpoint.X, Is.InRange(0, 1), $"{id} hardpoint {hardpoint.Id}");
+                Assert.That(hardpoint.Y, Is.InRange(0, 1), $"{id} hardpoint {hardpoint.Id}");
+            }
+            // A store keeps a zone for what it holds, as the Tank fallback did.
+            if (template.Properties.Any(p => p.AttributeType?.EndsWith(".CargoStorageAtb", StringComparison.Ordinal) == true))
+                Assert.That(shape.Zones.Any(z => z.Contents != null), $"{id} stores goods but has no contents zone");
+        }
+    }
+
+    [Test]
+    public void ZoneMasses_TakeTheWholeCost_AndSplitThePartsMassCleanly()
+    {
+        foreach (var template in ShipTemplates())
+        {
+            string id = template.UniqueID;
+            var designer = DesignerInputs.Build(Data, _faction.GetDataBlob<FactionTechDB>(), Data.ComponentTemplates[id], Array.Empty<DesignerInput>());
+            var cost = new Dictionary<string, long>(designer.ResourceCostValues);
+            long mass = designer.MassValue;
+            Assert.That(mass, Is.GreaterThan(0), id);
+
+            var result = ZoneMassNormalizer.Normalize(template.Shape!, cost);
+            Assert.That(result.Unclaimed, Is.Empty, $"{id} leaves resources to the fallback zone");
+            Assert.That(result.Zones, Has.Count.EqualTo(template.Shape!.Zones.Count), id);
+            foreach (var (resource, amount) in cost.Where(c => c.Value > 0))
+                Assert.That(result.Zones.Sum(z => z.Masses.GetValueOrDefault(resource)), Is.EqualTo(amount), $"{id} {resource}");
+
+            double structure = result.Zones.Sum(z => (double)z.Total);
+            Assert.That(structure, Is.GreaterThan(0), id);
+            // At least two blocks: two of structure, or (a tank or hold) a wall round what it stores.
+            Assert.That(result.Zones.Count(z => z.Total > 0 || z.Zone.Contents != null), Is.GreaterThanOrEqualTo(2), $"{id} is one block");
+            // What ShipSceneBuilder gives each zone: the part's mass in proportion to the zone's share of the cost.
+            var zoneMasses = result.Zones.Select(z => mass * z.Total / structure).ToList();
+            Assert.That(zoneMasses.All(m => double.IsFinite(m) && m >= 0), Is.True, id);
+            Assert.That(zoneMasses.Sum(), Is.EqualTo(mass).Within(1e-6 * mass), id);
+            foreach (var (zone, zoneMass) in template.Shape.Zones.Zip(result.Zones))
+            {
+                if (zone.Contents == null || zone.Resources.Count > 0)
+                    Assert.That(zoneMass.Total, Is.GreaterThan(0), $"{id}.{zone.Id} is structure with no mass");
+            }
+        }
+    }
+
+    [Test]
+    public void AShipOfShapedParts_GetsABlockPerZone_InsideEachPlacement_WeighingThePart()
+    {
+        var parts = SceneTemplates.Select(Design).ToList();
+        var armour = _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).First(d => d.Armor.type != null).Armor;
+        var design = new ShipDesign(_info, "Shape Test", parts.Select(p => (p, 1)).ToList(), armour, "shape-test-" + Guid.NewGuid().ToString("N"));
+        var ship = ShipFactory.CreateShip(design, _faction, _planet, "Shape Test");
+
+        // Something in the hold, so the hold's contents zone gets its goods block.
+        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        var hold = parts.Single(p => p.TemplateID == "general-cargo-hold");
+        string storeType = hold.GetAttribute<CargoStorageAtb>().StoreTypeID;
+        var good = _store.ProcessedMaterials.Values.OrderBy(m => m.UniqueID, StringComparer.Ordinal).First(m => m.CargoTypeID == storeType && m.MassPerUnit > 0);
+        Assert.That(cargo.AddCargoByUnit(good, 10), Is.EqualTo(10));
+
+        var scene = ShipSceneBuilder.Build(ship);
+        var layout = design.Layout!;
+        var slots = ship.GetDataBlob<ComponentInstancesDB>().BySlot;
+        var blocks = scene.Slices.Single().Blocks;
+        Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
+
+        foreach (var (slotId, instance) in slots)
+        {
+            var part = instance.Design;
+            var shape = _store.ComponentTemplates[part.TemplateID!].Shape!;
+            var mine = blocks.Where(b => b.SlotId == slotId).ToList();
+            var structure = mine.Where(b => !(b.Bond == BondKind.Loose && b.Contents is BlockContents.Cargo or BlockContents.Fuel)).ToList();
+            var zoneMasses = ZoneMassNormalizer.Normalize(shape, part.ResourceCosts).Zones;
+            Assert.That(structure, Has.Count.EqualTo(zoneMasses.Count(z => z.Total > 0)), part.TemplateID);
+            Assert.That(structure, Has.Count.GreaterThanOrEqualTo(2), part.TemplateID + " is one block");
+            Assert.That(structure.Sum(b => b.MassKg), Is.EqualTo(part.MassPerUnit).Within(1e-6 * part.MassPerUnit), part.TemplateID);
+
+            var r = layout.Find(slotId)!.RectM;
+            foreach (var b in mine)
+            {
+                Assert.That(double.IsFinite(b.MassKg) && b.MassKg > 0, Is.True, $"{part.TemplateID} block mass {b.MassKg}");
+                Assert.That(b.BoundsM.Width, Is.GreaterThan(0), part.TemplateID);
+                Assert.That(b.BoundsM.Height, Is.GreaterThan(0), part.TemplateID);
+                Assert.That(b.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-9), part.TemplateID);
+                Assert.That(b.BoundsM.MaxX, Is.LessThanOrEqualTo(r.MaxX + 1e-9), part.TemplateID);
+                Assert.That(b.BoundsM.Y, Is.GreaterThanOrEqualTo(r.MinY - 1e-9), part.TemplateID);
+                Assert.That(b.BoundsM.MaxY, Is.LessThanOrEqualTo(r.MaxY + 1e-9), part.TemplateID);
+                if (b.Shape == BlockShape.RectangleShell)
+                    Assert.That(b.ThicknessM, Is.GreaterThan(0), part.TemplateID);
+                if (b.Shape == BlockShape.Circle)
+                    Assert.That(b.RadiusM, Is.GreaterThan(0), part.TemplateID);
+            }
+        }
+
+        var holdSlot = slots.Single(kv => kv.Value.Design == hold).Key;
+        var goods = blocks.Where(b => b.SlotId == holdSlot && b.Bond == BondKind.Loose && b.Contents == BlockContents.Cargo).ToList();
+        Assert.That(goods, Has.Count.EqualTo(1), "the hold's contents zone holds the cargo");
+        Assert.That(goods[0].MassKg, Is.EqualTo(10.0 * good.MassPerUnit).Within(1e-6));
+        Assert.That(blocks.Any(b => b.SlotId == holdSlot && b.Shape == BlockShape.RectangleShell), Is.True, "the hold wall is its own block");
+    }
+
+    [Test]
+    public void StockDesigns_StillLayOutWithoutHardErrors()
+    {
+        var validator = new LayoutValidator();
+        var problems = new List<string>();
+        foreach (var design in _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal))
+        {
+            var layout = design.GetOrCreateLayout(_store);
+            var result = validator.Validate(layout, ShipDesignLayout.SlotInputs(design, _store), ShipDesignLayout.StyleFor(design.LayoutStyleId));
+            problems.AddRange(result.Errors.Select(i => $"{design.Name}: {i.Code} {i.SlotId}: {i.Message}"));
+        }
+        Assert.That(problems, Is.Empty);
+    }
+
+    ComponentDesign Design(string templateId)
+    {
+        var blueprint = new ComponentDesignBlueprint
+        {
+            UniqueID = templateId + "-shape-" + (++_designs),
+            Name = templateId,
+            TemplateId = templateId,
+        };
+        ComponentDesigner.StartResearched = true;
+        try { return ComponentDesignFromJson.Create(_faction, Data, blueprint); }
+        finally { ComponentDesigner.StartResearched = false; }
+    }
+}

@@ -217,6 +217,85 @@
         "aluminium": "[Mass] * 0.1",
         "copper": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.6
+            }
+          },
+          {
+            "Id": "fire-control-computer",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.5,
+            "H": 0.8,
+            "Resources": {
+              "copper": 0.6,
+              "plastic": 0.6,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "power-supply",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.15,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.4,
+              "aluminium": 0.2,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "cold-plate",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.25,
+            "H": 0.8,
+            "Resources": {
+              "aluminium": 1.0,
+              "plastic": 0.2,
+              "stainless-steel": 0.1
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Weapon",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -302,6 +381,87 @@
         "aluminium": "[Mass] * 0.1",
         "copper": "[Mass] * 0.3"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "electronics",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "copper": 0.6,
+              "plastic": 0.6,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "power-supply",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.15,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.4,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "spectrometer",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.55,
+            "W": 0.4,
+            "H": 0.85,
+            "Resources": {
+              "aluminium": 0.7,
+              "plastic": 0.4,
+              "stainless-steel": 0.3
+            },
+            "ArmorLineX": 0.65,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Science",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -369,6 +529,87 @@
         "aluminium": "[Mass] * 0.1",
         "copper": "[Mass] * 0.3"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "electronics",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "copper": 0.6,
+              "plastic": 0.6,
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "transmitter",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.15,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.6,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "radar-antenna",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.55,
+            "W": 0.4,
+            "H": 0.9,
+            "Resources": {
+              "aluminium": 1.0,
+              "copper": 0.2,
+              "plastic": 0.4
+            },
+            "ArmorLineX": 0.65,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Science",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -435,6 +676,91 @@
         "plastic": "[Mass] * 0.2",
         "aluminium": "[Mass] * 0.1",
         "copper": "[Mass] * 0.3"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "electronics",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.15,
+            "H": 0.8,
+            "Resources": {
+              "copper": 0.6,
+              "plastic": 0.3
+            }
+          },
+          {
+            "Id": "isolation-mount",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.2,
+            "W": 0.6,
+            "H": 0.7,
+            "Thickness": 0.08,
+            "Resources": {
+              "plastic": 1.0,
+              "aluminium": 0.5
+            },
+            "Bond": "Loose"
+          },
+          {
+            "Id": "gradiometer",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.3,
+            "W": 0.4,
+            "H": 0.5,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "copper": 0.3
+            }
+          },
+          {
+            "Id": "cryocooler",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.8,
+            "W": 0.15,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.2,
+              "aluminium": 0.3,
+              "stainless-steel": 0.2
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
       },
       "ComponentType": "Science",
       "MountType": "ShipComponent, ShipCargo",

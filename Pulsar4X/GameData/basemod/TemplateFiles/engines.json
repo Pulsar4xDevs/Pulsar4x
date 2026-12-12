@@ -176,6 +176,86 @@
         "tungsten": "[Mass] * .25",
         "plastic": "[Mass] * .05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "nozzle",
+            "Side": "Aft",
+            "Op": "disc",
+            "X": 0.0,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "titanium": 1.0,
+              "tungsten": 0.3
+            },
+            "ArmorLineX": 0.3,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "reactor-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.35,
+            "W": 0.3,
+            "H": 0.7,
+            "Resources": {
+              "graphite": 1.0,
+              "tungsten": 1.0,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "shadow-shield",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.65,
+            "W": 0.1,
+            "H": 0.9,
+            "Resources": {
+              "plastic": 1.0,
+              "tungsten": 0.5,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "turbopumps",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.75,
+            "W": 0.25,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 0.5
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.85,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -258,6 +338,77 @@
         "copper": "[Mass] * 0.25",
         "aluminium": "[Mass] * 0.25",
         "stainless-steel": "[Mass] * 0.5"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "field-coils-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.3,
+            "Resources": {
+              "copper": 1.0,
+              "aluminium": 0.5
+            }
+          },
+          {
+            "Id": "field-coils-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.3,
+            "Resources": {
+              "copper": 1.0,
+              "aluminium": 0.5
+            }
+          },
+          {
+            "Id": "power-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 0.4,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "copper": 0.3,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "field-projector",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.4,
+            "Resources": {
+              "stainless-steel": 0.6,
+              "aluminium": 0.6,
+              "copper": 0.4
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
       },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
@@ -355,6 +506,65 @@
         "tungsten": "[Mass] * 0.2",
         "stainless-steel": "[Mass] * 0.5"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "capacitor-banks",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "copper": 0.6,
+              "stainless-steel": 0.4
+            }
+          },
+          {
+            "Id": "containment",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.4,
+            "W": 0.6,
+            "H": 1.0,
+            "Thickness": 0.08,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "tungsten": 0.3
+            }
+          },
+          {
+            "Id": "field-generator",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.4,
+            "H": 0.7,
+            "Resources": {
+              "tungsten": 1.0,
+              "copper": 0.6,
+              "stainless-steel": 0.2
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
@@ -415,6 +625,94 @@
         "tungsten": "[Mass] * 0.15",
         "rare-earth-elements": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "ion-optics",
+            "Side": "Aft",
+            "Op": "disc",
+            "X": 0.0,
+            "W": 0.2,
+            "H": 0.9,
+            "Resources": {
+              "tungsten": 1.0,
+              "titanium": 0.4
+            },
+            "ArmorLineX": 0.15,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "discharge-chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.2,
+            "W": 0.35,
+            "H": 0.8,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "titanium": 0.6,
+              "aluminium": 0.3,
+              "copper": 0.2
+            }
+          },
+          {
+            "Id": "propellant-feed",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.1,
+            "H": 0.4,
+            "Resources": {
+              "titanium": 0.2,
+              "aluminium": 0.2
+            }
+          },
+          {
+            "Id": "power-processing",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.65,
+            "W": 0.35,
+            "H": 1.0,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 0.8,
+              "aluminium": 0.5
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.6,
+            "Y": 1.0,
+            "Faces": "Starboard"
+          }
+        ]
       },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",
@@ -508,6 +806,95 @@
         "rare-earth-elements": "[Mass] * 0.15",
         "stainless-steel": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Aft",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "magnetic-nozzle",
+            "Side": "Aft",
+            "Op": "disc",
+            "X": 0.0,
+            "W": 0.25,
+            "H": 0.9,
+            "Resources": {
+              "titanium": 0.6,
+              "rare-earth-elements": 0.5,
+              "copper": 0.2
+            },
+            "ArmorLineX": 0.2,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "magnets",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.25,
+            "W": 0.35,
+            "H": 0.9,
+            "Thickness": 0.1,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "copper": 0.5
+            }
+          },
+          {
+            "Id": "plasma-chamber",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.25,
+            "H": 0.5,
+            "Resources": {
+              "tungsten": 1.0,
+              "stainless-steel": 0.3,
+              "titanium": 0.2
+            }
+          },
+          {
+            "Id": "rf-generators",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 1.0,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 0.8,
+              "stainless-steel": 0.7
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "thrust-frame",
+            "Kind": "thrust",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          },
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          },
+          {
+            "Id": "fuel-feed",
+            "Kind": "fuel",
+            "X": 0.5,
+            "Y": 1.0,
+            "Faces": "Starboard"
+          }
+        ]
       },
       "ComponentType": "Engine",
       "MountType": "ShipComponent, ShipCargo, Fighter",

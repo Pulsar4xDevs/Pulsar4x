@@ -346,6 +346,88 @@
         "titanium": "[Mass] * 0.1",
         "graphite": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore, Port, Starboard",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "magazine",
+            "Side": "Aft",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.4,
+            "H": 0.9,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 0.5,
+              "titanium": 0.2
+            }
+          },
+          {
+            "Id": "autoloader",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.15,
+            "H": 0.6,
+            "Resources": {
+              "copper": 1.0,
+              "stainless-steel": 0.5,
+              "plastic": 1.0,
+              "aluminium": 0.2
+            }
+          },
+          {
+            "Id": "launch-tube",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.45,
+            "H": 0.4,
+            "Resources": {
+              "titanium": 1.0,
+              "aluminium": 0.6
+            },
+            "ArmorLineX": 0.85,
+            "Bond": "Bolted"
+          },
+          {
+            "Id": "exhaust-plenum",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.45,
+            "H": 0.25,
+            "Resources": {
+              "graphite": 1.0,
+              "tungsten": 1.0
+            },
+            "ArmorLineX": 0.85
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "launch",
+            "Kind": "missile",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType": "Weapon",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",

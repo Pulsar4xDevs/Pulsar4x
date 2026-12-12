@@ -153,6 +153,65 @@
         "titanium": "[Mass] * 0.1",
         "plastic": "[Mass] * 0.2"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0,
+              "plastic": 0.7,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "cargo-handling",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.1,
+            "H": 0.9,
+            "Resources": {
+              "aluminium": 0.7,
+              "plastic": 0.3,
+              "stainless-steel": 0.1
+            }
+          },
+          {
+            "Id": "contents",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.8,
+            "H": 0.9,
+            "Resources": {},
+            "Contents": "cargo"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "cargo",
+            "X": 1.0,
+            "Y": 0.5,
+            "Faces": "Fore"
+          }
+        ]
+      },
       "ComponentType":"Cargo Hold",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -315,6 +374,65 @@
         "aluminium": "[Mass] * 0.2",
         "plastic": "[Mass] * 0.4"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "pressure-hull",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "stainless-steel": 0.8,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "cabins",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.68,
+            "H": 0.88,
+            "Resources": {
+              "plastic": 0.8,
+              "aluminium": 0.7
+            },
+            "Contents": "crew"
+          },
+          {
+            "Id": "life-support",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.2,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.2,
+              "plastic": 0.2
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType":"Cargo Hold",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -455,6 +573,82 @@
         "titanium": "[Mass] * 0.2",
         "plastic": "[Mass] * 0.2"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Port, Starboard",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "hangar",
+            "Side": "Aft",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 0.9,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 0.5
+            }
+          },
+          {
+            "Id": "cargo-handling",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.1,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "aluminium": 0.3,
+              "plastic": 0.2
+            }
+          },
+          {
+            "Id": "shuttle",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.2,
+            "W": 0.6,
+            "H": 0.6,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 0.5,
+              "plastic": 0.5
+            },
+            "Bond": "Loose"
+          },
+          {
+            "Id": "bay-doors",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.9,
+            "W": 0.1,
+            "H": 0.8,
+            "Resources": {
+              "titanium": 1.0,
+              "aluminium": 0.3,
+              "plastic": 0.3
+            },
+            "ArmorLineX": 0.95,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "cargo-port",
+            "Kind": "cargo",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
       "ComponentType":"Cargo Hold",
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
@@ -524,6 +718,87 @@
         "copper": "[Mass] * 0.1",
         "plastic": "[Mass] * 0.1",
         "stainless-steel": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Zones": [
+          {
+            "Id": "pressure-hull",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.06,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 0.5
+            }
+          },
+          {
+            "Id": "bridge",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.06,
+            "W": 0.5,
+            "H": 0.88,
+            "Resources": {
+              "plastic": 0.6,
+              "aluminium": 0.6,
+              "iron": 0.2
+            },
+            "Contents": "crew"
+          },
+          {
+            "Id": "computer-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.56,
+            "W": 0.2,
+            "H": 0.6,
+            "Resources": {
+              "copper": 1.0,
+              "plastic": 0.3,
+              "aluminium": 0.2
+            }
+          },
+          {
+            "Id": "life-support",
+            "Side": "Fore",
+            "Op": "rect",
+            "X": 0.76,
+            "W": 0.18,
+            "H": 0.88,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "aluminium": 0.2,
+              "plastic": 0.1
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "hatch",
+            "Kind": "mount",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          },
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.66,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
       },
       "ComponentType": "Admin",
       "MountType": "ShipComponent, ShipCargo",
