@@ -457,7 +457,7 @@
         "Mass": "10",
         "Volume": "[Mass] / 600",
         "HTK": "0.5",
-        "CrewReq": "[Mass]",
+        "CrewReq": "0",
         "ResearchCost": "[Mass] * 2",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
@@ -605,7 +605,7 @@
         "Mass": "PropertyValue('Rack Size')",
         "Volume": "PropertyValue('Total Cargo Stored') / PropertyValue('Packing Efficiency')",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Rack Size') * 0.001",
+        "CrewReq": "Max(1, 0.01 * Pow(PropertyValue('Rack Size'), 0.5))",
         "ResearchCost": "0",
         "CreditCost": "120",
         "BuildPointCost": "[Mass]"

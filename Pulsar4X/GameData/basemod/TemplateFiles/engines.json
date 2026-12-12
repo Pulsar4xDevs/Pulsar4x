@@ -249,7 +249,7 @@
         "Mass": "PropertyValue('Mass')",
         "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
-        "CrewReq": "Max(1, 0.0275 * Pow([Mass], 0.75))",
+        "CrewReq": "Max(1, 0.01 * Pow([Mass], 0.7))",
         "ResearchCost": "Min(5000, 500 * Pow(PropertyValue('Engine Power') / 2500000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.15)"
