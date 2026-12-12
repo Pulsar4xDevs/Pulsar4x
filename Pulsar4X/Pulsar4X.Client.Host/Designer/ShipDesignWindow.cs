@@ -302,7 +302,7 @@ namespace Pulsar4X.Client
                     Vector2 windowContentSize = ImGui.GetContentRegionAvail();
                     var style = ImGui.GetStyle();
                     var shares = DesignerColumnShares(windowContentSize.X);
-                    float imageHeight = LayoutBandHeight(windowContentSize.Y);
+                    float imageHeight = LayoutBandHeight(windowContentSize.Y, _layoutEditor.Expanded);
                     float topHeight = windowContentSize.Y - imageHeight - style.ItemSpacing.Y;
                     var firstChildSize = new Vector2(windowContentSize.X * shares.X, windowContentSize.Y);
                     var secondChildSize = new Vector2(windowContentSize.X * shares.Y, topHeight);
@@ -345,9 +345,9 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small).</summary>
-        internal static float LayoutBandHeight(float contentHeight)
-            => Math.Min(contentHeight * 0.6f, Math.Max(180f, contentHeight * 0.45f));
+        /// <summary>Height of the ship layout band: 45% of the window's content, at least 180 px (less only when the window is that small); most of the window when the layout view is expanded.</summary>
+        internal static float LayoutBandHeight(float contentHeight, bool expanded = false)
+            => ShipLayoutView.BandHeight(contentHeight, expanded);
 
         internal const float SelectorWidth = 256f;
         internal const float DesignerMargin = 8f;

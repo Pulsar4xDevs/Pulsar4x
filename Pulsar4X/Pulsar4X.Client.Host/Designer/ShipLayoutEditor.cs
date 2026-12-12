@@ -7,6 +7,7 @@ using Pulsar4X.Components;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Client
 {
@@ -125,6 +126,18 @@ namespace Pulsar4X.Client
 
         public static double Snap(double value) => Math.Round(value / SnapM) * SnapM;
 
+        /// <summary>
+        /// Height of the Ship Designer's layout band: 45% of the window's content, at least 180 px (less only when the window is
+        /// that small). Expanded, it takes most of the window and leaves the panels above it a strip.
+        /// </summary>
+        public static float BandHeight(float contentHeight, bool expanded)
+        {
+            float normal = Math.Min(contentHeight * 0.6f, Math.Max(180f, contentHeight * 0.45f));
+            if (!expanded)
+                return normal;
+            return Math.Max(normal, Math.Min(contentHeight * 0.88f, contentHeight - 110f));
+        }
+
         /// <summary>Arrow-key nudge step for the selected slot, in metres.</summary>
         public const double NudgeM = 0.25;
 
@@ -165,6 +178,16 @@ namespace Pulsar4X.Client
         bool _dragFree;
         string? _selectedSlotId;
         string? _menuSlotId;
+
+        // Zoom and pan of the plan on top of the fit; panning is under way from a drag of empty space or the middle button.
+        PlanViewport _view = PlanViewport.Fit;
+        bool _panning;
+        // Shapes of the design's components by design id, so a frame does not rebuild them.
+        readonly Dictionary<string, ComponentShapeSpec> _shapes = new();
+        ShipDesign? _shapesDesign;
+
+        /// <summary>Whether the layout view has been expanded to take most of the designer window.</summary>
+        public bool Expanded { get; private set; }
 
         // Recomputed when the design's layout object changes.
         ShipLayout? _checkedLayout;
@@ -259,7 +282,28 @@ namespace Pulsar4X.Client
                                  "Click a slot to select it; the arrow keys nudge it " + ShipLayoutView.NudgeM + " m (Ctrl: " +
                                  ShipLayoutView.FineNudgeM + " m), its twin mirrored (Shift: alone).\n" +
                                  "The armour follows the slots it holds.\n" +
-                                 "Right-click a slot to pin, unpin or turn it.");
+                                 "Right-click a slot to pin, unpin or turn it.\n" +
+                                 "Mouse wheel zooms at the cursor; drag empty space (or the middle button) to pan; Fit resets the view.\n" +
+                                 "Each component shows its zones (walls, tanks, cores, barrels) tinted by what they hold; hover for the zone.");
+
+            ImGui.SameLine();
+            if (ImGui.Button("Fit"))
+                _view = PlanViewport.Fit;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Fit the whole ship in the view (zoom 100%).");
+            ImGui.SameLine();
+            if (ImGui.Button("-##layout-zoom-out"))
+                _view = _view.Zoomed(1f / 1.5f);
+            ImGui.SameLine();
+            if (ImGui.Button("+##layout-zoom-in"))
+                _view = _view.Zoomed(1.5f);
+            ImGui.SameLine();
+            ImGui.TextDisabled($"{_view.Percent}%");
+            ImGui.SameLine();
+            if (ImGui.Button(Expanded ? "Shrink" : "Expand"))
+                Expanded = !Expanded;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Expanded ? "Give the layout view back its normal height." : "Give the layout view most of the designer window.");
             return edited;
         }
 
@@ -297,6 +341,18 @@ namespace Pulsar4X.Client
 
         string NameOf(SlotPlacement slot) => _names.TryGetValue(slot.SlotId, out var name) ? name : slot.SlotId;
 
+        ComponentShapeSpec ShapeOf(ShipDesign design, ModDataStore? data, SlotPlacement slot, ComponentDesign component)
+        {
+            if (!ReferenceEquals(design, _shapesDesign))
+            {
+                _shapes.Clear();
+                _shapesDesign = design;
+            }
+            if (!_shapes.TryGetValue(slot.ComponentDesignId, out var spec))
+                _shapes[slot.ComponentDesignId] = spec = ShipDesignLayout.ShapeOf(component, data);
+            return spec;
+        }
+
         static ComponentDesign? ComponentOf(ShipDesign design, SlotPlacement slot)
             => design.Components.Select(c => c.design).FirstOrDefault(d => d.UniqueID == slot.ComponentDesignId);
 
@@ -305,15 +361,40 @@ namespace Pulsar4X.Client
             bool edited = false;
             var draw = ImGui.GetWindowDrawList();
             var origin = ImGui.GetCursorScreenPos();
-            ImGui.InvisibleButton("##ship-layout-canvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
+            ImGui.InvisibleButton("##ship-layout-canvas", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
             bool hovered = ImGui.IsItemHovered();
             bool activated = ImGui.IsItemActivated();
 
             // Hold the view still while dragging, so the slot does not run away as the plan's bounds grow.
-            var t = _dragSlotId != null ? _dragTransform : ShipLayoutView.Fit(ShipLayoutView.PlanBounds(layout), origin, size, CanvasMargin);
+            var fit = ShipLayoutView.Fit(ShipLayoutView.PlanBounds(layout), origin, size, CanvasMargin);
             var mouse = ImGui.GetMousePos();
+            var frameIo = ImGui.GetIO();
+            // The wheel zooms about the cursor; a slot being dragged holds the view still.
+            if (hovered && _dragSlotId == null && frameIo.MouseWheel != 0f)
+                _view = _view.ZoomAt(mouse, origin, size, PlanViewport.WheelFactor(frameIo.MouseWheel));
+            var t = _dragSlotId != null ? _dragTransform : _view.Apply(fit, origin, size);
             var plan = t.ToPlan(mouse);
             var hit = hovered ? ShipLayoutView.SlotAt(layout, plan) : null;
+            // Dragging empty space or the middle button pans.
+            if (_dragSlotId == null)
+            {
+                if (hovered && (ImGui.IsMouseClicked(ImGuiMouseButton.Middle)
+                                || (activated && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && hit == null)))
+                    _panning = true;
+                if (_panning)
+                {
+                    if (ImGui.IsMouseDown(ImGuiMouseButton.Middle) || ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    {
+                        _view = _view.Panned(frameIo.MouseDelta);
+                        t = _view.Apply(fit, origin, size);
+                        plan = t.ToPlan(mouse);
+                    }
+                    else
+                    {
+                        _panning = false;
+                    }
+                }
+            }
 
             // ---- input ----
             var io = ImGui.GetIO();
@@ -418,11 +499,36 @@ namespace Pulsar4X.Client
                 var group = ShipLayoutView.GroupOf(component != null ? ShipDesignLayout.CategoryOf(component) : CoreCategory.Other);
                 var colour = ShipLayoutView.ColourOf(group);
                 var (a, b) = t.ToScreen(slot.RectM);
+                if (b.X < origin.X || a.X > origin.X + size.X || b.Y < origin.Y || a.Y > origin.Y + size.Y)
+                    continue;
                 if (b.X - a.X < 2f) b.X = a.X + 2f;
                 if (b.Y - a.Y < 2f) b.Y = a.Y + 2f;
                 bool isHover = slot.SlotId == hoverId || slot.SlotId == twinId;
                 bool isSelected = slot.SlotId == _selectedSlotId;
-                draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.70f }));
+                float minSide = Math.Min(b.X - a.X, b.Y - a.Y);
+                var spec = component != null ? ShapeOf(design, data, slot, component) : null;
+                bool detail = spec != null && ShipLayoutShapes.ShowDetail(minSide);
+                if (detail)
+                {
+                    // The envelope faintly behind, then each zone of the shape (a later zone covers an earlier one), then the hardpoints.
+                    draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.40f : 0.22f }));
+                    bool zoneNames = isHover || isSelected || minSide >= 90f;
+                    foreach (var piece in ShipLayoutShapes.Project(slot, spec!))
+                    {
+                        DrawZone(draw, t, piece, ShipLayoutShapes.ZoneColour(piece.Zone, colour), isHover ? 0.95f : 0.80f);
+                        if (zoneNames)
+                            ZoneName(draw, t, piece);
+                    }
+                    if (minSide >= 24f)
+                    {
+                        foreach (var hardpoint in ShipLayoutShapes.Hardpoints(slot, spec!))
+                            Hardpoint(draw, t.ToScreen(hardpoint.Point));
+                    }
+                }
+                else
+                {
+                    draw.AddRectFilled(a, b, ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.70f }));
+                }
                 uint border = _errorSlots.Contains(slot.SlotId) ? ImGui.GetColorU32(Styles.BadColor)
                     : isSelected ? ImGui.GetColorU32(new Vector4(1f, 0.85f, 0.3f, 1f))
                     : isHover ? ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f))
@@ -437,7 +543,19 @@ namespace Pulsar4X.Client
                 string label = NameOf(slot);
                 var textSize = ImGui.CalcTextSize(label);
                 if (textSize.X + 6f < b.X - a.X && textSize.Y + 4f < b.Y - a.Y)
-                    draw.AddText((a + b) / 2 - textSize / 2, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
+                {
+                    if (detail)
+                    {
+                        // Top left, in white with a shadow, clear of the zones' own names.
+                        var at = a + new Vector2(slot.Pinned ? 16f : 3f, 2f);
+                        draw.AddText(at + new Vector2(1f, 1f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
+                        draw.AddText(at, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.95f)), label);
+                    }
+                    else
+                    {
+                        draw.AddText((a + b) / 2 - textSize / 2, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
+                    }
+                }
             }
 
             ScaleBar(draw, t, origin, size);
@@ -446,8 +564,8 @@ namespace Pulsar4X.Client
             Legend(draw, origin, size);
             draw.PopClipRect();
 
-            if (hit != null && _dragSlotId == null && !ImGui.IsPopupOpen("##ship-layout-slot-menu"))
-                SlotTooltip(design, hit);
+            if (hit != null && _dragSlotId == null && !_panning && !ImGui.IsPopupOpen("##ship-layout-slot-menu"))
+                SlotTooltip(design, data, hit, plan);
             return edited;
         }
 
@@ -505,7 +623,7 @@ namespace Pulsar4X.Client
             return edited;
         }
 
-        void SlotTooltip(ShipDesign design, SlotPlacement slot)
+        void SlotTooltip(ShipDesign design, ModDataStore? data, SlotPlacement slot, Vec2 plan)
         {
             var component = ComponentOf(design, slot);
             var category = component != null ? ShipDesignLayout.CategoryOf(component) : CoreCategory.Other;
@@ -517,8 +635,89 @@ namespace Pulsar4X.Client
             ImGui.Text($"Centre: {slot.RectM.Centre.X:0.##} m fore, {slot.RectM.Centre.Y:0.##} m port");
             ImGui.Text($"Against the armour: {slot.Side}");
             ImGui.Text(slot.Pinned ? "Pinned: stays put on Auto-Layout" : "Not pinned: Auto-Layout may move it");
+            if (component != null)
+            {
+                var spec = ShapeOf(design, data, slot, component);
+                ImGui.Text($"Shape: {spec.Zones.Count} zone(s), {spec.Hardpoints.Count} hardpoint(s)");
+                var piece = ShipLayoutShapes.ZoneAt(ShipLayoutShapes.Project(slot, spec), plan);
+                if (piece != null)
+                {
+                    var zone = piece.Zone;
+                    ImGui.Text($"Zone under the cursor: {(zone.Id.Length > 0 ? zone.Id : "(unnamed)")} ({zone.Op}, {zone.Bond})");
+                    if (zone.Contents != null)
+                        ImGui.Text($"Holds: {zone.Contents}");
+                    ImGui.Text($"{piece.Bounds.Length:0.##} m x {piece.Bounds.Width:0.##} m");
+                }
+            }
             ImGui.PopStyleColor();
             ImGui.EndTooltip();
+        }
+
+        /// <summary>One zone of a component's shape: a block, a wall round a hollow, or an ellipse.</summary>
+        static void DrawZone(ImDrawListPtr draw, PlanTransform t, ZonePiece piece, Vector4 rgb, float alpha)
+        {
+            var (min, max) = t.ToScreen(piece.Bounds);
+            uint fill = ImGui.GetColorU32(rgb with { W = alpha });
+            uint edge = ImGui.GetColorU32(new Vector4(rgb.X * 0.45f, rgb.Y * 0.45f, rgb.Z * 0.45f, 0.9f));
+            switch (piece.Zone.Op)
+            {
+                case ZoneOp.Disc:
+                {
+                    var centre = (min + max) / 2;
+                    var radius = (max - min) / 2;
+                    int segments = (int)Math.Clamp(Math.Max(radius.X, radius.Y) * 1.2f, 12f, 96f);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        for (int i = 0; i < segments; i++)
+                        {
+                            double angle = i * Math.PI * 2 / segments;
+                            draw.PathLineTo(centre + new Vector2(radius.X * (float)Math.Cos(angle), radius.Y * (float)Math.Sin(angle)));
+                        }
+                        if (pass == 0)
+                            draw.PathFillConvex(fill);
+                        else
+                            draw.PathStroke(edge, ImDrawFlags.Closed, 1f);
+                    }
+                    break;
+                }
+                case ZoneOp.Shell:
+                {
+                    float rim = Math.Min(Math.Max((float)piece.RimM * t.Scale, 1f), Math.Min(max.X - min.X, max.Y - min.Y) / 2);
+                    draw.AddRectFilled(min, new Vector2(max.X, min.Y + rim), fill);
+                    draw.AddRectFilled(new Vector2(min.X, max.Y - rim), max, fill);
+                    draw.AddRectFilled(new Vector2(min.X, min.Y + rim), new Vector2(min.X + rim, max.Y - rim), fill);
+                    draw.AddRectFilled(new Vector2(max.X - rim, min.Y + rim), new Vector2(max.X, max.Y - rim), fill);
+                    draw.AddRect(min, max, edge);
+                    if (rim >= 2f)
+                        draw.AddRect(min + new Vector2(rim, rim), max - new Vector2(rim, rim), edge);
+                    break;
+                }
+                default:
+                    draw.AddRectFilled(min, max, fill);
+                    draw.AddRect(min, max, edge);
+                    break;
+            }
+        }
+
+        /// <summary>The zone's id in the middle of it, when it fits.</summary>
+        static void ZoneName(ImDrawListPtr draw, PlanTransform t, ZonePiece piece)
+        {
+            string text = piece.Zone.Id;
+            if (text.Length == 0)
+                return;
+            var (min, max) = t.ToScreen(piece.Bounds);
+            var textSize = ImGui.CalcTextSize(text);
+            if (textSize.X + 4f > max.X - min.X || textSize.Y + 2f > max.Y - min.Y)
+                return;
+            var at = (min + max) / 2 - textSize / 2;
+            draw.AddText(at + new Vector2(1f, 1f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), text);
+            draw.AddText(at, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.95f)), text);
+        }
+
+        static void Hardpoint(ImDrawListPtr draw, Vector2 p)
+        {
+            uint c = ImGui.GetColorU32(new Vector4(0.3f, 0.9f, 1f, 1f));
+            draw.AddQuadFilled(p + new Vector2(0, -3.5f), p + new Vector2(3.5f, 0), p + new Vector2(0, 3.5f), p + new Vector2(-3.5f, 0), c);
         }
 
         static void Outline(ImDrawListPtr draw, PlanTransform t, Polygon2 polygon, uint colour, float thickness, uint fill)
