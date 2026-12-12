@@ -438,12 +438,14 @@ namespace Pulsar4X.Client
         void LauncherFit(MissilePerformance p, (double Volume_m3, double Length_m, double Diameter_m) body)
         {
             ImGui.Spacing();
-            DisplayHelpers.Header("Launcher Fit", "Which of the faction's missile launcher designs take this missile: mass against Max Mass,\n" +
-                                                  "diameter against Max Calibre, length against Max Length.\nAdvisory: the game does not yet stop a launcher loading a missile that does not fit.");
+            DisplayHelpers.Header("Launcher Fit", "Which of the faction's missile launcher designs take this missile:\n" +
+                                                  "diameter against Max Calibre, length against Max Length. Mass is not a limit,\n" +
+                                                  "but a missile heavier than a launcher's reference missile leaves slower than its launch velocity.\n" +
+                                                  "A launcher does not load or fire a missile that does not fit.");
             ImGui.SameLine();
             ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-launchers", ref _hideObsoleteLaunchers);
             var launchers = _launchers.Where(l => !_hideObsoleteLaunchers || !l.IsObsolete);
-            var results = MissileLauncherFit.CheckAll(launchers, p.WetMass_kg, body.Diameter_m, body.Length_m);
+            var results = MissileLauncherFit.CheckAll(launchers, body.Diameter_m, body.Length_m);
             if (results.Count == 0)
             {
                 ImGui.TextDisabled("The faction has no missile launcher designs.");
@@ -454,7 +456,7 @@ namespace Pulsar4X.Client
             if (!ImGui.BeginTable("##launcher-fit", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg))
                 return;
             ImGui.TableSetupColumn("Launcher");
-            ImGui.TableSetupColumn("Max mass");
+            ImGui.TableSetupColumn("Launch velocity");
             ImGui.TableSetupColumn("Max calibre");
             ImGui.TableSetupColumn("Max length");
             ImGui.TableSetupColumn("Fit");
@@ -466,7 +468,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.Text(l.IsObsolete ? ObsoleteDesignUi.Label(l.Name, true) : l.Name);
                 ImGui.TableNextColumn();
-                ImGui.Text(double.IsFinite(l.MaxMass_kg) ? $"{l.MaxMass_kg:0.#} kg" : "-");
+                ImGui.Text(double.IsFinite(l.LaunchVelocity_ms) ? $"{l.LaunchVelocity_ms:0} m/s" : "-");
                 ImGui.TableNextColumn();
                 ImGui.Text(double.IsFinite(l.MaxCalibre_mm) ? $"{l.MaxCalibre_mm:0} mm" : "-");
                 ImGui.TableNextColumn();

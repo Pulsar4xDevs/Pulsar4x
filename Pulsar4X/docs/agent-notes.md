@@ -152,3 +152,7 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### A game with an open fire control cannot be saved
 
 2026-12-12. Seen on `damage/combat-orbit-tick`. `Game.Save` then `Game.Load` of the Sol Flashpoint fight throws `JsonSerializationException: Unable to find a constructor to use for type Pulsar4X.Weapons.GenericFiringWeaponsDB`. `GenericFiringWeaponsDB` has only an internal constructor that takes component instances, no `[JsonConstructor]`, and its `Clone` throws. Any game where a ship has opened fire cannot be loaded. Not fixed; `CombatOrbitTickTests.CombatMarker_SavesAndLoads_…` saves a game at peace for that reason.
+
+### Four focused tests already fail at 286ec320c
+
+2026-12-13. Seen on `DamageBranch` during the missile-launcher rework; each fails the same way at 286ec320c (checked in a clean worktree). `DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders`: `missile-payload/Bay Capacity` (and others) are log-scale but not in the test's list. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…`: clear-arc errors (Leonidas lasers blocked by the PD mount, Donnager PD mount #3 by the Mk-7 railguns, Pella mass driver by the PD mount). `ExpanseCombatScenarioTests.AFewMinutesOfCombat…`: no MIRV bus releases its darts in the 120 s fight (point defence kills them first). Not fixed.

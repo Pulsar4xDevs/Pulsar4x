@@ -317,11 +317,16 @@
     "Payload": {
       "UniqueID": "tech-capacitors",
       "Name": "Capacitors",
-      "Description": "Higher-energy capacitors. Raises the charge energy of the Missile Launcher (weapons work is deferred, so nothing else reads it yet).",
+      "Description": "Higher-energy capacitors. Raises the stored energy per kg of the Missile Launcher's coil and rail drive banks. Level 2 opens Coil Launchers.",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25 ",
       "Category": "tech-category-power",
-      "CostFormula": "(1 + [Level]) * 500"
+      "CostFormula": "(1 + [Level]) * 500",
+      "Unlocks": {
+        "2": [
+          "tech-coil-launchers"
+        ]
+      }
     }
   },
   {
@@ -785,6 +790,47 @@
       "MaxLevel": 4,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-compressed-air",
+      "Name": "Compressed Air Launchers",
+      "Description": "Cold-launch missile tubes: a gas charge pushes the missile out. Raises the mean tube pressure (MPa) of the Missile Launcher's Compressed Air drive.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 8,
+      "DataFormula": "0.25 + [Level] * 0.15",
+      "CostFormula": "(1 + [Level]) * 400"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-coil-launchers",
+      "Name": "Coil Launchers (Gauss)",
+      "Description": "Missile tubes wound with drive coils fired from capacitor banks. Raises the equivalent tube pressure (MPa) of the Missile Launcher's Coil drive. Needs Capacitors level 2. Level 3 opens Rail Launchers.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 10,
+      "DataFormula": "2 + [Level] * 0.7",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "3": [
+          "tech-rail-launchers"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-rail-launchers",
+      "Name": "Rail Launchers",
+      "Description": "Missile tubes with a pair of rails and an armature sled. Raises the equivalent tube pressure (MPa) of the Missile Launcher's Rail drive. Needs Coil Launchers level 3.",
+      "Category": "tech-category-missiles-kinetic-weapons",
+      "MaxLevel": 10,
+      "DataFormula": "8 + [Level] * 2.5",
+      "CostFormula": "(1 + [Level]) * 2000"
     }
   },
   {

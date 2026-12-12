@@ -19,10 +19,14 @@ namespace Pulsar4X.Weapons
         /// Launches a salvo of <paramref name="count"/> missiles as one entity. The launcher kicks it toward the lead
         /// intercept point, the boost burn spends <see cref="MissileGuidanceDB.DefaultBoostFraction"/> of its Δv the same
         /// way, and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
-        /// An invalid design (see <see cref="OrdnanceDesign.ValidationErrors"/>) is not launched.
+        /// An invalid design (see <see cref="OrdnanceDesign.ValidationErrors"/>), or one that does not fit the launcher
+        /// (<see cref="MissileLauncherAtb.CanLoadOrdnance"/>), is not launched. The kick is
+        /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass.
         /// </summary>
-        public static void LaunchMissile(Entity launchingEntity, Entity targetEntity, double launchForce, OrdnanceDesign missileDesign, int count)
+        public static void LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count)
         {
+            if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign))
+                return;
             var atDatetime = launchingEntity.Manager.StarSysDateTime;
             var parentPositionDB = launchingEntity.GetDataBlob<PositionDB>();
 
@@ -36,7 +40,7 @@ namespace Pulsar4X.Weapons
             if (count > numMis)
                 count = (int)numMis;
 
-            double launchSpeed = launchForce / missileDesign.WetMass;
+            double launchSpeed = launcher.LaunchSpeedFor(missileDesign.WetMass);
 
             var missilePositionDB = (PositionDB)parentPositionDB.Clone();
             if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");

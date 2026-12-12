@@ -50,11 +50,12 @@ public class GenericFiringWeaponsProcessor : IHotloopProcessor
             }
         }
 
-        //reload all internal magazines.
+        //reload all internal magazines, up to full (Math.Max here used to fill an empty magazine in one tick and let a
+        //magazine that was not firing grow past its size).
         for (int i = 0; i < db.WpnIDs.Length ; i++)
         {
             var tickReloadAmount = db.ReloadAmountsPerSec[i];
-            var magQty = Math.Max(db.InternalMagQty[i] + tickReloadAmount, db.InternalMagSizes[i]);
+            var magQty = Math.Min(db.InternalMagQty[i] + tickReloadAmount, db.InternalMagSizes[i]);
             db.InternalMagQty[i] = magQty;
             db.WeaponStates[i].InternalMagCurAmount = magQty;
         }

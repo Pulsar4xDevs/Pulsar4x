@@ -360,10 +360,9 @@
       "Name": "Torpedo Tube",
       "TemplateId": "missile-launcher",
       "Properties": [
-        {
-          "Key": "Max Mass",
-          "Value": 2000
-        }
+        { "Key": "Drive Type", "Value": 1 },
+        { "Key": "Max Calibre", "Value": 300 },
+        { "Key": "Max Length", "Value": 2 }
       ]
     }
   },
@@ -374,10 +373,10 @@
       "Name": "Hydra MIRV Launcher",
       "TemplateId": "missile-launcher",
       "Properties": [
-        {
-          "Key": "Max Mass",
-          "Value": 2000
-        }
+        { "Key": "Drive Type", "Value": 1 },
+        { "Key": "Max Calibre", "Value": 1000 },
+        { "Key": "Max Length", "Value": 5 },
+        { "Key": "Auto Reloader Mass", "Value": 2000 }
       ]
     }
   },
@@ -388,10 +387,9 @@
       "Name": "Lance BPL Launcher",
       "TemplateId": "missile-launcher",
       "Properties": [
-        {
-          "Key": "Max Mass",
-          "Value": 2000
-        }
+        { "Key": "Drive Type", "Value": 1 },
+        { "Key": "Max Calibre", "Value": 600 },
+        { "Key": "Max Length", "Value": 3 }
       ]
     }
   },
@@ -402,10 +400,9 @@
       "Name": "Swarm Missile Rack",
       "TemplateId": "missile-launcher",
       "Properties": [
-        {
-          "Key": "Max Mass",
-          "Value": 500
-        }
+        { "Key": "Drive Type", "Value": 0 },
+        { "Key": "Max Calibre", "Value": 200 },
+        { "Key": "Max Length", "Value": 1 }
       ]
     }
   },

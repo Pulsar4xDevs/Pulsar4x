@@ -55,6 +55,14 @@ namespace Pulsar4X.Weapons
             ? ExaustVelocity * Math.Log(WetMass / DryMass)
             : 0;
 
+        /// <summary>Diameter of the body cylinder, m (<see cref="MissileBody"/>): what a launcher's Max Calibre is checked against.</summary>
+        [JsonIgnore]
+        public double BodyDiameter_m => Components == null ? 0 : 2 * MissileBody.BodyRadius_m(MissileBody.ComputeVolume_m3(this));
+
+        /// <summary>Length of the body cylinder, m (<see cref="MissileBody"/>): what a launcher's Max Length is checked against.</summary>
+        [JsonIgnore]
+        public double BodyLength_m => Components == null ? 0 : MissileBody.BodyLength_m(MissileBody.ComputeVolume_m3(this));
+
         public double Volume;
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;

@@ -35,6 +35,12 @@ namespace Pulsar4X.Blueprints
         /// </summary>
         public Dictionary<string, List<ComponentDesignBlueprint.Property>>? FormerIds { get; set; }
 
+        /// <summary>
+        /// Inputs this template no longer has and nothing replaced (e.g. the missile launcher's old "Max Mass").
+        /// Design JSON that still sets one loads without it.
+        /// </summary>
+        public List<string>? RetiredPropertyNames { get; set; }
+
         /// <summary>The template among <paramref name="templates"/> that lists <paramref name="id"/> as a former id, or null.</summary>
         public static ComponentTemplateBlueprint? FindByFormerId(IEnumerable<ComponentTemplateBlueprint> templates, string id)
         {

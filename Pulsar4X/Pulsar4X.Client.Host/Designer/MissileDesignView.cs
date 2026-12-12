@@ -422,54 +422,32 @@ namespace Pulsar4X.Client
     }
 
     /// <summary>
-    /// A launcher design's size limits. NaN for a limit the design does not record. Mass comes from
-    /// <see cref="MissileLauncherAtb.LauncherSize"/>; calibre and length are the template's "Max Calibre" / "Max Length" inputs.
+    /// A launcher design's launch velocity and size limits, from its <see cref="MissileLauncherAtb"/>. NaN for a value the
+    /// design does not record (a launcher from before the drive rework).
     /// </summary>
-    public sealed record MissileLauncherSpec(string Id, string Name, double MaxMass_kg, double MaxCalibre_mm, double MaxLength_m, bool IsObsolete)
+    public sealed record MissileLauncherSpec(string Id, string Name, double LaunchVelocity_ms, double MaxCalibre_mm, double MaxLength_m, bool IsObsolete)
     {
-        public const string CalibreProperty = "Max Calibre";
-        public const string LengthProperty = "Max Length";
-
         public static MissileLauncherSpec? FromDesign(ComponentDesign design)
         {
             if (!design.TryGetAttribute<MissileLauncherAtb>(out var launcher))
                 return null;
-            return new MissileLauncherSpec(design.UniqueID, design.Name, launcher.LauncherSize,
-                PropertyOf(design, CalibreProperty), PropertyOf(design, LengthProperty), design.IsObsolete);
-        }
-
-        static double PropertyOf(ComponentDesign design, string name)
-        {
-            foreach (var (propName, _, value) in design.TemplatePropertyValues)
-            {
-                if (propName != name)
-                    continue;
-                try
-                {
-                    return Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-                }
-                catch
-                {
-                    return double.NaN;
-                }
-            }
-            return double.NaN;
+            static double OrNaN(double value) => value > 0 ? value : double.NaN;
+            return new MissileLauncherSpec(design.UniqueID, design.Name, OrNaN(launcher.LaunchVelocity),
+                OrNaN(launcher.MaxCalibre), OrNaN(launcher.MaxLength), design.IsObsolete);
         }
     }
 
     public sealed record LauncherFitResult(MissileLauncherSpec Launcher, bool Fits, IReadOnlyList<string> Problems);
 
     /// <summary>
-    /// Which launcher designs can take a missile. Advisory only: <see cref="MissileLauncherAtb.CanLoadOrdnance"/> accepts any
-    /// ordnance today.
+    /// Which launcher designs can take a missile: its body diameter against Max Calibre and its length against Max Length,
+    /// as <see cref="MissileLauncherAtb.CanLoadOrdnance"/> checks them. Mass is not a limit.
     /// </summary>
     public static class MissileLauncherFit
     {
-        public static LauncherFitResult Check(MissileLauncherSpec launcher, double wetMass_kg, double diameter_m, double length_m)
+        public static LauncherFitResult Check(MissileLauncherSpec launcher, double diameter_m, double length_m)
         {
             var problems = new List<string>();
-            if (double.IsFinite(launcher.MaxMass_kg) && wetMass_kg > launcher.MaxMass_kg)
-                problems.Add($"Too heavy: {wetMass_kg:0.#} kg > {launcher.MaxMass_kg:0.#} kg");
             double calibre_mm = diameter_m * 1000;
             if (double.IsFinite(launcher.MaxCalibre_mm) && calibre_mm > launcher.MaxCalibre_mm)
                 problems.Add($"Too wide: {calibre_mm:0} mm > {launcher.MaxCalibre_mm:0} mm calibre");
@@ -479,8 +457,8 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Every launcher checked; fitting ones first, then current before obsolete, then by name.</summary>
-        public static List<LauncherFitResult> CheckAll(IEnumerable<MissileLauncherSpec> launchers, double wetMass_kg, double diameter_m, double length_m)
-            => launchers.Select(l => Check(l, wetMass_kg, diameter_m, length_m))
+        public static List<LauncherFitResult> CheckAll(IEnumerable<MissileLauncherSpec> launchers, double diameter_m, double length_m)
+            => launchers.Select(l => Check(l, diameter_m, length_m))
                 .OrderByDescending(r => r.Fits)
                 .ThenBy(r => r.Launcher.IsObsolete)
                 .ThenBy(r => r.Launcher.Name, StringComparer.Ordinal)

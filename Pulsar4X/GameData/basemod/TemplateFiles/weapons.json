@@ -314,7 +314,7 @@
           "Name": "genericWpnAtbArgs",
           "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire\nAtbConstrArgs(PropertyValue('Charge Period') * PropertyValue('Power Input'), PropertyValue('Power Input'), PropertyValue('Pulse Energy'), 1)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(2, 1, 2, 2)",
+          "PropertyFormula": "AtbConstrArgs(6, 2, 3, 2)",
           "AttributeType": "Pulsar4X.Weapons.GenericWeaponAtb"
         },
         {
@@ -334,8 +334,8 @@
       "Name": "Missile Launcher",
       "Formulas": {
         "Description": "A tube that houses missiles and launches them",
-        "Mass": "PropertyValue('Max Mass') * 1.5 ",
-        "Volume": "[Mass] / 200",
+        "Mass": "PropertyValue('Tube Mass') + PropertyValue('Breech Mass') + PropertyValue('Drive Mass') + PropertyValue('Auto Reloader Mass')",
+        "Volume": "2 * PropertyValue('Tube Area') * PropertyValue('Max Length') + [Mass] / 300",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.55))",
         "ResearchCost": "[Mass]",
@@ -414,6 +414,7 @@
             "X": 0.55,
             "W": 0.45,
             "H": 0.2,
+            "DriveH": { "Property": "Launch Velocity", "Ref": 25, "Exponent": 0.35, "Min": 0.6, "Max": 2.25, "Ceiling": 0.45 },
             "Resources": {
               "graphite": 1.0,
               "tungsten": 1.0
@@ -442,11 +443,22 @@
       "MountType": "ShipComponent, ShipCargo",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
+      "RetiredPropertyNames": [ "Max Mass" ],
       "Properties": [
+        {
+          "Name": "Drive Type",
+          "DescriptionFormula": "'What pushes the missile out. Compressed Air: a light gas reservoir, slow to recharge. Coil and Rail: capacitor banks, fast to recharge but heavy and power hungry, and far faster.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "Pulsar4X.DataStructures.LauncherDriveTypes",
+          "MaxFormula": "if(TechLevel('tech-rail-launchers') > 0, 3, if(TechLevel('tech-coil-launchers') > 0, 2, 1))",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
         {
           "Name": "Max Calibre",
           "Units": "mm",
-          "DescriptionFormula": "'Maximum diameter of missile this can launch.'",
+          "DescriptionFormula": "'Widest missile this can launch, and the bore the drive pushes on.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "2500",
           "MinFormula": "10",
@@ -457,7 +469,7 @@
         {
           "Name": "Max Length",
           "Units": "Meters",
-          "DescriptionFormula": "'Maximum Length of missile this can launch'",
+          "DescriptionFormula": "'Longest missile this can launch, and the stroke the drive pushes over. A tube longer than the missile accelerates it for longer.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "100",
           "MinFormula": "1",
@@ -465,65 +477,168 @@
           "PropertyFormula": "1"
         },
         {
-          "Name": "Max Mass",
-          "Units": "unknown",
-          "DescriptionFormula": "'Maximum Mass of missile this can launch'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "100000",
+          "Name": "Drive Pressure",
+          "Units": "MPa",
+          "DescriptionFormula": "'Mean pressure (or its electromagnetic equivalent) on the missile over the stroke, from the drive tech.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Drive Type') >= 2, TechData('tech-rail-launchers'), if(PropertyValue('Drive Type') >= 1, TechData('tech-coil-launchers'), TechData('tech-compressed-air')))"
+        },
+        {
+          "Name": "Tube Area",
+          "Units": "m^2",
+          "GuiHint": "None",
+          "PropertyFormula": "3.14159265358979 * Pow(PropertyValue('Max Calibre') / 2000, 2)"
+        },
+        {
+          "Name": "Launch Force",
+          "Units": "N",
+          "DescriptionFormula": "'Drive pressure on the bore.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Drive Pressure') * 1000000 * PropertyValue('Tube Area')"
+        },
+        {
+          "Name": "Reference Missile Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'The largest missile the tube takes: Max Calibre wide, four calibres long (or the tube length if shorter), at 1500 kg/m^3.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1500 * PropertyValue('Tube Area') * Min(PropertyValue('Max Length'), 4 * PropertyValue('Max Calibre') / 1000)"
+        },
+        {
+          "Name": "Structural Limit",
+          "Units": "m/s^2",
+          "DescriptionFormula": "'The most acceleration a missile body takes in the tube (about 1000 g).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "10000"
+        },
+        {
+          "Name": "Velocity Limit",
+          "Units": "m/s",
+          "DescriptionFormula": "'Fastest launch of the reference missile: the work of the launch force (held to the structural limit) over the tube length.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt(2 * Min(PropertyValue('Launch Force'), PropertyValue('Reference Missile Mass') * PropertyValue('Structural Limit')) * PropertyValue('Max Length') / PropertyValue('Reference Missile Mass'))"
+        },
+        {
+          "Name": "Launch Velocity",
+          "Units": "m/s",
+          "DescriptionFormula": "'Speed the launcher gives a missile, relative to the ship. Faster needs a bigger drive, more energy a shot and more power.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "Max(1, Floor(PropertyValue('Velocity Limit')))",
           "MinFormula": "1",
           "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "500"
+          "PropertyFormula": "Max(1, Floor(PropertyValue('Velocity Limit')))"
+        },
+        {
+          "Name": "Rated Velocity",
+          "Units": "m/s",
+          "GuiHint": "None",
+          "PropertyFormula": "Max(1, Min(PropertyValue('Launch Velocity'), PropertyValue('Velocity Limit')))"
+        },
+        {
+          "Name": "Kick Energy",
+          "Units": "J",
+          "DescriptionFormula": "'Kinetic energy the reference missile leaves the tube with.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * PropertyValue('Reference Missile Mass') * Pow(PropertyValue('Rated Velocity'), 2)"
+        },
+        {
+          "Name": "Drive Efficiency",
+          "Units": "%",
+          "DescriptionFormula": "'Share of the stored energy that ends up in the missile. Conductors improve the coil and rail drives.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Drive Type') >= 2, 0.25 + 0.01 * TechData('tech-conductors'), if(PropertyValue('Drive Type') >= 1, 0.3 + 0.01 * TechData('tech-conductors'), 0.5))"
+        },
+        {
+          "Name": "Shot Energy",
+          "Units": "J",
+          "DescriptionFormula": "'Energy stored in the drive for one launch.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Kick Energy') / PropertyValue('Drive Efficiency')"
+        },
+        {
+          "Name": "Drive Specific Energy",
+          "Units": "J/kg",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Drive Type') >= 2, 4000 * TechData('tech-capacitors'), if(PropertyValue('Drive Type') >= 1, 3000 * TechData('tech-capacitors'), 15000))"
+        },
+        {
+          "Name": "Drive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Gas reservoir and compressor, or capacitor bank and coils or rails, sized to store one shot. Capacitors improve the coil and rail banks.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Shot Energy') / PropertyValue('Drive Specific Energy')"
+        },
+        {
+          "Name": "Recharge Time",
+          "Units": "s",
+          "DescriptionFormula": "'Time to refill the reservoir or recharge the capacitors for the next shot.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Drive Type') >= 2, 4, if(PropertyValue('Drive Type') >= 1, 3, 60))"
+        },
+        {
+          "Name": "Recharge Power",
+          "Units": "kW",
+          "DescriptionFormula": "'Mean power drawn while the drive recharges.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Shot Energy') / PropertyValue('Recharge Time') / 1000"
+        },
+        {
+          "Name": "Tube Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'The tube wall: hoop stress from the drive pressure, at least 2% of the radius thick.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "3.14159265358979 * (PropertyValue('Max Calibre') / 1000) * PropertyValue('Max Length') * (PropertyValue('Max Calibre') / 2000) * Max(0.02, PropertyValue('Drive Pressure') / 300) * 4500"
+        },
+        {
+          "Name": "Breech Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Breech, hatch and mounting: about the mass of the reference missile.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Reference Missile Mass')"
         },
         {
           "Name": "Auto Reloader Mass",
-          "Units": "Seconds",
-          "DescriptionFormula": "'Increases the mass of the weapon, but increases the rate of fire.'",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the loading gear. More loader, quicker loading.'",
           "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "100",
+          "MaxFormula": "10000",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "60"
         },
         {
-          "Name": "Power Use",
-          "Units": "MJ",
-          "DescriptionFormula": "'In MegaJules.'",
-          "GuiHint": "None",
-          "PropertyFormula": "TechData('tech-capacitors') * PropertyValue('Max Calibre') * PropertyValue('Max Length')"
+          "Name": "Load Time",
+          "Units": "s",
+          "DescriptionFormula": "'Time to move the next missile from the magazine into the tube.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5 + 120 * PropertyValue('Reference Missile Mass') / (PropertyValue('Reference Missile Mass') + 10 * PropertyValue('Auto Reloader Mass'))"
         },
         {
-          "Name": "Power Efficiency",
-          "Units": "unknown",
-          "GuiHint": "None",
-          "PropertyFormula": "45 + TechData('tech-conductors')"
-        },
-        {
-          "Name": "Launch Force",
-          "Units": "Newtons",
-          "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Power Use')"
+          "Name": "Reload Time",
+          "Units": "s",
+          "DescriptionFormula": "'Seconds between launches: loading and recharging go on together.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(PropertyValue('Load Time'), PropertyValue('Recharge Time'))"
         },
         {
           "Name": "ROF",
           "Units": "Rounds/second",
-          "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Auto Reloader Mass') / PropertyValue('Max Mass')"
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 / PropertyValue('Reload Time')"
         },
         {
           "Name": "genericWpndbargs",
-          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire, WpnTypes type",
+          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire: one launch every Reload Time seconds'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(120, 1, 120, 1)",
+          "PropertyFormula": "AtbConstrArgs(Ceiling(PropertyValue('Reload Time')) * 1.0, 1.0, Ceiling(PropertyValue('Reload Time')) * 1.0, 1.0)",
           "AttributeType": "Pulsar4X.Weapons.GenericWeaponAtb"
         },
         {
           "Name": "dbargs",
+          "DescriptionFormula": "'double launchVelocity, double driveType, double maxCalibre (mm), double maxLength (m), double launchForce (N), double reloadTime (s)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Mass'), PropertyValue('ROF'), PropertyValue('Launch Force'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Rated Velocity') * 1.0, PropertyValue('Drive Type') * 1.0, PropertyValue('Max Calibre') * 1.0, PropertyValue('Max Length') * 1.0, PropertyValue('Launch Force') * 1.0, PropertyValue('Reload Time') * 1.0)",
           "AttributeType": "Pulsar4X.Weapons.MissileLauncherAtb"
         }
-
       ]
     }
   }

@@ -33,6 +33,8 @@ public static class ComponentDesignFromJson
 
         foreach(var property in properties)
         {
+            if(componentTemplateBlueprint.RetiredPropertyNames != null && componentTemplateBlueprint.RetiredPropertyNames.Contains(property.Key))
+                continue;
             // A key the template no longer has (and no former name matches) is an error, as before.
             if(!designer.TryGetProperty(property.Key, out var designProperty))
                 throw new KeyNotFoundException($"Component design {componentDesignBlueprint.UniqueID}: template {templateId} has no property '{property.Key}'.");

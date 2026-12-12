@@ -291,4 +291,12 @@ namespace Pulsar4X.DataStructures
         BombPumpedLaser,
         Submunitions
     }
+
+    /// <summary>What pushes a missile out of a missile launcher. Each needs its own tech (in this order).</summary>
+    public enum LauncherDriveTypes
+    {
+        CompressedAir,
+        Coil,
+        Rail
+    }
 }

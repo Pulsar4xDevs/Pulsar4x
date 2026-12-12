@@ -69,7 +69,7 @@ public class ComponentCrewRequirementsTests
     [TestCase("point-defence-mount", "Mass", 1000.0, 25000.0, 6)]
     [TestCase("reactor", "Mass", 1000.0, 25000.0, 15)]
     [TestCase("alcubierre-warp-drive", "Mass", 500.0, 100000.0, 35)]
-    [TestCase("missile-launcher", "Max Mass", 500.0, 20000.0, 6)]
+    [TestCase("missile-launcher", "Max Calibre", 250.0, 1500.0, 6)]
     [TestCase("ordnance-cargo-hold", "Rack Size", 2500.0, 1000000.0, 10)]
     public void ShipPart_NeedsAFewCrew_LessPerKgAsItGrows(string templateId, string property, double small, double big, int bigCrewMax)
     {
