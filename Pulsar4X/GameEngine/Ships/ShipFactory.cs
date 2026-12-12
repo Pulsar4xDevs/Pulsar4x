@@ -189,6 +189,9 @@ namespace Pulsar4X.Ships
             }
 
 
+            // Cargo still aboard (holds destroyed earlier have already dumped theirs) scatters as salvage crates
+            Pulsar4X.Storage.CargoCrates.DropAllCargo(shipToDestroy);
+
             // Remove the ship entity from the game
             shipToDestroy.Destroy();
         }

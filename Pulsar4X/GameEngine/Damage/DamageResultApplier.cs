@@ -49,6 +49,8 @@ public static class DamageResultApplier
             {
                 component.HealthPercent = 0;
                 ship.RemoveComponent(component);
+                // A destroyed hold takes its volume with it; what no longer fits is thrown clear as salvage crates.
+                Pulsar4X.Storage.StorageSpaceProcessor.ShrinkAfterHoldLost(ship, component);
                 destroyed++;
             }
         }

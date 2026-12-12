@@ -103,6 +103,21 @@ public class CargoTransferOrder : EntityAction
     }
 
     /// <summary>
+    /// Orders <paramref name="collector"/> (a ship with a shuttlebay) to take everything out of a salvage crate. The crate is neutral,
+    /// so any faction may do this; it removes itself once emptied.
+    /// </summary>
+    /// <returns>False when <paramref name="crate"/> is not a crate, is empty, or an order was refused.</returns>
+    public static bool CreateCollectCommands(int faction, Entity collector, Entity crate)
+    {
+        if (!CargoCrates.IsCrate(crate) || !collector.HasDataBlob<CargoStorageDB>())
+            return false;
+        var items = CargoCrates.Contents(crate);
+        if (items.Count == 0)
+            return false;
+        return CreateCommands(faction, collector, crate, items);
+    }
+
+    /// <summary>
     /// Build a bilateral refuel transfer without enqueueing. Receiver is primary (WaitTillFull).
     /// Planner returns <paramref name="primary"/> in its action list and submits secondary separately
     /// so the supplier participates while move actions stay ordered ahead of the receiver's transfer.
@@ -341,6 +356,15 @@ public class CargoTransferOrder : EntityAction
         {
             return true;
         }
+        // A salvage crate belongs to no one: any faction may use it as the other half of a transfer.
+        if (!IsPrimaryEntity
+            && game.Factions.ContainsKey(RequestingFactionGuid)
+            && game.GlobalManager.TryGetGlobalEntityById(EntityCommandingGuid, out var crate)
+            && CargoCrates.IsCrate(crate))
+        {
+            _entityCommanding = crate;
+            return true;
+        }
         return false;
     }
 
@@ -396,6 +420,8 @@ public class CargoTransferOrder : EntityAction
             //TransferData.SecondaryStorageDB.EscroItems.Remove(TransferData);
             _entityCommanding.GetDataBlob<CargoStorageDB>().EscroItems.Remove(TransferData);
             _entityCommanding.RemoveDataBlob<CargoTransferDB>();
+            // A salvage crate with nothing left in it goes away.
+            CargoCrates.DestroyIfEmpty(_entityCommanding);
         }
         return _isFinished;
     }

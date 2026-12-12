@@ -34,6 +34,36 @@ namespace Pulsar4X.Storage
             cargoStorageDB.TransferRangeDv_mps = randr.range;
         }
 
+       /// <summary>
+        /// A hold was just removed from the entity because it was destroyed. Brings the store's capacity down to what the
+        /// remaining holds of that cargo type add up to (working or not), dumping whatever no longer fits as salvage
+        /// crates. Safe to call when the store already matches: capacity is never raised here.
+        /// </summary>
+        internal static void ShrinkAfterHoldLost(Entity entity, ComponentInstance lostHold)
+        {
+            if (!lostHold.Design.TryGetAttribute<CargoStorageAtb>(out var hold)
+                || !entity.TryGetDataBlob<CargoStorageDB>(out var cargo)
+                || !entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+                || !cargo.TypeStores.TryGetValue(hold.StoreTypeID, out var store))
+                return;
+
+            double capacity = 0;
+            if (instances.TryGetComponentsByAttribute<CargoStorageAtb>(out var holds))
+            {
+                foreach (var other in holds)
+                {
+                    var atb = other.Design.GetAttribute<CargoStorageAtb>();
+                    if (atb.StoreTypeID == hold.StoreTypeID)
+                        capacity += atb.MaxVolume;
+                }
+            }
+            if (capacity >= store.MaxVolume)
+                return;
+
+            var cargoLibrary = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+            cargo.ChangeMaxVolume(hold.StoreTypeID, capacity - store.MaxVolume, cargoLibrary);
+        }
+
         internal static Dictionary<string, double> CalculatedMaxStorage(ComponentInstancesDB instancesDB )
         {         
             Dictionary<string, double> calculatedMaxStorage = new ();
