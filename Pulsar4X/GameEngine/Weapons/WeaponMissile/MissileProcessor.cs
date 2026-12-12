@@ -61,6 +61,7 @@ namespace Pulsar4X.Weapons
             ArmFuzes(guidance, interceptTime, launchSpeed + boostDv);
 
             CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
+            ShipCombatLog.NoteMissilesFired(launchingEntity, targetEntity, missileDesign.Name, count, atDatetime);
         }
 
         /// <summary>

@@ -5,6 +5,7 @@ using System.Threading;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Extensions;
 
 namespace Pulsar4X.Damage;
@@ -106,9 +107,11 @@ public sealed class DamageService
 
     /// <summary>
     /// Resolves <paramref name="events"/> (ship frame, see <see cref="ShipFacing"/>) on <paramref name="ship"/> and
-    /// applies the result. A ship with no components takes no damage.
+    /// applies the result. A ship with no components takes no damage. The ship's log gets one line for the batch, naming
+    /// <paramref name="source"/> (what hit it, e.g. "Railgun"; read from the hits when null) and linking the hit's replay
+    /// when one was captured.
     /// </summary>
-    public DamageApplication ResolveAndApply(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker = null)
+    public DamageApplication ResolveAndApply(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker = null, string? source = null)
     {
         if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0 || events.Count == 0)
             return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, false);
@@ -138,13 +141,18 @@ public sealed class DamageService
             result = TryResolve(engine, ship, scene, batch, budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
         }
         var applied = DamageResultApplier.Apply(ship, result);
+        long replay = -1;
         if (before != null)
-            Record(ship, targetName, targetFaction, scene, batch, applied, before);
+            replay = Record(ship, targetName, targetFaction, scene, batch, applied, before);
+        ShipCombatLog.NoteHitTaken(ship, attacker, source ?? ShipCombatLog.SourceOf(events), events.Count, applied, replay, batch.GameTime);
         return applied;
     }
 
-    /// <summary>Adds the resolved hit to <see cref="Replays"/>. A slot the ship no longer has after the hit was destroyed.</summary>
-    void Record(Entity ship, string targetName, int targetFaction, ShipScene scene, DamageBatch batch, DamageApplication applied,
+    /// <summary>
+    /// Adds the resolved hit to <see cref="Replays"/> and returns its sequence. A slot the ship no longer has after the hit
+    /// was destroyed.
+    /// </summary>
+    long Record(Entity ship, string targetName, int targetFaction, ShipScene scene, DamageBatch batch, DamageApplication applied,
         Dictionary<string, (string Name, float Health)> before)
     {
         var after = !applied.ShipDestroyed && ship.IsValid && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
@@ -155,9 +163,9 @@ public sealed class DamageService
             return new DamageReplaySlot(kv.Key, kv.Value.Name, kv.Value.Health, 0f, true);
         }).ToList();
         var result = applied.Result;
-        Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
+        return Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
             DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
-            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed));
+            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed)).Sequence;
     }
 
     /// <summary>Resolves on <paramref name="engine"/>, saving its blob if it keeps one. Null when the engine threw or timed out.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -197,13 +198,18 @@ namespace Pulsar4X.Weapons
                         budget[i] = Math.Max(0, budget[i] - fired);
                         shotsAt += fired;
                         if (m.Count <= 0)
+                        {
+                            ShipCombatLog.NoteMissileReport(m.Entity, ShotDownText(m.Entity, defender, killsAt, 0), now);
                             m.Entity.Destroy();
+                        }
                     }
 
                     if (shotsAt == 0)
                         continue;
                     if (m.Entity.IsValid && m.Entity.TryGetDataBlob<ProjectileInfoDB>(out var info))
                         info.Count = m.Count;
+                    if (killsAt > 0 && m.Entity.IsValid)
+                        ShipCombatLog.NoteMissileReport(m.Entity, ShotDownText(m.Entity, defender, killsAt, m.Count), now);
                     missilesEngaged++;
                     defenderShots += shotsAt;
                     defenderKills += killsAt;
@@ -226,6 +232,13 @@ namespace Pulsar4X.Weapons
                 kills += defenderKills;
             }
             return kills;
+        }
+
+        /// <summary>"shot down by point defence of X." or "2 shot down by point defence of X, 2 still flying."</summary>
+        static string ShotDownText(Entity missile, Entity defender, int kills, int left)
+        {
+            string by = "point defence of " + ShipCombatLog.TargetNameForLauncher(missile, defender);
+            return left <= 0 ? $"shot down by {by}." : $"{kills} shot down by {by}, {left} still flying.";
         }
 
         static void Publish(EntityManager manager, Entity defender, DateTime now, int engaged, int shots, int kills)

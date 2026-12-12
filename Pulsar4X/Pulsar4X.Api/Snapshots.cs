@@ -2446,7 +2446,14 @@ public enum ShipLogKind
 }
 
 /// <summary>One saved line. The text already names the other party.</summary>
-public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text);
+public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text)
+{
+    /// <summary>
+    /// A hit on this ship: the sequence of its hit replay in the host's in-memory store, else -1. The record may be gone
+    /// (pushed out, or the game was loaded since), so a viewer also checks its target and time against the line.
+    /// </summary>
+    public long ReplaySequence { get; init; } = -1;
+}
 
 /// <summary>The owner's book for one ship, fleet, or colony. Another faction does not get this view.</summary>
 public sealed record ShipLogView(IReadOnlyList<ShipLogLine> Lines) : IComponentView;

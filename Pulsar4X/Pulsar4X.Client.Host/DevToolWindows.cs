@@ -54,6 +54,8 @@ public static class DevToolWindows
             () => DamageReplayWindow.GetInstance().ToggleActive(),
             () => DamageReplayWindow.GetInstance().GetActive(),
             DevToolPlacement.SettingsList));
+        // A hit line in a ship's log opens the viewer on that hit.
+        ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
 
         state.RegisterDevTool(new DevToolRegistration(
             "debug-gui", "Show Pulsar GUI Debug Window",

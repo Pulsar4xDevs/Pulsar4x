@@ -29,6 +29,6 @@
 3. Should the record keep the scene's materials, so the viewer can colour zones by material and the sand-sim keyframes (`CellMaterial` indexes `ShipScene.Materials`) can be drawn?
 4. The viewer does not draw `ReplayKeyframe`s or `ReplayTrack`s yet; no engine makes them. Draw them when the sand-sim lands.
 5. Is a nominal 1 ms per hit right for the simple engine, or should frames carry the batch's real hit times once batches have them?
-6. The Game Log button opens the viewer on its own. Should log rows link to the matching record (needs a record id on the hit's log event)?
+6. The Game Log button opens the viewer on its own. Should log rows link to the matching record (needs a record id on the hit's log event)? Ship logs now do (see [damage-ship-combat-logs-notes.md](damage-ship-combat-logs-notes.md)); the Game Log still does not.
 7. Contents are out of the hash. An engine that bakes contents into its blob must now rebuild them from the scene each resolve. Is that the contract we want, or should engines get a separate contents hash?
 8. A player-facing (non-dev) version of the viewer would need an Api view (`IGameClient`) instead of reading the engine through the host.

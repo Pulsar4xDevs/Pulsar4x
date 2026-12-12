@@ -54,6 +54,7 @@ namespace Pulsar4X.Weapons
             if (!missile.Manager.TryGetGlobalEntityById(db.TargetId, out var target) || !target.IsValid
                 || !target.TryGetDataBlob<PositionDB>(out var targetPosDB))
             {
+                ShipCombatLog.NoteMissileReport(missile, "lost its target and self-destructed.", now);
                 missile.Destroy(); // nothing left to fly at
                 return;
             }
@@ -70,6 +71,8 @@ namespace Pulsar4X.Weapons
 
             if ((now - db.LaunchTime).TotalSeconds >= db.MaxFlightTime_s)
             {
+                ShipCombatLog.NoteMissileReport(missile,
+                    $"reached its flight time limit and self-destructed short of {ShipCombatLog.TargetNameForLauncher(missile, target)}.", now);
                 missile.Destroy(); // self-destruct, nothing delivered
                 return;
             }
@@ -94,6 +97,7 @@ namespace Pulsar4X.Weapons
             if (db.Phase == MissileGuidancePhase.Terminal && db.HasSample && sampleDt > 0 && !burning && !ordersLeft
                 && MissileGuidance.ClosingSpeed_ms(relPos, relVel) < 0)
             {
+                ShipCombatLog.NoteMissileReport(missile, $"missed {ShipCombatLog.TargetNameForLauncher(missile, target)} and self-destructed.", now);
                 missile.Destroy();
                 return;
             }
@@ -146,7 +150,12 @@ namespace Pulsar4X.Weapons
             DateTime when = db.LastSampleTime + TimeSpan.FromSeconds(ca.DetonationTime_s);
 
             if (db.Warheads.Any(w => w.Kind == MissileWarheadKind.Submunitions))
-                MissileProcessor.DeploySubmunitions(missile, db, target, point, targetThen, when, v);
+            {
+                var released = MissileProcessor.DeploySubmunitions(missile, db, target, point, targetThen, when, v);
+                if (released.Count > 0)
+                    ShipCombatLog.NoteMissileReport(missile,
+                        $"released {released.Count} submunition group{(released.Count == 1 ? "" : "s")} at {ShipCombatLog.TargetNameForLauncher(missile, target)}.", when);
+            }
 
             bool delivers = ca.Trigger == MissileDetonationTrigger.Contact
                 || db.Warheads.Any(w => w.Kind is MissileWarheadKind.Explosive or MissileWarheadKind.Shaped or MissileWarheadKind.BombPumpedLaser);
