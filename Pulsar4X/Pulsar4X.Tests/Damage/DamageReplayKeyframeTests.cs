@@ -83,7 +83,7 @@ public class DamageReplayKeyframeTests
     {
         // 3 columns × 2 rows; row 0 is the BoundsM.Y row. The last cell is missing from both arrays.
         var k = new ReplayKeyframe(0, "plan", new Rect2d(0, 0, 3, 2), 3, 2, new byte[] { 0, 1, 2, Raster.EmptyCell, 3 }, new[] { 1f, 1f, 1f, 1f });
-        var pixels = Raster.Rasterize(k, Materials);
+        var pixels = Raster.Rasterize(k, Materials, Raster.GridView.Kinds);
         Assert.That(pixels, Has.Length.EqualTo(6));
         Assert.That(pixels[0], Is.EqualTo(Raster.Pixel(0, 1f, Materials)));
         Assert.That(pixels[2], Is.EqualTo(Raster.Pixel(2, 1f, Materials)));
@@ -91,6 +91,68 @@ public class DamageReplayKeyframeTests
         Assert.That(pixels[4], Is.EqualTo(Raster.Pixel(3, 1f, Materials)), "no integrity counts as whole");
         Assert.That(pixels[5], Is.EqualTo(0u), "no material counts as empty");
         Assert.That(Raster.Rasterize(Keyframe(0, 0, 4), Materials), Is.Empty);
+    }
+
+    static byte Rc(uint p) => (byte)(p >> 24);
+    static byte Gc(uint p) => (byte)(p >> 16);
+    static byte Bc(uint p) => (byte)(p >> 8);
+
+    [Test]
+    public void Rasterize_DefaultsToTheGameView_WithOpaqueSolidsDarkenedByDamage()
+    {
+        // No phase layer: a filled cell is a solid in the scene material's colour, darker when damaged but never faded out.
+        var k = new ReplayKeyframe(0, "plan", new Rect2d(0, 0, 3, 1), 3, 1, new byte[] { 2, 2, Raster.EmptyCell }, new[] { 1f, 0.2f, 1f });
+        var pixels = Raster.Rasterize(k, Materials);
+        Assert.That(pixels[0], Is.EqualTo(Raster.GamePixel(2, 1f, Materials, Raster.GasColourMode.MaterialAlpha, null, 0, 0)));
+        var (r, g, b) = Raster.BaseColour(2, Materials);
+        Assert.That((Rc(pixels[0]), Gc(pixels[0]), Bc(pixels[0])), Is.EqualTo((r, g, b)));
+        Assert.That(A(pixels[0]), Is.EqualTo(255));
+        Assert.That(A(pixels[1]), Is.EqualTo(255), "the Game view keeps damaged solids opaque");
+        Assert.That(Brightness(pixels[1]), Is.LessThan(Brightness(pixels[0])));
+        Assert.That(pixels[2], Is.EqualTo(0u), "vacuum is transparent");
+        Assert.That(Raster.HasGasData(new[] { k }), Is.False);
+    }
+
+    [Test]
+    public void GameView_UsesTheEnginesPhaseGasAndColourLayers_MaterialAlphaByDefault()
+    {
+        uint orange = 0x804000; // the engine's own colour for a gas: full-brightness hue is (255, 128, 0)
+        var k = new ReplayKeyframe(0, "plan", new Rect2d(0, 0, 4, 1), 4, 1,
+            new byte[] { Raster.EmptyCell, Raster.EmptyCell, 1, Raster.EmptyCell }, new[] { 1f, 1f, 1f, 1f })
+        {
+            CellPhase = new[] { (byte)ReplayCellPhase.Gas, (byte)ReplayCellPhase.Gas, (byte)ReplayCellPhase.Liquid, (byte)ReplayCellPhase.Vacuum },
+            CellGas = new[] { 0f, 1f, 0f, 0f },
+            CellColour = new[] { orange, orange, 0u, 0u },
+        };
+        Assert.That(Raster.HasGasData(new[] { k }), Is.True);
+        var px = Raster.Rasterize(k, Materials);
+        // Material alpha: the gas's hue at full brightness, opacity from the floor (thin gas) to opaque (dense gas).
+        Assert.That((Rc(px[0]), Gc(px[0]), Bc(px[0])), Is.EqualTo(((byte)255, (byte)128, (byte)0)));
+        Assert.That(A(px[0]), Is.EqualTo((byte)Math.Round(255 * Raster.GasFloor)), "thin gas stays faintly visible");
+        Assert.That(A(px[1]), Is.EqualTo(255));
+        Assert.That(px[1] & 0xFFFFFF00, Is.EqualTo(px[0] & 0xFFFFFF00), "amount changes opacity only");
+        // A liquid with no engine colour is the scene material's colour lightened, opaque; vacuum is transparent even under a material.
+        Assert.That(A(px[2]), Is.EqualTo(255));
+        Assert.That(Brightness(px[2]), Is.GreaterThan(Brightness(Raster.GamePixel(1, 1f, Materials, Raster.GasColourMode.MaterialAlpha, ReplayCellPhase.Solid, 0, 0))));
+        Assert.That(px[3], Is.EqualTo(0u));
+
+        // Brightness: opaque, brighter with more gas. Heat: the ramp, translucent, ignoring the material.
+        var dim = Raster.GamePixel(255, 1, Materials, Raster.GasColourMode.Brightness, ReplayCellPhase.Gas, 0f, orange);
+        var bright = Raster.GamePixel(255, 1, Materials, Raster.GasColourMode.Brightness, ReplayCellPhase.Gas, 1f, orange);
+        Assert.That(A(dim), Is.EqualTo(255));
+        Assert.That(Brightness(dim), Is.LessThan(Brightness(bright)));
+        var heat = Raster.GamePixel(255, 1, Materials, Raster.GasColourMode.Heat, ReplayCellPhase.Gas, 1f, orange);
+        Assert.That(heat, Is.EqualTo(Raster.GamePixel(255, 1, Materials, Raster.GasColourMode.Heat, ReplayCellPhase.Gas, 1f, 0x0000FF)));
+        Assert.That(A(heat), Is.LessThan(255).And.GreaterThan(0));
+    }
+
+    [Test]
+    public void Playback_StopsAtTheLastKeyframe_AndNeverWrapsRound()
+    {
+        Assert.That(Raster.AdvancePlayback(0, 3), Is.EqualTo((1, true)));
+        Assert.That(Raster.AdvancePlayback(2, 3), Is.EqualTo((3, true)));
+        Assert.That(Raster.AdvancePlayback(3, 3), Is.EqualTo((3, false)), "at the end it stays on the last keyframe and stops");
+        Assert.That(Raster.AdvancePlayback(0, 0), Is.EqualTo((0, false)));
     }
 
     [Test]

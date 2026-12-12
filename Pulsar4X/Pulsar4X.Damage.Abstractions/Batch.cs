@@ -102,7 +102,35 @@ public sealed record ReplayMoment(double TimeS, string Label, string? SlotId = n
 /// <summary>A full picture of one slice at one time. Cells are row-major, <see cref="Columns"/> × <see cref="Rows"/>.</summary>
 /// <param name="CellMaterial">Index into <see cref="ShipScene.Materials"/> per cell; 255 for empty.</param>
 /// <param name="CellIntegrity">0..1 per cell.</param>
-public sealed record ReplayKeyframe(double TimeS, string SliceId, Rect2d BoundsM, int Columns, int Rows, byte[] CellMaterial, float[] CellIntegrity);
+/// <remarks>
+/// The optional per-cell layers below are init-only (not constructor parameters), so an engine built against the
+/// seven-argument constructor keeps working. Each is row-major like <see cref="CellMaterial"/>; null or short means "not sent".
+/// They carry what an engine's own picture of the cell holds that the scene's materials cannot: the phase, how much gas
+/// is there, and the colour of the engine's own material (a gas species, molten metal, debris of another material).
+/// </remarks>
+public sealed record ReplayKeyframe(double TimeS, string SliceId, Rect2d BoundsM, int Columns, int Rows, byte[] CellMaterial, float[] CellIntegrity)
+{
+    /// <summary>Optional <see cref="ReplayCellPhase"/> per cell. Not sent: solid where <see cref="CellMaterial"/> is filled, else vacuum.</summary>
+    public byte[]? CellPhase { get; init; }
+
+    /// <summary>Optional 0..1 amount of gas per cell (normalised pressure, or density where there is no pressure), for gas cells.</summary>
+    public float[]? CellGas { get; init; }
+
+    /// <summary>
+    /// Optional colour per cell as 0xRRGGBB: the engine's own colour for the cell's material, including gas species, liquids and
+    /// debris that are not one of the scene's materials. 0 means "no colour": the viewer colours the cell from <see cref="CellMaterial"/>.
+    /// </summary>
+    public uint[]? CellColour { get; init; }
+}
+
+/// <summary>What fills a <see cref="ReplayKeyframe"/> cell, for <see cref="ReplayKeyframe.CellPhase"/>.</summary>
+public enum ReplayCellPhase : byte
+{
+    Vacuum = 0,
+    Solid = 1,
+    Liquid = 2,
+    Gas = 3,
+}
 
 /// <summary>Changes since the last frame or keyframe.</summary>
 public sealed record ReplayFrame(double TimeS, IReadOnlyDictionary<string, float> HealthBySlot, IReadOnlyList<ReplayRay>? Rays = null);

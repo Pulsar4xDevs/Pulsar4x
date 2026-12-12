@@ -102,24 +102,164 @@ namespace Pulsar4X.Client
             return Pack((byte)(r * light), (byte)(g * light), (byte)(b * light), (byte)(255 * alpha));
         }
 
+        /// <summary>How the grid is drawn.</summary>
+        public enum GridView
+        {
+            /// <summary>
+            /// The SandSim workbench's Game view: solids in their material colour (darkened by lost integrity), liquids a little
+            /// lighter, gas shaded by <see cref="GasColourMode"/>. Uses the keyframe's phase, gas and colour layers when the engine
+            /// sends them; without them every filled cell is a solid in the scene material's colour.
+            /// </summary>
+            Game,
+            /// <summary>The scene materials by kind (armour, machinery, fuel...), damaged cells darker and fainter.</summary>
+            Kinds,
+        }
+
+        /// <summary>How the Game view colours gas cells (the workbench's gas colour options).</summary>
+        public enum GasColourMode
+        {
+            /// <summary>The material's hue at full brightness; its opacity over the background follows the amount of gas.</summary>
+            MaterialAlpha,
+            /// <summary>The material's hue; its brightness follows the amount of gas.</summary>
+            Brightness,
+            /// <summary>The pressure heat ramp, a little translucent; the material is ignored.</summary>
+            Heat,
+        }
+
+        /// <summary>The lowest opacity (Material alpha) or brightness (Brightness) of the faintest gas, so thin gas stays visible.</summary>
+        public const double GasFloor = 0.15;
+
         /// <summary>
         /// The keyframe's pixels, <see cref="ReplayKeyframe.Columns"/> × <see cref="ReplayKeyframe.Rows"/>, row 0 first (the
         /// <see cref="Rect2d.Y"/> row). Cells missing from short arrays are empty; a missing integrity counts as whole.
+        /// Game view with Material alpha gas unless asked otherwise.
         /// </summary>
-        public static uint[] Rasterize(ReplayKeyframe keyframe, IReadOnlyList<DamageReplayMaterial>? materials)
+        public static uint[] Rasterize(ReplayKeyframe keyframe, IReadOnlyList<DamageReplayMaterial>? materials,
+            GridView view = GridView.Game, GasColourMode gas = GasColourMode.MaterialAlpha)
         {
             if (keyframe.Columns <= 0 || keyframe.Rows <= 0)
                 return Array.Empty<uint>();
             var pixels = new uint[keyframe.Columns * keyframe.Rows];
             var mats = keyframe.CellMaterial ?? Array.Empty<byte>();
             var integrity = keyframe.CellIntegrity ?? Array.Empty<float>();
+            var phases = keyframe.CellPhase ?? Array.Empty<byte>();
+            var amounts = keyframe.CellGas ?? Array.Empty<float>();
+            var colours = keyframe.CellColour ?? Array.Empty<uint>();
             for (int i = 0; i < pixels.Length; i++)
             {
                 byte m = i < mats.Length ? mats[i] : EmptyCell;
-                pixels[i] = Pixel(m, i < integrity.Length ? integrity[i] : 1f, materials);
+                float health = i < integrity.Length ? integrity[i] : 1f;
+                pixels[i] = view == GridView.Kinds
+                    ? Pixel(m, health, materials)
+                    : GamePixel(m, health, materials, gas,
+                        i < phases.Length ? (ReplayCellPhase)phases[i] : null,
+                        i < amounts.Length ? amounts[i] : 0f,
+                        i < colours.Length ? colours[i] : 0u);
             }
             return pixels;
         }
+
+        /// <summary>True when any keyframe carries phase or gas layers, i.e. the gas colour options can change the picture.</summary>
+        public static bool HasGasData(IReadOnlyList<ReplayKeyframe>? keyframes)
+            => keyframes != null && keyframes.Any(k => k.CellPhase is { Length: > 0 } || k.CellGas is { Length: > 0 });
+
+        /// <summary>
+        /// One cell in the Game view. <paramref name="phase"/> null (not sent) means solid when the cell has a material, else vacuum.
+        /// <paramref name="colour"/> 0xRRGGBB is the engine's own colour (0: the scene material's <see cref="BaseColour"/>).
+        /// Vacuum is transparent; solids and liquids are opaque; gas is translucent in Material alpha and Heat.
+        /// </summary>
+        public static uint GamePixel(byte material, float integrity, IReadOnlyList<DamageReplayMaterial>? materials, GasColourMode gas,
+            ReplayCellPhase? phase, float gasAmount, uint colour)
+        {
+            var ph = phase ?? (material == EmptyCell ? ReplayCellPhase.Vacuum : ReplayCellPhase.Solid);
+            if (ph == ReplayCellPhase.Vacuum || ph > ReplayCellPhase.Gas)
+                return 0;
+            (byte R, byte G, byte B) c = colour != 0
+                ? ((byte)(colour >> 16), (byte)(colour >> 8), (byte)colour)
+                : material == EmptyCell ? ((byte)160, (byte)160, (byte)160) : BaseColour(material, materials);
+            switch (ph)
+            {
+                case ReplayCellPhase.Solid:
+                {
+                    float i = float.IsNaN(integrity) ? 1f : Math.Clamp(integrity, 0f, 1f);
+                    float light = 0.25f + 0.75f * i;
+                    return Pack((byte)(c.R * light), (byte)(c.G * light), (byte)(c.B * light), 255);
+                }
+                case ReplayCellPhase.Liquid:
+                {
+                    var l = Mix(c, (255, 255, 255), 0.25);
+                    return Pack(l.R, l.G, l.B, 255);
+                }
+                default:
+                {
+                    double t = float.IsFinite(gasAmount) ? Math.Clamp(gasAmount, 0, 1) : 0;
+                    switch (gas)
+                    {
+                        case GasColourMode.Brightness:
+                        {
+                            var hue = FullBrightness(c);
+                            double v = GasFloor + (1 - GasFloor) * t;
+                            return Pack((byte)Math.Round(hue.R * v), (byte)Math.Round(hue.G * v), (byte)Math.Round(hue.B * v), 255);
+                        }
+                        case GasColourMode.Heat:
+                        {
+                            var h = HeatRamp(0.12 + 0.88 * t);
+                            return Pack(h.R, h.G, h.B, (byte)Math.Round(255 * 0.8));
+                        }
+                        default:
+                        {
+                            var hue = FullBrightness(c);
+                            return Pack(hue.R, hue.G, hue.B, (byte)Math.Round(255 * (GasFloor + (1 - GasFloor) * t)));
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>The colour scaled so its brightest channel is 255 (same hue, full HSV value). Black becomes grey.</summary>
+        public static (byte R, byte G, byte B) FullBrightness((byte R, byte G, byte B) c)
+        {
+            int max = Math.Max(c.R, Math.Max(c.G, c.B));
+            if (max == 0)
+                return (160, 160, 160);
+            double k = 255.0 / max;
+            return ((byte)Math.Round(c.R * k), (byte)Math.Round(c.G * k), (byte)Math.Round(c.B * k));
+        }
+
+        static readonly (double T, byte R, byte G, byte B)[] HeatStops =
+        {
+            (0.00, 0, 0, 4), (0.15, 40, 11, 84), (0.35, 120, 28, 109), (0.55, 196, 60, 78),
+            (0.75, 245, 125, 21), (0.90, 250, 200, 50), (1.00, 252, 255, 164),
+        };
+
+        /// <summary>The workbench's pressure heat ramp at 0..1.</summary>
+        public static (byte R, byte G, byte B) HeatRamp(double t)
+        {
+            if (!(t > HeatStops[0].T))
+                return (HeatStops[0].R, HeatStops[0].G, HeatStops[0].B);
+            for (int i = 1; i < HeatStops.Length; i++)
+            {
+                if (t <= HeatStops[i].T)
+                {
+                    var a = HeatStops[i - 1];
+                    var b = HeatStops[i];
+                    double f = (t - a.T) / (b.T - a.T);
+                    return ((byte)(a.R + (b.R - a.R) * f), (byte)(a.G + (b.G - a.G) * f), (byte)(a.B + (b.B - a.B) * f));
+                }
+            }
+            var last = HeatStops[^1];
+            return (last.R, last.G, last.B);
+        }
+
+        static (byte R, byte G, byte B) Mix((byte R, byte G, byte B) a, (byte R, byte G, byte B) b, double t)
+            => ((byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
+
+        /// <summary>
+        /// One playback tick from keyframe <paramref name="step"/> of <paramref name="last"/> + 1: the next keyframe, or, at the
+        /// last one, stay there and stop. Playback never wraps round.
+        /// </summary>
+        public static (int Step, bool Playing) AdvancePlayback(int step, int last)
+            => step < last ? (step + 1, true) : (Math.Max(0, last), false);
 
         public static uint Pack(byte r, byte g, byte b, byte a) => ((uint)r << 24) | ((uint)g << 16) | ((uint)b << 8) | a;
 

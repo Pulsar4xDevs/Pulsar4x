@@ -72,6 +72,12 @@ namespace Pulsar4X.Client
 
         public static double ClampZoom(double zoom) => double.IsFinite(zoom) && zoom > 0 ? Math.Clamp(zoom, MinZoom, MaxZoom) : 1;
 
+        /// <summary>
+        /// The view a replay opens in: <see cref="ReplayViewMode.Follow"/> when it has a keyframe grid to follow (two or more
+        /// keyframes), else the whole ship.
+        /// </summary>
+        public static ReplayViewMode DefaultMode(int keyframeCount) => keyframeCount > 1 ? ReplayViewMode.Follow : ReplayViewMode.Whole;
+
         public static double ClampCloseness(double k) => double.IsFinite(k) && k > 0 ? Math.Clamp(k, MinCloseness, MaxCloseness) : DefaultCloseness;
 
         /// <summary>This view with a valid zoom and focus (NaN or infinite values fall back to the whole ship).</summary>

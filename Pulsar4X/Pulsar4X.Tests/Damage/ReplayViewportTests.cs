@@ -348,6 +348,15 @@ public class ReplayViewportTests
     }
 
     [Test]
+    public void AReplay_OpensInFollow_WhenItHasAGridToFollow()
+    {
+        Assert.That(ReplayView.DefaultMode(2), Is.EqualTo(ReplayViewMode.Follow));
+        Assert.That(ReplayView.DefaultMode(40), Is.EqualTo(ReplayViewMode.Follow));
+        Assert.That(ReplayView.DefaultMode(1), Is.EqualTo(ReplayViewMode.Whole), "one keyframe: nothing to follow");
+        Assert.That(ReplayView.DefaultMode(0), Is.EqualTo(ReplayViewMode.Whole), "no grid (frames only): the whole ship");
+    }
+
+    [Test]
     public void FollowFraction_StartsAndEndsOnTheWholeShip_AndHoldsTheCloseUpBetween()
     {
         Assert.That(ReplayView.FollowFraction(0), Is.EqualTo(0));

@@ -32,10 +32,18 @@ namespace Pulsar4X.Client
         float _playClock;
         bool _changedOnly = true;
 
-        /// <summary>Keyframe playback: loop at the end, keyframes per real second, and draw the component overlay on the grid.</summary>
-        bool _loop = true;
+        /// <summary>
+        /// Keyframe playback: keyframes per real second (playback stops at the last), and draw the component overlay on the grid
+        /// (off by default so the engine's own cells show; the overlay's health tint washes them out).
+        /// </summary>
         float _gridFps = 20;
-        bool _showComponents = true;
+        bool _showComponents = false;
+
+        /// <summary>How the keyframe grid is drawn: the workbench's Game view with Material alpha gas by default.</summary>
+        DamageReplayGridRaster.GridView _gridView = DamageReplayGridRaster.GridView.Game;
+        DamageReplayGridRaster.GasColourMode _gasMode = DamageReplayGridRaster.GasColourMode.MaterialAlpha;
+        static readonly string[] GridViewNames = { "Game", "Material kinds" };
+        static readonly string[] GasModeNames = { "Material alpha", "Brightness", "Heat" };
 
         /// <summary>
         /// The canvas view: how it is picked (<see cref="_viewMode"/>), the manual view the wheel and drag set, the one drawn last
@@ -210,11 +218,14 @@ namespace Pulsar4X.Client
             _playing = false;
         }
 
-        /// <summary>Back to the whole ship for <paramref name="r"/>, dropping what was worked out for the last record.</summary>
+        /// <summary>
+        /// The opening view for <paramref name="r"/> (Follow for keyframe replays, else the whole ship), dropping what was worked
+        /// out for the last record.
+        /// </summary>
         void ResetView(DamageReplayRecord? r)
         {
             _viewRecord = r;
-            _viewMode = ReplayViewMode.Whole;
+            _viewMode = ReplayView.DefaultMode(r?.Replay?.Keyframes.Count ?? 0);
             _view = _shownView = ReplayView.Whole;
             _focusArea = null;
             _focusAreaKnown = false;
@@ -283,7 +294,7 @@ namespace Pulsar4X.Client
             DisplaySlotTable(r, health);
         }
 
-        /// <summary>Play/Pause, step buttons, loop, speed, the keyframe scrubber, the overlay toggle and the engine's moments.</summary>
+        /// <summary>Play/Pause, step buttons, speed, the grid view and gas colour, the keyframe scrubber, the overlay toggle and the engine's moments.</summary>
         void DisplayKeyframeControls(DamageReplayRecord r)
         {
             int last = _keyframes.Count - 1;
@@ -308,12 +319,11 @@ namespace Pulsar4X.Client
                 _playing = false;
             }
             ImGui.SameLine();
-            ImGui.Checkbox("Loop", ref _loop);
-            ImGui.SameLine();
             ImGui.SetNextItemWidth(140);
             ImGui.SliderFloat("##kfFps", ref _gridFps, 5, 60, "%.0f keyframes/s");
             ImGui.SameLine();
             ImGui.Checkbox("Show components", ref _showComponents);
+            DisplayGridStyleControls();
 
             if (_playing)
             {
@@ -322,12 +332,7 @@ namespace Pulsar4X.Client
                 while (_playing && _playClock >= stepS)
                 {
                     _playClock -= stepS;
-                    if (_step < last)
-                        _step++;
-                    else if (_loop)
-                        _step = 0;
-                    else
-                        _playing = false;
+                    (_step, _playing) = DamageReplayGridRaster.AdvancePlayback(_step, last);
                 }
             }
 
@@ -365,6 +370,40 @@ namespace Pulsar4X.Client
                         ImGui.SetTooltip($"slot {m.SlotId}");
                 }
             }
+        }
+
+        /// <summary>The grid view (Game or material kinds) and, in the Game view, how gas is coloured. A change redraws the grid.</summary>
+        void DisplayGridStyleControls()
+        {
+            ImGui.SameLine();
+            int view = (int)_gridView;
+            ImGui.SetNextItemWidth(130);
+            if (ImGui.Combo("##gridView", ref view, GridViewNames, GridViewNames.Length))
+                SetGridStyle((DamageReplayGridRaster.GridView)view, _gasMode);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Game: the SandSim workbench's Game view (solids in material colour, liquids lighter, gas shaded).\nMaterial kinds: armour, machinery, fuel and so on, damaged cells fainter.");
+            if (_gridView != DamageReplayGridRaster.GridView.Game)
+                return;
+            ImGui.SameLine();
+            bool gasData = DamageReplayGridRaster.HasGasData(_keyframes);
+            int gas = (int)_gasMode;
+            ImGui.SetNextItemWidth(130);
+            if (ImGui.Combo("##gasColour", ref gas, GasModeNames, GasModeNames.Length))
+                SetGridStyle(_gridView, (DamageReplayGridRaster.GasColourMode)gas);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(gasData
+                    ? "Gas colour. Material alpha: the gas's own hue, more opaque where there is more gas. Brightness: brighter where there is more. Heat: the pressure ramp."
+                    : "Gas colour. This engine sent no gas or phase data with its keyframes, so there is no gas to colour yet.");
+        }
+
+        void SetGridStyle(DamageReplayGridRaster.GridView view, DamageReplayGridRaster.GasColourMode gas)
+        {
+            if (view == _gridView && gas == _gasMode)
+                return;
+            _gridView = view;
+            _gasMode = gas;
+            _gridPixels.Clear();
+            _gridTextureStep = -1;
         }
 
         /// <summary>
@@ -410,7 +449,7 @@ namespace Pulsar4X.Client
                 return IntPtr.Zero;
             if (!_gridPixels.TryGetValue(step, out var pixels))
             {
-                pixels = DamageReplayGridRaster.Rasterize(keyframe, r.Scene.Materials);
+                pixels = DamageReplayGridRaster.Rasterize(keyframe, r.Scene.Materials, _gridView, _gasMode);
                 // Keep the cache under about 64 MB however large the grids are.
                 if ((long)_gridPixels.Count * pixels.Length > 16_000_000)
                     _gridPixels.Clear();
