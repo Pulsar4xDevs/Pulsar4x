@@ -268,7 +268,8 @@ namespace Pulsar4X.Movement
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;
             while (secondsToItterate > 0)
             {
-                double timeStep = 1;
+                // A part second is a part step: a whole one moved a 33 µs light-time prediction a full second on.
+                double timeStep = Math.Min(1, secondsToItterate);
 
                 var result = OrbitalMath.IntegrateOneStep(
                     position, velocity, manuverDeltaV,
@@ -311,7 +312,8 @@ namespace Pulsar4X.Movement
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;
             while (secondsToItterate > 0)
             {
-                double timeStep = 1;
+                // A part second is a part step: a whole one moved a 33 µs light-time prediction a full second on.
+                double timeStep = Math.Min(1, secondsToItterate);
 
                 Vector3 oldPosition = position;
 

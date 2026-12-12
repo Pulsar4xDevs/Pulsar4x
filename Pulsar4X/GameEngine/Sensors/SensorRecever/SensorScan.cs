@@ -34,6 +34,7 @@ namespace Pulsar4X.Sensors
             {
                 var detectableEntitys = manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
                 sensorAbility.CurrentContacts = new List<(Entity, SensorReturnValues)>();
+                double nextScanS = double.MaxValue;
                 for(int i = 0; i < sensorAbility.InstanceStates.Count; i++)
                 {
                     var sensorAbl = sensorAbility.InstanceStates[i];
@@ -87,8 +88,13 @@ namespace Pulsar4X.Sensors
                         }
                     }
 
-                    manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(sensorAtb.ScanTime), this.TypeName, entity);
+                    nextScanS = Math.Min(nextScanS, sensorAtb.ScanTime);
                 }
+
+                // One rescan for the whole entity: this pass already scanned every sensor. Queuing one per sensor
+                // made each rescan queue as many again, so a ship with two sensors doubled its scans every scan time.
+                if (sensorAbility.InstanceStates.Count > 0)
+                    manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(nextScanS), this.TypeName, entity);
             }
         }
     }

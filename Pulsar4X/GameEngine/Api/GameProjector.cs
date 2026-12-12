@@ -387,11 +387,28 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>() ? new ProjectileView() : null,
-            (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam)
-                ? new BeamView(ToVec3(beam.Positions.Item1), ToVec3(beam.Positions.Item2)) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam) ? ToBeamView(beam, e) : null,
         };
 
         private static Vec3 ToVec3(Pulsar4X.Orbital.Vector3 v) => new(v.X, v.Y, v.Z);
+
+        /// <summary>
+        /// The beam's line on the map. A beam that has not yet hit or missed is drawn from its firer to its target as
+        /// they are now. Its stored endpoints are absolute and frozen at the tick it was fired, while the ships move on
+        /// with their parent (about 15 km/s at Ceres), so they left the line floating beside the ships at the wrong
+        /// angle. A missed beam flies on at light speed and keeps its own last segment.
+        /// </summary>
+        private static BeamView ToBeamView(Pulsar4X.Weapons.BeamInfoDB beam, Entity e)
+        {
+            if (beam.BeamState != Pulsar4X.Weapons.BeamInfoDB.BeamStates.MissedTarget
+                && e.Manager != null
+                && e.Manager.TryGetEntityById(beam.FiredBy, out var firer) && firer.IsValid
+                && firer.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var firerPos)
+                && beam.TargetEntity != null && beam.TargetEntity.IsValid
+                && beam.TargetEntity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var targetPos))
+                return new BeamView(ToVec3(firerPos.AbsolutePosition), ToVec3(targetPos.AbsolutePosition));
+            return new BeamView(ToVec3(beam.Positions.Item1), ToVec3(beam.Positions.Item2));
+        }
 
         private static PositionView ToPositionView(Pulsar4X.Movement.PositionDB p)
             => new(new Vec3(p.AbsolutePosition.X, p.AbsolutePosition.Y, p.AbsolutePosition.Z),

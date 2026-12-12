@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
@@ -85,6 +86,17 @@ namespace Pulsar4X.Weapons
             if (missile.TryGetDataBlob<NewtonMoveDB>(out var moveDB))
                 burn = moveDB.ManuverDeltaV;
             bool burning = burn.Length() > 0;
+
+            // Past the target: in Terminal since the last sample, its ThrustToTarget done (no burn, no order left) and
+            // the range opening. Nothing steers it back, so it would coast on until MaxFlightTime_s (12 h), a live
+            // entity and a map trajectory the whole time. It self-destructs, as at the flight time limit.
+            bool ordersLeft = missile.TryGetDataBlob<ActionQueueDB>(out var queue) && queue.ActionList.Count > 0;
+            if (db.Phase == MissileGuidancePhase.Terminal && db.HasSample && sampleDt > 0 && !burning && !ordersLeft
+                && MissileGuidance.ClosingSpeed_ms(relPos, relVel) < 0)
+            {
+                missile.Destroy();
+                return;
+            }
 
             double dvUsed = 0;
             if (missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrustDB))
