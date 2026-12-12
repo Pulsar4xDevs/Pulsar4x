@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Components;
+using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// The read-only component detail preview in the Component Designer: the part being designed drawn nose left and port down,
+    /// cut into its Shape zones and shaded as in the Ship Designer's layout view, with the armour line of a straddling part, its
+    /// hardpoints, a metre grid and a scale bar. It is redrawn from the live designer every frame, so it follows the sliders, and
+    /// it uses a stepped reference scale so the part visibly grows and shrinks instead of being fitted to the canvas each frame.
+    /// Nothing here edits anything.
+    /// </summary>
+    internal static class ComponentDetailPreview
+    {
+        static readonly Vector4 Background = new(0.07f, 0.08f, 0.10f, 1f);
+        static readonly Vector4 ArmorColour = new(0.5f, 0.75f, 1f, 1f);
+        static readonly Vector4 HardpointColour = new(0.3f, 0.9f, 1f, 1f);
+
+        public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template)
+        {
+            DisplayHelpers.Header("Component Detail",
+                "A read-only preview of the part being designed, drawn nose to the left and port down like the Ship Designer.\n\n" +
+                "It follows the sliders: the size shown is the part's own size in metres from its current volume, on a stepped\n" +
+                "reference scale with a metre grid, so dragging a size slider visibly grows or shrinks it.\n\n" +
+                "Hover over a zone to see its material and its share of the current mass.");
+
+            var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
+            var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
+
+            ImGui.Text(ComponentDetailPreviewMath.DimensionText(footprint));
+            ImGui.SameLine();
+            ImGui.TextColored(Styles.DescriptiveColor, "   " + ComponentDetailPreviewMath.ExposureLabel(spec, ownShape));
+            if (!ownShape)
+            {
+                ImGui.TextColored(Styles.DescriptiveColor, "No shape spec: showing the default the Ship Designer uses.");
+            }
+
+            var avail = ImGui.GetContentRegionAvail();
+            float height = Math.Max(90f, avail.Y - 2f);
+            var size = new Vector2(Math.Max(60f, avail.X), height);
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##component-detail-canvas", size);
+            bool hovered = ImGui.IsItemHovered();
+
+            DrawCanvas(designer, spec, footprint, origin, size, hovered);
+        }
+
+        static void DrawCanvas(ComponentDesigner designer, ComponentShapeSpec spec, ComponentFootprint footprint, Vector2 origin, Vector2 size, bool hovered)
+        {
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + size, true);
+            draw.AddRectFilled(origin, origin + size, U32(Background));
+
+            // Leave room for the orientation label on top and the scale bar at the bottom.
+            float top = ImGui.GetTextLineHeight() + 8f, bottom = 22f;
+            float usableH = Math.Max(20f, size.Y - top - bottom);
+            var scale = ComponentDetailPreviewMath.ScaleFor(footprint, size.X, usableH);
+            double ppm = scale.PxPerM;
+            var centre = new Vector2(origin.X + size.X / 2, origin.Y + top + usableH / 2);
+            Vector2 S(double x, double y)
+            {
+                var (px, py) = ComponentDetailPreviewMath.ToScreen(x, y, centre.X, centre.Y, ppm);
+                return new Vector2((float)px, (float)py);
+            }
+
+            DrawGrid(draw, origin, size, centre, scale);
+
+            var placement = ComponentDetailPreviewMath.PlacementFor(footprint);
+            var category = ShipLayoutView.ColourOf(ShipLayoutView.GroupOf(ComponentDetailPreviewMath.CategoryOf(designer)));
+
+            // The envelope faintly behind the zones.
+            var envA = S(footprint.LengthM / 2, -footprint.WidthM / 2);
+            var envB = S(-footprint.LengthM / 2, footprint.WidthM / 2);
+            draw.AddRectFilled(envA, envB, U32(category with { W = 0.22f }));
+
+            var pieces = ShipLayoutShapes.Project(placement, spec);
+            float minSidePx = (float)(Math.Min(footprint.LengthM, footprint.WidthM) * ppm);
+            bool names = minSidePx >= 40f;
+            foreach (var piece in pieces)
+            {
+                var rgb = ShipLayoutShapes.ZoneColour(piece.Zone, category);
+                DrawZone(draw, S, piece, rgb, 0.82f);
+                if (names)
+                    ZoneName(draw, S, piece);
+            }
+            draw.AddRect(envA, envB, U32(new Vector4(0.75f, 0.8f, 0.9f, 0.95f)), 0, ImDrawFlags.None, 1.5f);
+
+            if (ComponentDetailPreviewMath.ArmorLineOf(spec) is double line)
+                DrawArmorLine(draw, spec, footprint, line, S, envA, envB, origin, size);
+
+            var hardpoints = ShipLayoutShapes.Hardpoints(placement, spec);
+            var mouse = ImGui.GetMousePos();
+            ShapeHardpoint? hoveredHardpoint = null;
+            foreach (var hp in hardpoints)
+            {
+                var p = S(hp.Point.X, hp.Point.Y);
+                draw.AddQuadFilled(p + new Vector2(0, -5), p + new Vector2(5, 0), p + new Vector2(0, 5), p + new Vector2(-5, 0), U32(HardpointColour));
+                draw.AddQuad(p + new Vector2(0, -5), p + new Vector2(5, 0), p + new Vector2(0, 5), p + new Vector2(-5, 0), U32(new Vector4(0, 0, 0, 0.8f)));
+                if (minSidePx >= 60f && hp.Hardpoint.Id.Length > 0)
+                    draw.AddText(p + new Vector2(7, -7), U32(HardpointColour with { W = 0.85f }), hp.Hardpoint.Id);
+                if (hovered && Math.Abs(mouse.X - p.X) + Math.Abs(mouse.Y - p.Y) <= 6f)
+                    hoveredHardpoint = hp.Hardpoint;
+            }
+
+            // Labels and scale bar.
+            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), "<- nose   port v");
+            string gridText = $"grid {ComponentDetailPreviewMath.Metres(ComponentDetailPreviewMath.GridStepM(scale.SpanM))}";
+            var gs = ImGui.CalcTextSize(gridText);
+            draw.AddText(new Vector2(origin.X + size.X - gs.X - 6, origin.Y + 4), U32(Styles.DescriptiveColor), gridText);
+            ScaleBar(draw, origin, size, ppm, scale.SpanM);
+            draw.PopClipRect();
+
+            if (!hovered)
+                return;
+            if (hoveredHardpoint != null)
+            {
+                ImGui.SetTooltip($"Hardpoint: {hoveredHardpoint.Id} ({hoveredHardpoint.Kind})");
+                return;
+            }
+            var plan = ComponentDetailPreviewMath.ToPlan(mouse.X, mouse.Y, centre.X, centre.Y, ppm);
+            var hit = ShipLayoutShapes.ZoneAt(pieces, plan);
+            if (hit != null)
+            {
+                int index = spec.Zones.IndexOf(hit.Zone);
+                if (index >= 0)
+                {
+                    var masses = ComponentDetailPreviewMath.ZoneMasses(spec, designer.ResourceCostValues, designer.MassValue);
+                    ImGui.SetTooltip(ComponentDetailPreviewMath.ZoneTooltip(spec, index, masses, footprint));
+                }
+            }
+        }
+
+        static void DrawGrid(ImDrawListPtr draw, Vector2 origin, Vector2 size, Vector2 centre, PreviewScale scale)
+        {
+            double step = ComponentDetailPreviewMath.GridStepM(scale.SpanM);
+            float px = (float)(step * scale.PxPerM);
+            if (px < 4f)
+                return;
+            uint minor = U32(new Vector4(1, 1, 1, 0.07f));
+            uint axis = U32(new Vector4(1, 1, 1, 0.18f));
+            for (int i = 0; ; i++)
+            {
+                float dx = i * px;
+                if (dx > size.X / 2 + px)
+                    break;
+                uint c = i == 0 ? axis : minor;
+                draw.AddLine(new Vector2(centre.X + dx, origin.Y), new Vector2(centre.X + dx, origin.Y + size.Y), c);
+                if (i > 0)
+                    draw.AddLine(new Vector2(centre.X - dx, origin.Y), new Vector2(centre.X - dx, origin.Y + size.Y), c);
+            }
+            for (int i = 0; ; i++)
+            {
+                float dy = i * px;
+                if (dy > size.Y / 2 + px)
+                    break;
+                uint c = i == 0 ? axis : minor;
+                draw.AddLine(new Vector2(origin.X, centre.Y + dy), new Vector2(origin.X + size.X, centre.Y + dy), c);
+                if (i > 0)
+                    draw.AddLine(new Vector2(origin.X, centre.Y - dy), new Vector2(origin.X + size.X, centre.Y - dy), c);
+            }
+        }
+
+        static void DrawZone(ImDrawListPtr draw, Func<double, double, Vector2> s, ZonePiece piece, Vector4 rgb, float alpha)
+        {
+            var r = piece.Bounds;
+            var a = s(r.MaxX, r.MinY);
+            var b = s(r.MinX, r.MaxY);
+            var min = Vector2.Min(a, b);
+            var max = Vector2.Max(a, b);
+            uint fill = U32(rgb with { W = alpha });
+            uint edge = U32(new Vector4(rgb.X * 0.45f, rgb.Y * 0.45f, rgb.Z * 0.45f, 0.9f));
+            if (piece.OutlineM is { } outline)
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i + 1 < outline.Length; i += 2)
+                        draw.PathLineTo(s(outline[i], outline[i + 1]));
+                    if (pass == 0)
+                        draw.PathFillConcave(fill);
+                    else
+                        draw.PathStroke(edge, ImDrawFlags.Closed, 1f);
+                }
+                return;
+            }
+            switch (piece.Zone.Op)
+            {
+                case ZoneOp.Disc:
+                {
+                    var c = (min + max) / 2;
+                    var radius = (max - min) / 2;
+                    int segments = (int)Math.Clamp(Math.Max(radius.X, radius.Y) * 1.2f, 12f, 96f);
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        for (int i = 0; i < segments; i++)
+                        {
+                            double angle = i * Math.PI * 2 / segments;
+                            draw.PathLineTo(c + new Vector2(radius.X * (float)Math.Cos(angle), radius.Y * (float)Math.Sin(angle)));
+                        }
+                        if (pass == 0)
+                            draw.PathFillConvex(fill);
+                        else
+                            draw.PathStroke(edge, ImDrawFlags.Closed, 1f);
+                    }
+                    break;
+                }
+                case ZoneOp.Shell:
+                {
+                    float scale = max.X - min.X > 0 && r.Length > 0 ? (float)((max.X - min.X) / r.Length) : 1f;
+                    float rim = Math.Min(Math.Max((float)piece.RimM * scale, 1f), Math.Min(max.X - min.X, max.Y - min.Y) / 2);
+                    draw.AddRectFilled(min, new Vector2(max.X, min.Y + rim), fill);
+                    draw.AddRectFilled(new Vector2(min.X, max.Y - rim), max, fill);
+                    draw.AddRectFilled(new Vector2(min.X, min.Y + rim), new Vector2(min.X + rim, max.Y - rim), fill);
+                    draw.AddRectFilled(new Vector2(max.X - rim, min.Y + rim), new Vector2(max.X, max.Y - rim), fill);
+                    draw.AddRect(min, max, edge);
+                    if (rim >= 2f)
+                        draw.AddRect(min + new Vector2(rim, rim), max - new Vector2(rim, rim), edge);
+                    break;
+                }
+                default:
+                    draw.AddRectFilled(min, max, fill);
+                    draw.AddRect(min, max, edge);
+                    break;
+            }
+        }
+
+        static void ZoneName(ImDrawListPtr draw, Func<double, double, Vector2> s, ZonePiece piece)
+        {
+            string text = piece.Zone.Id;
+            if (text.Length == 0)
+                return;
+            var r = piece.Bounds;
+            var min = Vector2.Min(s(r.MaxX, r.MinY), s(r.MinX, r.MaxY));
+            var max = Vector2.Max(s(r.MaxX, r.MinY), s(r.MinX, r.MaxY));
+            var textSize = ImGui.CalcTextSize(text);
+            if (textSize.X + 4f > max.X - min.X || textSize.Y + 2f > max.Y - min.Y)
+                return;
+            var at = (min + max) / 2 - textSize / 2;
+            draw.AddText(at + new Vector2(1f, 1f), U32(new Vector4(0f, 0f, 0f, 0.9f)), text);
+            draw.AddText(at, U32(new Vector4(1f, 1f, 1f, 0.95f)), text);
+        }
+
+        /// <summary>The hull armour line across the part, with the exposed outside portion tinted and labelled.</summary>
+        static void DrawArmorLine(ImDrawListPtr draw, ComponentShapeSpec spec, ComponentFootprint footprint, double line,
+            Func<double, double, Vector2> s, Vector2 envA, Vector2 envB, Vector2 origin, Vector2 size)
+        {
+            float x = s((line - 0.5) * footprint.LengthM, 0).X;
+            bool aft = ComponentDetailPreviewMath.ExposedAft(spec);
+            // Nose left: the aft side is to the right of the line, the fore side to the left.
+            float outA = aft ? x : envA.X;
+            float outB = aft ? envB.X : x;
+            if (outB > outA)
+                draw.AddRectFilled(new Vector2(outA, envA.Y), new Vector2(outB, envB.Y), U32(ArmorColour with { W = 0.16f }));
+            float top = Math.Max(origin.Y + ImGui.GetTextLineHeight() + 6f, envA.Y - 10f);
+            float bottom = Math.Min(origin.Y + size.Y - 20f, envB.Y + 10f);
+            uint c = U32(ArmorColour);
+            for (float y = top; y < bottom; y += 8f)
+                draw.AddLine(new Vector2(x, y), new Vector2(x, Math.Min(y + 5f, bottom)), c, 2f);
+            var label = ImGui.CalcTextSize("armour");
+            draw.AddText(new Vector2(x - label.X / 2, top - label.Y), c, "armour");
+            var outLabel = "outside";
+            var os = ImGui.CalcTextSize(outLabel);
+            float ox = aft ? (x + envB.X) / 2 : (envA.X + x) / 2;
+            if (Math.Abs(outB - outA) > os.X + 4f)
+                draw.AddText(new Vector2(ox - os.X / 2, envB.Y + 2f), U32(ArmorColour with { W = 0.9f }), outLabel);
+        }
+
+        static void ScaleBar(ImDrawListPtr draw, Vector2 origin, Vector2 size, double ppm, double spanM)
+        {
+            double m = ComponentDetailPreviewMath.ScaleBarM(spanM);
+            float px = (float)(m * ppm);
+            var a = origin + new Vector2(8f, size.Y - 10f);
+            uint colour = U32(new Vector4(0.85f, 0.85f, 0.85f, 0.9f));
+            draw.AddLine(a, a + new Vector2(px, 0), colour, 2f);
+            draw.AddLine(a + new Vector2(0, -4f), a + new Vector2(0, 2f), colour, 1f);
+            draw.AddLine(a + new Vector2(px, -4f), a + new Vector2(px, 2f), colour, 1f);
+            draw.AddText(a + new Vector2(px + 4f, -8f), colour, ComponentDetailPreviewMath.Metres(m));
+        }
+
+        static uint U32(Vector4 c) => ImGui.GetColorU32(c);
+    }
+}
+

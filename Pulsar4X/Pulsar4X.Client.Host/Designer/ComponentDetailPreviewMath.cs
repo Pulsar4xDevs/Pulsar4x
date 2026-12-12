@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Components;
+using Pulsar4X.Energy;
+using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
+using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>The component's own size in metres: length fore-aft, width port-starboard, depth through the plan slice.</summary>
+    public readonly record struct ComponentFootprint(double LengthM, double WidthM, double DepthM)
+    {
+        public double PlanAreaM2 => LengthM * WidthM;
+    }
+
+    /// <summary>The scale of the detail preview canvas: how many metres the canvas width spans, and the pixels per metre.</summary>
+    public readonly record struct PreviewScale(double SpanM, double PxPerM);
+
+    /// <summary>How heavy one zone is: its share of the component's structure and that share of the live mass.</summary>
+    public readonly record struct ZoneMassShare(int Index, double MassKg, double Fraction, IReadOnlyDictionary<string, long> Resources);
+
+    /// <summary>
+    /// The pure side of the read-only component detail preview in the Component Designer: the live metre size of the part being
+    /// designed, the stepped reference scale that lets it visibly grow and shrink as the sliders move, where its zones, armour
+    /// line and hardpoints land on the canvas (nose left, port down), and the zone masses for the hover tooltip.
+    /// </summary>
+    public static class ComponentDetailPreviewMath
+    {
+        /// <summary>Smallest size used for a part with no volume, so the drawing never divides by zero.</summary>
+        public const double MinSizeM = 1e-3;
+
+        /// <summary>The part of the canvas the component may fill before the reference span steps up.</summary>
+        public const double FillFraction = 0.84;
+
+        /// <summary>
+        /// The aspect (length over width) the Ship Designer lays this component out with: the Shape envelope's aspect, else the
+        /// design's own aspect ratio, else 1 (see <see cref="ShipDesignLayout.SlotInput"/>).
+        /// </summary>
+        public static double AspectOf(ComponentShapeSpec? ownShape, double designAspectRatio)
+            => ownShape != null ? (ownShape.Envelope.Aspect > 0 ? ownShape.Envelope.Aspect : 1.0)
+                : designAspectRatio > 0 ? designAspectRatio : 1.0;
+
+        /// <summary>
+        /// The component's own physical size from its volume and aspect, taking it as a box with a square cross-section:
+        /// V = L x W x W with L / W = aspect, so W = cbrt(V / aspect). The plan keeps the aspect and the area proportional to the
+        /// volume over the depth exactly as the Ship Designer's layout does (L = sqrt(area x aspect), W = sqrt(area / aspect),
+        /// area = V / depth); only the depth is the part's own width here, since the ship slice depth depends on the hull.
+        /// </summary>
+        public static ComponentFootprint Footprint(double volumeM3, double aspect)
+        {
+            double v = double.IsFinite(volumeM3) ? Math.Max(volumeM3, 0) : 0;
+            double a = double.IsFinite(aspect) && aspect > 0 ? aspect : 1.0;
+            double width = Math.Cbrt(v / a);
+            double length = a * width;
+            if (!(width > 0) || !double.IsFinite(width) || !double.IsFinite(length))
+                return new ComponentFootprint(MinSizeM * a, MinSizeM, MinSizeM);
+            return new ComponentFootprint(Math.Max(length, MinSizeM), Math.Max(width, MinSizeM), Math.Max(width, MinSizeM));
+        }
+
+        /// <summary>The footprint of the live design in the Component Designer.</summary>
+        public static ComponentFootprint FootprintOf(ComponentDesigner designer, ComponentTemplateBlueprint template)
+            => Footprint(designer.VolumeM3Value, AspectOf(template.Shape, 1.0));
+
+        /// <summary>The smallest 1, 2, 5 x 10^n step that is at least <paramref name="value"/>.</summary>
+        static double StepUp(double value)
+        {
+            double p = Math.Pow(10, Math.Floor(Math.Log10(value)));
+            double ratio = value / p;
+            if (ratio <= 1 + 1e-9) return p;
+            if (ratio <= 2 + 1e-9) return 2 * p;
+            if (ratio <= 5 + 1e-9) return 5 * p;
+            return 10 * p;
+        }
+
+        /// <summary>
+        /// The metres the canvas width spans: the smallest 1, 2, 5 x 10^n step that shows the whole component within
+        /// <see cref="FillFraction"/> of the canvas in both directions. It only changes when the part crosses a step, so between
+        /// steps the part grows and shrinks smoothly against the grid as its volume changes.
+        /// </summary>
+        public static double ReferenceSpanM(ComponentFootprint footprint, double canvasWidthPx, double canvasHeightPx)
+        {
+            double w = Math.Max(canvasWidthPx, 1), h = Math.Max(canvasHeightPx, 1);
+            double needed = Math.Max(footprint.LengthM, footprint.WidthM * w / h) / FillFraction;
+            if (!(needed > 0) || !double.IsFinite(needed))
+                needed = 1;
+            return StepUp(needed);
+        }
+
+        /// <summary>The scale for a canvas: the span across its width and the resulting pixels per metre.</summary>
+        public static PreviewScale ScaleFor(ComponentFootprint footprint, double canvasWidthPx, double canvasHeightPx)
+        {
+            double span = ReferenceSpanM(footprint, canvasWidthPx, canvasHeightPx);
+            return new PreviewScale(span, Math.Max(canvasWidthPx, 1) / span);
+        }
+
+        /// <summary>The grid spacing in metres: a 1, 2, 5 x 10^n step of about a tenth of the span.</summary>
+        public static double GridStepM(double spanM) => spanM > 0 ? StepUp(spanM / 10 * (1 - 1e-9)) : 1;
+
+        static double LargestStep(double value)
+        {
+            double p = Math.Pow(10, Math.Floor(Math.Log10(value)));
+            double ratio = value / p;
+            return ratio >= 5 ? 5 * p : ratio >= 2 ? 2 * p : p;
+        }
+
+        /// <summary>The scale bar length in metres: the largest 1, 2, 5 x 10^n that fits in a fifth of the canvas width.</summary>
+        public static double ScaleBarM(double spanM) => spanM > 0 ? LargestStep(spanM / 5) : 1;
+
+        /// <summary>
+        /// A placement of the component alone, centred on the origin, unturned, at its own footprint, so the Ship Designer's
+        /// <see cref="ShipLayoutShapes"/> projection puts the zones and hardpoints exactly where the layout view would.
+        /// </summary>
+        public static SlotPlacement PlacementFor(ComponentFootprint footprint)
+            => new()
+            {
+                SlotId = "preview",
+                ComponentDesignId = "preview",
+                RectM = new RectM(0, 0, footprint.LengthM, footprint.WidthM),
+                RotationDeg = 0,
+            };
+
+        /// <summary>A plan point (metres, +X fore, +Y port) on the canvas. Nose left, port down, like the Ship Designer.</summary>
+        public static (double Px, double Py) ToScreen(double xM, double yM, double centrePx, double centrePy, double pxPerM)
+            => (centrePx - xM * pxPerM, centrePy + yM * pxPerM);
+
+        /// <summary>The plan point under a canvas pixel; the inverse of <see cref="ToScreen"/>.</summary>
+        public static Vec2 ToPlan(double px, double py, double centrePx, double centrePy, double pxPerM)
+            => pxPerM > 0 ? new Vec2(-(px - centrePx) / pxPerM, (py - centrePy) / pxPerM) : new Vec2(0, 0);
+
+        /// <summary>The component's fore and aft edges on the canvas (fore is the left edge).</summary>
+        public static (double LeftPx, double RightPx) EnvelopeX(ComponentFootprint footprint, double centrePx, double pxPerM)
+            => (centrePx - footprint.LengthM / 2 * pxPerM, centrePx + footprint.LengthM / 2 * pxPerM);
+
+        /// <summary>Where the armour line X fraction (0 aft .. 1 fore) falls on the canvas.</summary>
+        public static double ArmorLinePx(double armorLineX, ComponentFootprint footprint, double centrePx, double pxPerM)
+            => centrePx - (armorLineX - 0.5) * footprint.LengthM * pxPerM;
+
+        /// <summary>
+        /// The armour line of an External (straddling) component: the mean of the zones' ArmorLineX, or null when it is not
+        /// External or no zone has one.
+        /// </summary>
+        public static double? ArmorLineOf(ComponentShapeSpec spec)
+        {
+            if (spec.Placement.Exposure != ShapeExposure.External)
+                return null;
+            var lines = spec.Zones.Where(z => z.ArmorLineX != null).Select(z => z.ArmorLineX!.Value).ToList();
+            return lines.Count == 0 ? null : lines.Average();
+        }
+
+        /// <summary>
+        /// Whether the exposed part of a straddling component lies aft of the armour line (an engine) rather than fore (a nose
+        /// sensor). Decided by the faces it must touch; aft when it names neither.
+        /// </summary>
+        public static bool ExposedAft(ComponentShapeSpec spec)
+        {
+            var faces = spec.Placement.Faces;
+            if (faces.HasFlag(ShapeFaces.Fore) && !faces.HasFlag(ShapeFaces.Aft))
+                return false;
+            return true;
+        }
+
+        /// <summary>The shape the preview draws: the template's own, a tank for storage without one, else one solid block.</summary>
+        public static ComponentShapeSpec ShapeFor(ComponentTemplateBlueprint template, ComponentDesigner designer, out bool ownShape)
+        {
+            ownShape = template.Shape != null;
+            if (template.Shape != null)
+                return template.Shape;
+            if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
+                return ComponentShapes.Tank(designer.ResourceCostValues, storage.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? "fuel" : "cargo");
+            return ComponentShapes.Default(designer.ResourceCostValues);
+        }
+
+        /// <summary>What a component is for, from its live attributes; the same first-match order as <see cref="ShipDesignLayout.CategoryOf"/>.</summary>
+        public static CoreCategory CategoryOf(ComponentDesigner designer)
+        {
+            if (designer.TryGetAttribute<NewtonionThrustAtb>(out _) || designer.TryGetAttribute<WarpDriveAtb>(out _))
+                return CoreCategory.Engines;
+            if (designer.TryGetAttribute<GenericBeamWeaponAtb>(out _) || designer.TryGetAttribute<GenericWeaponAtb>(out _))
+                return CoreCategory.Weapons;
+            if (designer.TryGetAttribute<SensorReceiverAtb>(out _))
+                return CoreCategory.Sensors;
+            if (designer.TryGetAttribute<EnergySolarGenerationAtb>(out _))
+                return CoreCategory.Solar;
+            if (designer.TryGetAttribute<PowerPlantAtb>(out _) || designer.TryGetAttribute<EnergyGenerationAtb>(out _))
+                return CoreCategory.Reactor;
+            if (designer.TryGetAttribute<OfficerSlotsAtb>(out _))
+                return CoreCategory.Bridge;
+            if (designer.TryGetAttribute<CrewQuartersAtb>(out _))
+                return CoreCategory.Crew;
+            if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
+                return storage.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? CoreCategory.Fuel : CoreCategory.Cargo;
+            return CoreCategory.Other;
+        }
+
+        /// <summary>The exposure of the shape, worded for the readout.</summary>
+        public static string ExposureLabel(ComponentShapeSpec spec, bool ownShape)
+        {
+            if (!ownShape)
+                return "Internal (no shape spec)";
+            return spec.Placement.Exposure switch
+            {
+                ShapeExposure.External => "External (straddles hull)",
+                ShapeExposure.Surface => "Surface (outside hull)",
+                _ => "Internal",
+            };
+        }
+
+        public static string Metres(double m)
+            => m >= 100 ? m.ToString("0", CultureInfo.InvariantCulture) + " m"
+             : m >= 10 ? m.ToString("0.0", CultureInfo.InvariantCulture) + " m"
+             : m >= 0.1 ? m.ToString("0.00", CultureInfo.InvariantCulture) + " m"
+             : m.ToString("0.###", CultureInfo.InvariantCulture) + " m";
+
+        /// <summary>The dimension readout, e.g. "L 4.20 m  x  W 1.40 m  x  D 1.40 m".</summary>
+        public static string DimensionText(ComponentFootprint f)
+            => $"L {Metres(f.LengthM)}  x  W {Metres(f.WidthM)}  x  D {Metres(f.DepthM)}";
+
+        /// <summary>
+        /// Each zone's share of the component's structure mass (from the live resource costs, split as the damage scene does) and
+        /// that share of the live <paramref name="massPerUnitKg"/>. Empty when the shape has no zones or cannot be split.
+        /// </summary>
+        public static List<ZoneMassShare> ZoneMasses(ComponentShapeSpec spec, IReadOnlyDictionary<string, long> resourceCost, double massPerUnitKg)
+        {
+            var list = new List<ZoneMassShare>();
+            if (spec.Zones.Count == 0)
+                return list;
+            ZoneMassResult result;
+            try
+            {
+                result = ZoneMassNormalizer.Normalize(spec, resourceCost);
+            }
+            catch (ArgumentException)
+            {
+                return list;
+            }
+            double total = result.Zones.Sum(z => (double)z.Total);
+            for (int i = 0; i < result.Zones.Count; i++)
+            {
+                double fraction = total > 0 ? result.Zones[i].Total / total : 0;
+                list.Add(new ZoneMassShare(i, fraction * Math.Max(massPerUnitKg, 0), fraction, result.Zones[i].Masses));
+            }
+            return list;
+        }
+
+        /// <summary>The hover tooltip text for a zone.</summary>
+        public static string ZoneTooltip(ComponentShapeSpec spec, int index, IReadOnlyList<ZoneMassShare> masses, ComponentFootprint footprint)
+        {
+            var zone = spec.Zones[index];
+            var lines = new List<string>
+            {
+                $"{(zone.Id.Length > 0 ? zone.Id : "#" + index)} ({zone.Op}, {zone.Bond})",
+            };
+            if (zone.Contents != null)
+                lines.Add($"Holds: {zone.Contents}");
+            var share = masses.FirstOrDefault(m => m.Index == index);
+            if (masses.Count > 0)
+            {
+                string materials = share.Resources.Count > 0
+                    ? string.Join(", ", share.Resources.OrderByDescending(r => r.Value).ThenBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Key))
+                    : "none";
+                lines.Add($"Material: {materials}");
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Mass: {0:0.#}% of structure, about {1:N0} kg", share.Fraction * 100, share.MassKg));
+            }
+            lines.Add($"Size: {Metres(zone.W * footprint.LengthM)} x {Metres(zone.H * footprint.WidthM)}");
+            if (zone.ArmorLineX is double line && spec.Placement.Exposure == ShapeExposure.External)
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Armour line at X {0:0.###}", line));
+            return string.Join("\n", lines);
+        }
+    }
+}
+

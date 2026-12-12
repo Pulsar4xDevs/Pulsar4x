@@ -178,15 +178,24 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             //ImGui.SetCursorPosY(27f);
 
+            // Right column: statistics and costs on top, the read-only component detail preview in the middle, finalize at the bottom.
             var position = ImGui.GetCursorPos();
-            if (ImGui.BeginChild("ComponentDesignChildWindow2", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.65f), ImGuiChildFlags.Borders))
+            if (ImGui.BeginChild("ComponentDesignChildWindow2", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.36f), ImGuiChildFlags.Borders))
             {
                 GuiCostText(designInfo); //Print cost
             }
             ImGui.EndChild();
 
-            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.662f));
-            if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.34f), ImGuiChildFlags.Borders))
+            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.368f));
+            if (ImGui.BeginChild("ComponentDesignChildWindow4", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.37f), ImGuiChildFlags.Borders))
+            {
+                if (_componentDesigner != null && Template != null)
+                    ComponentDetailPreview.Draw(_componentDesigner, Template);
+            }
+            ImGui.EndChild();
+
+            ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.746f));
+            if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.254f), ImGuiChildFlags.Borders))
             {
                 var sizeAvailable = ImGui.GetContentRegionAvail();
 
