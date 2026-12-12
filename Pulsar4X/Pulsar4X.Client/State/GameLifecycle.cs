@@ -68,7 +68,8 @@ public sealed record GameRules(
     IReadOnlyList<DamageEngineOption> DamageEngines);
 
 /// <summary>A damage engine registered with the running game.</summary>
-public sealed record DamageEngineOption(string Id, string DisplayName);
+/// <param name="Details">Version, capabilities and cost as text, for the picker's tooltip; empty when unknown.</param>
+public sealed record DamageEngineOption(string Id, string DisplayName, string Details = "");
 
 /// <summary>An installed mod, as listed on the new-game menu's mod-selection page.
 /// <see cref="Namespace"/> is the enable-state key.</summary>

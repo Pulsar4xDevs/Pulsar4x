@@ -417,6 +417,8 @@ namespace Pulsar4X.Client
                     bool selected = engine.Id == rules.DamageEngineId;
                     if (ImGui.Selectable($"{engine.DisplayName} ({engine.Id})##{engine.Id}", selected))
                         _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineId = engine.Id });
+                    if (!string.IsNullOrEmpty(engine.Details) && ImGui.IsItemHovered())
+                        SetTooltipUnformatted(engine.Details);
                     if (selected)
                         ImGui.SetItemDefaultFocus();
                 }
