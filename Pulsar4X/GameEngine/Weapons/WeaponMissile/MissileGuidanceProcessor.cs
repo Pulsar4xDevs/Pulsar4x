@@ -15,7 +15,7 @@ namespace Pulsar4X.Weapons
     /// Each run, for every missile: check the straight line between the last position sample and this one for a
     /// detonation (closest approach and fuzes), then step the guidance phase and the facing.
     /// </summary>
-    public class MissileGuidanceProcessor : IHotloopProcessor
+    public class MissileGuidanceProcessor : IFullRateHotloopProcessor
     {
         /// <summary>
         /// One second, the Newtonian movement step. The fuze checks a straight line between two samples; the terminal
@@ -98,8 +98,11 @@ namespace Pulsar4X.Weapons
             // Past the target: in Terminal since the last sample, its ThrustToTarget done (no burn, no order left) and
             // the range opening. Nothing steers it back, so it would coast on until MaxFlightTime_s (12 h), a live
             // entity and a map trajectory the whole time. It self-destructs, as at the flight time limit.
+            // Out of propellant it cannot turn back whatever its queue says (ThrustToTargetCmd ends at its next steering
+            // update, up to 5 s later), so an empty tank with the range opening is a miss as well.
             bool ordersLeft = missile.TryGetDataBlob<ActionQueueDB>(out var queue) && queue.ActionList.Count > 0;
-            if (db.Phase == MissileGuidancePhase.Terminal && db.HasSample && sampleDt > 0 && !burning && !ordersLeft
+            bool outOfPropellant = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) && tank.DeltaV <= ThrustToTargetCmd.MinDeltaV_ms;
+            if (db.Phase == MissileGuidancePhase.Terminal && db.HasSample && sampleDt > 0 && !burning && (!ordersLeft || outOfPropellant)
                 && MissileGuidance.ClosingSpeed_ms(relPos, relVel) < 0)
             {
                 ShipCombatLog.NoteMissileReport(missile, $"missed {ShipCombatLog.TargetNameForLauncher(missile, target)} and self-destructed.", now);

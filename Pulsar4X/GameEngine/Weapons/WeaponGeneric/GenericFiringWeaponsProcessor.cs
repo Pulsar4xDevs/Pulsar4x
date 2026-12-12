@@ -5,7 +5,7 @@ using Pulsar4X.Interfaces;
 
 namespace Pulsar4X.Weapons;
 
-public class GenericFiringWeaponsProcessor : IHotloopProcessor
+public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
 {
     public void Init(Game game)
     {

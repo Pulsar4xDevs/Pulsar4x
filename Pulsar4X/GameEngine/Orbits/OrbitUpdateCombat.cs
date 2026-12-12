@@ -87,7 +87,7 @@ namespace Pulsar4X.Orbits
     /// its marker and is moved by its own processor. Woken by the first marker, which
     /// <see cref="GenericFiringWeaponsDB"/> sets on a ship that opens fire.
     /// </summary>
-    public class OrbitUpdateCombatProcessor : IHotloopProcessor
+    public class OrbitUpdateCombatProcessor : IFullRateHotloopProcessor
     {
         public TimeSpan RunFrequency => TimeSpan.FromSeconds(1);
 

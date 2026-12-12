@@ -18,7 +18,7 @@ namespace Pulsar4X.Weapons;
 /// <see cref="TargetRadiusM"/>) become <see cref="KineticHit"/>s resolved through <see cref="Game.Damage"/>, as
 /// <see cref="BeamWeaponProcessor"/> does for a beam.
 /// </summary>
-public class KineticSalvoProcessor : IHotloopProcessor
+public class KineticSalvoProcessor : IFullRateHotloopProcessor
 {
     public void Init(Game game) { }
 

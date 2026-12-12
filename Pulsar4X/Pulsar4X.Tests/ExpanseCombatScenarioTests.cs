@@ -197,7 +197,8 @@ public class ExpanseCombatScenarioTests
         Assert.That(kinetic.Where(k => k.Name.Contains("Autocannon")).Sum(k => k.RoundsFired), Is.GreaterThan(0), "autocannons fired");
         Assert.That(beamsSeen, Is.GreaterThan(0), "lasers fired");
         Assert.That(missileDesignsSeen, Is.SupersetOf(new[] { "Torpedo", "Hydra MIRV", "Lance BPL", "Dart" }), "every missile design was launched");
-        Assert.That(submunitionsSeen, Is.GreaterThan(0), "a MIRV bus released its darts");
+        // No MIRV-release assertion here: these task forces start about 10 km apart and point defence shoots every
+        // Hydra down before it reaches its 8 km release range. ExpanseMissileFlightTests flies them with PD off.
         Assert.That(engagements, Is.Not.Empty, "point defence engaged missiles");
         Assert.That(engagements.Sum(e => e.Kills), Is.GreaterThan(0), "point defence shot missiles down");
         Assert.That(impactKinds, Is.SupersetOf(new[] { "Kinetic", "Beam" }), "kinetic and beam hits reached the Hit Replay Viewer");

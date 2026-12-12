@@ -438,7 +438,9 @@ namespace Pulsar4X.Engine
                     else
                     {
                         var baseFrequency = proc.RunFrequency;
-                        var scaledFrequency = TimeSpan.FromTicks((long)(baseFrequency.Ticks * FrequencyMultiplier));
+                        // Combat passes keep their one-second cadence in a Background system (see IFullRateHotloopProcessor).
+                        double multiplier = proc is IFullRateHotloopProcessor ? 1.0 : FrequencyMultiplier;
+                        var scaledFrequency = TimeSpan.FromTicks((long)(baseFrequency.Ticks * multiplier));
                         HotLoopProcessorsNextRun[type] = _subStepDateTime + scaledFrequency;
                     }
                 }

@@ -11,7 +11,7 @@ using Pulsar4X.Movement;
 
 namespace Pulsar4X.Weapons;
 
-public class BeamWeaponProcessor : IHotloopProcessor
+public class BeamWeaponProcessor : IFullRateHotloopProcessor
 {
     public void Init(Game game) { }
 

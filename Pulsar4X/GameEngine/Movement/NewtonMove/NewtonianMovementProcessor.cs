@@ -14,7 +14,7 @@ using Pulsar4X.Engine;
 namespace Pulsar4X.Movement
 {
 
-    public class NewtonionMovementProcessor : IHotloopProcessor
+    public class NewtonionMovementProcessor : IFullRateHotloopProcessor
     {
         public NewtonionMovementProcessor()
         {
