@@ -207,4 +207,32 @@ public abstract class DamageEngineConformanceTestsBase
         using var prepared = engine.PrepareScene(TestScene(), null);
         Assert.That(prepared.SceneHash, Is.EqualTo("test-hash-1"));
     }
+
+    [Test]
+    public void ArmorPlatesInPrior_AreTheirOwnStartingPoint()
+    {
+        var engine = CreateEngine();
+        if (!engine.Info.Has(DamageCaps.PriorHealth))
+            Assert.Ignore("engine does not take prior health");
+        var plates = new Dictionary<string, float> { ["plate.fore"] = 0.5f, ["plate.aft"] = 0.5f, ["plate.port"] = 0.5f, ["plate.starboard"] = 0.5f };
+        var prior = HealthState(engine, new Dictionary<string, float>(plates) { ["nose"] = 1f, ["middle"] = 1f, ["tail"] = 1f });
+        var result = Run(engine, SupportedHits(engine, scale: 10), prior: prior);
+        foreach (var c in result.Components)
+        {
+            Assert.That(prior.HealthBySlot.ContainsKey(c.SlotId), Is.True, c.SlotId + " is in the prior state");
+            Assert.That(c.PriorHealth, Is.EqualTo(prior.HealthBySlot[c.SlotId]), c.SlotId);
+            Assert.That(c.NewHealth, Is.LessThanOrEqualTo(c.PriorHealth), c.SlotId);
+        }
+    }
+
+    [Test]
+    public void ArmorPlates_AreNotReported_WhenThePriorStateDoesNotNameThem()
+    {
+        var engine = CreateEngine();
+        if (!engine.Info.Has(DamageCaps.PriorHealth))
+            Assert.Ignore("engine does not take prior health");
+        var prior = HealthState(engine, new Dictionary<string, float> { ["nose"] = 1f, ["middle"] = 1f, ["tail"] = 1f });
+        var result = Run(engine, SupportedHits(engine, scale: 10), prior: prior);
+        Assert.That(result.Components.Select(c => c.SlotId), Has.None.StartsWith("plate."));
+    }
 }

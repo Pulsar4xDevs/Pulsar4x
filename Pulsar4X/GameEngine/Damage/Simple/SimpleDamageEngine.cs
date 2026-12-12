@@ -113,6 +113,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 plans[i] = PlanHit(s, events[i], batch.Seed, i);
 
         var before = new Dictionary<string, float>(s.Health);
+        var armorBefore = new Dictionary<string, float>(s.ArmorHealth);
         var detail = budget.Replay?.Detail ?? ReplayDetail.None;
         var frames = new List<ReplayFrame>();
         var moments = new List<ReplayMoment>();
@@ -124,6 +125,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 continue;
             }
             var hitBefore = new Dictionary<string, float>(s.Health);
+            var armorHitBefore = new Dictionary<string, float>(s.ArmorHealth);
             var rays = new List<ReplayRay>();
             Deposit(s, plans[i], rays);
             double time = i * ReplayStepS;
@@ -137,6 +139,9 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 if (now <= 0)
                     moments.Add(new ReplayMoment(time, "destroyed", slot.Id));
             }
+            foreach (var (plateId, now) in s.ArmorHealth)
+                if (s.ReportsArmor(plateId) && now != armorHitBefore[plateId])
+                    changed[plateId] = now;
             if (detail != ReplayDetail.Moments && (budget.Replay!.MaxFrames <= 0 || frames.Count < budget.Replay.MaxFrames))
                 frames.Add(new ReplayFrame(time, changed, rays));
         }
@@ -151,6 +156,14 @@ public sealed class SimpleDamageEngine : IDamageEngine
             if (now != prior)
                 changes.Add(new ComponentDamage(slot.Id, prior, now, now <= 0));
         }
+        // Armour plates: only ones the prior state names, so an engine run without them (or a test's prior of components only) is unchanged. The game keeps their health.
+        foreach (var plateId in s.ArmorHealth.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            float prior = armorBefore[plateId];
+            float now = s.ArmorHealth[plateId];
+            if (now != prior && s.ReportsArmor(plateId))
+                changes.Add(new ComponentDamage(plateId, prior, now, now <= 0));
+        }
 
         return new DamageResult(DamageStatus.Completed, EngineId, changes, Array.Empty<Breach>(), Array.Empty<DebrisBody>(), Replay: replay);
     }
@@ -158,8 +171,16 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>What one hit does, worked out from geometry alone (so hits can be planned on several threads).</summary>
     sealed class Plan
     {
-        /// <summary>Energy past the armour, J.</summary>
+        /// <summary>Energy past the armour, J, if its plate were whole. <see cref="Deposit"/> redoes it from the plate's health then.</summary>
         public double ThroughJ;
+        /// <summary>Slot id of the armour plate the hit lands on; null when it met none.</summary>
+        public string? PlateId;
+        /// <summary>Energy the whole plate soaks, J (thickness × footprint × strength).</summary>
+        public double PlateStopJ;
+        /// <summary>Area the hit removes from the plate when it is spent in full, m².</summary>
+        public double FootprintM2;
+        /// <summary>Area of the plate's face (its length × the slice depth), m².</summary>
+        public double PlateFaceM2;
         /// <summary>Slots in the order the hit reaches them (kinetic and beam).</summary>
         public List<Slot> Path = new();
         /// <summary>Share of the through energy per slot (blast); null for a path hit.</summary>
@@ -243,6 +264,13 @@ public sealed class SimpleDamageEngine : IDamageEngine
         double armorStopJ = thickness * footprintM2 * strengthJm3;
         plan.IncomingJ = incoming;
         plan.ThroughJ = Math.Max(0, incoming - armorStopJ);
+        if (plate != null)
+        {
+            plan.PlateId = plate.SlotId;
+            plan.PlateStopJ = armorStopJ;
+            plan.FootprintM2 = footprintM2;
+            plan.PlateFaceM2 = Math.Max(plate.BoundsM.Width, plate.BoundsM.Height) * Math.Max(s.Slice.DepthM, 1e-6);
+        }
 
         if (hit is BlastHit)
         {
@@ -303,6 +331,19 @@ public sealed class SimpleDamageEngine : IDamageEngine
             rays.Add(Ray(armor.From, armor.To, plan.IncomingJ));
         double remaining = plan.ThroughJ;
         double wreckJPerKg = plan.Kinetic ? _kineticWreckJPerKg : _wreckJPerKg;
+        if (plan.PlateId != null && s.ArmorHealth.TryGetValue(plan.PlateId, out float plateHealth))
+        {
+            // A damaged plate soaks in proportion to what is left of it (0 is an open hole), and loses the area the hit
+            // removes, so a breach stays open for the next hit.
+            double soaks = Math.Min(plan.IncomingJ, plan.PlateStopJ * plateHealth);
+            remaining = Math.Max(0, plan.IncomingJ - plan.PlateStopJ * plateHealth);
+            if (soaks > 0 && plan.PlateStopJ > 0)
+            {
+                double lost = soaks / plan.PlateStopJ * Math.Min(1, plan.FootprintM2 / plan.PlateFaceM2);
+                float after = (float)(plateHealth - lost);
+                s.ArmorHealth[plan.PlateId] = after <= 1e-6f ? 0f : Math.Clamp(after, 0f, 1f);
+            }
+        }
         if (remaining <= 0)
             return;
         if (plan.Shares != null)
@@ -403,11 +444,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
         public List<Slot> Slots { get; } = new();
         public List<SceneBlock> Armor { get; } = new();
         public Dictionary<string, float> Health { get; } = new();
+        /// <summary>Armour plate health by slot id: what the prior state names, 1 for the rest.</summary>
+        public Dictionary<string, float> ArmorHealth { get; } = new();
+        readonly ShipDamageState? _prior;
         public string SceneHash { get; }
+
+        /// <summary>Whether a result reports this plate: only when the prior state names it (as Pulsar's does for every plate).</summary>
+        public bool ReportsArmor(string plateId) => _prior != null && _prior.HealthBySlot.ContainsKey(plateId);
 
         public Scene(ShipScene scene, ShipDamageState? prior)
         {
             SceneHash = scene.SceneHash;
+            _prior = prior;
             Slice = scene.Slices[0];
             Materials = scene.Materials.ToDictionary(m => m.Key);
             var byId = new Dictionary<string, Slot>();
@@ -430,6 +478,13 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 slot.MassKg += mass;
                 slot.Bounds.Add(block.BoundsM);
                 weighted[block.SlotId] += block.BoundsM.Center * mass;
+            }
+            foreach (var plate in Armor)
+            {
+                float plateHealth = 1f;
+                if (prior != null && prior.HealthBySlot.TryGetValue(plate.SlotId, out var ph))
+                    plateHealth = float.IsFinite(ph) ? Math.Clamp(ph, 0f, 1f) : 1f;
+                ArmorHealth[plate.SlotId] = plateHealth;
             }
             foreach (var slot in Slots)
             {

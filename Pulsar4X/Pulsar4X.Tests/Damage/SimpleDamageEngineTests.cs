@@ -211,4 +211,72 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
         public string SceneHash => "x";
         public void Dispose() { }
     }
+
+    // ---- armour plate health (persistent breaches) ----
+
+    /// <summary>The prior state with the given plate health and every component whole.</summary>
+    static ShipDamageState PriorWithPlates(IDamageEngine engine, Dictionary<string, float> plates)
+    {
+        var health = new Dictionary<string, float> { ["nose"] = 1f, ["middle"] = 1f, ["tail"] = 1f };
+        foreach (var (id, h) in plates)
+            health[id] = h;
+        return HealthState(engine, health);
+    }
+
+    static readonly Dictionary<string, float> WholePlates = new()
+        { ["plate.fore"] = 1f, ["plate.aft"] = 1f, ["plate.port"] = 1f, ["plate.starboard"] = 1f };
+
+    /// <summary>A 100 kg slug carrying 1e7 J: spends 3 MJ on the bow plate (a through hole in 7% of it) and 7 MJ past it.</summary>
+    static KineticHit BigSlug() => new(FromFore, 100, new Vec3d(-Math.Sqrt(2 * 1e7 / 100.0), 0, 0));
+
+    [Test]
+    public void ArmorHit_ReportsTheDamagedPlate_WhenThePriorStateNamesIt()
+    {
+        var engine = Engine();
+        var result = Run(engine, new[] { BigSlug() }, prior: PriorWithPlates(engine, WholePlates));
+        var plate = result.Components.Single(c => c.SlotId == "plate.fore");
+        Assert.That(plate.PriorHealth, Is.EqualTo(1f));
+        Assert.That(plate.NewHealth, Is.InRange(0.9f, 0.95f), "the hit takes the plate's share of the area it punched");
+        Assert.That(result.Components.Where(c => c.SlotId.StartsWith("plate.") && c.SlotId != "plate.fore"), Is.Empty);
+    }
+
+    [Test]
+    public void ArmorHit_IsNotReported_WhenThePriorStateLeavesThePlatesOut()
+    {
+        var engine = Engine();
+        var result = Run(engine, new[] { BigSlug() }, prior: PriorWithPlates(engine, new()));
+        Assert.That(result.Components.Select(c => c.SlotId), Has.None.StartsWith("plate."));
+    }
+
+    [Test]
+    public void BreachedPlate_StopsNothing_AndAHalfPlateStopsHalf()
+    {
+        var engine = Engine();
+        float Nose(float plate) => Health(Run(engine, new[] { BigSlug() }, prior: PriorWithPlates(engine, new(WholePlates) { ["plate.fore"] = plate })), "nose");
+        float whole = Nose(1f), half = Nose(0.5f), hole = Nose(0f);
+        Assert.That(hole, Is.LessThan(half));
+        Assert.That(half, Is.LessThan(whole), "a damaged plate lets more through");
+        float bare = Health(Run(engine, new[] { BigSlug() }, scene: WithArmor(0)), "nose");
+        Assert.That(hole, Is.EqualTo(bare).Within(1e-5f), "an open hole is as good as no armour");
+    }
+
+    [Test]
+    public void SecondHit_StartingFromTheFirstsPlateHealth_WidensTheBreach()
+    {
+        var engine = Engine();
+        var first = Run(engine, new[] { BigSlug() }, prior: PriorWithPlates(engine, WholePlates));
+        float afterFirst = first.Components.Single(c => c.SlotId == "plate.fore").NewHealth;
+        var second = Run(engine, new[] { BigSlug() }, prior: PriorWithPlates(engine, new(WholePlates) { ["plate.fore"] = afterFirst }));
+        var plate = second.Components.Single(c => c.SlotId == "plate.fore");
+        Assert.That(plate.PriorHealth, Is.EqualTo(afterFirst));
+        Assert.That(plate.NewHealth, Is.LessThan(afterFirst));
+    }
+
+    [Test]
+    public void WholePlates_AbsorbingLittle_StayWholeWhenTheHitIsTiny()
+    {
+        var engine = Engine();
+        var result = Run(engine, new[] { Slug(1) }, prior: PriorWithPlates(engine, WholePlates));
+        Assert.That(result.Components.Where(c => c.SlotId == "plate.fore").All(c => c.NewHealth > 0.999f));
+    }
 }

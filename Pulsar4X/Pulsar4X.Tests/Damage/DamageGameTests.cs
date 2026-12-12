@@ -331,7 +331,8 @@ public class DamageGameTests
             Assert.That(record.Scene.ArmorOutlineM, Is.Not.Empty);
             Assert.That(record.Replay!.Frames.Single().Rays, Is.Not.Empty, "the simple engine records its path when a replay is wanted");
             Assert.That(record.ComponentsDamaged, Is.EqualTo(applied.ComponentsDamaged).And.GreaterThan(0));
-            foreach (var change in applied.Result.Components)
+            // Armour plates (armor.*) are in the result too, but a replay's slots are components.
+            foreach (var change in applied.Result.Components.Where(c => !ShipArmor.IsArmorSlot(c.SlotId)))
             {
                 var slot = record.Slots.Single(s => s.SlotId == change.SlotId);
                 Assert.That(slot.HealthBefore, Is.EqualTo(change.PriorHealth), slot.SlotId);

@@ -444,12 +444,16 @@ public sealed class DamageService
         }
     }
 
-    /// <summary>The ship's health by slot, with the engine's own blob when it wrote one for this scene.</summary>
+    /// <summary>The ship's health by slot (components, and the armour plates "armor.*" of <paramref name="scene"/>), with the engine's own blob when it wrote one for this scene.</summary>
     static ShipDamageState PriorState(Entity ship, ShipScene scene, DamageEngineInfo info)
     {
         var health = ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
             ? parts.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent)
             : new Dictionary<string, float>();
+        // The armour plates too, whole unless the ship holds damage for them, so engines report plate damage and a hole stays open.
+        foreach (var block in scene.Slices.SelectMany(sl => sl.Blocks))
+            if (block.Contents == BlockContents.Armor && !health.ContainsKey(block.SlotId))
+                health[block.SlotId] = ShipArmor.GetArmorPlateHealth(ship, block.SlotId);
         if (ship.TryGetDataBlob<ShipDamageStateDB>(out var saved))
         {
             var state = new ShipDamageState(saved.EngineId, saved.EngineVersion, saved.SceneHash, saved.EngineId, health, saved.EngineBlob, saved.BlobSchema);
