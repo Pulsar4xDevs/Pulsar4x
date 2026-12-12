@@ -301,4 +301,52 @@ public class ShipSceneBuilderLayoutTests
         Assert.That(scene.LayoutVersion, Is.EqualTo(design.LayoutVersion + 1));
         Assert.That(ShipSceneBuilder.Build(ship).SceneHash, Is.EqualTo(scene.SceneHash));
     }
+
+    [Test]
+    public void TurnedSolarWingsAndGuns_GiveBlocksInsideTheirPlacement_TurnedWithThem()
+    {
+        var sat = _info.ShipDesigns.Values.Single(d => d.Name == "Sensor Sat");
+        var names = ShipDesignLayout.SlotNames(sat);
+        var scene = ShipSceneBuilder.Build(NewShip(sat));
+        var solar = sat.Layout!.Slots.Where(s => names[s.SlotId].StartsWith("Solar Panel", StringComparison.Ordinal)).ToList();
+        Assert.That(solar.Select(s => s.RotationDeg), Has.Member(180), "a starboard wing is turned half way");
+        foreach (var slot in solar)
+        {
+            var blocks = scene.Slices[0].Blocks.Where(b => b.SlotId == slot.SlotId).ToList();
+            Assert.That(blocks, Is.Not.Empty, names[slot.SlotId]);
+            var r = slot.RectM;
+            foreach (var b in blocks)
+            {
+                Assert.That(b.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-9));
+                Assert.That(b.BoundsM.MaxX, Is.LessThanOrEqualTo(r.MaxX + 1e-9));
+                Assert.That(b.BoundsM.Y, Is.GreaterThanOrEqualTo(r.MinY - 1e-9));
+                Assert.That(b.BoundsM.MaxY, Is.LessThanOrEqualTo(r.MaxY + 1e-9));
+            }
+            // The panel zone is drawn on the wing's root side, so on either flank it starts at the hull.
+            if (r.Centre.Y > 0)
+                Assert.That(blocks.Min(b => b.BoundsM.Y), Is.EqualTo(r.MinY).Within(1e-9), names[slot.SlotId]);
+            else
+                Assert.That(blocks.Max(b => b.BoundsM.MaxY), Is.EqualTo(r.MaxY).Within(1e-9), names[slot.SlotId]);
+        }
+
+        var gunship = _info.ShipDesigns.Values.Single(d => d.Name == "Sanctum Adroit Gunship").Clone(_info);
+        string laser = ShipDesignLayout.SlotNames(gunship).Single(kv => kv.Value == "Laser Weapon #1").Key;
+        var box = gunship.Layout!.ArmorOutlineM.Bounds;
+        ShipDesignLayout.MoveSlot(gunship, laser, ShipDesignLayout.MirrorTwinOf(gunship.Layout, laser), 5, box.MaxY + 1);
+        ShipDesignLayout.DropSlot(gunship, laser, _game.StartingGameData, snap: true, twinId: ShipDesignLayout.MirrorTwinOf(gunship.Layout!, laser));
+        var gun = gunship.Layout!.Find(laser)!;
+        Assert.That(gun.RotationDeg, Is.EqualTo(90));
+        var gunBlocks = ShipSceneBuilder.Build(NewShip(gunship)).Slices[0].Blocks.Where(b => b.SlotId == laser).ToList();
+        Assert.That(gunBlocks, Is.Not.Empty);
+        foreach (var b in gunBlocks)
+        {
+            Assert.That(b.BoundsM.X, Is.GreaterThanOrEqualTo(gun.RectM.MinX - 1e-9));
+            Assert.That(b.BoundsM.MaxX, Is.LessThanOrEqualTo(gun.RectM.MaxX + 1e-9));
+            Assert.That(b.BoundsM.Y, Is.GreaterThanOrEqualTo(gun.RectM.MinY - 1e-9));
+            Assert.That(b.BoundsM.MaxY, Is.LessThanOrEqualTo(gun.RectM.MaxY + 1e-9));
+        }
+        double spanX = gunBlocks.Max(b => b.BoundsM.MaxX) - gunBlocks.Min(b => b.BoundsM.X);
+        double spanY = gunBlocks.Max(b => b.BoundsM.MaxY) - gunBlocks.Min(b => b.BoundsM.Y);
+        Assert.That(spanY, Is.GreaterThan(spanX), "the turned gun runs out from the flank");
+    }
 }

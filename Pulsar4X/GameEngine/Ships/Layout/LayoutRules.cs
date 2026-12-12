@@ -94,7 +94,143 @@ public static class LayoutRules
     };
 
     /// <summary>
-    /// The region an arc must keep clear: a trapezoid starting at the rect's edge that faces the arc direction,
+    /// The face a slot's own frame points out of at rotation 0 (the frame of its template's Shape: +X fore, +Y port). It is the
+    /// first of the slot's own faces in the order fore, aft, port, starboard; with none, aft for engines, port for solar,
+    /// radiators and antennas (wings drawn long across the hull), else fore. A weapon whose template allows fore, port and
+    /// starboard points fore, so on port it is turned a quarter turn to point out of port.
+    /// </summary>
+    public static LayoutFace NaturalFace(LayoutSlotInput slot)
+    {
+        var faces = slot.AllowedFaces;
+        if (faces == LayoutFace.None)
+        {
+            faces = slot.Category switch
+            {
+                CoreCategory.Engines => LayoutFace.Aft,
+                CoreCategory.Solar or CoreCategory.Radiator or CoreCategory.Antenna => LayoutFace.Port,
+                _ => LayoutFace.Fore,
+            };
+        }
+        foreach (var face in new[] { LayoutFace.Fore, LayoutFace.Aft, LayoutFace.Port, LayoutFace.Starboard })
+        {
+            if ((faces & face) != 0)
+                return face;
+        }
+        return LayoutFace.Fore;
+    }
+
+    /// <summary>
+    /// The rotation (counter-clockwise, as <see cref="SlotPlacement.RotationDeg"/>) that turns a slot whose own frame points out
+    /// of <paramref name="natural"/> to point out of <paramref name="face"/>. Port and starboard twins get mirrored turns: a
+    /// fore-pointing gun is 90 on port and 270 on starboard; a port-pointing panel is 0 on port and 180 on starboard.
+    /// </summary>
+    public static int RotationFor(LayoutFace natural, LayoutFace face)
+    {
+        static int Angle(LayoutFace f) => f switch
+        {
+            LayoutFace.Port => 90,
+            LayoutFace.Aft => 180,
+            LayoutFace.Starboard => 270,
+            _ => 0,
+        };
+        return ((Angle(face) - Angle(natural)) % 360 + 360) % 360;
+    }
+
+    /// <summary>The face across the centreline: port and starboard swap, fore and aft stay.</summary>
+    public static LayoutFace MirrorFace(LayoutFace face) => face switch
+    {
+        LayoutFace.Port => LayoutFace.Starboard,
+        LayoutFace.Starboard => LayoutFace.Port,
+        _ => face,
+    };
+
+    /// <summary>
+    /// The face of the armour <paramref name="outline"/> a slot outside or across it sits on: the outward normal of the outline
+    /// edge nearest the rect (touching first, then nearest its centre), turned to the nearest of the four faces. Unlike
+    /// <see cref="FaceOf"/> this follows a tapered or stepped contour, so a panel on the flank beside a narrow nose is on port,
+    /// not fore. A 45-degree edge takes whichever of its two faces <see cref="FaceOf"/> gives, else the fore or aft one.
+    /// Rotations are quarter turns, so a slot on a slope is turned to one of the two faces the slope lies between.
+    /// </summary>
+    public static LayoutFace OutwardFace(RectM rect, Polygon2 outline)
+    {
+        var v = outline.Vertices;
+        if (v.Count < 3)
+            return FaceOf(rect, outline);
+        bool ccw = Polygon2.SignedArea(v) > 0;
+        int best = -1;
+        double bestGap = double.PositiveInfinity, bestCentre = double.PositiveInfinity;
+        for (int i = 0; i < v.Count; i++)
+        {
+            var p = v[i];
+            var q = v[(i + 1) % v.Count];
+            if (p == q)
+                continue;
+            double gap = SegmentRectDistance(p, q, rect);
+            double centre = PointSegmentDistance(rect.Centre, p, q);
+            if (gap < bestGap - 1e-9 || (gap <= bestGap + 1e-9 && centre < bestCentre - 1e-9))
+            {
+                best = i;
+                bestGap = gap;
+                bestCentre = centre;
+            }
+        }
+        if (best < 0)
+            return FaceOf(rect, outline);
+        var e = v[(best + 1) % v.Count] - v[best];
+        var n = ccw ? new Vec2(e.Y, -e.X) : new Vec2(-e.Y, e.X);
+        var foreAft = n.X >= 0 ? LayoutFace.Fore : LayoutFace.Aft;
+        var side = n.Y >= 0 ? LayoutFace.Port : LayoutFace.Starboard;
+        double ax = Math.Abs(n.X), ay = Math.Abs(n.Y);
+        double tie = 1e-6 * (ax + ay);
+        if (ax > ay + tie)
+            return foreAft;
+        if (ay > ax + tie)
+            return side;
+        var guess = FaceOf(rect, outline);
+        return guess == side ? side : foreAft;
+    }
+
+    static double PointSegmentDistance(Vec2 point, Vec2 p, Vec2 q)
+    {
+        var d = q - p;
+        double length2 = d.X * d.X + d.Y * d.Y;
+        double t = length2 > 0 ? Math.Clamp(((point.X - p.X) * d.X + (point.Y - p.Y) * d.Y) / length2, 0, 1) : 0;
+        return (point - (p + d * t)).Length;
+    }
+
+    /// <summary>Distance from the segment p-q to the rect: zero when it touches or crosses it.</summary>
+    static double SegmentRectDistance(Vec2 p, Vec2 q, RectM rect)
+    {
+        // Clip the segment to the rect (Liang-Barsky); any part left means they meet.
+        double t0 = 0, t1 = 1;
+        var d = q - p;
+        bool Clip(double denominator, double numerator)
+        {
+            if (Math.Abs(denominator) < 1e-15)
+                return numerator >= 0;
+            double t = numerator / denominator;
+            if (denominator > 0)
+                t1 = Math.Min(t1, t);
+            else
+                t0 = Math.Max(t0, t);
+            return t0 <= t1;
+        }
+        if (Clip(-d.X, p.X - rect.MinX) && Clip(d.X, rect.MaxX - p.X) && Clip(-d.Y, p.Y - rect.MinY) && Clip(d.Y, rect.MaxY - p.Y))
+            return 0;
+        double best = double.PositiveInfinity;
+        foreach (var c in rect.Corners())
+            best = Math.Min(best, PointSegmentDistance(c, p, q));
+        foreach (var end in new[] { p, q })
+        {
+            double dx = Math.Max(0, Math.Max(rect.MinX - end.X, end.X - rect.MaxX));
+            double dy = Math.Max(0, Math.Max(rect.MinY - end.Y, end.Y - rect.MaxY));
+            best = Math.Min(best, Math.Sqrt(dx * dx + dy * dy));
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The region an arc must keep clear:a trapezoid starting at the rect's edge that faces the arc direction,
     /// widening by tan(half angle) each side, <see cref="ResolvedArc.RangeM"/> long.
     /// </summary>
     public static Polygon2 ArcPolygon(RectM rect, ResolvedArc arc)

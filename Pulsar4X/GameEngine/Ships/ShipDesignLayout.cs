@@ -332,7 +332,9 @@ namespace Pulsar4X.Ships
         /// <paramref name="snap"/>, it snaps against the slot it is next to (<see cref="LayoutSnap.SnapSlot"/>; a straddler onto the
         /// armour), is pinned there and the rest are laid out again, until it stays put (at most <see cref="MaxSnapRounds"/> times).
         /// With <paramref name="twinId"/> (its mirror twin, see <see cref="MirrorTwinOf"/>) the twin is left out of the snap and
-        /// pinned at the mirror image of wherever the slot ends up. False when the design has no layout or no such slot.
+        /// pinned at the mirror image of wherever the slot ends up. When snapping, a surface, external or straddling slot that is
+        /// not mounted on another is first turned to point out of the armour face it is on (<see cref="LayoutRules.OutwardFace"/>,
+        /// <see cref="LayoutRules.RotationFor"/>), and its twin takes the mirrored turn. False when the design has no layout or no such slot.
         /// </summary>
         public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId = null)
         {
@@ -347,11 +349,32 @@ namespace Pulsar4X.Ships
             var inputs = SlotInputs(design, data);
             var style = StyleFor(design.LayoutStyleId);
             double armorM = HullFor(design, style).ArmorThicknessM;
+            var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
+            bool exposed = input != null && input.MountedOnSlotId == null && LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal;
             for (int round = 0; round < MaxSnapRounds; round++)
             {
                 var slot = design.Layout!.Find(slotId);
-                var to = slot != null ? LayoutSnap.SnapSlot(design.Layout, slotId, inputs, style, armorM, twinId) : null;
-                if (slot == null || to == null || to.Value.Centre == slot.RectM.Centre)
+                if (slot == null)
+                    break;
+                // A surface, external or straddling slot turns to point out of the armour face it was dropped on; its twin
+                // takes the mirrored turn.
+                if (exposed)
+                {
+                    var natural = LayoutRules.NaturalFace(input!);
+                    var face = LayoutRules.OutwardFace(slot.RectM, design.Layout.ArmorOutlineM);
+                    int rotation = LayoutRules.RotationFor(natural, face);
+                    if (rotation != slot.RotationDeg)
+                    {
+                        design.PinSlot(slotId, slot.RectM.Centre.X, slot.RectM.Centre.Y, rotation);
+                        var twin = twinId != null ? design.Layout.Find(twinId) : null;
+                        if (twin != null)
+                            design.PinSlot(twin.SlotId, twin.RectM.Centre.X, twin.RectM.Centre.Y, LayoutRules.RotationFor(natural, LayoutRules.MirrorFace(face)));
+                        design.RefreshLayout(data);
+                        slot = design.Layout.Find(slotId)!;
+                    }
+                }
+                var to = LayoutSnap.SnapSlot(design.Layout, slotId, inputs, style, armorM, twinId);
+                if (to == null || to.Value.Centre == slot.RectM.Centre)
                     break;
                 MoveSlot(design, slotId, twinId, to.Value.Centre.X, to.Value.Centre.Y);
                 design.RefreshLayout(data);

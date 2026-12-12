@@ -452,6 +452,14 @@ public sealed class AutoLayoutSolver
                     used[m.Face]++;
                 }
             }
+
+            // Each exposed slot turns to point out of its face; a quarter turn swaps its length and width.
+            foreach (var item in exposed)
+            {
+                item.Rotation = LayoutRules.RotationFor(LayoutRules.NaturalFace(item.Input), item.Face);
+                if (item.Rotation % 180 != 0)
+                    (item.Length, item.Width) = (item.Width, item.Length);
+            }
         }
 
         // ---- Stage 3: armor outline ----
@@ -675,12 +683,12 @@ public sealed class AutoLayoutSolver
         /// </summary>
         private RectM FreeAlongSide(Item item, double centreY)
         {
-            var (lo, hi) = SideRange(item);
+            var (lo, hi, start) = SideRange(item);
             double sign = item.Face == LayoutFace.Starboard ? -1 : 1;
             for (int guard = 0; guard <= _rects.Count; guard++)
             {
                 double y = centreY;
-                var found = Scan(v => new RectM(v, y, item.Length, item.Width), hi, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null, slotsOnly: true);
+                var found = Scan(v => new RectM(v, y, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null, slotsOnly: true);
                 if (found != null)
                     return found.Value;
                 var band = RectM.FromMinMax(lo - item.Length / 2, y - item.Width / 2, hi + item.Length / 2, y + item.Width / 2);
@@ -689,7 +697,7 @@ public sealed class AutoLayoutSolver
                     break;
                 centreY = sign > 0 ? inBand.Max(r => r.MaxY) + _s.MountSpacingM + item.Width / 2 : inBand.Min(r => r.MinY) - _s.MountSpacingM - item.Width / 2;
             }
-            return new RectM(hi, centreY, item.Length, item.Width);
+            return new RectM(start, centreY, item.Length, item.Width);
         }
 
         /// <summary>
@@ -715,18 +723,34 @@ public sealed class AutoLayoutSolver
 
         private RectM? TryAlongSide(Item item, double centreY)
         {
-            var (lo, hi) = SideRange(item);
-            return Scan(v => new RectM(v, centreY, item.Length, item.Width), hi, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null);
+            var (lo, hi, start) = SideRange(item);
+            return Scan(v => new RectM(v, centreY, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null);
         }
 
-        /// <summary>Centre-X range that keeps the item on the straight part of the side.</summary>
-        private (double Lo, double Hi) SideRange(Item item)
+        /// <summary>
+        /// Centre-X range that keeps the item on the straight part of the side, and where the scan starts (the fore end).
+        /// On a hull too short for the surface and external slots bound for this side (a probe with two pairs of solar wings),
+        /// they may run out to the hull's ends, so half of each still lies beside the hull, and the scan starts where the row
+        /// of them, centred on the hull, begins; otherwise the second pair would be pushed out past the tips of the first.
+        /// </summary>
+        private (double Lo, double Hi, double Start) SideRange(Item item)
         {
             double lo = _aftX + _chamfer + item.Length / 2;
             double hi = _foreX - _chamfer - item.Length / 2;
+            if (item.Kind is LayoutMountKind.External or LayoutMountKind.Surface)
+            {
+                var row = _items.Where(i => i.Kind is LayoutMountKind.External or LayoutMountKind.Surface
+                                            && !i.IsTwin && !i.IsPinned && !i.IsMount && i.Face == item.Face).ToList();
+                double needed = row.Sum(i => i.Length) + _s.MountSpacingM * (row.Count - 1);
+                if (needed > _foreX - _aftX - 2 * _chamfer + _s.DistanceToleranceM)
+                {
+                    double mid = (_aftX + _foreX) / 2;
+                    return (_aftX, _foreX, Math.Clamp(mid + needed / 2 - item.Length / 2, _aftX, _foreX));
+                }
+            }
             if (lo > hi)
                 lo = hi = (_aftX + _foreX) / 2;
-            return (lo, hi);
+            return (lo, hi, hi);
         }
 
         private void Commit(Item item, RectM rect)

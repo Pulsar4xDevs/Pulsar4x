@@ -155,9 +155,13 @@ public sealed class LayoutValidator
                 Report(code, slot.SlotId, $"{kind} {slotInput.Category} slot is buried in the hull.");
             }
 
-            var face = LayoutRules.FaceOf(rect, outline);
-            faceById[slot.SlotId] = face;
+            // The face of the contour it sits on; at a step or corner of the contour the face of the hull's bounding box will do too.
             var allowed = LayoutRules.AllowedFaces(slotInput, style);
+            var face = LayoutRules.OutwardFace(rect, outline);
+            var boxFace = LayoutRules.FaceOf(rect, outline);
+            if ((allowed & face) == 0 && (allowed & boxFace) != 0)
+                face = boxFace;
+            faceById[slot.SlotId] = face;
             if ((allowed & face) == 0)
                 Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, $"Slot is on the {face} face; allowed: {allowed}.");
 
