@@ -406,11 +406,108 @@ namespace Pulsar4X.Client.Rendering
             double Side(int u, int v) => ((p[2 * v] - p[2 * u]) * (p[2 * q + 1] - p[2 * u + 1]) - (p[2 * v + 1] - p[2 * u + 1]) * (p[2 * q] - p[2 * u])) * winding;
             return Side(a, b) >= 0 && Side(b, c) >= 0 && Side(c, a) >= 0;
         }
+    }
 
-        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<double[], int[]> TriangleCache = new();
+    /// <summary>
+    /// A filled, shaded external part for the map's true-scale ship drawing, in the ship frame: the part cut into strips across
+    /// its own axis (the component's fore-aft line, see <see cref="Pulsar4X.Api.ExternalPartShape.AftX"/>) like the hull, so it
+    /// reads as a lit cylinder round that axis, plus how near each vertex is to the part's aft end (an engine's exhaust lip).
+    /// Pure geometry, no SDL.
+    /// </summary>
+    public sealed class PartMesh
+    {
+        /// <summary>Vertex positions as flat x,y metres, ship frame.</summary>
+        public double[] Positions { get; }
 
-        /// <summary>The triangulation of a polygon array, worked out once per array (external parts are shared per design).</summary>
-        public static int[] TrianglesOf(double[] poly) => TriangleCache.GetValue(poly, Triangulate);
+        /// <summary>Cylinder brightness of each vertex across the part's axis, 0..1 (see <see cref="HullShading.Brightness"/>).</summary>
+        public double[] Shade { get; }
+
+        /// <summary>How near each vertex is to the part's aft end, 1 on it to 0 at <see cref="ExternalPartShading.LipDepth"/> of the part's length in.</summary>
+        public double[] Lip { get; }
+
+        /// <summary>Three vertex indices per triangle.</summary>
+        public int[] Indices { get; }
+
+        public PartMesh(double[] positions, double[] shade, double[] lip, int[] indices)
+        {
+            Positions = positions;
+            Shade = shade;
+            Lip = lip;
+            Indices = indices;
+        }
+
+        public int VertexCount => Shade.Length;
+
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Api.ExternalPartShape, PartMesh> Cache = new();
+
+        /// <summary>The mesh of a part, built once per part (every ship of a design shares its parts).</summary>
+        public static PartMesh For(Pulsar4X.Api.ExternalPartShape part) => Cache.GetValue(part, Build);
+
+        /// <summary>
+        /// Turns the part's outline so its fore direction (against <c>AftX, AftY</c>) runs along +X, builds it like a hull
+        /// (<see cref="HullMesh.Build"/>: strips across that axis, ear clipping when a cross-section is not one span) and turns it back.
+        /// </summary>
+        public static PartMesh Build(Pulsar4X.Api.ExternalPartShape part)
+        {
+            double len = Math.Sqrt(part.AftX * part.AftX + part.AftY * part.AftY);
+            double fx = len > 0 ? -part.AftX / len : 1, fy = len > 0 ? -part.AftY / len : 0;
+            var poly = Polygon.Open(part.PolygonM);
+            var local = new double[poly.Length];
+            for (int i = 0; i + 1 < poly.Length; i += 2)
+            {
+                local[i] = poly[i] * fx + poly[i + 1] * fy;
+                local[i + 1] = -poly[i] * fy + poly[i + 1] * fx;
+            }
+            var mesh = HullMesh.Build(local);
+            var (minX, _, maxX, _) = Polygon.Bounds(local);
+            double depth = Math.Max((maxX - minX) * ExternalPartShading.LipDepth, 1e-9);
+            int n = mesh.VertexCount;
+            var positions = new double[2 * n];
+            var lip = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double x = mesh.Positions[2 * i], y = mesh.Positions[2 * i + 1];
+                positions[2 * i] = x * fx - y * fy;
+                positions[2 * i + 1] = x * fy + y * fx;
+                lip[i] = Math.Clamp(1 - (x - minX) / depth, 0, 1);
+            }
+            return new PartMesh(positions, mesh.Shade, lip, mesh.Indices);
+        }
+    }
+
+    /// <summary>
+    /// The colours of a shaded external part: its kind's fill lit as a cylinder round its axis (fully for engines, subtly for the
+    /// rest), and on an engine a faint warm rim at the exhaust lip.
+    /// </summary>
+    public static class ExternalPartShading
+    {
+        /// <summary>The lip rim fades out this far in from the part's aft end, as a fraction of the part's length.</summary>
+        public const double LipDepth = 0.12;
+
+        /// <summary>The warm colour the lip of an engine blends towards.</summary>
+        public static readonly (byte r, byte g, byte b) RimColour = (204, 132, 72);
+
+        /// <summary>How much of <see cref="RimColour"/> is mixed in right at the lip.</summary>
+        public const double RimMix = 0.4;
+
+        /// <summary>How strongly a part of this kind is shaded as a cylinder, 0..1: engines fully, the others subtly.</summary>
+        public static double Strength(Pulsar4X.Api.ExternalPartKind kind) => kind == Pulsar4X.Api.ExternalPartKind.Engine ? 1.0 : 0.4;
+
+        /// <summary>
+        /// Colour 0..1 of a part vertex with cylinder <paramref name="brightness"/> (0..1, <see cref="HullShading.Brightness"/>) and
+        /// lip weight <paramref name="lip"/> (0..1). The fill is scaled from 0.45x at an edge to 1.3x on the highlight, eased towards 1x
+        /// by <see cref="Strength"/>; an engine's lip then blends towards <see cref="RimColour"/>.
+        /// </summary>
+        public static (float r, float g, float b) Colour(Pulsar4X.Api.ExternalPartKind kind, double brightness, double lip)
+        {
+            var (r, g, b) = ExternalPartColours.Fill(kind);
+            double edge = HullShading.Ambient;
+            double lit = 0.45 + (1.3 - 0.45) * (Math.Clamp(brightness, edge, 1) - edge) / (1 - edge);
+            double factor = 1 + Strength(kind) * (lit - 1);
+            double rim = kind == Pulsar4X.Api.ExternalPartKind.Engine ? RimMix * Math.Clamp(lip, 0, 1) : 0;
+            float Channel(byte fill, byte warm) => (float)Math.Clamp((fill * factor * (1 - rim) + warm * rim) / 255, 0, 1);
+            return (Channel(r, RimColour.r), Channel(g, RimColour.g), Channel(b, RimColour.b));
+        }
     }
 
     /// <summary>Colours of the external parts drawn on a true-scale ship, muted by kind.</summary>

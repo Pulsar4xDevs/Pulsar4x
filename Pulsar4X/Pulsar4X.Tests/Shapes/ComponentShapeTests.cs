@@ -135,7 +135,7 @@ public class ComponentShapeTests
         var engine = _store.ComponentTemplates["conventional-engine"].Shape!;
         Assert.That(engine.Placement.Exposure, Is.EqualTo(ShapeExposure.External));
         Assert.That(engine.Placement.Faces, Is.EqualTo(ShapeFaces.Aft));
-        Assert.That(engine.Zones[0].Op, Is.EqualTo(ZoneOp.Disc));
+        Assert.That(engine.Zones[0].Op, Is.EqualTo(ZoneOp.Bell));
         Assert.That(_store.ComponentTemplates["solarArray"].Shape!.Placement.Faces, Is.EqualTo(ShapeFaces.Port | ShapeFaces.Starboard));
         Assert.That(_store.ComponentTemplates["fuel-tank"].Shape!.Zones[1].Contents, Is.EqualTo("fuel"));
     }

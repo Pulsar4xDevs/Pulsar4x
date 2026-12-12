@@ -522,6 +522,20 @@ namespace Pulsar4X.Client
                     draw.PathStroke(edge, ImDrawFlags.Closed, thickness);
                     break;
                 }
+                case ZoneOp.Bell:
+                {
+                    var outline = BellProfile.Outline();
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        foreach (var (along, across) in outline)
+                            draw.PathLineTo(toScreen(x0 + (x1 - x0) * along, y0 + (y1 - y0) * across));
+                        if (pass == 0)
+                            draw.PathFillConcave(fill);
+                        else
+                            draw.PathStroke(edge, ImDrawFlags.Closed, thickness);
+                    }
+                    break;
+                }
                 case ZoneOp.Shell:
                 {
                     float t = (float)Math.Min(zone.Thickness * minSide, Math.Min(max.X - min.X, max.Y - min.Y) / 2);

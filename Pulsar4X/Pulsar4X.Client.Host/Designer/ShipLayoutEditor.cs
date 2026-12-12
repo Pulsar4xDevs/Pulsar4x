@@ -653,12 +653,25 @@ namespace Pulsar4X.Client
             ImGui.EndTooltip();
         }
 
-        /// <summary>One zone of a component's shape: a block, a wall round a hollow, or an ellipse.</summary>
+        /// <summary>One zone of a component's shape: a block, a wall round a hollow, an ellipse or a nozzle bell.</summary>
         static void DrawZone(ImDrawListPtr draw, PlanTransform t, ZonePiece piece, Vector4 rgb, float alpha)
         {
             var (min, max) = t.ToScreen(piece.Bounds);
             uint fill = ImGui.GetColorU32(rgb with { W = alpha });
             uint edge = ImGui.GetColorU32(new Vector4(rgb.X * 0.45f, rgb.Y * 0.45f, rgb.Z * 0.45f, 0.9f));
+            if (piece.OutlineM is { } outline)
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i + 1 < outline.Length; i += 2)
+                        draw.PathLineTo(t.ToScreen(outline[i], outline[i + 1]));
+                    if (pass == 0)
+                        draw.PathFillConcave(fill);
+                    else
+                        draw.PathStroke(edge, ImDrawFlags.Closed, 1f);
+                }
+                return;
+            }
             switch (piece.Zone.Op)
             {
                 case ZoneOp.Disc:

@@ -251,7 +251,7 @@ public static class ShipSceneBuilder
         {
             ZoneOp.Shell => new SceneBlock(placement.SlotId, BlockShape.RectangleShell, bounds, materialKey, bond, contents, mass,
                 ThicknessM: zone.Thickness * Math.Min(lengthM, widthM)),
-            ZoneOp.Disc => new SceneBlock(placement.SlotId, BlockShape.Circle, bounds, materialKey, bond, contents, mass,
+            ZoneOp.Disc or ZoneOp.Bell => new SceneBlock(placement.SlotId, BlockShape.Circle, bounds, materialKey, bond, contents, mass,
                 RadiusM: Math.Min(bounds.Width, bounds.Height) / 2),
             _ => new SceneBlock(placement.SlotId, BlockShape.Rectangle, bounds, materialKey, bond, contents, mass),
         };

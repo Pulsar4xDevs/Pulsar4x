@@ -157,15 +157,16 @@ namespace Pulsar4X.Client
             float partAlpha = (float)(_blend * _detail);
             for (int p = 0; p < _parts.Count; p++)
             {
-                var poly = _parts[p].PolygonM;
-                var verts = _partVertices[p] ??= new SDL.Vertex[poly.Length / 2];
-                var (r, g, b) = ExternalPartColours.Fill(_parts[p].Kind);
+                var part = _parts[p];
+                var mesh = PartMesh.For(part);
+                var verts = _partVertices[p] ??= new SDL.Vertex[mesh.VertexCount];
                 for (int i = 0; i < verts.Length; i++)
                 {
+                    var (r, g, b) = ExternalPartShading.Colour(part.Kind, mesh.Shade[i], mesh.Lip[i]);
                     verts[i] = new SDL.Vertex
                     {
-                        Position = ToScreen(poly[2 * i], poly[2 * i + 1]),
-                        Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = b / 255f, A = partAlpha },
+                        Position = ToScreen(mesh.Positions[2 * i], mesh.Positions[2 * i + 1]),
+                        Color = new SDL.FColor { R = r, G = g, B = b, A = partAlpha },
                     };
                 }
             }
@@ -209,15 +210,18 @@ namespace Pulsar4X.Client
                 var verts = _partVertices[p];
                 if (part.OverHull != overHull || verts == null || verts.Length < 3)
                     continue;
-                var triangles = Polygon.TrianglesOf(part.PolygonM);
+                var triangles = PartMesh.For(part).Indices;
                 SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, triangles, triangles.Length);
                 var (r, g, b) = ExternalPartColours.Edge(part.Kind);
                 SDL.SetRenderDrawColor(renderer, r, g, b, edgeAlpha);
                 PolylineBatch.Begin(renderer, camera);
-                for (int i = 0; i < verts.Length; i++)
+                var poly = part.PolygonM;
+                int n = poly.Length / 2;
+                for (int i = 0; i < n; i++)
                 {
-                    var u = verts[i].Position;
-                    var v = verts[(i + 1) % verts.Length].Position;
+                    int j = (i + 1) % n;
+                    var u = ToScreen(poly[2 * i], poly[2 * i + 1]);
+                    var v = ToScreen(poly[2 * j], poly[2 * j + 1]);
                     PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
                 }
                 PolylineBatch.Flush();

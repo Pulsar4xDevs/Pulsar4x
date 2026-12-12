@@ -34,7 +34,7 @@
           {
             "Id": "nozzle",
             "Side": "Aft",
-            "Op": "disc",
+            "Op": "bell",
             "X": 0.0,
             "W": 0.35,
             "H": 0.8,
@@ -189,7 +189,7 @@
           {
             "Id": "nozzle",
             "Side": "Aft",
-            "Op": "disc",
+            "Op": "bell",
             "X": 0.0,
             "W": 0.35,
             "H": 0.8,
@@ -820,7 +820,7 @@
           {
             "Id": "magnetic-nozzle",
             "Side": "Aft",
-            "Op": "disc",
+            "Op": "bell",
             "X": 0.0,
             "W": 0.25,
             "H": 0.9,

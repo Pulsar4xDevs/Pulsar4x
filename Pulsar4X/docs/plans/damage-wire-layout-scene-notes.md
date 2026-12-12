@@ -40,7 +40,7 @@
 5. **Spaced armour skin** (`SpacedArmorOutlineM`) has no blocks. Add a thin plate set, or leave it to 3D engines?
 6. **Pinning** has no API beyond editing `Layout.Slots[i].Pinned`; the designer UI will need one. Answered: see [damage-designer-layout-ui-notes.md](damage-designer-layout-ui-notes.md).
 7. **Clear arcs**: `ClearArcDeg` becomes a cone outward from the placed face with the default range. Is a 120° sensor arc meant as the full or the half angle? Taken as full.
-8. **Zone ellipses** (`Disc`) are blocks of shape Circle with radius half the smaller side, so a long disc zone is a circle, not an ellipse.
+8. **Zone ellipses** (`Disc`) are blocks of shape Circle with radius half the smaller side, so a long disc zone is a circle, not an ellipse. Engine nozzle bells (`Bell`) are drawn as a bell but become the same Circle block.
 9. **Refit ships** lay out their own parts on every hit (not cached), and their layout version is the design's + 1.
 10. **Components' reflectivity** now comes from PartMat `PhotonReflectivityPeak`, whose default 0.85 applies to every PartMat that leaves it out (most). The simple engine reads reflectivity only from armour, so nothing changes yet.
 

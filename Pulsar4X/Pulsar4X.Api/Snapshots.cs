@@ -963,8 +963,10 @@ public enum ExternalPartKind : byte
 /// One zone of a component that shows outside the hull: a closed polygon given as flat x,y pairs in metres, ship frame
 /// (+X nose, +Y port), counter-clockwise, not closed (the last vertex joins the first). <paramref name="OverHull"/> is true
 /// for a surface or external mount, drawn over the hull; false for the outer part of a component that crosses the armour.
+/// (<paramref name="AftX"/>, <paramref name="AftY"/>) is the unit direction of the component's own aft end in the ship frame:
+/// the axis an engine's exhaust leaves along, so the map can shade the part round that axis and light its lip.
 /// </summary>
-public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM);
+public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM, double AftX = -1, double AftY = 0);
 
 public sealed record ShipView(
     string DesignName,

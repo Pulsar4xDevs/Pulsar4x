@@ -21,17 +21,36 @@ namespace Pulsar4X.Ships.Shapes
         {
             var (lengthM, widthM) = Envelope(placement);
             double u0 = (zone.X - 0.5) * lengthM, u1 = (zone.X + zone.W - 0.5) * lengthM;
+            var (v0, v1) = Across(zone, widthM);
+            var a = Turn(placement, u0, v0);
+            var b = Turn(placement, u1, v1);
+            var c = placement.RectM.Centre;
+            return RectM.FromMinMax(c.X + Math.Min(a.X, b.X), c.Y + Math.Min(a.Y, b.Y), c.X + Math.Max(a.X, b.X), c.Y + Math.Max(a.Y, b.Y));
+        }
+
+        /// <summary>
+        /// A point of a zone's own box in the ship frame: <paramref name="along"/> 0 at its aft edge to 1 at its fore edge,
+        /// <paramref name="across"/> 0 at its starboard edge to 1 at its port edge. Turning keeps the winding of an outline.
+        /// </summary>
+        public static Vec2 ZonePoint(SlotPlacement placement, ShapeZone zone, double along, double across)
+        {
+            var (lengthM, widthM) = Envelope(placement);
+            var (v0, v1) = Across(zone, widthM);
+            var p = Turn(placement, (zone.X + zone.W * along - 0.5) * lengthM, v0 + (v1 - v0) * across);
+            var c = placement.RectM.Centre;
+            return new Vec2(c.X + p.X, c.Y + p.Y);
+        }
+
+        // The zone's starboard and port edges (v) in the component's own frame.
+        static (double V0, double V1) Across(ShapeZone zone, double widthM)
+        {
             double h = zone.H * widthM;
-            var (v0, v1) = zone.Side switch
+            return zone.Side switch
             {
                 ShapeSide.Port => (widthM / 2 - h, widthM / 2),
                 ShapeSide.Starboard => (-widthM / 2, -widthM / 2 + h),
                 _ => (-h / 2, h / 2),
             };
-            var a = Turn(placement, u0, v0);
-            var b = Turn(placement, u1, v1);
-            var c = placement.RectM.Centre;
-            return RectM.FromMinMax(c.X + Math.Min(a.X, b.X), c.Y + Math.Min(a.Y, b.Y), c.X + Math.Max(a.X, b.X), c.Y + Math.Max(a.Y, b.Y));
         }
 
         /// <summary>A point of the component's own frame (u fore, v port, from its centre) turned by the placement's rotation.</summary>

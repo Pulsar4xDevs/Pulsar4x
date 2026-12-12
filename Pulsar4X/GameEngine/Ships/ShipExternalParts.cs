@@ -44,6 +44,7 @@ namespace Pulsar4X.Ships
                     continue;
                 var kind = KindOf(input.Category);
                 var spec = ShipDesignLayout.ShapeOf(component, data);
+                var aft = ZonePlacement.Turn(slot, -1, 0);
                 if (mount == LayoutMountKind.Straddle)
                 {
                     var face = LayoutRules.FaceOf(slot.RectM, layout.ArmorOutlineM);
@@ -52,13 +53,13 @@ namespace Pulsar4X.Ships
                     {
                         var outside = ClipOutside(ZonePolygon(slot, zone), face, cut);
                         if (outside != null)
-                            parts.Add(new ExternalPartShape(kind, false, outside));
+                            parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y));
                     }
                 }
                 else
                 {
                     foreach (var zone in spec.Zones)
-                        parts.Add(new ExternalPartShape(kind, true, ZonePolygon(slot, zone)));
+                        parts.Add(new ExternalPartShape(kind, true, ZonePolygon(slot, zone), aft.X, aft.Y));
                 }
             }
             return parts.ToArray();
@@ -75,9 +76,24 @@ namespace Pulsar4X.Ships
             _ => ExternalPartKind.Other,
         };
 
-        /// <summary>A zone's outline on the ship as flat x,y metres, counter-clockwise: its rectangle, or the ellipse inscribed in it for a disc.</summary>
+        /// <summary>
+        /// A zone's outline on the ship as flat x,y metres, counter-clockwise: its rectangle, the ellipse inscribed in it for a disc,
+        /// or the nozzle outline of a bell (<see cref="BellProfile"/>, lip towards the component's aft end).
+        /// </summary>
         public static double[] ZonePolygon(SlotPlacement slot, ShapeZone zone)
         {
+            if (zone.Op == ZoneOp.Bell)
+            {
+                var outline = BellProfile.Outline();
+                var bell = new double[outline.Length * 2];
+                for (int i = 0; i < outline.Length; i++)
+                {
+                    var p = ZonePlacement.ZonePoint(slot, zone, outline[i].Along, outline[i].Across);
+                    bell[2 * i] = p.X;
+                    bell[2 * i + 1] = p.Y;
+                }
+                return bell;
+            }
             var r = ZonePlacement.ZoneBounds(slot, zone);
             if (zone.Op != ZoneOp.Disc)
                 return new[] { r.MinX, r.MinY, r.MaxX, r.MinY, r.MaxX, r.MaxY, r.MinX, r.MaxY };

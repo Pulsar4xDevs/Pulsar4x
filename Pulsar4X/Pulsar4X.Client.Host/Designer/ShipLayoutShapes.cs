@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
 
@@ -9,9 +10,10 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// One zone of a placed component in the ship's plan frame (+X fore, +Y port, metres). <see cref="RimM"/> is the wall
-    /// thickness of a shell zone, 0 for the others.
+    /// thickness of a shell zone, 0 for the others. <see cref="OutlineM"/> is the nozzle outline of a bell zone (flat x,y metres,
+    /// counter-clockwise), null for the others.
     /// </summary>
-    public sealed record ZonePiece(ShapeZone Zone, RectM Bounds, double RimM);
+    public sealed record ZonePiece(ShapeZone Zone, RectM Bounds, double RimM, double[]? OutlineM = null);
 
     /// <summary>A hardpoint of a placed component, in the ship's plan frame.</summary>
     public sealed record HardpointPiece(ShapeHardpoint Hardpoint, Vec2 Point);
@@ -40,7 +42,8 @@ namespace Pulsar4X.Client
             foreach (var zone in spec.Zones)
             {
                 double rim = zone.Op == ZoneOp.Shell ? zone.Thickness * Math.Min(lengthM, widthM) : 0;
-                pieces.Add(new ZonePiece(zone, ZoneBounds(placement, zone), rim));
+                var outline = zone.Op == ZoneOp.Bell ? ShipExternalParts.ZonePolygon(placement, zone) : null;
+                pieces.Add(new ZonePiece(zone, ZoneBounds(placement, zone), rim, outline));
             }
             return pieces;
         }

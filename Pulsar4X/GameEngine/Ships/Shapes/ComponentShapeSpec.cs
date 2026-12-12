@@ -74,6 +74,11 @@ namespace Pulsar4X.Ships.Shapes
         Shell,
         /// <summary>Filled ellipse inscribed in the X/W/H rectangle.</summary>
         Disc,
+        /// <summary>
+        /// Rocket nozzle bell in the X/W/H rectangle (see <see cref="BellProfile"/>): exhaust lip at the aft edge, throat near the
+        /// fore edge. Drawn as a bell; the damage engine takes it as the same circle as a <see cref="Disc"/>.
+        /// </summary>
+        Bell,
     }
 
     /// <summary>How the zone joins its neighbours, for the damage engine's breakage rules.</summary>
