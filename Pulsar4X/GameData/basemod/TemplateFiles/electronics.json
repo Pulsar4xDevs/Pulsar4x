@@ -9,7 +9,7 @@
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "Max(1, 0.05 * Pow([Mass], 0.75))",
+        "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.6))",
         "ResearchCost": "Min(500, 50 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"
@@ -206,7 +206,7 @@
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "Max(1, 0.16 * Pow([Mass], 0.65))",
+        "CrewReq": "Max(1, 0.05 * Pow([Mass], 0.6))",
         "ResearchCost": "[Mass]",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"

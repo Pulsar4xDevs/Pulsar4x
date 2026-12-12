@@ -332,7 +332,7 @@
         "Mass": "PropertyValue('Max Mass') * 1.5 ",
         "Volume": "[Mass] / 200",
         "HTK": "0.5",
-        "CrewReq": "1",
+        "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.55))",
         "ResearchCost": "[Mass]",
         "CreditCost": "[Mass]",
         "BuildPointCost": "[Mass]"

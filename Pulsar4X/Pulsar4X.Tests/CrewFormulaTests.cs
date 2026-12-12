@@ -48,7 +48,7 @@ public class CrewFormulaTests
 
     // ---- sub-linear crew ----
 
-    [TestCase("alcubierre-warp-drive", "Mass", new[] { 500.0, 2000, 8000, 32000 }, new[] { 2, 8, 23, 65 })]
+    [TestCase("alcubierre-warp-drive", "Mass", new[] { 500.0, 2000, 8000, 32000 }, new[] { 1, 2, 5, 14 })]
     [TestCase("general-cargo-hold", "Storage Volume", new[] { 1000.0, 5000, 50000, 500000 }, new[] { 1, 5, 25, 128 })]
     [TestCase("passenger-hold", "Berths", new[] { 100.0, 1000, 10000, 100000 }, new[] { 1, 7, 37, 189 })]
     [TestCase("cargo-Shuttlebay", "Size", new[] { 5000.0, 100000, 1000000 }, new[] { 5, 31, 158 })]
@@ -82,7 +82,7 @@ public class CrewFormulaTests
         Assert.That(laser.MassPerUnit, Is.EqualTo(10100), "the stock laser's mass is unchanged");
         Assert.That(laser.CrewReq, Is.EqualTo(5), "Max(2, 0.02 x mass^0.6); was 10,100");
         Assert.That(fireControl.MassPerUnit, Is.EqualTo(150));
-        Assert.That(fireControl.CrewReq, Is.EqualTo(4), "Max(1, 0.16 x mass^0.65); was 150");
+        Assert.That(fireControl.CrewReq, Is.EqualTo(1), "Max(1, 0.05 x mass^0.6); was 150, then 4");
 
         // Bigger guns and directors need more crew, but less per kg.
         var small = Design("laser-weapon", ("Power Input", 10000), ("Chamber Volume", 500), ("Radiator Volume", 500));
@@ -200,11 +200,12 @@ public class CrewFormulaTests
 
         if (scenario.EndsWith("WarpTechStart"))
         {
-            // One fewer since bridge crew scale with console space^0.75 (2026-11-15 size pass).
-            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(28), "was 20,365");
-            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(51), "was 20,454");
-            Assert.That(crew["Surveyor"], Is.EqualTo(36), "was 103");
-            Assert.That(crew["Colony Ship"], Is.EqualTo(43), "was 126");
+            // Lower again since the crew sanity pass (2026-12-12): warp drive, reactor, sensor and fire control
+            // crew follow 0.01 x mass^0.7, 0.02 x mass^0.6 and 0.05 x mass^0.6 (docs/plans/damage-crew-requirements-notes.md).
+            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(21), "was 20,365, then 28");
+            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(44), "was 20,454, then 51");
+            Assert.That(crew["Surveyor"], Is.EqualTo(32), "was 103, then 36");
+            Assert.That(crew["Colony Ship"], Is.EqualTo(37), "was 126, then 43");
         }
     }
 
