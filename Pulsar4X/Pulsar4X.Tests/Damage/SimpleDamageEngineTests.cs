@@ -86,13 +86,13 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
     [Test]
     public void KineticEnergy_IsHalfMVSquared_SpentOnThePartsAlongTheLine()
     {
-        // 30% of the nose's wreck energy (500 kg × 1e5 J/kg) with no armour: the nose loses 0.3 and nothing behind it is touched.
-        var result = Run(Engine(), new[] { Slug(0.3 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) }, scene: WithArmor(0));
+        // 30% of the nose's wreck energy (500 kg × the kinetic wreck energy) with no armour: the nose loses 0.3 and nothing behind it is touched.
+        var result = Run(Engine(), new[] { Slug(0.3 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg) }, scene: WithArmor(0));
         Assert.That(Health(result, "nose"), Is.EqualTo(0.7f).Within(1e-4));
         Assert.That(Health(result, "middle"), Is.EqualTo(1f));
 
         // 1.5 noses' worth: the nose goes and the rest reaches the middle (1000 kg, both its blocks, one slot).
-        result = Run(Engine(), new[] { Slug(1.5 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) }, scene: WithArmor(0));
+        result = Run(Engine(), new[] { Slug(1.5 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg) }, scene: WithArmor(0));
         Assert.That(result.Components.Single(c => c.SlotId == "nose").Destroyed, Is.True);
         Assert.That(Health(result, "middle"), Is.EqualTo(0.75f).Within(1e-4));
     }
@@ -101,7 +101,7 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
     public void PriorHealth_TheSameHitTakesTheSameShareFromWhereTheSlotStood()
     {
         var engine = Engine();
-        var hit = new[] { Slug(0.3 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) };
+        var hit = new[] { Slug(0.3 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg) };
         var prior = HealthState(engine, new Dictionary<string, float> { ["nose"] = 0.5f, ["middle"] = 1f, ["tail"] = 1f });
         var result = Run(engine, hit, prior: prior, scene: WithArmor(0));
         var nose = result.Components.Single(c => c.SlotId == "nose");
@@ -112,9 +112,9 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
     [Test]
     public void WreckEnergyOption_ChangesHowMuchAHitDoes()
     {
-        var hit = new[] { Slug(0.1 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) };
+        var hit = new[] { Slug(0.1 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg) };
         float normal = Health(Run(Engine(), hit, scene: WithArmor(0)), "nose");
-        float fragile = Health(Run(Engine(options: new() { [SimpleDamageEngine.WreckEnergyOption] = "5e4" }), hit, scene: WithArmor(0)), "nose");
+        float fragile = Health(Run(Engine(options: new() { [SimpleDamageEngine.WreckEnergyOption] = "5.5e6" }), hit, scene: WithArmor(0)), "nose"); // half the kinetic default
         Assert.That(normal, Is.EqualTo(0.9f).Within(1e-4));
         Assert.That(fragile, Is.EqualTo(0.8f).Within(1e-4));
     }
@@ -148,7 +148,7 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
     [Test]
     public void Replay_APathHit_DrawsTheArmourThenEachPartItReached_AlongItsLine()
     {
-        var hit = new[] { Slug(1.5 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg) };
+        var hit = new[] { Slug(1.5 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg) };
         var scene = WithArmor(0.01);
         var result = RunReplay(hit, scene);
         Assert.That(result.Components, Is.EqualTo(Run(Engine(), hit, scene: scene).Components), "recording does not change the outcome");
@@ -168,7 +168,7 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
         Assert.That(rays.All(r => Math.Abs(r.OriginM.Y - 0.1) < 1e-9 && Math.Abs(r.EndM.Y - 0.1) < 1e-9 && r.OriginM.Z == 0), Is.True);
         Assert.That(rays[0].EnergyJ, Is.EqualTo(hit[0].IncomingEnergyJ).Within(1e-6));
         Assert.That(rays[1].EnergyJ, Is.LessThan(rays[0].EnergyJ), "the plate soaked some");
-        Assert.That(rays[2].EnergyJ, Is.EqualTo(rays[1].EnergyJ - 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg).Within(1e-3), "the nose took its whole wreck energy");
+        Assert.That(rays[2].EnergyJ, Is.EqualTo(rays[1].EnergyJ - 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg).Within(1e-3), "the nose took its whole wreck energy");
 
         Assert.That(frame.HealthBySlot.Keys, Is.EquivalentTo(new[] { "nose", "middle" }));
         Assert.That(frame.HealthBySlot["nose"], Is.EqualTo(0f));
@@ -180,7 +180,7 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
     {
         var events = new DamageEvent[]
         {
-            Slug(0.1 * 500 * SimpleDamageEngine.DefaultWreckEnergyJPerKg),
+            Slug(0.1 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg),
             new BlastHit(FromPort, 1e10, 5),
             new BeamHit(FromPort, 5e8, 1, 700, 0.05),
         };

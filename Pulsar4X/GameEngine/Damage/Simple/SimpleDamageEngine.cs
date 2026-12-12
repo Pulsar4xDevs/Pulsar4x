@@ -39,10 +39,25 @@ public sealed class SimpleDamageEngine : IDamageEngine
         | DamageCaps.Replay,
         DamageCost.Instant);
 
-    /// <summary>Energy that wrecks one kilogram of component, J/kg (a tenth of what melting steel from cold takes).</summary>
+    /// <summary>
+    /// Energy that wrecks one kilogram of component under a beam or blast, J/kg (a tenth of what melting steel from cold takes).
+    /// Kinetic hits use <see cref="DefaultKineticWreckEnergyJPerKg"/> instead.
+    /// </summary>
     public const double DefaultWreckEnergyJPerKg = 1e5;
 
-    /// <summary>Option key overriding <see cref="DefaultWreckEnergyJPerKg"/>.</summary>
+    /// <summary>
+    /// Energy that wrecks one kilogram of component under a kinetic hit, J/kg. Calibrated against sandsim Pass 2's raw
+    /// damaged-mass results for a 2 GJ rod (10 kg at 20 km/s) on the Expanse Flashpoint Xerxes and Medina: at the old
+    /// 1e5 J/kg such a rod wrecked 6 components on the Xerxes nose and 9 on the Medina nose, while sandsim only chipped
+    /// the bridge (0.917 / 0.891) behind a destroyed nose sensor on the Medina. At 1.1e7 J/kg the simple engine gives
+    /// Xerxes nose bridge 0.917 and Medina nose sensor destroyed, bridge 0.944; the broadsides chip the cargo holds
+    /// (Xerxes 0.910 vs sandsim 0.983, Medina 0.820 vs 0.945) instead of destroying them. One constant cannot fit all four
+    /// hits exactly, because simple counts cargo, fuel and crew mass in a slot while sandsim leaves contents out of
+    /// structural health. Beams and blasts keep <see cref="DefaultWreckEnergyJPerKg"/>: sandsim does not simulate them.
+    /// </summary>
+    public const double DefaultKineticWreckEnergyJPerKg = 1.1e7;
+
+    /// <summary>Option key overriding both <see cref="DefaultWreckEnergyJPerKg"/> and <see cref="DefaultKineticWreckEnergyJPerKg"/>.</summary>
     public const string WreckEnergyOption = "simple.wreckEnergyJPerKg";
 
     /// <summary>A projectile of unknown material is steel.</summary>
@@ -64,15 +79,17 @@ public sealed class SimpleDamageEngine : IDamageEngine
     public const double ReplayStepS = 0.001;
 
     readonly double _wreckJPerKg;
+    readonly double _kineticWreckJPerKg;
     readonly int _threads;
 
     public SimpleDamageEngine(DamageEngineContext context)
     {
         _threads = Math.Max(1, context.ThreadCount);
         _wreckJPerKg = DefaultWreckEnergyJPerKg;
+        _kineticWreckJPerKg = DefaultKineticWreckEnergyJPerKg;
         if (context.Options.TryGetValue(WreckEnergyOption, out var text)
             && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0)
-            _wreckJPerKg = value;
+            (_wreckJPerKg, _kineticWreckJPerKg) = (value, value);
     }
 
     public DamageEngineInfo Info => StaticInfo;
@@ -147,6 +164,8 @@ public sealed class SimpleDamageEngine : IDamageEngine
         public List<Slot> Path = new();
         /// <summary>Share of the through energy per slot (blast); null for a path hit.</summary>
         public Dictionary<Slot, double>? Shares;
+        /// <summary>True for a kinetic hit, which wrecks at the kinetic wreck energy.</summary>
+        public bool Kinetic;
 
         // For replay rays only.
         /// <summary>Energy arriving at the armour, J (after reflection for a beam, the share reaching the hull for a blast).</summary>
@@ -192,6 +211,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
         switch (hit)
         {
             case KineticHit k:
+                plan.Kinetic = true;
                 incoming = k.IncomingEnergyJ;
                 double rho = k.ProjectileMaterialKey != null && s.Materials.TryGetValue(k.ProjectileMaterialKey, out var pm) ? pm.DensityKgM3 : DefaultProjectileDensityKgM3;
                 double rp = k.ProjectileRadiusM > 0 ? k.ProjectileRadiusM : Math.Cbrt(3 * Math.Max(k.MassKg, 0) / (4 * Math.PI * rho));
@@ -282,6 +302,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
         if (rays != null && plan.ArmorSpan is { } armor && plan.Shares == null && plan.IncomingJ > 0)
             rays.Add(Ray(armor.From, armor.To, plan.IncomingJ));
         double remaining = plan.ThroughJ;
+        double wreckJPerKg = plan.Kinetic ? _kineticWreckJPerKg : _wreckJPerKg;
         if (remaining <= 0)
             return;
         if (plan.Shares != null)
@@ -291,7 +312,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 double share = remaining * plan.Shares[slot];
                 if (rays != null && share > 0)
                     rays.Add(Ray(plan.Burst, slot.Center, share));
-                Wreck(s, slot, share);
+                Wreck(s, slot, share, wreckJPerKg);
             }
             return;
         }
@@ -302,7 +323,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 var (from, to) = plan.Spans[slot];
                 rays.Add(Ray(from, to, remaining));
             }
-            remaining -= Wreck(s, slot, remaining);
+            remaining -= Wreck(s, slot, remaining, wreckJPerKg);
             if (remaining <= 0)
                 break;
         }
@@ -311,12 +332,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
     static ReplayRay Ray(Vec2d from, Vec2d to, double energyJ) => new(new Vec3d(from.X, from.Y, 0), new Vec3d(to.X, to.Y, 0), energyJ);
 
     /// <summary>Spends up to <paramref name="energyJ"/> wrecking a slot; returns the energy it took.</summary>
-    double Wreck(Scene s, Slot slot, double energyJ)
+    static double Wreck(Scene s, Slot slot, double energyJ, double wreckJPerKg)
     {
         float health = s.Health[slot.Id];
         if (health <= 0 || energyJ <= 0)
             return 0;
-        double wholeJ = slot.MassKg * _wreckJPerKg;
+        double wholeJ = slot.MassKg * wreckJPerKg;
         double taken = Math.Min(energyJ, health * wholeJ);
         float after = (float)(health - taken / wholeJ);
         s.Health[slot.Id] = after <= 1e-6f ? 0f : Math.Clamp(after, 0f, 1f);
