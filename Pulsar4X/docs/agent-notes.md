@@ -143,4 +143,9 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 ### NewtonMoveIcon ellipse drift
 
-2026-12-12. Seen on `damage/combat-map-fixes`. `NewtonMoveIcon.CreateEllipsePoints` (also `NewtonSimpleIcon` and `KeIcon`) builds the ellipse with an incremental rotation recurrence. At e ≈ 0.8 the points drift about 2 % off the true radius (a missile at Ceres under thrust, `CombatMapFixesTests.MissileTrajectory_…` measured 2.0 %). It is visually minor. Not fixed; the test allows 10 % for ellipses. `CreatePrimitiveShapes` has exact ellipse builders that could replace it.
+2026-12-12. Seen on `damage/combat-map-fixes`. `NewtonMoveIcon.CreateEllipsePoints` (also `NewtonSimpleIcon` and `KeIcon`) builds the ellipse with an incremental rotation recurrence. At e ≈ 0.8 the points drift about 2 % off the true radius (a missile at Ceres under thrust, `CombatMapFixesTests.MissileTrajectory_…` measured 2.0 %). It is visually minor. Not fixed; the test allows 10 % for ellipses. `CreatePrimitiveShapes` has exact ellipse builders that could replace it. (2026-12-12, `damage/missile-misses`: the ellipse now takes its longitude of periapsis from `GetLongditudeOfPeriapsis`, so a retrograde ellipse is no longer drawn rotated; the drift itself is unchanged.)
+
+### Ships on an OrbitDB jump along their orbit every 5 minutes
+
+2026-12-12. Seen on `damage/missile-misses`. `OrbitProcessor.RunFrequency` is 5 minutes, so the `PositionDB` of a ship on an `OrbitDB` holds still relative to its parent and then jumps (about 60 km at Ceres, 204 m/s × 300 s). Fuzes, beams and the map use `PositionDB`. A missile in flight across a jump loses its target, and `ThrustToTargetCmd` reads one huge target velocity for that update. `OrbitUpdateOftenDB` (1 s) exists for ships in combat but is not used for them. A behaviour change; ask Jon. See [damage-intercept-math-notes.md](plans/damage-intercept-math-notes.md).
+
