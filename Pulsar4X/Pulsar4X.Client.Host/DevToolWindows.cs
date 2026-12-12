@@ -58,6 +58,12 @@ public static class DevToolWindows
         ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
 
         state.RegisterDevTool(new DevToolRegistration(
+            "component-shape-editor", "Show Component Shape Editor",
+            () => ComponentShapeEditorWindow.GetInstance().ToggleActive(),
+            () => ComponentShapeEditorWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "debug-gui", "Show Pulsar GUI Debug Window",
             () => DebugGUIWindow.GetInstance().ToggleActive(),
             () => DebugGUIWindow.GetInstance().GetActive(),
