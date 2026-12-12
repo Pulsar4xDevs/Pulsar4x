@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
@@ -31,8 +32,10 @@ namespace Pulsar4X.Orbits
     {
         /// <summary>
         /// The ships of <paramref name="manager"/> in combat now: each ship with a fire control open fire
-        /// (<see cref="GenericFiringWeaponsDB"/>), each ship one of those fire controls targets, and each ship
-        /// a guided missile in flight targets.
+        /// (<see cref="GenericFiringWeaponsDB"/>), each ship with a fire control engaging
+        /// (<see cref="FireControlAbilityState.IsEngaging"/>) a valid target, each ship one of those fire controls
+        /// targets, each ship a guided missile in flight targets, and each ship that launched a guided missile still
+        /// in flight.
         /// </summary>
         internal static HashSet<Entity> ShipsInCombat(EntityManager manager)
         {
@@ -43,10 +46,29 @@ namespace Pulsar4X.Orbits
                 foreach (var fireControl in firing.FireControlStates)
                     AddShip(ships, manager, fireControl?.Target);
             }
+            foreach (var components in manager.GetAllDataBlobsOfType<ComponentInstancesDB>())
+            {
+                var owner = components.OwningEntity;
+                if (owner == null || !owner.IsValid || !owner.HasDataBlob<ShipInfoDB>())
+                    continue;
+                foreach (var component in components.AllComponents.Values)
+                {
+                    if (!component.HasAblity<FireControlAbilityState>())
+                        continue;
+                    var fireControl = component.GetAbilityState<FireControlAbilityState>();
+                    if (!fireControl.IsEngaging || fireControl.Target == null || !fireControl.Target.IsValid)
+                        continue;
+                    AddShip(ships, manager, owner);
+                    AddShip(ships, manager, fireControl.Target);
+                }
+            }
             foreach (var guidance in manager.GetAllDataBlobsOfType<MissileGuidanceDB>())
             {
                 if (manager.TryGetGlobalEntityById(guidance.TargetId, out var target))
                     AddShip(ships, manager, target);
+                // The ship that launched a missile still in flight stays on the 1 s pass even if it has ceased fire.
+                if (manager.TryGetGlobalEntityById(guidance.LaunchedById, out var launcher))
+                    AddShip(ships, manager, launcher);
             }
             return ships;
         }
@@ -107,6 +129,10 @@ namespace Pulsar4X.Orbits
                 if (entity.TryGetDataBlob<OrbitDB>(out var orbit))
                     Update(orbit, toDate);
             }
+            // Stay awake while guided missiles are in flight, so their targets and launchers are picked up again
+            // even if every marker was dropped (for example a missile whose target was destroyed is retargeted).
+            if (count == 0 && manager.GetAllDataBlobsOfType<MissileGuidanceDB>().Count > 0)
+                return 1;
             return count;
         }
 
