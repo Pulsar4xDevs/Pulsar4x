@@ -140,3 +140,7 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Gunship fore sensor floats above the stepped nose
 
 2026-12-12. Seen on `damage/solar-autorotate`. In the Warp Tech start, the Sanctum Adroit Gunship's Passive Sensor S50 is placed at (28.54, 2.72). The hull under it is at Y 2.05, so it floats about 0.6 m clear. `AutoLayoutSolver.Settle` stops a surface slot when its own clear arc would cross the hull, and on a stepped nose the 60° sensor arc meets the step's 45° slope before the sensor reaches the armour. The validator does not flag it because the bounding-box face (Fore) is allowed. Not fixed; see open questions 2 and 3 in [damage-solar-autorotate-notes.md](plans/damage-solar-autorotate-notes.md).
+
+### NewtonMoveIcon ellipse drift
+
+2026-12-12. Seen on `damage/combat-map-fixes`. `NewtonMoveIcon.CreateEllipsePoints` (also `NewtonSimpleIcon` and `KeIcon`) builds the ellipse with an incremental rotation recurrence. At e ≈ 0.8 the points drift about 2 % off the true radius (a missile at Ceres under thrust, `CombatMapFixesTests.MissileTrajectory_…` measured 2.0 %). It is visually minor. Not fixed; the test allows 10 % for ellipses. `CreatePrimitiveShapes` has exact ellipse builders that could replace it.
