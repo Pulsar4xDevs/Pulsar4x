@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using Pulsar4X.Api;
 using Pulsar4X.Orbital;
 using Pulsar4X.Client.Rendering;
 using SDL3;
@@ -72,13 +74,27 @@ namespace Pulsar4X.Client
         double _blend;
         Shape[]? _outlineShapes;
 
+        // The shaded hull fill, its seams and the external parts, drawn under the outline (see HullMesh, HullDetail).
+        IReadOnlyList<ExternalPartShape>? _parts;
+        HullMesh? _mesh;
+        SDL.Vertex[]? _meshVertices;
+        SDL.Vertex[][]? _partVertices;
+        List<double>? _spine;
+        List<double>? _ribs;
+        int _ribCount;
+        double _detail;
+        // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
+        double _cos, _sin, _ppm, _cx, _cy;
+
         /// <summary>Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source.</summary>
-        public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource) : this(position)
+        public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
+            IReadOnlyList<ExternalPartShape>? externalParts = null) : this(position)
         {
             if (hullOutlineM != null && hullOutlineM.Length >= 6)
             {
                 _hull = hullOutlineM;
                 _hullLengthM = TrueScaleOutline.Extent(hullOutlineM).lengthM;
+                _parts = externalParts;
             }
             _tint = tint;
             _headingSource = headingSource;
@@ -88,6 +104,7 @@ namespace Pulsar4X.Client
         {
             _outlineShapes = null;
             _blend = 0;
+            _detail = 0;
             if (_hull == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
@@ -103,6 +120,124 @@ namespace Pulsar4X.Client
             {
                 new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y), Color = colour }
             };
+
+            _cos = Math.Cos(_lastHeading);
+            _sin = Math.Sin(_lastHeading);
+            _ppm = ppm;
+            _cx = centre.X;
+            _cy = centre.Y;
+            double lengthPx = _hullLengthM * ppm;
+            _detail = HullDetail.Blend(lengthPx);
+
+            _mesh ??= HullMesh.For(_hull);
+            _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
+            float alpha = (float)_blend;
+            for (int i = 0; i < _mesh.VertexCount; i++)
+            {
+                var (r, g, b) = HullShading.Colour(_mesh.Shade[i], _tint);
+                _meshVertices[i] = new SDL.Vertex
+                {
+                    Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
+                };
+            }
+
+            if (_detail <= 0)
+                return;
+            _spine ??= HullDetail.Spine(_hull);
+            int ribs = HullDetail.RibCount(lengthPx);
+            if (_ribs == null || ribs != _ribCount)
+            {
+                _ribs = HullDetail.Ribs(_hull, ribs);
+                _ribCount = ribs;
+            }
+            if (_parts == null || _parts.Count == 0)
+                return;
+            _partVertices ??= new SDL.Vertex[_parts.Count][];
+            float partAlpha = (float)(_blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var poly = _parts[p].PolygonM;
+                var verts = _partVertices[p] ??= new SDL.Vertex[poly.Length / 2];
+                var (r, g, b) = ExternalPartColours.Fill(_parts[p].Kind);
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    verts[i] = new SDL.Vertex
+                    {
+                        Position = ToScreen(poly[2 * i], poly[2 * i + 1]),
+                        Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = b / 255f, A = partAlpha },
+                    };
+                }
+            }
+        }
+
+        // A ship-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
+        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        {
+            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm),
+        };
+
+        // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
+        void DrawTrueScale(IntPtr renderer, Camera camera)
+        {
+            if (_mesh == null || _meshVertices == null)
+                return;
+            SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
+            SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+            if (_detail > 0)
+                DrawParts(renderer, camera, overHull: false);
+            SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+            if (_detail > 0)
+            {
+                double a = _blend * _detail;
+                DrawSegments(renderer, camera, _ribs, (28, 30, 36), TrueScaleOutline.ScaleAlpha(110, a));
+                DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
+                DrawParts(renderer, camera, overHull: true);
+            }
+            SDL.SetRenderDrawBlendMode(renderer, oldMode);
+        }
+
+        void DrawParts(IntPtr renderer, Camera camera, bool overHull)
+        {
+            if (_parts == null || _partVertices == null)
+                return;
+            byte edgeAlpha = TrueScaleOutline.ScaleAlpha(200, _blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var verts = _partVertices[p];
+                if (part.OverHull != overHull || verts == null || verts.Length < 3)
+                    continue;
+                var triangles = Polygon.TrianglesOf(part.PolygonM);
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, triangles, triangles.Length);
+                var (r, g, b) = ExternalPartColours.Edge(part.Kind);
+                SDL.SetRenderDrawColor(renderer, r, g, b, edgeAlpha);
+                PolylineBatch.Begin(renderer, camera);
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    var u = verts[i].Position;
+                    var v = verts[(i + 1) % verts.Length].Position;
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
+        }
+
+        // Ship-frame line segments as x0,y0,x1,y1 quads.
+        void DrawSegments(IntPtr renderer, Camera camera, List<double>? segments, (byte r, byte g, byte b) colour, byte alpha)
+        {
+            if (segments == null || alpha == 0)
+                return;
+            SDL.SetRenderDrawColor(renderer, colour.r, colour.g, colour.b, alpha);
+            PolylineBatch.Begin(renderer, camera);
+            for (int i = 0; i + 3 < segments.Count; i += 4)
+            {
+                var u = ToScreen(segments[i], segments[i + 1]);
+                var v = ToScreen(segments[i + 2], segments[i + 3]);
+                PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+            }
+            PolylineBatch.Flush();
         }
 
 
@@ -303,6 +438,7 @@ namespace Pulsar4X.Client
             DrawIcon(rendererPtr, camera);
             if (_outlineShapes != null)
             {
+                DrawTrueScale(rendererPtr, camera);
                 var iconShapes = DrawShapes;
                 DrawShapes = _outlineShapes;
                 base.Draw(rendererPtr, camera);

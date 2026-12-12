@@ -1275,7 +1275,20 @@ namespace Pulsar4X.Engine.Api
                 minX = Math.Min(minX, flat[i]); maxX = Math.Max(maxX, flat[i]);
                 minY = Math.Min(minY, flat[i + 1]); maxY = Math.Max(maxY, flat[i + 1]);
             }
-            return view with { HullOutlineM = flat, HullLengthM = maxX - minX, HullWidthM = maxY - minY };
+            return view with { HullOutlineM = flat, HullLengthM = maxX - minX, HullWidthM = maxY - minY, ExternalParts = ExternalPartsOf(shipInfo) };
+        }
+
+        // One external-parts array per design layout, shared by every ship of the design like the hull outline.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Ships.Layout.ShipLayout, ExternalPartShape[]> ExternalPartsCache = new();
+
+        /// <summary>The parts of the design's components that show outside its hull (see <see cref="ShipExternalParts"/>), or null with no layout.</summary>
+        private static ExternalPartShape[]? ExternalPartsOf(ShipInfoDB shipInfo)
+        {
+            var design = shipInfo.Design;
+            var layout = design?.Layout;
+            if (layout == null)
+                return null;
+            return ExternalPartsCache.GetValue(layout, _ => ShipExternalParts.Of(design!, shipInfo.OwningEntity?.Manager?.Game?.StartingGameData));
         }
 
         private static ShipView ToShipView(ShipInfoDB shipInfo, Entity ship, int factionId)

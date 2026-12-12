@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
 using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Tests;
@@ -48,6 +49,47 @@ public class MapOutlineSnapshotTests
             Assert.That(ReferenceEquals(view.HullOutlineM, again.HullOutlineM), Is.True, "the outline array is shared across projections");
         }
         TestContext.Out.WriteLine(string.Join(", ", ships.Select(s => s.GetView<ShipView>()!).Select(v => $"{v.DesignName} {v.HullLengthM:F1}x{v.HullWidthM:F1} m")));
+
+        // External parts: shared per design, only from surface, external or straddling slots, and a straddler only outside the hull.
+        var data = game.StartingGameData;
+        int withParts = 0;
+        foreach (var entity in system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+        {
+            var snap = first.Entities.SingleOrDefault(e => e.Id == entity.Id);
+            var view = snap?.GetView<ShipView>();
+            if (view == null)
+                continue;
+            var design = entity.GetDataBlob<ShipInfoDB>().Design;
+            Assert.That(view.ExternalParts, Is.Not.Null, $"{view.DesignName} has a layout, so a parts list");
+            var again = second.Entities.Single(e => e.Id == entity.Id).GetView<ShipView>()!;
+            Assert.That(ReferenceEquals(view.ExternalParts, again.ExternalParts), Is.True, "the parts array is shared across projections");
+            var twin = first.Entities.Where(e => e.Id != entity.Id && e.GetView<ShipView>() is { } v && v.HullOutlineM == view.HullOutlineM)
+                .Select(e => e.GetView<ShipView>()!).FirstOrDefault();
+            if (twin != null)
+                Assert.That(ReferenceEquals(view.ExternalParts, twin.ExternalParts), Is.True, "ships of one design share the parts array");
+            if (view.ExternalParts!.Count > 0)
+                withParts++;
+
+            var inputs = ShipDesignLayout.SlotInputs(design, data).ToDictionary(i => i.SlotId);
+            var exposed = design.Layout!.Slots.Where(s => LayoutRules.ClassifyKind(inputs[s.SlotId]) != LayoutMountKind.Internal).ToList();
+            var hull = view.HullOutlineM!.ToArray();
+            var mesh = Pulsar4X.Client.Rendering.HullMesh.Build(hull);
+            Assert.That(mesh.Strips && mesh.Indices.Length > 0, Is.True, $"{view.DesignName}: the hull is shaded in cross-section strips");
+            foreach (var part in view.ExternalParts)
+            {
+                var (minX, minY, maxX, maxY) = Pulsar4X.Client.Rendering.Polygon.Bounds(part.PolygonM);
+                Assert.That(exposed.Any(s => minX >= s.RectM.MinX - 1e-6 && maxX <= s.RectM.MaxX + 1e-6 && minY >= s.RectM.MinY - 1e-6 && maxY <= s.RectM.MaxY + 1e-6),
+                    Is.True, $"{view.DesignName}: a {part.Kind} part lies within a non-internal slot");
+                if (part.OverHull)
+                    continue;
+                // The outer part of a straddler: its middle is outside the hull (even-odd along the line through it).
+                double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+                int crossings = Pulsar4X.Client.Rendering.Polygon.CrossingsAlongY(hull, cy).Count(x => x < cx);
+                Assert.That(crossings % 2, Is.EqualTo(0), $"{view.DesignName}: the {part.Kind} part at ({cx:F2}, {cy:F2}) protrudes");
+            }
+            TestContext.Out.WriteLine($"{view.DesignName}: {view.ExternalParts.Count} parts ({string.Join(", ", view.ExternalParts.GroupBy(p => (p.Kind, p.OverHull)).Select(g => $"{g.Key.Kind}{(g.Key.OverHull ? " over" : "")} x{g.Count()}"))})");
+        }
+        Assert.That(withParts, Is.GreaterThan(0), "some ship shows external parts");
 
         var missiles = first.Entities.Where(e => e.HasView<ProjectileView>()).ToList();
         Assert.That(missiles, Is.Not.Empty, "Medina launched missiles");

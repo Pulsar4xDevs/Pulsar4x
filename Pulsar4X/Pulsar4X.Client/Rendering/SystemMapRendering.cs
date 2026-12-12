@@ -330,7 +330,7 @@ namespace Pulsar4X.Client.Rendering
             {
                 var shipView = entity.GetView<ShipView>()!;
                 AddEntityIcon(entity, new ShipIcon(position, shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray(),
-                    TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity)));
+                    TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity), shipView.ExternalParts));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

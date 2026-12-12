@@ -947,6 +947,25 @@ public sealed record InstallationGroup(
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
     bool CanStore);
 
+/// <summary>What an external part of a ship is, for the map's colouring. From the component's layout category.</summary>
+public enum ExternalPartKind : byte
+{
+    Other,
+    Engine,
+    Weapon,
+    Sensor,
+    Radiator,
+    Solar,
+    Antenna,
+}
+
+/// <summary>
+/// One zone of a component that shows outside the hull: a closed polygon given as flat x,y pairs in metres, ship frame
+/// (+X nose, +Y port), counter-clockwise, not closed (the last vertex joins the first). <paramref name="OverHull"/> is true
+/// for a surface or external mount, drawn over the hull; false for the outer part of a component that crosses the armour.
+/// </summary>
+public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM);
+
 public sealed record ShipView(
     string DesignName,
     int CrewRequired = 0,
@@ -970,6 +989,13 @@ public sealed record ShipView(
 
     /// <summary>Width of the hull outline, metres; 0 with no outline.</summary>
     public double HullWidthM { get; init; }
+
+    /// <summary>
+    /// The parts of the design's components that show outside the hull, ship frame like <see cref="HullOutlineM"/>: every zone
+    /// of a surface or external component, and only the part outside the armour of a component that crosses it (an engine
+    /// bell, a turret). Null when the design has no layout. The same array instance is shared by every ship of a design.
+    /// </summary>
+    public IReadOnlyList<ExternalPartShape>? ExternalParts { get; init; }
 
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }
