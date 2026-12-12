@@ -28,6 +28,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 
 | Plan | Status |
 |---|---|
+| [Hit Replay keyframe grid](plans/damage-replay-grid-notes.md) | Built 2026-12-12, tests pass, **not played**. Delete once played. The Hit Replay Viewer plays `ReplayKeyframe` cell grids as a texture under the component overlay; "Load demo grid (dev)" shows a made-up one. Row orientation assumption and material palette inside. Open questions for Jon. |
 | [Battery Bank log slider](plans/battery-log-slider.md) | Built, tests pass, **not played**. Delete once played. Ship Battery Bank Mass slider is log scale and snaps to 25 kg, opted in by `"LogScale": true` on the template property. Open questions for Jon. |
 | [Designer log-scale sliders](plans/designer-log-sliders.md) | Built 2026-12-11, tests pass, **not played**. Delete once played. A decimal log slider (`SliderDoubleLog`); log scale on 20 whole-number and 25 decimal basemod sliders; 19 decimal sliders that only take whole numbers are now whole-number sliders. Tables of conversions and of the decimals kept. Open questions for Jon. |
 | [Playtest fixes 10 Dec 2026](plans/playtest-fixes-20261210.md) | Built, tests pass, **not played**. Delete once played. Designer crash on a locked resource, short money ($1.25M), prototype (P) parts, drag insertion line. Open questions for Jon. |
