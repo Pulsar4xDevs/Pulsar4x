@@ -51,6 +51,78 @@ Two further changes were needed for the hits to register:
 
 ## Open questions for Jon
 
-- Ships on an `OrbitDB` move on the map only every 5 minutes, and then jump along their orbit (about 60 km at Ceres). A missile in flight across that jump loses its target. Should ships in combat use `OrbitUpdateOftenDB` (1 s)? Not changed here. It is also in `agent-notes.md`.
+- ~~Should ships in combat use `OrbitUpdateOftenDB` (1 s)?~~ Approved; done in ADA-137 below, with a marker instead of `OrbitUpdateOftenDB`.
 - Is a 1 s missile guidance pass acceptable? With it, the 1-hour Ceres step test still runs in about 7 s. `ExpanseCombatScenarioTests` (point defence kill counts) was not run, by the test rule for this task.
 - Should a missile that has gone past its target turn back for another pass when it still has propellant? It does not now.
+
+# Ships in combat move every second (ADA-137)
+
+Built on `damage/combat-orbit-tick`, focused tests pass, **not played**.
+
+Jon approved moving ships in combat every second instead of every 5 minutes. Out of combat a ship on an `OrbitDB` keeps the 5-minute `OrbitProcessor` pass and its jumps (about 60 km at Ceres).
+
+## What changed
+
+- **`OrbitUpdateCombatDB`** (new, `GameEngine/Orbits/OrbitUpdateCombat.cs`) is an empty marker datablob, like `OrbitUpdateSlowDB`. The ship keeps its plain `OrbitDB`.
+- **`OrbitUpdateCombatProcessor`** is a 1 s hotloop on that marker. Each pass it works out which ships are in combat (`CombatOrbits.ShipsInCombat`), adds the marker to new ones, drops it from ships that are no longer in combat, and moves each marked ship on an `OrbitDB` to where its orbit puts it now. The maths is the same as the 5-minute pass (`OrbitProcessor.TryRelativePosition`, then `MoveStateProcessor.ProcessForType`), so the two passes agree. A marked ship under thrust or warp is skipped; `NewtonMoveDB` and the others move it as before.
+- **`GenericFiringWeaponsDB.OnSetToEntity`** marks the ship that opens fire. That first marker wakes the processor, which sleeps while no ship carries one (hotloops with nothing to do stop until a datablob of their type is set).
+- **`ThrustToTargetCmd`** now steers only from the instance pass (new `ManagerSubPulse.HotloopsRunning`). Missile guidance gives the order from inside its hotloop pass, which runs before the orbit and movement passes of that second. The first target sample was therefore a second old but stamped with the current time. With moving targets the next update read twice the target's velocity, and 104 missiles passed 150 to 620 m wide with 1,400 to 2,000 m/s still unused. The 10-minute `ActionQueueDB` pass could hit an update the same way. Under a hotloop the order now re-queues itself for the instance pass of the same second.
+
+### "In combat"
+
+A ship (`ShipInfoDB`) in the same system is in combat while any of these holds:
+
+1. it has a fire control set to open fire (it carries `GenericFiringWeaponsDB`);
+2. an open fire control in the system targets it (`GenericFiringWeaponsDB.FireControlStates[i].Target`);
+3. a guided missile in flight targets it (`MissileGuidanceDB.TargetId`).
+
+Each pass reads only these two datablob lists, so the check costs little. It is decided again every second (every 10 s in a system nobody watches, from `FrequencyMultiplier`). The marker is dropped on the first pass after none holds. Not included: sensor contacts, hostile ships merely in range, point defence firing by itself, and kinetic or beam shots in flight. A ship under point-defence fire from missiles is covered by rule 3.
+
+### Why a marker and not `OrbitUpdateOftenDB`
+
+`OrbitUpdateOftenDB` derives from `OrbitDB`. The datablob store is keyed by exact type (`EntityManager.SetDataBlob` stores by `dataBlob.GetType()`), so a ship carrying it has no `OrbitDB` for `TryGetDataBlob<OrbitDB>`, `GetDataBlob<OrbitDB>`, `HasDataBlob<OrbitDB>` or `GetAllDataBlobsOfType<OrbitDB>`. There are 156 such lookups outside the tests, in 45 files: movement and planners (27 files: `MoveMath`, `MoveState`, transfer and warp planners, Newton actions, `InterceptCalcs`, `PatchedConic*`), `Orbits/*` (SOI entry and exit), `Galaxy` factories, colonies, `Sensors/SensorEntityFactory`, `Damage/ShipFacing`, `Api/GameProjector` (orbit lines on the map), and the client `DevTools` windows. Only `MoveMath`, `MoveState`, `MoveToPlanners` and the two debug windows check for `OrbitUpdateOftenDB` too. There are more problems:
+
+- `TreeHierarchyDB.GetSameTypeDB` looks for an `OrbitUpdateOftenDB` on the parent body. Ceres has none, so it throws. The note in `NewtonianMovementProcessor` records this fault for missiles.
+- `OrbitUpdateOftenDB.OnSetToEntity` does not call the `OrbitDB` one, so it schedules no SOI exit or entry and does not set the `PositionDB` parent.
+- The `OrbitDB(OrbitUpdateOftenDB)` copy constructor does not call `CalculateExtendedParameters`.
+
+With the marker, none of that code changes. Entering or leaving combat never replaces the orbit. It stays the same `OrbitDB` instance, with the same parent, elements and epoch, and the same SOI interrupts. The marker is saved with the game, and on a load the first pass decides again.
+
+### Transitions
+
+- Into combat: the ship is on its orbit at the next 1 s pass. Between 5-minute passes its `PositionDB` held the position of the last pass. That first 1 s pass moves it on to the current point of the same orbit, no further than the 5-minute pass would have, and from then on it moves one second of its orbit at a time.
+- Out of combat: nothing moves. The position and velocity stay where the last 1 s pass put them, and the next 5-minute pass puts the ship on the same orbit.
+
+## Results
+
+`SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits`: 3 minutes, Foreground, point defence off.
+
+| | ADA-136 (targets still for 5 min) | 1 s combat pass, before the `ThrustToTargetCmd` fix | after |
+|---|---|---|---|
+| missiles | 464 | 464 | 464 |
+| detonations | 400 | 270 | 400 |
+| within the 50 m proximity radius | 196 | 135 | 225 |
+| damage replays from missiles | 363 | 313 | 362 |
+| past the target and self-destructed | 0 | 104 | 0 |
+
+`CombatOrbitTickTests` (5 tests) and `InterceptAccuracyTests` (11) pass, 16 in all. `Pulsar4X.Client.Host` builds with 0 errors. The full suite was not run, by the test rule for this task.
+
+- `ShipsInCombat_MoveAlongTheirOrbitEverySecond`: 10 ships in the fight, 3,990 one-second samples. Each is on its orbit within 1 mm, and the largest step is 204.3 m.
+- `ShipsOutOfCombat_KeepTheFiveMinuteOrbitPass`: every fire control ceased. 16 ships, no marker, at most 3 moves in 610 s, and the largest jump is 1,675.8 km. It is the fastest ship's 5-minute step, whatever it orbits.
+- `EnteringAndLeavingCombat_KeepsTheOrbit`: opening fire with an empty weapon list marks the ship, leaving the same `OrbitDB` instance, parent and elements. Position and velocity match the orbit every second. On cease fire the marker goes, with no jump in position or velocity, and the next 5-minute pass puts the ship on the same orbit.
+- `ShipInCombat_StillReadsAsAnOrbit`: the orbit is a plain `OrbitDB` found by exact-type lookups and still in the 5-minute pass list. The ship is still a child of its parent's orbit, `MoveType` is `Orbit`, and `MoveMath` future position and velocity match `PositionDB`.
+- `CombatMarker_SavesAndLoads_AndIsDecidedAgainAfterTheLoad`: the marker survives a save and load, and the first pass drops it from a ship not in combat.
+
+## Defaults chosen
+
+- The "in combat" rules above, re-checked every second, with no grace time after combat ends.
+- The marker stays on a ship that starts thrusting, so its orbit moves every second again as soon as it is back on one.
+- Only ships are marked. A fire-control or missile target that is a colony or a planet is not.
+- A combat ship whose `PositionDB` reads 1 s old inside a hotloop is consistent with the missiles, which `NewtonMoveDB` also moves later in the pass. Guidance and the fuze compare positions from the same pass. Only `ThrustToTargetCmd`, which stamps its samples with a time, needed the instance-pass fix.
+
+## Open questions for Jon (ADA-137)
+
+1. Should "in combat" also cover hostile sensor contacts in range, or a ship firing only point defence? It does not now. Ships moving to engage on an `OrbitDB` keep the 5-minute pass until someone opens fire.
+2. Should a ship keep the 1 s pass for a while after combat (for example 5 minutes), in case fire reopens? It is dropped at once now. Dropping it costs nothing, and the marker comes back on the next pass.
+3. Saving a game during a fight fails (`GenericFiringWeaponsDB` has no JSON constructor; see `agent-notes.md`). This bug was already there before this change. Should it be fixed next?
+4. `OrbitUpdateOftenDB` is now used only for unguided projectiles: the `ProjectileInfoDB` branch in `NewtonianMovementProcessor`, plus the checks in `MoveMath` and the debug windows. Should those move to the marker too, so `OrbitUpdateOftenDB` can be removed?
