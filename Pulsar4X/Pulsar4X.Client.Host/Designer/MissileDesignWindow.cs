@@ -88,7 +88,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 if (ImGui.BeginChild("##missile-view", new Vector2(viewWidth, avail.Y), ImGuiChildFlags.None))
                 {
-                    DisplayHelpers.Header("Missile Stack", "Side view, nose to the right. Section lengths follow their share of the wet mass;\n" +
+                    DisplayHelpers.Header("Missile Stack", "Side view, nose to the left. Section lengths follow their share of the wet mass;\n" +
                                                            "the body is the cylinder the engine flies and hits (length = 4 x diameter).\nHover a section for details.");
                     float canvasHeight = Math.Clamp(ImGui.GetContentRegionAvail().Y * 0.4f, 160f, 340f);
                     MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));

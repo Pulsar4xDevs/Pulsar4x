@@ -129,7 +129,7 @@ public class DamageReplayKeyframeTests
         Assert.That(last.Count(m => m == Raster.EmptyCell), Is.GreaterThan(first.Count(m => m == Raster.EmptyCell)), "the hole grows");
         Assert.That(last.Any(m => Raster.KindOf(m, materials) == Raster.CellKind.Debris), Is.True);
 
-        // Port is +Y, the high rows: the round enters from port, so the top rows lose cells first.
+        // Port is +Y, the high rows (the bottom of the viewer's half-turned view): the round enters from port, so the high rows lose cells first.
         int cols = keyframes[0].Columns, rows = keyframes[0].Rows;
         var early = keyframes[10];
         int Lost(int rowFrom, int rowTo) => Enumerable.Range(rowFrom, rowTo - rowFrom).Sum(row =>

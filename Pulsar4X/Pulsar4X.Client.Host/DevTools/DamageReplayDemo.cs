@@ -8,7 +8,7 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// A made-up hit with a keyframe cell grid, so the Hit Replay viewer's grid playback can be seen before a grid engine
-    /// records real keyframes. A 60 m × 20 m ship, nose right, takes a kinetic round on its port side (+Y, the top of the
+    /// records real keyframes. A 60 m × 20 m ship, nose left on screen, takes a kinetic round on its port side (+Y, the bottom of the
     /// view) above the reactor: the entry hole grows, hot plasma rings it, debris flies out and integrity falls. Viewer only;
     /// never put in the store.
     /// </summary>

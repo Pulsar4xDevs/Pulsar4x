@@ -14,7 +14,7 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// Hit Replay viewer: the hits <see cref="DamageService.Replays"/> captured, each drawn top-down (ship frame, nose to the
-    /// right, port up) with its components coloured by health, the incoming hits as arrows and the engine's rays, stepped
+    /// left, port down: a half turn like the Ship Designer's layout canvas, not a mirror) with its components coloured by health, the incoming hits as arrows and the engine's rays, stepped
     /// one hit frame at a time. When the engine recorded keyframe cell grids (<see cref="DamageReplay.Keyframes"/>) it plays
     /// those instead, drawn as a texture under the component overlay. Reads the live game through the host; it changes nothing
     /// but the store's dev settings.
@@ -443,16 +443,21 @@ namespace Pulsar4X.Client
             double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
             float scale = (float)Math.Min(size.X * 0.7 / shipW, size.Y * 0.7 / shipH);
             var centre = origin + size / 2;
-            Vector2 toScreen(double x, double y) => new(centre.X + (float)x * scale, centre.Y - (float)y * scale);
+            // Half a turn, like the Ship Designer's PlanTransform: +X (the nose) goes left and +Y (port) goes down the screen.
+            Vector2 toScreen(double x, double y) => new(centre.X - (float)x * scale, centre.Y + (float)y * scale);
+            static (Vector2 Min, Vector2 Max) box(Vector2 a, Vector2 b) => (Vector2.Min(a, b), Vector2.Max(a, b));
 
             if (keyframe != null)
             {
                 var texture = GridTexture(r, step, keyframe);
                 if (texture != IntPtr.Zero)
                 {
-                    // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture: flip V so port is up on screen.
+                    // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture, column 0 the aft (BoundsM.X) column.
+                    // With the half turn, starboard is up and the nose (MaxX) is on the left, so the screen's top-left corner is
+                    // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1.
                     var b = keyframe.BoundsM;
-                    draw.AddImage(texture.ToTextureRef(), toScreen(b.X, b.MaxY), toScreen(b.MaxX, b.Y), new Vector2(0, 1), new Vector2(1, 0));
+                    var (g0, g1) = box(toScreen(b.MaxX, b.Y), toScreen(b.X, b.MaxY));
+                    draw.AddImage(texture.ToTextureRef(), g0, g1, new Vector2(1, 0), new Vector2(0, 1));
                 }
             }
             bool overlay = keyframe == null || _showComponents;
@@ -472,8 +477,7 @@ namespace Pulsar4X.Client
             foreach (var zone in overlay ? r.Scene.Zones : Array.Empty<DamageReplayZone>())
             {
                 var b = zone.BoundsM;
-                var p0 = toScreen(b.X, b.MaxY);
-                var p1 = toScreen(b.MaxX, b.Y);
+                var (p0, p1) = box(toScreen(b.X, b.MaxY), toScreen(b.MaxX, b.Y));
                 uint fill, edge;
                 if (zone.Contents == BlockContents.Armor)
                 {
@@ -544,8 +548,8 @@ namespace Pulsar4X.Client
 
             draw.PopClipRect();
             string legend = keyframe == null
-                ? "nose ->   port ^   (arrows: hits, magenta: engine rays)"
-                : $"nose ->   port ^   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
+                ? "<- nose   port v   (arrows: hits, magenta: engine rays)"
+                : $"<- nose   port v   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1), legend);
             var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= keyframe.TimeS);
             if (moment != null)

@@ -10,9 +10,9 @@ namespace Pulsar4X.Client
     /// Turns a <see cref="ReplayKeyframe"/> cell grid into pixels for the Hit Replay viewer, and picks keyframes for playback.
     /// Pure: no ImGui or SDL here.
     /// <para>
-    /// Rows: cells are row-major, row 0 is the row at <see cref="Rect2d.Y"/> (the starboard edge, the bottom of the plan view)
+    /// Rows: cells are row-major, row 0 is the row at <see cref="Rect2d.Y"/> (the starboard edge)
     /// and column 0 the one at <see cref="Rect2d.X"/> (aft). <see cref="Rasterize"/> keeps that order, so pixel row 0 is the
-    /// starboard row; the viewer flips it with its UVs to put port up.
+    /// starboard row; the viewer turns the view half a turn (nose left, port down) with its UVs, so starboard is up.
     /// </para>
     /// <para>
     /// Materials: a cell's byte indexes the scene's materials (<see cref="DamageReplayScene.Materials"/>, in
