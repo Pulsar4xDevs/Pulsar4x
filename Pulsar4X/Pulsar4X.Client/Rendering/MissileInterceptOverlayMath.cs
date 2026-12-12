@@ -81,5 +81,12 @@ namespace Pulsar4X.Client.Rendering
                 MissDistance_m = miss,
             };
         }
+
+        /// <summary>
+        /// Places a point given relative to an orbit parent onto the map, anchored at where that parent is
+        /// <em>now</em> (the map draws orbits around the parent's current position, not its future one).
+        /// </summary>
+        public static Vector3 AnchorToParentNow(Vector3 parentAbsNow_m, Vector3 relativeToParent_m)
+            => parentAbsNow_m + relativeToParent_m;
     }
 }

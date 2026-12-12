@@ -10,16 +10,20 @@ namespace Pulsar4X.Client.Rendering
     /// a line from the missile and one from its target to the predicted intercept point, a small diamond
     /// and a ghost of the target there, and the missile's target-relative velocity vector.
     /// Recomputed every frame from the replicated galaxy, so it follows the missile and target.
+    ///
+    /// Everything is worked out in the missile's and target's shared orbit-parent frame (e.g. Ceres), and the
+    /// predicted point is anchored at that parent's <em>current</em> absolute position. The map draws each orbit
+    /// around where its parent is now, so using absolute (heliocentric) velocities would carry the ghost along the
+    /// parent's own orbit (Ceres moves ~18 km/s around Sol) and put it far off the drawn orbit line.
     /// </summary>
     internal sealed class MissileInterceptOverlay : IDrawData
     {
         readonly GlobalUIState _state;
         internal string SystemId { get; }
 
-        Vector3 _missilePos, _targetPos, _relVelEnd;
+        Vector3 _missilePos, _targetPos, _relVelEnd, _ghostVel;
         MissileInterceptOverlayResult _result;
         bool _hasTarget;
-        Vector3 _targetVel;
 
         internal MissileInterceptOverlay(GlobalUIState state, string systemId)
         {
@@ -27,17 +31,45 @@ namespace Pulsar4X.Client.Rendering
             SystemId = systemId;
         }
 
-        /// <summary>Absolute position and velocity; newtonian movers use their pushed current vector.</summary>
-        static (Vector3 pos, Vector3 vel) State(EntitySnapshot e, IClientSystem system, DateTime now)
+        static int? ParentId(EntitySnapshot e) => e.GetView<NewtonMoveView>()?.SoiParentId
+              ?? e.GetView<NewtonSimpleMoveView>()?.SoiParentId
+              ?? e.GetView<OrbitView>()?.ParentId
+              ?? e.GetView<PositionView>()?.ParentId;
+
+        /// <summary>The orbit the map draws for this entity: the newtonian trajectory while thrusting, else its orbit.</summary>
+        static OrbitView? DrawnOrbit(EntitySnapshot e)
+            => e.GetView<NewtonMoveView>()?.Trajectory
+               ?? e.GetView<NewtonSimpleMoveView>()?.CurrentTrajectory
+               ?? e.GetView<OrbitView>();
+
+        /// <summary>Parent-relative position and velocity now.</summary>
+        static (Vector3 pos, Vector3 vel) RelativeState(EntitySnapshot e, DateTime now)
         {
-            var (pos, vel) = e.GetAbsoluteState(system, now);
-            if (e.GetView<NewtonMoveView>() is { } newton)
+            Vector3 pos, vel;
+            var drawn = DrawnOrbit(e);
+            if (drawn != null && drawn.StandardGravParameter > 0)
             {
-                var (_, relVel) = e.GetRelativeState(now);
-                var cur = new Vector3(newton.CurrentVectorMps.X, newton.CurrentVectorMps.Y, newton.CurrentVectorMps.Z);
-                vel = vel - relVel + cur;
+                var s = OrbitalMath.GetStateVectors(drawn.ToKeplerElements(), now);
+                (pos, vel) = (s.position, new Vector3(s.velocity.X, s.velocity.Y, 0));
             }
+            else
+                (pos, vel) = e.GetRelativeState(now);
+            if (e.GetView<NewtonMoveView>() is { } newton)
+                vel = new Vector3(newton.CurrentVectorMps.X, newton.CurrentVectorMps.Y, newton.CurrentVectorMps.Z);
             return (pos, vel);
+        }
+
+        /// <summary>Where the entity will be relative to its parent at <paramref name="at"/>, and its parent-relative velocity then.</summary>
+        internal static (Vector3 pos, Vector3 vel) RelativeStateAt(EntitySnapshot e, DateTime now, DateTime at)
+        {
+            var orbit = DrawnOrbit(e);
+            if (orbit != null && orbit.StandardGravParameter > 0)
+            {
+                var s = OrbitalMath.GetStateVectors(orbit.ToKeplerElements(), at);
+                return (s.position, new Vector3(s.velocity.X, s.velocity.Y, 0));
+            }
+            var (pos, vel) = RelativeState(e, now);
+            return (pos + vel * (at - now).TotalSeconds, vel);
         }
 
         void Recompute()
@@ -59,13 +91,69 @@ namespace Pulsar4X.Client.Rendering
                 return;
 
             var now = galaxy.Time.GameDateTime;
-            var (mp, mv) = State(missile, system, now);
-            var (tp, tv) = State(target, system, now);
-            _result = MissileInterceptOverlayMath.Compute(mp, mv, tp, tv);
-            _missilePos = mp;
-            _targetPos = tp;
-            _targetVel = tv;
-            _relVelEnd = mp + _result.TargetRelativeVelocity_mps * MissileInterceptOverlayMath.RelativeVelocitySeconds;
+            _missilePos = missile.AbsolutePositionM(system, now);
+            _targetPos = target.AbsolutePositionM(system, now);
+
+            int? mp = ParentId(missile), tp = ParentId(target);
+            bool sharedParent = mp != null && mp == tp && system.GetEntity(mp.Value) is not null;
+
+            Vector3 missileP, missileV, targetP, targetV, anchor;
+            if (sharedParent)
+            {
+                // Shared parent frame: positions/velocities relative to the parent, anchored at the parent's current spot.
+                (missileP, missileV) = RelativeState(missile, now);
+                (targetP, targetV) = RelativeState(target, now);
+                anchor = system.GetEntity(mp!.Value)!.AbsolutePositionM(system, now);
+            }
+            else
+            {
+                (missileP, missileV) = missile.GetAbsoluteState(system, now);
+                if (missile.GetView<NewtonMoveView>() is { } mn)
+                {
+                    var (_, rel) = missile.GetRelativeState(now);
+                    missileV = missileV - rel + new Vector3(mn.CurrentVectorMps.X, mn.CurrentVectorMps.Y, mn.CurrentVectorMps.Z);
+                }
+                (targetP, targetV) = target.GetAbsoluteState(system, now);
+                anchor = Vector3.Zero;
+            }
+
+            _result = MissileInterceptOverlayMath.Compute(missileP, missileV, targetP, targetV);
+            _relVelEnd = _missilePos + _result.TargetRelativeVelocity_mps * MissileInterceptOverlayMath.RelativeVelocitySeconds;
+            _ghostVel = targetV;
+
+            if (_result.HasIntercept)
+            {
+                Vector3 ghostRel;
+                if (sharedParent)
+                {
+                    // Follow the target's actual orbit, so the ghost sits on the drawn orbit line.
+                    var at = now + TimeSpan.FromSeconds(_result.TimeToGo_s);
+                    (ghostRel, _ghostVel) = RelativeStateAt(target, now, at);
+                }
+                else if (tp is int targetParent && system.GetEntity(targetParent) is { } tpar)
+                {
+                    // Different parents: t_go from absolute states, but the ghost still sits on the target's
+                    // own orbit around its parent, anchored at that parent's current position.
+                    var at = now + TimeSpan.FromSeconds(_result.TimeToGo_s);
+                    (ghostRel, _ghostVel) = RelativeStateAt(target, now, at);
+                    anchor = tpar.AbsolutePositionM(system, now);
+                }
+                else
+                {
+                    ghostRel = _result.InterceptPosition_m;
+                }
+                var ghostAbs = anchor + ghostRel;
+                _result = new MissileInterceptOverlayResult
+                {
+                    TargetRelativeVelocity_mps = _result.TargetRelativeVelocity_mps,
+                    HasRelativeVelocity = _result.HasRelativeVelocity,
+                    HasIntercept = true,
+                    TimeToGo_s = _result.TimeToGo_s,
+                    InterceptPosition_m = ghostAbs,
+                    MissilePositionAtIntercept_m = _result.MissilePositionAtIntercept_m,
+                    MissDistance_m = _result.MissDistance_m,
+                };
+            }
             _hasTarget = true;
         }
 
@@ -115,8 +203,8 @@ namespace Pulsar4X.Client.Rendering
             DrawPrimitive.RenderLineClipped(rendererPtr, camera, c.X - d, c.Y, c.X, c.Y - d);
 
             // Ghost of the target: a faint ship-chevron outline where the target will be, pointing along
-            // its velocity (screen space; world y is flipped on screen).
-            double sx = _targetVel.X, sy = -_targetVel.Y;
+            // its parent-relative velocity then (screen space; world y is flipped on screen).
+            double sx = _ghostVel.X, sy = -_ghostVel.Y;
             double len = Math.Sqrt(sx * sx + sy * sy);
             double fx = 0, fy = -1; // default: pointing up
             if (len > 1e-9 && double.IsFinite(len)) { fx = sx / len; fy = sy / len; }

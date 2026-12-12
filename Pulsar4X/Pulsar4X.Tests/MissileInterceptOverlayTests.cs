@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Pulsar4X.Client.Rendering;
 using Pulsar4X.Orbital;
@@ -111,6 +112,66 @@ namespace Pulsar4X.Tests
         public void ProjectileView_DefaultsToNoTarget()
         {
             Assert.That(new Pulsar4X.Api.ProjectileView().TargetId, Is.EqualTo(-1));
+        }
+    }
+}
+
+namespace Pulsar4X.Tests
+{
+    [TestFixture]
+    public class MissileInterceptOverlayFrameTests
+    {
+        // Ceres: GM ~ 6.26325e10 m^3/s^2; circular orbit at 1000 km -> ~250 m/s.
+        const double MuCeres = 6.26325e10;
+        static readonly DateTime Now = new DateTime(2050, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        static Pulsar4X.Orbital.KeplerElements Circular(double radius, double phase, double mu)
+        {
+            double v = System.Math.Sqrt(mu / radius);
+            return Pulsar4X.Orbital.OrbitalMath.KeplerFromPositionAndVelocity(mu,
+                new Vector3(radius * System.Math.Cos(phase), radius * System.Math.Sin(phase), 0),
+                new Vector3(-v * System.Math.Sin(phase), v * System.Math.Cos(phase), 0), Now);
+        }
+
+        [Test]
+        public void ParentOrbitingSol_GhostStaysAroundParent_NotCarriedDownParentsOrbit()
+        {
+            var ceresNow = new Vector3(4.0e11, 1.0e11, 0);
+            var ceresVel = new Vector3(3000, 17700, 0);
+
+            var target = Circular(1.0e6, 0.0, MuCeres);
+            var (tRel, tVel) = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(target, Now);
+            var tVel3 = new Vector3(tVel.X, tVel.Y, 0);
+            var mRel = tRel + new Vector3(-50000, 0, 0);
+            var mVel = tVel3 + new Vector3(1000, 0, 0);
+
+            var r = MissileInterceptOverlayMath.Compute(mRel, mVel, tRel, tVel3);
+            Assert.That(r.HasIntercept, Is.True);
+            var at = Now + TimeSpan.FromSeconds(r.TimeToGo_s);
+            var ghostRel = Pulsar4X.Orbital.OrbitalMath.GetPosition(target, at);
+            var ghost = MissileInterceptOverlayMath.AnchorToParentNow(ceresNow, ghostRel);
+
+            Assert.That((ghost - ceresNow).Length(), Is.LessThan(1.1e6), "ghost stays around Ceres");
+            Assert.That((ghostRel - tRel).Length(), Is.LessThan(300 * r.TimeToGo_s + 1), "ghost just ahead of the target");
+
+            // Old absolute-frame placement: the target's absolute velocity carries Ceres's ~18 km/s solar motion.
+            var old = MissileInterceptOverlayMath.Compute(ceresNow + mRel, mVel + ceresVel, ceresNow + tRel, tVel3 + ceresVel);
+            Assert.That((old.InterceptPosition_m - ghost).Length(), Is.GreaterThan(100000), "absolute placement drifts off by the parent's motion");
+        }
+
+        [Test]
+        public void GhostOnCurvedOrbit_LiesOnTheOrbit_WhereStraightLineWouldDriftOff()
+        {
+            var target = Circular(1.0e6, 0.0, MuCeres);
+            double period = 2 * System.Math.PI * System.Math.Sqrt(System.Math.Pow(1.0e6, 3) / MuCeres);
+            double tGo = period / 4;
+            var at = Now + TimeSpan.FromSeconds(tGo);
+            var (p0, v0) = Pulsar4X.Orbital.OrbitalMath.GetStateVectors(target, Now);
+            var onOrbit = Pulsar4X.Orbital.OrbitalMath.GetPosition(target, at);
+            var straight = p0 + new Vector3(v0.X, v0.Y, 0) * tGo;
+
+            Assert.That(onOrbit.Length(), Is.EqualTo(1.0e6).Within(1.0), "on the circular orbit");
+            Assert.That((straight - onOrbit).Length(), Is.GreaterThan(100000), "straight tangent drifts off the curve");
         }
     }
 }
