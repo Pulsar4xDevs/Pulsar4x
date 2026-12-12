@@ -28,6 +28,12 @@ namespace Pulsar4X.Client
         float _playClock;
         bool _changedOnly = true;
 
+        /// <summary>A hit asked for from a ship's log, picked on the next draw once the records are fresh.</summary>
+        (long Sequence, int TargetId, DateTime At)? _wanted;
+
+        /// <summary>Shown in place of a hit the log asked for that the store no longer holds.</summary>
+        string? _missing;
+
         private DamageReplayWindow()
         {
         }
@@ -37,6 +43,18 @@ namespace Pulsar4X.Client
             if (_uiState.TryGetUniqueWindow<DamageReplayWindow>(out var window))
                 return window;
             return _uiState.AddUniqueWindow(new DamageReplayWindow());
+        }
+
+        /// <summary>
+        /// Opens the viewer on the hit with <paramref name="sequence"/>, from a ship's log line. The record must also be on
+        /// <paramref name="targetId"/> at <paramref name="at"/>: sequences start again after a load, and the store is a
+        /// ring buffer, so a stale link shows a notice instead of another hit.
+        /// </summary>
+        internal static void OpenAt(int targetId, DateTime at, long sequence)
+        {
+            var window = GetInstance();
+            window._wanted = (sequence, targetId, at);
+            window.SetActive();
         }
 
         internal override void Display()
@@ -61,6 +79,22 @@ namespace Pulsar4X.Client
                     _records = store.Snapshot();
                     _seenVersion = store.Version;
                 }
+                if (_wanted is { } wanted)
+                {
+                    _wanted = null;
+                    var hit = _records.FirstOrDefault(r => r.Sequence == wanted.Sequence && r.TargetId == wanted.TargetId && r.GameTime == wanted.At);
+                    if (hit != null)
+                    {
+                        Select(hit);
+                        _missing = null;
+                    }
+                    else
+                    {
+                        _selectedSequence = -1;
+                        _missing = "This hit replay is no longer available. Replays are kept in memory only, for the last "
+                                   + $"{store.Capacity} hits, and not across a save and load.";
+                    }
+                }
 
                 var avail = ImGui.GetContentRegionAvail();
                 if (ImGui.BeginChild("ReplayList", new Vector2(340, avail.Y), ImGuiChildFlags.Borders))
@@ -70,7 +104,9 @@ namespace Pulsar4X.Client
                 if (ImGui.BeginChild("ReplayDetail", new Vector2(0, avail.Y), ImGuiChildFlags.Borders))
                 {
                     var record = _records.FirstOrDefault(r => r.Sequence == _selectedSequence);
-                    if (record == null)
+                    if (record == null && _missing != null)
+                        ImGui.TextWrapped(_missing);
+                    else if (record == null)
                         ImGui.TextWrapped("Pick a hit on the left. Hits are captured when the target is a player's or a player has a sensor contact on it.");
                     else
                         DisplayRecord(record);
@@ -103,11 +139,17 @@ namespace Pulsar4X.Client
                                + $"##replay{r.Sequence}";
                 if (ImGui.Selectable(label, r.Sequence == _selectedSequence))
                 {
-                    _selectedSequence = r.Sequence;
-                    _step = StepCount(r);
-                    _playing = false;
+                    Select(r);
+                    _missing = null;
                 }
             }
+        }
+
+        void Select(DamageReplayRecord r)
+        {
+            _selectedSequence = r.Sequence;
+            _step = StepCount(r);
+            _playing = false;
         }
 
         /// <summary>Steps after "before": one per engine frame, or a single "after" when the engine recorded none.</summary>
