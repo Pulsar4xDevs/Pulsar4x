@@ -121,6 +121,12 @@ public sealed class DamageService
     /// applies the result. A ship with no components takes no damage. The ship's log gets one line for the batch, naming
     /// <paramref name="source"/> (what hit it, e.g. "Railgun"; read from the hits when null) and linking the hit's replay
     /// when one was captured.
+    /// <para>When the selected engine handles every hit, it gets the whole batch in one call; when it handles none, the
+    /// simple engine does. When it handles some (e.g. a kinetic-only engine and a missile burst of body, blast and
+    /// fragments), the batch is split into contiguous runs of hits it supports and hits it does not: each supported run
+    /// goes to the selected engine, each unsupported run to the simple engine, in batch order. Each run is applied before
+    /// the next is resolved, so the next run starts from the health the earlier hits left, and the runs' results and
+    /// replays are merged into one result, one application and one replay record.</para>
     /// </summary>
     public DamageApplication ResolveAndApply(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker = null, string? source = null)
     {
@@ -141,22 +147,205 @@ public sealed class DamageService
         var engine = EngineFor(EngineIdFor(ship, attacker));
         var needed = events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
         DamageResult? result = null;
+        DamageApplication? split = null;
         if (engine.Info.Has(needed))
             result = TryResolve(engine, ship, scene, batch, budget);
+        else if (engine.Info.Id != SimpleDamageEngine.EngineId && events.Any(e => engine.Info.Has(e.RequiredCap)))
+            split = ResolveSplit(engine, ship, scene, batch, budget);
         else
             Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
 
-        if (result == null || (result.Status == DamageStatus.Failed && engine.Info.Id != SimpleDamageEngine.EngineId))
+        DamageApplication applied;
+        if (split != null)
         {
-            engine = EngineFor(SimpleDamageEngine.EngineId);
-            result = TryResolve(engine, ship, scene, batch, budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
+            applied = split;
         }
-        var applied = DamageResultApplier.Apply(ship, result);
+        else
+        {
+            if (result == null || (result.Status == DamageStatus.Failed && engine.Info.Id != SimpleDamageEngine.EngineId))
+            {
+                engine = EngineFor(SimpleDamageEngine.EngineId);
+                result = TryResolve(engine, ship, scene, batch, budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
+            }
+            applied = DamageResultApplier.Apply(ship, result);
+        }
         long replay = -1;
         if (before != null)
             replay = Record(ship, targetName, targetFaction, scene, batch, applied, before);
         ShipCombatLog.NoteHitTaken(ship, attacker, source ?? ShipCombatLog.SourceOf(events), events.Count, applied, replay, batch.GameTime);
         return applied;
+    }
+
+    /// <summary>One contiguous run of a split batch, and what resolving it gave.</summary>
+    sealed class SplitRun
+    {
+        public required bool Supported;
+        public required List<DamageEvent> Events;
+        public required int FirstIndex;
+        public string EngineId = SimpleDamageEngine.EngineId;
+        public DamageResult? Result;
+        public DamageApplication? Applied;
+    }
+
+    /// <summary>Replay seconds left between one run's replay and the next in a merged replay.</summary>
+    const double ReplayRunGapS = 0.001;
+
+    /// <summary>
+    /// Resolves a mixed <paramref name="batch"/> in contiguous runs (see <see cref="ResolveAndApply"/>) and returns the
+    /// merged application. Each run is applied as soon as it resolves. A supported run whose engine throws, times out or
+    /// fails is redone by the simple engine, as a whole batch would be. Stops early when the ship is destroyed.
+    /// </summary>
+    DamageApplication ResolveSplit(IDamageEngine selected, Entity ship, ShipScene scene, DamageBatch batch, DamageBudget budget)
+    {
+        var events = batch.Events;
+        var runs = new List<SplitRun>();
+        for (int i = 0; i < events.Count; i++)
+        {
+            bool supported = selected.Info.Has(events[i].RequiredCap);
+            if (runs.Count == 0 || runs[^1].Supported != supported)
+                runs.Add(new SplitRun { Supported = supported, Events = new List<DamageEvent>(), FirstIndex = i });
+            runs[^1].Events.Add(events[i]);
+        }
+
+        var unsupportedEvents = runs.Where(r => !r.Supported).SelectMany(r => r.Events).ToList();
+        var lacking = unsupportedEvents.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap) & ~selected.Info.Caps;
+        Log?.Invoke($"Damage engine '{selected.Info.Id}' lacks {lacking}: {unsupportedEvents.Count} of {events.Count} hits use simple, the rest '{selected.Info.Id}'.");
+
+        var startHealth = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+        var simple = EngineFor(SimpleDamageEngine.EngineId);
+        var runScene = scene;
+        foreach (var run in runs)
+        {
+            if (!ship.IsValid || !ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) || parts.AllComponents.Count == 0)
+                break;
+            var runBatch = batch with { Events = run.Events, Seed = RunSeed(batch.Seed, run.FirstIndex) };
+
+            var engine = run.Supported ? selected : simple;
+            var result = TryResolve(engine, ship, runScene, runBatch, budget);
+            if (engine != simple && (result == null || result.Status == DamageStatus.Failed))
+            {
+                engine = simple;
+                result = TryResolve(simple, ship, runScene, runBatch, budget);
+            }
+            run.EngineId = engine.Info.Id;
+            run.Result = result ?? DamageResult.Empty(engine.Info.Id, DamageStatus.Failed);
+            run.Applied = DamageResultApplier.Apply(ship, run.Result);
+            if (run.Applied.ShipDestroyed)
+                break;
+            // A slot this run destroyed is gone: the next run gets a scene without it.
+            if (run.Applied.ComponentsDestroyed > 0 && ship.IsValid)
+                runScene = ShipSceneBuilder.Build(ship);
+        }
+        return Merge(runs, ship, startHealth);
+    }
+
+    /// <summary>A seed for the run starting at <paramref name="firstIndex"/>, derived from the batch seed.</summary>
+    static ulong RunSeed(ulong seed, int firstIndex)
+        => firstIndex == 0 ? seed : unchecked(seed + 0x9E3779B97F4A7C15UL * (ulong)firstIndex);
+
+    /// <summary>
+    /// Joins the runs' results into one <see cref="DamageResult"/> and one <see cref="DamageApplication"/>. A slot's
+    /// change runs from its health before the first run that touched it to its health after the last; breaches, debris,
+    /// overlays and replay moments, frames and tracks are joined in run order, each later run's replay times moved on past
+    /// the earlier runs'. Impulses and energy reports add up. The engine id names every engine used, in order (e.g.
+    /// "sandsim+simple"). Component counts compare the ship's health before the first run (<paramref name="startHealth"/>)
+    /// with after the last, so a part hit by several runs counts once.
+    /// </summary>
+    static DamageApplication Merge(List<SplitRun> runs, Entity ship, Dictionary<string, float> startHealth)
+    {
+        var done = runs.Where(r => r.Result != null).ToList();
+        string engineId = string.Join("+", done.Select(r => r.EngineId).Distinct());
+
+        var statuses = done.Select(r => r.Result!.Status).ToList();
+        DamageStatus status =
+            statuses.Count == 0 ? DamageStatus.Completed
+            : statuses.All(s => s == DamageStatus.Completed) ? DamageStatus.Completed
+            : statuses.All(s => s == DamageStatus.Failed) ? DamageStatus.Failed
+            : statuses.Any(s => s is DamageStatus.Completed or DamageStatus.Partial) ? DamageStatus.Partial
+            : statuses.Contains(DamageStatus.Cancelled) ? DamageStatus.Cancelled
+            : DamageStatus.Failed;
+
+        var components = new Dictionary<string, ComponentDamage>();
+        var order = new List<string>();
+        var breaches = new List<Breach>();
+        var debris = new List<DebrisBody>();
+        var overlays = new List<IDamageOverlay>();
+        var moments = new List<ReplayMoment>();
+        var keyframes = new List<ReplayKeyframe>();
+        var frames = new List<ReplayFrame>();
+        var tracks = new List<ReplayTrack>();
+        bool anyReplay = false;
+        ShipImpulse? impulse = null;
+        EnergyReport? energy = null;
+        var messages = new List<string>();
+        double replayOffset = 0;
+        int disabled = 0;
+
+        foreach (var run in done)
+        {
+            var result = run.Result!;
+            if (result.Status is DamageStatus.Cancelled or DamageStatus.Failed)
+                continue;
+            foreach (var change in result.Components)
+            {
+                if (components.TryGetValue(change.SlotId, out var earlier))
+                    components[change.SlotId] = change with { PriorHealth = earlier.PriorHealth, Destroyed = earlier.Destroyed || change.Destroyed };
+                else
+                {
+                    components[change.SlotId] = change;
+                    order.Add(change.SlotId);
+                }
+            }
+            breaches.AddRange(result.Breaches);
+            debris.AddRange(result.Debris);
+            if (result.Overlays != null)
+                overlays.AddRange(result.Overlays);
+            if (result.Impulse is { } imp)
+                impulse = impulse == null ? imp : new ShipImpulse(impulse.LinearNs + imp.LinearNs, impulse.AngularNms + imp.AngularNms);
+            if (result.Energy is { } en)
+                energy = energy == null ? en : new EnergyReport(
+                    energy.DeliveredJ + en.DeliveredJ, energy.ReflectedJ + en.ReflectedJ,
+                    energy.AbsorbedByArmorJ + en.AbsorbedByArmorJ, energy.AbsorbedByComponentsJ + en.AbsorbedByComponentsJ,
+                    energy.EscapedJ + en.EscapedJ);
+            if (!string.IsNullOrEmpty(result.Message))
+                messages.Add($"{run.EngineId}: {result.Message}");
+            disabled += run.Applied?.ComponentsDisabled ?? 0;
+
+            if (result.Replay is { } replay)
+            {
+                anyReplay = true;
+                double offset = replayOffset;
+                string prefix = $"{run.EngineId}@{run.FirstIndex}:";
+                moments.AddRange(replay.Moments.Select(m => offset > 0 ? m with { TimeS = m.TimeS + offset } : m));
+                keyframes.AddRange(replay.Keyframes.Select(k => offset > 0 ? k with { TimeS = k.TimeS + offset } : k));
+                frames.AddRange(replay.Frames.Select(f => offset > 0 ? f with { TimeS = f.TimeS + offset } : f));
+                tracks.AddRange(replay.Tracks.Select(t => t with { TrackId = prefix + t.TrackId, TimesS = offset > 0 ? t.TimesS.Select(x => x + offset).ToList() : t.TimesS }));
+                double end = 0;
+                foreach (var m in replay.Moments) end = Math.Max(end, m.TimeS);
+                foreach (var k in replay.Keyframes) end = Math.Max(end, k.TimeS);
+                foreach (var f in replay.Frames) end = Math.Max(end, f.TimeS);
+                foreach (var t in replay.Tracks) foreach (var x in t.TimesS) end = Math.Max(end, x);
+                replayOffset = offset + end + ReplayRunGapS;
+            }
+        }
+
+        var merged = new DamageResult(status, engineId, order.Select(sl => components[sl]).ToList(), breaches, debris, impulse, energy,
+            anyReplay ? new DamageReplay(moments, keyframes, frames, tracks) : null,
+            overlays.Count > 0 ? overlays : null,
+            messages.Count > 0 ? string.Join("; ", messages) : null);
+
+        bool shipGone = done.Any(r => r.Applied?.ShipDestroyed == true) || !ship.IsValid;
+        var after = !shipGone && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
+        int damaged = 0, destroyed = 0;
+        foreach (var slot in startHealth.Keys)
+        {
+            bool gone = after == null || !after.ContainsKey(slot);
+            if (gone)
+                destroyed++;
+            if (gone || after![slot].HealthPercent < startHealth[slot])
+                damaged++;
+        }
+        return new DamageApplication(merged, damaged, disabled, destroyed, shipGone);
     }
 
     /// <summary>
