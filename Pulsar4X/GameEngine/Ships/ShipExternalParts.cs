@@ -53,16 +53,60 @@ namespace Pulsar4X.Ships
                     {
                         var outside = ClipOutside(ZonePolygon(slot, zone), face, cut);
                         if (outside != null)
-                            parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y));
+                            parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y, slot.SlotId));
                     }
                 }
                 else
                 {
                     foreach (var zone in spec.Zones)
-                        parts.Add(new ExternalPartShape(kind, true, ZonePolygon(slot, zone), aft.X, aft.Y));
+                        parts.Add(new ExternalPartShape(kind, true, ZonePolygon(slot, zone), aft.X, aft.Y, slot.SlotId));
                 }
             }
             return parts.ToArray();
+        }
+
+        /// <summary>
+        /// The layout slots whose component is gone from the ship: destroyed components are removed from the ship's instances, and
+        /// one still listed at 0 health counts too. Null when none, or when the layout does not describe the ship (an instance in a
+        /// slot the layout lacks, or of another design, as after a refit), so a ship is never drawn with parts missing by mistake.
+        /// </summary>
+        public static HashSet<string>? DestroyedSlots(ShipLayout layout, IReadOnlyDictionary<string, ComponentInstance>? bySlot)
+        {
+            if (bySlot == null || bySlot.Count == 0)
+                return null;
+            foreach (var (slotId, instance) in bySlot)
+            {
+                var placed = layout.Find(slotId);
+                if (placed == null || placed.ComponentDesignId != instance.Design.UniqueID)
+                    return null;
+            }
+            HashSet<string>? gone = null;
+            foreach (var slot in layout.Slots)
+                if (!bySlot.TryGetValue(slot.SlotId, out var instance) || instance.HealthPercent <= 0)
+                    (gone ??= new HashSet<string>(StringComparer.Ordinal)).Add(slot.SlotId);
+            return gone;
+        }
+
+        /// <summary>
+        /// <paramref name="parts"/> without the parts of destroyed slots. The very same array when nothing is dropped, so an intact
+        /// ship keeps the array every ship of its design shares.
+        /// </summary>
+        public static ExternalPartShape[] Without(ExternalPartShape[] parts, IReadOnlySet<string>? destroyedSlots)
+        {
+            if (destroyedSlots == null || destroyedSlots.Count == 0)
+                return parts;
+            int kept = 0;
+            foreach (var part in parts)
+                if (!destroyedSlots.Contains(part.SlotId))
+                    kept++;
+            if (kept == parts.Length)
+                return parts;
+            var result = new ExternalPartShape[kept];
+            int n = 0;
+            foreach (var part in parts)
+                if (!destroyedSlots.Contains(part.SlotId))
+                    result[n++] = part;
+            return result;
         }
 
         public static ExternalPartKind KindOf(CoreCategory category) => category switch

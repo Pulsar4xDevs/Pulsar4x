@@ -41,10 +41,10 @@ public static class ShipSceneBuilder
     public const string ArmorPrefix = "armor.";
 
     /// <summary>A slanted outline edge is cut into pieces no longer than this, metres...</summary>
-    const double SlantPieceM = 0.5;
+    public const double SlantPieceM = 0.5;
 
     /// <summary>...and into no more than this many.</summary>
-    const int MaxSlantPieces = 8;
+    public const int MaxSlantPieces = 8;
 
     /// <summary>Smallest cell hint, metres.</summary>
     const double MinSideM = 0.1;

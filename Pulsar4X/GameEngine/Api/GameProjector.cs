@@ -1275,7 +1275,12 @@ namespace Pulsar4X.Engine.Api
                 minX = Math.Min(minX, flat[i]); maxX = Math.Max(maxX, flat[i]);
                 minY = Math.Min(minY, flat[i + 1]); maxY = Math.Max(maxY, flat[i + 1]);
             }
-            return view with { HullOutlineM = flat, HullLengthM = maxX - minX, HullWidthM = maxY - minY, ExternalParts = ExternalPartsOf(shipInfo) };
+            return view with
+            {
+                HullOutlineM = flat, HullLengthM = maxX - minX, HullWidthM = maxY - minY,
+                ExternalParts = StandingExternalPartsOf(shipInfo),
+                ArmorBreaches = ArmorBreachesOf(shipInfo, ArmorPlateHealthOf(shipInfo)),
+            };
         }
 
         // One external-parts array per design layout, shared by every ship of the design like the hull outline.
@@ -1289,6 +1294,73 @@ namespace Pulsar4X.Engine.Api
             if (layout == null)
                 return null;
             return ExternalPartsCache.GetValue(layout, _ => ShipExternalParts.Of(design!, shipInfo.OwningEntity?.Manager?.Game?.StartingGameData));
+        }
+
+        /// <summary>
+        /// The ship's damaged armour plate health by plate slot id ("armor.&lt;edge&gt;[.&lt;piece&gt;]", see <see cref="ShipArmorBreaches"/>),
+        /// or null when every plate is whole.
+        /// </summary>
+        private static IReadOnlyDictionary<string, float>? ArmorPlateHealthOf(ShipInfoDB shipInfo)
+        {
+            var entity = shipInfo.OwningEntity;
+            return entity != null && entity.IsValid
+                && entity.TryGetDataBlob<Pulsar4X.Damage.ShipArmorDamageDB>(out var db) && !db.IsEmpty
+                ? db.PlateHealth
+                : null;
+        }
+
+        // What the last projection of a ship carried, so unchanged damage gives the same arrays again and the views compare equal.
+        private sealed class ShipDamageViewState
+        {
+            public ArmorBreachSegment[]? Breaches;
+            public ExternalPartShape[]? PartsSource;
+            public string DestroyedKey = "";
+            public ExternalPartShape[]? Parts;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShipInfoDB, ShipDamageViewState> DamageViewStates = new();
+
+        /// <summary>The ship's damaged armour plates as hull outline segments (see <see cref="ShipArmorBreaches"/>); null with none.</summary>
+        private static ArmorBreachSegment[]? ArmorBreachesOf(ShipInfoDB shipInfo, IReadOnlyDictionary<string, float>? armorPlateHealth)
+        {
+            var found = ShipArmorBreaches.Of(shipInfo.Design?.Layout?.ArmorOutlineM, armorPlateHealth);
+            var state = DamageViewStates.GetOrCreateValue(shipInfo);
+            if (found == null)
+            {
+                state.Breaches = null;
+                return null;
+            }
+            if (state.Breaches != null && state.Breaches.AsSpan().SequenceEqual(found))
+                return state.Breaches;
+            return state.Breaches = found;
+        }
+
+        /// <summary>
+        /// The design's external parts without those of destroyed components. An intact ship gets the design's shared array itself;
+        /// a damaged one a filtered copy, kept between projections while the same parts are gone.
+        /// </summary>
+        private static ExternalPartShape[]? StandingExternalPartsOf(ShipInfoDB shipInfo)
+        {
+            var all = ExternalPartsOf(shipInfo);
+            var layout = shipInfo.Design?.Layout;
+            if (all == null || all.Length == 0 || layout == null)
+                return all;
+            IReadOnlyDictionary<string, Pulsar4X.Components.ComponentInstance>? bySlot =
+                shipInfo.OwningEntity != null && shipInfo.OwningEntity.TryGetDataBlob<ComponentInstancesDB>(out var instances) ? instances.BySlot : null;
+            var gone = ShipExternalParts.DestroyedSlots(layout, bySlot);
+            var standing = ShipExternalParts.Without(all, gone);
+            var state = DamageViewStates.GetOrCreateValue(shipInfo);
+            if (ReferenceEquals(standing, all))
+            {
+                state.Parts = null;
+                return all;
+            }
+            string key = string.Join("|", gone!.OrderBy(s => s, StringComparer.Ordinal));
+            if (state.Parts != null && ReferenceEquals(state.PartsSource, all) && state.DestroyedKey == key)
+                return state.Parts;
+            state.PartsSource = all;
+            state.DestroyedKey = key;
+            return state.Parts = standing;
         }
 
         private static ShipView ToShipView(ShipInfoDB shipInfo, Entity ship, int factionId)

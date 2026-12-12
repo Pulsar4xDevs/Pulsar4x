@@ -83,18 +83,35 @@ namespace Pulsar4X.Client
         List<double>? _ribs;
         int _ribCount;
         double _detail;
+        // Armour holes and scorching (see ArmorBreachMesh): the hull trim cut round them, and a notch mesh per damaged plate.
+        List<ArmorBreachMesh.TrimRun>? _trimRuns;
+        ArmorBreachMesh[]? _breaches;
+        SDL.Vertex[][]? _breachVertices;
         // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
         double _cos, _sin, _ppm, _cx, _cy;
 
         /// <summary>Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source.</summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
-            IReadOnlyList<ExternalPartShape>? externalParts = null) : this(position)
+            IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null) : this(position)
         {
             if (hullOutlineM != null && hullOutlineM.Length >= 6)
             {
                 _hull = hullOutlineM;
                 _hullLengthM = TrueScaleOutline.Extent(hullOutlineM).lengthM;
                 _parts = externalParts;
+                if (armorBreaches is { Count: > 0 })
+                {
+                    double width = TrueScaleOutline.Extent(hullOutlineM).widthM;
+                    var meshes = new List<ArmorBreachMesh>(armorBreaches.Count);
+                    foreach (var segment in armorBreaches)
+                        if (ArmorBreachMesh.Build(segment, width) is { } mesh)
+                            meshes.Add(mesh);
+                    if (meshes.Count > 0)
+                    {
+                        _breaches = meshes.ToArray();
+                        _trimRuns = ArmorBreachMesh.TrimRuns(hullOutlineM, armorBreaches);
+                    }
+                }
             }
             _tint = tint;
             _headingSource = headingSource;
@@ -116,10 +133,28 @@ namespace Pulsar4X.Client
                 _lastHeading = h.Value;
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var colour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend) };
-            _outlineShapes = new[]
+            if (_trimRuns == null)
             {
-                new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y), Color = colour }
-            };
+                _outlineShapes = new[]
+                {
+                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y), Color = colour }
+                };
+            }
+            else
+            {
+                // The trim opens at a breach and dims over a chipped plate.
+                _outlineShapes = new Shape[_trimRuns.Count];
+                for (int i = 0; i < _outlineShapes.Length; i++)
+                {
+                    var run = _trimRuns[i];
+                    var runColour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend * run.Brightness) };
+                    _outlineShapes[i] = new Shape
+                    {
+                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading, ppm, centre.X, centre.Y),
+                        Color = runColour,
+                    };
+                }
+            }
 
             _cos = Math.Cos(_lastHeading);
             _sin = Math.Sin(_lastHeading);
@@ -140,6 +175,26 @@ namespace Pulsar4X.Client
                     Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
                     Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
                 };
+            }
+
+            if (_breaches != null)
+            {
+                _breachVertices ??= new SDL.Vertex[_breaches.Length][];
+                for (int b = 0; b < _breaches.Length; b++)
+                {
+                    var breach = _breaches[b];
+                    var verts = _breachVertices[b] ??= new SDL.Vertex[breach.VertexCount];
+                    float breachAlpha = (float)(_blend * breach.Opacity);
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        var (r, g, bl) = ArmorBreachShading.Colour(breach.Breached, breach.Rim[i]);
+                        verts[i] = new SDL.Vertex
+                        {
+                            Position = ToScreen(breach.Positions[2 * i], breach.Positions[2 * i + 1]),
+                            Color = new SDL.FColor { R = r / 255f, G = g / 255f, B = bl / 255f, A = breachAlpha },
+                        };
+                    }
+                }
             }
 
             if (_detail <= 0)
@@ -194,9 +249,37 @@ namespace Pulsar4X.Client
                 double a = _blend * _detail;
                 DrawSegments(renderer, camera, _ribs, (28, 30, 36), TrueScaleOutline.ScaleAlpha(110, a));
                 DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
-                DrawParts(renderer, camera, overHull: true);
             }
+            DrawBreaches(renderer, camera);
+            if (_detail > 0)
+                DrawParts(renderer, camera, overHull: true);
             SDL.SetRenderDrawBlendMode(renderer, oldMode);
+        }
+
+        // Armour holes and scorching over the hull fill: the dark cavity, then its charred rim.
+        void DrawBreaches(IntPtr renderer, Camera camera)
+        {
+            if (_breaches == null || _breachVertices == null)
+                return;
+            for (int b = 0; b < _breaches.Length; b++)
+            {
+                var breach = _breaches[b];
+                var verts = _breachVertices[b];
+                if (verts == null || breach.Indices.Length == 0)
+                    continue;
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, breach.Indices, breach.Indices.Length);
+                var (r, g, bl) = breach.Breached ? ArmorBreachShading.CharredRim : ArmorBreachShading.Scorch;
+                SDL.SetRenderDrawColor(renderer, r, g, bl, TrueScaleOutline.ScaleAlpha((byte)(breach.Breached ? 200 : 120), _blend * breach.Opacity));
+                PolylineBatch.Begin(renderer, camera);
+                var line = breach.RimLine;
+                for (int i = 0; i + 3 < line.Length; i += 2)
+                {
+                    var u = ToScreen(line[i], line[i + 1]);
+                    var v = ToScreen(line[i + 2], line[i + 3]);
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
         }
 
         void DrawParts(IntPtr renderer, Camera camera, bool overHull)

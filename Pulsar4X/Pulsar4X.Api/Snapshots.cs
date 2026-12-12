@@ -966,7 +966,19 @@ public enum ExternalPartKind : byte
 /// (<paramref name="AftX"/>, <paramref name="AftY"/>) is the unit direction of the component's own aft end in the ship frame:
 /// the axis an engine's exhaust leaves along, so the map can shade the part round that axis and light its lip.
 /// </summary>
-public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM, double AftX = -1, double AftY = 0);
+/// <remarks>
+/// <paramref name="SlotId"/> is the layout slot the part belongs to (the ship's component slot id), so a part can be dropped
+/// when its component is destroyed; empty for a part not tied to a slot.
+/// </remarks>
+public sealed record ExternalPartShape(ExternalPartKind Kind, bool OverHull, double[] PolygonM, double AftX = -1, double AftY = 0, string SlotId = "");
+
+/// <summary>
+/// One damaged stretch of a ship's armour: the outline segment of an armour plate, ship frame (+X nose, +Y port), metres, in
+/// the outline's own (counter-clockwise) order, so the ship's interior lies to the left of (X0, Y0) to (X1, Y1).
+/// <paramref name="Health"/> is the plate's health: 0 for a full breach (a hole), above 0 and below 1 for a chipped plate.
+/// Plates at full health are never listed.
+/// </summary>
+public readonly record struct ArmorBreachSegment(double X0, double Y0, double X1, double Y1, float Health);
 
 public sealed record ShipView(
     string DesignName,
@@ -998,6 +1010,13 @@ public sealed record ShipView(
     /// bell, a turret). Null when the design has no layout. The same array instance is shared by every ship of a design.
     /// </summary>
     public IReadOnlyList<ExternalPartShape>? ExternalParts { get; init; }
+
+    /// <summary>
+    /// The ship's damaged armour plates as outline segments (see <see cref="ArmorBreachSegment"/>), for the map to draw holes and
+    /// scorching. Null when no plate is damaged, so an intact ship carries nothing. Kept as the same array between projections
+    /// while the damage is unchanged, so equal projections compare equal.
+    /// </summary>
+    public ArmorBreachSegment[]? ArmorBreaches { get; init; }
 
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }

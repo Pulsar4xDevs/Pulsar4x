@@ -141,6 +141,26 @@ namespace Pulsar4X.Client.Rendering
             return points;
         }
 
+        /// <summary>
+        /// Like <see cref="ToScreen"/> but for an open run of points (a stretch of trim): the points are only transformed, never closed.
+        /// </summary>
+        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY)
+        {
+            int n = flatPoints.Length / 2;
+            var points = new Vector2[n];
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            for (int i = 0; i < n; i++)
+            {
+                double x = flatPoints[2 * i], y = flatPoints[2 * i + 1];
+                points[i] = new Vector2
+                {
+                    X = centerX + (x * c - y * s) * pixelsPerMetre,
+                    Y = centerY - (x * s + y * c) * pixelsPerMetre,
+                };
+            }
+            return points;
+        }
+
         /// <summary>The nose direction for a velocity (or thrust) vector, or <paramref name="fallback"/> when it is (nearly) zero.</summary>
         public static double HeadingFrom(double vx, double vy, double fallback)
             => vx * vx + vy * vy > 1e-12 ? Math.Atan2(vy, vx) : fallback;
