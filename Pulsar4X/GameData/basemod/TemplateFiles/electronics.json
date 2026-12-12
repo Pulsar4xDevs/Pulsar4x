@@ -49,6 +49,7 @@
             "X": 0.05,
             "W": 0.45,
             "H": 0.8,
+            "DriveW": { "Property": "Resolution", "Ref": 1, "Exponent": 0.08, "Min": 0.8, "Max": 1.4 },
             "Resources": {
               "copper": 1.0,
               "plastic": 0.5,
@@ -61,7 +62,8 @@
             "Op": "disc",
             "X": 0.5,
             "W": 0.45,
-            "H": 0.9,
+            "H": 0.7,
+            "DriveH": { "Property": "Antenna Size", "Ref": 5.5, "Exponent": 0.1, "Min": 0.6, "Max": 1.35, "Ceiling": 0.95 },
             "Resources": {
               "aluminium": 1.0,
               "plastic": 0.5
@@ -246,6 +248,7 @@
             "X": 0.05,
             "W": 0.5,
             "H": 0.8,
+            "DriveW": { "Property": "Tracking Speed", "Ref": 5000, "Exponent": 0.3, "Min": 0.7, "Max": 1.5 },
             "Resources": {
               "copper": 0.6,
               "plastic": 0.6,
@@ -259,6 +262,8 @@
             "X": 0.55,
             "W": 0.15,
             "H": 0.6,
+            "DriveW": { "Property": "Range", "Ref": 20, "Exponent": 0.3, "Min": 0.7, "Max": 1.8, "Ceiling": 0.35 },
+            "DriveH": { "Property": "Range", "Ref": 20, "Exponent": 0.2, "Min": 0.7, "Max": 1.5, "Ceiling": 0.85 },
             "Resources": {
               "copper": 0.4,
               "aluminium": 0.2,

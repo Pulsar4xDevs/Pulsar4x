@@ -232,7 +232,30 @@ namespace Pulsar4X.Ships.Shapes
                 Stretch = zone.Stretch,
                 Contents = zone.Contents,
                 ArmorLineX = zone.ArmorLineX,
+                DriveW = CopyDrive(zone.DriveW),
+                DriveH = CopyDrive(zone.DriveH),
+                DriveThickness = CopyDrive(zone.DriveThickness),
             };
+        }
+
+        static ShapeDrive? CopyDrive(ShapeDrive? drive)
+            => drive == null ? null : new ShapeDrive { Property = drive.Property, Ref = drive.Ref, Exponent = drive.Exponent, Min = drive.Min, Max = drive.Max, Floor = drive.Floor, Ceiling = drive.Ceiling };
+
+        static JObject DriveToJObject(ShapeDrive drive)
+        {
+            var d = new JObject
+            {
+                ["Property"] = drive.Property,
+                ["Ref"] = Number(drive.Ref),
+                ["Exponent"] = Number(drive.Exponent),
+                ["Min"] = Number(drive.Min),
+                ["Max"] = Number(drive.Max),
+            };
+            if (drive.Floor is double floor)
+                d["Floor"] = Number(floor);
+            if (drive.Ceiling is double ceiling)
+                d["Ceiling"] = Number(ceiling);
+            return d;
         }
 
         /// <summary>"fuel" or "cargo" for a storage template (one with a CargoStorageAtb property), else null.</summary>
@@ -344,6 +367,12 @@ namespace Pulsar4X.Ships.Shapes
                     z["Bond"] = zone.Bond.ToString();
                 if (zone.Stretch != ZoneStretch.Both)
                     z["Stretch"] = zone.Stretch.ToString();
+                if (zone.DriveW != null)
+                    z["DriveW"] = DriveToJObject(zone.DriveW);
+                if (zone.DriveH != null)
+                    z["DriveH"] = DriveToJObject(zone.DriveH);
+                if (zone.DriveThickness != null)
+                    z["DriveThickness"] = DriveToJObject(zone.DriveThickness);
                 zones.Add(z);
             }
             var hardpoints = new JArray();

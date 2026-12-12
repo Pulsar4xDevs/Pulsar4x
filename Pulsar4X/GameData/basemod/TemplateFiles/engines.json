@@ -355,7 +355,8 @@
             "Op": "rect",
             "X": 0.05,
             "W": 0.9,
-            "H": 0.3,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
               "copper": 1.0,
               "aluminium": 0.5
@@ -367,7 +368,8 @@
             "Op": "rect",
             "X": 0.05,
             "W": 0.9,
-            "H": 0.3,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
               "copper": 1.0,
               "aluminium": 0.5

@@ -38,6 +38,7 @@
             "X": 0.0,
             "W": 0.3,
             "H": 0.9,
+            "DriveW": { "Property": "Energy Per Shot", "Ref": 2000000, "Exponent": 0.3, "Min": 0.5, "Max": 2.0, "Ceiling": 0.45 },
             "Resources": {
               "copper": 0.5,
               "plastic": 0.5,
@@ -51,6 +52,8 @@
             "X": 0.3,
             "W": 0.15,
             "H": 0.6,
+            "DriveW": { "Property": "Magazine", "Ref": 50, "Exponent": 0.5, "Min": 0.4, "Max": 2.5 },
+            "DriveH": { "Property": "Magazine", "Ref": 50, "Exponent": 0.25, "Min": 0.7, "Max": 1.5, "Ceiling": 0.9 },
             "Resources": {
               "stainless-steel": 1.0,
               "tungsten": 0.5
@@ -63,6 +66,8 @@
             "X": 0.45,
             "W": 0.55,
             "H": 0.35,
+            "DriveH": { "Property": "Calibre", "Ref": 15, "Exponent": 0.4, "Min": 0.45, "Max": 2.2, "Ceiling": 0.6 },
+            "DriveW": { "Property": "Muzzle Velocity", "Ref": 5000, "Exponent": 0.5, "Min": 0.6, "Max": 1.5 },
             "Resources": {
               "copper": 0.6,
               "stainless-steel": 0.8,
@@ -268,6 +273,8 @@
             "X": 0.0,
             "W": 0.35,
             "H": 0.9,
+            "DriveW": { "Property": "Magazine", "Ref": 200, "Exponent": 0.5, "Min": 0.4, "Max": 2.0 },
+            "DriveH": { "Property": "Magazine", "Ref": 200, "Exponent": 0.2, "Min": 0.8, "Max": 1.1, "Ceiling": 0.95 },
             "Resources": {
               "stainless-steel": 1.0,
               "aluminium": 0.3
@@ -280,6 +287,7 @@
             "X": 0.35,
             "W": 0.25,
             "H": 0.6,
+            "DriveH": { "Property": "Calibre", "Ref": 30, "Exponent": 0.3, "Min": 0.7, "Max": 1.4, "Ceiling": 0.85 },
             "Resources": {
               "stainless-steel": 1.0,
               "plastic": 0.1,
@@ -293,6 +301,8 @@
             "X": 0.6,
             "W": 0.4,
             "H": 0.25,
+            "DriveH": { "Property": "Calibre", "Ref": 30, "Exponent": 0.6, "Min": 0.4, "Max": 2.4, "Ceiling": 0.5 },
+            "DriveW": { "Property": "Muzzle Velocity", "Ref": 1100, "Exponent": 0.5, "Min": 0.6, "Max": 1.5 },
             "Resources": {
               "stainless-steel": 1.0
             },

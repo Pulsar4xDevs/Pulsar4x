@@ -128,6 +128,43 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>For an External component, the X fraction where the hull armour line crosses this zone. Null if it does not.</summary>
         public double? ArmorLineX { get; set; }
+
+        /// <summary>
+        /// Optional: the zone's length W follows a design property (a magazine's rounds, a barrel's muzzle velocity). The other zones
+        /// give up or take the room, see <see cref="ShapeDrives"/>. Null: W is as written.
+        /// </summary>
+        public ShapeDrive? DriveW { get; set; }
+
+        /// <summary>Optional: the zone's width H follows a design property (a barrel's calibre, a lens diameter). Null: H is as written.</summary>
+        public ShapeDrive? DriveH { get; set; }
+
+        /// <summary>Optional: a Shell's rim Thickness follows a design property. Null: Thickness is as written.</summary>
+        public ShapeDrive? DriveThickness { get; set; }
+    }
+
+    /// <summary>
+    /// Ties one zone dimension to one numeric property of the component design (a slider or a computed stat), so the sub-block
+    /// grows and shrinks with the tweakable that sizes it in the real part. The dimension written in the zone is the size at
+    /// <see cref="Ref"/> (the property's usual value); it is multiplied by (value / Ref)^Exponent held between <see cref="Min"/> and
+    /// <see cref="Max"/>, then kept between <see cref="Floor"/> and <see cref="Ceiling"/> when those are set, so a barrel never
+    /// gets wider than the breech behind it. A property the design does not have leaves the zone as written.
+    /// </summary>
+    public class ShapeDrive
+    {
+        /// <summary>Name of the template property, exactly as in the template's Properties list.</summary>
+        public string Property { get; set; } = "";
+        /// <summary>The property value at which the zone has the size written in the zone.</summary>
+        public double Ref { get; set; } = 1;
+        /// <summary>Power of value / Ref. Below 1 for a part whose envelope already grows with the property; negative for a trade-off.</summary>
+        public double Exponent { get; set; } = 1;
+        /// <summary>Smallest multiplier.</summary>
+        public double Min { get; set; } = 0.25;
+        /// <summary>Largest multiplier.</summary>
+        public double Max { get; set; } = 4;
+        /// <summary>Smallest resulting dimension (fraction of the envelope), or null.</summary>
+        public double? Floor { get; set; }
+        /// <summary>Largest resulting dimension (fraction of the envelope), or null.</summary>
+        public double? Ceiling { get; set; }
     }
 
     public class ShapeHardpoint

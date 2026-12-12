@@ -77,6 +77,25 @@ namespace Pulsar4X.Ships.Shapes
                         problems.Add($"zone '{zone.Id}': share of '{id}' must be a finite number >= 0");
                 }
             }
+            foreach (var zone in spec.Zones)
+            {
+                foreach (var (dimension, drive) in new[] { ("DriveW", zone.DriveW), ("DriveH", zone.DriveH), ("DriveThickness", zone.DriveThickness) })
+                {
+                    if (drive == null)
+                        continue;
+                    string at = $"zone '{zone.Id}' {dimension}";
+                    if (string.IsNullOrWhiteSpace(drive.Property))
+                        problems.Add($"{at}: Property is empty");
+                    if (!(drive.Ref > 0) || double.IsInfinity(drive.Ref))
+                        problems.Add($"{at}: Ref must be a finite number above 0");
+                    if (!(drive.Min > 0) || !(drive.Max >= drive.Min) || double.IsInfinity(drive.Max))
+                        problems.Add($"{at}: Min and Max must be finite with 0 < Min <= Max");
+                    if (!double.IsFinite(drive.Exponent))
+                        problems.Add($"{at}: Exponent must be a finite number");
+                    if (drive.Floor is double f && drive.Ceiling is double c && f > c)
+                        problems.Add($"{at}: Floor is above Ceiling");
+                }
+            }
             foreach (var hardpoint in spec.Hardpoints)
             {
                 if (hardpoint.X < 0 || hardpoint.X > 1 || hardpoint.Y < 0 || hardpoint.Y > 1)

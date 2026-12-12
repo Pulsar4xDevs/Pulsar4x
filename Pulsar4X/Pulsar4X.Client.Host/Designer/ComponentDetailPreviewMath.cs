@@ -172,7 +172,7 @@ namespace Pulsar4X.Client
         {
             ownShape = template.Shape != null;
             if (template.Shape != null)
-                return template.Shape;
+                return ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(designer));
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
                 return ComponentShapes.Tank(designer.ResourceCostValues, storage.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? "fuel" : "cargo");
             return ComponentShapes.Default(designer.ResourceCostValues);

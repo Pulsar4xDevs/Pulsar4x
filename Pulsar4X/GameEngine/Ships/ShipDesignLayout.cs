@@ -56,12 +56,31 @@ namespace Pulsar4X.Ships
             return new LayoutHullInput(diameter, null, armorM);
         }
 
-        /// <summary>The template's own Shape block, or null when it has none (or the template is unknown).</summary>
+        // The resolved shape of a design is kept until its template's Shape block is replaced (the Shape Editor does that).
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComponentDesign, ResolvedShape> ResolvedShapes = new();
+
+        sealed class ResolvedShape
+        {
+            public ComponentShapeSpec Source = null!;
+            public ComponentShapeSpec Resolved = null!;
+        }
+
+        /// <summary>
+        /// The template's own Shape block with the design's property values applied (see <see cref="ShapeDrives"/>: a calibre sets the
+        /// barrel's width, a magazine its length), or null when it has none (or the template is unknown).
+        /// </summary>
         public static ComponentShapeSpec? TemplateShapeOf(ComponentDesign design, ModDataStore? data)
         {
             if (data == null || design.TemplateID == null || !data.ComponentTemplates.TryGetValue(design.TemplateID, out var template))
                 return null;
-            return template.Shape;
+            var shape = template.Shape;
+            if (shape == null || !ShapeDrives.HasDrives(shape))
+                return shape;
+            if (ResolvedShapes.TryGetValue(design, out var cached) && ReferenceEquals(cached.Source, shape))
+                return cached.Resolved;
+            var resolved = ShapeDrives.Resolve(shape, ShapeDrives.LookupOf(design));
+            ResolvedShapes.AddOrUpdate(design, new ResolvedShape { Source = shape, Resolved = resolved });
+            return resolved;
         }
 
         /// <summary>The shape of a component: its template's Shape block, a tank for storage without one, else one solid block.</summary>
