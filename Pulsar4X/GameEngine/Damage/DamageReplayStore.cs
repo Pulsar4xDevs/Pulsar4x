@@ -107,12 +107,18 @@ public sealed record DamageReplayRecord(
     int ComponentsDestroyed,
     bool ShipDestroyed)
 {
-    /// <summary>The top-down plan of <paramref name="scene"/>: outline and blocks, no materials.</summary>
+    /// <summary>
+    /// The top-down plan of <paramref name="scene"/>: outline, blocks and the scene's material keys in order (so a keyframe's
+    /// cell material index can be named), each with the contents of the first plan block made of it.
+    /// </summary>
     public static DamageReplayScene SnapshotOf(ShipScene scene)
     {
         var slice = scene.Slices[0];
         var zones = slice.Blocks.Select(b => new DamageReplayZone(b.SlotId, b.BoundsM, b.Shape, b.Contents, b.ThicknessM, b.RadiusM)).ToList();
-        return new DamageReplayScene(scene.SceneHash, slice.WidthM, slice.HeightM, slice.ArmorOutlineM.ToList(), zones);
+        var materials = scene.Materials
+            .Select(m => new DamageReplayMaterial(m.Key, slice.Blocks.FirstOrDefault(b => b.MaterialKey == m.Key)?.Contents))
+            .ToList();
+        return new DamageReplayScene(scene.SceneHash, slice.WidthM, slice.HeightM, slice.ArmorOutlineM.ToList(), zones, materials);
     }
 
     /// <summary>A hit as the viewer draws it.</summary>
@@ -126,7 +132,14 @@ public sealed record DamageReplayRecord(
 }
 
 /// <summary>The plan slice of a scene. Armour plates are zones with <see cref="BlockContents.Armor"/>.</summary>
-public sealed record DamageReplayScene(string SceneHash, double WidthM, double HeightM, IReadOnlyList<Vec2d> ArmorOutlineM, IReadOnlyList<DamageReplayZone> Zones);
+/// <param name="Materials">The scene's materials in <see cref="ShipScene.Materials"/> order, so index i names a keyframe's
+/// cell material i. Null or empty when unknown; the viewer then uses fallback colours.</param>
+public sealed record DamageReplayScene(string SceneHash, double WidthM, double HeightM, IReadOnlyList<Vec2d> ArmorOutlineM, IReadOnlyList<DamageReplayZone> Zones,
+    IReadOnlyList<DamageReplayMaterial>? Materials = null);
+
+/// <summary>A scene material as the viewer colours it.</summary>
+/// <param name="Contents">What the first plan block made of it holds; null when no plan block uses it.</param>
+public sealed record DamageReplayMaterial(string Key, BlockContents? Contents);
 
 /// <summary>One block of the plan slice.</summary>
 public sealed record DamageReplayZone(string SlotId, Rect2d BoundsM, BlockShape Shape, BlockContents Contents, double ThicknessM, double RadiusM);

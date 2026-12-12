@@ -351,7 +351,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.StrictNewtonion,
                 _game.Settings.DamageEngineId,
                 _game.Settings.UseSimpleForOutOfViewNpcCombat,
-                _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName)).ToList());
+                _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName,
+                    $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList());
 
     public void ApplyGameRules(GameRules rules)
     {
