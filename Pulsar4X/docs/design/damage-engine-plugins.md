@@ -15,6 +15,9 @@ to read the ship scene it is given. The contract itself is `Pulsar4X.Damage.Abst
     runtimes/<rid>/native/...            optional; also searched for native libraries
 ```
 
+SandSim itself is committed as a package in `Pulsar4X/lib/SandSim` (both `runtimes/linux-x64/native` and `runtimes/win-x64/native`) and copied to `damage-engines/sandsim/`
+by `build/SandSim.props` on build and publish; `tools/update-sandsim.sh` refreshes it. `SandSimPath` (property or git-ignored `external.local.props`) copies another folder instead.
+
 `PULSAR4X_DAMAGE_PLUGINS` is a list (`:` on Linux and macOS, `;` on Windows) of entries searched before the default folder; the first engine
 with an id wins. An entry may be a plugin folder (it holds a plugin DLL, e.g. a `bin/Debug/net10.0` of the adapter), a parent folder of
 plugin folders (`<entry>/<engine-name>/...`) or one plugin DLL. Dev builds can be loaded in place, no copying.

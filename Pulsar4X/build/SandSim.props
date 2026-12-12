@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    The SandSim damage engine plugin (Pulsar4X.Damage.SandSim, a separate repository), for the projects that run the game or its
+    tests. It is not referenced: Pulsar4X finds it at run time as a damage engine plugin (GameEngine/Damage/DamageEnginePluginLoader.cs),
+    so this only copies the plugin folder to damage-engines/sandsim/ in the output and in the publish folder, keeping its
+    sub folders (Data/, runtimes/<rid>/native/ with the Linux and Windows C cores, licences). Updating it is tools/update-sandsim.sh.
+
+      default: Pulsar4X/lib/SandSim, the committed cross-platform package (tools/package.sh of the plugin repository)
+      SandSimPath set (-p: or the git-ignored Pulsar4X/external.local.props, see Directory.Build.props): that folder instead,
+      for instance dist/Pulsar4X.Damage.SandSim or src/Pulsar4X.Damage.SandSim/bin/Release/net10.0 of your own checkout
+      (it is not built by this build: build or package it there first)
+  -->
+  <PropertyGroup>
+    <SandSimFolder Condition="'$(SandSimPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(SandSimPath)'))</SandSimFolder>
+    <SandSimFolder Condition="'$(SandSimPath)' == ''">$(MSBuildThisFileDirectory)../lib/SandSim/</SandSimFolder>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(SandSimFolder)Pulsar4X.Damage.SandSim.dll')">
+    <!-- The contract dll is never copied: the host's own copy is always the one used (DamagePluginLoadContext). -->
+    <None Include="$(SandSimFolder)**/*" Exclude="$(SandSimFolder)Pulsar4X.Damage.Abstractions.*"
+          Link="damage-engines/sandsim/%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="WarnNoSandSim" BeforeTargets="Build" Condition="!Exists('$(SandSimFolder)Pulsar4X.Damage.SandSim.dll')">
+    <Warning Text="No SandSim damage engine at $(SandSimFolder) (no Pulsar4X.Damage.SandSim.dll), so damage-engines/sandsim is not copied and the SandSim engine will not be offered." />
+  </Target>
+</Project>

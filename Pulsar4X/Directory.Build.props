@@ -15,6 +15,8 @@
        the built library in lib/OrbitalMath, put this in Pulsar4X/external.local.props (or pass -p:OrbitalMathPath=... on the
        command line; the path must be absolute):
          <Project><PropertyGroup><OrbitalMathPath>/home/you/src/OrbitalMath</OrbitalMathPath></PropertyGroup></Project>
+       Likewise SandSimPath (an absolute path to a folder holding a built Pulsar4X.Damage.SandSim plugin, such as dist/Pulsar4X.Damage.SandSim
+       of its checkout) replaces the packaged plugin in lib/SandSim (see build/SandSim.props and tools/update-sandsim.sh).
        Unlike -p:, this file is also read when an IDE (Rider, Visual Studio) builds. -->
   <Import Project="$(MSBuildThisFileDirectory)external.local.props" Condition="Exists('$(MSBuildThisFileDirectory)external.local.props')" />
 </Project>

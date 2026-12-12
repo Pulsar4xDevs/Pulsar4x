@@ -67,4 +67,5 @@
     <Copy SourceFiles="@(FixturePluginFiles)" DestinationFolder="$(OutputPath)\damage-plugin-fixture\fixture-engine" />
   </Target>
   <Import Project="$(MSBuildThisFileDirectory)../build/OrbitalMath.props" />
+  <Import Project="$(MSBuildThisFileDirectory)../build/SandSim.props" />
 </Project>

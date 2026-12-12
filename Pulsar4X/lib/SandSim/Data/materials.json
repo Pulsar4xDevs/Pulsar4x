@@ -1,0 +1,198 @@
+{
+  "_comment": "SandSim material table. Every number is SI. The solver reads these fields and never branches on a material name. Schema and sources are documented in NOTES.md (section Materials). A new material needs only a new entry here.",
+  "materials": [
+    {
+      "name": "vacuum",
+      "color": "#000000",
+      "isVacuum": true
+    },
+    {
+      "name": "steel",
+      "color": "#8c96a0",
+      "source": "Mild/structural steel (AISI 1020 class). Density, cp, conductivity: Engineering ToolBox 'Metals - Specific Heats' and 'Thermal Conductivity of Metals'; melt/boil and latent heats for iron: CRC Handbook of Chemistry and Physics, 97th ed., 'Heat of fusion' / 'Enthalpy of vaporization'; strength: MatWeb AISI 1020 cold drawn; sound speed: Kaye & Laby longitudinal velocity; emissivity: oxidised steel, Engineering ToolBox; absorptivity at 1 um: Steen, Laser Material Processing (4th ed.) table 2.1.",
+      "density": 7850, "liquidDensity": 6980,
+      "cpSolid": 490, "cpLiquid": 820, "cvGas": 223, "molarMass": 0.05585,
+      "meltK": 1811, "latentFusion": 247000, "boilK": 3134, "latentVapour": 6090000,
+      "conductivity": 50, "liquidConductivity": 35, "emissivity": 0.35,
+      "soundSpeed": 5900, "yieldPa": 350e6, "tensilePa": 420e6, "compressivePa": 350e6, "failureStrain": 0.25, "weibullModulus": 30,
+      "restitution": 0.6, "friction": 0.5, "softenStartK": 800, "laserAbsorptivity": 0.35
+    },
+    {
+      "name": "aluminium",
+      "aliases": [ "aluminum" ],
+      "color": "#c8ccd4",
+      "source": "6061-T6. Density, cp, k, strength, elongation: ASM Aerospace Specification Metals data sheet 6061-T6; melt/boil, latent heats: CRC Handbook 97th ed. (Al); sound speed: Kaye & Laby; emissivity: Engineering ToolBox (commercial sheet 0.09, oxidised 0.2 -> 0.15); absorptivity at 1 um: Steen, Laser Material Processing.",
+      "density": 2700, "liquidDensity": 2375,
+      "cpSolid": 896, "cpLiquid": 1180, "cvGas": 462, "molarMass": 0.02698,
+      "meltK": 933, "latentFusion": 397000, "boilK": 2792, "latentVapour": 10500000,
+      "conductivity": 167, "liquidConductivity": 90, "emissivity": 0.15,
+      "soundSpeed": 5100, "yieldPa": 276e6, "tensilePa": 310e6, "compressivePa": 276e6, "failureStrain": 0.12, "weibullModulus": 30,
+      "restitution": 0.5, "friction": 0.6, "softenStartK": 450, "laserAbsorptivity": 0.12
+    },
+    {
+      "name": "titanium",
+      "color": "#9a8f86",
+      "source": "Ti-6Al-4V. ASM Aerospace Specification Metals data sheet (density, cp, k, strength, elongation); melt/boil and latent heats for Ti: CRC Handbook 97th ed.; sound speed: Kaye & Laby (Ti); absorptivity: Steen.",
+      "density": 4430, "liquidDensity": 4110,
+      "cpSolid": 526, "cpLiquid": 830, "cvGas": 260, "molarMass": 0.04787,
+      "meltK": 1933, "latentFusion": 295000, "boilK": 3560, "latentVapour": 8880000,
+      "conductivity": 6.7, "liquidConductivity": 20, "emissivity": 0.3,
+      "soundSpeed": 6100, "yieldPa": 880e6, "tensilePa": 950e6, "compressivePa": 970e6, "failureStrain": 0.14, "weibullModulus": 30,
+      "restitution": 0.55, "friction": 0.4, "softenStartK": 700, "laserAbsorptivity": 0.4
+    },
+    {
+      "name": "copper",
+      "color": "#c87533",
+      "source": "Annealed C11000. Density, cp, k: CRC Handbook 97th ed.; strength and elongation: MatWeb C11000 annealed; latent heats and boiling point: CRC; sound speed: Kaye & Laby; emissivity (lightly oxidised): Engineering ToolBox; absorptivity at 1 um: Steen.",
+      "density": 8960, "liquidDensity": 8020,
+      "cpSolid": 385, "cpLiquid": 495, "cvGas": 196, "molarMass": 0.06355,
+      "meltK": 1358, "latentFusion": 205000, "boilK": 2835, "latentVapour": 4730000,
+      "conductivity": 400, "liquidConductivity": 165, "emissivity": 0.15,
+      "soundSpeed": 4760, "yieldPa": 70e6, "tensilePa": 220e6, "compressivePa": 70e6, "failureStrain": 0.45, "weibullModulus": 30,
+      "restitution": 0.4, "friction": 0.6, "softenStartK": 600, "laserAbsorptivity": 0.05
+    },
+    {
+      "name": "plastic",
+      "color": "#d9d2a6",
+      "source": "HDPE. Density, cp, k, melt point and heat of fusion: Polymer Handbook / MatWeb HDPE; 'boil' is pyrolysis to vapour at ~700 K with heat of gasification ~1.5 MJ/kg: Tewarson, SFPE Handbook ch. 3-4 (L_g for PE 1.8-2.3 MJ/kg incl. sensible heat); strength and high-rate elongation: MatWeb HDPE (strain rate reduced); sound speed: Kaye & Laby (polythene).",
+      "density": 950, "liquidDensity": 780,
+      "cpSolid": 1900, "cpLiquid": 2300, "cvGas": 1200, "molarMass": 0.028,
+      "meltK": 403, "latentFusion": 180000, "boilK": 700, "latentVapour": 1500000,
+      "conductivity": 0.45, "liquidConductivity": 0.25, "emissivity": 0.9,
+      "soundSpeed": 2400, "yieldPa": 26e6, "tensilePa": 32e6, "compressivePa": 30e6, "failureStrain": 0.8, "weibullModulus": 15,
+      "restitution": 0.4, "friction": 0.3, "softenStartK": 330, "laserAbsorptivity": 0.6
+    },
+    {
+      "name": "ceramic",
+      "color": "#e8e0f0",
+      "source": "Alumina (99%), also standing in for glass. Density, cp, k, flexural/compressive strength, Weibull modulus: CoorsTek AD-995 data sheet; melt point and heat of fusion: CRC Handbook 97th ed. (Al2O3); vaporisation enthalpy approximated from JANAF Al2O3 decomposition (~4.7 MJ/kg, approximate); sound speed: CoorsTek (~10 km/s); brittle failure strain = tensile strength / Young's modulus (~0.08%).",
+      "density": 3900, "liquidDensity": 3000,
+      "cpSolid": 880, "cpLiquid": 1300, "cvGas": 520, "molarMass": 0.102,
+      "meltK": 2345, "latentFusion": 1070000, "boilK": 3250, "latentVapour": 4700000,
+      "conductivity": 30, "liquidConductivity": 5, "emissivity": 0.8,
+      "soundSpeed": 10000, "yieldPa": 300e6, "tensilePa": 300e6, "compressivePa": 2500e6, "failureStrain": 0.0008, "weibullModulus": 10,
+      "restitution": 0.7, "friction": 0.5, "softenStartK": 1500, "laserAbsorptivity": 0.3
+    },
+    {
+      "name": "water",
+      "color": "#3a78d8",
+      "source": "Water/ice/steam. CRC Handbook 97th ed. (cp of ice and liquid, latent heats at 1 atm, conductivity); ice strength: Petrovic, J. Mater. Sci. 38 (2003) 1-6 (tensile ~1 MPa, compressive ~5 MPa); sound speed in ice: 3200 m/s (Kaye & Laby).",
+      "density": 917, "liquidDensity": 1000,
+      "cpSolid": 2050, "cpLiquid": 4186, "cvGas": 1410, "molarMass": 0.018015,
+      "meltK": 273.15, "latentFusion": 334000, "boilK": 373.15, "latentVapour": 2257000,
+      "conductivity": 2.2, "liquidConductivity": 0.6, "emissivity": 0.96,
+      "soundSpeed": 3200, "liquidSoundSpeed": 1480, "yieldPa": 5e6, "tensilePa": 1e6, "compressivePa": 5e6, "failureStrain": 0.001, "weibullModulus": 8,
+      "restitution": 0.3, "friction": 0.05, "softenStartK": 250, "laserAbsorptivity": 0.9,
+      "paintTemperatureK": 293
+    },
+    {
+      "name": "lox",
+      "aliases": [ "liquid_oxygen" ],
+      "color": "#7ec8f0",
+      "source": "Oxygen. NIST Chemistry WebBook (saturation properties at 1 atm: T_b 90.19 K, L_v 213 kJ/kg, liquid density 1141 kg/m3, liquid cp 1.70 kJ/kg K, triple point 54.36 K, heat of fusion 13.9 kJ/kg); vapour cv = 5/2 R/M (diatomic ideal gas); liquid sound speed ~900 m/s (NIST). Clausius-Clapeyron vapour pressure uses T_b and L_v.",
+      "density": 1350, "liquidDensity": 1141,
+      "cpSolid": 1400, "cpLiquid": 1699, "cvGas": 650, "molarMass": 0.032,
+      "meltK": 54.36, "latentFusion": 13900, "boilK": 90.19, "latentVapour": 213000,
+      "conductivity": 0.2, "liquidConductivity": 0.15, "emissivity": 0.1,
+      "soundSpeed": 1000, "liquidSoundSpeed": 900, "yieldPa": 1e6, "tensilePa": 1e6, "compressivePa": 1e6, "failureStrain": 0.001, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.05, "softenStartK": 40, "laserAbsorptivity": 0.05,
+      "paintTemperatureK": 90, "oxidiser": true
+    },
+    {
+      "name": "lh2",
+      "aliases": [ "liquid_hydrogen" ],
+      "color": "#d0f0ff",
+      "source": "Hydrogen (normal). NIST Chemistry WebBook (T_b 20.28 K, L_v 446 kJ/kg, liquid density 70.85 kg/m3, liquid cp 9.69 kJ/kg K, triple point 13.99 K, heat of fusion 58.2 kJ/kg); vapour cv ~ 10.2 kJ/kg K (NIST, 300 K); liquid sound speed ~1100 m/s.",
+      "density": 86, "liquidDensity": 70.85,
+      "cpSolid": 2000, "cpLiquid": 9690, "cvGas": 10160, "molarMass": 0.002016,
+      "meltK": 13.99, "latentFusion": 58200, "boilK": 20.28, "latentVapour": 446000,
+      "conductivity": 0.1, "liquidConductivity": 0.1, "emissivity": 0.05,
+      "soundSpeed": 1200, "liquidSoundSpeed": 1100, "yieldPa": 1e5, "tensilePa": 1e5, "compressivePa": 1e5, "failureStrain": 0.001, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.05, "softenStartK": 10, "laserAbsorptivity": 0.02,
+      "paintTemperatureK": 20, "fuel": true
+    },
+    {
+      "name": "nitrogen",
+      "color": "#a0b0c0",
+      "source": "Nitrogen. NIST Chemistry WebBook (T_b 77.36 K, L_v 199 kJ/kg, liquid density 808 kg/m3, liquid cp 2.04 kJ/kg K, triple point 63.15 K, heat of fusion 25.7 kJ/kg); vapour cv = 5/2 R/M.",
+      "density": 1030, "liquidDensity": 808,
+      "cpSolid": 1500, "cpLiquid": 2040, "cvGas": 743, "molarMass": 0.028014,
+      "meltK": 63.15, "latentFusion": 25700, "boilK": 77.36, "latentVapour": 199000,
+      "conductivity": 0.2, "liquidConductivity": 0.14, "emissivity": 0.1,
+      "soundSpeed": 1000, "liquidSoundSpeed": 850, "yieldPa": 1e6, "tensilePa": 1e6, "compressivePa": 1e6, "failureStrain": 0.001, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.05, "softenStartK": 50, "laserAbsorptivity": 0.02,
+      "paintTemperatureK": 77
+    },
+      {"name": "carbon_dioxide", "aliases": ["co2"], "color": "#8a8a7a", "source": "Carbon dioxide, a combustion product (no official scene uses it). NIST Chemistry WebBook: molar mass 44.01 g/mol, sublimation at 194.7 K at 1 atm with heat of sublimation ~571 kJ/kg (modelled as a 0.1 K melt plus boiling at 194.7 K, all of it latent heat of vapour), dry-ice density 1562 kg/m3, gas cv 0.657 kJ/kg K at 300 K (held constant). Solid cp ~0.95 kJ/kg K (Giauque & Egan, J. Chem. Phys. 5 (1937) 45). Strength numbers are nominal (dry ice is weak).", "density": 1562, "liquidDensity": 1178, "cpSolid": 950, "cpLiquid": 2000, "cvGas": 657, "molarMass": 0.04401, "meltK": 194.6, "latentFusion": 0, "boilK": 194.7, "latentVapour": 571000, "conductivity": 0.2, "liquidConductivity": 0.1, "emissivity": 0.8, "soundSpeed": 1200, "liquidSoundSpeed": 600, "yieldPa": 1000000.0, "tensilePa": 500000.0, "compressivePa": 1000000.0, "failureStrain": 0.001, "weibullModulus": 8, "restitution": 0.1, "friction": 0.1, "softenStartK": 150, "laserAbsorptivity": 0.3, "paintTemperatureK": 190},
+    {
+      "name": "air",
+      "color": "#5a6878",
+      "source": "Dry air as a mixture by mass: 76.7% N2, 23.3% O2 (US Standard Atmosphere 1976). The gas field stores the two species separately so combustion can consume the oxygen.",
+      "gasMixture": { "nitrogen": 0.767, "lox": 0.233 }
+    },
+    {
+      "name": "rock",
+      "color": "#8a7560",
+      "source": "Basalt/granite class silicate rock. Density, cp, k: Engineering ToolBox 'Rocks'; tensile ~10 MPa, compressive ~150 MPa: Hoek & Brown (1980); melting ~1500 K, latent heat ~400 kJ/kg: Lesher & Spera, Encyclopedia of Volcanoes ch. 5; vaporisation approximate (silica-like, ~12 MJ/kg, approximate); rubble packing 0.6 and angle of repose 35 deg: typical gravel (Engineering ToolBox).",
+      "density": 2700, "liquidDensity": 2600,
+      "cpSolid": 790, "cpLiquid": 1100, "cvGas": 600, "molarMass": 0.06,
+      "meltK": 1500, "latentFusion": 400000, "boilK": 2900, "latentVapour": 12000000,
+      "conductivity": 2.5, "liquidConductivity": 1.5, "emissivity": 0.9,
+      "soundSpeed": 5500, "yieldPa": 10e6, "tensilePa": 10e6, "compressivePa": 150e6, "failureStrain": 0.001, "weibullModulus": 10,
+      "restitution": 0.3, "friction": 0.7, "softenStartK": 1000, "laserAbsorptivity": 0.8,
+      "granularPacking": 0.6, "angleOfReposeDeg": 35
+    },
+    {
+      "name": "carbon",
+      "aliases": ["graphite"],
+      "dustAliases": ["soot", "smoke"],
+      "color": "#262422",
+      "source": "Amorphous carbon / soot. Soot primary-particle density ~1.8 g/cm3 (Choi et al., Combust. Flame 99 (1994) 174); cp 710 J/kg K (CRC Handbook, graphite at 298 K); sublimes near 3900 K at 1 atm with ~715 kJ/mol (59.5 MJ/kg, NIST WebBook, C(g) heat of formation), split here into fusion 9.7 MJ/kg (117 kJ/mol) and vaporisation 49.8 MJ/kg; gas cv 1.5 R/M (monatomic). Deposited soot is fluffy: packing 0.3, repose 45 deg (approximate). Dust settle speed 5 mm/s: Stokes terminal speed of ~10 um soot agglomerates in air (Hinds, Aerosol Technology, 2nd ed., table 3.3: 1 g/cm3 10 um sphere 3 mm/s).",
+      "density": 1800, "liquidDensity": 1600, "cpSolid": 710, "cpLiquid": 2000, "cvGas": 1038, "molarMass": 0.012011,
+      "meltK": 3800, "latentFusion": 9700000, "boilK": 3900, "latentVapour": 49800000,
+      "conductivity": 0.2, "liquidConductivity": 0.2, "emissivity": 0.95, "soundSpeed": 2000,
+      "yieldPa": 1000000.0, "tensilePa": 1000000.0, "compressivePa": 5000000.0, "failureStrain": 0.002, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.8, "softenStartK": 3000, "laserAbsorptivity": 0.95,
+      "granularPacking": 0.3, "angleOfReposeDeg": 45, "dustSettleSpeedMs": 0.005
+    },
+    {
+      "name": "glass",
+      "color": "#a8d8e0",
+      "source": "Soda-lime window glass, annealed (float glass). Density 2500 kg/m3, cp 840 J/kg K, conductivity ~1.0 W/m K, Young's modulus ~70 GPa: Engineering ToolBox 'Glass - physical properties' and Pilkington float glass data; design tensile (bending) strength of annealed glass 30-50 MPa, 40 MPa used, brittle: failure strain = 40 MPa / 70 GPa = 0.0006; Weibull modulus 6-8 (Haldimann, Luible & Overend, Structural Use of Glass, IABSE 2008, ch. 3), 7 used; compressive ~1000 MPa (same source); longitudinal sound speed ~5400-5700 m/s (Kaye & Laby), 5400 used; softening (Littleton) point ~990 K, strain point ~785 K: glass is amorphous, so 'meltK' 1100 K is where it flows like a liquid, strength falls linearly from 800 K, and the latent heat of fusion is a nominal 20 kJ/kg (no real plateau, kept small and non-zero); molten cp ~1300 J/kg K; 'boil' is silica-like and approximate (2500 K, 12 MJ/kg, as rock); emissivity 0.92 (Engineering ToolBox); transparent at 1 um: laser absorptivity 0.1 (approximate); restitution 0.6 and friction 0.5 (nominal, hard brittle surface).",
+      "density": 2500, "liquidDensity": 2350,
+      "cpSolid": 840, "cpLiquid": 1300, "cvGas": 600, "molarMass": 0.06,
+      "meltK": 1100, "latentFusion": 20000, "boilK": 2500, "latentVapour": 12000000,
+      "conductivity": 1.0, "liquidConductivity": 1.0, "emissivity": 0.92,
+      "soundSpeed": 5400, "liquidSoundSpeed": 2500, "yieldPa": 40e6, "tensilePa": 40e6, "compressivePa": 1000e6, "failureStrain": 0.0006, "weibullModulus": 7,
+      "restitution": 0.6, "friction": 0.5, "softenStartK": 800, "laserAbsorptivity": 0.1,
+      "granularPacking": 0.6, "angleOfReposeDeg": 35
+    },
+    {
+      "name": "rp1",
+      "aliases": ["rp-1", "kerosene"],
+      "color": "#c89a3c",
+      "fuel": true,
+      "source": "RP-1 (rocket-grade kerosene). Liquid density 810 kg/m3 at 293 K, liquid cp ~2.0 kJ/kg K, conductivity ~0.13 W/m K, net heat of combustion 43.2 MJ/kg, flash point ~330 K (57 C min.), freezing point below 235 K: MIL-DTL-25576 / Edwards, 'Liquid fuels and propellants for aerospace propulsion', J. Propulsion Power 19 (2003) 1089. One boiling point stands in for the 450-550 K boiling range: 490 K; heat of vaporisation ~250 kJ/kg; mean molar mass ~0.170 kg/mol (n-dodecane C12H26 as the surrogate), so the Clausius-Clapeyron vapour pressure is ~100 Pa at 293 K (too lean to burn) and reaches the lean limit near the 330 K flash point. Vapour cv ~1.65 kJ/kg K (dodecane vapour, NIST WebBook, ~500 K). Liquid sound speed ~1300 m/s. Solid (frozen) numbers are nominal. Burns only as vapour (reactions.json, rp1-oxygen).",
+      "density": 900, "liquidDensity": 810,
+      "cpSolid": 1500, "cpLiquid": 2010, "cvGas": 1650, "molarMass": 0.170,
+      "meltK": 225, "latentFusion": 150000, "boilK": 490, "latentVapour": 250000,
+      "conductivity": 0.15, "liquidConductivity": 0.13, "emissivity": 0.9,
+      "soundSpeed": 1500, "liquidSoundSpeed": 1300, "yieldPa": 1e6, "tensilePa": 1e6, "compressivePa": 5e6, "failureStrain": 0.01, "weibullModulus": 8,
+      "restitution": 0.1, "friction": 0.2, "softenStartK": 200, "laserAbsorptivity": 0.5
+    },
+    {
+      "name": "wood",
+      "color": "#9c6b3c",
+      "fuel": true,
+      "source": "Dry softwood (pine class). Density ~600 kg/m3 (oven-dry 400-700), cp ~1.7 kJ/kg K (dry wood near 400 K, Simpson & TenWolde, Wood Handbook FPL-GTR-190 ch. 4), conductivity ~0.15 W/m K across the grain (Wood Handbook), tensile 40 MPa and compressive 30 MPa as a grain-averaged value (Wood Handbook ch. 5: clear pine along the grain 70-100 MPa tension, 35-50 MPa compression, across far weaker), E ~10 GPa so failure strain ~0.004-0.005; sound speed along the grain ~4000 m/s. Wood does not melt. It pyrolyses from ~550 K (Drysdale, An Introduction to Fire Dynamics, 3rd ed., ch. 4): modelled as 'boilK' 550 K with a pyrolysis heat 'latentVapour' 0.5 MJ/kg (endothermic, 0.2-1 MJ/kg reported), 'meltK' = 'boilK' and no heat of fusion, so the cell never becomes liquid. 'charFraction' 0.25: a quarter of the dry mass stays as char (carbon; char yield of wood 20-30 %, Drysdale), the rest leaves as wood gas, the vapour of this material (mean molar mass ~25 g/mol, cv ~1.3 kJ/kg K: a CO / H2 / CH4 / CO2 / tar mixture, approximate). Heat of combustion of dry wood ~17 MJ/kg (lower value; Drysdale table 1.12): 32.8 MJ/kg x 0.25 in the char plus 11.7 MJ/kg x 0.75 in the gas (reactions.json).",
+      "density": 600, "liquidDensity": 600,
+      "cpSolid": 1700, "cpLiquid": 1700, "cvGas": 1300, "molarMass": 0.025,
+      "meltK": 550, "latentFusion": 0, "boilK": 550, "latentVapour": 500000,
+      "charFraction": 0.25, "charMaterial": "carbon",
+      "conductivity": 0.15, "liquidConductivity": 0.15, "emissivity": 0.9,
+      "soundSpeed": 4000, "yieldPa": 40e6, "tensilePa": 40e6, "compressivePa": 30e6, "failureStrain": 0.005, "weibullModulus": 6,
+      "restitution": 0.4, "friction": 0.5, "softenStartK": 450, "laserAbsorptivity": 0.8,
+      "granularPacking": 0.5, "angleOfReposeDeg": 40
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+Pulsar4X.Damage.SandSim
+
+This repository's own code (everything outside vendor/) is licensed under the
+GNU Lesser General Public License version 3 (LGPL-3.0). The full text of the
+LGPL version 3 is in COPYING.LESSER, and the full text of the GNU General
+Public License version 3, which it incorporates, is in COPYING.
+
+Copyright (c) 2026 AdaSoren
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Lesser General Public License as published by the Free
+Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
+
+Third-party code in this repository
+-----------------------------------
+
+1. Pulsar4X.Damage.Abstractions and Pulsar4X damage-loader sources (MIT)
+
+   The plugin is built against Pulsar4X.Damage.Abstractions, the damage-engine
+   contract of Pulsar4X (https://github.com/Pulsar4xDevs/Pulsar4x). Copies of its
+   sources, of Pulsar4X's damage plugin loader, load context and registry (used
+   only by the integration tests) and of its conformance test base (used only
+   by the unit tests) are in vendor/pulsar/. They are licensed under the MIT
+   License, Copyright (c) 2020 Pulsar4xDevs; the full notice is in
+   vendor/pulsar/LICENSE. The built plugin references the contract but does not
+   ship it: the host (Pulsar4X) provides it at run time.
+
+2. SandSim (LGPL-3.0)
+
+   The plugin includes and links SandSim (SandSim.Core, SandSim.Harness, the
+   native C core libsandsim_c and its data files), Copyright (c) 2026 AdaSoren,
+   licensed under the LGPL-3.0. A copy of its sources is in vendor/sandsim/,
+   with its own LICENSE, COPYING and COPYING.LESSER (and, in
+   vendor/sandsim/licenses/, the MIT notice for the Pulsar4X-derived portions of
+   the SandSim repository). SandSim is shipped as separate assemblies and a
+   separate shared library beside the plugin, so it can be replaced with a
+   modified version.
+
+See vendor/README.md for where each vendored copy came from.
