@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Orbits;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Weapons
 {
@@ -24,6 +26,16 @@ namespace Pulsar4X.Weapons
         internal GenericFiringWeaponsDB(ComponentInstance[] wpns)
         {
             SetWeapons(wpns);
+        }
+
+        /// <summary>
+        /// A ship that opens fire is in combat. Its marker wakes <see cref="OrbitUpdateCombatProcessor"/>, which then
+        /// keeps the markers of the whole system up to date every second.
+        /// </summary>
+        internal override void OnSetToEntity()
+        {
+            if (OwningEntity != null && OwningEntity.HasDataBlob<ShipInfoDB>() && !OwningEntity.HasDataBlob<OrbitUpdateCombatDB>())
+                OwningEntity.SetDataBlob(new OrbitUpdateCombatDB());
         }
 
         /// <summary>

@@ -51,7 +51,9 @@ public class InterceptAccuracyTests
     /// standoff releases and bursts kilometres out), 143 damage replays, and 202 missiles went past their targets and
     /// self-destructed. After (363 damage replays): 400 detonations, 196 of them within the
     /// 50 m proximity radius (the rest are MIRV releases and standoff bursts, which detonate kilometres out by design),
-    /// and none past their targets.
+    /// and none past their targets. With ships in combat moved every second (ADA-137, the targets now move along their
+    /// orbits at about 204 m/s instead of holding still for 5 minutes): 400 detonations, 225 within 50 m, 362 damage
+    /// replays, none past their targets.
     /// </summary>
     [Test, Timeout(600_000)]
     public void SolFlashpoint_LaunchedInterceptors_CloseOnTheirTargets_AndScoreHits()

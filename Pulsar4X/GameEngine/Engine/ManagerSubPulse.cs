@@ -114,6 +114,13 @@ namespace Pulsar4X.Engine
         }
 
         /// <summary>
+        /// True while the hotloop processors of a sub-step run. Some of them have not yet moved their entities to the
+        /// sub-step (the orbit and movement passes run after the weapons and guidance passes), so a PositionDB read now
+        /// can be a pass old. The instance processors that follow see every position at the sub-step.
+        /// </summary>
+        internal bool HotloopsRunning => IsProcessing && !_instanceProcessorsRunning;
+
+        /// <summary>
         /// constructor for json
         /// </summary>
         [JsonConstructor]

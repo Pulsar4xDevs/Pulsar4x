@@ -426,10 +426,21 @@ namespace Pulsar4X.Movement
             if (atDateTime < _nextUpdate)
                 return;
 
+            // Missile guidance gives this order from inside its hotloop pass, and the 10-minute action queue pass can
+            // reach an update too. There the target's PositionDB can still be a second old (the 1 s combat orbit pass
+            // has not run yet), which read as a doubled target velocity. Steer from the instance pass of this second.
+            var pulses = _entityCommanding.Manager.ManagerSubpulses;
+            if (pulses.HotloopsRunning)
+            {
+                pulses.AddEntityInterupt(atDateTime, nameof(ActionQueueProcessor), _entityCommanding);
+                return;
+            }
+
             // Everything relative to our SOI parent: our NewtonMoveDB velocity is already in that frame. Positions are the
             // PositionDBs, which the fuze checks against. The target's velocity is how its PositionDB moved since the last
-            // update: a ship on an OrbitDB has its PositionDB moved only every few minutes, so its Kepler velocity is not
-            // how it moves on the map, and steering by it threw the missile hundreds of m/s off.
+            // update: a ship on an OrbitDB out of combat has its PositionDB moved only every 5 minutes, so its Kepler
+            // velocity is not how it moves on the map, and steering by it threw the missile hundreds of m/s off. A target
+            // in combat (OrbitUpdateCombatDB) moves every second, and the samples give its orbital velocity.
             Entity frame = _newtonMovedb.SOIParent;
             Vector3 framePosition = frame.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 ourPosition = _entityCommanding.GetDataBlob<PositionDB>().AbsolutePosition - framePosition;
