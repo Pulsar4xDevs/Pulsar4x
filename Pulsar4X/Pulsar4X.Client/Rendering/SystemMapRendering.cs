@@ -280,7 +280,7 @@ namespace Pulsar4X.Client.Rendering
             {
                 _orbitRings.TryAdd(entity.Id, new NewtonMoveIcon(
                     newton, position, new SnapshotPosition(_state, _systemId, newtonParentId),
-                    bodyType, _state.UserOrbitSettingsMtx));
+                    bodyType, _state.UserOrbitSettingsMtx, isMissile: entity.HasView<ProjectileView>()));
             }
 
             if (entity.GetView<NewtonSimpleMoveView>() is { } newtonSimple && newtonSimple.SoiParentId is int simpleParentId)

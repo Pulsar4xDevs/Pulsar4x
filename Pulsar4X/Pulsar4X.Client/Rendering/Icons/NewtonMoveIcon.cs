@@ -38,6 +38,13 @@ namespace Pulsar4X.Client
         private Orbital.Vector2[] _thrustLinePoints = new Vector2[2];
         //above adjusted for camera position and zoom.
         protected SDL.Point[] _drawThrustLinePoints = new SDL.Point[2];
+
+        //missiles only: a heading line along the parent-relative velocity, one second of travel long (world metres, y flipped)
+        private readonly bool _isMissile;
+        private Orbital.Vector2[] _headingLinePoints = new Vector2[2];
+        private SDL.Point[] _drawHeadingLinePoints = new SDL.Point[2];
+        /// <summary>How far ahead the missile heading line reaches, seconds of travel at the current velocity.</summary>
+        internal const double HeadingLineSeconds = 1.0;
         //PointD[] _debugPoints;
         SDL.Point[] _debugDrawPoints = new SDL.Point[0];
 
@@ -66,8 +73,9 @@ namespace Pulsar4X.Client
         /// read through the replicated galaxy. The map rebuilds this icon when the entity's
         /// snapshot changes (movers are re-pushed every tick), so it never re-reads engine state.</summary>
         internal NewtonMoveIcon(Pulsar4X.Api.NewtonMoveView newton, IPosition myPosition, IPosition parentPosition,
-            UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings) : base(parentPosition)
+            UserOrbitSettings.OrbitBodyType bodyType, List<List<UserOrbitSettings>> settings, bool isMissile = false) : base(parentPosition)
         {
+            _isMissile = isMissile;
             BodyType = bodyType;
             TrajectoryType = UserOrbitSettings.OrbitTrajectoryType.Hyperbolic;
             _parentPosDB = parentPosition;
@@ -82,6 +90,7 @@ namespace Pulsar4X.Client
             var deltaV = new Vector3(newton.ManeuverDeltaVMps.X, newton.ManeuverDeltaVMps.Y, newton.ManeuverDeltaVMps.Z);
             _hasManeuverDv = deltaV.Length() > 0;
             SetThrustLine(deltaV, newton.ThrustNewtons);
+            SetHeadingLine();
 
             UpdateUserSettings();
             CreatePointArray();
@@ -147,7 +156,7 @@ namespace Pulsar4X.Client
 
         void SetThrustLine(Vector3 deltaV, double thrustNewtons)
         {
-            if (deltaV.Length() > 0)
+            if (deltaV.Length() > 0 && double.IsFinite(deltaV.Length()) && double.IsFinite(thrustNewtons))
             {
                 var len = 0.1 * thrustNewtons;
                 var line = Vector3.Normalise(deltaV) * len;
@@ -160,6 +169,28 @@ namespace Pulsar4X.Client
                 _thrustLinePoints[1] = Vector2.Zero;
             }
         }
+
+        /// <summary>
+        /// Missiles: from the missile along its parent-relative velocity, as far as it travels in
+        /// <see cref="HeadingLineSeconds"/>. Nothing when it is not moving (or the velocity is not finite).
+        /// </summary>
+        void SetHeadingLine()
+        {
+            _headingLinePoints[0] = Vector2.Zero;
+            _headingLinePoints[1] = Vector2.Zero;
+            if (!_isMissile)
+                return;
+            var v = _currentVector_ms;
+            if (!double.IsFinite(v.X) || !double.IsFinite(v.Y) || v.Length() <= 0)
+                return;
+            _headingLinePoints[1] = new Vector2(v.X * HeadingLineSeconds, -v.Y * HeadingLineSeconds);
+        }
+
+        /// <summary>The heading line's end, parent relative metres with y un-flipped (zero when not drawn). Read by tests.</summary>
+        internal Vector3 HeadingLineEnd_m => new Vector3(_headingLinePoints[1].X, -_headingLinePoints[1].Y, 0);
+
+        /// <summary>The thrust line's end, parent relative metres with y un-flipped (zero when not drawn). Read by tests.</summary>
+        internal Vector3 ThrustLineEnd_m => new Vector3(_thrustLinePoints[1].X, -_thrustLinePoints[1].Y, 0);
 
         internal void CreatePointArray()
         {
@@ -307,6 +338,7 @@ namespace Pulsar4X.Client
             for (int i = 0; i < 2; i++)
             {
                 _drawThrustLinePoints[i] = mtrx2.TransformToSDL_Point(_thrustLinePoints[i].X, _thrustLinePoints[i].Y);
+                _drawHeadingLinePoints[i] = mtrx2.TransformToSDL_Point(_headingLinePoints[i].X, _headingLinePoints[i].Y);
             }
         }
 
@@ -361,6 +393,13 @@ namespace Pulsar4X.Client
             //now draw the thrust line.
             SDL.SetRenderDrawColor(rendererPtr, r, g, b, a);
             DrawPrimitive.RenderLineClipped(rendererPtr, camera, _drawThrustLinePoints[0].X, _drawThrustLinePoints[0].Y, _drawThrustLinePoints[1].X, _drawThrustLinePoints[1].Y);
+
+            //missiles: the heading line, cyan, where it will be in one second if it keeps its velocity.
+            if (_isMissile)
+            {
+                SDL.SetRenderDrawColor(rendererPtr, 60, 220, 230, 255);
+                DrawPrimitive.RenderLineClipped(rendererPtr, camera, _drawHeadingLinePoints[0].X, _drawHeadingLinePoints[0].Y, _drawHeadingLinePoints[1].X, _drawHeadingLinePoints[1].Y);
+            }
         }
 
 

@@ -203,6 +203,73 @@ public class CombatMapFixesTests
         Assert.That(clock.Elapsed.TotalSeconds, Is.LessThan(120));
     }
 
+
+    [Test]
+    public void MissileVectors_OnTheMap_HeadingIsOneSecondOfTravel_AndThrustPointsAlongTheBurn()
+    {
+        var created = NewGame();
+        var game = created.Game;
+        var start = game.TimePulse.GameGlobalDateTime;
+        var projector = new GameProjector(game);
+        int headings = 0, thrusts = 0, coasting = 0;
+        var thrustsN = new List<double>();
+        foreach (int t in new[] { 5, 10, 30, 60 })
+        {
+            game.TimePulse.TimeStep(start.AddSeconds(t));
+            foreach (var guidance in created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())
+            {
+                var missile = guidance.OwningEntity;
+                var snap = projector.ProjectEntity(missile, missile.FactionOwnerID);
+                var newton = snap.GetView<NewtonMoveView>();
+                if (newton?.SoiParentId is not int parentId)
+                    continue;
+                Assert.That(snap.HasView<ProjectileView>(), Is.True, "a guided missile is a projectile on the map");
+                var pos = missile.GetDataBlob<PositionDB>();
+                game.GlobalManager.TryGetGlobalEntityById(parentId, out var parent);
+                var parentPos = new FixedPosition(parent.GetDataBlob<PositionDB>().AbsolutePosition, Vector3.Zero);
+                var icon = new NewtonMoveIcon(newton, new FixedPosition(pos.AbsolutePosition, pos.RelativePosition),
+                    parentPos, UserOrbitSettings.OrbitBodyType.Ship, Settings(), isMissile: true);
+
+                var vel = new Vector3(newton.CurrentVectorMps.X, newton.CurrentVectorMps.Y, 0);
+                var head = icon.HeadingLineEnd_m;
+                if (vel.Length() > 0)
+                {
+                    Assert.That(head.Length(), Is.EqualTo(vel.Length() * NewtonMoveIcon.HeadingLineSeconds).Within(1e-6),
+                        $"t{t} missile {missile.Id}: heading is one second of travel");
+                    Assert.That(AngleDeg(head, vel), Is.LessThan(1e-3), $"t{t} missile {missile.Id}: heading along the velocity");
+                    headings++;
+                }
+                else
+                    Assert.That(head.Length(), Is.EqualTo(0));
+
+                var dv = new Vector3(newton.ManeuverDeltaVMps.X, newton.ManeuverDeltaVMps.Y, 0);
+                var thrust = icon.ThrustLineEnd_m;
+                if (dv.Length() > 0 && newton.ThrustNewtons > 0)
+                {
+                    Assert.That(thrust.Length(), Is.EqualTo(0.1 * newton.ThrustNewtons).Within(1e-3),
+                        $"t{t} missile {missile.Id}: thrust line length");
+                    Assert.That(AngleDeg(thrust, dv), Is.LessThan(1e-3), $"t{t} missile {missile.Id}: thrust along the burn");
+                    thrusts++;
+                    thrustsN.Add(newton.ThrustNewtons);
+                }
+                else
+                {
+                    Assert.That(thrust.Length(), Is.EqualTo(0), $"t{t} missile {missile.Id}: no thrust line while coasting");
+                    coasting++;
+                }
+
+                // Ships (not missiles) get no heading line.
+                var shipIcon = new NewtonMoveIcon(newton, new FixedPosition(pos.AbsolutePosition, pos.RelativePosition),
+                    parentPos, UserOrbitSettings.OrbitBodyType.Ship, Settings());
+                Assert.That(shipIcon.HeadingLineEnd_m.Length(), Is.EqualTo(0), "no heading line unless it is a missile");
+            }
+        }
+        TestContext.Out.WriteLine($"headings {headings}; thrusts {thrusts}; coasting {coasting}; missile thrust N " +
+                                  (thrustsN.Count > 0 ? $"{thrustsN.Min():F0}..{thrustsN.Max():F0}" : "n/a"));
+        Assert.That(headings, Is.GreaterThan(10));
+        Assert.That(thrusts, Is.GreaterThan(0), "some missiles are burning, so the thrust vector is drawn");
+    }
+
     static List<List<UserOrbitSettings>> Settings()
     {
         var m = new List<List<UserOrbitSettings>>();
