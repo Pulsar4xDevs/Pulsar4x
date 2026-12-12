@@ -124,8 +124,12 @@ namespace Pulsar4X.Movement
                     massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
                 }
 
+                // The position and velocity are now at the end of this one-second step, so that is the time of the
+                // elements (not the manager's clock, which still reads the start of the whole pulse).
+                DateTime stepEnd = dateTimeFrom + TimeSpan.FromSeconds(deltaT - secondsToItterate + timeStepInSeconds);
+                if (stepEnd > toDateTime) stepEnd = toDateTime;
                 //update kepler elements from current state after velocity and position are updated
-                newtonMoveDB.UpdateKeplerElements();
+                newtonMoveDB.UpdateKeplerElements(stepEnd);
 
                 double sOIRadius = newtonMoveDB.SOIParent.GetSOI_m();
                 var kE = newtonMoveDB.GetElements();
@@ -155,7 +159,7 @@ namespace Pulsar4X.Movement
                     Vector3 posrelativeToNewParent = positionDB.AbsolutePosition - newParent.GetDataBlob<PositionDB>().AbsolutePosition;
 
 
-                    var dateTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var dateTime = stepEnd;
                     //double sgp = GMath.StandardGravitationalParameter(parentMass_kg + mass_Kg);
 
 
@@ -171,7 +175,7 @@ namespace Pulsar4X.Movement
                 // Check child bodies for SOI entry
                 else if (newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
                 {
-                    var currentTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var currentTime = stepEnd;
                     var parentOrbit = newtonMoveDB.SOIParent.GetDataBlob<OrbitDB>();
                     foreach (var child in parentOrbit.Children)
                     {
@@ -216,7 +220,7 @@ namespace Pulsar4X.Movement
                 // that datablob looks for the same datablob on its parent body, which a planet does not have.)
                 if (newtonMoveDB.ManuverDeltaV.Length() <= 0 && !entity.HasDataBlob<MissileGuidanceDB>()) //if we've completed the manuver.
                 {
-                    var dateTime = dateTimeNow + TimeSpan.FromSeconds(deltaT - secondsToItterate);
+                    var dateTime = stepEnd;
 
                     var parentEntity = positionDB.Parent;
                     if(parentEntity == null) throw new NullReferenceException("parentEntity cannot be null");
