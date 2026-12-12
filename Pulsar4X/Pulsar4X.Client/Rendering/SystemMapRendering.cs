@@ -249,6 +249,10 @@ namespace Pulsar4X.Client.Rendering
             _allLabels.Add(l);
         }
 
+        /// <summary>The entity's nose heading on the map (thrust direction, else velocity), read from the replicated galaxy clock.</summary>
+        Func<double?> HeadingSource(EntitySnapshot entity)
+            => () => _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? MapHeading.Of(entity, now) : null;
+
         void AddIconable(EntitySnapshot entity)
         {
             if (_systemId == null || !SystemMapIcons.CanIcon(entity))
@@ -324,12 +328,18 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.HasView<ShipView>() && entity.HasView<PositionView>())
             {
-                AddEntityIcon(entity, new ShipIcon(position));
+                var shipView = entity.GetView<ShipView>()!;
+                AddEntityIcon(entity, new ShipIcon(position, shipView.HullOutlineM as double[] ?? shipView.HullOutlineM?.ToArray(),
+                    TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity)));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
             {
-                AddEntityIcon(entity, new ProjectileIcon(position, underThrust: entity.HasView<NewtonMoveView>()));
+                var projectile = entity.GetView<ProjectileView>()!;
+                var (bodyLength, bodyDiameter) = TrueScaleOutline.MissileDimensions(
+                    projectile.BodyLengthM, projectile.BodyRadiusM, entity.GetView<MassVolumeView>()?.MassKg ?? 0);
+                AddEntityIcon(entity, new ProjectileIcon(position, underThrust: entity.HasView<NewtonMoveView>(),
+                    bodyLength, bodyDiameter, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity)));
             }
 
             if (entity.GetView<BeamView>() is { } beam)

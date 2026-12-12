@@ -89,8 +89,8 @@ namespace Pulsar4X.Client
 
         public SDL3Window _viewPort;
 
-        /// <summary>Pixels per AU at maximum zoom-in (about 1 px per metre).</summary>
-        public const double MaxZoomLevel = 1.496e+11;
+        /// <summary>Pixels per AU at maximum zoom-in (about 20 px per metre, so a small missile's true-scale outline is legible).</summary>
+        public const double MaxZoomLevel = 2.992e+12;
         /// <summary>Pixels per AU at maximum zoom-out. Prevents coordinates overflowing.</summary>
         public const double MinZoomLevel = 1e-2;
 

@@ -350,7 +350,7 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<AtmosphereDB>(out var a) ? ToAtmosphereView(a, a.OwningEntity?.Manager?.Game) : null,
             // Non-owners see a ship's class but not its internals (health, armor, crew).
             (e, f) => e.TryGetDataBlob<ShipInfoDB>(out var sh)
-                ? (e.FactionOwnerID == f ? ToShipView(sh, e, f) : new ShipView(sh.Design?.Name ?? ""))
+                ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(sh.Design?.Name ?? ""), sh))
                 : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
             (e, f) => ToGeoSurveyView(e, f),
@@ -387,7 +387,7 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
             (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
-                ? new ProjectileView { TargetId = e.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var mg) ? mg.TargetId : -1 }
+                ? ToProjectileView(e)
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam) ? ToBeamView(beam, e) : null,
         };
@@ -1231,6 +1231,51 @@ namespace Pulsar4X.Engine.Api
                 return (0, "", "");
             return (Pulsar4X.People.Portraits.SeedOf(captain), PortraitRoles.Captain,
                 Pulsar4X.People.Portraits.PackFor(captain, ship.FactionOwnerID));
+        }
+
+        /// <summary>A missile's view: its guidance target and the size of its body cylinder, for the map's true-scale outline.</summary>
+        private static ProjectileView ToProjectileView(Entity e)
+        {
+            if (!e.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var mg))
+                return new ProjectileView();
+            return new ProjectileView { TargetId = mg.TargetId, BodyLengthM = mg.BodyLength_m, BodyRadiusM = mg.BodyRadius_m };
+        }
+
+        // One flat outline array per design layout, so every ship of a design shares it and the views compare equal tick to tick.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Ships.Layout.Polygon2, double[]> HullOutlineCache = new();
+
+        /// <summary>The design's saved plan-view hull outline as flat x,y metres (ship frame), or null when it has no layout. Never builds a layout.</summary>
+        private static double[]? HullOutlineOf(ShipInfoDB shipInfo)
+        {
+            var outline = shipInfo.Design?.Layout?.ArmorOutlineM;
+            if (outline == null)
+                return null;
+            return HullOutlineCache.GetValue(outline, o =>
+            {
+                var v = o.Vertices;
+                var flat = new double[v.Count * 2];
+                for (int i = 0; i < v.Count; i++)
+                {
+                    flat[2 * i] = v[i].X;
+                    flat[2 * i + 1] = v[i].Y;
+                }
+                return flat;
+            });
+        }
+
+        /// <summary>Adds the design's hull outline and its length and width to a ship view.</summary>
+        private static ShipView WithHull(ShipView view, ShipInfoDB shipInfo)
+        {
+            var flat = HullOutlineOf(shipInfo);
+            if (flat == null || flat.Length < 6)
+                return view;
+            double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+            for (int i = 0; i + 1 < flat.Length; i += 2)
+            {
+                minX = Math.Min(minX, flat[i]); maxX = Math.Max(maxX, flat[i]);
+                minY = Math.Min(minY, flat[i + 1]); maxY = Math.Max(maxY, flat[i + 1]);
+            }
+            return view with { HullOutlineM = flat, HullLengthM = maxX - minX, HullWidthM = maxY - minY };
         }
 
         private static ShipView ToShipView(ShipInfoDB shipInfo, Entity ship, int factionId)

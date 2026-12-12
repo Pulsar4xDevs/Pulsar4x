@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using Pulsar4X.Orbital;
+using Pulsar4X.Client.Rendering;
 using SDL3;
 
 namespace Pulsar4X.Client
@@ -60,6 +61,48 @@ namespace Pulsar4X.Client
         public ShipIcon(IPosition position) : base(position)
         {
             BasicShape();
+        }
+
+        // True-scale hull outline: drawn instead of the generic icon once zoomed in far enough (see TrueScaleOutline).
+        double[]? _hull;
+        double _hullLengthM;
+        (byte r, byte g, byte b) _tint;
+        Func<double?>? _headingSource;
+        double _lastHeading = Math.PI / 2;
+        double _blend;
+        Shape[]? _outlineShapes;
+
+        /// <summary>Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source.</summary>
+        public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource) : this(position)
+        {
+            if (hullOutlineM != null && hullOutlineM.Length >= 6)
+            {
+                _hull = hullOutlineM;
+                _hullLengthM = TrueScaleOutline.Extent(hullOutlineM).lengthM;
+            }
+            _tint = tint;
+            _headingSource = headingSource;
+        }
+
+        void UpdateOutline(Camera camera)
+        {
+            _outlineShapes = null;
+            _blend = 0;
+            if (_hull == null)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            _blend = TrueScaleOutline.Blend(_hullLengthM, ppm, TrueScaleOutline.ShipMinLengthPx);
+            if (_blend <= 0)
+                return;
+            var h = _headingSource?.Invoke();
+            if (h.HasValue)
+                _lastHeading = h.Value;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var colour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend) };
+            _outlineShapes = new[]
+            {
+                new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading, ppm, centre.X, centre.Y), Color = colour }
+            };
         }
 
 
@@ -252,12 +295,30 @@ namespace Pulsar4X.Client
                 }
                 DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
             }
+            UpdateOutline(camera);
         }
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            DrawIcon(rendererPtr, camera);
+            if (_outlineShapes != null)
+            {
+                var iconShapes = DrawShapes;
+                DrawShapes = _outlineShapes;
+                base.Draw(rendererPtr, camera);
+                DrawShapes = iconShapes;
+            }
+        }
+
+        // The generic icon, fading out as the true-scale outline fades in.
+        void DrawIcon(IntPtr rendererPtr, Camera camera)
+        {
+            if (_blend >= 1)
+                return;
             if (_textureInitialized && _shipTexture != IntPtr.Zero)
             {
+                if (_blend > 0)
+                    SDL.SetTextureAlphaMod(_shipTexture, TrueScaleOutline.ScaleAlpha(255, 1 - _blend));
                 // Calculate destination rectangle centered on the ship's position
                 var dstRect = new SDL.FRect
                 {
@@ -281,6 +342,8 @@ namespace Pulsar4X.Client
                     IntPtr.Zero,      // Center point (null = center of dstRect)
                     SDL.FlipMode.None
                 );
+                if (_blend > 0)
+                    SDL.SetTextureAlphaMod(_shipTexture, 255);
             }
             else
             {
@@ -305,6 +368,29 @@ namespace Pulsar4X.Client
             NewtonFlame();
             if (underThrust)
                 Shapes.Add(_flame);
+        }
+
+        // True-scale body outline (cylinder + nose cone), drawn over the generic icon once zoomed in far enough.
+        double[]? _body;
+        double[]? _bodyFlame;
+        double _bodyLengthM;
+        (byte r, byte g, byte b) _tint;
+        Func<double?>? _headingSource;
+        double _lastHeading = Math.PI / 2;
+
+        /// <summary>Snapshot constructor with the missile's body size in metres, tint and a nose-heading source.</summary>
+        public ProjectileIcon(IPosition position, bool underThrust, double bodyLengthM, double bodyDiameterM,
+            (byte r, byte g, byte b) tint, Func<double?>? headingSource) : this(position, underThrust)
+        {
+            if (bodyLengthM > 0 && bodyDiameterM > 0)
+            {
+                _bodyLengthM = bodyLengthM;
+                _body = TrueScaleOutline.MissileOutline(bodyLengthM, bodyDiameterM);
+                if (underThrust)
+                    _bodyFlame = TrueScaleOutline.MissileFlame(bodyLengthM, bodyDiameterM);
+            }
+            _tint = tint;
+            _headingSource = headingSource;
         }
 
 
@@ -374,6 +460,47 @@ namespace Pulsar4X.Client
                 }
                 DrawShapes[i] = new Shape() { Points = drawPoints, Color = shape.Color };
             }
+            AddOutline(camera);
+        }
+
+        void AddOutline(Camera camera)
+        {
+            if (_body == null)
+                return;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double blend = TrueScaleOutline.Blend(_bodyLengthM, ppm, TrueScaleOutline.MissileMinLengthPx);
+            if (blend <= 0)
+                return;
+            var h = _headingSource?.Invoke();
+            if (h.HasValue)
+                _lastHeading = h.Value;
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+
+            // The generic icon fades out as the outline fades in.
+            var shapes = new System.Collections.Generic.List<Shape>(DrawShapes.Length + 2);
+            if (blend < 1)
+            {
+                foreach (var s in DrawShapes)
+                {
+                    var c = s.Color;
+                    c.A = TrueScaleOutline.ScaleAlpha(c.A, 1 - blend);
+                    shapes.Add(new Shape { Points = s.Points, Color = c });
+                }
+            }
+            shapes.Add(new Shape
+            {
+                Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y),
+                Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
+            });
+            if (_bodyFlame != null)
+            {
+                shapes.Add(new Shape
+                {
+                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading, ppm, centre.X, centre.Y),
+                    Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
+                });
+            }
+            DrawShapes = shapes.ToArray();
         }
 
     }

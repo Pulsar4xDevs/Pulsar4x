@@ -43,6 +43,8 @@ namespace Pulsar4X.Client.Rendering
                ?? e.GetView<OrbitView>();
 
         /// <summary>Parent-relative position and velocity now.</summary>
+        internal static (Vector3 pos, Vector3 vel) RelativeStateOf(EntitySnapshot e, DateTime now) => RelativeState(e, now);
+
         static (Vector3 pos, Vector3 vel) RelativeState(EntitySnapshot e, DateTime now)
         {
             Vector3 pos, vel;

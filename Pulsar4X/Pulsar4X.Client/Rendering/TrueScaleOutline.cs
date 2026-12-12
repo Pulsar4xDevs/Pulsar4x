@@ -1,0 +1,180 @@
+using System;
+using Pulsar4X.Api;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Client.Rendering
+{
+    /// <summary>
+    /// Pure geometry for the true-scale ship and missile outlines the system map draws when zoomed right in:
+    /// when an outline appears, how it fades in over the generic icon, how a missile's body is sized and shaped,
+    /// and how a body-frame outline (+X nose, +Y port, metres) becomes screen points for a heading.
+    /// No SDL, so it is unit-testable.
+    /// </summary>
+    public static class TrueScaleOutline
+    {
+        /// <summary>A ship's hull outline starts to show once its length on screen reaches this many pixels.</summary>
+        public const double ShipMinLengthPx = 16;
+
+        /// <summary>A missile's outline starts to show once its body length on screen reaches this many pixels.</summary>
+        public const double MissileMinLengthPx = 8;
+
+        /// <summary>Outline opacity right at the threshold; it ramps to 1 by twice the threshold length.</summary>
+        public const double StartBlend = 0.2;
+
+        /// <summary>Body length over diameter. Matches the engine's missile body (MissileBody.LengthToDiameter).</summary>
+        public const double MissileLengthToDiameter = 4;
+
+        /// <summary>Density used to size a missile from its mass when the snapshot carries no body size, kg/m^3.</summary>
+        public const double FallbackDensityKgM3 = 1500;
+
+        /// <summary>Screen pixels per metre for a camera zoom level (the camera's zoom is pixels per AU).</summary>
+        public static double PixelsPerMetre(double zoomPixelsPerAu) => zoomPixelsPerAu * Distance.MToAU(1.0);
+
+        /// <summary>True when an object <paramref name="lengthM"/> long is at least <paramref name="minLengthPx"/> long on screen.</summary>
+        public static bool ShouldDraw(double lengthM, double pixelsPerMetre, double minLengthPx)
+            => lengthM > 0 && double.IsFinite(pixelsPerMetre) && lengthM * pixelsPerMetre >= minLengthPx;
+
+        /// <summary>
+        /// How strongly the outline shows, 0..1: 0 below the threshold, <see cref="StartBlend"/> at it, 1 from twice the
+        /// threshold. The generic icon fades with 1 minus this, so the two cross-fade instead of popping.
+        /// </summary>
+        public static double Blend(double lengthM, double pixelsPerMetre, double minLengthPx)
+        {
+            if (!ShouldDraw(lengthM, pixelsPerMetre, minLengthPx))
+                return 0;
+            double t = (lengthM * pixelsPerMetre - minLengthPx) / minLengthPx;
+            return Math.Clamp(StartBlend + (1 - StartBlend) * t, 0, 1);
+        }
+
+        /// <summary>Scales a colour channel's alpha by <paramref name="factor"/> (0..1).</summary>
+        public static byte ScaleAlpha(byte alpha, double factor) => (byte)Math.Clamp(Math.Round(alpha * factor), 0, 255);
+
+        /// <summary>
+        /// A missile's body length and diameter in metres: the engine's own body size when the snapshot has it, else
+        /// worked out from its mass at <see cref="FallbackDensityKgM3"/> with the same slenderness; (0, 0) with neither.
+        /// </summary>
+        public static (double lengthM, double diameterM) MissileDimensions(double bodyLengthM, double bodyRadiusM, double massKg)
+        {
+            if (bodyLengthM > 0 && bodyRadiusM > 0 && double.IsFinite(bodyLengthM) && double.IsFinite(bodyRadiusM))
+                return (bodyLengthM, 2 * bodyRadiusM);
+            if (massKg > 0 && double.IsFinite(massKg))
+            {
+                double volume = massKg / FallbackDensityKgM3;
+                double r = Math.Cbrt(volume / (2 * Math.PI * MissileLengthToDiameter));
+                return (2 * r * MissileLengthToDiameter, 2 * r);
+            }
+            return (0, 0);
+        }
+
+        /// <summary>
+        /// A missile's plan outline as flat x,y metres pairs, closed (the last point repeats the first), centred on the
+        /// body: a cylinder with a pointed nose cone, nose at +X. The cone is 1.5 diameters long, at most 40 % of the body.
+        /// </summary>
+        public static double[] MissileOutline(double lengthM, double diameterM)
+        {
+            double hl = lengthM / 2, hw = diameterM / 2;
+            double cone = Math.Min(1.5 * diameterM, 0.4 * lengthM);
+            return new[]
+            {
+                -hl, hw,
+                hl - cone, hw,
+                hl, 0,
+                hl - cone, -hw,
+                -hl, -hw,
+                -hl, hw,
+            };
+        }
+
+        /// <summary>An exhaust flame behind the body, as a closed outline (flat x,y metres), for a missile under thrust.</summary>
+        public static double[] MissileFlame(double lengthM, double diameterM)
+        {
+            double tail = -lengthM / 2, w = diameterM * 0.3, len = lengthM * 0.5;
+            return new[]
+            {
+                tail, w,
+                tail - len, 0,
+                tail, -w,
+                tail, w,
+            };
+        }
+
+        /// <summary>Length (X extent) and width (Y extent) of a flat x,y outline, metres.</summary>
+        public static (double lengthM, double widthM) Extent(double[] flatOutline)
+        {
+            if (flatOutline.Length < 2)
+                return (0, 0);
+            double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+            for (int i = 0; i + 1 < flatOutline.Length; i += 2)
+            {
+                minX = Math.Min(minX, flatOutline[i]);
+                maxX = Math.Max(maxX, flatOutline[i]);
+                minY = Math.Min(minY, flatOutline[i + 1]);
+                maxY = Math.Max(maxY, flatOutline[i + 1]);
+            }
+            return (maxX - minX, maxY - minY);
+        }
+
+        /// <summary>
+        /// Body-frame outline (flat x,y metres, +X nose, +Y port) to screen points. <paramref name="headingRad"/> is the
+        /// nose direction in the world frame (counter-clockwise from +X, Y up), and the screen's Y runs down, so the
+        /// rotated Y is negated. The result is closed (the first point is appended when the outline is not already closed).
+        /// </summary>
+        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY)
+        {
+            int n = flatOutline.Length / 2;
+            if (n == 0)
+                return Array.Empty<Vector2>();
+            bool closed = n > 1 && flatOutline[0] == flatOutline[2 * n - 2] && flatOutline[1] == flatOutline[2 * n - 1];
+            var points = new Vector2[closed ? n : n + 1];
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            for (int i = 0; i < n; i++)
+            {
+                double x = flatOutline[2 * i], y = flatOutline[2 * i + 1];
+                points[i] = new Vector2
+                {
+                    X = centerX + (x * c - y * s) * pixelsPerMetre,
+                    Y = centerY - (x * s + y * c) * pixelsPerMetre,
+                };
+            }
+            if (!closed)
+                points[n] = points[0];
+            return points;
+        }
+
+        /// <summary>The nose direction for a velocity (or thrust) vector, or <paramref name="fallback"/> when it is (nearly) zero.</summary>
+        public static double HeadingFrom(double vx, double vy, double fallback)
+            => vx * vx + vy * vy > 1e-12 ? Math.Atan2(vy, vx) : fallback;
+
+        /// <summary>Outline tint by how the viewer relates to the owner.</summary>
+        public static (byte r, byte g, byte b) Tint(OwnerRelation relation) => relation switch
+        {
+            OwnerRelation.Owned => ((byte)90, (byte)175, (byte)255),
+            OwnerRelation.Friendly => ((byte)90, (byte)220, (byte)130),
+            OwnerRelation.Hostile => ((byte)245, (byte)90, (byte)80),
+            OwnerRelation.Neutral => ((byte)225, (byte)205, (byte)100),
+            _ => ((byte)175, (byte)175, (byte)175),
+        };
+    }
+
+    /// <summary>Which way an entity's nose points on the map: its thrust direction while burning, else its velocity.</summary>
+    internal static class MapHeading
+    {
+        /// <summary>The nose heading in radians (world frame, from +X), or null when the entity has no usable direction.</summary>
+        internal static double? Of(EntitySnapshot e, DateTime now)
+        {
+            if (e.GetView<NewtonMoveView>() is { } nm)
+            {
+                var dv = nm.ManeuverDeltaVMps;
+                if (nm.ThrustNewtons > 0 && dv.X * dv.X + dv.Y * dv.Y > 0)
+                    return Math.Atan2(dv.Y, dv.X);
+                var v = nm.CurrentVectorMps;
+                if (v.X * v.X + v.Y * v.Y > 0)
+                    return Math.Atan2(v.Y, v.X);
+            }
+            var (_, vel) = MissileInterceptOverlay.RelativeStateOf(e, now);
+            if (vel.X * vel.X + vel.Y * vel.Y > 0)
+                return Math.Atan2(vel.Y, vel.X);
+            return null;
+        }
+    }
+}

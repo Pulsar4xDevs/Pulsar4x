@@ -370,6 +370,12 @@ public sealed record ProjectileView : IComponentView
 {
     /// <summary>The entity this missile is guided at, or -1 when it has no guidance target.</summary>
     public int TargetId { get; init; } = -1;
+
+    /// <summary>Length of the missile's body cylinder in metres (the size it is hit as); 0 when unknown.</summary>
+    public double BodyLengthM { get; init; }
+
+    /// <summary>Radius of the missile's body cylinder in metres; 0 when unknown.</summary>
+    public double BodyRadiusM { get; init; }
 }
 
 /// <summary>An in-flight beam: its current endpoints (metres), re-pushed each tick.</summary>
@@ -952,6 +958,19 @@ public sealed record ShipView(
     /// <summary>0 when the ship has no armor.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>
+    /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
+    /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
+    /// The same array instance is shared by every ship of a design, so equal projections compare equal.
+    /// </summary>
+    public IReadOnlyList<double>? HullOutlineM { get; init; }
+
+    /// <summary>Length of the hull outline along the nose axis, metres; 0 with no outline.</summary>
+    public double HullLengthM { get; init; }
+
+    /// <summary>Width of the hull outline, metres; 0 with no outline.</summary>
+    public double HullWidthM { get; init; }
+
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }
 
