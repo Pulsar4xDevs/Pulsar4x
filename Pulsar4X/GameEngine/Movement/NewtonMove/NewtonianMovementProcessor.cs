@@ -109,8 +109,12 @@ namespace Pulsar4X.Movement
 
                 if (result.FuelBurned > 0 && !entity.HasDataBlob<CargoStorageDB>())
                 {
-                    // A launched missile has no cargo store: its propellant is held on the thrust ability.
-                    newtonThrust.SetFuel(Math.Max(0, newtonThrust.TotalFuel_kg - result.FuelBurned), massTotal_Kg);
+                    // A launched missile has no cargo store: its propellant is held on the thrust ability. Its mass drops
+                    // with the propellant, so the thrust gets it further and the Δv left is what it can still do.
+                    double fuelLeft = Math.Max(0, newtonThrust.TotalFuel_kg - result.FuelBurned);
+                    massTotal_Kg = dryMass_Kg + fuelLeft;
+                    entity.GetDataBlob<MassVolumeDB>().SetMassTotal(massTotal_Kg);
+                    newtonThrust.SetFuel(fuelLeft, massTotal_Kg);
                 }
                 else if (result.FuelBurned > 0)
                 {

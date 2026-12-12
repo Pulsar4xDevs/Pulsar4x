@@ -216,7 +216,8 @@ namespace Pulsar4X.Client
             double a = _ke.SemiMajorAxis;
             double b = _ke.SemiMinorAxis;
             double linierEccentricity = _ke.Eccentricity * a;
-            double _lop = _ke.AoP + _ke.LoAN;
+            // As the hyperbola: AoP + LoAN is only right for a prograde orbit; a missile flung back round Ceres is retrograde.
+            double _lop = OrbitalMath.GetLongditudeOfPeriapsis(_ke.Inclination, _ke.AoP, _ke.LoAN);
 
             double dTheta = Math.PI * 2 / (_numberOfEllipsePoints - 1);
             double ct = Math.Cos(_lop);

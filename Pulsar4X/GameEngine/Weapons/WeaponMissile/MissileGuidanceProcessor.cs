@@ -17,7 +17,12 @@ namespace Pulsar4X.Weapons
     /// </summary>
     public class MissileGuidanceProcessor : IHotloopProcessor
     {
-        public TimeSpan RunFrequency { get; } = TimeSpan.FromSeconds(5);
+        /// <summary>
+        /// One second, the Newtonian movement step. The fuze checks a straight line between two samples; the terminal
+        /// burn steers every one to five seconds, and over a five second sample its corrections bent the path off that
+        /// line by more than the 50 m proximity radius, so a missile that passed within metres did not detonate.
+        /// </summary>
+        public TimeSpan RunFrequency { get; } = TimeSpan.FromSeconds(1);
         public TimeSpan FirstRunOffset { get; } = TimeSpan.FromSeconds(0);
         public Type GetParameterType { get; } = typeof(MissileGuidanceDB);
 
