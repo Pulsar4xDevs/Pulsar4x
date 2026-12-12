@@ -190,6 +190,52 @@ public static class LayoutSnap
         return double.PositiveInfinity;
     }
 
+    /// <summary>
+    /// How far <paramref name="rect"/>, on <paramref name="face"/>, must move inward (against the face's outward direction) for its
+    /// armour line to sit on the outer face of <paramref name="hull"/>: negative to move outward, null when its span along the
+    /// face misses the hull. The armour line crosses the rect <paramref name="insideFraction"/> of its depth in from its inner edge
+    /// (0 for a surface slot, which sits on the armour; <see cref="LayoutSettings.StraddleInsideFraction"/> for a straddler). The
+    /// hull's face is taken at its outermost point over the rect's span, so a slot on a slope sits on the high side of it.
+    /// </summary>
+    public static double? ArmourInset(RectM rect, LayoutFace face, Polygon2 hull, double insideFraction)
+    {
+        double f = Math.Clamp(insideFraction, 0, 1);
+        bool side = face is LayoutFace.Port or LayoutFace.Starboard;
+        if (!side && face is not (LayoutFace.Fore or LayoutFace.Aft))
+            return null;
+        bool outIsUp = face is LayoutFace.Port or LayoutFace.Fore;
+        double lo = side ? rect.MinX : rect.MinY;
+        double hi = side ? rect.MaxX : rect.MaxY;
+        // The hull's furthest point out across the span [lo, hi]: a vertex inside it, or where an edge crosses one of its ends.
+        double? extent = null;
+        void Take(double value) => extent = extent == null ? value : outIsUp ? Math.Max(extent.Value, value) : Math.Min(extent.Value, value);
+        var v = hull.Vertices;
+        for (int i = 0; i < v.Count; i++)
+        {
+            var p = v[i];
+            var q = v[(i + 1) % v.Count];
+            double pa = side ? p.X : p.Y, pb = side ? p.Y : p.X;
+            double qa = side ? q.X : q.Y, qb = side ? q.Y : q.X;
+            if (pa >= lo && pa <= hi)
+                Take(pb);
+            foreach (double end in new[] { lo, hi })
+            {
+                if ((pa - end) * (qa - end) < 0)
+                    Take(pb + (qb - pb) * (end - pa) / (qa - pa));
+            }
+        }
+        if (extent == null)
+            return null;
+        double line = face switch
+        {
+            LayoutFace.Port => rect.MinY + f * rect.Width,
+            LayoutFace.Starboard => rect.MaxY - f * rect.Width,
+            LayoutFace.Fore => rect.MinX + f * rect.Length,
+            _ => rect.MaxX - f * rect.Length,
+        };
+        return outIsUp ? line - extent.Value : extent.Value - line;
+    }
+
     /// <summary>Adds when the point <paramref name="origin"/> moving by <paramref name="move"/> crosses the segment p-q, as a share of the move.</summary>
     static void AddHit(List<double> times, Vec2 origin, Vec2 move, Vec2 p, Vec2 q)
     {
@@ -254,13 +300,19 @@ public static class LayoutSnap
     /// <item>It is pulled only toward slots the next layout leaves where they are, pinned slots and internals; surface, external
     /// and straddling slots that are not pinned are placed against the hull each time, so they only stop it.</item>
     /// <item>An internal slot that is not pinned is kept the style's bulkhead gap away, because the next layout would push it that
-    /// far anyway. A dragged internal is kept the gap off a straddler too (the solver keeps straddlers that far off the internals),
+    /// far anyway. A dragged straddler keeps the gap off pinned internals too, as the solver keeps straddlers off internals. A dragged internal is kept the gap off a straddler too (the solver keeps straddlers that far off the internals),
     /// and the gap plus <paramref name="armorM"/> off a surface or external slot, so the armour fits between.</item>
-    /// <item>A surface or external slot also stops on the outside of the armour outline; an internal or straddling one does not,
-    /// because the armour is wrapped round it.</item>
+    /// <item>A surface or external slot also stops on the outside of the armour outline; an internal one does not, because the
+    /// armour is wrapped round it.</item>
+    /// <item>A straddler (a gun, launcher or turret) snaps onto the armour first: it moves straight in or out across the face it
+    /// is nearest until its armour line (<see cref="LayoutSettings.StraddleInsideFraction"/> in) sits on the armour wrapped round
+    /// the other slots, then out again past anything it would overlap. On the fore or aft face it also takes the centreline rule.
+    /// Only when its span misses the hull does it snap against the slots as above.</item>
     /// </list>
+    /// <paramref name="ignoreSlotId"/> (the dragged slot's mirror twin, which follows it) is left out altogether.
     /// </summary>
-    public static RectM? SnapSlot(ShipLayout layout, string slotId, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style, double armorM = 0)
+    public static RectM? SnapSlot(ShipLayout layout, string slotId, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style, double armorM = 0,
+        string? ignoreSlotId = null)
     {
         var slot = layout.Find(slotId);
         if (slot == null)
@@ -270,6 +322,7 @@ public static class LayoutSnap
             kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
         var others = layout.Slots
             .Where(o => !string.Equals(o.SlotId, slotId, StringComparison.Ordinal)
+                        && !string.Equals(o.SlotId, ignoreSlotId, StringComparison.Ordinal)
                         && !string.Equals(o.MountedOnSlotId, slotId, StringComparison.Ordinal)
                         && !string.Equals(slot.MountedOnSlotId, o.SlotId, StringComparison.Ordinal))
             .OrderBy(o => o.SlotId, StringComparer.Ordinal)
@@ -280,13 +333,61 @@ public static class LayoutSnap
         {
             var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
             bool internalOther = kind == LayoutMountKind.Internal;
-            double clearance = internalOther && !o.Pinned ? gap
+            double clearance = internalOther && (!o.Pinned || own == LayoutMountKind.Straddle) ? gap
                 : own != LayoutMountKind.Internal || internalOther ? 0
                 : kind == LayoutMountKind.Straddle ? gap
                 : gap + Math.Max(0, armorM);
             return new SnapObstacle(o.RectM, clearance, Target: o.Pinned || internalOther);
         }).ToList();
+        if (own == LayoutMountKind.Straddle)
+        {
+            double f = LayoutSettings.Default.StraddleInsideFraction;
+            var parts = others.Select(o =>
+            {
+                var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
+                return new HullPart(o.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None);
+            }).ToList();
+            var armour = HullContour.Outline(parts, gap, Math.Max(0, armorM), f);
+            var onArmour = OntoArmour(slot.RectM, obstacles, armour, f);
+            if (onArmour != null)
+                return onArmour;
+        }
         var hull = own is LayoutMountKind.Surface or LayoutMountKind.External ? layout.ArmorOutlineM : null;
         return Snap(slot.RectM, obstacles, hull);
+    }
+
+    /// <summary>
+    /// A straddler at <paramref name="drop"/> moved straight across the face of <paramref name="armour"/> it is nearest until its
+    /// armour line sits on the armour, then out past any obstacle it would overlap. On the fore or aft face a drop within
+    /// <see cref="CentrelineM"/> of the centreline goes onto it first. Null when its span misses the armour, or no spot on that
+    /// line is free.
+    /// </summary>
+    static RectM? OntoArmour(RectM drop, IReadOnlyList<SnapObstacle> obstacles, Polygon2 armour, double insideFraction)
+    {
+        var face = LayoutRules.FaceOf(drop, armour);
+        if (face is LayoutFace.Fore or LayoutFace.Aft && Math.Abs(drop.Centre.Y) <= CentrelineM)
+            drop = drop with { Centre = new Vec2(drop.Centre.X, 0) };
+        double? inset = ArmourInset(drop, face, armour, insideFraction);
+        if (inset == null)
+            return null;
+        var outward = LayoutRules.Direction(face);
+        var at = drop with { Centre = drop.Centre - outward * inset.Value };
+        var boxes = obstacles.Select(o => o.Rect.Expanded(Math.Max(0, o.ClearanceM))).ToList();
+        for (int guard = 0; guard <= boxes.Count; guard++)
+        {
+            var hits = boxes.Where(b => b.OverlapArea(at) > Tolerance).ToList();
+            if (hits.Count == 0)
+                return at;
+            // Out along the face past every box it overlaps; the next round checks what it meets out there.
+            double shift = hits.Max(b => face switch
+            {
+                LayoutFace.Port => b.MaxY - at.MinY,
+                LayoutFace.Starboard => at.MaxY - b.MinY,
+                LayoutFace.Fore => b.MaxX - at.MinX,
+                _ => at.MaxX - b.MinX,
+            });
+            at = at with { Centre = at.Centre + outward * shift };
+        }
+        return null;
     }
 }

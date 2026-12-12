@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -101,5 +102,22 @@ public class ShipLayoutViewTests
         var colours = System.Enum.GetValues<LayoutColourGroup>().Select(ShipLayoutView.ColourOf).ToList();
         Assert.That(colours.Distinct().Count(), Is.EqualTo(colours.Count), "every group has its own colour");
         Assert.That(ShipLayoutView.Snap(1.234), Is.EqualTo(1.2).Within(1e-9));
+    }
+
+    [Test]
+    public void NudgeDelta_MovesTheSlotTheWayTheArrowPointsOnScreen()
+    {
+        var t = ShipLayoutView.Fit(new RectM(0, 0, 20, 4), new Vector2(100, 50), new Vector2(240, 140), 20);
+        var at = t.ToScreen(1, 0.5);
+        foreach (var (key, screen) in new[] { ("left", new Vector2(-1, 0)), ("right", new Vector2(1, 0)), ("up", new Vector2(0, -1)), ("down", new Vector2(0, 1)) })
+        {
+            var d = ShipLayoutView.NudgeDelta(key == "left", key == "right", key == "up", key == "down", fine: false);
+            var moved = t.ToScreen(1 + d.X, 0.5 + d.Y) - at;
+            Assert.That(Vector2.Normalize(moved), Is.EqualTo(screen), key);
+            Assert.That(Math.Sqrt(d.X * d.X + d.Y * d.Y), Is.EqualTo(ShipLayoutView.NudgeM).Within(1e-12), key);
+        }
+        Assert.That(ShipLayoutView.NudgeDelta(true, false, false, false, fine: false), Is.EqualTo(new Vec2(0.25, 0)), "Left is fore (+X)");
+        Assert.That(ShipLayoutView.NudgeDelta(false, false, false, true, fine: true), Is.EqualTo(new Vec2(0, 0.05)), "Down is port (+Y), Ctrl the fine step");
+        Assert.That(ShipLayoutView.NudgeDelta(true, true, true, true, fine: false), Is.EqualTo(new Vec2(0, 0)), "opposite keys cancel");
     }
 }

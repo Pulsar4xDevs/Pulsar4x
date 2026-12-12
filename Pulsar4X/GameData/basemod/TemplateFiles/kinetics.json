@@ -7,7 +7,7 @@
       "Formulas": {
         "Description": "An electromagnetic gun: a capacitor bank charged from the ship drives one fast slug down a pair of rails. Slugs come from the ship's cargo.",
         "Mass": "200 + PropertyValue('Energy Per Shot') / 10000 + PropertyValue('Magazine') * PropertyValue('Slug Mass')",
-        "Volume": "[Mass] / 2500",
+        "Volume": "[Mass] / 150",
         "HTK": "1",
         "CrewReq": "Max(2, 0.02 * Pow([Mass], 0.6))",
         "ResearchCost": "[Mass]",
@@ -23,7 +23,7 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 3.0
+          "Aspect": 6.0
         },
         "Placement": {
           "Exposure": "External",
@@ -238,7 +238,7 @@
       "Formulas": {
         "Description": "A chemical rapid-fire gun: bursts of slugs at modest speed. It draws no power; slugs come from the ship's cargo.",
         "Mass": "100 + Pow(PropertyValue('Calibre'), 2) * 0.5 * PropertyValue('Muzzle Velocity') / 1000 + PropertyValue('Magazine') * PropertyValue('Slug Mass')",
-        "Volume": "[Mass] / 2500",
+        "Volume": "[Mass] / 200",
         "HTK": "1",
         "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.6))",
         "ResearchCost": "[Mass]",
@@ -253,7 +253,7 @@
       },
       "Shape": {
         "Envelope": {
-          "Aspect": 3.0
+          "Aspect": 4.0
         },
         "Placement": {
           "Exposure": "External",

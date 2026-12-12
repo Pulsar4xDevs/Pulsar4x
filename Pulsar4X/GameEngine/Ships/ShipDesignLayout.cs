@@ -253,16 +253,94 @@ namespace Pulsar4X.Ships
         /// <summary>How many times a drop snaps and lays out again, at most, before it settles.</summary>
         public const int MaxSnapRounds = 3;
 
+        /// <summary>Two slot centres closer than this (metres) count as mirror images.</summary>
+        public const double MirrorToleranceM = 1e-3;
+
+        /// <summary>
+        /// The slot that mirrors <paramref name="slotId"/> across the centreline, which the designer moves with it, or null. It has
+        /// the same component design and footprint. The slot exactly at (x, -y) wins; failing that, the nearest slot of the same
+        /// design that is off the centreline and has no mirror of its own (a pair the player split earlier is paired again). A slot
+        /// on the centreline has none: it is the odd one out and moves alone.
+        /// </summary>
+        public static string? MirrorTwinOf(ShipLayout layout, string slotId)
+        {
+            var slot = layout.Find(slotId);
+            if (slot == null || Math.Abs(slot.RectM.Centre.Y) <= MirrorToleranceM)
+                return null;
+            bool Mirrors(SlotPlacement a, SlotPlacement b)
+                => Math.Abs(a.RectM.Centre.X - b.RectM.Centre.X) <= MirrorToleranceM && Math.Abs(a.RectM.Centre.Y + b.RectM.Centre.Y) <= MirrorToleranceM;
+            var same = layout.Slots
+                .Where(o => !ReferenceEquals(o, slot) && o.ComponentDesignId == slot.ComponentDesignId
+                            && Math.Abs(o.RectM.Length - slot.RectM.Length) <= MirrorToleranceM
+                            && Math.Abs(o.RectM.Width - slot.RectM.Width) <= MirrorToleranceM)
+                .OrderBy(o => o.SlotId, StringComparer.Ordinal)
+                .ToList();
+            var exact = same.FirstOrDefault(o => Mirrors(o, slot));
+            if (exact != null)
+                return exact.SlotId;
+            var mirror = new Vec2(slot.RectM.Centre.X, -slot.RectM.Centre.Y);
+            return same
+                .Where(o => Math.Abs(o.RectM.Centre.Y) > MirrorToleranceM && !same.Append(slot).Any(p => !ReferenceEquals(p, o) && Mirrors(p, o)))
+                .OrderBy(o => (o.RectM.Centre - mirror).Length)
+                .FirstOrDefault()?.SlotId;
+        }
+
+        /// <summary>
+        /// Moves slot <paramref name="slotId"/> so its centre is at (<paramref name="x"/>, <paramref name="y"/>) and pins it; with
+        /// <paramref name="twinId"/>, pins that slot at the mirror image (x, -y) too. A pair never overlaps across the centreline:
+        /// the slot stays at least half its width off it (on the side <paramref name="y"/> is, or the side it was on). Nothing else
+        /// moves. False when the design has no layout or no such slot.
+        /// </summary>
+        public static bool MoveSlot(ShipDesign design, string slotId, string? twinId, double x, double y)
+        {
+            var slot = design.Layout?.Find(slotId);
+            if (slot == null)
+                return false;
+            var twin = twinId != null && twinId != slotId ? design.Layout!.Find(twinId) : null;
+            if (twin != null)
+            {
+                double half = slot.RectM.Width / 2;
+                double side = y != 0 ? Math.Sign(y) : slot.RectM.Centre.Y < 0 ? -1 : 1;
+                if (Math.Abs(y) < half)
+                    y = side * half;
+            }
+            design.PinSlot(slotId, x, y, slot.RotationDeg);
+            if (twin != null)
+                design.PinSlot(twin.SlotId, x, -y, twin.RotationDeg);
+            return true;
+        }
+
+        /// <summary>
+        /// The arrow-key nudge: slot <paramref name="slotId"/> moves by (<paramref name="dx"/>, <paramref name="dy"/>) metres and is
+        /// pinned; with <paramref name="mirror"/> its mirror twin (<see cref="MirrorTwinOf"/>) moves by (dx, -dy) so the pair stays
+        /// mirrored. Then the rest are laid out again around them, which wraps the armour round the new spot. No snapping, so a
+        /// nudge is never undone. False when the design has no layout or no such slot.
+        /// </summary>
+        public static bool NudgeSlot(ShipDesign design, string slotId, double dx, double dy, ModDataStore? data, bool mirror = true)
+        {
+            var slot = design.Layout?.Find(slotId);
+            if (slot == null)
+                return false;
+            string? twin = mirror ? MirrorTwinOf(design.Layout!, slotId) : null;
+            MoveSlot(design, slotId, twin, slot.RectM.Centre.X + dx, slot.RectM.Centre.Y + dy);
+            design.RefreshLayout(data);
+            return true;
+        }
+
         /// <summary>
         /// What the designer does when a dragged slot is let go: the rest are laid out around it where it was dropped, then, with
-        /// <paramref name="snap"/>, it snaps against the slot it is next to (<see cref="LayoutSnap.SnapSlot"/>), is pinned there and
-        /// the rest are laid out again, until it stays put (at most <see cref="MaxSnapRounds"/> times). False when the design has
-        /// no layout or no such slot.
+        /// <paramref name="snap"/>, it snaps against the slot it is next to (<see cref="LayoutSnap.SnapSlot"/>; a straddler onto the
+        /// armour), is pinned there and the rest are laid out again, until it stays put (at most <see cref="MaxSnapRounds"/> times).
+        /// With <paramref name="twinId"/> (its mirror twin, see <see cref="MirrorTwinOf"/>) the twin is left out of the snap and
+        /// pinned at the mirror image of wherever the slot ends up. False when the design has no layout or no such slot.
         /// </summary>
-        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap)
+        public static bool DropSlot(ShipDesign design, string slotId, ModDataStore? data, bool snap, string? twinId = null)
         {
-            if (design.Layout?.Find(slotId) == null)
+            var dropped = design.Layout?.Find(slotId);
+            if (dropped == null)
                 return false;
+            if (twinId != null)
+                MoveSlot(design, slotId, twinId, dropped.RectM.Centre.X, dropped.RectM.Centre.Y);
             design.RefreshLayout(data);
             if (!snap)
                 return true;
@@ -272,10 +350,10 @@ namespace Pulsar4X.Ships
             for (int round = 0; round < MaxSnapRounds; round++)
             {
                 var slot = design.Layout!.Find(slotId);
-                var to = slot != null ? LayoutSnap.SnapSlot(design.Layout, slotId, inputs, style, armorM) : null;
+                var to = slot != null ? LayoutSnap.SnapSlot(design.Layout, slotId, inputs, style, armorM, twinId) : null;
                 if (slot == null || to == null || to.Value.Centre == slot.RectM.Centre)
                     break;
-                design.PinSlot(slotId, to.Value.Centre.X, to.Value.Centre.Y, slot.RotationDeg);
+                MoveSlot(design, slotId, twinId, to.Value.Centre.X, to.Value.Centre.Y);
                 design.RefreshLayout(data);
             }
             return true;
