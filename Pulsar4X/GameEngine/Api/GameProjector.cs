@@ -386,7 +386,9 @@ namespace Pulsar4X.Engine.Api
                 : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>(out var ns) ? ToNewtonSimpleMoveView(ns) : null,
-            (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>() ? new ProjectileView() : null,
+            (e, _) => e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
+                ? new ProjectileView { TargetId = e.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var mg) ? mg.TargetId : -1 }
+                : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam) ? ToBeamView(beam, e) : null,
         };
 

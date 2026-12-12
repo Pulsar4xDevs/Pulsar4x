@@ -87,6 +87,7 @@ namespace Pulsar4X.Client.Rendering
         IOrderedEnumerable<IGrouping<byte, InteractableState>> _interactableGrouped;
 
         internal List<IDrawData> SelectedEntityExtras = new List<IDrawData>();
+        MissileInterceptOverlay? _missileInterceptOverlay;
         internal Vector2 GalacticMapPosition = new Vector2();
 
         bool _updateLabels = false;
@@ -563,6 +564,16 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawBody.Begin();
             DrawIcons(_bodyIcons.Values);
             s_PerfMarkDrawBody.End();
+
+            // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
+            // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
+            if (_systemId != null)
+            {
+                if (_missileInterceptOverlay == null || _missileInterceptOverlay.SystemId != _systemId)
+                    _missileInterceptOverlay = new MissileInterceptOverlay(_state, _systemId);
+                _missileInterceptOverlay.OnFrameUpdate(_camera.GetZoomMatrix(), _camera);
+                _missileInterceptOverlay.Draw(_window.Renderer, _camera);
+            }
 
             s_PerfMarkDrawExtra.Begin();
             DrawIcons(SelectedEntityExtras);

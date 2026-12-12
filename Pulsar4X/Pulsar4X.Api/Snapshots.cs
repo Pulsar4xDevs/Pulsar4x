@@ -366,7 +366,11 @@ public sealed record NewtonSimpleMoveView(
     OrbitView CurrentTrajectory) : IComponentView;
 
 /// <summary>Marks an in-flight projectile (missile).</summary>
-public sealed record ProjectileView : IComponentView;
+public sealed record ProjectileView : IComponentView
+{
+    /// <summary>The entity this missile is guided at, or -1 when it has no guidance target.</summary>
+    public int TargetId { get; init; } = -1;
+}
 
 /// <summary>An in-flight beam: its current endpoints (metres), re-pushed each tick.</summary>
 public sealed record BeamView(Vec3 StartPosition, Vec3 EndPosition) : IComponentView;
