@@ -302,7 +302,7 @@
         ]
       },
       "ComponentType": "Weapon",
-      "MountType": "ShipComponent, ShipCargo",
+      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [

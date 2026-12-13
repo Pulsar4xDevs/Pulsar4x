@@ -345,6 +345,46 @@ public class GroundStrikeTests
         Assert.That(view.FireControls.Single(f => f.Id == fc.UniqueID).AimSlotId, Is.EqualTo(aim.SlotId));
     }
 
+    // ---- planetary defences ----
+
+    [Test]
+    public void PlanetaryDefences_EngageAHostileShipThatCanStrikeTheColony_AndFireAtIt()
+    {
+        // Other tests leave hostile ships over the colony: only this test's raiders are about.
+        foreach (var leftover in _colony.Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(e => e.FactionOwnerID != _faction.Id).ToList())
+            leftover.Destroy();
+        var enemy = FactionFactory.CreateBasicFaction(_game, "Defence Test Raiders", "DTR", 0);
+        var raider = ShipOver(0.1 * Radius);
+        raider.FactionOwnerID = enemy.Id;
+        var far = ShipFactory.CreateShip(_hull, _faction, _planet, "Far raider"); // twice the radius out: cannot strike
+        far.FactionOwnerID = enemy.Id;
+
+        var fcDesign = Design("beam-fire-control");
+        Assert.That(fcDesign.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation), Is.True,
+            "a colony can build the fire control");
+        // A laser: a gun's slug is far slower than a ship in orbit and cannot catch it (a straight-line intercept fails).
+        var laser = Design("laser-weapon");
+        _colony.AddComponent(fcDesign, 1);
+        _colony.AddComponent(laser, 1);
+        var fc = _colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == fcDesign).GetAbilityState<FireControlAbilityState>();
+
+        PlanetaryDefenceProcessor.Defend(_colony);
+        Assert.That(fc.Target, Is.SameAs(raider), "the nearest hostile ship that can strike the colony");
+        Assert.That(fc.IsEngaging, Is.True);
+        Assert.That(fc.ChildrenStates.OfType<WeaponState>().Any(w => w.ComponentInstance.Design == laser), Is.True, "the laser joined it");
+        Assert.That(_colony.HasDataBlob<GenericFiringWeaponsDB>(), Is.True);
+
+        int beams = _colony.Manager.GetAllDataBlobsOfType<BeamInfoDB>().Count(b => b.FiredBy == _colony.Id);
+        new GenericFiringWeaponsProcessor().ProcessEntity(_colony, 1);
+        Assert.That(_colony.Manager.GetAllDataBlobsOfType<BeamInfoDB>().Count(b => b.FiredBy == _colony.Id && b.TargetEntity == raider),
+            Is.GreaterThan(beams), "the laser fired up at the raider");
+
+        raider.Destroy();
+        PlanetaryDefenceProcessor.Defend(_colony);
+        Assert.That(fc.IsEngaging, Is.False, "nothing left in reach: the far raider cannot strike the colony and is out of the laser's range");
+        Assert.That(_colony.HasDataBlob<GenericFiringWeaponsDB>(), Is.False);
+    }
+
     /// <summary>Puts a fire control on <paramref name="ship"/> holding <paramref name="weapon"/>, aimed at the colony (and <paramref name="aimSlot"/>).</summary>
     void AimFireControl(Entity ship, ComponentInstance weapon, string? aimSlot)
     {

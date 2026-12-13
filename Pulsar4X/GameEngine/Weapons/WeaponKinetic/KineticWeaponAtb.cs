@@ -167,7 +167,9 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         else
         {
             var targetPos = MoveMath.GetAbsolutePosition(target);
-            if ((targetPos - shooterPos).Length() > MaxRangeM)
+            // A colony's guns reach a ship low enough to strike it (see PlanetaryDefenceProcessor), as a ship's reach the ground.
+            if ((targetPos - shooterPos).Length() > MaxRangeM
+                && !(GroundStrike.IsGroundTarget(shooter) && GroundStrike.TryGetGeometry(target, shooter, out _)))
                 return 0;
             var targetVel = MoveMath.GetAbsoluteFutureVelocity(target, now);
             if (!KineticBallistics.TryIntercept(targetPos - shooterPos, targetVel - shooterVel, MuzzleVelocityMs, out var aim, out tof))
