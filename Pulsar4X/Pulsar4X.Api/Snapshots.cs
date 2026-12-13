@@ -378,6 +378,12 @@ public sealed record ProjectileView : IComponentView
     public double BodyRadiusM { get; init; }
 }
 
+/// <summary>
+/// A burst of kinetic rounds (railgun, mass driver, autocannon) in flight, re-pushed each tick: its velocity (world
+/// frame, m/s, for the tracer's direction), how many rounds it holds, what it is aimed at and the gun's name.
+/// </summary>
+public sealed record KineticSalvoView(Vec3 VelocityMs, int Rounds, int TargetId, string WeaponName) : IComponentView;
+
 /// <summary>An in-flight beam: its current endpoints (metres), re-pushed each tick.</summary>
 public sealed record BeamView(Vec3 StartPosition, Vec3 EndPosition) : IComponentView;
 

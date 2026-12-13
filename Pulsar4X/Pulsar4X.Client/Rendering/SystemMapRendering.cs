@@ -347,6 +347,12 @@ namespace Pulsar4X.Client.Rendering
                 _entityIcons.TryAdd(entity.Id, new BeamIcon(beam, position));
             }
 
+            // Kinetic rounds in flight: a tracer, no label (a salvo has no name and lives a few seconds).
+            if (entity.GetView<KineticSalvoView>() is { } salvo && entity.HasView<PositionView>())
+            {
+                _entityIcons.TryAdd(entity.Id, new KineticSalvoIcon(position, salvo, TrueScaleOutline.Tint(entity.Relation)));
+            }
+
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
             {
                 var system = _systemId == null ? null : _state.GameClient?.Galaxy.GetSystem(_systemId);

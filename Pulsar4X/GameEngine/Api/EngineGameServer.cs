@@ -201,14 +201,31 @@ namespace Pulsar4X.Engine.Api
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.WarpMovingDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
+                if (RefreshesFor(mover, sub.FactionId)) PushEntityRefresh(mover, sub.FactionId);
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             // Low-thrust spirals re-set their orbit every tick and project as Newtonian thrust.
             foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>())
                 if (mover.FactionOwnerID == sub.FactionId) PushEntityRefresh(mover, sub.FactionId);
             foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                if (beam.FactionOwnerID == sub.FactionId) PushEntityRefresh(beam, sub.FactionId);
+                if (RefreshesFor(beam, sub.FactionId)) PushEntityRefresh(beam, sub.FactionId);
+            foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                if (RefreshesFor(salvo, sub.FactionId)) PushEntityRefresh(salvo, sub.FactionId);
+        }
+
+        /// <summary>
+        /// Whether a mover is re-pushed to <paramref name="factionId"/> each clock advance: its own entities, and
+        /// ordnance in flight (missiles, kinetic salvos, beams) the faction can see, which is fired at it or by a ship
+        /// it has on sensors (<see cref="EntityManager.IsEntityVisibleToFaction"/>).
+        /// </summary>
+        static bool RefreshesFor(Entity mover, int factionId)
+        {
+            if (mover.FactionOwnerID == factionId)
+                return true;
+            bool ordnance = mover.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.KineticSalvoDB>()
+                || mover.HasDataBlob<Pulsar4X.Weapons.BeamInfoDB>();
+            return ordnance && mover.Manager != null && mover.Manager.IsEntityVisibleToFaction(mover, factionId);
         }
 
         // ----- time -----
@@ -311,14 +328,17 @@ namespace Pulsar4X.Engine.Api
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonMoveDB>())
-                    if (mover.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(mover, sub.FactionId))
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var mover in system.GetAllEntitiesWithDataBlob<Pulsar4X.Movement.NewtonSimpleMoveDB>())
                     if (mover.FactionOwnerID == sub.FactionId)
                         PushEntityRefresh(mover, sub.FactionId);
                 foreach (var beam in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.BeamInfoDB>())
-                    if (beam.FactionOwnerID == sub.FactionId)
+                    if (RefreshesFor(beam, sub.FactionId))
                         PushEntityRefresh(beam, sub.FactionId);
+                foreach (var salvo in system.GetAllEntitiesWithDataBlob<Pulsar4X.Weapons.KineticSalvoDB>())
+                    if (RefreshesFor(salvo, sub.FactionId))
+                        PushEntityRefresh(salvo, sub.FactionId);
                 // Energy generation/storage evolves through engine-scheduled interrupts with no
                 // message; re-push so the power display's plot stays current.
                 foreach (var generator in system.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>())

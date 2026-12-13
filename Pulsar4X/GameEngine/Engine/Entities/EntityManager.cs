@@ -1150,9 +1150,50 @@ namespace Pulsar4X.Engine
             if (entityFilter.HasFlag(EntityFilter.Hostile)
                 && entity.FactionOwnerID != factionId
                 && entity.FactionOwnerID != Game.NeutralFactionId
-                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId)))
+                && (EvaluateSensorContact(entity, factionId) || GrantedByOwner(entity, factionId) || OrdnanceVisible(entity, factionId, 0)))
                 return true;
             return false;
+        }
+
+        /// <summary>
+        /// Ordnance in flight (a missile, a kinetic salvo, a beam) practically never becomes a sensor contact: salvos
+        /// and beams have no sensor profile, and a missile lives seconds between scans that run a minute or more
+        /// apart. A faction sees it when it can see whoever fired it (a submunition's bus counts as its firer) or
+        /// when it is aimed at one of the faction's own entities. Without this, a faction never saw the missiles and
+        /// rounds fired at it.
+        /// </summary>
+        private bool OrdnanceVisible(Entity entity, int factionId, int depth)
+        {
+            int firedBy, targetId;
+            if (entity.TryGetDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>(out var projectile))
+            {
+                firedBy = projectile.LaunchedBy;
+                targetId = entity.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var guidance) ? guidance.TargetId : -1;
+            }
+            else if (entity.TryGetDataBlob<Pulsar4X.Weapons.KineticSalvoDB>(out var salvo))
+            {
+                firedBy = salvo.FiredBy;
+                targetId = salvo.TargetEntity?.Id ?? -1;
+            }
+            else if (entity.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam))
+            {
+                firedBy = beam.FiredBy;
+                targetId = beam.TargetEntity?.Id ?? -1;
+            }
+            else
+                return false;
+
+            if (targetId >= 0 && TryGetEntityById(targetId, out var target) && target.FactionOwnerID == factionId)
+                return true;
+            if (firedBy < 0 || !TryGetEntityById(firedBy, out var firer) || !firer.IsValid)
+                return false;
+            if (firer.FactionOwnerID == factionId)
+                return true;
+            // A launcher that is itself ordnance (a MIRV bus) is followed up its chain, a few levels at most.
+            if (depth < 4 && OrdnanceVisible(firer, factionId, depth + 1))
+                return true;
+            return firer.FactionOwnerID != Game.NeutralFactionId
+                && (EvaluateSensorContact(firer, factionId) || GrantedByOwner(firer, factionId));
         }
 
         /// <summary>The owner has opened this ship or colony to the viewer. One direction is enough.</summary>

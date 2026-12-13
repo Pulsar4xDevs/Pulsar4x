@@ -391,6 +391,10 @@ namespace Pulsar4X.Engine.Api
                 ? ToProjectileView(e)
                 : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.BeamInfoDB>(out var beam) ? ToBeamView(beam, e) : null,
+            (e, _) => e.TryGetDataBlob<Pulsar4X.Weapons.KineticSalvoDB>(out var salvo)
+                ? new KineticSalvoView(ToVec3(salvo.VelocityVector), salvo.Rounds,
+                    salvo.TargetEntity != null && salvo.TargetEntity.IsValid ? salvo.TargetEntity.Id : -1, salvo.WeaponName)
+                : null,
         };
 
         private static Vec3 ToVec3(Pulsar4X.Orbital.Vector3 v) => new(v.X, v.Y, v.Z);

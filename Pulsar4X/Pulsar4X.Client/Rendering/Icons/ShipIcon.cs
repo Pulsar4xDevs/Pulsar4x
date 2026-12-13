@@ -729,6 +729,56 @@ namespace Pulsar4X.Client
     }
 
 
+    /// <summary>
+    /// A burst of kinetic rounds in flight: a short tracer streak, a fixed length on screen at any zoom, trailing
+    /// behind the salvo along its velocity, in the owner-relation tint. The rounds are millimetres to centimetres
+    /// across, so there is no true-scale outline to grow into.
+    /// </summary>
+    public class KineticSalvoIcon : Icon
+    {
+        /// <summary>Length of the tracer on screen, pixels.</summary>
+        public const double TracerLengthPx = 10;
+
+        readonly Vector3 _velocity;
+        readonly SDL.Color _colour;
+
+        public KineticSalvoIcon(IPosition position, Pulsar4X.Api.KineticSalvoView salvo, (byte r, byte g, byte b) tint) : base(position)
+        {
+            _velocity = new Vector3(salvo.VelocityMs.X, salvo.VelocityMs.Y, salvo.VelocityMs.Z);
+            _colour = new SDL.Color { R = tint.r, G = tint.g, B = tint.b, A = 255 };
+        }
+
+        /// <summary>
+        /// The tracer's tail on screen: <paramref name="lengthPx"/> back from <paramref name="headPx"/>, away from
+        /// <paramref name="aheadPx"/> (where the salvo will be a moment later). With no screen motion to go by it
+        /// trails straight down.
+        /// </summary>
+        public static Vector2 TracerTail(Vector2 headPx, Vector2 aheadPx, double lengthPx)
+        {
+            double dx = aheadPx.X - headPx.X, dy = aheadPx.Y - headPx.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-12 || !double.IsFinite(len))
+                return new Vector2(headPx.X, headPx.Y + lengthPx);
+            return new Vector2(headPx.X - dx / len * lengthPx, headPx.Y - dy / len * lengthPx);
+        }
+
+        public override void OnPhysicsUpdate()
+        {
+        }
+
+        public override void OnFrameUpdate(Matrix matrix, Camera camera)
+        {
+            var position = WorldPosition_m;
+            ViewScreenPos = camera.ViewCoordinate_m(position);
+            var head = camera.ViewCoordinateV2_m(position);
+            var ahead = camera.ViewCoordinateV2_m(position + _velocity);
+            DrawShapes = new[]
+            {
+                new Shape { Points = new[] { TracerTail(head, ahead, TracerLengthPx), head }, Color = _colour },
+            };
+        }
+    }
+
     public class BeamIcon : Icon
     {
         Vector3 _start;
