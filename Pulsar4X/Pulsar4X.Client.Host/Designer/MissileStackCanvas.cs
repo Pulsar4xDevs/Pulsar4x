@@ -12,7 +12,9 @@ namespace Pulsar4X.Client
     /// finless casing with its nose cone, every section coloured like the ship layout canvas and cut into its component's Shape
     /// zones (as the Component Designer's detail preview draws them, tapered with the nose cone), the fuel tank as propellant
     /// inside its walls, dimensions, a scale bar, a legend and a tooltip per section. A payload bay that carries other
-    /// ordnance draws the child missile inside it. Read only.
+    /// ordnance draws the child missile inside it. When the stack's size changes while the same draft is shown (the fuel, a
+    /// part), the view zooms to the new fit over a fraction of a second (<see cref="PreviewZoomAnimator"/>) instead of popping;
+    /// another draft, or reopening the window, snaps to its fit. Read only.
     /// </summary>
     public static class MissileStackCanvas
     {
@@ -25,7 +27,10 @@ namespace Pulsar4X.Client
         /// <summary>Fuel tank wall thickness as a share of the body radius.</summary>
         const double TankWall = 0.08;
 
-        public static void Display(string id, MissileStackGeometry geometry, Vector2 size)
+        static readonly PreviewZoomAnimator Zoom = new();
+
+        /// <summary>Draws the stack. <paramref name="zoomKey"/> is the draft shown: the zoom eases while it stays the same object and snaps when it changes.</summary>
+        public static void Display(string id, MissileStackGeometry geometry, Vector2 size, object zoomKey)
         {
             var draw = ImGui.GetWindowDrawList();
             var origin = ImGui.GetCursorScreenPos();
@@ -41,7 +46,9 @@ namespace Pulsar4X.Client
                 return;
             }
 
-            var t = ShipLayoutView.Fit(geometry.Bounds, origin, size, Margin);
+            var fit = ShipLayoutView.Fit(geometry.Bounds, origin, size, Margin);
+            double scale = Zoom.Update(zoomKey, fit.Scale, ImGui.GetIO().DeltaTime, ImGui.GetFrameCount());
+            var t = ShipLayoutView.Centre(geometry.Bounds, origin, size, (float)scale);
             var plan = t.ToPlan(ImGui.GetMousePos());
             var hit = hovered ? MissileStackView.SectionAt(geometry, plan) : null;
 

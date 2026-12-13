@@ -69,8 +69,11 @@ public class MissileStackViewTests
 
         Assert.That(stack.Sections.Select(s => s.Kind), Is.EqualTo(new[]
         {
-            MissileSectionKind.Warhead, MissileSectionKind.Guidance, MissileSectionKind.Fuel, MissileSectionKind.Engine,
+            MissileSectionKind.Guidance, MissileSectionKind.Warhead, MissileSectionKind.Fuel, MissileSectionKind.Engine,
         }));
+        var nose = MissileStackView.Layout(stack).Sections[0];
+        Assert.That(nose.Section.Kind, Is.EqualTo(MissileSectionKind.Guidance), "the electronics sit at the nose, ahead of the warhead");
+        Assert.That(nose.NoseX_m, Is.EqualTo(stack.Length_m).Within(1e-12));
         Assert.That(stack.Sections.Last().Mass_kg, Is.EqualTo(10), "two 5 kg engines");
         Assert.That(stack.Mass_kg, Is.EqualTo(10 + 10 + 20 + 10));
     }

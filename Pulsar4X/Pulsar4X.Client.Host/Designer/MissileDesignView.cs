@@ -15,11 +15,12 @@ namespace Pulsar4X.Client
     /// <summary>The sections of the axial missile stack, in nose-to-tail order.</summary>
     public enum MissileSectionKind
     {
+        /// <summary>The electronics suite and seeker: at the nose, ahead of the warhead.</summary>
+        Guidance,
         /// <summary>A warhead that goes off: explosive, shaped charge, laser.</summary>
         Warhead,
         /// <summary>A payload bay that carries other ordnance (submunitions, later MIRV). May hold child stacks.</summary>
         PayloadBay,
-        Guidance,
         Other,
         Fuel,
         Engine,

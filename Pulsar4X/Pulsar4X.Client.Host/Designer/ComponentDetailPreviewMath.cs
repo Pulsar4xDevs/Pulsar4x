@@ -25,6 +25,18 @@ namespace Pulsar4X.Client
     /// <summary>The scale of the detail preview canvas: how many metres the canvas width spans, and the pixels per metre.</summary>
     public readonly record struct PreviewScale(double SpanM, double PxPerM);
 
+    /// <summary>
+    /// The preview grid while the scale eases between steps: the finer and coarser grid spacings and how much of the coarser
+    /// one is shown (the finer one shows the rest).
+    /// </summary>
+    public readonly record struct GridFade(double FineStepM, double CoarseStepM, double CoarseAlpha)
+    {
+        public double FineAlpha => 1 - CoarseAlpha;
+
+        /// <summary>The spacing named in the "grid" readout: whichever of the two is more visible.</summary>
+        public double LabelStepM => CoarseAlpha < 0.5 ? FineStepM : CoarseStepM;
+    }
+
     /// <summary>How heavy one zone is: its share of the component's structure and that share of the live mass.</summary>
     public readonly record struct ZoneMassShare(int Index, double MassKg, double Fraction, IReadOnlyDictionary<string, long> Resources);
 
@@ -104,6 +116,27 @@ namespace Pulsar4X.Client
 
         /// <summary>The grid spacing in metres: a 1, 2, 5 x 10^n step of about a tenth of the span.</summary>
         public static double GridStepM(double spanM) => spanM > 0 ? StepUp(spanM / 10 * (1 - 1e-9)) : 1;
+
+        /// <summary>
+        /// The background grid for any span, including the in-between spans the preview shows while it zooms: the largest
+        /// 1, 2, 5 x 10^n step at or below a tenth of the span, the next step up, and how far the grid has faded from the finer
+        /// to the coarser one (0 to 1, by where a tenth of the span lies between them in log space). At a reference span it is
+        /// the plain <see cref="GridStepM"/> grid; as the span grows the grid squares shrink on screen and the coarser grid
+        /// fades in, and the reverse as it shrinks, with no jump anywhere.
+        /// </summary>
+        public static GridFade GridFadeFor(double spanM)
+        {
+            if (!(spanM > 0) || !double.IsFinite(spanM))
+                return new GridFade(1, 2, 0);
+            double ideal = spanM / 10;
+            double fine = LargestStep(ideal * (1 + 1e-9));
+            double coarse = StepUp(fine * 1.5);
+            double t = Math.Log(ideal / fine) / Math.Log(coarse / fine);
+            t = Math.Clamp(t, 0, 1);
+            if (t < 1e-6)
+                t = 0;
+            return new GridFade(fine, coarse, t);
+        }
 
         static double LargestStep(double value)
         {

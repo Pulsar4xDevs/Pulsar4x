@@ -16,7 +16,9 @@ namespace Pulsar4X.Client
     /// cut into its Shape zones and shaded as in the Ship Designer's layout view, with the armour line of a straddling part, its
     /// hardpoints, a metre grid and a scale bar. It is redrawn from the live designer every frame, so it follows the sliders, and
     /// it uses a stepped reference scale so the part visibly grows and shrinks instead of being fitted to the canvas each frame.
-    /// Nothing here edits anything.
+    /// When the reference scale steps, the view zooms to it over a fraction of a second (<see cref="PreviewZoomAnimator"/>)
+    /// and the grid fades between its old and new spacing, so the step reads as a zoom rather than a jump. Opening another
+    /// component snaps straight to its scale. Nothing here edits anything.
     /// </summary>
     internal static class ComponentDetailPreview
     {
@@ -24,12 +26,15 @@ namespace Pulsar4X.Client
         static readonly Vector4 ArmorColour = new(0.5f, 0.75f, 1f, 1f);
         static readonly Vector4 HardpointColour = new(0.3f, 0.9f, 1f, 1f);
 
+        static readonly PreviewZoomAnimator Zoom = new();
+
         public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template)
         {
             DisplayHelpers.Header("Component Detail",
                 "A read-only preview of the part being designed, drawn nose to the left and port down like the Ship Designer.\n\n" +
                 "It follows the sliders: the size shown is the part's own size in metres from its current volume, on a stepped\n" +
-                "reference scale with a metre grid, so dragging a size slider visibly grows or shrinks it.\n\n" +
+                "reference scale with a metre grid, so dragging a size slider visibly grows or shrinks it; when the part\n" +
+                "outgrows the scale, the view zooms out to the next step (and in again as it shrinks).\n\n" +
                 "Hover over a zone to see its material and its share of the current mass.");
 
             var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
@@ -62,7 +67,10 @@ namespace Pulsar4X.Client
             // Leave room for the orientation label on top and the scale bar at the bottom.
             float top = ImGui.GetTextLineHeight() + 8f, bottom = 22f;
             float usableH = Math.Max(20f, size.Y - top - bottom);
-            var scale = ComponentDetailPreviewMath.ScaleFor(footprint, size.X, usableH);
+            // The designer is the key: a different component (a new designer) snaps to its own scale instead of zooming.
+            double targetSpan = ComponentDetailPreviewMath.ReferenceSpanM(footprint, size.X, usableH);
+            double span = Zoom.Update(designer, targetSpan, ImGui.GetIO().DeltaTime, ImGui.GetFrameCount());
+            var scale = new PreviewScale(span, Math.Max(size.X, 1) / span);
             double ppm = scale.PxPerM;
             var centre = new Vector2(origin.X + size.X / 2, origin.Y + top + usableH / 2);
             Vector2 S(double x, double y)
@@ -112,7 +120,7 @@ namespace Pulsar4X.Client
 
             // Labels and scale bar.
             draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), "<- nose   port v");
-            string gridText = $"grid {ComponentDetailPreviewMath.Metres(ComponentDetailPreviewMath.GridStepM(scale.SpanM))}";
+            string gridText = $"grid {ComponentDetailPreviewMath.Metres(ComponentDetailPreviewMath.GridFadeFor(scale.SpanM).LabelStepM)}";
             var gs = ImGui.CalcTextSize(gridText);
             draw.AddText(new Vector2(origin.X + size.X - gs.X - 6, origin.Y + 4), U32(Styles.DescriptiveColor), gridText);
             ScaleBar(draw, origin, size, ppm, scale.SpanM);
@@ -138,33 +146,38 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>The metre grid: the finer and coarser spacings faded by <see cref="ComponentDetailPreviewMath.GridFadeFor"/>, then the axes.</summary>
         static void DrawGrid(ImDrawListPtr draw, Vector2 origin, Vector2 size, Vector2 centre, PreviewScale scale)
         {
-            double step = ComponentDetailPreviewMath.GridStepM(scale.SpanM);
-            float px = (float)(step * scale.PxPerM);
-            if (px < 4f)
-                return;
-            uint minor = U32(new Vector4(1, 1, 1, 0.07f));
+            var fade = ComponentDetailPreviewMath.GridFadeFor(scale.SpanM);
+            GridLines(draw, origin, size, centre, (float)(fade.FineStepM * scale.PxPerM), (float)(0.07 * fade.FineAlpha));
+            GridLines(draw, origin, size, centre, (float)(fade.CoarseStepM * scale.PxPerM), (float)(0.07 * fade.CoarseAlpha));
             uint axis = U32(new Vector4(1, 1, 1, 0.18f));
-            for (int i = 0; ; i++)
+            draw.AddLine(new Vector2(centre.X, origin.Y), new Vector2(centre.X, origin.Y + size.Y), axis);
+            draw.AddLine(new Vector2(origin.X, centre.Y), new Vector2(origin.X + size.X, centre.Y), axis);
+        }
+
+        /// <summary>One grid spacing of <paramref name="px"/> pixels out from the centre, skipping the axes; nothing when too fine or faded out.</summary>
+        static void GridLines(ImDrawListPtr draw, Vector2 origin, Vector2 size, Vector2 centre, float px, float alpha)
+        {
+            if (px < 4f || alpha <= 0.002f)
+                return;
+            uint minor = U32(new Vector4(1, 1, 1, alpha));
+            for (int i = 1; ; i++)
             {
                 float dx = i * px;
                 if (dx > size.X / 2 + px)
                     break;
-                uint c = i == 0 ? axis : minor;
-                draw.AddLine(new Vector2(centre.X + dx, origin.Y), new Vector2(centre.X + dx, origin.Y + size.Y), c);
-                if (i > 0)
-                    draw.AddLine(new Vector2(centre.X - dx, origin.Y), new Vector2(centre.X - dx, origin.Y + size.Y), c);
+                draw.AddLine(new Vector2(centre.X + dx, origin.Y), new Vector2(centre.X + dx, origin.Y + size.Y), minor);
+                draw.AddLine(new Vector2(centre.X - dx, origin.Y), new Vector2(centre.X - dx, origin.Y + size.Y), minor);
             }
-            for (int i = 0; ; i++)
+            for (int i = 1; ; i++)
             {
                 float dy = i * px;
                 if (dy > size.Y / 2 + px)
                     break;
-                uint c = i == 0 ? axis : minor;
-                draw.AddLine(new Vector2(origin.X, centre.Y + dy), new Vector2(origin.X + size.X, centre.Y + dy), c);
-                if (i > 0)
-                    draw.AddLine(new Vector2(origin.X, centre.Y - dy), new Vector2(origin.X + size.X, centre.Y - dy), c);
+                draw.AddLine(new Vector2(origin.X, centre.Y + dy), new Vector2(origin.X + size.X, centre.Y + dy), minor);
+                draw.AddLine(new Vector2(origin.X, centre.Y - dy), new Vector2(origin.X + size.X, centre.Y - dy), minor);
             }
         }
 

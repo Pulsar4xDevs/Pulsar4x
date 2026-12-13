@@ -142,7 +142,7 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(stack.Diameter_m, Is.EqualTo(missile.BodyDiameter_m));
             Assert.That(stack.Sections.Select(s => s.Kind), Is.EqualTo(new[]
             {
-                MissileSectionKind.Warhead, MissileSectionKind.Guidance, MissileSectionKind.Fuel, MissileSectionKind.Engine,
+                MissileSectionKind.Guidance, MissileSectionKind.Warhead, MissileSectionKind.Fuel, MissileSectionKind.Engine,
             }));
             Assert.That(g.Sections.Sum(s => s.Length_m), Is.EqualTo(missile.BodyLength_m).Within(1e-9));
             Assert.That(g.Length_m, Is.EqualTo(missile.BodyLength_m).Within(1e-9));

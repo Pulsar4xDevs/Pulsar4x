@@ -112,6 +112,17 @@ namespace Pulsar4X.Client
             float innerW = Math.Max(1f, size.X - 2 * margin);
             float innerH = Math.Max(1f, size.Y - 2 * margin);
             float scale = (float)Math.Min(innerW / w, innerH / h);
+            return Centre(bounds, origin, size, scale);
+        }
+
+        /// <summary>
+        /// <paramref name="bounds"/> centred in the canvas at <paramref name="origin"/> of <paramref name="size"/> pixels at
+        /// <paramref name="scale"/> pixels per metre (a scale other than the fitted one, such as one easing toward it, may overflow).
+        /// </summary>
+        public static PlanTransform Centre(RectM bounds, Vector2 origin, Vector2 size, float scale)
+        {
+            double w = Math.Max(bounds.Length, 1e-3);
+            double h = Math.Max(bounds.Width, 1e-3);
             float padX = (size.X - (float)(w * scale)) / 2;
             float padY = (size.Y - (float)(h * scale)) / 2;
             return new PlanTransform(origin + new Vector2(padX, padY), bounds.MaxX, bounds.MinY, scale);

@@ -40,7 +40,7 @@
 - **Pure helpers** (`Pulsar4X.Client.Host/Designer/MissileDesignView.cs`, no ImGui):
   - `MissileStackView`:
     - `KindOf` reads the attributes: payload → Warhead or PayloadBay, thrust → Engine, `ElectronicsSuite`/`SensorReceiverAtb` → Guidance, else Other.
-    - `Build` creates one section per missile-mountable row plus a Fuel section. Rows are ordered nose to tail (Warhead, PayloadBay, Guidance, Other, Fuel, Engine). Children are resolved through a lookup and capped at `MaxNestingDepth` = 3.
+    - `Build` creates one section per missile-mountable row plus a Fuel section. Rows are ordered nose to tail (Guidance, Warhead, PayloadBay, Other, Fuel, Engine). Children are resolved through a lookup and capped at `MaxNestingDepth` = 3.
     - `Layout` places sections by mass share with a 5% minimum, nose first.
     - `BodyOf` uses `MissileBody`.
     - `SectionAt` does hit testing.
@@ -58,7 +58,7 @@
 1. **No save.** The designer previews and checks, and "Create Design" is disabled, rather than mutating engine state from the UI as the parked window did.
 2. **Body size is the engine's.** Length, diameter and volume come from `MissileBody` (component volume only, length = 4 × diameter). That is what flies and gets hit, and the launcher fit uses it. Fuel adds no volume, as in the engine.
 3. **Section lengths follow mass share,** fuel included, because fuel has no volume in the engine. There is a 5% minimum so light parts stay visible.
-4. **Nose-to-tail order** is Warhead, Payload bay, Guidance, Other, Fuel, Engine, as the brief lists it (warhead at the nose, seeker behind).
+4. **Nose-to-tail order** is Guidance, Warhead, Payload bay, Other, Fuel, Engine: the electronics suite and seeker sit at the nose ahead of the warhead (changed 2026-12-13; it was warhead first, seeker behind).
 5. **Fuze limits**: standoff from 1 m to 100 km, delay from 0.1 s to 86,400 s. A NaN or infinite value in the active mode is an error and resets to the default (50 m / 10 s). Values outside the limits are clamped with a warning. A value the mode does not use is clamped silently.
 6. **Fuze mode follows the payload's trigger** when a payload is picked or a design is loaded.
 7. **Launcher "Max Mass" is read as kilograms.** The template's units say "unknown".

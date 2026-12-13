@@ -97,7 +97,7 @@ namespace Pulsar4X.Client
                                                            "Warheads keep the diameter and length they were designed to; the electronics suite\n" +
                                                            "and the fuel tank fill the calibre, so more fuel makes the missile longer, not wider.\nHover a section for details.");
                     float canvasHeight = Math.Clamp(ImGui.GetContentRegionAvail().Y * 0.4f, 160f, 340f);
-                    MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
+                    MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight), _draft);
                     if (ImGui.BeginChild("##missile-readouts", ImGui.GetContentRegionAvail(), ImGuiChildFlags.None))
                     {
                         Readouts(performance, body, components, fuelDensity);
