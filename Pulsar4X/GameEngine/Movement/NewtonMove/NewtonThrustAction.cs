@@ -299,7 +299,9 @@ namespace Pulsar4X.Movement
     /// coasts. The order ends when the target is gone, the propellant is spent, or the range opens again after closing
     /// (it went past); until then it counts as an order left, so a missile still steering is not cleaned up as past its
     /// target. The boost before it keeps its own budget (<c>MissileGuidanceDB.BoostDeltaV_ms</c>); this order may spend
-    /// everything that is left.
+    /// everything that is left. A solid booster (<see cref="NewtonThrustAbilityDB.CanThrottle"/> false) cannot coast or
+    /// throttle once lit: the order only points its thrust, the steering it asks for plus the rest along the line of sight,
+    /// and NewtonMove keeps it burning at full thrust until empty (along its last direction when the order asks for none).
     /// </summary>
     public class ThrustToTargetCmd : EntityAction
     {
@@ -502,7 +504,17 @@ namespace Pulsar4X.Movement
             var burn = InterceptRendezvousMath.TerminalBurn(ourPosition, _newtonMovedb.CurrentVector_ms, targetPosition, targetVelocity,
                 maxAccel, _newtonAbilityDB.DeltaV, _startDV * MinClosingFraction, interval);
 
-            _newtonMovedb.ManuverDeltaV = burn.DeltaV;
+            Vector3 steer = burn.DeltaV;
+            if (!_newtonAbilityDB.CanThrottle)
+            {
+                // A solid booster burns at full thrust whatever it is asked for (NewtonMove holds it there). It flies the
+                // correction asked for and puts the thrust left over along the line of sight, so it does not overshoot.
+                double full = maxAccel * interval;
+                double asked = steer.Length();
+                if (full > asked && relativePosition.Length() > 0)
+                    steer += Vector3.Normalise(relativePosition) * Math.Sqrt(full * full - asked * asked);
+            }
+            _newtonMovedb.ManuverDeltaV = steer;
             TimeToIntercept_s = burn.TimeToIntercept_s;
 
             _nextUpdate = atDateTime + TimeSpan.FromSeconds(interval);

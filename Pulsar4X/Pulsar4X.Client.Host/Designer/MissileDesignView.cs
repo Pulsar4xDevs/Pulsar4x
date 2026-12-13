@@ -153,6 +153,19 @@ namespace Pulsar4X.Client
             return MissileSectionKind.Other;
         }
 
+        /// <summary>
+        /// How an engine part burns, for the Missile Designer: a solid booster burns to empty once lit, a liquid engine
+        /// throttles and relights. Empty for a part that is not an engine.
+        /// </summary>
+        public static string ThrottleNote(ComponentDesign design)
+        {
+            if (!design.TryGetAttribute<NewtonionThrustAtb>(out var thrust))
+                return "";
+            return thrust.CanThrottle
+                ? "Liquid engine: throttles, shuts down to coast and relights for midcourse and terminal guidance."
+                : "Solid booster: once lit it cannot shut off or throttle; it burns at full thrust until the fuel is gone, steering by pointing its nozzle.";
+        }
+
         /// <summary>Colours reuse the ship layout canvas groups, so the two designers read the same.</summary>
         public static LayoutColourGroup ColourGroupOf(MissileSectionKind kind) => kind switch
         {

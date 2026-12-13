@@ -18,7 +18,7 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// Launches a salvo of <paramref name="count"/> missiles as one entity. The launcher kicks it toward the lead
         /// intercept point, the boost burn spends <see cref="MissileGuidanceDB.DefaultBoostFraction"/> of its Δv the same
-        /// way, and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
+        /// way (all of it for a solid booster, which cannot stop once lit), and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
         /// An invalid design (see <see cref="OrdnanceDesign.ValidationErrors"/>), or one that does not fit the launcher
         /// (<see cref="MissileLauncherAtb.CanLoadOrdnance"/>), is not launched. The kick is
         /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass. A design that cannot lock onto the target
@@ -51,7 +51,10 @@ namespace Pulsar4X.Weapons
             var (missile, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
                 missileDesign, count, missilePositionDB, parentVelocity, targetEntity.Id, atDatetime, 0);
 
-            double boostDv = guidance.StartDeltaV_ms * MissileGuidanceDB.DefaultBoostFraction;
+            // A solid booster cannot be shut off once lit, so its boost is everything it has; a liquid engine keeps the
+            // rest for the terminal burn.
+            bool burnsToEmpty = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && !thrust.CanThrottle;
+            double boostDv = guidance.StartDeltaV_ms * (burnsToEmpty ? 1 : MissileGuidanceDB.DefaultBoostFraction);
             guidance.BoostDeltaV_ms = boostDv;
 
             // Aim: straight-line lead on the target from the launcher, at the speed the kick and the boost add.

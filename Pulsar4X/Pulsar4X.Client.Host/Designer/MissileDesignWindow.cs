@@ -16,7 +16,8 @@ namespace Pulsar4X.Client
     /// The Missile Designer: pick a warhead, fuze, guidance and engine from the faction's missile parts, set the fuel, and
     /// see the missile as an axial stack with its performance and which launchers can take it. Existing designs can be
     /// loaded to inspect or to start from. Parts are designed in the Component Designer (the missile-warhead-* templates
-    /// (HE, shaped, laser, submunitions, APHE, HESH), missile-srb, and missile-electronics-suite, which carries the
+    /// (HE, shaped, laser, submunitions, APHE, HESH), missile-srb (a solid booster that burns to empty once lit),
+    /// missile-liquid-engine (throttleable and restartable), and missile-electronics-suite, which carries the
     /// missile's fuze: Trigger Type and Proximity Standoff). Reads the faction's design data through <see cref="IDesignDataProvider"/>.
     /// Saving is not offered yet: there is no command to create an ordnance design (see the notes file).
     /// </summary>
@@ -175,7 +176,7 @@ namespace Pulsar4X.Client
 
         void Controls(FuzeValidation fuze)
         {
-            DisplayHelpers.Header("Design", "Missile parts are designed in the Component Designer\n(the warhead templates, Missile SRB, Missile Electronics Suite).");
+            DisplayHelpers.Header("Design", "Missile parts are designed in the Component Designer\n(the warhead templates, Missile SRB, Missile Liquid Engine, Missile Electronics Suite).");
             ImGui.SetNextItemWidth(-1);
             if (ImGui.InputText("##missile-name", _nameBuffer, (uint)_nameBuffer.Length))
                 _draft.Name = Utils.StringFromBytes(_nameBuffer);
@@ -352,7 +353,7 @@ namespace Pulsar4X.Client
 
         void EngineSection()
         {
-            DisplayHelpers.Header("Engine & Fuel", "Missile motors burn their fuel at full thrust.");
+            DisplayHelpers.Header("Engine & Fuel", "A solid booster burns all its fuel at full thrust once lit.\nA liquid engine throttles, coasts and relights for guidance.");
             if (_engines.Count == 0)
                 ImGui.TextDisabled("No missile engine designs: design one in the Component Designer.");
             if (PartCombo("##engine", _engines, _draft.Engine, true, out var picked))
@@ -362,6 +363,7 @@ namespace Pulsar4X.Client
                 ImGui.SetNextItemWidth(120);
                 ImGui.InputInt("Count##engine-count", ref _draft.EngineCount);
                 _draft.EngineCount = Math.Clamp(_draft.EngineCount, 1, MissileDraft.MaxCount);
+                ImGui.TextWrapped(MissileStackView.ThrottleNote(_draft.Engine));
             }
             ImGui.SetNextItemWidth(160);
             if (ImGui.InputDouble("Fuel (kg)##fuel", ref _draft.Fuel_kg, 1, 10, "%.1f"))

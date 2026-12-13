@@ -97,6 +97,15 @@ namespace Pulsar4X.Movement
             {
                 double timeStepInSeconds = 1;
 
+                // A solid booster cannot be shut off or throttled: once a burn lights it, it burns at full thrust along
+                // the last direction it was given until the propellant is gone.
+                if (!newtonThrust.CanThrottle && newtonMoveDB.ManuverDeltaV.Length() > 0)
+                {
+                    newtonThrust.Ignited = true;
+                    newtonThrust.BurnDirection = Vector3.Normalise(newtonMoveDB.ManuverDeltaV);
+                }
+                newtonMoveDB.ManuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
+
                 var result = OrbitalMath.IntegrateOneStep(
                     positionDB.RelativePosition, newtonMoveDB.CurrentVector_ms, newtonMoveDB.ManuverDeltaV,
                     massTotal_Kg, parentMass_kg,
@@ -270,7 +279,8 @@ namespace Pulsar4X.Movement
 
             Vector3 position = positionDB.RelativePosition;
             Vector3 velocity = newtonMoveDB.CurrentVector_ms;
-            Vector3 manuverDeltaV = newtonMoveDB.ManuverDeltaV;
+            // A lit solid booster keeps burning to empty, as NewtonMove will fly it.
+            Vector3 manuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
             double mass = massTotal_Kg;
 
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;
@@ -314,7 +324,8 @@ namespace Pulsar4X.Movement
             Vector3 newAbsolute = positionDB.AbsolutePosition;
             Vector3 position = positionDB.RelativePosition;
             Vector3 velocity = newtonMoveDB.CurrentVector_ms;
-            Vector3 manuverDeltaV = newtonMoveDB.ManuverDeltaV;
+            // A lit solid booster keeps burning to empty, as NewtonMove will fly it.
+            Vector3 manuverDeltaV = newtonThrust.HeldBurn(newtonMoveDB.ManuverDeltaV);
             double mass = massTotal_Kg;
 
             double secondsToItterate = (atDateTime - entity.StarSysDateTime).TotalSeconds;

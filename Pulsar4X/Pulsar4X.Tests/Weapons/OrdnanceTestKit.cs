@@ -24,7 +24,7 @@ using Pulsar4X.Weapons;
 namespace Pulsar4X.Tests.Weapons
 {
     /// <summary>
-    /// Builds missile parts from the basemod templates (<c>missile-srb</c>, the <c>missile-warhead-*</c> warheads and the
+    /// Builds missile parts from the basemod templates (<c>missile-srb</c>, <c>missile-liquid-engine</c>, the <c>missile-warhead-*</c> warheads and the
     /// <c>missile-electronics-suite</c> that carries the fuze) and ordnance designs from them, for one faction; and a quickstart game with a missile in flight, for the MIRV and BPL tests.
     /// </summary>
     internal sealed class OrdnanceTestKit
@@ -53,6 +53,7 @@ namespace Pulsar4X.Tests.Weapons
             foreach (var id in WarheadTemplates)
                 _data.Unlock(id);
             _data.Unlock("missile-srb");
+            _data.Unlock("missile-liquid-engine");
             _data.Unlock("missile-electronics-suite");
         }
 
@@ -122,6 +123,9 @@ namespace Pulsar4X.Tests.Weapons
 
         /// <summary>A 5 kg solid rocket booster (template default), 4 km/s exhaust.</summary>
         public ComponentDesign Srb() => Part("missile-srb", _ => { });
+
+        /// <summary>A 5 kg expendable liquid engine (template default): throttleable and restartable, 4.8 km/s exhaust.</summary>
+        public ComponentDesign LiquidEngine() => Part("missile-liquid-engine", _ => { });
 
         /// <summary>10 kg of explosive and ten 0.1 kg steel balls: 11 kg, 11 / 1500 m^3. Contact unless an electronics suite sets a fuze.</summary>
         public ComponentDesign Explosive() => Part("missile-warhead-he", _ => { });
