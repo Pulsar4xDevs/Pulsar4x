@@ -126,4 +126,24 @@ public class ModDataReferencesTests
             (nameof(NpcCompanyKitBlueprint.Installations), "no-such-design"),
         }));
     }
+
+    /// <summary>
+    /// A template cost or a recipe input that is no loaded good, like the Aurora gallicite, duranium and mercassium
+    /// ordnance.json named until 12 Dec 2026: the designer used to drop the cost with only a trace warning.
+    /// </summary>
+    [Test]
+    public void FindMissing_NamesATemplateCostOrRecipeInputThatIsNoGood()
+    {
+        var store = Basemod();
+        store.ComponentTemplates["conventional-engine"].ResourceCost["gallicite"] = "[Mass] * 8";
+        store.ProcessedMaterials["plastic"].ResourceCosts["duranium"] = 10;
+
+        var missing = ModDataReferences.FindMissing(store).Select(e => (e.ObjectId, e.Field, e.MissingId)).ToList();
+
+        Assert.That(missing, Is.EquivalentTo(new[]
+        {
+            ("conventional-engine", nameof(ComponentTemplateBlueprint.ResourceCost), "gallicite"),
+            ("plastic", nameof(ProcessedMaterialBlueprint.ResourceCosts), "duranium"),
+        }));
+    }
 }

@@ -10,9 +10,9 @@ namespace Pulsar4X.Modding
     /// <summary>
     /// Checks the loaded blueprints for references to ids that are not loaded: the component and ship
     /// design lists on a colony or faction start, the template id of a component design a start names, the
-    /// component and armor ids on a ship design, the cargo and industry types of goods and templates, tech unlocks,
-    /// tech ids in template formulas, colony starting items, NPC kit installations, cargo and category, and engine roles
-    /// claimed twice.
+    /// component and armor ids on a ship design, template costs and recipe inputs, the cargo and industry types of goods
+    /// and templates, tech unlocks, tech ids in template formulas, colony starting items, NPC kit installations, cargo
+    /// and category, and engine roles claimed twice.
     /// <see cref="FindMissingCoreIds"/> checks the ids the engine itself names (<see cref="CoreIds.Required"/>).
     /// </summary>
     public static class ModDataReferences
@@ -90,6 +90,16 @@ namespace Pulsar4X.Modding
                 }
             }
 
+            // A cost or recipe input is a good (or a component design). The designer skips an unknown template cost
+            // with only a trace warning, so the part comes out cheaper than its data says.
+            bool isGood(string id) => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id) || data.ComponentDesigns.ContainsKey(id);
+            foreach (var template in data.ComponentTemplates.Values)
+                AddMissing(errors, template, nameof(ComponentTemplateBlueprint), template.ResourceCost?.Keys.ToList(),
+                    nameof(ComponentTemplateBlueprint.ResourceCost), isGood);
+            foreach (var material in data.ProcessedMaterials.Values)
+                AddMissing(errors, material, nameof(ProcessedMaterialBlueprint), material.ResourceCosts?.Keys.ToList(),
+                    nameof(ProcessedMaterialBlueprint.ResourceCosts), isGood);
+
             // Cargo and industry types a good or template names. An empty field is allowed.
             foreach (var mineral in data.Minerals.Values)
                 AddMissing(errors, mineral, nameof(MineralBlueprint), mineral.CargoTypeID,
@@ -143,7 +153,7 @@ namespace Pulsar4X.Modding
                     nameof(NpcCompanyKitBlueprint.Installations), data.ComponentDesigns.ContainsKey);
                 AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Cargo?.Select(i => i.Id).ToList(),
                     nameof(NpcCompanyKitBlueprint.Cargo),
-                    id => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id) || data.ComponentDesigns.ContainsKey(id));
+                    isGood);
                 // The engine picks and sizes a kit by its category; an unknown word would never be chosen.
                 AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Category,
                     nameof(NpcCompanyKitBlueprint.Category),
