@@ -21,6 +21,7 @@ namespace Pulsar4X.Client
         private ColonyProductionDisplay? _productionDisplay;
         private ColonyConstructionDisplay? _constructionDisplay;
         private int _logShownId = -1;
+        private readonly ShipFireControlDisplay _defences = new();
         private int _logShownCount = -1;
         private readonly Dictionary<int, int> _academyRecruits = new();
         private readonly Dictionary<int, int> _academyCrewCount = new();
@@ -325,6 +326,15 @@ namespace Pulsar4X.Client
                 {
                     ColonyPowerDisplay.Display(power, selectedColony.Id,
                         ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Planetary defences: owner-only (the projector sends FireControlView only to the owner), once the colony has a fire control installation.
+                if (!ForeignEntities.IsReadOnly(selectedColony)
+                    && selectedColony.GetView<FireControlView>() is { FireControls.Count: > 0 } defences && ImGui.BeginTabItem("Defences"))
+                {
+                    ImGui.TextColored(Styles.DescriptiveColor,
+                        "The colony's fire controls engage hostile ships in reach on their own; a target set here is kept while it stays in reach.");
+                    _defences.Display(selectedSystem, selectedColony, defences, command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
