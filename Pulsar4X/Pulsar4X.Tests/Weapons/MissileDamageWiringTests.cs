@@ -84,7 +84,8 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(body.Impact.Direction, Is.EqualTo(new Vec3d(-1, 0, 0)));
             Assert.That(body.SourceId, Is.EqualTo("11"));
 
-            Assert.That(kinetic, Has.Count.EqualTo(1 + 40), "every fragment of a cone aimed at a target this close hits");
+            // All 40 fragments of a cone aimed at a target this close hit; they merge into the per-target cap, mass kept.
+            Assert.That(kinetic, Has.Count.EqualTo(1 + DamageMissileImpactSink.MaxFragmentHitsPerTarget));
             Assert.That(kinetic.Skip(1).Sum(k => k.MassKg), Is.EqualTo(4).Within(1e-9));
         }
 
@@ -134,8 +135,15 @@ namespace Pulsar4X.Tests.Weapons
         {
             var one = Detonation(MissileDetonationTrigger.Contact, new Vector3(11, 0, 0), new Vector3(-3000, 0, 0), -Vector3.UnitX, Frag());
             var three = Detonation(MissileDetonationTrigger.Contact, new Vector3(11, 0, 0), new Vector3(-3000, 0, 0), -Vector3.UnitX, Frag(), 3);
-            Assert.That(DamageMissileImpactSink.ToDamageEvents(three, NoseX, 10),
-                Has.Count.EqualTo(3 * DamageMissileImpactSink.ToDamageEvents(one, NoseX, 10).Count));
+            // Body and blast repeat per missile; the fragments of all three merge into one capped set with 3x the mass.
+            var oneEvents = DamageMissileImpactSink.ToDamageEvents(one, NoseX, 10);
+            var threeEvents = DamageMissileImpactSink.ToDamageEvents(three, NoseX, 10);
+            Assert.That(threeEvents.OfType<BlastHit>().Count(), Is.EqualTo(3));
+            Assert.That(threeEvents.OfType<KineticHit>().Count(k => k.MassKg == 250), Is.EqualTo(3));
+            var oneFragments = oneEvents.OfType<KineticHit>().Where(k => k.MassKg != 250).ToList();
+            var threeFragments = threeEvents.OfType<KineticHit>().Where(k => k.MassKg != 250).ToList();
+            Assert.That(threeFragments, Has.Count.EqualTo(DamageMissileImpactSink.MaxFragmentHitsPerTarget));
+            Assert.That(threeFragments.Sum(k => k.MassKg), Is.EqualTo(3 * oneFragments.Sum(k => k.MassKg)).Within(1e-9));
 
             // Nose along world +Y: world -X travel comes in from port, ship-frame +Y.
             var noseY = new ShipFacing(Vector3.UnitY, ShipFacing.FacingSource.Default);

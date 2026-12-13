@@ -11,6 +11,8 @@ namespace Pulsar4X.Weapons
         Body,
         Fragment,
         ShapedJet,
+        /// <summary>The slug of an explosively formed penetrator (an EFP liner).</summary>
+        EfpSlug,
     }
 
     /// <summary>
@@ -133,6 +135,8 @@ namespace Pulsar4X.Weapons
         /// <summary>Height of the liner cone, m.</summary>
         [JsonProperty] public double LinerHeight_m;
         [JsonProperty] public double LinerThickness_m;
+        /// <summary>Cone (HEAT jet) or EFP (slug). Cone for a missile saved before the option existed.</summary>
+        [JsonProperty] public LinerShapes LinerShape = LinerShapes.Cone;
 
         /// <summary>Bomb-pumped laser: device yield, J.</summary>
         [JsonProperty] public double Yield_J;
@@ -142,7 +146,10 @@ namespace Pulsar4X.Weapons
         /// <summary>Half-angle beam divergence, radians.</summary>
         [JsonProperty] public double Divergence_rad;
         [JsonProperty] public double RodRadius_m;
-        /// <summary>Proximity fuze range of a laser, or release range of a submunition bay, m.</summary>
+        /// <summary>
+        /// Proximity fuze range, m: an explosive or shaped warhead's own standoff (zero: the default, see
+        /// <see cref="MissileProcessor.ArmFuzes"/>), a laser's detonation standoff, or a submunition bay's release range.
+        /// </summary>
         [JsonProperty] public double Standoff_m;
         [JsonProperty] public double MaxStandoff_m;
 
@@ -171,6 +178,7 @@ namespace Pulsar4X.Weapons
                 spec.FragmentMass_kg = explosive.FragmentMass;
                 spec.FragmentCount = explosive.FragmentCount;
                 spec.FragmentConeAngle_deg = explosive.FragmentConeAngle;
+                spec.Standoff_m = explosive.ProximityStandoff_m;
             }
             else if (payload is OrdnanceShapedPayload shaped)
             {
@@ -179,6 +187,8 @@ namespace Pulsar4X.Weapons
                 spec.LinerRadius_m = shaped.LinerRadius_mm / 1000;
                 spec.LinerHeight_m = shaped.LinerDepth_mm / 1000;
                 spec.LinerThickness_m = shaped.LinerThickness_mm / 1000;
+                spec.LinerShape = shaped.LinerShape;
+                spec.Standoff_m = shaped.ProximityStandoff_m;
             }
             else if (payload is OrdnanceBombPumpedLaserPayload laser)
             {

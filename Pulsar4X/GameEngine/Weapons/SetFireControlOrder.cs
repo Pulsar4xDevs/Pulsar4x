@@ -8,9 +8,84 @@ using Pulsar4X.Components;
 using Pulsar4X.Factions;
 using Pulsar4X.Sensors;
 using Pulsar4X.Engine.Orders;
+using Pulsar4X.DataStructures;
 
 namespace Pulsar4X.Weapons
 {
+    /// <summary>
+    /// Sets a ship's point defence settings: mount mode, targeting priority, interceptor doctrine and interceptors per
+    /// incoming missile. Gives the ship a <see cref="PointDefenceDB"/> when it has none (a ship that only has launchers).
+    /// </summary>
+    public class SetPointDefenceSettingsOrder : EntityAction
+    {
+        public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
+        public override bool IsBlocking => false;
+        public override string Name => "Point Defence Settings";
+        public override string Details => $"{Mode}, {Priority}, interceptors {Doctrine} x{ShotsPerIncoming}";
+
+        [JsonIgnore]
+        Entity _factionEntity;
+
+        internal override Entity EntityCommanding { get { return _entityCommanding; } }
+
+        [JsonProperty] public PointDefenceMode Mode;
+        [JsonProperty] public TargetingPriority Priority;
+        [JsonProperty] public InterceptorDoctrine Doctrine;
+        [JsonProperty] public int ShotsPerIncoming;
+
+        public static bool CreateCommand(Game game, int factionId, int shipEntityId, PointDefenceMode mode, TargetingPriority priority,
+            InterceptorDoctrine doctrine, int shotsPerIncoming)
+        {
+            var cmd = new SetPointDefenceSettingsOrder()
+            {
+                RequestingFactionGuid = factionId,
+                EntityCommandingGuid = shipEntityId,
+                CreatedDate = game.TimePulse.GameGlobalDateTime,
+                Mode = mode,
+                Priority = priority,
+                Doctrine = doctrine,
+                ShotsPerIncoming = shotsPerIncoming,
+                UseActionLanes = false,
+            };
+            return game.OrderHandler.HandleOrder(cmd);
+        }
+
+        internal override void Execute(DateTime atDateTime)
+        {
+            if (!IsRunning)
+            {
+                if (!_entityCommanding.TryGetDataBlob<PointDefenceDB>(out var db))
+                {
+                    db = new PointDefenceDB();
+                    _entityCommanding.SetDataBlob(db);
+                }
+                db.Mode = Mode;
+                db.Priority = Priority;
+                db.Doctrine = Doctrine;
+                db.ShotsPerIncoming = Math.Clamp(ShotsPerIncoming, 1, PointDefenceDB.MaxShotsPerIncoming);
+                IsRunning = true;
+            }
+        }
+
+        internal override bool IsFinished()
+        {
+            _isFinished = IsRunning;
+            return _isFinished;
+        }
+
+        internal override bool IsValidCommand(Game game)
+        {
+            return Enum.IsDefined(Mode) && Enum.IsDefined(Priority) && Enum.IsDefined(Doctrine)
+                && CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding)
+                && _entityCommanding.HasDataBlob<ComponentInstancesDB>();
+        }
+
+        public override EntityAction Clone()
+        {
+            throw new NotImplementedException();
+        }
+    }
+
     public class SetWeaponsFireControlOrder : EntityAction
     {
         public override ActionLaneTypes ActionLanes => ActionLaneTypes.InstantOrder;
@@ -369,6 +444,9 @@ namespace Pulsar4X.Weapons
             {
                 var wpnState = _weaponInstance.GetAbilityState<WeaponState>();
                 wpnState.FireWeaponInstructions.AssignOrdnance(_ordnanceAssigned);
+                // Interceptors fire from the point defence pass, which runs for ships with point defence state.
+                if (_ordnanceAssigned.TargetClass == MissileTargetClass.Missile && !_entityCommanding.HasDataBlob<PointDefenceDB>())
+                    _entityCommanding.SetDataBlob(new PointDefenceDB());
                 IsRunning = true;
             }
         }

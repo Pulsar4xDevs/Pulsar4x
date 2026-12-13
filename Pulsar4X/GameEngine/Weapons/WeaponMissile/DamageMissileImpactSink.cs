@@ -7,6 +7,8 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Orbital;
+using Pulsar4X.Ships;
+using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Weapons
 {
@@ -30,7 +32,16 @@ namespace Pulsar4X.Weapons
                 ? launcher
                 : null;
 
-            if (_game.GlobalManager.TryGetGlobalEntityById(result.TargetEntityId, out var target) && target.IsValid)
+            bool found = _game.GlobalManager.TryGetGlobalEntityById(result.TargetEntityId, out var target) && target.IsValid;
+
+            // An interceptor's burst at a missile salvo: no ship, no damage engine.
+            if (found && target.HasDataBlob<MissileGuidanceDB>() && !target.HasDataBlob<ShipInfoDB>())
+            {
+                Intercept(result, target);
+                return;
+            }
+
+            if (found)
             {
                 double targetRadius = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
                 var facing = ShipFacing.GetFacing(target, result.DetonationTime);
@@ -57,6 +68,50 @@ namespace Pulsar4X.Weapons
                 Publish(result, other, applied, false);
                 Report(result, other, applied, false);
             }
+        }
+
+        /// <summary>
+        /// Resolves the burst against the target salvo with <see cref="MissileInterceptResolver"/>, takes the kills off its
+        /// count, and tells both launchers. A salvo with none left is destroyed.
+        /// </summary>
+        void Intercept(MissileDetonationResult result, Entity target)
+        {
+            var guidance = target.GetDataBlob<MissileGuidanceDB>();
+            int count = target.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
+            double mass = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.MassTotal : 0;
+            double hitsToKill = 0;
+            if (target.TryGetDataBlob<ComponentInstancesDB>(out var parts))
+            {
+                foreach (var part in parts.AllComponents.Values)
+                    hitsToKill += part.Design.DestructionPercent;
+            }
+
+            var outcome = MissileInterceptResolver.Resolve(result, count, guidance.BodyRadius_m, guidance.BodyLength_m,
+                MissileInterceptResolver.Toughness_J(mass, hitsToKill));
+
+            if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var interceptor) && interceptor.IsValid)
+            {
+                string name = ShipCombatLog.TargetNameForLauncher(interceptor, target);
+                string text = outcome.Kills == 0
+                    ? $"detonated {result.MissDistance_m:0.#} m from {name}, no kill."
+                    : outcome.Left == 0 ? $"intercepted {name}." : $"intercepted {outcome.Kills} of {name}, {outcome.Left} still flying.";
+                ShipCombatLog.NoteMissileReport(interceptor, text, result.DetonationTime);
+            }
+
+            if (outcome.Kills == 0)
+                return;
+            string by = _game.GlobalManager.TryGetGlobalEntityById(result.LaunchedByEntityId, out var launcher) && launcher.IsValid
+                ? "an interceptor from " + ShipCombatLog.TargetNameForLauncher(target, launcher)
+                : "an interceptor";
+            if (outcome.Left <= 0)
+            {
+                ShipCombatLog.NoteMissileReport(target, $"intercepted by {by}.", result.DetonationTime);
+                target.Destroy();
+                return;
+            }
+            if (info != null)
+                info.Count = outcome.Left;
+            ShipCombatLog.NoteMissileReport(target, $"{outcome.Kills} intercepted by {by}, {outcome.Left} still flying.", result.DetonationTime);
         }
 
         /// <summary>What hit the ship, as its own log names it.</summary>
@@ -134,16 +189,100 @@ namespace Pulsar4X.Weapons
                 one.Add(new BlastHit(Geometry(facing, offset, toCentre), blast.Energy_J, standoff, source));
             }
 
-            foreach (var projectile in result.Fragments)
-                AddIfItHits(one, projectile, facing, offset, targetRadius_m, source);
             foreach (var jet in result.ShapedJets)
                 AddIfItHits(one, jet, facing, offset, targetRadius_m, source);
             AddLaserRods(one, result, result.TargetEntityId, facing);
 
-            var all = new List<DamageEvent>(one.Count * Math.Max(1, result.MissileCount));
-            for (int i = 0; i < Math.Max(1, result.MissileCount); i++)
+            int missiles = Math.Max(1, result.MissileCount);
+            var all = new List<DamageEvent>(one.Count * missiles + MaxFragmentHitsPerTarget);
+            for (int i = 0; i < missiles; i++)
                 all.AddRange(one);
+
+            // Fragments of the whole salvo that reach the hull, merged into a few heavier hits.
+            var fragmentHits = new List<(MissileKineticImpact impact, int count)>();
+            foreach (var projectile in result.Fragments)
+            {
+                if (LineHitsSphere(offset, projectile.RelativeVelocity_ms, targetRadius_m))
+                    fragmentHits.Add((projectile, projectile.Count * missiles));
+            }
+            foreach (var merged in MergeFragmentHits(fragmentHits, MaxFragmentHitsPerTarget))
+                all.Add(Kinetic(merged, facing, offset, source));
             return all;
+        }
+
+        /// <summary>Most fragment hits one detonation puts on one ship; more are merged (see <see cref="MergeFragmentHits"/>).</summary>
+        public const int MaxFragmentHitsPerTarget = 16;
+
+        /// <summary>
+        /// The fragments in <paramref name="hits"/> (each entry standing for <c>count</c> fragments) as at most
+        /// <paramref name="maxHits"/> hits. With no more fragments than that, one hit per fragment, as they are.
+        /// Otherwise the fragments, in the order given (the builder's seeded order, so the same burst always groups the
+        /// same way), are split into <paramref name="maxHits"/> runs of as near equal a number as can be, and each run
+        /// becomes one fragment of the run's total mass moving at its momentum-weighted mean velocity: total mass and
+        /// momentum are kept. A merged fragment is a steel sphere of its mass.
+        /// </summary>
+        public static List<MissileKineticImpact> MergeFragmentHits(IReadOnlyList<(MissileKineticImpact impact, int count)> hits, int maxHits)
+        {
+            var merged = new List<MissileKineticImpact>();
+            long total = 0;
+            foreach (var (_, count) in hits)
+                total += Math.Max(0, count);
+            if (total == 0 || maxHits < 1)
+                return merged;
+
+            if (total <= maxHits)
+            {
+                foreach (var (impact, count) in hits)
+                {
+                    for (int i = 0; i < count; i++)
+                        merged.Add(impact);
+                }
+                return merged;
+            }
+
+            int entry = 0;
+            long leftInEntry = Math.Max(0, hits[0].count);
+            for (int g = 0; g < maxHits; g++)
+            {
+                long take = total * (g + 1) / maxHits - total * g / maxHits;
+                double mass = 0;
+                Vector3 momentum = Vector3.Zero;
+                while (leftInEntry == 0)
+                {
+                    entry++;
+                    leftInEntry = Math.Max(0, hits[entry].count);
+                }
+                var first = hits[entry].impact;
+                while (take > 0)
+                {
+                    while (leftInEntry == 0)
+                    {
+                        entry++;
+                        leftInEntry = Math.Max(0, hits[entry].count);
+                    }
+                    long n = Math.Min(take, leftInEntry);
+                    var impact = hits[entry].impact;
+                    mass += impact.Mass_kg * n;
+                    momentum += impact.RelativeVelocity_ms * (impact.Mass_kg * n);
+                    take -= n;
+                    leftInEntry -= n;
+                }
+
+                Vector3 velocity = mass > 0 ? momentum / mass : first.RelativeVelocity_ms;
+                double radius = Math.Cbrt(3 * mass / (4 * Math.PI * MissileImpactBuilder.FragmentDensity_kgm3));
+                merged.Add(new MissileKineticImpact
+                {
+                    Source = MissileKineticSource.Fragment,
+                    Mass_kg = mass,
+                    Count = 1,
+                    Radius_m = radius,
+                    Length_m = 2 * radius,
+                    RelativeVelocity_ms = velocity,
+                    ImpactPoint_m = first.ImpactPoint_m,
+                    Direction = MissileGuidance.Facing(Vector3.Zero, velocity, first.Direction),
+                });
+            }
+            return merged;
         }
 
         /// <summary>
@@ -215,7 +354,11 @@ namespace Pulsar4X.Weapons
             // The map is 2D, so the line is flattened; the speed keeps its Z so the energy is whole.
             Vector3 v = projectile.RelativeVelocity_ms;
             var velocity = facing.ToShipFrame(v) with { Z = v.Z };
-            return new KineticHit(Geometry(facing, offset, v), projectile.Mass_kg, velocity, null, projectile.Radius_m, source);
+            // A jet or slug is the copper liner; the body and fragments are left to the engine's default projectile.
+            string? material = projectile.Source is MissileKineticSource.ShapedJet or MissileKineticSource.EfpSlug
+                ? MissileImpactBuilder.LinerMaterialKey
+                : null;
+            return new KineticHit(Geometry(facing, offset, v), projectile.Mass_kg, velocity, material, projectile.Radius_m, source);
         }
 
         /// <summary>A line from the burst along <paramref name="travel"/>, ship frame. With no flat direction, a hit aimed at the centre.</summary>

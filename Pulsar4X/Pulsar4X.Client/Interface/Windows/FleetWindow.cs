@@ -122,6 +122,9 @@ namespace Pulsar4X.Client
         // The ship whose captain chair the assign modal is editing. A fleet commander is the flagship's captain.
         private int? captainChooserShipId = null;
         private ColonyConstructionDisplay? _shipConstruction;
+        private readonly ShipFireControlDisplay _fireControl = new();
+        // Set by ShowFireControl: the Fire Control tab is selected on the next frame.
+        private bool _selectFireControlTab;
         // Log tab scrolls to the latest line when it opens or the book grows.
         private int _logShownId = -1;
         private int _logShownCount = -1;
@@ -223,6 +226,7 @@ namespace Pulsar4X.Client
         internal void OrderShip(int shipId)
         {
             orderShipId = shipId;
+            _selectFireControlTab = false;
             selectedFleetId = null;
             autoSelectFirstFleet = false;
             captainChooserShipId = null;
@@ -231,6 +235,13 @@ namespace Pulsar4X.Client
             inspectSystemId = null;
             inspectShip = null;
             SetActive(true);
+        }
+
+        /// <summary>Opens the window on the ship with its Fire Control tab selected.</summary>
+        internal void ShowFireControl(int shipId)
+        {
+            OrderShip(shipId);
+            _selectFireControlTab = true;
         }
 
         /// <summary>Opens the window on a visible ship this faction does not own, read-only. An owned id goes to OrderShip.</summary>
@@ -480,6 +491,21 @@ namespace Pulsar4X.Client
                     ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor,
                         powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
+                }
+
+                // Owner-only: the projector sends FireControlView only to the ship's owner.
+                if (orderShip != null
+                    && SubjectEntity(galaxy) is { } fireSubject
+                    && fireSubject.GetView<FireControlView>() is { } fireControl)
+                {
+                    var flags = _selectFireControlTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                    _selectFireControlTab = false;
+                    if (TabItem.Begin("Fire Control", flags))
+                    {
+                        _fireControl.Display(galaxy.GetSystem(SubjectSystemId() ?? ""), fireSubject, fireControl,
+                            command => _uiState.GameClient?.SubmitCommandAsync(command));
+                        ImGui.EndTabItem();
+                    }
                 }
 
                 if (orderShip == null)

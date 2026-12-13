@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Factions;
@@ -28,6 +29,11 @@ namespace Pulsar4X.Weapons
     /// <see cref="HitChance"/>. Shots stop as soon as the salvo is gone. A salvo reduced to nothing is destroyed at
     /// once, so it neither detonates nor releases anything. All draws come from a <see cref="Pcg32Random"/> seeded
     /// from the defender and the time.
+    ///
+    /// Missiles are taken in the order of the ship's <see cref="PointDefenceDB.Priority"/> (default: most urgent first).
+    /// After the mounts, launchers loaded with anti-missile interceptors fire at what is left, as the ship's
+    /// <see cref="PointDefenceDB.Doctrine"/> allows (see <see cref="LaunchInterceptors"/>). Missiles flying at missiles
+    /// (interceptors) are not shot at.
     /// </summary>
     public static class PointDefenceProcessor
     {
@@ -116,10 +122,9 @@ namespace Pulsar4X.Weapons
                 db.LastSampleTime = now;
                 db.LastPosition_m = defenderNow;
 
-                if (db.Mode == PointDefenceMode.Off)
-                    continue;
-                var mounts = Mounts(defender);
-                if (mounts.Count == 0)
+                var mounts = db.Mode == PointDefenceMode.Off ? new List<PointDefenceAtb>() : Mounts(defender);
+                var launchers = db.Doctrine == InterceptorDoctrine.Hold ? new List<InterceptorLauncher>() : InterceptorLaunchers(defender);
+                if (mounts.Count == 0 && launchers.Count == 0)
                     continue;
 
                 incoming ??= Incoming.All(manager, now);
@@ -129,7 +134,10 @@ namespace Pulsar4X.Weapons
                     if (!m.Entity.IsValid || !IsHostile(manager.Game, defender.FactionOwnerID, m.Entity.FactionOwnerID))
                         continue;
                     bool atSelf = m.Guidance.TargetId == defender.Id;
-                    if (!atSelf && (db.Mode != PointDefenceMode.AreaDefence || !IsDefended(manager.Game, defender.FactionOwnerID, m.Target)))
+                    bool defended = !atSelf && IsDefended(manager.Game, defender.FactionOwnerID, m.Target);
+                    bool guns = atSelf || (db.Mode == PointDefenceMode.AreaDefence && defended);
+                    bool intercept = atSelf || (db.Doctrine == InterceptorDoctrine.Free && defended);
+                    if (!guns && !intercept)
                         continue;
 
                     // The defender where it was at the missile's last sample: exact when it is the missile's target,
@@ -142,15 +150,21 @@ namespace Pulsar4X.Weapons
 
                     Vector3 p0 = m.Guidance.LastMissilePosition_m - defenderThen;
                     Vector3 v = (m.Position - defenderNow - p0) / m.Dt;
-                    shots.Add(new Shot(m, p0, v, atSelf));
+                    double mass = m.Entity.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.MassTotal * m.Count : 0;
+                    var key = new TargetPriorityKey(m.Entity.Id, m.Urgency_s, mass, v.Length(), (p0 + v * m.Dt).Length());
+                    shots.Add(new Shot(m, p0, v, atSelf, guns, intercept, key));
                 }
 
-                // Most urgent first: soonest detonation, else soonest arrival at its target; ties by id.
-                shots.Sort((x, y) =>
+                // By the ship's targeting priority; the default is most urgent first (soonest detonation, else soonest
+                // arrival at its target). Ties by urgency, then id.
+                shots.Sort((x, y) => TargetPriorityRules.Compare(db.Priority, x.Key, y.Key));
+
+                // Mounts fire first; interceptors then go only for what they left.
+                if (mounts.Count == 0)
                 {
-                    int c = x.Missile.Urgency_s.CompareTo(y.Missile.Urgency_s);
-                    return c != 0 ? c : x.Missile.Entity.Id.CompareTo(y.Missile.Entity.Id);
-                });
+                    LaunchInterceptors(manager, defender, db, launchers, shots, now);
+                    continue;
+                }
 
                 var rng = new Pcg32Random(SeedTree.Derive(MissileImpactBuilder.MakeSeed(defender.Id, now.Ticks), "point-defence", 0));
                 double tick = incoming.Count > 0 ? incoming.Max(i => i.Dt) : 0;
@@ -160,6 +174,8 @@ namespace Pulsar4X.Weapons
 
                 foreach (var s in shots)
                 {
+                    if (!s.Guns)
+                        continue;
                     var m = s.Missile;
                     int shotsAt = 0, killsAt = 0;
                     double chance = 0;
@@ -230,8 +246,101 @@ namespace Pulsar4X.Weapons
                 if (defenderShots > 0)
                     Publish(manager, defender, now, missilesEngaged, defenderShots, defenderKills);
                 kills += defenderKills;
+                if (launchers.Count > 0)
+                    LaunchInterceptors(manager, defender, db, launchers, shots, now);
             }
             return kills;
+        }
+
+        /// <summary>An interceptor's reach must beat the incoming missile by this much, s.</summary>
+        public const double InterceptMargin_s = 5;
+
+        /// <summary>A working launcher loaded with an anti-missile design (<see cref="MissileTargetClass.Missile"/>).</summary>
+        sealed record InterceptorLauncher(string Id, MissileLauncherAtb Atb, OrdnanceDesign Design);
+
+        /// <summary>The working launchers of <paramref name="entity"/> loaded with interceptors, by component id.</summary>
+        static List<InterceptorLauncher> InterceptorLaunchers(Entity entity)
+        {
+            var list = new List<InterceptorLauncher>();
+            if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+                || !instances.TryGetComponentsByAttribute<MissileLauncherAtb>(out var components))
+                return list;
+            foreach (var instance in components)
+            {
+                if (!instance.IsEnabled || !instance.IsWorking || !instance.TryGetAbilityState<WeaponState>(out var state))
+                    continue;
+                if (state!.FireWeaponInstructions is MissileLauncherAtb atb && atb.TryGetOrdnance(out var design)
+                    && design.TargetClass == MissileTargetClass.Missile)
+                    list.Add(new InterceptorLauncher(instance.UniqueID, atb, design));
+            }
+            return list.OrderBy(l => l.Id, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>
+        /// Interceptors (missile salvoes of the faction) in flight at each missile, counted over every ship's
+        /// <see cref="PointDefenceDB.Interceptors"/> of faction <paramref name="factionId"/>, so two ships do not both
+        /// cover the same missile. Dead interceptors are dropped from the lists first.
+        /// </summary>
+        static Dictionary<int, int> InterceptorsInFlight(EntityManager manager, int factionId)
+        {
+            var count = new Dictionary<int, int>();
+            foreach (var db in manager.GetAllDataBlobsOfType<PointDefenceDB>())
+            {
+                if (db.OwningEntity == null || db.OwningEntity.FactionOwnerID != factionId)
+                    continue;
+                db.Interceptors.RemoveAll(a => !manager.TryGetGlobalEntityById(a.InterceptorId, out var e) || !e.IsValid);
+                foreach (var a in db.Interceptors)
+                {
+                    manager.TryGetGlobalEntityById(a.InterceptorId, out var interceptor);
+                    int n = interceptor.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
+                    count[a.TargetId] = count.GetValueOrDefault(a.TargetId) + n;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Launches interceptors at the missiles in <paramref name="shots"/> the doctrine covers, in their order: each
+        /// missile of a salvo wants <see cref="PointDefenceDB.ShotsPerIncoming"/> interceptors in flight, less those the
+        /// faction already has at it. A launcher fires one interceptor and is then not ready for its reload time; it fires
+        /// only when its interceptor (launch speed plus the boost Δv) can reach the missile at least
+        /// <see cref="InterceptMargin_s"/> before the missile detonates or arrives. Returns the number launched.
+        /// </summary>
+        static int LaunchInterceptors(EntityManager manager, Entity defender, PointDefenceDB db, List<InterceptorLauncher> launchers,
+            List<Shot> shots, DateTime now)
+        {
+            var inFlight = InterceptorsInFlight(manager, defender.FactionOwnerID);
+            int shotsPerIncoming = Math.Clamp(db.ShotsPerIncoming, 1, PointDefenceDB.MaxShotsPerIncoming);
+            int launched = 0;
+            foreach (var s in shots)
+            {
+                var m = s.Missile;
+                if (!s.Intercept || !m.Entity.IsValid || m.Urgency_s >= double.MaxValue)
+                    continue;
+                double timeLeft = m.Urgency_s - m.Dt;
+                int need = m.Count * shotsPerIncoming - inFlight.GetValueOrDefault(m.Entity.Id);
+                Vector3 relPos = s.P0 + s.V * m.Dt;
+                foreach (var l in launchers)
+                {
+                    if (need <= 0)
+                        break;
+                    if (db.LauncherReadyAt.TryGetValue(l.Id, out var ready) && ready > now)
+                        continue;
+                    double speed = l.Atb.LaunchSpeedFor(l.Design.WetMass) + l.Design.DeltaV_ms * MissileGuidanceDB.DefaultBoostFraction;
+                    var (_, reach_s) = MissileGuidance.InterceptDirection(relPos, s.V, speed);
+                    if (!(reach_s <= timeLeft - InterceptMargin_s))
+                        continue;
+                    var interceptor = MissileProcessor.LaunchMissile(defender, m.Entity, l.Atb, l.Design, 1);
+                    if (interceptor == null)
+                        continue;
+                    db.Interceptors.Add(new InterceptorAssignment(interceptor.Id, m.Entity.Id));
+                    db.LauncherReadyAt[l.Id] = now + TimeSpan.FromSeconds(Math.Max(1, l.Atb.ReloadTime));
+                    inFlight[m.Entity.Id] = inFlight.GetValueOrDefault(m.Entity.Id) + 1;
+                    need--;
+                    launched++;
+                }
+            }
+            return launched;
         }
 
         /// <summary>"shot down by point defence of X." or "2 shot down by point defence of X, 2 still flying."</summary>
@@ -307,7 +416,10 @@ namespace Pulsar4X.Weapons
             /// <summary>Missiles left in the salvo.</summary>
             public int Count;
 
-            /// <summary>Every live missile in <paramref name="manager"/> with a sample before <paramref name="now"/> and a live target, by id.</summary>
+            /// <summary>
+            /// Every live missile in <paramref name="manager"/> with a sample before <paramref name="now"/> and a live
+            /// target, by id. An interceptor (a missile flying at another missile) threatens no ship and is left out.
+            /// </summary>
             public static List<Incoming> All(EntityManager manager, DateTime now)
             {
                 var list = new List<Incoming>();
@@ -317,7 +429,8 @@ namespace Pulsar4X.Weapons
                     if (e == null || !e.IsValid || !g.HasSample || g.LastSampleTime >= now
                         || !e.TryGetDataBlob<PositionDB>(out var pos)
                         || !manager.TryGetGlobalEntityById(g.TargetId, out var target) || !target.IsValid
-                        || !target.TryGetDataBlob<PositionDB>(out var targetPos))
+                        || !target.TryGetDataBlob<PositionDB>(out var targetPos)
+                        || target.HasDataBlob<MissileGuidanceDB>())
                         continue;
 
                     double dt = (now - g.LastSampleTime).TotalSeconds;
@@ -357,6 +470,7 @@ namespace Pulsar4X.Weapons
             }
         }
 
-        sealed record Shot(Incoming Missile, Vector3 P0, Vector3 V, bool AtSelf);
+        /// <summary>A missile one defender covers: its line relative to the defender, and whether its mounts (Guns) and its interceptors may take it.</summary>
+        sealed record Shot(Incoming Missile, Vector3 P0, Vector3 V, bool AtSelf, bool Guns, bool Intercept, TargetPriorityKey Key);
     }
 }

@@ -1605,7 +1605,57 @@ public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireCont
 
     /// <summary>Faction ordnance designs held in this entity's cargo, available to load.</summary>
     public IReadOnlyList<OrdnanceStoreItem> Ordnance { get; init; } = Array.Empty<OrdnanceStoreItem>();
+
+    /// <summary>The entity's point defence and interceptor settings; null when it has neither PD mounts nor interceptors.</summary>
+    public PointDefenceSnapshot? PointDefence { get; init; }
 }
+
+/// <summary>What a ship's point defence mounts shoot at.</summary>
+public enum PointDefenceModeChoice
+{
+    Off,
+    /// <summary>Missiles aimed at this ship.</summary>
+    PointDefence,
+    /// <summary>Missiles aimed at this ship or a friendly ship.</summary>
+    AreaDefence,
+    /// <summary>Missiles aimed at this ship, held to half range for a better hit chance.</summary>
+    FinalDefensiveFire,
+}
+
+/// <summary>The order automatic fire takes incoming missiles in.</summary>
+public enum TargetingPriorityChoice
+{
+    /// <summary>Most urgent first (soonest to detonate or arrive).</summary>
+    Threat,
+    Largest,
+    Smallest,
+    Fastest,
+    Closest,
+    Furthest,
+}
+
+/// <summary>When launchers loaded with anti-missile interceptors fire on their own.</summary>
+public enum InterceptorDoctrineChoice
+{
+    /// <summary>Never.</summary>
+    Hold,
+    /// <summary>At missiles aimed at this ship.</summary>
+    Tight,
+    /// <summary>At missiles aimed at this ship or a friendly ship.</summary>
+    Free,
+}
+
+/// <summary>A ship's point defence settings and what it has to fight missiles with.</summary>
+/// <param name="ShotsPerIncoming">Interceptors in flight wanted per incoming missile.</param>
+/// <param name="Mounts">Working point defence mounts.</param>
+/// <param name="InterceptorsInFlight">This ship's interceptors still flying.</param>
+public sealed record PointDefenceSnapshot(
+    PointDefenceModeChoice Mode,
+    TargetingPriorityChoice Priority,
+    InterceptorDoctrineChoice Doctrine,
+    int ShotsPerIncoming,
+    int Mounts,
+    int InterceptorsInFlight);
 
 /// <summary>One fire-control component: its current target, engagement state, and assigned weapons.</summary>
 public sealed record FireControlSnapshot(
@@ -1627,7 +1677,11 @@ public sealed record WeaponSnapshot(
     int MagazineSize,
     string? OrdnanceId,
     string? OrdnanceName,
-    long OrdnanceStored);
+    long OrdnanceStored)
+{
+    /// <summary>A launcher loaded with an anti-missile interceptor: point defence fires it, per the interceptor doctrine.</summary>
+    public bool IsInterceptor { get; init; }
+}
 
 /// <summary>An ordnance design with how many units the entity holds in cargo.</summary>
 public sealed record OrdnanceStoreItem(string Id, string Name, long Stored);

@@ -101,6 +101,18 @@
           "PropertyFormula": "180"
         },
         {
+          "Name": "Proximity Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'With a proximity trigger the warhead goes off this far from the target. Small (10-30 m) suits an anti-missile interceptor'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "50"
+        },
+        {
           "Name": "Mass0",
           "Units": "kg",
           "DescriptionFormula": "'Total Mass of the payload'",
@@ -112,8 +124,19 @@
           "DescriptionFormula": "''",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass0'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass0'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'), PropertyValue('Proximity Standoff'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceExplosivePayload"
+        },
+        {
+          "Name": "Liner Shape",
+          "DescriptionFormula": "'Cone: a fast, thin HEAT jet. EFP: a dish that folds into a compact slug at 2-3 km/s, which keeps its punch at long standoff'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "Pulsar4X.DataStructures.LinerShapes",
+          "MaxFormula": "1",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
         },
         {
           "Name": "Liner Radius",
@@ -175,7 +198,7 @@
           "DescriptionFormula": "''",
           "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'), PropertyValue('Proximity Standoff'), PropertyValue('Liner Shape'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
         },
         {
@@ -481,6 +504,16 @@
           "PropertyFormula": "0"
         },
         {
+          "Name": "Target Class",
+          "DescriptionFormula": "'Ship: goes for ships. Missile: an anti-missile interceptor, fired by point defence at incoming missiles. Any: either'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "Pulsar4X.DataStructures.MissileTargetClass",
+          "MaxFormula": "2",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
           "Name": "Antenna Size",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "m^2",
@@ -579,9 +612,9 @@
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TriggerType)'",
+          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TargetClass)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'), PropertyValue('Target Class'))",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {

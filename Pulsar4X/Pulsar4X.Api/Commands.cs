@@ -653,6 +653,15 @@ public sealed record SetFireModeCommand(
     string FireControlId,
     bool OpenFire) : GameCommand(TargetEntityId);
 
+/// <summary>Set the ship's point defence: mount mode, targeting priority, interceptor doctrine and interceptors per
+/// incoming missile (clamped to 1-8). A ship with weapons but no point defence state gets one.</summary>
+public sealed record SetPointDefenceSettingsCommand(
+    int TargetEntityId,
+    PointDefenceModeChoice Mode,
+    TargetingPriorityChoice Priority,
+    InterceptorDoctrineChoice Doctrine,
+    int ShotsPerIncoming) : GameCommand(TargetEntityId);
+
 #endregion
 
 #region Faction Design Commands

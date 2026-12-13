@@ -35,7 +35,6 @@ namespace Pulsar4X.Client
         List<OrdnanceDesign> _missiles = new();
         FactionInfoDB? _info;
 
-        double _standoffInput = MissileFuzeSettings.Default.StandoffRange_m;
         double _delayInput = MissileFuzeSettings.Default.Delay_s;
         bool _hideObsoleteLaunchers = true;
 
@@ -169,15 +168,14 @@ namespace Pulsar4X.Client
         void SyncInputs()
         {
             _nameBuffer = Utils.BytesFromString(_draft.Name, 64);
-            _standoffInput = _draft.Fuze.StandoffRange_m;
             _delayInput = _draft.Fuze.Delay_s;
         }
 
-        /// <summary>A new payload sets the fuze to the payload's own trigger, which is what will fly.</summary>
+        /// <summary>A new payload sets the fuze to the payload's own trigger and proximity standoff, which is what will fly.</summary>
         void SyncFuzeToPayload()
         {
             if (_draft.Payload != null && MissileStackView.PayloadOf(_draft.Payload) is { } payload && MissileFuzeCheck.FromTrigger(payload.Trigger) is { } mode)
-                _draft.Fuze = _draft.Fuze with { Mode = mode };
+                _draft.Fuze = _draft.Fuze with { Mode = mode, StandoffRange_m = MissileFuzeCheck.StandoffOf(payload) };
         }
 
         void Controls(FuzeValidation fuze)
@@ -289,9 +287,10 @@ namespace Pulsar4X.Client
 
             if (_draft.Fuze.Mode == MissileFuzeMode.Proximity)
             {
-                ImGui.SetNextItemWidth(160);
-                if (ImGui.InputDouble("Standoff (m)##fuze-standoff", ref _standoffInput, 1, 10, "%.1f"))
-                    _draft.Fuze = _draft.Fuze with { StandoffRange_m = _standoffInput };
+                // The standoff is a property of the payload part (Proximity Standoff), set in the Component Designer.
+                var payloadAtb = _draft.Payload != null ? MissileStackView.PayloadOf(_draft.Payload) : null;
+                if (payloadAtb != null)
+                    ImGui.TextColored(Styles.DescriptiveColor, $"Standoff {MissileFuzeCheck.StandoffOf(payloadAtb):0.#} m (the payload's Proximity Standoff, set in the Component Designer)");
             }
             else if (_draft.Fuze.Mode == MissileFuzeMode.Timer)
             {
@@ -303,7 +302,6 @@ namespace Pulsar4X.Client
             {
                 // Keep the clamped values once the player stops typing.
                 _draft.Fuze = fuze.Settings with { Mode = _draft.Fuze.Mode };
-                _standoffInput = _draft.Fuze.StandoffRange_m;
                 _delayInput = _draft.Fuze.Delay_s;
             }
 
@@ -337,7 +335,7 @@ namespace Pulsar4X.Client
             if (PartCombo("##guidance", _guidance, _draft.Guidance, true, out var picked))
                 _draft.Guidance = picked;
             if (_draft.Guidance != null && _draft.Guidance.TryGetAttribute<ElectronicsSuite>(out var suite))
-                ImGui.TextColored(Styles.DescriptiveColor, $"Guidance: {suite.GuidenceType}, {_draft.Guidance.MassPerUnit} kg");
+                ImGui.TextColored(Styles.DescriptiveColor, $"Guidance: {suite.GuidenceType}, targets {suite.TargetClass}, {_draft.Guidance.MassPerUnit} kg");
         }
 
         void EngineSection()

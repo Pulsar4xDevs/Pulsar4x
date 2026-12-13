@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Pulsar4X.Client
+{
+    /// <summary>
+    /// The ship window's Fire Control tab. Left: each fire control with its target, open/cease fire and its weapons
+    /// (fire control assignment and loaded ordnance per weapon), then the weapons no fire control holds and the
+    /// ordnance in the hold. Right: point defence and anti-missile settings (mount mode, targeting priority,
+    /// interceptor doctrine, interceptors per incoming missile). Reads only <see cref="FireControlView"/>; every change
+    /// goes out as a command through <c>submit</c>.
+    /// </summary>
+    public sealed class ShipFireControlDisplay
+    {
+        bool _showOwnAsTargets;
+
+        static readonly string[] ModeLabels = { "Off", "Point defence", "Area defence", "Final defensive fire" };
+        static readonly string[] ModeHelp =
+        {
+            "Mounts hold fire.",
+            "Mounts fire at missiles aimed at this ship, at full range.",
+            "Mounts fire at missiles aimed at this ship or any friendly ship.",
+            "Mounts fire at missiles aimed at this ship, held to half range for a better hit chance.",
+        };
+        static readonly string[] PriorityLabels = { "Threat", "Largest", "Smallest", "Fastest", "Closest", "Furthest" };
+        static readonly string[] DoctrineLabels = { "Hold", "Tight", "Free" };
+        static readonly string[] DoctrineHelp =
+        {
+            "Interceptor launchers never fire on their own.",
+            "Interceptors go for missiles aimed at this ship.",
+            "Interceptors go for missiles aimed at this ship or any friendly ship.",
+        };
+
+        public void Display(IClientSystem? system, EntitySnapshot ship, FireControlView view, Action<GameCommand> submit)
+        {
+            if (ImGui.BeginTable("FireControlTab", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV))
+            {
+                ImGui.TableSetupColumn("FireControls", ImGuiTableColumnFlags.WidthStretch, 0.6f);
+                ImGui.TableSetupColumn("PointDefence", ImGuiTableColumnFlags.WidthStretch, 0.4f);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                FireControls(system, ship, view, submit);
+                ImGui.TableNextColumn();
+                PointDefence(ship, view, submit);
+                ImGui.EndTable();
+            }
+        }
+
+        void FireControls(IClientSystem? system, EntitySnapshot ship, FireControlView view, Action<GameCommand> submit)
+        {
+            var targets = Targets(system, ship);
+            if (view.FireControls.Count == 0)
+                ImGui.TextColored(Styles.DescriptiveColor, "No fire controls on this ship.");
+            else
+                ImGui.Checkbox("List own and friendly ships as targets", ref _showOwnAsTargets);
+
+            foreach (var fc in view.FireControls)
+            {
+                ImGui.PushID(fc.Id);
+                ImGui.SeparatorText(fc.Name);
+
+                ImGui.Text("Target");
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(220);
+                string current = fc.TargetId != null ? fc.TargetName ?? "Unknown" : "None";
+                if (ImGui.BeginCombo("##target", current))
+                {
+                    if (targets.Count == 0)
+                        ImGui.TextDisabled("Nothing to target in this system.");
+                    foreach (var (id, name, hostile) in targets)
+                    {
+                        if (!hostile)
+                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                        if (ImGui.Selectable(name + "##t" + id, fc.TargetId == id))
+                            submit(new SetFireControlTargetCommand(ship.Id, fc.Id, id));
+                        if (!hostile)
+                            ImGui.PopStyleColor();
+                    }
+                    ImGui.EndCombo();
+                }
+
+                ImGui.SameLine();
+                if (fc.TargetId == null)
+                {
+                    ImGui.TextColored(Styles.BadColor, "No target");
+                }
+                else if (fc.IsEngaging)
+                {
+                    if (ImGui.Button("Cease Fire"))
+                        submit(new SetFireModeCommand(ship.Id, fc.Id, OpenFire: false));
+                }
+                else if (ImGui.Button("Open Fire"))
+                {
+                    submit(new SetFireModeCommand(ship.Id, fc.Id, OpenFire: true));
+                }
+
+                var assigned = view.Weapons.Where(w => w.FireControlId == fc.Id).ToList();
+                if (assigned.Count == 0)
+                    ImGui.TextColored(Styles.DescriptiveColor, "No weapons assigned.");
+                else
+                    WeaponTable("##weapons", ship, view, assigned, submit);
+                ImGui.PopID();
+            }
+
+            var free = view.Weapons.Where(w => w.FireControlId == null).ToList();
+            if (free.Count > 0)
+            {
+                ImGui.SeparatorText("Unassigned weapons");
+                WeaponTable("##unassigned", ship, view, free, submit);
+            }
+
+            ImGui.SeparatorText("Ordnance in the hold");
+            if (view.Ordnance.Count == 0)
+                ImGui.TextColored(Styles.DescriptiveColor, "None.");
+            foreach (var ordnance in view.Ordnance)
+                ImGui.Text($"{ordnance.Name}: {ordnance.Stored}");
+        }
+
+        /// <summary>One row per weapon: name, magazine, fire control, loaded ordnance.</summary>
+        static void WeaponTable(string id, EntitySnapshot ship, FireControlView view, List<WeaponSnapshot> weapons, Action<GameCommand> submit)
+        {
+            if (!ImGui.BeginTable(id, 4, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg))
+                return;
+            ImGui.TableSetupColumn("Weapon", ImGuiTableColumnFlags.WidthStretch, 0.3f);
+            ImGui.TableSetupColumn("Magazine", ImGuiTableColumnFlags.WidthStretch, 0.2f);
+            ImGui.TableSetupColumn("Fire control", ImGuiTableColumnFlags.WidthStretch, 0.25f);
+            ImGui.TableSetupColumn("Ordnance", ImGuiTableColumnFlags.WidthStretch, 0.25f);
+            ImGui.TableHeadersRow();
+
+            foreach (var weapon in weapons)
+            {
+                ImGui.PushID(weapon.Id);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.Text(weapon.Name);
+                if (weapon.IsInterceptor)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(Styles.GoodColor, "[PD]");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Loaded with an anti-missile interceptor: point defence fires it at incoming missiles,\nas the interceptor doctrine on the right allows.");
+                }
+
+                ImGui.TableNextColumn();
+                float fill = weapon.MagazineSize > 0 ? (float)weapon.MagazineCurrent / weapon.MagazineSize : 0;
+                ImGui.ProgressBar(fill, new Vector2(-1, 0), $"{weapon.MagazineCurrent}/{weapon.MagazineSize}");
+
+                ImGui.TableNextColumn();
+                ImGui.SetNextItemWidth(-1);
+                string fcName = view.FireControls.FirstOrDefault(f => f.Id == weapon.FireControlId)?.Name ?? "None";
+                if (ImGui.BeginCombo("##fc", fcName))
+                {
+                    if (ImGui.Selectable("None", weapon.FireControlId == null) && weapon.FireControlId != null)
+                        Unassign(ship, view, weapon, submit);
+                    foreach (var fc in view.FireControls)
+                    {
+                        if (ImGui.Selectable(fc.Name + "##" + fc.Id, fc.Id == weapon.FireControlId) && fc.Id != weapon.FireControlId)
+                        {
+                            Unassign(ship, view, weapon, submit);
+                            submit(new SetFireControlWeaponsCommand(ship.Id, fc.Id, fc.AssignedWeaponIds.Append(weapon.Id).ToList()));
+                        }
+                    }
+                    ImGui.EndCombo();
+                }
+
+                ImGui.TableNextColumn();
+                ImGui.SetNextItemWidth(-1);
+                string loaded = weapon.OrdnanceName != null ? $"{weapon.OrdnanceName} ({weapon.OrdnanceStored})" : "-";
+                if (ImGui.BeginCombo("##ordnance", loaded))
+                {
+                    if (view.Ordnance.Count == 0)
+                        ImGui.TextDisabled("No ordnance in the hold.");
+                    foreach (var ordnance in view.Ordnance)
+                    {
+                        if (ImGui.Selectable($"{ordnance.Name} ({ordnance.Stored})##{ordnance.Id}", ordnance.Id == weapon.OrdnanceId))
+                            submit(new AssignOrdnanceCommand(ship.Id, weapon.Id, ordnance.Id));
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.PopID();
+            }
+            ImGui.EndTable();
+        }
+
+        static void Unassign(EntitySnapshot ship, FireControlView view, WeaponSnapshot weapon, Action<GameCommand> submit)
+        {
+            var holder = view.FireControls.FirstOrDefault(f => f.Id == weapon.FireControlId);
+            if (holder != null)
+                submit(new SetFireControlWeaponsCommand(ship.Id, holder.Id, holder.AssignedWeaponIds.Where(w => w != weapon.Id).ToList()));
+        }
+
+        /// <summary>Hostile entities with a position in the ship's system, then (when asked) own and friendly ones, by name.</summary>
+        List<(int id, string name, bool hostile)> Targets(IClientSystem? system, EntitySnapshot ship)
+        {
+            var list = new List<(int, string, bool)>();
+            if (system == null)
+                return list;
+            foreach (var target in system.Entities)
+            {
+                if (target.Id == ship.Id || !target.HasView<PositionView>())
+                    continue;
+                bool hostile = target.Relation == OwnerRelation.Hostile;
+                bool own = target.Relation is OwnerRelation.Owned or OwnerRelation.Friendly;
+                if (hostile || (own && _showOwnAsTargets))
+                    list.Add((target.Id, target.GetView<NameView>()?.Name ?? "Unknown", hostile));
+            }
+            return list.OrderByDescending(t => t.Item3).ThenBy(t => t.Item2, StringComparer.CurrentCulture).ThenBy(t => t.Item1).ToList();
+        }
+
+        static void PointDefence(EntitySnapshot ship, FireControlView view, Action<GameCommand> submit)
+        {
+            DisplayHelpers.Header("Point Defence / Anti-Missile",
+                "Point defence mounts and anti-missile interceptors fire on their own at incoming missiles.\n" +
+                "These are the ship's standing settings; a tactical officer may later override them.");
+            var pd = view.PointDefence;
+            if (pd == null)
+            {
+                ImGui.TextColored(Styles.DescriptiveColor, "No point defence mounts or missile launchers.");
+                return;
+            }
+
+            int interceptorLaunchers = view.Weapons.Count(w => w.IsInterceptor);
+            ImGui.Text($"Working PD mounts: {pd.Mounts}");
+            ImGui.Text($"Interceptor launchers: {interceptorLaunchers}");
+            ImGui.Text($"Interceptors in flight: {pd.InterceptorsInFlight}");
+
+            var mode = pd.Mode;
+            var priority = pd.Priority;
+            var doctrine = pd.Doctrine;
+            int shots = pd.ShotsPerIncoming;
+            bool changed = false;
+
+            ImGui.SeparatorText("Targeting");
+            ImGui.SetNextItemWidth(160);
+            int p = (int)priority;
+            if (ImGui.Combo("Targeting priority", ref p, PriorityLabels, PriorityLabels.Length))
+            {
+                priority = (TargetingPriorityChoice)p;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Which incoming missile mounts and interceptors take first.\nThreat: the one that will detonate or arrive soonest.");
+
+            ImGui.SeparatorText("PD mounts");
+            ImGui.SetNextItemWidth(160);
+            int m = (int)mode;
+            if (ImGui.Combo("Mode", ref m, ModeLabels, ModeLabels.Length))
+            {
+                mode = (PointDefenceModeChoice)m;
+                changed = true;
+            }
+            ImGui.TextColored(Styles.DescriptiveColor, ModeHelp[(int)mode]);
+
+            ImGui.SeparatorText("Interceptors");
+            for (int i = 0; i < DoctrineLabels.Length; i++)
+            {
+                if (i > 0)
+                    ImGui.SameLine();
+                if (ImGui.RadioButton(DoctrineLabels[i], (int)doctrine == i) && (int)doctrine != i)
+                {
+                    doctrine = (InterceptorDoctrineChoice)i;
+                    changed = true;
+                }
+            }
+            ImGui.TextColored(Styles.DescriptiveColor, DoctrineHelp[(int)doctrine]);
+
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.InputInt("Shots per incoming", ref shots, 1))
+            {
+                shots = Math.Clamp(shots, 1, 8);
+                changed = shots != pd.ShotsPerIncoming || changed;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Interceptors kept in flight at each incoming missile (a salvo of n wants n times this).");
+            if (interceptorLaunchers == 0)
+                ImGui.TextColored(Styles.DescriptiveColor, "Load a launcher with a missile whose electronics target Missile to use interceptors.");
+
+            if (changed)
+                submit(new SetPointDefenceSettingsCommand(ship.Id, mode, priority, doctrine, shots));
+        }
+    }
+}

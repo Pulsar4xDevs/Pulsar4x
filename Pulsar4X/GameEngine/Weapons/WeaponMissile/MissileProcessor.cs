@@ -21,12 +21,14 @@ namespace Pulsar4X.Weapons
         /// way, and <see cref="MissileGuidanceProcessor"/> takes it from there (Coast, then Terminal with ThrustToTarget).
         /// An invalid design (see <see cref="OrdnanceDesign.ValidationErrors"/>), or one that does not fit the launcher
         /// (<see cref="MissileLauncherAtb.CanLoadOrdnance"/>), is not launched. The kick is
-        /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass.
+        /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass. A design that cannot lock onto the target
+        /// (<see cref="OrdnanceDesign.CanTarget"/>: an interceptor at a ship, a ship missile at a missile) is not launched.
+        /// Returns the salvo entity, or null when nothing was launched.
         /// </summary>
-        public static void LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count)
+        public static Entity? LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count)
         {
-            if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign))
-                return;
+            if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
+                return null;
             var atDatetime = launchingEntity.Manager.StarSysDateTime;
             var parentPositionDB = launchingEntity.GetDataBlob<PositionDB>();
 
@@ -34,9 +36,9 @@ namespace Pulsar4X.Weapons
             // No ordnance store, or none of this design left (an emptied entry is removed): nothing to launch.
             if (!cargo.TypeStores.TryGetValue(missileDesign.CargoTypeID, out var store)
                 || !store.CurrentStoreInUnits.TryGetValue(missileDesign.ID, out long numMis))
-                return;
+                return null;
             if (numMis < 1 || count < 1 || !missileDesign.IsValid)
-                return;
+                return null;
             if (count > numMis)
                 count = (int)numMis;
 
@@ -46,7 +48,7 @@ namespace Pulsar4X.Weapons
             if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");
             Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, atDatetime);
 
-            var (_, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
+            var (missile, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
                 missileDesign, count, missilePositionDB, parentVelocity, targetEntity.Id, atDatetime, 0);
 
             double boostDv = guidance.StartDeltaV_ms * MissileGuidanceDB.DefaultBoostFraction;
@@ -66,6 +68,7 @@ namespace Pulsar4X.Weapons
 
             CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
             ShipCombatLog.NoteMissilesFired(launchingEntity, targetEntity, missileDesign.Name, count, atDatetime);
+            return missile;
         }
 
         /// <summary>
@@ -139,7 +142,8 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// Arms the fuzes each warhead asks for. <paramref name="interceptTime_s"/> is the expected time from launch to
         /// the target (infinity: unknown) and <paramref name="closingSpeed_ms"/> the speed the range closes at.
-        /// Explosive and shaped warheads: proximity at <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>, timer at
+        /// Explosive and shaped warheads: proximity at their own standoff (<see cref="MissileWarheadSpec.Standoff_m"/>; with none
+        /// stored, as on a design from before it existed, <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>), timer at
         /// the intercept. Bomb-pumped laser: proximity or timer at its standoff. Submunition bay: proximity at its
         /// release range whatever its trigger, and with a timer trigger also a timer at the release range.
         /// The widest proximity and the earliest timer win.
@@ -167,7 +171,7 @@ namespace Pulsar4X.Weapons
                         break;
                     default:
                         if (spec.Trigger == TriggerTypes.Prox)
-                            proximity = MissileGuidanceDB.DefaultProximityRadius_m;
+                            proximity = spec.Standoff_m > 0 ? spec.Standoff_m : MissileGuidanceDB.DefaultProximityRadius_m;
                         else if (spec.Trigger == TriggerTypes.Timer)
                             timer = interceptTime_s;
                         break;

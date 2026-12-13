@@ -152,6 +152,32 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void PointDefenceSettings_command_creates_the_settings_and_the_view_shows_them()
+        {
+            var session = Connect();
+            var (fcDesign, wpnDesign) = SetUpWeaponDesigns(session);
+            var ship = MakeArmedShip(session, fcDesign, wpnDesign);
+            Assume.That(ship.HasDataBlob<PointDefenceDB>(), Is.False);
+
+            var result = _server.SubmitCommand(session, new SetPointDefenceSettingsCommand(ship.Id,
+                PointDefenceModeChoice.AreaDefence, TargetingPriorityChoice.Closest, InterceptorDoctrineChoice.Tight, 20));
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+
+            var db = ship.GetDataBlob<PointDefenceDB>();
+            Assert.That(db.Mode, Is.EqualTo(PointDefenceMode.AreaDefence));
+            Assert.That(db.Priority, Is.EqualTo(TargetingPriority.Closest));
+            Assert.That(db.Doctrine, Is.EqualTo(InterceptorDoctrine.Tight));
+            Assert.That(db.ShotsPerIncoming, Is.EqualTo(PointDefenceDB.MaxShotsPerIncoming), "clamped");
+
+            var pd = _projector.ProjectEntity(ship, session.FactionId).GetView<FireControlView>()!.PointDefence;
+            Assert.That(pd, Is.Not.Null);
+            Assert.That(pd!.Mode, Is.EqualTo(PointDefenceModeChoice.AreaDefence));
+            Assert.That(pd.Priority, Is.EqualTo(TargetingPriorityChoice.Closest));
+            Assert.That(pd.Doctrine, Is.EqualTo(InterceptorDoctrineChoice.Tight));
+            Assert.That(pd.ShotsPerIncoming, Is.EqualTo(PointDefenceDB.MaxShotsPerIncoming));
+        }
+
+        [Test]
         public void FireControl_commands_reject_an_unknown_fire_control()
         {
             var session = Connect();

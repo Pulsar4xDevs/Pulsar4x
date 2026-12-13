@@ -332,8 +332,8 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// Checks fuze input. The engine fuzes a missile by its payload component's <see cref="TriggerTypes"/>: proximity at
-    /// <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>, timer at the predicted intercept time. The standoff and
-    /// delay asked for here are not stored on the design yet, so they are reported against what will fly.
+    /// the payload's own Proximity Standoff (<see cref="StandoffOf"/>), timer at the predicted intercept time. The delay
+    /// asked for here is not stored on the design yet, so it is reported against what will fly.
     /// </summary>
     public static class MissileFuzeCheck
     {
@@ -348,6 +348,16 @@ namespace Pulsar4X.Client
             MissileFuzeMode.Timer => TriggerTypes.Timer,
             _ => TriggerTypes.Contact,
         };
+
+        /// <summary>
+        /// The proximity range a payload's warhead flies with, m: its Proximity Standoff, else (a payload from before it
+        /// existed) <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>; a bomb-pumped laser's detonation standoff.
+        /// </summary>
+        public static double StandoffOf(OrdnancePayloadAtb payload)
+        {
+            var spec = MissileWarheadSpec.FromPayload(payload);
+            return spec.Standoff_m > 0 ? spec.Standoff_m : MissileGuidanceDB.DefaultProximityRadius_m;
+        }
 
         /// <summary>The fuze mode a payload trigger flies as; null for a trigger with no flight behaviour (Depth).</summary>
         public static MissileFuzeMode? FromTrigger(TriggerTypes trigger) => trigger switch
@@ -412,8 +422,6 @@ namespace Pulsar4X.Client
                 }
             }
 
-            if (mode == MissileFuzeMode.Proximity && Math.Abs(standoff - MissileGuidanceDB.DefaultProximityRadius_m) > 1e-9)
-                messages.Add(new(FuzeMessageLevel.Info, $"In flight the proximity fuze works at {MissileGuidanceDB.DefaultProximityRadius_m:0} m for now; this standoff is not stored on the design yet."));
             if (mode == MissileFuzeMode.Timer)
                 messages.Add(new(FuzeMessageLevel.Info, "In flight the timer is set to the predicted intercept at launch for now; this delay is not stored on the design yet."));
 
@@ -504,15 +512,23 @@ namespace Pulsar4X.Client
                     lines.Add(("Fragments", $"{he.FragmentCount:0} x {he.FragmentMass * 1000:0.#} g"));
                     lines.Add(("Fragment speed", $"{MissileImpactBuilder.FragmentSpeed_ms(fragTotal, he.TntEquivalentMass):0} m/s (plus closing speed)"));
                     lines.Add(("Fragment cone", $"{he.FragmentConeAngle:0}°"));
+                    if (he.Trigger == TriggerTypes.Prox)
+                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(he):0.#} m"));
                     break;
                 }
                 case OrdnanceShapedPayload shaped:
                 {
                     lines.Add(("TNT equivalent", $"{shaped.TntEquivalentMass:0.##} kg"));
-                    lines.Add(("Liner", $"R {shaped.LinerRadius_mm:0.#} mm, H {shaped.LinerDepth_mm:0.#} mm, t {shaped.LinerThickness_mm:0.#} mm"));
+                    lines.Add(("Liner", $"{shaped.LinerShape}: R {shaped.LinerRadius_mm:0.#} mm, H {shaped.LinerDepth_mm:0.#} mm, t {shaped.LinerThickness_mm:0.#} mm"));
+                    if (shaped.Trigger == TriggerTypes.Prox)
+                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(shaped):0.#} m"));
                     var spec = MissileWarheadSpec.FromPayload(shaped);
                     var jet = MissileImpactBuilder.BuildShapedJet(spec, OVector3.Zero, OVector3.UnitX, OVector3.Zero);
-                    if (jet != null)
+                    if (jet != null && jet.Source == MissileKineticSource.EfpSlug)
+                    {
+                        lines.Add(("Slug", $"{jet.Mass_kg * 1000:0.#} g at {jet.RelativeVelocity_ms.Length():0} m/s"));
+                    }
+                    else if (jet != null)
                     {
                         lines.Add(("Jet", $"{jet.Mass_kg * 1000:0.#} g at {jet.RelativeVelocity_ms.Length():0} m/s"));
                         lines.Add(("Penetration (est.)", $"{JetPenetration_m(jet.Length_m) * 1000:0} mm steel"));
@@ -606,7 +622,7 @@ namespace Pulsar4X.Client
                 }
             }
             if (draft.Payload != null && MissileStackView.PayloadOf(draft.Payload) is { } payload && MissileFuzeCheck.FromTrigger(payload.Trigger) is { } mode)
-                draft.Fuze = draft.Fuze with { Mode = mode };
+                draft.Fuze = draft.Fuze with { Mode = mode, StandoffRange_m = MissileFuzeCheck.StandoffOf(payload) };
             return draft;
         }
     }

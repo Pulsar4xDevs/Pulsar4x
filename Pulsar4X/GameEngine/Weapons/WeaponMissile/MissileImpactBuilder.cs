@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Orbital;
 
@@ -61,6 +62,12 @@ namespace Pulsar4X.Weapons
         public const double ShapedJetStretch = 2;
         /// <summary>Liner thickness when the payload gives none, as a fraction of the liner radius.</summary>
         public const double DefaultLinerThicknessFraction = 0.02;
+        /// <summary>Part of an EFP liner that forms the slug; the rest breaks off as the dish folds.</summary>
+        public const double EfpSlugMassFraction = 0.7;
+        /// <summary>Fastest an EFP slug leaves the charge, m/s. A dish folds into a slug rather than a stretching jet.</summary>
+        public const double MaxEfpSlugSpeed_ms = 3000;
+        /// <summary>Resource id of a shaped-charge liner, passed to the damage engine as the projectile material.</summary>
+        public const string LinerMaterialKey = "copper";
 
         /// <summary>How long a bomb-pumped laser pulse lasts, s.</summary>
         public const double LaserPulseDuration_s = 1e-8;
@@ -224,6 +231,8 @@ namespace Pulsar4X.Weapons
         /// The shaped-charge jet, from steady-state (Birkhoff) collapse with the collapse angle taken as the liner
         /// half-angle a = atan(R/H): liner mass m = rho pi R s t (s = slant), collapse speed V0 = G / sqrt(m/C + 1/3),
         /// jet speed V0 cot(a/2) (capped), jet mass m sin^2(a/2), jet length = s * stretch.
+        /// An EFP liner (<see cref="LinerShapes.EFP"/>) folds into one compact slug instead: <see cref="EfpSlugMassFraction"/>
+        /// of the liner at V0 (at most <see cref="MaxEfpSlugSpeed_ms"/>), as long as it is wide.
         /// </summary>
         public static MissileKineticImpact? BuildShapedJet(MissileWarheadSpec spec, Vector3 point_m, Vector3 axis, Vector3 relativeVelocity_ms)
         {
@@ -239,13 +248,33 @@ namespace Pulsar4X.Weapons
             double linerMass = LinerDensity_kgm3 * Math.PI * r * slant * t;
 
             double v0 = TntGurneyVelocity_ms / Math.Sqrt(linerMass / c + 1.0 / 3.0);
+            var (ax, _, _) = Basis(axis);
+
+            if (spec.LinerShape == LinerShapes.EFP)
+            {
+                double slugMass = linerMass * EfpSlugMassFraction;
+                double slugSpeed = Math.Min(v0, MaxEfpSlugSpeed_ms);
+                double slugRadius = Math.Cbrt(slugMass / (2 * Math.PI * LinerDensity_kgm3)); // a cylinder 2r long
+                Vector3 slugVel = relativeVelocity_ms + ax * slugSpeed;
+                return new MissileKineticImpact
+                {
+                    Source = MissileKineticSource.EfpSlug,
+                    Mass_kg = slugMass,
+                    Count = 1,
+                    Radius_m = slugRadius,
+                    Length_m = 2 * slugRadius,
+                    RelativeVelocity_ms = slugVel,
+                    ImpactPoint_m = point_m,
+                    Direction = MissileGuidance.Facing(Vector3.Zero, slugVel, ax),
+                };
+            }
+
             double jetSpeed = Math.Min(v0 / Math.Tan(alpha / 2), MaxShapedJetSpeed_ms);
             double sinHalf = Math.Sin(alpha / 2);
             double jetMass = linerMass * sinHalf * sinHalf;
             double jetLength = slant * ShapedJetStretch;
             double jetRadius = Math.Sqrt(jetMass / (LinerDensity_kgm3 * Math.PI * jetLength));
 
-            var (ax, _, _) = Basis(axis);
             Vector3 vel = relativeVelocity_ms + ax * jetSpeed;
             return new MissileKineticImpact
             {

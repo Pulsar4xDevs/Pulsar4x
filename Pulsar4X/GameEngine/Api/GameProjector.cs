@@ -381,7 +381,8 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<LocalConstructionDB>(out var lc) ? ToConstructionView(lc, e, f) : null,
             // A lab's queue/economics are internal to its owner; other factions just see the entity.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ResearcherDB>(out var r) ? ToResearcherView(r, e, f) : null,
-            (e, f) => e.FactionOwnerID == f && e.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>() ? ToFireControlView(e) : null,
+            (e, f) => e.FactionOwnerID == f && (e.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>() || e.HasDataBlob<Pulsar4X.Weapons.PointDefenceDB>())
+                ? ToFireControlView(e) : null,
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.NewtonMoveDB>(out var nm) ? ToNewtonMoveView(nm, e)
                 : e.TryGetDataBlob<Pulsar4X.Movement.LowThrustSpiralDB>(out var spiral) ? ToSpiralNewtonMoveView(spiral, e)
                 : null,
@@ -1713,8 +1714,10 @@ namespace Pulsar4X.Engine.Api
         private static FireControlView? ToFireControlView(Entity entity)
         {
             if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)) return null;
-            if (!instances.TryGetStates<Pulsar4X.Weapons.FireControlAbilityState>(out List<Pulsar4X.Weapons.FireControlAbilityState> fcStates))
+            if (!instances.TryGetStates<Pulsar4X.Weapons.FireControlAbilityState>(out List<Pulsar4X.Weapons.FireControlAbilityState> fcStates)
+                && !entity.HasDataBlob<Pulsar4X.Weapons.PointDefenceDB>())
                 return null;
+            fcStates ??= new List<Pulsar4X.Weapons.FireControlAbilityState>();
 
             entity.TryGetDataBlob<CargoStorageDB>(out var cargo);
             long StoredUnits(Weapons.OrdnanceDesign design)
@@ -1753,7 +1756,10 @@ namespace Pulsar4X.Engine.Api
                         weapon.ComponentInstance.Design.GetAttribute<Pulsar4X.Weapons.GenericWeaponAtb>().InternalMagSize,
                         ordnance?.UniqueID,
                         ordnance?.Name,
-                        ordnance != null ? StoredUnits(ordnance) : 0));
+                        ordnance != null ? StoredUnits(ordnance) : 0)
+                    {
+                        IsInterceptor = ordnance?.TargetClass == MissileTargetClass.Missile,
+                    });
                 }
             }
 
@@ -1770,10 +1776,31 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
+            // Point defence settings: shown for a ship with PD mounts, and for one with launchers (they can take interceptors).
+            PointDefenceSnapshot? pointDefence = null;
+            entity.TryGetDataBlob<Pulsar4X.Weapons.PointDefenceDB>(out var pd);
+            bool hasLaunchers = instances.TryGetComponentsByAttribute<Pulsar4X.Weapons.MissileLauncherAtb>(out _);
+            if (pd != null || hasLaunchers)
+            {
+                int mounts = instances.TryGetComponentsByAttribute<Pulsar4X.Weapons.PointDefenceAtb>(out var mountList)
+                    ? mountList.Count(m => m.IsEnabled && m.IsWorking)
+                    : 0;
+                int inFlight = pd?.Interceptors.Count(a => entity.Manager != null
+                    && entity.Manager.TryGetGlobalEntityById(a.InterceptorId, out var i) && i.IsValid) ?? 0;
+                pointDefence = new PointDefenceSnapshot(
+                    (PointDefenceModeChoice)(pd?.Mode ?? Pulsar4X.Weapons.PointDefenceDB.DefaultMode),
+                    (TargetingPriorityChoice)(pd?.Priority ?? Pulsar4X.Weapons.TargetingPriority.Threat),
+                    (InterceptorDoctrineChoice)(pd?.Doctrine ?? Pulsar4X.Weapons.InterceptorDoctrine.Free),
+                    pd?.ShotsPerIncoming ?? Pulsar4X.Weapons.PointDefenceDB.DefaultShotsPerIncoming,
+                    mounts,
+                    inFlight);
+            }
+
             return new FireControlView(fireControls)
             {
                 Weapons = weapons,
                 Ordnance = ordnanceItems.OrderBy(o => o.Name).ToList(),
+                PointDefence = pointDefence,
             };
         }
 

@@ -292,6 +292,21 @@ namespace Pulsar4X.DataStructures
         Submunitions
     }
 
+    /// <summary>Liner of a shaped charge. Cone: a fast, thin HEAT jet. EFP: an explosively formed penetrator, a compact slow slug.</summary>
+    public enum LinerShapes
+    {
+        Cone,
+        EFP,
+    }
+
+    /// <summary>What a missile's electronics suite will lock onto. Missile: an anti-missile interceptor.</summary>
+    public enum MissileTargetClass
+    {
+        Ship,
+        Missile,
+        Any,
+    }
+
     /// <summary>What pushes a missile out of a missile launcher. Each needs its own tech (in this order).</summary>
     public enum LauncherDriveTypes
     {

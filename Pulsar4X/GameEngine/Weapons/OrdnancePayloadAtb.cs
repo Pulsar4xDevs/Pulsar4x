@@ -13,10 +13,10 @@ namespace Pulsar4X.Weapons
     /// </summary>
     public abstract class OrdnancePayloadAtb : IComponentDesignAttribute
     {
-        public TriggerTypes Trigger { get; private set; }
+        [JsonProperty] public TriggerTypes Trigger { get; private set; }
 
         /// <summary>Total mass of the payload, kg.</summary>
-        public double Mass { get; private set; }
+        [JsonProperty] public double Mass { get; private set; }
 
         protected OrdnancePayloadAtb(TriggerTypes trigger, double totalMass)
         {
@@ -61,6 +61,14 @@ namespace Pulsar4X.Weapons
         [JsonProperty("FragCone")]
         public double FragmentConeAngle { get; private set; }
 
+        /// <summary>Proximity fuze range of this warhead, m. Zero (a design or mod from before it existed): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
+        [JsonProperty] public double ProximityStandoff_m { get; private set; }
+
+        [JsonConstructor]
+        OrdnanceExplosivePayload() : base(TriggerTypes.Contact, 0)
+        {
+        }
+
         public OrdnanceExplosivePayload(int trigger, double totalMass, double tntEqMass, double fragMass, double fragCount, double fragCone)
             : base((TriggerTypes)trigger, totalMass)
         {
@@ -69,9 +77,15 @@ namespace Pulsar4X.Weapons
             FragmentCount = fragCount;
             FragmentConeAngle = fragCone;
         }
+
+        public OrdnanceExplosivePayload(int trigger, double totalMass, double tntEqMass, double fragMass, double fragCount, double fragCone, double proximityStandoff_m)
+            : this(trigger, totalMass, tntEqMass, fragMass, fragCount, fragCone)
+        {
+            ProximityStandoff_m = proximityStandoff_m;
+        }
     }
 
-    /// <summary>A shaped charge: explosive behind a conical metal liner. Liner sizes are in millimetres, as in the template.</summary>
+    /// <summary>A shaped charge: explosive behind a metal liner, a cone (HEAT jet) or a dish (EFP slug). Liner sizes are in millimetres, as in the template.</summary>
     public class OrdnanceShapedPayload : OrdnancePayloadAtb
     {
         /// <summary>TNT equivalent of the explosive, kg.</summary>
@@ -84,6 +98,17 @@ namespace Pulsar4X.Weapons
 
         public double LinerThickness_mm { get; private set; }
 
+        /// <summary>Proximity fuze range of this warhead, m. Zero (a design or mod from before it existed): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
+        [JsonProperty] public double ProximityStandoff_m { get; private set; }
+
+        /// <summary>Cone for a design or mod from before the option existed.</summary>
+        [JsonProperty] public LinerShapes LinerShape { get; private set; } = LinerShapes.Cone;
+
+        [JsonConstructor]
+        OrdnanceShapedPayload() : base(TriggerTypes.Contact, 0)
+        {
+        }
+
         public OrdnanceShapedPayload(int trigger, double totalMass, double tntEqMass, double linerRadius, double linerDepth, double linerThickness)
             : base((TriggerTypes)trigger, totalMass)
         {
@@ -91,6 +116,14 @@ namespace Pulsar4X.Weapons
             LinerRadius_mm = linerRadius;
             LinerDepth_mm = linerDepth;
             LinerThickness_mm = linerThickness;
+        }
+
+        public OrdnanceShapedPayload(int trigger, double totalMass, double tntEqMass, double linerRadius, double linerDepth, double linerThickness,
+            double proximityStandoff_m, int linerShape)
+            : this(trigger, totalMass, tntEqMass, linerRadius, linerDepth, linerThickness)
+        {
+            ProximityStandoff_m = proximityStandoff_m;
+            LinerShape = (LinerShapes)linerShape;
         }
     }
 
@@ -219,9 +252,23 @@ namespace Pulsar4X.Weapons
     {
         public GuidanceTypes GuidenceType = GuidanceTypes.Dumbfire;
 
+        /// <summary>What the missile locks onto. Ship for a suite from before the option existed.</summary>
+        public MissileTargetClass TargetClass = MissileTargetClass.Ship;
+
+        [JsonConstructor]
+        ElectronicsSuite()
+        {
+        }
+
         public ElectronicsSuite(int guidenceType)
         {
             GuidenceType = (GuidanceTypes)guidenceType;
+        }
+
+        public ElectronicsSuite(int guidenceType, int targetClass)
+            : this(guidenceType)
+        {
+            TargetClass = (MissileTargetClass)targetClass;
         }
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)

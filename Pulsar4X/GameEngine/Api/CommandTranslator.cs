@@ -146,6 +146,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFireControlTargetCommand)] = TranslateSetFireControlTarget,
                 [typeof(AssignOrdnanceCommand)] = TranslateAssignOrdnance,
                 [typeof(SetFireModeCommand)] = TranslateSetFireMode,
+                [typeof(SetPointDefenceSettingsCommand)] = TranslateSetPointDefenceSettings,
                 [typeof(UninstallComponentCommand)] = TranslateUninstallComponent,
                 [typeof(InstallComponentCommand)] = TranslateInstallComponent,
                 [typeof(QueueIndustryJobCommand)] = TranslateQueueIndustryJob,
@@ -2045,6 +2046,20 @@ namespace Pulsar4X.Engine.Api
                 mode.OpenFire
                     ? Pulsar4X.Weapons.SetOpenFireControlOrder.FireModes.OpenFire
                     : Pulsar4X.Weapons.SetOpenFireControlOrder.FireModes.CeaseFire);
+            return accepted
+                ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("Command rejected by engine validation.");
+        }
+
+        private CommandResult TranslateSetPointDefenceSettings(Entity faction, Entity commanded, GameCommand command)
+        {
+            var settings = (SetPointDefenceSettingsCommand)command;
+            bool accepted = Pulsar4X.Weapons.SetPointDefenceSettingsOrder.CreateCommand(
+                _game, faction.Id, commanded.Id,
+                (Pulsar4X.Weapons.PointDefenceMode)settings.Mode,
+                (Pulsar4X.Weapons.TargetingPriority)settings.Priority,
+                (Pulsar4X.Weapons.InterceptorDoctrine)settings.Doctrine,
+                settings.ShotsPerIncoming);
             return accepted
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("Command rejected by engine validation.");

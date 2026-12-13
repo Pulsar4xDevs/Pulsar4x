@@ -22,6 +22,20 @@ namespace Pulsar4X.Weapons
         FinalDefensiveFire,
     }
 
+    /// <summary>When launchers loaded with anti-missile interceptors (<see cref="DataStructures.MissileTargetClass.Missile"/>) fire on their own.</summary>
+    public enum InterceptorDoctrine
+    {
+        /// <summary>Never.</summary>
+        Hold,
+        /// <summary>At missiles aimed at this ship.</summary>
+        Tight,
+        /// <summary>At missiles aimed at this ship or at any ship of its own or a friendly or allied faction.</summary>
+        Free,
+    }
+
+    /// <summary>An interceptor a ship launched and the missile salvo it was sent at.</summary>
+    public readonly record struct InterceptorAssignment(int InterceptorId, int TargetId);
+
     /// <summary>One mount's fire at one missile entity in one engagement.</summary>
     public readonly struct PointDefenceEngagement
     {
@@ -55,7 +69,25 @@ namespace Pulsar4X.Weapons
         /// <summary>Engagement records kept, newest last.</summary>
         public const int MaxRecords = 64;
 
+        /// <summary>Interceptors sent at each incoming missile when <see cref="ShotsPerIncoming"/> is not set.</summary>
+        public const int DefaultShotsPerIncoming = 2;
+        public const int MaxShotsPerIncoming = 8;
+
         [JsonProperty] public PointDefenceMode Mode { get; internal set; } = DefaultMode;
+
+        // Settings an officer may later set for the ship. A ship saved before they existed gets the defaults.
+
+        /// <summary>Order mounts and interceptor launchers take incoming missiles in.</summary>
+        [JsonProperty] public TargetingPriority Priority { get; internal set; } = TargetingPriority.Threat;
+        /// <summary>When interceptor launchers fire on their own.</summary>
+        [JsonProperty] public InterceptorDoctrine Doctrine { get; internal set; } = InterceptorDoctrine.Free;
+        /// <summary>Interceptors in flight wanted per incoming missile (a salvo of n wants n times this).</summary>
+        [JsonProperty] public int ShotsPerIncoming { get; internal set; } = DefaultShotsPerIncoming;
+
+        /// <summary>This ship's interceptors still in flight and what each was sent at.</summary>
+        [JsonProperty] public List<InterceptorAssignment> Interceptors { get; internal set; } = new();
+        /// <summary>When each interceptor launcher (by component instance id) may fire again.</summary>
+        [JsonProperty] public Dictionary<string, DateTime> LauncherReadyAt { get; internal set; } = new();
 
         /// <summary>Time of the last engagement pass; a pass runs once per time.</summary>
         [JsonProperty] public DateTime LastEngagementTime { get; internal set; } = DateTime.MinValue;
@@ -80,6 +112,11 @@ namespace Pulsar4X.Weapons
         public PointDefenceDB(PointDefenceDB db)
         {
             Mode = db.Mode;
+            Priority = db.Priority;
+            Doctrine = db.Doctrine;
+            ShotsPerIncoming = db.ShotsPerIncoming;
+            Interceptors = new List<InterceptorAssignment>(db.Interceptors);
+            LauncherReadyAt = new Dictionary<string, DateTime>(db.LauncherReadyAt);
             LastEngagementTime = db.LastEngagementTime;
             HasSample = db.HasSample;
             LastSampleTime = db.LastSampleTime;

@@ -80,10 +80,10 @@ public class MissileFuzeCheckTests
     }
 
     [Test]
-    public void StandoffAndDelay_ThatTheEngineDoesNotUseYet_GetAnInfoLine()
+    public void Standoff_IsStoredOnThePayload_SoOnlyTheDelayGetsAnInfoLine()
     {
         var prox = MissileFuzeCheck.Validate(new MissileFuzeSettings(MissileFuzeMode.Proximity, 120, 10), Prox);
-        Assert.That(prox.Messages.Single().Level, Is.EqualTo(FuzeMessageLevel.Info));
+        Assert.That(prox.Messages, Is.Empty);
         var timer = MissileFuzeCheck.Validate(new MissileFuzeSettings(MissileFuzeMode.Timer, 50, 30), Timer);
         Assert.That(timer.Messages.Single().Level, Is.EqualTo(FuzeMessageLevel.Info));
     }

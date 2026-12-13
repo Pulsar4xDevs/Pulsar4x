@@ -82,7 +82,7 @@ namespace Pulsar4X.Client
                             }
 
                             var mapFlags = _selectMapTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                            if (BeginTabItem("Map", mapFlags))
+                            if (TabItem.Begin("Map", mapFlags))
                             {
                                 DisplayMapSettings();
                                 ImGui.EndTabItem();
@@ -622,20 +622,6 @@ namespace Pulsar4X.Client
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(text);
             ImGui.EndTooltip();
-        }
-
-        /// <summary>
-        /// ImGui.NET has no flags-only BeginTabItem, only a (label, ref p_open, flags) overload that draws a close button.
-        /// This calls the native function with a null p_open so the tab can be selected without a close button.
-        /// </summary>
-        static unsafe bool BeginTabItem(string label, ImGuiTabItemFlags flags)
-        {
-            int len = System.Text.Encoding.UTF8.GetByteCount(label);
-            Span<byte> bytes = stackalloc byte[len + 1];
-            System.Text.Encoding.UTF8.GetBytes(label, bytes);
-            bytes[len] = 0;
-            fixed (byte* ptr = bytes)
-                return ImGuiNative.igBeginTabItem(ptr, null, flags) != 0;
         }
 
         private void ApplySettings()

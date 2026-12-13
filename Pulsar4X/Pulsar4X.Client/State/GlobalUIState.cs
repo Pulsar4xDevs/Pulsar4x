@@ -35,7 +35,7 @@ namespace Pulsar4X.Client
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
             {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
-            {typeof(FireControl), "Fire Control" },
+            {typeof(FireControlBlankMenuHelper), "Fire Control" },
             {typeof(RenameWindow), "Rename"},
             {typeof(CreateTransferWindow), "Cargo"},
             {typeof(GotoSystemBlankMenuHelper), "Go to system"},

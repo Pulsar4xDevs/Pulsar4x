@@ -41,7 +41,6 @@ namespace Pulsar4X.Client
             ContextButton(typeof(ZoomToThisBlankMenuHelper));
             ContextButton(typeof(PinCameraBlankMenuHelper));
             ContextButton(typeof(RenameWindow));
-            ContextButton(typeof(FireControl));
             ContextButton(typeof(CreateTransferWindow));
             ContextButton(typeof(GotoSystemBlankMenuHelper));
             ContextButton(typeof(WarpOrderWindow));

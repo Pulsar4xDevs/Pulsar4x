@@ -63,6 +63,39 @@ namespace Pulsar4X.Weapons
         [JsonIgnore]
         public double BodyLength_m => Components == null ? 0 : MissileBody.BodyLength_m(MissileBody.ComputeVolume_m3(this));
 
+        /// <summary>What the missile locks onto, from its first electronics suite. Ship with no suite.</summary>
+        [JsonIgnore]
+        public MissileTargetClass TargetClass
+        {
+            get
+            {
+                if (Components != null)
+                {
+                    foreach (var (design, _) in Components)
+                    {
+                        if (design.TryGetAttribute<ElectronicsSuite>(out var suite))
+                            return suite.TargetClass;
+                    }
+                }
+                return MissileTargetClass.Ship;
+            }
+        }
+
+        /// <summary>
+        /// True when the missile may be launched at <paramref name="target"/>: an anti-missile design only at a missile, a
+        /// ship design only at anything that is not a missile, an Any design at either.
+        /// </summary>
+        public bool CanTarget(Entity target)
+        {
+            bool isMissile = target.HasDataBlob<MissileGuidanceDB>() && !target.HasDataBlob<Ships.ShipInfoDB>();
+            return TargetClass switch
+            {
+                MissileTargetClass.Missile => isMissile,
+                MissileTargetClass.Ship => !isMissile,
+                _ => true,
+            };
+        }
+
         public double Volume;
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;
