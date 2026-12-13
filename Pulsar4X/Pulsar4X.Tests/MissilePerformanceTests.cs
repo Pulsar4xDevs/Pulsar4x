@@ -53,12 +53,15 @@ public class MissilePerformanceTests
     }
 
     [Test]
-    public void Body_MatchesTheEngineCylinder()
+    public void Stack_MatchesTheEngineBody()
     {
         var rows = new List<(ComponentDesign, int)> { (MissileStackViewTests.Warhead(mass: 10), 1) };
-        var body = MissileStackView.BodyOf(rows, 10);
-        Assert.That(body.Volume_m3, Is.EqualTo(MissileBody.ComputeVolume_m3(rows, 10)));
-        Assert.That(body.Length_m, Is.EqualTo(MissileBody.LengthToDiameter * body.Diameter_m).Within(1e-12));
+        var body = MissileBody.Compute(rows, 10, 1000);
+        var stack = MissileStackView.Build("m", rows, 10, null, 0, 1000);
+        Assert.That(stack.Diameter_m, Is.EqualTo(body.Diameter_m));
+        Assert.That(stack.Length_m, Is.EqualTo(body.Length_m).Within(1e-12));
+        Assert.That(stack.Sections.Single(s => s.Kind == MissileSectionKind.Fuel).Length_m,
+            Is.EqualTo(10 / 1000.0 / (Math.PI * body.Diameter_m * body.Diameter_m / 4)).Within(1e-12));
     }
 
     [Test]

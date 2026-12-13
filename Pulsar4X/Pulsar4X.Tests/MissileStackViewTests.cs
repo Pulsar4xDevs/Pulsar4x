@@ -101,46 +101,73 @@ public class MissileStackViewTests
         Assert.That(depth, Is.EqualTo(MissileStackView.MaxNestingDepth - 1));
     }
 
+    static MissileStackSection Section(MissileSectionKind kind, double length_m)
+        => new(kind, kind.ToString(), 1, 1, null, Array.Empty<MissileStack>(), Length_m: length_m);
+
     [Test]
-    public void Layout_FillsTheBodyNoseFirst_InMassShare_WithAMinimumShare()
+    public void Layout_GivesEachSectionItsOwnLength_NoseFirst()
     {
         var stack = new MissileStack("m", new[]
         {
-            new MissileStackSection(MissileSectionKind.Warhead, "w", 50, 1, null, Array.Empty<MissileStack>()),
-            new MissileStackSection(MissileSectionKind.Guidance, "g", 0.001, 1, null, Array.Empty<MissileStack>()),
-            new MissileStackSection(MissileSectionKind.Engine, "e", 50, 1, null, Array.Empty<MissileStack>()),
-        });
+            Section(MissileSectionKind.Warhead, 0.5),
+            Section(MissileSectionKind.Guidance, 0.01),
+            Section(MissileSectionKind.Engine, 1.0),
+        }, 0.2);
 
-        var g = MissileStackView.Layout(stack, 4, 1);
+        var g = MissileStackView.Layout(stack);
 
-        Assert.That(g.Sections[0].NoseX_m, Is.EqualTo(4));
+        Assert.That(g.Length_m, Is.EqualTo(1.51).Within(1e-12));
+        Assert.That(g.Diameter_m, Is.EqualTo(0.2));
+        Assert.That(g.Sections[0].NoseX_m, Is.EqualTo(1.51).Within(1e-12));
         Assert.That(g.Sections[^1].TailX_m, Is.EqualTo(0));
         for (int i = 1; i < g.Sections.Count; i++)
             Assert.That(g.Sections[i].NoseX_m, Is.EqualTo(g.Sections[i - 1].TailX_m).Within(1e-12), "sections touch");
-        Assert.That(g.Sections[1].Length_m / 4, Is.GreaterThanOrEqualTo(MissileStackView.MinSectionShare / 1.1 - 1e-12), "tiny part still visible");
-        Assert.That(g.Sections[0].Length_m, Is.EqualTo(g.Sections[2].Length_m).Within(1e-12), "equal masses, equal lengths");
+        Assert.That(g.Sections.Select(s => s.Length_m), Is.EqualTo(new[] { 0.5, 0.01, 1.0 }).Within(1e-12));
+
+        var half = MissileStackView.Layout(stack, 0.5);
+        Assert.That(half.Length_m, Is.EqualTo(0.755).Within(1e-12));
+        Assert.That(half.Diameter_m, Is.EqualTo(0.1).Within(1e-12));
     }
 
     [Test]
-    public void Layout_NoseConeAndFins_AreSizedFromTheBody()
+    public void Layout_IsFinless_WithANoseConeSizedFromTheBody()
     {
-        var stack = new MissileStack("m", new[] { new MissileStackSection(MissileSectionKind.Warhead, "w", 1, 1, null, Array.Empty<MissileStack>()) });
+        var stack = new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 4) }, 1);
 
-        var g = MissileStackView.Layout(stack, 4, 1);
+        var g = MissileStackView.Layout(stack);
 
         Assert.That(g.NoseLength_m, Is.EqualTo(Math.Min(MissileStackView.NoseLengthToDiameter * 1, MissileStackView.MaxNoseFraction * 4)));
         Assert.That(g.RadiusAt(0.5), Is.EqualTo(0.5));
         Assert.That(g.RadiusAt(4 - g.NoseLength_m / 2), Is.EqualTo(0.25).Within(1e-12), "halfway up the cone");
         Assert.That(g.RadiusAt(4), Is.EqualTo(0));
-        Assert.That(g.Fins(), Has.Length.EqualTo(2));
-        Assert.That(g.Bounds.MaxY, Is.EqualTo(0.5 + MissileStackView.FinSpanToDiameter).Within(1e-12));
+        Assert.That(typeof(MissileStackGeometry).GetMethod("Fins"), Is.Null, "no aero fins");
+        Assert.That(g.Bounds.MaxY, Is.EqualTo(0.5).Within(1e-12), "nothing sticks out of the body");
+        Assert.That(g.Bounds.MinY, Is.EqualTo(-0.5).Within(1e-12));
+        Assert.That(g.Bounds.MinX, Is.EqualTo(0));
+        Assert.That(g.Bounds.MaxX, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void ClipToCasing_KeepsAZoneInTheCylinder_AndTapersItInTheNose()
+    {
+        var g = MissileStackView.Layout(new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 4) }, 1));
+
+        var body = g.ClipToCasing(RectM.FromMinMax(0.5, -0.4, 1.5, 0.4));
+        Assert.That(body, Has.Count.EqualTo(4));
+        Assert.That(body.Max(p => p.Y), Is.EqualTo(0.4).Within(1e-12));
+
+        // The cone runs from x = 2.8 (radius 0.5) to the tip at 4: a zone up to the tip is cut down to the cone.
+        var nose = g.ClipToCasing(RectM.FromMinMax(3.0, -0.4, 4.0, 0.4));
+        Assert.That(nose.All(p => Math.Abs(p.Y) <= g.RadiusAt(p.X) + 1e-9));
+        Assert.That(nose.Max(p => p.X), Is.EqualTo(4).Within(1e-12));
+        Assert.That(g.ClipToCasing(RectM.FromMinMax(5, -0.1, 6, 0.1)), Is.Empty);
     }
 
     [Test]
     public void SliceOutline_IsARectangleInTheBody_AndTapersIntoTheNose()
     {
-        var stack = new MissileStack("m", new[] { new MissileStackSection(MissileSectionKind.Warhead, "w", 1, 1, null, Array.Empty<MissileStack>()) });
-        var g = MissileStackView.Layout(stack, 4, 1);
+        var stack = new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 4) }, 1);
+        var g = MissileStackView.Layout(stack);
 
         var body = g.SliceOutline(0, 1);
         Assert.That(body, Has.Count.EqualTo(4));
@@ -155,8 +182,8 @@ public class MissileStackViewTests
     [Test]
     public void SectionAt_HitsInsideTheCasingOnly()
     {
-        var stack = MissileStackView.Build("m", new List<(ComponentDesign, int)> { (Warhead(), 1), (Engine(), 1) }, 0);
-        var g = MissileStackView.Layout(stack, 4, 1);
+        var stack = new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 2), Section(MissileSectionKind.Engine, 2) }, 1);
+        var g = MissileStackView.Layout(stack);
 
         Assert.That(MissileStackView.SectionAt(g, new Vec2(0.2, 0))!.Section.Kind, Is.EqualTo(MissileSectionKind.Engine));
         Assert.That(MissileStackView.SectionAt(g, new Vec2(3.0, 0.1))!.Section.Kind, Is.EqualTo(MissileSectionKind.Warhead));
@@ -167,9 +194,11 @@ public class MissileStackViewTests
     [Test]
     public void Layout_OfAnEmptyOrZeroSizedStack_PlacesNothing()
     {
-        var empty = new MissileStack("m", Array.Empty<MissileStackSection>());
-        Assert.That(MissileStackView.Layout(empty, 4, 1).Sections, Is.Empty);
-        var one = new MissileStack("m", new[] { new MissileStackSection(MissileSectionKind.Fuel, "f", 1, 1, null, Array.Empty<MissileStack>()) });
-        Assert.That(MissileStackView.Layout(one, double.NaN, 1).Sections, Is.Empty);
+        var empty = new MissileStack("m", Array.Empty<MissileStackSection>(), 1);
+        Assert.That(MissileStackView.Layout(empty).Sections, Is.Empty);
+        var one = new MissileStack("m", new[] { Section(MissileSectionKind.Fuel, 1) }, 1);
+        Assert.That(MissileStackView.Layout(one, double.NaN).Sections, Is.Empty);
+        var flat = new MissileStack("m", new[] { Section(MissileSectionKind.Fuel, 0) }, 1);
+        Assert.That(MissileStackView.Layout(flat).Sections, Is.Empty);
     }
 }

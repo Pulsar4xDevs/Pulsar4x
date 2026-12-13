@@ -5,6 +5,7 @@ using System.Linq;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
 using Pulsar4X.Energy;
+using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
@@ -178,22 +179,28 @@ namespace Pulsar4X.Client
             return ComponentShapes.Default(designer.ResourceCostValues);
         }
 
-        /// <summary>What a component is for, from its live attributes; the same first-match order as <see cref="ShipDesignLayout.CategoryOf"/>.</summary>
+        /// <summary>
+        /// What a component is for, from its live attributes, or from the attribute types its template's properties make when
+        /// the designer has not built them yet (a fresh missile engine); the same first-match order as <see cref="ShipDesignLayout.CategoryOf"/>.
+        /// </summary>
         public static CoreCategory CategoryOf(ComponentDesigner designer)
         {
-            if (designer.TryGetAttribute<NewtonionThrustAtb>(out _) || designer.TryGetAttribute<WarpDriveAtb>(out _))
+            bool Has<T>() where T : IComponentDesignAttribute
+                => designer.TryGetAttribute<T>(out _) || designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(T) && p.IsEnabled);
+
+            if (Has<NewtonionThrustAtb>() || Has<WarpDriveAtb>())
                 return CoreCategory.Engines;
-            if (designer.TryGetAttribute<GenericBeamWeaponAtb>(out _) || designer.TryGetAttribute<GenericWeaponAtb>(out _))
+            if (Has<GenericBeamWeaponAtb>() || Has<GenericWeaponAtb>())
                 return CoreCategory.Weapons;
-            if (designer.TryGetAttribute<SensorReceiverAtb>(out _))
+            if (Has<SensorReceiverAtb>())
                 return CoreCategory.Sensors;
-            if (designer.TryGetAttribute<EnergySolarGenerationAtb>(out _))
+            if (Has<EnergySolarGenerationAtb>())
                 return CoreCategory.Solar;
-            if (designer.TryGetAttribute<PowerPlantAtb>(out _) || designer.TryGetAttribute<EnergyGenerationAtb>(out _))
+            if (Has<PowerPlantAtb>() || Has<EnergyGenerationAtb>())
                 return CoreCategory.Reactor;
-            if (designer.TryGetAttribute<OfficerSlotsAtb>(out _))
+            if (Has<OfficerSlotsAtb>())
                 return CoreCategory.Bridge;
-            if (designer.TryGetAttribute<CrewQuartersAtb>(out _))
+            if (Has<CrewQuartersAtb>())
                 return CoreCategory.Crew;
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
                 return storage.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? CoreCategory.Fuel : CoreCategory.Cargo;

@@ -7,6 +7,8 @@ using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Factions;
+using Pulsar4X.Movement;
+using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Weapons;
 using Stringify = Pulsar4X.Api.Stringify;
 
@@ -69,9 +71,11 @@ namespace Pulsar4X.Client
 
                 var components = _draft.Components();
                 var performance = MissilePerformance.From(components, _draft.Fuel_kg);
-                var body = MissileStackView.BodyOf(components, performance.WetMass_kg);
-                var stack = MissileStackView.Build(_draft.Name, components, _draft.Fuel_kg, FindOrdnance);
-                var geometry = MissileStackView.Layout(stack, body.Length_m, body.Diameter_m);
+                string? fuelType = _draft.Engine != null && _draft.Engine.TryGetAttribute<NewtonionThrustAtb>(out var thrust) ? thrust.FuelType : null;
+                double fuelDensity = MissileBody.FuelDensity_kgm3(info.Data, fuelType);
+                var body = MissileBody.Compute(components, _draft.Fuel_kg, fuelDensity);
+                var stack = MissileStackView.Build(_draft.Name, components, _draft.Fuel_kg, FindOrdnance, 0, fuelDensity, ShapeOf);
+                var geometry = MissileStackView.Layout(stack);
                 var fuze = MissileFuzeCheck.Validate(_draft.Fuze, PayloadTriggers(components));
 
                 var avail = ImGui.GetContentRegionAvail();
@@ -89,13 +93,14 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 if (ImGui.BeginChild("##missile-view", new Vector2(viewWidth, avail.Y), ImGuiChildFlags.None))
                 {
-                    DisplayHelpers.Header("Missile Stack", "Side view, nose to the left. Section lengths follow their share of the wet mass;\n" +
-                                                           "the body is the cylinder the engine flies and hits (length = 4 x diameter).\nHover a section for details.");
+                    DisplayHelpers.Header("Missile Stack", "Side view to scale, nose to the left. The engine's diameter is the missile's calibre.\n" +
+                                                           "Warheads keep the diameter and length they were designed to; the electronics suite\n" +
+                                                           "and the fuel tank fill the calibre, so more fuel makes the missile longer, not wider.\nHover a section for details.");
                     float canvasHeight = Math.Clamp(ImGui.GetContentRegionAvail().Y * 0.4f, 160f, 340f);
                     MissileStackCanvas.Display("##missile-stack", geometry, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
                     if (ImGui.BeginChild("##missile-readouts", ImGui.GetContentRegionAvail(), ImGuiChildFlags.None))
                     {
-                        Readouts(performance, body, components);
+                        Readouts(performance, body, components, fuelDensity);
                         LauncherFit(performance, body);
                     }
                     ImGui.EndChild();
@@ -106,6 +111,12 @@ namespace Pulsar4X.Client
 
         OrdnanceDesign? FindOrdnance(string id)
             => _info != null && _info.MissileDesigns.TryGetValue(id, out var design) ? design : null;
+
+        /// <summary>A part's template Shape, resolved against the part's own property values, or null without one.</summary>
+        ComponentShapeSpec? ShapeOf(ComponentDesign design)
+            => _info != null && design.TemplateID != null && _info.Data.ComponentTemplates.TryGetValue(design.TemplateID, out var template) && template.Shape != null
+                ? ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(design))
+                : null;
 
         /// <summary>The triggers the payloads fly with: the electronics suite's fuze, or each payload's own without one.</summary>
         static List<TriggerTypes> PayloadTriggers(List<(ComponentDesign design, int count)> components)
@@ -360,9 +371,16 @@ namespace Pulsar4X.Client
                 _draft.Engine = picked;
             if (_draft.Engine != null)
             {
-                ImGui.SetNextItemWidth(120);
-                ImGui.InputInt("Count##engine-count", ref _draft.EngineCount);
-                _draft.EngineCount = Math.Clamp(_draft.EngineCount, 1, MissileDraft.MaxCount);
+                // One engine per missile; its diameter is the missile's calibre. A loaded design with more is flagged.
+                if (_draft.EngineCount > 1)
+                {
+                    ImGui.TextColored(Styles.BadColor, $"x{_draft.EngineCount}: a missile takes one engine.");
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("Use one##engine-count"))
+                        _draft.EngineCount = 1;
+                }
+                if (MissileBody.DesignedDiameter_m(_draft.Engine) is double calibre)
+                    ImGui.TextColored(Styles.DescriptiveColor, $"Calibre {calibre * 1000:0} mm (the engine's diameter)");
                 ImGui.TextWrapped(MissileStackView.ThrottleNote(_draft.Engine));
             }
             ImGui.SetNextItemWidth(160);
@@ -370,8 +388,10 @@ namespace Pulsar4X.Client
                 _draft.Clamp();
         }
 
-        void Readouts(MissilePerformance p, (double Volume_m3, double Length_m, double Diameter_m) body, List<(ComponentDesign design, int count)> components)
+        void Readouts(MissilePerformance p, MissileBodyGeometry body, List<(ComponentDesign design, int count)> components, double fuelDensity)
         {
+            foreach (var error in MissileBody.Validate(components))
+                ImGui.TextColored(Styles.BadColor, error);
             DisplayHelpers.Header("Performance", "Numbers as the launched missile will have them.");
             if (!ImGui.BeginTable("##missile-performance", 4, ImGuiTableFlags.SizingStretchProp))
                 return;
@@ -399,7 +419,9 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             ImGui.TextColored(Styles.DescriptiveColor, "Volume");
             ImGui.TableNextColumn();
-            ImGui.Text(Stringify.Volume(body.Volume_m3));
+            ImGui.Text(Stringify.Volume(MissileBody.ComputeVolume_m3(components, p.WetMass_kg) + p.Fuel_kg / fuelDensity));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The parts' volume plus the fuel's.");
             ImGui.TableNextColumn();
             ImGui.TextColored(Styles.DescriptiveColor, "Delta-V");
             ImGui.TableNextColumn();
@@ -447,7 +469,7 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.OkColor, $"{skipped} part row(s) cannot mount on a missile and are left out.");
         }
 
-        void LauncherFit(MissilePerformance p, (double Volume_m3, double Length_m, double Diameter_m) body)
+        void LauncherFit(MissilePerformance p, MissileBodyGeometry body)
         {
             ImGui.Spacing();
             DisplayHelpers.Header("Launcher Fit", "Which of the faction's missile launcher designs take this missile:\n" +

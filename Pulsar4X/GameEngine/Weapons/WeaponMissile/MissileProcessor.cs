@@ -85,8 +85,6 @@ namespace Pulsar4X.Weapons
             int launchedById, OrdnanceDesign design, int count, PositionDB position, Vector3 velocity, int targetId, DateTime at,
             int nestingLevel)
         {
-            double volume = MissileBody.ComputeVolume_m3(design);
-
             string defaultName = "Missile";
             string factionsName = design.Name;
             if (count > 1)
@@ -102,8 +100,8 @@ namespace Pulsar4X.Weapons
                 LaunchedById = launchedById,
                 LaunchTime = at,
                 Phase = MissileGuidancePhase.Boost,
-                BodyRadius_m = MissileBody.BodyRadius_m(volume),
-                BodyLength_m = MissileBody.BodyLength_m(volume),
+                BodyRadius_m = design.BodyDiameter_m / 2,
+                BodyLength_m = design.BodyLength_m,
                 NestingLevel = nestingLevel,
                 TargetClass = design.TargetClass,
             };
@@ -114,7 +112,7 @@ namespace Pulsar4X.Weapons
             dataBlobs.Add(new ProjectileInfoDB(launchedById, count));
             dataBlobs.Add(new ComponentInstancesDB());
             dataBlobs.Add(position);
-            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(design.WetMass, volume));
+            dataBlobs.Add(MassVolumeDB.NewFromMassAndVolume(design.WetMass, MissileBody.ComputeVolume_m3(design)));
             dataBlobs.Add(new NameDB(defaultName, factionId, factionsName));
             dataBlobs.Add(newtmovedb);
             dataBlobs.Add(new ActionQueueDB());

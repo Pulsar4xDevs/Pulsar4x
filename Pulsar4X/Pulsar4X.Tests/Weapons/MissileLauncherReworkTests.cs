@@ -212,7 +212,7 @@ public class MissileLauncherReworkTests
         var (kit, missile) = KitMissile();
         double cal = missile.BodyDiameter_m * 1000, len = missile.BodyLength_m;
         Assert.That(cal, Is.GreaterThan(0));
-        Assert.That(len, Is.EqualTo(4 * missile.BodyDiameter_m).Within(1e-9), "four calibres long");
+        Assert.That(len, Is.EqualTo(missile.Body.Length_m).Within(1e-12), "its sections end to end");
 
         Assert.That(new MissileLauncherAtb(30, 0, cal * 1.01, len * 1.01, 1000, 20).CanLoadOrdnance(missile), Is.True);
         Assert.That(new MissileLauncherAtb(30, 0, cal, len, 1000, 20).CanLoadOrdnance(missile), Is.True, "exactly the tube");
@@ -220,10 +220,13 @@ public class MissileLauncherReworkTests
         Assert.That(new MissileLauncherAtb(30, 0, cal * 1.01, len * 0.99, 1000, 20).CanLoadOrdnance(missile), Is.False, "too long");
         Assert.That(new MissileLauncherAtb().CanLoadOrdnance(missile), Is.True, "a launcher from before the rework has no limits");
 
-        // Far more fuel: much heavier, same body (fuel adds no component volume), still fits.
+        // Far more fuel: much heavier and longer (the tank fills the calibre), no wider. Mass is still no limit.
         var (_, heavy) = KitMissile(kit, 500);
         Assert.That(heavy.WetMass, Is.GreaterThan(missile.WetMass * 5));
-        Assert.That(new MissileLauncherAtb(30, 0, cal * 1.01, len * 1.01, 1, 20).CanLoadOrdnance(heavy), Is.True);
+        Assert.That(heavy.BodyDiameter_m, Is.EqualTo(missile.BodyDiameter_m));
+        Assert.That(heavy.BodyLength_m, Is.GreaterThan(len));
+        Assert.That(new MissileLauncherAtb(30, 0, cal * 1.01, len * 1.01, 1000, 20).CanLoadOrdnance(heavy), Is.False, "too long");
+        Assert.That(new MissileLauncherAtb(30, 0, cal * 1.01, heavy.BodyLength_m * 1.01, 1, 20).CanLoadOrdnance(heavy), Is.True);
     }
 
     [Test]

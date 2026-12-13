@@ -95,6 +95,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Explosive Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of explosive'",
@@ -154,6 +165,13 @@
           "DescriptionFormula": "'Explosive plus the steel balls'",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Frag Mass') * PropertyValue('Frag Count')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "ExplDataBlob",
@@ -260,6 +278,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Explosive Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of explosive'",
@@ -338,6 +367,13 @@
           "DescriptionFormula": "'Explosive plus the copper liner'",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * PropertyValue('LinerDensity') / 1000000000"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "ShapeDataBlob",
@@ -454,6 +490,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Device Yield",
           "Units": "kt",
           "DescriptionFormula": "'Yield of the nuclear device that pumps the laser rods, kilotons of TNT'",
@@ -543,6 +590,13 @@
           "DescriptionFormula": "'Device of 100 kg per cube root of a kiloton, plus 5 kg per rod'",
           "GuiHint": "None",
           "PropertyFormula": "100 * Pow(PropertyValue('Device Yield'), 0.333333333) + 5 * PropertyValue('Rod Count')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "LaserDataBlob",
@@ -641,6 +695,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Submunition Type",
           "DescriptionFormula": "'Missile design the bay carries. It must already exist, fit the bay, and not carry this design'",
           "GuiHint": "GuiOrdnanceSelectionList",
@@ -713,6 +778,13 @@
           "DescriptionFormula": "'Bay structure, a tenth of its capacity; the carried missiles add their own mass'",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Bay Capacity') * 0.1"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Bay Capacity') / 500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "SubmDataBlob",
@@ -823,6 +895,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Explosive Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the filler explosive'",
@@ -899,6 +982,13 @@
           "DescriptionFormula": "'Penetrator plus filler'",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Penetrator Mass')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "ApHeDataBlob",
@@ -999,6 +1089,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of the warhead. It may not be wider than the missile engine, which sets the calibre'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Explosive Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the plastic explosive'",
@@ -1033,6 +1134,13 @@
           "DescriptionFormula": "'Plastic explosive'",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Explosive Mass')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "HeshDataBlob",
@@ -1136,6 +1244,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Calibre of the engine. It sets the missile body diameter that a launcher Max Calibre is checked against; warheads may be narrower but not wider'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Engine Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the engine'",
@@ -1165,6 +1284,13 @@
           "DescriptionFormula": "'The maximum thrust output of this engine in N'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Engine Mass') / 1500) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "DataBlob",
@@ -1289,6 +1415,17 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
+          "Name": "Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Calibre of the engine. It sets the missile body diameter that a launcher Max Calibre is checked against; warheads may be narrower but not wider'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "2500",
+          "MinFormula": "20",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "200"
+        },
+        {
           "Name": "Engine Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the engine: chamber, nozzle, turbopump and valves'",
@@ -1318,6 +1455,13 @@
           "DescriptionFormula": "'The maximum thrust output of this engine in N; it can throttle down or shut off and relight'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Exhaust Velocity') * PropertyValue('Fuel Consumption')"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'Axial length: the volume spread over the diameter, volume / (pi (D/2)^2)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Engine Mass') / 1000) / (3.14159265359 * Pow(PropertyValue('Diameter') / 2000, 2))"
         },
         {
           "Name": "DataBlob",

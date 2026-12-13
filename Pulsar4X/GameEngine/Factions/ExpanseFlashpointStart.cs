@@ -223,15 +223,29 @@ public static class ExpanseFlashpointStart
     static void CreateOrdnance(Side side, Entity faction)
     {
         var info = faction.GetDataBlob<FactionInfoDB>();
-        var srb = Part(side, faction, "missile-srb", "srb", "Torpedo Booster", d => d.ComponentDesignProperties["Engine Mass"].SetValueFromInput(10));
-        var dartSrb = Part(side, faction, "missile-srb", "dart-srb", "Dart Booster", _ => { });
-        var frag = Part(side, faction, "missile-warhead-he", "frag", "Frag Warhead", _ => { });
-        // The fuze is on the electronics suite. The Dart flies without one (contact): a 10 kg suite would make it too
-        // wide for the 200 mm Swarm Missile Rack.
+        // Each engine is designed to its launcher's calibre, and the missile is as wide as its engine. Warheads are no
+        // wider than the engine; fuel and the electronics suite fill the calibre and add length.
+        var srb = Part(side, faction, "missile-srb", "srb", "Torpedo Booster", d =>
+        {
+            d.ComponentDesignProperties["Diameter"].SetValueFromInput(300);
+            d.ComponentDesignProperties["Engine Mass"].SetValueFromInput(10);
+        });
+        var dartSrb = Part(side, faction, "missile-srb", "dart-srb", "Dart Booster", d => d.ComponentDesignProperties["Diameter"].SetValueFromInput(200));
+        var hydraSrb = Part(side, faction, "missile-srb", "hydra-srb", "Hydra Booster", d =>
+        {
+            d.ComponentDesignProperties["Diameter"].SetValueFromInput(1000);
+            d.ComponentDesignProperties["Engine Mass"].SetValueFromInput(10);
+        });
+        var frag = Part(side, faction, "missile-warhead-he", "frag", "Frag Warhead", d => d.ComponentDesignProperties["Diameter"].SetValueFromInput(200));
+        // The fuze is on the electronics suite. The Dart flies without one (contact): a 10 kg suite stretched to its
+        // 200 mm calibre is about half a metre long, too long for the 1 m Swarm Missile Rack.
         var proxFuze = Part(side, faction, "missile-electronics-suite", "prox-fuze", "Prox Fuze", d =>
             d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox));
         var laser = Part(side, faction, "missile-warhead-laser", "bpl", "X-Ray Laser Device", d =>
-            d.ComponentDesignProperties["Detonation Standoff"].SetValueFromInput(8000));
+        {
+            d.ComponentDesignProperties["Diameter"].SetValueFromInput(300);
+            d.ComponentDesignProperties["Detonation Standoff"].SetValueFromInput(8000);
+        });
 
         var dart = new OrdnanceDesign(info, "Dart", 20, new List<(ComponentDesign, int)> { (dartSrb, 1), (frag, 1) }, OrdnanceId(side, Dart), true);
         new OrdnanceDesign(info, "Torpedo", 60, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1), (proxFuze, 1) }, OrdnanceId(side, Torpedo), true);
@@ -239,12 +253,13 @@ public static class ExpanseFlashpointStart
 
         var bay = Part(side, faction, "missile-warhead-submunitions", "bay", "Hydra Bay", d =>
         {
+            d.ComponentDesignProperties["Diameter"].SetValueFromInput(1000);
             d.ComponentDesignProperties["Submunition Count"].SetValueFromInput(4);
             d.ComponentDesignProperties["Bay Capacity"].SetValueFromInput(1000);
             d.ComponentDesignProperties["Release Range"].SetValueFromInput(8000);
             d.ComponentDesignProperties["Submunition Type"].SetValueFromString(dart.UniqueID);
         });
-        new OrdnanceDesign(info, "Hydra MIRV", 150, new List<(ComponentDesign, int)> { (srb, 1), (bay, 1) }, OrdnanceId(side, Mirv), true);
+        new OrdnanceDesign(info, "Hydra MIRV", 150, new List<(ComponentDesign, int)> { (hydraSrb, 1), (bay, 1) }, OrdnanceId(side, Mirv), true);
     }
 
     static ComponentDesign Part(Side side, Entity faction, string templateId, string key, string name, Action<ComponentDesigner> set)

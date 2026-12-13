@@ -55,13 +55,30 @@ namespace Pulsar4X.Weapons
             ? ExaustVelocity * Math.Log(WetMass / DryMass)
             : 0;
 
-        /// <summary>Diameter of the body cylinder, m (<see cref="MissileBody"/>): what a launcher's Max Calibre is checked against.</summary>
-        [JsonIgnore]
-        public double BodyDiameter_m => Components == null ? 0 : 2 * MissileBody.BodyRadius_m(MissileBody.ComputeVolume_m3(this));
+        /// <summary>Propellant the engine burns (its cargo type id); null with no engine.</summary>
+        [JsonProperty]
+        public string? FuelType { get; private set; }
 
-        /// <summary>Length of the body cylinder, m (<see cref="MissileBody"/>): what a launcher's Max Length is checked against.</summary>
+        /// <summary>Density of <see cref="FuelType"/>, kg/m^3, looked up when the design was made; 0 on a design saved before it was kept.</summary>
+        [JsonProperty]
+        public double FuelDensity_kgm3 { get; private set; }
+
+        MissileBodyGeometry? _body;
+
+        /// <summary>
+        /// The body (<see cref="MissileBody.Compute"/>): engine calibre wide, its sections end to end with the fuel tank
+        /// at the body diameter.
+        /// </summary>
         [JsonIgnore]
-        public double BodyLength_m => Components == null ? 0 : MissileBody.BodyLength_m(MissileBody.ComputeVolume_m3(this));
+        public MissileBodyGeometry Body => _body ??= MissileBody.Compute(Components ?? new List<(ComponentDesign, int)>(), WetMass - DryMass, FuelDensity_kgm3);
+
+        /// <summary>Diameter of the body cylinder, m (<see cref="Body"/>): what a launcher's Max Calibre is checked against.</summary>
+        [JsonIgnore]
+        public double BodyDiameter_m => Components == null ? 0 : Body.Diameter_m;
+
+        /// <summary>Length of the body, m (<see cref="Body"/>): what a launcher's Max Length is checked against.</summary>
+        [JsonIgnore]
+        public double BodyLength_m => Components == null ? 0 : Body.Length_m;
 
         /// <summary>What the missile locks onto, from its first electronics suite. Ship with no suite.</summary>
         [JsonIgnore]
@@ -201,6 +218,12 @@ namespace Pulsar4X.Weapons
                 }
             }
 
+            // One engine of a calibre no warhead is wider than (MissileBody).
+            ValidationErrors.AddRange(MissileBody.Validate(components));
+            IsValid = ValidationErrors.Count == 0;
+
+            FuelType = fuelType;
+            FuelDensity_kgm3 = MissileBody.FuelDensity_kgm3(faction.Data, fuelType);
             WetMass = mass + SubmunitionMass + fuelMass;
             DryMass = mass + SubmunitionMass;
             Density = WetMass / 1000;

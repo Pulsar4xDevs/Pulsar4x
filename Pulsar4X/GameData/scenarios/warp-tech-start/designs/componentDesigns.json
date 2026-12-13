@@ -412,6 +412,7 @@
       "Name": "Prox Frag 5kg",
       "TemplateId": "missile-warhead-he",
       "Properties": [
+        { "Key": "Diameter", "Value": 250 },
         { "Key": "Explosive Mass", "Value": 2 },
         { "Key": "Frag Mass", "Value": 0.1 },
         { "Key": "Frag Count", "Value": 30 },
@@ -549,6 +550,7 @@
       "Name": "SRB 235",
       "TemplateId": "missile-srb",
       "Properties": [
+        { "Key": "Diameter", "Value": 250 },
         { "Key": "Engine Mass", "Value": 10 }
       ]
     }

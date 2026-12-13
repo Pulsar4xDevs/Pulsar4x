@@ -3,14 +3,16 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Ships.Layout;
-using Pulsar4X.Weapons;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The missile designer's axial side view: nose left, like the ship layout canvas (<see cref="PlanTransform"/>), the casing with its nose cone and tail fins, every section
-    /// coloured like the ship layout canvas, dimensions, a scale bar, a legend and a tooltip per section. A payload bay that
-    /// carries other ordnance draws the child missile inside it. Read only.
+    /// The missile designer's axial side view, to scale: nose left, like the ship layout canvas (<see cref="PlanTransform"/>), a
+    /// finless casing with its nose cone, every section coloured like the ship layout canvas and cut into its component's Shape
+    /// zones (as the Component Designer's detail preview draws them, tapered with the nose cone), the fuel tank as propellant
+    /// inside its walls, dimensions, a scale bar, a legend and a tooltip per section. A payload bay that carries other
+    /// ordnance draws the child missile inside it. Read only.
     /// </summary>
     public static class MissileStackCanvas
     {
@@ -18,7 +20,10 @@ namespace Pulsar4X.Client
 
         static readonly Vector4 Background = new(0.06f, 0.07f, 0.09f, 1f);
         static readonly Vector4 Casing = new(0.80f, 0.84f, 0.90f, 1f);
-        static readonly Vector4 FinFill = new(0.45f, 0.48f, 0.55f, 0.85f);
+        static readonly Vector4 Skin = new(0.30f, 0.33f, 0.38f, 1f);
+
+        /// <summary>Fuel tank wall thickness as a share of the body radius.</summary>
+        const double TankWall = 0.08;
 
         public static void Display(string id, MissileStackGeometry geometry, Vector2 size)
         {
@@ -53,26 +58,28 @@ namespace Pulsar4X.Client
                 Tooltip(hit);
         }
 
-        /// <summary>Draws one stack (sections, casing, fins). Called again, shifted and smaller, for a payload bay's child.</summary>
+        /// <summary>Draws one stack (sections, their zones, casing). Called again, shifted and smaller, for a payload bay's child.</summary>
         static void DrawStack(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry geometry, PlacedSection? hit, bool labels)
         {
-            foreach (var fin in geometry.Fins())
-            {
-                draw.AddTriangleFilled(t.ToScreen(fin.A), t.ToScreen(fin.B), t.ToScreen(fin.C), ImGui.GetColorU32(FinFill));
-                draw.AddTriangle(t.ToScreen(fin.A), t.ToScreen(fin.B), t.ToScreen(fin.C), ImGui.GetColorU32(Casing), 1f);
-            }
-
             foreach (var placed in geometry.Sections)
             {
                 bool isHover = ReferenceEquals(placed, hit);
                 var colour = ShipLayoutView.ColourOf(MissileStackView.ColourGroupOf(placed.Section.Kind));
                 var points = geometry.SliceOutline(placed.TailX_m, placed.NoseX_m).Select(t.ToScreen).ToArray();
-                if (points.Length >= 3)
-                {
-                    draw.AddConvexPolyFilled(ref points[0], points.Length, ImGui.GetColorU32(colour with { W = isHover ? 0.95f : 0.70f }));
-                    draw.AddPolyline(ref points[0], points.Length,
-                        ImGui.GetColorU32(isHover ? new Vector4(1f, 1f, 1f, 1f) : new Vector4(0f, 0f, 0f, 0.6f)), ImDrawFlags.Closed, isHover ? 2f : 1f);
-                }
+                if (points.Length < 3)
+                    continue;
+
+                if (placed.Section.Kind == MissileSectionKind.Fuel)
+                    DrawFuelTank(draw, t, geometry, placed, colour, points);
+                else if (placed.Section.Shape is { } shape && shape.Zones.Count > 0)
+                    DrawZones(draw, t, geometry, placed, shape, colour, points);
+                else
+                    draw.AddConvexPolyFilled(ref points[0], points.Length, ImGui.GetColorU32(colour with { W = 0.70f }));
+
+                if (isHover)
+                    draw.AddConvexPolyFilled(ref points[0], points.Length, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.15f)));
+                draw.AddPolyline(ref points[0], points.Length,
+                    ImGui.GetColorU32(isHover ? new Vector4(1f, 1f, 1f, 1f) : new Vector4(0f, 0f, 0f, 0.6f)), ImDrawFlags.Closed, isHover ? 2f : 1f);
 
                 foreach (var child in placed.Section.Children)
                     DrawChild(draw, t, geometry, placed, child);
@@ -87,7 +94,8 @@ namespace Pulsar4X.Client
                 if (textSize.X + 6f < b.X - a.X && textSize.Y + 4f < b.Y - a.Y)
                 {
                     var at = placed.Section.Children.Count > 0 ? new Vector2((a.X + b.X) / 2 - textSize.X / 2, b.Y - textSize.Y - 2f) : (a + b) / 2 - textSize / 2;
-                    draw.AddText(at, ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.9f)), label);
+                    draw.AddRectFilled(at - new Vector2(2f, 1f), at + textSize + new Vector2(2f, 1f), ImGui.GetColorU32(new Vector4(0f, 0f, 0f, 0.55f)));
+                    draw.AddText(at, ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.95f)), label);
                 }
             }
 
@@ -96,13 +104,65 @@ namespace Pulsar4X.Client
                 draw.AddPolyline(ref outline[0], outline.Length, ImGui.GetColorU32(Casing), ImDrawFlags.Closed, 2f);
         }
 
-        /// <summary>The child ordnance of a payload bay, drawn at 80% of the bay's length and inside its diameter.</summary>
+        /// <summary>
+        /// The section's Shape zones, projected into its length and designed diameter as the detail preview projects them. Zones
+        /// wholly in the cylinder keep their own look; in the nose cone each is clipped to the casing so it tapers.
+        /// </summary>
+        static void DrawZones(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry geometry, PlacedSection placed, ComponentShapeSpec shape,
+            Vector4 colour, Vector2[] slice)
+        {
+            // The casing skin behind a part narrower than the body.
+            draw.AddConvexPolyFilled(ref slice[0], slice.Length, ImGui.GetColorU32(Skin with { W = 0.9f }));
+
+            double scale = placed.Section.Length_m > 0 ? placed.Length_m / placed.Section.Length_m : 1;
+            double width = placed.Section.Diameter_m > 0 ? Math.Min(placed.Section.Diameter_m * scale, geometry.Diameter_m) : geometry.Diameter_m;
+            var placement = new SlotPlacement
+            {
+                SlotId = "missile-section",
+                ComponentDesignId = placed.Section.ComponentDesignId ?? "",
+                RectM = RectM.FromMinMax(placed.TailX_m, -width / 2, placed.NoseX_m, width / 2),
+                RotationDeg = 0,
+            };
+            bool inCone = placed.NoseX_m > geometry.Length_m - geometry.NoseLength_m + 1e-9;
+            foreach (var piece in ShipLayoutShapes.Project(placement, shape))
+            {
+                var rgb = ShipLayoutShapes.ZoneColour(piece.Zone, colour);
+                if (!inCone)
+                {
+                    ComponentDetailPreview.DrawZone(draw, t.ToScreen, piece, rgb, 0.85f);
+                    continue;
+                }
+                var clipped = geometry.ClipToCasing(piece.Bounds).Select(t.ToScreen).ToArray();
+                if (clipped.Length < 3)
+                    continue;
+                draw.AddConvexPolyFilled(ref clipped[0], clipped.Length, ImGui.GetColorU32(rgb with { W = 0.85f }));
+                draw.AddPolyline(ref clipped[0], clipped.Length, ImGui.GetColorU32(new Vector4(rgb.X * 0.45f, rgb.Y * 0.45f, rgb.Z * 0.45f, 0.9f)), ImDrawFlags.Closed, 1f);
+            }
+        }
+
+        /// <summary>The fuel tank: its walls in the tank colour and the propellant filling the inside.</summary>
+        static void DrawFuelTank(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry geometry, PlacedSection placed, Vector4 colour, Vector2[] slice)
+        {
+            draw.AddConvexPolyFilled(ref slice[0], slice.Length, ImGui.GetColorU32(colour with { W = 0.45f }));
+            double wall = Math.Min(TankWall * geometry.Radius_m, placed.Length_m / 4);
+            var inside = RectM.FromMinMax(placed.TailX_m + wall, -geometry.Radius_m + wall, placed.NoseX_m - wall, geometry.Radius_m - wall);
+            var propellant = geometry.ClipToCasing(inside).Select(t.ToScreen).ToArray();
+            if (propellant.Length >= 3)
+                draw.AddConvexPolyFilled(ref propellant[0], propellant.Length, ImGui.GetColorU32(colour with { W = 0.9f }));
+        }
+
+        /// <summary>
+        /// The child ordnance of a payload bay, at true size (shrunk only when it would not fit in 80% of the bay's length and
+        /// diameter), centred in the bay.
+        /// </summary>
         static void DrawChild(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry parent, PlacedSection bay, MissileStack child)
         {
-            double length = bay.Length_m * 0.8;
-            double diameter = Math.Min(length / MissileBody.LengthToDiameter, parent.Diameter_m * 0.5);
-            var childGeometry = MissileStackView.Layout(child, length, diameter);
-            double offsetX = bay.TailX_m + bay.Length_m * 0.1;
+            if (child.Length_m <= 0 || child.Diameter_m <= 0)
+                return;
+            double bayScale = bay.Section.Length_m > 0 ? bay.Length_m / bay.Section.Length_m : 1;
+            double scale = Math.Min(bayScale, Math.Min(bay.Length_m * 0.8 / child.Length_m, parent.Diameter_m * 0.8 / child.Diameter_m));
+            var childGeometry = MissileStackView.Layout(child, scale);
+            double offsetX = bay.TailX_m + (bay.Length_m - childGeometry.Length_m) / 2;
             var shifted = t with { MaxX = t.MaxX - offsetX };
             DrawStack(draw, shifted, childGeometry, null, labels: false);
         }
@@ -111,7 +171,7 @@ namespace Pulsar4X.Client
         {
             uint colour = ImGui.GetColorU32(Styles.NeutralColor);
             // Below the stack: +Y is down the screen (see PlanTransform).
-            double y = geometry.Radius_m + geometry.FinSpan_m;
+            double y = geometry.Radius_m;
             var a = t.ToScreen(0, y) + new Vector2(0, 8f);
             var b = t.ToScreen(geometry.Length_m, y) + new Vector2(0, 8f);
             draw.AddLine(a, b, colour, 1f);

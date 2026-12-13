@@ -6,6 +6,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Movement;
 using Pulsar4X.Sensors;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Weapons;
 using OVector3 = Pulsar4X.Orbital.Vector3;
 
@@ -27,6 +28,9 @@ namespace Pulsar4X.Client
     /// <summary>
     /// One section of the missile stack. <see cref="Children"/> is the nested-payload slot: the stacks of the ordnance a
     /// payload bay carries (one entry per child design, <see cref="ChildCount"/> copies of each). Empty for every other kind.
+    /// <see cref="Length_m"/> is its real axial length (<see cref="MissileBody"/>), <see cref="Diameter_m"/> the diameter it
+    /// was designed to (the body diameter for a part that fills it), and <see cref="Shape"/> its component's resolved
+    /// Shape zones, drawn inside the section (null for the fuel tank or a part without one).
     /// </summary>
     public sealed record MissileStackSection(
         MissileSectionKind Kind,
@@ -35,12 +39,18 @@ namespace Pulsar4X.Client
         int Count,
         string? ComponentDesignId,
         IReadOnlyList<MissileStack> Children,
-        int ChildCount = 0);
+        int ChildCount = 0,
+        double Length_m = 0,
+        double Diameter_m = 0,
+        ComponentShapeSpec? Shape = null);
 
-    /// <summary>A missile as the stack view sees it: its sections nose to tail.</summary>
-    public sealed record MissileStack(string Name, IReadOnlyList<MissileStackSection> Sections)
+    /// <summary>A missile as the stack view sees it: its sections nose to tail, and its body diameter.</summary>
+    public sealed record MissileStack(string Name, IReadOnlyList<MissileStackSection> Sections, double Diameter_m = 0)
     {
         public double Mass_kg => Sections.Sum(s => s.Mass_kg);
+
+        /// <summary>The body length: the section lengths end to end.</summary>
+        public double Length_m => Sections.Sum(s => s.Length_m);
     }
 
     /// <summary>A section placed along the body: x from the tail (0) to the nose tip (body length).</summary>
@@ -49,13 +59,14 @@ namespace Pulsar4X.Client
         public double Length_m => NoseX_m - TailX_m;
     }
 
-    /// <summary>The axial side view of a missile: +X nose, Y radial. Pure numbers, no ImGui.</summary>
+    /// <summary>
+    /// The axial side view of a missile: +X nose, Y radial. A finless space missile: a cylinder with a tapered nose cone;
+    /// the engine section draws its own nozzle. Pure numbers, no ImGui.
+    /// </summary>
     public sealed record MissileStackGeometry(
         double Length_m,
         double Diameter_m,
         double NoseLength_m,
-        double FinLength_m,
-        double FinSpan_m,
         IReadOnlyList<PlacedSection> Sections)
     {
         public double Radius_m => Diameter_m / 2;
@@ -71,8 +82,8 @@ namespace Pulsar4X.Client
             return Radius_m * (Length_m - x) / NoseLength_m;
         }
 
-        /// <summary>Everything drawn: the body, the fins outside it.</summary>
-        public RectM Bounds => RectM.FromMinMax(0, -Radius_m - FinSpan_m, Length_m, Radius_m + FinSpan_m);
+        /// <summary>Everything drawn: the body. Nothing sticks out of it.</summary>
+        public RectM Bounds => RectM.FromMinMax(0, -Radius_m, Length_m, Radius_m);
 
         /// <summary>
         /// The convex outline of the casing between <paramref name="tailX"/> and <paramref name="noseX"/>, clockwise from the
@@ -99,23 +110,44 @@ namespace Pulsar4X.Client
             return outline;
         }
 
-        /// <summary>The two tail fins as triangles (root along the body, tip outward), upper then lower.</summary>
-        public (Vec2 A, Vec2 B, Vec2 C)[] Fins()
+        /// <summary>
+        /// The part of <paramref name="rect"/> inside the casing, as a convex outline (empty when they do not meet): the
+        /// casing slice over the rectangle's length, cut by its top and bottom edges. A zone drawn in the nose cone tapers with it.
+        /// </summary>
+        public List<Vec2> ClipToCasing(RectM rect)
         {
-            if (FinLength_m <= 0 || FinSpan_m <= 0)
-                return Array.Empty<(Vec2, Vec2, Vec2)>();
-            double r = Radius_m;
-            return new[]
+            if (rect.MaxX <= 0 || rect.MinX >= Length_m || rect.MaxX <= rect.MinX)
+                return new List<Vec2>();
+            var outline = SliceOutline(rect.MinX, rect.MaxX);
+            outline = ClipBelow(outline, rect.MaxY, 1);
+            return ClipBelow(outline, rect.MinY, -1);
+        }
+
+        /// <summary>Keeps the part of a convex polygon where sign x y is at most sign x <paramref name="limit"/> (Sutherland-Hodgman, one edge).</summary>
+        static List<Vec2> ClipBelow(List<Vec2> polygon, double limit, double sign)
+        {
+            var result = new List<Vec2>();
+            for (int i = 0; i < polygon.Count; i++)
             {
-                (new Vec2(0, r), new Vec2(FinLength_m, r), new Vec2(0, r + FinSpan_m)),
-                (new Vec2(0, -r), new Vec2(FinLength_m, -r), new Vec2(0, -r - FinSpan_m)),
-            };
+                var a = polygon[i];
+                var b = polygon[(i + 1) % polygon.Count];
+                bool aIn = sign * a.Y <= sign * limit;
+                bool bIn = sign * b.Y <= sign * limit;
+                if (aIn)
+                    result.Add(a);
+                if (aIn != bIn)
+                {
+                    double t = (limit - a.Y) / (b.Y - a.Y);
+                    result.Add(new Vec2(a.X + t * (b.X - a.X), limit));
+                }
+            }
+            return result;
         }
     }
 
     /// <summary>
-    /// Builds the missile stack from component rows, lays it out along the body, and classifies parts. Body size follows
-    /// <see cref="MissileBody"/>, so the view shows the cylinder the engine flies and hits. No ImGui.
+    /// Builds the missile stack from component rows, lays it out along the body, and classifies parts. Body size and every
+    /// section length follow <see cref="MissileBody"/>, so the view shows the body the engine flies and hits. No ImGui.
     /// </summary>
     public static class MissileStackView
     {
@@ -125,13 +157,6 @@ namespace Pulsar4X.Client
         /// <summary>Nose cone length over body diameter, capped by <see cref="MaxNoseFraction"/> of the body.</summary>
         public const double NoseLengthToDiameter = 1.5;
         public const double MaxNoseFraction = 0.3;
-
-        /// <summary>Fin root length and span as fractions of the body length and diameter.</summary>
-        public const double FinLengthFraction = 0.12;
-        public const double FinSpanToDiameter = 0.6;
-
-        /// <summary>Smallest share of the body length any section is drawn with, so a light part stays visible.</summary>
-        public const double MinSectionShare = 0.05;
 
         public static bool IsMissilePart(ComponentDesign design)
             => (design.ComponentMountType & ComponentMountType.Missile) == ComponentMountType.Missile;
@@ -188,20 +213,28 @@ namespace Pulsar4X.Client
         };
 
         /// <summary>
-        /// The stack of a missile made of <paramref name="components"/> and <paramref name="fuel_kg"/> of fuel: one section per
-        /// missile-mountable row (others are left out, as <see cref="OrdnanceDesign"/> leaves them out), plus a fuel tank,
-        /// sorted nose to tail by kind (rows of one kind keep their order). A payload bay's children are looked up through
-        /// <paramref name="findOrdnance"/> by the submunition design id.
+        /// The stack of a missile made of <paramref name="components"/> and <paramref name="fuel_kg"/> of fuel at
+        /// <paramref name="fuelDensity_kgm3"/>: one section per missile-mountable row (others are left out, as
+        /// <see cref="OrdnanceDesign"/> leaves them out), plus a fuel tank, each as long as <see cref="MissileBody.Compute"/>
+        /// makes it, sorted nose to tail by kind (rows of one kind keep their order). A payload bay's children are looked up
+        /// through <paramref name="findOrdnance"/> by the submunition design id; <paramref name="shapeOf"/> gives a part's
+        /// resolved Shape.
         /// </summary>
         public static MissileStack Build(string name, IEnumerable<(ComponentDesign design, int count)> components, double fuel_kg,
-            Func<string, OrdnanceDesign?>? findOrdnance = null, int depth = 0)
+            Func<string, OrdnanceDesign?>? findOrdnance = null, int depth = 0,
+            double fuelDensity_kgm3 = MissileBody.FallbackFuelDensity_kgm3, Func<ComponentDesign, ComponentShapeSpec?>? shapeOf = null)
         {
+            var body = MissileBody.Compute(components, fuel_kg, fuelDensity_kgm3);
             var sections = new List<MissileStackSection>();
-            foreach (var (design, count) in components)
+            foreach (var part in body.Sections)
             {
-                if (!IsMissilePart(design) || count <= 0)
+                if (part.Design == null)
+                {
+                    sections.Add(new MissileStackSection(MissileSectionKind.Fuel, "Fuel", Math.Max(0, fuel_kg), 1, null, Array.Empty<MissileStack>(),
+                        Length_m: part.Length_m, Diameter_m: part.Diameter_m));
                     continue;
-                var kind = KindOf(design);
+                }
+                var design = part.Design;
                 var children = new List<MissileStack>();
                 int childCount = 0;
                 if (PayloadOf(design) is OrdnanceSubmunitionsPayload sub)
@@ -209,58 +242,45 @@ namespace Pulsar4X.Client
                     childCount = sub.Count;
                     var child = findOrdnance != null && !string.IsNullOrEmpty(sub.DesignId) ? findOrdnance(sub.DesignId) : null;
                     if (child != null && depth + 1 < MaxNestingDepth)
-                        children.Add(Build(child.Name, child.Components, child.WetMass - child.DryMass, findOrdnance, depth + 1));
+                    {
+                        double childDensity = child.FuelDensity_kgm3 > 0 ? child.FuelDensity_kgm3 : MissileBody.FallbackFuelDensity_kgm3;
+                        children.Add(Build(child.Name, child.Components, child.WetMass - child.DryMass, findOrdnance, depth + 1, childDensity, shapeOf));
+                    }
                 }
-                sections.Add(new MissileStackSection(kind, design.Name, design.MassPerUnit * (double)count, count, design.UniqueID, children, childCount));
+                sections.Add(new MissileStackSection(KindOf(design), design.Name, design.MassPerUnit * (double)part.Count, part.Count, design.UniqueID,
+                    children, childCount, part.Length_m, part.Diameter_m, shapeOf?.Invoke(design)));
             }
-            if (fuel_kg > 0)
-                sections.Add(new MissileStackSection(MissileSectionKind.Fuel, "Fuel", fuel_kg, 1, null, Array.Empty<MissileStack>()));
 
             var ordered = sections.Select((s, i) => (s, i)).OrderBy(p => (int)p.s.Kind).ThenBy(p => p.i).Select(p => p.s).ToList();
-            return new MissileStack(name, ordered);
+            return new MissileStack(name, ordered, body.Diameter_m);
         }
 
         /// <summary>
-        /// Places the sections along a body of <paramref name="length_m"/> x <paramref name="diameter_m"/>, the first section
-        /// at the nose. Each section's length is its share of the stack's mass, raised to at least <see cref="MinSectionShare"/>
-        /// and scaled back so the shares fill the body exactly. A massless stack shares the body equally.
+        /// Places the sections along the body, the first section at the nose, each at its own length, all scaled by
+        /// <paramref name="scale"/> (1 is true size). The body length is the sum of the section lengths.
         /// </summary>
-        public static MissileStackGeometry Layout(MissileStack stack, double length_m, double diameter_m)
+        public static MissileStackGeometry Layout(MissileStack stack, double scale = 1)
         {
-            length_m = double.IsFinite(length_m) && length_m > 0 ? length_m : 0;
-            diameter_m = double.IsFinite(diameter_m) && diameter_m > 0 ? diameter_m : 0;
-            double nose = Math.Min(NoseLengthToDiameter * diameter_m, MaxNoseFraction * length_m);
-            double finLength = FinLengthFraction * length_m;
-            double finSpan = FinSpanToDiameter * diameter_m;
+            scale = double.IsFinite(scale) && scale > 0 ? scale : 0;
+            double length = stack.Length_m * scale;
+            double diameter = stack.Diameter_m * scale;
+            length = double.IsFinite(length) && length > 0 ? length : 0;
+            diameter = double.IsFinite(diameter) && diameter > 0 ? diameter : 0;
+            double nose = Math.Min(NoseLengthToDiameter * diameter, MaxNoseFraction * length);
 
             var placed = new List<PlacedSection>();
-            int n = stack.Sections.Count;
-            if (n > 0 && length_m > 0)
+            if (length > 0)
             {
-                double total = stack.Sections.Sum(s => Math.Max(0, s.Mass_kg));
-                var shares = stack.Sections.Select(s => total > 0 ? Math.Max(0, s.Mass_kg) / total : 1.0 / n).ToArray();
-                double floor = Math.Min(MinSectionShare, 1.0 / n);
-                for (int i = 0; i < n; i++)
-                    shares[i] = Math.Max(shares[i], floor);
-                double sum = shares.Sum();
-
-                double x = length_m;
-                for (int i = 0; i < n; i++)
+                double x = length;
+                for (int i = 0; i < stack.Sections.Count; i++)
                 {
-                    double len = length_m * shares[i] / sum;
-                    double tail = i == n - 1 ? 0 : Math.Max(0, x - len);
+                    double len = Math.Max(0, stack.Sections[i].Length_m * scale);
+                    double tail = i == stack.Sections.Count - 1 ? 0 : Math.Max(0, x - len);
                     placed.Add(new PlacedSection(stack.Sections[i], tail, x));
                     x = tail;
                 }
             }
-            return new MissileStackGeometry(length_m, diameter_m, nose, finLength, finSpan, placed);
-        }
-
-        /// <summary>Body length and diameter the engine uses for these components (<see cref="MissileBody"/>).</summary>
-        public static (double Volume_m3, double Length_m, double Diameter_m) BodyOf(IEnumerable<(ComponentDesign design, int count)> components, double wetMass_kg)
-        {
-            double volume = MissileBody.ComputeVolume_m3(components, wetMass_kg);
-            return (volume, MissileBody.BodyLength_m(volume), 2 * MissileBody.BodyRadius_m(volume));
+            return new MissileStackGeometry(length, diameter, nose, placed);
         }
 
         /// <summary>The section whose x range holds <paramref name="x"/> (nose-most wins on a shared edge).</summary>

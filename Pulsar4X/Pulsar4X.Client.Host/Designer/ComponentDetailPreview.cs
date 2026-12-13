@@ -168,7 +168,7 @@ namespace Pulsar4X.Client
             }
         }
 
-        static void DrawZone(ImDrawListPtr draw, Func<double, double, Vector2> s, ZonePiece piece, Vector4 rgb, float alpha)
+        internal static void DrawZone(ImDrawListPtr draw, Func<double, double, Vector2> s, ZonePiece piece, Vector4 rgb, float alpha)
         {
             var r = piece.Bounds;
             var a = s(r.MaxX, r.MinY);
