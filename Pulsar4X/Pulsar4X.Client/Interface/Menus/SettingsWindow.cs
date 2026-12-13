@@ -13,6 +13,9 @@ namespace Pulsar4X.Client
         List<List<UserOrbitSettings>> _userOrbitSettingsMtx;
         //UserOrbitSettings _userOrbitSettings;
         private bool _showSizesDemo = false;
+        /// <summary>The running or last damage auto-tune (off the UI thread), and whether its result was applied.</summary>
+        private System.Threading.Tasks.Task<string>? _damageAutoTune;
+        private bool _damageAutoTuneApplied;
         private bool _showSelectorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
@@ -454,9 +457,67 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 SetTooltipUnformatted(forcedSingle
                     ? "EnforceSingleThread is on, so the damage engine uses 1 thread."
-                    : "Threads the damage engine may use.\nAuto lets the engine pick its own default; 1 to " + maxThreads + " asks for that many.");
+                    : "Threads the damage engine may use on one hit.\nAuto uses this CPU's auto-tuned value, or 1 when it has none; 1 to " + maxThreads + " asks for that many.");
+
+            int chosenShips = Math.Clamp(rules.MaxConcurrentShipResolves, 0, maxThreads);
+            string shipsPreview = forcedSingle ? "1 (single-thread mode)" : chosenShips == 0 ? "Auto" : chosenShips.ToString();
             if (forcedSingle)
-                ImGui.TextDisabled("(1 \u2014 single-thread mode)");
+                ImGui.BeginDisabled();
+            if (ImGui.BeginCombo("Parallel Ship Resolves##damage-engine-ships", shipsPreview))
+            {
+                if (ImGui.Selectable("Auto", chosenShips == 0))
+                    _uiState.Lifecycle.ApplyGameRules(rules with { MaxConcurrentShipResolves = 0 });
+                if (chosenShips == 0)
+                    ImGui.SetItemDefaultFocus();
+                for (int n = 1; n <= maxThreads; n++)
+                {
+                    bool selected = chosenShips == n;
+                    if (ImGui.Selectable(n.ToString(), selected))
+                        _uiState.Lifecycle.ApplyGameRules(rules with { MaxConcurrentShipResolves = n });
+                    if (selected)
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
+            if (forcedSingle)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted(forcedSingle
+                    ? "EnforceSingleThread is on, so ships are resolved one at a time."
+                    : "How many different ships' hits are resolved at once in one step.\nAuto uses this CPU's auto-tuned value, or half the cores (1 to 6) when it has none.\nThe damage is the same either way; only the time it takes changes.");
+
+            ImGui.TextDisabled($"In use: {rules.EffectiveThreadsPerHit} thread{(rules.EffectiveThreadsPerHit == 1 ? "" : "s")} per hit, {rules.EffectiveConcurrentShips} ship{(rules.EffectiveConcurrentShips == 1 ? "" : "s")} at once");
+            ImGui.TextDisabled(rules.DamageTuningSummary ?? "Not auto-tuned on this CPU yet.");
+
+            bool tuning = _damageAutoTune is { IsCompleted: false };
+            if (tuning)
+                ImGui.BeginDisabled();
+            if (ImGui.Button(tuning ? "Benchmarking...##damage-autotune" : "Auto-Tune for This CPU##damage-autotune"))
+            {
+                _damageAutoTune = _uiState.Lifecycle.AutoTuneDamageEngine();
+                _damageAutoTuneApplied = false;
+            }
+            if (tuning)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                SetTooltipUnformatted("Times the damage engine on this CPU for a few seconds (threads per hit, ships at once),\nsaves the result for this machine and sets both settings above to Auto so it is used.");
+            if (_damageAutoTune is { IsCompleted: true } done)
+            {
+                if (done.IsCompletedSuccessfully)
+                {
+                    // Applied once, here on the UI thread: Auto is what uses the new profile.
+                    if (!_damageAutoTuneApplied)
+                    {
+                        _damageAutoTuneApplied = true;
+                        _uiState.Lifecycle.ApplyGameRules(rules with { DamageEngineThreads = 0, MaxConcurrentShipResolves = 0 });
+                    }
+                }
+                else
+                {
+                    ImGui.TextColored(new System.Numerics.Vector4(1f, 0.4f, 0.4f, 1f),
+                        "Auto-tune failed: " + (done.Exception?.GetBaseException().Message ?? "cancelled"));
+                }
+            }
 
             bool useSimpleOutOfView = rules.UseSimpleForOutOfViewNpcCombat;
             if (ImGui.Checkbox("Use Simple for out-of-view NPC combat", ref useSimpleOutOfView))

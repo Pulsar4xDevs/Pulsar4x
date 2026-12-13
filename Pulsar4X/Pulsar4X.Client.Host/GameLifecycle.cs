@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Damage;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -59,6 +61,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         _userScenarios = userScenarios ?? new UserScenarioStore();
         Instance = this;
         ModsState.RefreshModsList(PulsarMainWindow.ModsPath);
+        // This machine's damage benchmark, if it was run here before: Auto damage settings use it when it matches this machine.
+        if (DamageTuningPath() is { } tuning)
+            DamageService.MachineProfile = DamageTuningProfile.Load(tuning);
     }
 
     /// <summary>The running engine game; dev tooling only.</summary>
@@ -353,7 +358,11 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
                 _game.Settings.UseSimpleForOutOfViewNpcCombat,
                 _game.Damage.Registry.Engines.Select(e => new DamageEngineOption(e.Id, e.DisplayName,
                     $"Version {e.Version}\nCaps: {e.Caps}\nCost: {e.Cost}")).ToList(),
-                _game.Settings.DamageEngineThreads);
+                _game.Settings.DamageEngineThreads,
+                _game.Settings.MaxConcurrentShipResolves,
+                DamageService.ResolveEffectiveThreads(_game.Settings.DamageEngineThreads, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.ResolveConcurrentShips(_game.Settings.MaxConcurrentShipResolves, _game.Settings.EnforceSingleThread, DamageService.MachineProfile),
+                DamageService.MachineProfile is { } profile && profile.MatchesThisMachine() ? profile.Summary : null);
 
     public void ApplyGameRules(GameRules rules)
     {
@@ -369,9 +378,34 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
         int threads = Math.Clamp(rules.DamageEngineThreads, 0, Math.Max(1, Environment.ProcessorCount));
         bool threadsChanged = threads != _game.Settings.DamageEngineThreads;
         _game.Settings.DamageEngineThreads = threads;
+        _game.Settings.MaxConcurrentShipResolves = Math.Clamp(rules.MaxConcurrentShipResolves, 0, Math.Max(1, Environment.ProcessorCount));
         // Engines read their thread count when they are created, so drop them when it (or single-thread mode) changed.
         if (threadsChanged || rules.EnforceSingleThread != wasSingleThread)
             _game.Damage.ResetEngines();
+    }
+
+    /// <summary>This machine's damage tuning profile file in the client's settings folder, or null when there is no settings folder.</summary>
+    static string? DamageTuningPath()
+    {
+        string? appData = PulsarMainWindow.GetAppDataPath();
+        return string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, DamageTuningProfile.FileName);
+    }
+
+    public Task<string>? AutoTuneDamageEngine()
+    {
+        if (_game == null) return null;
+        var registry = _game.Damage.Registry;
+        string engineId = string.IsNullOrEmpty(_game.Settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : _game.Settings.DamageEngineId;
+        string? path = DamageTuningPath();
+        return Task.Run(() =>
+        {
+            var profile = DamageEngineAutoTuner.Run(registry, engineId);
+            if (path != null)
+                profile.Save(path);
+            // Auto settings pick it up on the next hit; engines made for another thread count are made again then.
+            DamageService.MachineProfile = profile;
+            return profile.Summary;
+        });
     }
 
     public bool TryGetDesignData(out FactionInfoDB info, out FactionTechDB techs)

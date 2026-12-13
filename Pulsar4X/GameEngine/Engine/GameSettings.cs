@@ -203,11 +203,20 @@ namespace Pulsar4X.Engine
         public string DamageEngineId { get; set; } = Pulsar4X.Damage.DamageEngineRegistry.DefaultEngineId;
 
         /// <summary>
-        /// Threads the damage engine may use: 0 (the default) is Auto, so the engine picks its own default; 1..N
+        /// Threads the damage engine may use on one hit: 0 (the default) is Auto, which uses this machine's auto-tuned
+        /// value (<see cref="Pulsar4X.Damage.DamageService.MachineProfile"/>) or else 1; 1..N
         /// (N = <see cref="Environment.ProcessorCount"/>) asks for that many. <see cref="EnforceSingleThread"/> forces 1.
         /// See <see cref="Pulsar4X.Damage.DamageService.ResolveEffectiveThreads"/>.
         /// </summary>
         public int DamageEngineThreads { get; set; } = 0;
+
+        /// <summary>
+        /// How many different ships' hits the damage engine may resolve at once in one step: 0 (the default) is Auto, which
+        /// uses this machine's auto-tuned value or else half the processors (1 to 6); 1..N asks for that many.
+        /// <see cref="EnforceSingleThread"/> forces 1. The result does not depend on it, only the wall time does.
+        /// See <see cref="Pulsar4X.Damage.DamageService.ResolveConcurrentShips"/>.
+        /// </summary>
+        public int MaxConcurrentShipResolves { get; set; } = 0;
 
         /// <summary>Options handed to the damage engine when it is created. Keys are engine specific.</summary>
         public Dictionary<string, string> DamageEngineOptions { get; set; } = new();

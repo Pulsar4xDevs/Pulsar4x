@@ -581,6 +581,7 @@ public class FeedbackServiceTests
         public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
         public GameRules? GetGameRules() => null;
         public void ApplyGameRules(GameRules rules) { }
+        public System.Threading.Tasks.Task<string>? AutoTuneDamageEngine() => null;
     }
 
     static (FakeLifecycle Life, FeedbackGame Game, Func<int> Resumes) GameWithClock(bool running, bool fail = false)

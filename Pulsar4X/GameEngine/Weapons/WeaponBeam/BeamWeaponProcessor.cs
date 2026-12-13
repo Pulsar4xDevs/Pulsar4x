@@ -24,11 +24,14 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
     public int ProcessManager(EntityManager manager, int deltaSeconds)
     {
         var dbs = manager.GetAllDataBlobsOfType<BeamInfoDB>();
+        // Every beam arriving this step is resolved together, so hits on different ships resolve at once.
+        var hits = manager.Game.Damage.BeginQueue();
         foreach (BeamInfoDB db in dbs)
         {
             if(db.OwningEntity.IsValid)
-                UpdateBeam(db, deltaSeconds);
+                UpdateBeam(db, deltaSeconds, hits);
         }
+        hits.ResolveAll();
 
         return dbs.Count;
     }
@@ -39,7 +42,11 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
 
 
 
-    public static void UpdateBeam(BeamInfoDB beamInfo, int seconds)
+    /// <summary>
+    /// Moves the beam, or hits or misses its target. A hit goes into <paramref name="hits"/> when given (the caller resolves
+    /// it), else it is resolved at once.
+    /// </summary>
+    public static void UpdateBeam(BeamInfoDB beamInfo, int seconds, DamageQueue? hits = null)
     {
         if(!beamInfo.TargetEntity.IsValid)
         {
@@ -90,7 +97,10 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
                 break;
             case BeamInfoDB.BeamStates.AtTarget:
                     futurePosTime = WeaponUtils.PredictTargetPositionAndTime(0.0, nowTime, beamInfo.TargetEntity);
-                    OnHit(beamInfo, state, nowTime, futurePosTime);
+                    var queue = hits ?? beamInfo.OwningEntity.Manager.Game.Damage.BeginQueue();
+                    OnHit(beamInfo, state, nowTime, futurePosTime, queue);
+                    if (hits == null)
+                        queue.ResolveAll();
                 break;
             case BeamInfoDB.BeamStates.MissedTarget:
                 UpdatePhysics(beamInfo, seconds);
@@ -113,7 +123,11 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         return (beamInfo.OwningEntity.Manager as StarSystem).RNGNextBool(tohit);
     }
 
-    private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime)
+    /// <summary>
+    /// Queues the beam's pulse on the target in <paramref name="queue"/> and removes the beam; the outcome is published when
+    /// the queue resolves it. Nothing is published when an earlier hit in the queue destroyed the target.
+    /// </summary>
+    private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime, DamageQueue queue)
     {
         // The beam's travel direction, turned into the target's ship frame. Its whole energy arrives as one pulse.
         var target = beamInfo.TargetEntity;
@@ -130,42 +144,40 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
             WavelengthNm: beamInfo.WavelengthNm,
             BeamRadiusM: BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM),
             SourceId: beamInfo.FiredBy.ToString());
-        var damageResult = target.Manager.Game.Damage.ResolveAndApply(target, new DamageEvent[] { hit }, attacker);
-
-        if(damageResult.ShipDestroyed)
+        // Read now: the beam entity is destroyed before the queue resolves.
+        var game = beamInfo.OwningEntity.Manager.Game;
+        int firedByFaction = beamInfo.OwningEntity.FactionOwnerID;
+        string systemId = beamInfo.OwningEntity.Manager.ManagerID;
+        var parties = new List<int>() { firedByFaction, target.FactionOwnerID };
+        queue.Add(target, new DamageEvent[] { hit }, attacker, null, damageResult =>
         {
-            // Target was destroyed
-            beamInfo.OwningEntity.Manager.Game.Events.Publish(
-                Event.Create(
-                    EventType.TargetDestroyed,
-                    nowTime,
-                    "Target has been destroyed",
-                    beamInfo.OwningEntity.FactionOwnerID,
-                    beamInfo.OwningEntity.Manager.ManagerID,
-                    beamInfo.TargetEntity.Id,
-                    new List<int>()
-                    {
-                        beamInfo.OwningEntity.FactionOwnerID,
-                        beamInfo.TargetEntity.FactionOwnerID
-                    }));
-        }
-        else if(damageResult.ComponentsDamaged > 0)
-        {
-            // Target took damage
-            beamInfo.OwningEntity.Manager.Game.Events.Publish(
-                Event.Create(
-                    EventType.TargetHit,
-                    nowTime,
-                    $"Target hit: {damageResult.ComponentsDamaged} components damaged, {damageResult.ComponentsDestroyed} destroyed",
-                    beamInfo.OwningEntity.FactionOwnerID,
-                    beamInfo.OwningEntity.Manager.ManagerID,
-                    beamInfo.TargetEntity.Id,
-                    new List<int>()
-                    {
-                        beamInfo.OwningEntity.FactionOwnerID,
-                        beamInfo.TargetEntity.FactionOwnerID
-                    }));
-        }
+            if(damageResult.ShipDestroyed)
+            {
+                // Target was destroyed
+                game.Events.Publish(
+                    Event.Create(
+                        EventType.TargetDestroyed,
+                        nowTime,
+                        "Target has been destroyed",
+                        firedByFaction,
+                        systemId,
+                        target.Id,
+                        parties));
+            }
+            else if(damageResult.ComponentsDamaged > 0)
+            {
+                // Target took damage
+                game.Events.Publish(
+                    Event.Create(
+                        EventType.TargetHit,
+                        nowTime,
+                        $"Target hit: {damageResult.ComponentsDamaged} components damaged, {damageResult.ComponentsDestroyed} destroyed",
+                        firedByFaction,
+                        systemId,
+                        target.Id,
+                        parties));
+            }
+        });
 
         // Remove the beam from the game
         beamInfo.OwningEntity.Destroy();

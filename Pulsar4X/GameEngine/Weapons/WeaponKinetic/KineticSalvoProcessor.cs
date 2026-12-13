@@ -31,11 +31,14 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     public int ProcessManager(EntityManager manager, int deltaSeconds)
     {
         var dbs = manager.GetAllDataBlobsOfType<KineticSalvoDB>();
+        // Every salvo landing this step is resolved together, so hits on different ships resolve at once.
+        var hits = manager.Game.Damage.BeginQueue();
         foreach (KineticSalvoDB db in dbs)
         {
             if (db.OwningEntity.IsValid)
-                UpdateSalvo(db, deltaSeconds);
+                UpdateSalvo(db, deltaSeconds, hits);
         }
+        hits.ResolveAll();
         return dbs.Count;
     }
 
@@ -43,8 +46,11 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     public TimeSpan FirstRunOffset { get; } = TimeSpan.FromSeconds(0);
     public Type GetParameterType { get; } = typeof(KineticSalvoDB);
 
-    /// <summary>Moves the salvo, or lands it when it arrives within the next <paramref name="seconds"/>.</summary>
-    public static void UpdateSalvo(KineticSalvoDB salvo, int seconds)
+    /// <summary>
+    /// Moves the salvo, or lands it when it arrives within the next <paramref name="seconds"/>. A landing's hits go into
+    /// <paramref name="hits"/> when given (the caller resolves them), else they are resolved at once.
+    /// </summary>
+    public static void UpdateSalvo(KineticSalvoDB salvo, int seconds, DamageQueue? hits = null)
     {
         if (!salvo.TargetEntity.IsValid)
         {
@@ -55,8 +61,11 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         var now = salvo.OwningEntity.StarSysDateTime;
         if (now + TimeSpan.FromSeconds(seconds) >= salvo.ArrivalTime)
         {
-            Land(salvo, salvo.ArrivalTime > now ? salvo.ArrivalTime : now);
+            var queue = hits ?? salvo.OwningEntity.Manager.Game.Damage.BeginQueue();
+            Land(salvo, salvo.ArrivalTime > now ? salvo.ArrivalTime : now, queue);
             salvo.OwningEntity.Destroy();
+            if (hits == null)
+                queue.ResolveAll();
             return;
         }
         salvo.PosDB.AbsolutePosition += salvo.VelocityVector * seconds;
@@ -88,8 +97,11 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         return entity;
     }
 
-    /// <summary>Rolls the salvo's rounds at <paramref name="at"/>, resolves the hits on the target and logs the outcome.</summary>
-    static void Land(KineticSalvoDB salvo, DateTime at)
+    /// <summary>
+    /// Rolls the salvo's rounds at <paramref name="at"/> and queues the hits on the target in <paramref name="queue"/>; the
+    /// outcome is logged when the queue resolves them. Nothing is logged when an earlier hit in the queue destroyed the target.
+    /// </summary>
+    static void Land(KineticSalvoDB salvo, DateTime at, DamageQueue queue)
     {
         var target = salvo.TargetEntity;
         var rng = new Pcg32Random(unchecked((ulong)target.Manager.RNG.NextInt64()));
@@ -98,25 +110,31 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         var landed = offsets.FindAll(o => KineticBallistics.Hits(o, radius));
 
         var game = target.Manager.Game;
-        var parties = new List<int> { salvo.OwningEntity.FactionOwnerID, target.FactionOwnerID };
+        // Read now: the salvo entity is destroyed before the queue resolves.
+        int firedByFaction = salvo.OwningEntity.FactionOwnerID;
+        string systemId = salvo.OwningEntity.Manager.ManagerID;
+        string weapon = salvo.WeaponName;
+        int rounds = salvo.Rounds;
+        var parties = new List<int> { firedByFaction, target.FactionOwnerID };
         if (landed.Count == 0)
         {
-            game.Events.Publish(Event.Create(EventType.TargetMissed, at, $"{salvo.WeaponName}: {salvo.Rounds} rounds missed",
-                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
+            game.Events.Publish(Event.Create(EventType.TargetMissed, at, $"{weapon}: {rounds} rounds missed",
+                firedByFaction, systemId, target.Id, parties));
             return;
         }
 
         var hits = ToDamageEvents(salvo, ShipFacing.GetFacing(target, at), landed);
         var attacker = target.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
-        var applied = game.Damage.ResolveAndApply(target, hits, attacker, salvo.WeaponName);
-
-        if (applied.ShipDestroyed)
-            game.Events.Publish(Event.Create(EventType.TargetDestroyed, at, "Target has been destroyed",
-                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
-        else
-            game.Events.Publish(Event.Create(EventType.TargetHit, at,
-                $"{salvo.WeaponName}: {landed.Count} of {salvo.Rounds} rounds hit, {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed",
-                salvo.OwningEntity.FactionOwnerID, salvo.OwningEntity.Manager.ManagerID, target.Id, parties));
+        queue.Add(target, hits, attacker, weapon, applied =>
+        {
+            if (applied.ShipDestroyed)
+                game.Events.Publish(Event.Create(EventType.TargetDestroyed, at, "Target has been destroyed",
+                    firedByFaction, systemId, target.Id, parties));
+            else
+                game.Events.Publish(Event.Create(EventType.TargetHit, at,
+                    $"{weapon}: {landed.Count} of {rounds} rounds hit, {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed",
+                    firedByFaction, systemId, target.Id, parties));
+        });
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -23,6 +24,12 @@ public sealed class DamageService
     readonly Game _game;
     readonly object _lock = new();
     readonly Dictionary<string, IDamageEngine> _engines = new();
+    /// <summary>Spare instances of engines that are not <see cref="DamageCaps.ThreadSafe"/>, one per parallel resolve (see <see cref="RentEngine"/>).</summary>
+    readonly Dictionary<string, Stack<IDamageEngine>> _idle = new();
+    /// <summary>Bumped whenever the created engines are dropped, so an engine rented before then is not given back.</summary>
+    int _generation;
+    /// <summary>The threads per hit the created engines were made with.</summary>
+    int _engineThreads = -1;
 
     /// <summary>The engines this game can use: "simple" and the plugin engines found by <see cref="DamageEnginePluginLoader.Shared"/>.</summary>
     public DamageEngineRegistry Registry { get; } = CreateRegistry();
@@ -48,37 +55,63 @@ public sealed class DamageService
         _game = game;
     }
 
-    /// <summary>The generic option key that carries an explicit damage thread count to engines ("1".."N"). Absent for Auto.</summary>
+    /// <summary>The generic option key that carries the damage thread count per hit to engines ("1".."N").</summary>
     public const string ThreadsOptionKey = "threads";
 
     /// <summary>
-    /// Threads handed to damage engines for the <see cref="GameSettings.DamageEngineThreads"/> setting:
-    /// 1 when <paramref name="enforceSingleThread"/> is set; the configured count (at least 1, at most
-    /// <see cref="Environment.ProcessorCount"/>) when it is above 0; otherwise 0, meaning Auto (the engine's own default).
+    /// This machine's auto-tuned damage profile (<see cref="DamageEngineAutoTuner"/>), or null when it has none. Machine wide,
+    /// never saved in a game: the client loads it from its settings folder at start and replaces it after a new benchmark.
+    /// Auto settings use it only when its <see cref="DamageTuningProfile.MachineFingerprint"/> is this machine's.
     /// </summary>
-    public static int ResolveEffectiveThreads(int configuredThreads, bool enforceSingleThread)
+    public static DamageTuningProfile? MachineProfile { get; set; }
+
+    /// <summary>
+    /// Threads handed to damage engines for one hit, for the <see cref="GameSettings.DamageEngineThreads"/> setting:
+    /// 1 when <paramref name="enforceSingleThread"/> is set; the configured count (at least 1, at most
+    /// <see cref="Environment.ProcessorCount"/>) when it is above 0; for Auto (0), the <paramref name="profile"/>'s
+    /// <see cref="DamageTuningProfile.ThreadsPerHit"/> when it was measured on this machine, else 1. Never 0: an engine
+    /// left to its own default takes every core, which is several times slower on a ship-sized grid.
+    /// </summary>
+    public static int ResolveEffectiveThreads(int configuredThreads, bool enforceSingleThread, DamageTuningProfile? profile)
     {
+        int cores = Math.Max(1, Environment.ProcessorCount);
         if (enforceSingleThread)
             return 1;
         if (configuredThreads > 0)
-            return Math.Clamp(configuredThreads, 1, Math.Max(1, Environment.ProcessorCount));
-        return 0;
+            return Math.Clamp(configuredThreads, 1, cores);
+        if (profile != null && profile.MatchesThisMachine() && profile.ThreadsPerHit > 0)
+            return Math.Clamp(profile.ThreadsPerHit, 1, cores);
+        return 1;
+    }
+
+    /// <summary>
+    /// How many ships' hits one step may resolve at once, for the <see cref="GameSettings.MaxConcurrentShipResolves"/> setting:
+    /// 1 when <paramref name="enforceSingleThread"/> is set; the configured count (at least 1, at most
+    /// <see cref="Environment.ProcessorCount"/>) when it is above 0; for Auto (0), the <paramref name="profile"/>'s
+    /// <see cref="DamageTuningProfile.MaxConcurrentShips"/> when it was measured on this machine, else half the processors, 1 to 6.
+    /// </summary>
+    public static int ResolveConcurrentShips(int configuredShips, bool enforceSingleThread, DamageTuningProfile? profile)
+    {
+        int cores = Math.Max(1, Environment.ProcessorCount);
+        if (enforceSingleThread)
+            return 1;
+        if (configuredShips > 0)
+            return Math.Clamp(configuredShips, 1, cores);
+        if (profile != null && profile.MatchesThisMachine() && profile.MaxConcurrentShips > 0)
+            return Math.Clamp(profile.MaxConcurrentShips, 1, cores);
+        return Math.Clamp(cores / 2, 1, 6);
     }
 
     /// <summary>
     /// The engine context for the current settings. <see cref="DamageEngineContext.ThreadCount"/> is the effective
-    /// count, or 0 for Auto. An explicit count (or 1 forced by single-thread mode) is also written as the generic
-    /// option "threads"; for Auto it is left out unless single-thread mode is off and the settings already carry one.
+    /// threads per hit (<see cref="ResolveEffectiveThreads"/>, at least 1), also written as the generic option "threads".
     /// </summary>
     internal DamageEngineContext BuildContext()
     {
         var settings = _game.Settings;
-        int threads = ResolveEffectiveThreads(settings.DamageEngineThreads, settings.EnforceSingleThread);
+        int threads = ResolveEffectiveThreads(settings.DamageEngineThreads, settings.EnforceSingleThread, MachineProfile);
         var options = new Dictionary<string, string>(settings.DamageEngineOptions);
-        if (threads > 0)
-            options[ThreadsOptionKey] = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        else if (settings.EnforceSingleThread)
-            options.Remove(ThreadsOptionKey);
+        options[ThreadsOptionKey] = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return new(options, threads, m => Log?.Invoke(m));
     }
 
@@ -86,7 +119,11 @@ public sealed class DamageService
     public void ResetEngines()
     {
         lock (_lock)
+        {
             _engines.Clear();
+            _idle.Clear();
+            _generation++;
+        }
     }
 
     /// <summary>The engine id a hit on <paramref name="target"/> by <paramref name="attacker"/> uses.</summary>
@@ -164,50 +201,197 @@ public sealed class DamageService
     /// </summary>
     public DamageApplication ResolveAndApply(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker = null, string? source = null)
     {
-        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0 || events.Count == 0)
-            return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, false);
+        DamageApplication? applied = null;
+        var queue = BeginQueue();
+        queue.Add(ship, events, attacker, source, a => applied = a);
+        queue.ResolveAll();
+        return applied ?? new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, false);
+    }
 
-        var scene = ShipSceneBuilder.Build(ship);
-        ulong seed = unchecked((ulong)ship.Manager.RNG.NextInt64());
-        var batch = new DamageBatch(ship.Id.ToString(), seed, events, ship.StarSysDateTime);
+    /// <summary>
+    /// A new, empty <see cref="DamageQueue"/>: hits added to it are resolved and applied together by
+    /// <see cref="DamageQueue.ResolveAll"/>, different ships at once. Use one per processor step, on the step's thread.
+    /// </summary>
+    public DamageQueue BeginQueue() => new(this);
+
+    /// <summary>One ship's hits waiting in a <see cref="DamageQueue"/>, and what preparing and resolving them gave.</summary>
+    internal sealed class QueuedHit
+    {
+        public required Entity Ship;
+        public required IReadOnlyList<DamageEvent> Events;
+        public required Entity? Attacker;
+        public required string? Source;
+        public required Action<DamageApplication>? OnApplied;
+        public required ulong Seed;
+
+        // Set by Prepare, on the calling thread.
+        public bool Gone;
+        public ShipScene Scene = null!;
+        public DamageBatch Batch = null!;
+        public DamageBudget Budget = DamageBudget.Unlimited;
+        public Dictionary<string, (string Name, float Health)>? Before;
+        public string TargetName = "";
+        public int TargetFaction;
+        public IDamageEngine Engine = null!;
+        /// <summary>The selected engine handles every hit, so the batch can be resolved off the calling thread.</summary>
+        public bool Whole;
+        public ShipDamageState Prior = null!;
+
+        // Set by the resolve, possibly on a worker thread.
+        public Resolved? Outcome;
+    }
+
+    /// <summary>What one resolve gave: the result and the engine's state to save, or the error to log. No game state is touched making it.</summary>
+    internal sealed record Resolved(DamageResult? Result, ShipDamageState? State, string? Error);
+
+    /// <summary>
+    /// Resolves and applies queued hits (see <see cref="DamageQueue.ResolveAll"/>). The hits go in rounds: each round takes
+    /// the next hit of every ship, ships in entity id order. A round's scenes and prior states are built on the calling
+    /// thread, the hits that one engine resolves whole are resolved at once (up to <see cref="ResolveConcurrentShips"/>, each
+    /// on its own engine instance unless the engine is <see cref="DamageCaps.ThreadSafe"/>), and then each is applied,
+    /// recorded and logged on the calling thread in the same order. A ship's next hit starts from what its last one left.
+    /// Nothing depends on how many resolve at once: each hit's seed was drawn when it was queued.
+    /// </summary>
+    internal void ResolveQueued(List<QueuedHit> hits)
+    {
+        var ships = hits.GroupBy(h => h.Ship.Id).OrderBy(g => g.Key).Select(g => new Queue<QueuedHit>(g)).ToList();
+        while (ships.Count > 0)
+        {
+            var round = ships.Select(q => q.Dequeue()).ToList();
+            ships.RemoveAll(q => q.Count == 0);
+
+            foreach (var hit in round)
+                Prepare(hit);
+            ResolveAtOnce(round.Where(h => !h.Gone && h.Whole).ToList());
+            foreach (var hit in round)
+                Finish(hit);
+        }
+    }
+
+    /// <summary>Builds the hit's scene, batch, budget and prior state from the ship as it is now. A ship destroyed since the hit was queued is <see cref="QueuedHit.Gone"/>.</summary>
+    void Prepare(QueuedHit hit)
+    {
+        var ship = hit.Ship;
+        if (!ship.IsValid || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0)
+        {
+            hit.Gone = true;
+            return;
+        }
+
+        hit.Scene = ShipSceneBuilder.Build(ship);
+        hit.Batch = new DamageBatch(ship.Id.ToString(), hit.Seed, hit.Events, ship.StarSysDateTime);
 
         // A hit worth replaying asks the engine for its full replay; an engine without the Replay cap ignores it.
         bool capture = ShouldCaptureReplay(ship);
-        var budget = capture ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
-        var before = capture ? instances.BySlot.ToDictionary(kv => kv.Key, kv => (kv.Value.GetName(), kv.Value.HealthPercent)) : null;
-        string targetName = capture ? ship.GetOwnersName() : "";
-        int targetFaction = ship.FactionOwnerID;
+        hit.Budget = capture ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
+        hit.Before = capture ? instances.BySlot.ToDictionary(kv => kv.Key, kv => (kv.Value.GetName(), kv.Value.HealthPercent)) : null;
+        hit.TargetName = capture ? ship.GetOwnersName() : "";
+        hit.TargetFaction = ship.FactionOwnerID;
 
-        var engine = EngineFor(EngineIdFor(ship, attacker));
-        var needed = events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
-        DamageResult? result = null;
-        DamageApplication? split = null;
-        if (engine.Info.Has(needed))
-            result = TryResolve(engine, ship, scene, batch, budget);
-        else if (engine.Info.Id != SimpleDamageEngine.EngineId && events.Any(e => engine.Info.Has(e.RequiredCap)))
-            split = ResolveSplit(engine, ship, scene, batch, budget);
-        else
-            Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
+        hit.Engine = EngineFor(EngineIdFor(ship, hit.Attacker));
+        var needed = hit.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
+        hit.Whole = hit.Engine.Info.Has(needed);
+        if (hit.Whole)
+            hit.Prior = PriorState(ship, hit.Scene, hit.Engine.Info);
+    }
 
-        DamageApplication applied;
-        if (split != null)
+    /// <summary>
+    /// Resolves <paramref name="work"/> (one hit per ship), up to <see cref="ResolveConcurrentShips"/> at once. Only the
+    /// engines run here: every input was built by <see cref="Prepare"/>, and the outcomes are applied by <see cref="Finish"/>.
+    /// </summary>
+    void ResolveAtOnce(List<QueuedHit> work)
+    {
+        if (work.Count == 0)
+            return;
+        var settings = _game.Settings;
+        int lanes = Math.Min(work.Count, ResolveConcurrentShips(settings.MaxConcurrentShipResolves, settings.EnforceSingleThread, MachineProfile));
+        var timeout = BuildContext().WatchdogTimeout ?? DefaultWatchdog;
+        if (lanes <= 1)
         {
-            applied = split;
+            foreach (var hit in work)
+                hit.Outcome = ResolveOn(hit.Engine, hit.Scene, hit.Prior, hit.Batch, hit.Budget, timeout);
+            return;
         }
-        else
+
+        int next = -1;
+        Parallel.For(0, lanes, new ParallelOptions { MaxDegreeOfParallelism = lanes }, _ =>
         {
+            // Each lane keeps the engines it rents, one per engine id, and gives them back when the round is done.
+            var rented = new Dictionary<string, (IDamageEngine Engine, int Generation)>();
+            try
+            {
+                int i;
+                while ((i = Interlocked.Increment(ref next)) < work.Count)
+                {
+                    var hit = work[i];
+                    var info = hit.Engine.Info;
+                    try
+                    {
+                        var engine = hit.Engine;
+                        if (!info.Has(DamageCaps.ThreadSafe))
+                        {
+                            if (!rented.TryGetValue(info.Id, out var lane))
+                                rented[info.Id] = lane = RentEngine(info.Id);
+                            engine = lane.Engine;
+                        }
+                        hit.Outcome = ResolveOn(engine, hit.Scene, hit.Prior, hit.Batch, hit.Budget, timeout);
+                    }
+                    catch (Exception e)
+                    {
+                        hit.Outcome = new Resolved(null, null, $"Damage engine '{info.Id}' failed: {e.GetBaseException().Message}");
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var (id, lane) in rented)
+                    ReturnEngine(id, lane.Engine, lane.Generation);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Applies the hit on the calling thread: saves the engine's state, falls back to the simple engine when the selected one
+    /// failed (or splits a batch it handles only part of, see <see cref="ResolveAndApply"/>), applies the result, records the
+    /// replay, writes the ship's log line and tells the caller. A <see cref="QueuedHit.Gone"/> hit does nothing, and the caller
+    /// is not told: its ship was destroyed by an earlier hit, as a shot landing on a ship already gone is dropped.
+    /// </summary>
+    void Finish(QueuedHit hit)
+    {
+        // Gone also when applying an earlier ship of this round took this one with it (a ship it carried).
+        if (hit.Gone || !hit.Ship.IsValid)
+            return;
+        var ship = hit.Ship;
+        var engine = hit.Engine;
+        DamageApplication applied;
+        if (hit.Whole)
+        {
+            var result = Keep(ship, hit.Outcome!);
             if (result == null || (result.Status == DamageStatus.Failed && engine.Info.Id != SimpleDamageEngine.EngineId))
             {
                 engine = EngineFor(SimpleDamageEngine.EngineId);
-                result = TryResolve(engine, ship, scene, batch, budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
+                result = TryResolve(engine, ship, hit.Scene, hit.Batch, hit.Budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
             }
             applied = DamageResultApplier.Apply(ship, result);
         }
+        else if (engine.Info.Id != SimpleDamageEngine.EngineId && hit.Events.Any(e => engine.Info.Has(e.RequiredCap)))
+        {
+            applied = ResolveSplit(engine, ship, hit.Scene, hit.Batch, hit.Budget);
+        }
+        else
+        {
+            var needed = hit.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
+            Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
+            engine = EngineFor(SimpleDamageEngine.EngineId);
+            var result = TryResolve(engine, ship, hit.Scene, hit.Batch, hit.Budget) ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed);
+            applied = DamageResultApplier.Apply(ship, result);
+        }
+
         long replay = -1;
-        if (before != null)
-            replay = Record(ship, targetName, targetFaction, scene, batch, applied, before);
-        ShipCombatLog.NoteHitTaken(ship, attacker, source ?? ShipCombatLog.SourceOf(events), events.Count, applied, replay, batch.GameTime);
-        return applied;
+        if (hit.Before != null)
+            replay = Record(ship, hit.TargetName, hit.TargetFaction, hit.Scene, hit.Batch, applied, hit.Before);
+        ShipCombatLog.NoteHitTaken(ship, hit.Attacker, hit.Source ?? ShipCombatLog.SourceOf(hit.Events), hit.Events.Count, applied, replay, hit.Batch.GameTime);
+        hit.OnApplied?.Invoke(applied);
     }
 
     /// <summary>One contiguous run of a split batch, and what resolving it gave.</summary>
@@ -405,21 +589,60 @@ public sealed class DamageService
     /// <summary>Resolves on <paramref name="engine"/>, saving its blob if it keeps one. Null when the engine threw or timed out.</summary>
     DamageResult? TryResolve(IDamageEngine engine, Entity ship, ShipScene scene, DamageBatch batch, DamageBudget budget)
     {
+        ShipDamageState prior;
         try
         {
-            using var prepared = engine.PrepareScene(scene, PriorState(ship, scene, engine.Info));
+            prior = PriorState(ship, scene, engine.Info);
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke($"Damage engine '{engine.Info.Id}' failed: {e.GetBaseException().Message}");
+            return null;
+        }
+        return Keep(ship, ResolveOn(engine, scene, prior, batch, budget, BuildContext().WatchdogTimeout ?? DefaultWatchdog));
+    }
+
+    /// <summary>On the calling thread: logs a failed resolve, or saves the engine's state of a done one. The result, or null when it failed.</summary>
+    DamageResult? Keep(Entity ship, Resolved resolved)
+    {
+        if (resolved.Result == null)
+        {
+            Log?.Invoke(resolved.Error ?? "Damage engine failed.");
+            return null;
+        }
+        try
+        {
+            if (resolved.Result.Status is DamageStatus.Completed or DamageStatus.Partial)
+                SaveState(ship, resolved.State);
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke($"Damage engine '{resolved.Result.EngineId}' failed: {e.GetBaseException().Message}");
+            return null;
+        }
+        return resolved.Result;
+    }
+
+    /// <summary>
+    /// Prepares <paramref name="scene"/> from <paramref name="prior"/> on <paramref name="engine"/>, resolves the batch and
+    /// captures the engine's state of a done resolve. Touches no game state, so it may run on any thread; the caller hands
+    /// the <see cref="Resolved"/> to <see cref="Keep"/> on its own thread. A thrown or timed-out resolve gives the error text.
+    /// </summary>
+    static Resolved ResolveOn(IDamageEngine engine, ShipScene scene, ShipDamageState prior, DamageBatch batch, DamageBudget budget, TimeSpan timeout)
+    {
+        try
+        {
+            using var prepared = engine.PrepareScene(scene, prior);
             DamageResult result;
             if (engine.Info.Has(DamageCaps.Deferred))
             {
                 // The game clock waits: this runs inside the tick, so the tick does not end until the engine answers.
-                var timeout = BuildContext().WatchdogTimeout ?? DefaultWatchdog;
                 using var cancel = new CancellationTokenSource(timeout);
                 var task = engine.ResolveAsync(prepared, batch, budget, cancel.Token);
                 if (!task.Wait(timeout))
                 {
                     cancel.Cancel();
-                    Log?.Invoke($"Damage engine '{engine.Info.Id}' timed out after {timeout}.");
-                    return null;
+                    return new Resolved(null, null, $"Damage engine '{engine.Info.Id}' timed out after {timeout}.");
                 }
                 result = task.Result;
             }
@@ -433,14 +656,14 @@ public sealed class DamageService
                     result = engine.Resolve(prepared, batch, budget);
             }
 
-            if (result.Status is DamageStatus.Completed or DamageStatus.Partial)
-                SaveState(ship, engine, prepared);
-            return result;
+            var state = result.Status is DamageStatus.Completed or DamageStatus.Partial && engine.Info.Has(DamageCaps.StateBlob)
+                ? engine.CaptureState(prepared)
+                : null;
+            return new Resolved(result, state, null);
         }
         catch (Exception e)
         {
-            Log?.Invoke($"Damage engine '{engine.Info.Id}' failed: {e.GetBaseException().Message}");
-            return null;
+            return new Resolved(null, null, $"Damage engine '{engine.Info.Id}' failed: {e.GetBaseException().Message}");
         }
     }
 
@@ -463,10 +686,9 @@ public sealed class DamageService
         return new ShipDamageState(info.Id, info.Version, scene.SceneHash, info.Id, health, null, 0);
     }
 
-    /// <summary>Keeps the engine's blob, or drops a stale one another engine wrote.</summary>
-    static void SaveState(Entity ship, IDamageEngine engine, IDamageScene prepared)
+    /// <summary>Keeps the engine's blob (<paramref name="state"/>, captured after the resolve), or drops a stale one another engine wrote.</summary>
+    static void SaveState(Entity ship, ShipDamageState? state)
     {
-        var state = engine.Info.Has(DamageCaps.StateBlob) ? engine.CaptureState(prepared) : null;
         if (state?.EngineBlob != null)
         {
             ship.SetDataBlob(new ShipDamageStateDB
@@ -484,17 +706,109 @@ public sealed class DamageService
         }
     }
 
+    /// <summary>The shared engine for <paramref name="id"/>, made from the current settings. All engines are made again when the threads per hit changed.</summary>
     IDamageEngine EngineFor(string id)
     {
+        var context = BuildContext();
         lock (_lock)
         {
+            DropEnginesIfThreadsChanged(context.ThreadCount);
             if (!_engines.TryGetValue(id, out var engine))
             {
-                engine = Registry.Create(id, BuildContext());
+                engine = Registry.Create(id, context);
                 _engines[id] = engine;
             }
             return engine;
         }
     }
 
+    /// <summary>
+    /// An engine instance for <paramref name="id"/> that no other thread uses until it is given back to
+    /// <see cref="ReturnEngine"/>: a spare one, or a new one. For engines that are not <see cref="DamageCaps.ThreadSafe"/>,
+    /// so different ships can resolve at once.
+    /// </summary>
+    (IDamageEngine Engine, int Generation) RentEngine(string id)
+    {
+        var context = BuildContext();
+        int generation;
+        lock (_lock)
+        {
+            DropEnginesIfThreadsChanged(context.ThreadCount);
+            generation = _generation;
+            if (_idle.TryGetValue(id, out var idle) && idle.Count > 0)
+                return (idle.Pop(), generation);
+        }
+        return (Registry.Create(id, context), generation);
+    }
+
+    /// <summary>Keeps a rented engine for the next parallel resolve, unless the engines were dropped since it was rented.</summary>
+    void ReturnEngine(string id, IDamageEngine engine, int generation)
+    {
+        lock (_lock)
+        {
+            if (generation != _generation)
+                return;
+            if (!_idle.TryGetValue(id, out var idle))
+                _idle[id] = idle = new Stack<IDamageEngine>();
+            idle.Push(engine);
+        }
+    }
+
+    /// <summary>Under <see cref="_lock"/>: drops the created engines when they were made for another thread count.</summary>
+    void DropEnginesIfThreadsChanged(int threads)
+    {
+        if (threads == _engineThreads)
+            return;
+        _engines.Clear();
+        _idle.Clear();
+        _generation++;
+        _engineThreads = threads;
+    }
+}
+
+/// <summary>
+/// Hits waiting to be resolved together (<see cref="DamageService.BeginQueue"/>). A processor adds every hit of its step,
+/// then calls <see cref="ResolveAll"/>: different ships resolve at once, and each hit's <c>onApplied</c> runs on the calling
+/// thread in a fixed order (see <see cref="DamageService.ResolveQueued"/>), so the outcome is the same however many resolve at once.
+/// Not thread safe: use one queue on one thread.
+/// </summary>
+public sealed class DamageQueue
+{
+    readonly DamageService _service;
+    readonly List<DamageService.QueuedHit> _hits = new();
+
+    internal DamageQueue(DamageService service)
+    {
+        _service = service;
+    }
+
+    /// <summary>
+    /// Queues <paramref name="events"/> on <paramref name="ship"/> (as <see cref="DamageService.ResolveAndApply"/> takes them)
+    /// and draws its seed now. <paramref name="onApplied"/> gets what applying them did, during <see cref="ResolveAll"/>; it is
+    /// not called when an earlier hit in the queue destroyed the ship. A ship with no components, or no events, takes no damage:
+    /// <paramref name="onApplied"/> gets an empty application at once.
+    /// </summary>
+    public void Add(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker, string? source, Action<DamageApplication>? onApplied)
+    {
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0 || events.Count == 0)
+        {
+            onApplied?.Invoke(new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, false));
+            return;
+        }
+        ulong seed = unchecked((ulong)ship.Manager.RNG.NextInt64());
+        _hits.Add(new DamageService.QueuedHit
+        {
+            Ship = ship, Events = events, Attacker = attacker, Source = source, OnApplied = onApplied, Seed = seed,
+        });
+    }
+
+    /// <summary>Resolves and applies every queued hit and empties the queue.</summary>
+    public void ResolveAll()
+    {
+        if (_hits.Count == 0)
+            return;
+        var hits = new List<DamageService.QueuedHit>(_hits);
+        _hits.Clear();
+        _service.ResolveQueued(hits);
+    }
 }

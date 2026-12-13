@@ -52,9 +52,31 @@ Each plugin DLL gets its own `DamagePluginLoadContext` (non-collectible) backed 
 ## Options
 
 `GameSettings.DamageEngineOptions` (saved with the game; string keys, engine specific, unknown keys ignored) is copied into
-`DamageEngineContext.Options` each time `DamageService` creates an engine (it keeps one instance per engine id until `ResetEngines()`).
-Prefix keys with the engine's own name (`sand.cellM`, `sand.DustMaxMassKg`). `ThreadCount` is 1 and `WatchdogTimeout` is null (the 30 s default) at the moment.
+`DamageEngineContext.Options` each time `DamageService` creates an engine (it keeps one shared instance per engine id until `ResetEngines()`
+or until the threads per hit change, plus spare instances for parallel resolves, see below).
+Prefix keys with the engine's own name (`sand.cellM`, `sand.DustMaxMassKg`). `WatchdogTimeout` is null (the 30 s default) at the moment.
 There is no settings UI for options yet. The Settings window lists whatever the registry holds, so plugin engines show up in the Damage Engine picker.
+
+## Threads and parallel ships
+
+`ThreadCount` (and the generic option `threads`) is the threads per hit, never 0: `GameSettings.DamageEngineThreads` when set, else (Auto)
+this machine's auto-tuned value, else 1. Handing an engine 0 let SandSim take every core, which made a 40,000-cell ship hit 2 to 6 times
+slower than one thread. `EnforceSingleThread` forces 1.
+
+The kinetic salvo and beam processors queue a step's hits in a `DamageQueue` (`DamageService.BeginQueue`) and resolve them together. The
+queue goes in rounds (each ship's next hit, ships in entity id order). Scenes and prior state are built on the step's thread, and the
+hits on different ships resolve at once, up to `GameSettings.MaxConcurrentShipResolves` (Auto: the tuned value, else half the cores,
+1 to 6; `EnforceSingleThread`: 1). Results are then applied, recorded and published on the step's thread in the same order. Hits on one
+ship stay in order, each from the health the last left. Seeds are drawn when a hit is queued, so the outcome does not depend on the
+concurrency. An engine without `ThreadSafe` gets one instance per parallel lane (rented from a pool). A hit whose ship an earlier hit in
+the queue destroyed is dropped without a callback. The missile impact sink still resolves each detonation at once (`ResolveAndApply`,
+a one-hit queue).
+
+`DamageEngineAutoTuner.Run` times the engine for about 4 to 5 s on a synthetic 52 m ship (about 41,000 SandSim cells, one 0.3 kg hit at 2 km/s,
+no replay). It tries 1, 2, 4 and 8 threads per hit, and 1, 2, 4 and 6 ships at once, and keeps the pair with the most hits a second. The
+client's "Auto-Tune for This CPU" button (Settings, Game) runs it off the UI thread and saves `damage-tuning.json` in the client
+settings folder (`~/.local/share/Pulsar4X/Pulsar4X/` on Linux). The host loads that file at start into `DamageService.MachineProfile`,
+which Auto uses only when its `MachineFingerprint` (OS, architecture, core count, CPU model) matches this machine.
 
 ## Reading a ShipScene (for engine adapters)
 
