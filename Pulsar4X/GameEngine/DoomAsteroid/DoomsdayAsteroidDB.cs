@@ -71,6 +71,12 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     /// <summary>Factions that have found the alien device (by survey or scan), with the date each found it.</summary>
     [JsonProperty] public Dictionary<int, DateTime> AlienTechFoundBy { get; internal set; } = new();
 
+    /// <summary>
+    /// Factions that know the rock is coming (sensors or an observer in range, <see cref="DoomAsteroidComms.CheckDetection"/>), with the
+    /// date each found it. Officer comms about the rock go to these factions.
+    /// </summary>
+    [JsonProperty] public Dictionary<int, DateTime> DetectedBy { get; internal set; } = new();
+
     /// <summary>True once weapons have destroyed the alien device's slot of the impact-site scene.</summary>
     [JsonProperty] public bool AlienCoreDestroyed { get; internal set; }
 
@@ -107,6 +113,7 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         BlobSchema = other.BlobSchema;
         AlienDeviceName = other.AlienDeviceName;
         AlienTechFoundBy = new Dictionary<int, DateTime>(other.AlienTechFoundBy);
+        DetectedBy = new Dictionary<int, DateTime>(other.DetectedBy);
         AlienCoreDestroyed = other.AlienCoreDestroyed;
     }
 

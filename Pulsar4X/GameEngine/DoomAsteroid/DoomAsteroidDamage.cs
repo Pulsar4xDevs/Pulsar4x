@@ -185,5 +185,6 @@ public static class DoomAsteroidDamage
         else if (doom.State == DoomAsteroidState.Deflected)
             events.Publish(Event.Create(EventType.DoomAsteroidAverted, at,
                 $"{name} deflected: it will miss {doom.TargetName} by {PredictedMissDistanceM(doom, at) / 1000:N0} km", faction, system, asteroid.Id));
+        DoomAsteroidComms.Outcome(asteroid, faction, at);
     }
 }

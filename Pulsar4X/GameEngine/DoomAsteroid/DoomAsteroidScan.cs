@@ -15,15 +15,17 @@ public static class DoomAsteroidScan
 {
     /// <summary>
     /// Scans <paramref name="asteroid"/> for <paramref name="factionId"/>. True when this scan found the device; false when
-    /// the faction had already found it or the entity is not a doom asteroid.
+    /// the faction had already found it or the entity is not a doom asteroid. The captain of <paramref name="surveyor"/>
+    /// (any captained ship when null) reports the find on officer comms (<see cref="DoomAsteroidComms.AlienTechFound"/>).
     /// </summary>
-    public static bool Scan(Entity asteroid, int factionId, DateTime at)
+    public static bool Scan(Entity asteroid, int factionId, DateTime at, Entity? surveyor = null)
     {
         if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom) || doom.AlienTechFoundBy.ContainsKey(factionId))
             return false;
         doom.AlienTechFoundBy[factionId] = at;
         asteroid.Manager.Game.Events.Publish(Event.Create(EventType.AlienTechDiscovered, at, DiscoveryText(asteroid, doom),
             factionId, asteroid.Manager.ManagerID, asteroid.Id));
+        DoomAsteroidComms.AlienTechFound(asteroid, factionId, surveyor, at);
         return true;
     }
 

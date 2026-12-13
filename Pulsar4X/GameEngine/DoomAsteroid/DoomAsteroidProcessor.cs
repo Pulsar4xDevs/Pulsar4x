@@ -10,8 +10,9 @@ using Pulsar4X.Movement;
 namespace Pulsar4X.DoomAsteroid;
 
 /// <summary>
-/// Watches doom asteroids each hour: an inbound one that has reached its impact date, or come within its target's radius,
-/// hits (<see cref="Impact"/>). A deflected or shattered one passes by.
+/// Watches doom asteroids each hour: factions that can now see an inbound one are told (<see cref="DoomAsteroidComms"/>), and
+/// one that has reached its impact date, or come within its target's radius, hits (<see cref="Impact"/>). A deflected or
+/// shattered one passes by.
 /// </summary>
 public class DoomAsteroidProcessor : IHotloopProcessor
 {
@@ -26,6 +27,8 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         if (!entity.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom) || !doom.IsThreat)
             return;
         var now = entity.StarSysDateTime;
+        DoomAsteroidComms.CheckDetection(entity, doom, now);
+        DoomAsteroidComms.CheckCountdown(entity, doom, now);
         if (now >= doom.PredictedImpactDate || WithinTarget(entity, doom))
             Impact(entity);
     }
@@ -65,6 +68,7 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         game.Events.Publish(Event.Create(EventType.DoomAsteroidImpact, at,
             $"{asteroid.GetDefaultName()} hit {doom.TargetName} at {doom.ImpactSpeedMs / 1000:N1} km/s: about {energyMt:N0} megatons "
             + $"(impact replay #{outcome.ReplaySequence})", null, asteroid.Manager.ManagerID, asteroid.Id));
+        DoomAsteroidComms.Outcome(asteroid, null, at);
         return true;
     }
 }

@@ -1355,7 +1355,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// Dev tools for a doom asteroid: its state, a scan for the player's faction, and impact now (no 50-year wait).
+        /// Dev tools for a doom asteroid: its state, a scan and a detection (officer comms) for the player's faction, and impact now (no 50-year wait).
         /// The entity may be the asteroid itself or a sensor contact on it.
         /// </summary>
         static void DoomAsteroidTools(Entity selected)
@@ -1367,10 +1367,14 @@ namespace Pulsar4X.Client
             ImGui.Text($"Doom asteroid: {doom.State}, impact on {doom.TargetName} {doom.PredictedImpactDate:yyyy-MM-dd}");
             ImGui.Text($"Mass {doom.MassKg:E3} kg ({doom.MassKg / doom.InitialMassKg:P3}), integrity {doom.Integrity:P2}, "
                        + $"delta-v {doom.DeflectionDeltaVMs * 1000:N3} mm/s, miss {Pulsar4X.DoomAsteroid.DoomAsteroidDamage.PredictedMissDistanceM(doom, entity.StarSysDateTime) / 1000:N0} km");
-            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits");
+            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits; "
+                       + $"detected by {doom.DetectedBy.Count} faction(s)");
             var faction = GameLifecycle.Instance?.Faction;
             if (faction != null && ImGui.Button("Scan for alien tech"))
                 Pulsar4X.DoomAsteroid.DoomAsteroidScan.Scan(entity, faction.Id, entity.StarSysDateTime);
+            ImGui.SameLine();
+            if (faction != null && doom.IsThreat && !doom.DetectedBy.ContainsKey(faction.Id) && ImGui.Button("Detect now"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected(entity, faction.Id, entity.StarSysDateTime);
             ImGui.SameLine();
             if (doom.IsThreat && ImGui.Button("Impact now"))
                 Pulsar4X.DoomAsteroid.DoomAsteroidProcessor.Impact(entity);

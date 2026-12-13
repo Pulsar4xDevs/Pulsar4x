@@ -60,7 +60,7 @@ public class GeoSurveyProcessor : IInstanceProcessor
             }
             // Surveying a doom asteroid finds the alien device inside it.
             if (completed.Count > 0)
-                DoomAsteroid.DoomAsteroidScan.Scan(Target, factionId, atDateTime);
+                DoomAsteroid.DoomAsteroidScan.Scan(Target, factionId, atDateTime, Fleet);
         }
     }
 
