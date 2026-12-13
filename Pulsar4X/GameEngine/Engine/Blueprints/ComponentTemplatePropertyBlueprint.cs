@@ -63,5 +63,11 @@ namespace Pulsar4X.Blueprints
         /// a max above min, else the slider stays linear. The number box is unchanged. Off when omitted.
         /// </summary>
         public bool LogScale { get; set; }
+
+        /// <summary>
+        /// "Lower" or "Higher": which way a change of this value is an improvement. The designer colours a design's
+        /// upgrade deltas by it. Unset falls back to the designer's table of known property names.
+        /// </summary>
+        public BetterWhen Better { get; set; }
     }
 }

@@ -118,6 +118,7 @@
         },
         {
           "Name": "TNT Equivalent",
+          "Better": "Higher",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
           "GuiHint": "GuiTextDisplay",
@@ -301,6 +302,7 @@
         },
         {
           "Name": "TNT Equivalent",
+          "Better": "Higher",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
           "GuiHint": "GuiTextDisplay",
@@ -918,6 +920,7 @@
         },
         {
           "Name": "TNT Equivalent",
+          "Better": "Higher",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
           "GuiHint": "GuiTextDisplay",
@@ -1112,6 +1115,7 @@
         },
         {
           "Name": "TNT Equivalent",
+          "Better": "Higher",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
           "GuiHint": "GuiTextDisplay",
@@ -1266,6 +1270,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research (todo)'",
           "GuiHint": "GuiTextDisplay",
@@ -1273,6 +1278,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel Consumption per second'",
           "GuiHint": "GuiTextDisplay",
@@ -1280,6 +1286,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine in N'",
           "GuiHint": "GuiTextDisplay",
@@ -1437,6 +1444,7 @@
         },
         {
           "Name": "Exhaust Velocity",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'Exhaust velocity in m/s: a single-use chamber at a pressure and temperature a ship engine could not hold for long. Improved by conventional engine research'",
           "GuiHint": "GuiTextDisplay",
@@ -1444,6 +1452,7 @@
         },
         {
           "Name": "Fuel Consumption",
+          "Better": "Lower",
           "Units": "kg/s",
           "DescriptionFormula": "'Fuel consumption per second at full thrust'",
           "GuiHint": "GuiTextDisplay",
@@ -1451,6 +1460,7 @@
         },
         {
           "Name": "Thrust",
+          "Better": "Higher",
           "Units": "N",
           "DescriptionFormula": "'The maximum thrust output of this engine in N; it can throttle down or shut off and relight'",
           "GuiHint": "GuiTextDisplay",
@@ -1661,12 +1671,14 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
+          "Better": "Lower",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
@@ -1675,6 +1687,7 @@
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
+          "Better": "Lower",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the worst wavelength, lower is better.'",

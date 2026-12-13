@@ -27,6 +27,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 W per cubic metre of storage (automated, low light).'",
           "GuiHint": "GuiTextDisplay",
@@ -51,6 +52,7 @@
         },
         {
           "Name": "Size Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'The amount of volume taken up by racking, office space etc.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
@@ -93,6 +95,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.5 W per cubic metre of storage (automated, low light).'",
           "GuiHint": "GuiTextDisplay",
@@ -118,6 +121,7 @@
         },
         {
           "Name": "Size Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'The amount of volume taken up by racking, office space etc.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
@@ -229,6 +233,7 @@
         },
         {
           "Name": "Size Efficiency",
+          "Better": "Higher",
           "DescriptionFormula": "'The amount of tonnage taken up by racking, office space etc.'",
           "GuiHint": "GuiTextDisplay",
           "DataDict": {},
@@ -486,6 +491,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'Port cranes and transfer handling, 2.5 W per unit of size.'",
           "GuiHint": "GuiTextDisplay",
@@ -520,6 +526,7 @@
         },
         {
           "Name": "Transfer Rate",
+          "Better": "Higher",
           "Units": "kg/s",
           "DescriptionFormula": "'The rate at which cargo can be loaded an unloaded from this facility to a target'",
           "GuiHint": "GuiTextDisplay",
@@ -527,6 +534,7 @@
         },
         {
           "Name": "Transfer Range",
+          "Better": "Higher",
           "DescriptionFormula": "'How much deltaV can the shuttles housed by this facility expend to get a cargo load to a target'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "1.0 * (PropertyValue('Size') * 0.5 - PropertyValue('Size') * 0.5 * PropertyValue('Rate vs Range') * 0.1)"
@@ -539,6 +547,7 @@
         },
         {
           "Name": "Stored Volume",
+          "Better": "Higher",
           "DescriptionFormula": "'Cargo volume this port keeps on the ground.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.5"
@@ -676,6 +685,7 @@
         },
         {
           "Name": "Transfer Rate",
+          "Better": "Higher",
           "Units": "kg/s",
           "DescriptionFormula": "'The rate at which cargo can be loaded an unloaded from this facility to a target'",
           "GuiHint": "GuiTextDisplay",
@@ -683,6 +693,7 @@
         },
         {
           "Name": "Transfer Range",
+          "Better": "Higher",
           "Units": "m/s",
           "DescriptionFormula": "'How much deltaV can the shuttles housed by this facility expend to get a cargo load to a target'",
           "GuiHint": "GuiTextDisplay",

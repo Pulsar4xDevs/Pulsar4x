@@ -655,7 +655,7 @@ namespace Pulsar4X.Client
         {
             var change = StatChange.Unchanged;
             if (oldValue is double old)
-                change = ComponentUpgradeHelper.ClassifyChange(old, newValue, ComponentUpgradeHelper.ClassifyStat(statName, isResourceCost));
+                change = ComponentUpgradeHelper.ClassifyChange(old, newValue, ComponentUpgradeHelper.ClassifyStat(_componentDesigner, statName, isResourceCost));
 
             if (change == StatChange.Better)
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);

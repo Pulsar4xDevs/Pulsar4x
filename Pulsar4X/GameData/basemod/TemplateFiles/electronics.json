@@ -89,6 +89,7 @@
       "Properties": [
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "DescriptionFormula": "'0.01 kW per square metre of antenna (cooled detectors and processing). On a ship it runs on spare output once the batteries are full, so it is shed during warp.'",
           "GuiHint": "GuiTextDisplay",
@@ -142,11 +143,13 @@
         },
         {
           "Name": "Efficiency",
+          "Better": "Higher",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
+          "Better": "Lower",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -154,6 +157,7 @@
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
+          "Better": "Lower",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the worst wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -474,6 +478,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
@@ -622,6 +627,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(5 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
@@ -774,6 +780,7 @@
       "Properties":[
         {
           "Name": "Power Draw",
+          "Better": "Lower",
           "Units": "kW",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "(1 * PropertyValue('Survey Speed')) * Pow(PropertyValue('Survey Speed') / 1, -0.15)"
