@@ -1803,7 +1803,7 @@ namespace Pulsar4X.Engine.Api
 
             // Space-to-ground: other factions' colonies on the body this entity orbits.
             var groundTargets = new List<GroundTargetSnapshot>();
-            if (fcStates.Count > 0 && entity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var here) && here.Parent is { } body && body.IsValid)
+            if (fcStates.Count > 0 && !Pulsar4X.Weapons.GroundStrike.IsGroundTarget(entity) && entity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var here) && here.Parent is { } body && body.IsValid)
             {
                 foreach (var colony in body.ColoniesOnBody())
                 {

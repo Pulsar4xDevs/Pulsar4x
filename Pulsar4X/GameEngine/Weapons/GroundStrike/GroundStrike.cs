@@ -74,21 +74,22 @@ public static class GroundStrike
     public static bool OrbitsBodyOf(Entity shooter, Entity colony)
     {
         var body = BodyOf(colony);
-        return body != null && shooter.IsValid && shooter.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent == body;
+        return body != null && shooter.IsValid && !IsGroundTarget(shooter) && shooter.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent == body;
     }
 
     /// <summary>A strike from orbit: the shooter's altitude, the colony's up, the shooter's velocity relative to the body, and the body.</summary>
     public readonly record struct StrikeGeometry(double AltitudeM, Vector3 Up, Vector3 ShooterVelocity, double Mu, double BodyRadiusM, Entity Body);
 
     /// <summary>
-    /// True when <paramref name="shooter"/> can strike <paramref name="colony"/> from where it is: it orbits (is a position
-    /// child of) the colony's body, above the surface and no higher than <see cref="MaxStrikeAltitudeM"/>.
+    /// True when <paramref name="shooter"/> can strike <paramref name="colony"/> from where it is: it is not a colony itself,
+    /// it orbits (is a position child of) the colony's body, above the surface and no higher than <see cref="MaxStrikeAltitudeM"/>.
     /// </summary>
     public static bool TryGetGeometry(Entity shooter, Entity colony, out StrikeGeometry geometry)
     {
         geometry = default;
         var body = BodyOf(colony);
-        if (body == null || !body.IsValid || !shooter.IsValid || !shooter.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent != body
+        // A colony on the same body is on the ground, not in orbit over it.
+        if (body == null || !body.IsValid || !shooter.IsValid || IsGroundTarget(shooter) || !shooter.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent != body
             || !body.TryGetDataBlob<MassVolumeDB>(out var mv) || !colony.TryGetDataBlob<PositionDB>(out var colonyPos))
             return false;
         var bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;

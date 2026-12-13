@@ -103,6 +103,8 @@ public class GroundStrikeTests
         var high = ShipFactory.CreateShip(_hull, _faction, _planet, "High"); // twice the radius out
         Assert.That(GroundStrike.TryGetGeometry(high, _colony, out _), Is.False);
         Assert.That(GroundStrike.OrbitsBodyOf(high, _colony), Is.True, "it can still see the colony to target it");
+        Assert.That(GroundStrike.TryGetGeometry(_colony, _colony, out _), Is.False, "a colony is on the ground, not in orbit");
+        Assert.That(GroundStrike.OrbitsBodyOf(_colony, _colony), Is.False);
     }
 
     [Test]
