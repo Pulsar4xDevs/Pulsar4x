@@ -112,7 +112,9 @@ public static class CoreIds
     /// <summary>The system generation settings a new game uses; else the only (or first by id) entry.</summary>
     public const string DefaultSystemGenSettings = "default-system-gen-settings";
 
-    // Scenario data the engine names (not in basemod, so not required)
+    // Scenario and system data the engine names (not in basemod, so not required)
+    /// <summary>Earth's body id: its crust is known at start when its blueprint does not set <c>KnownCrust</c>.</summary>
+    public const string EarthBody = "planet-earth";
     public const string NpcCompanySettings = "npc-company-settings";
     public const string CeresDepotColony = "colony-ceres-depot";
 
