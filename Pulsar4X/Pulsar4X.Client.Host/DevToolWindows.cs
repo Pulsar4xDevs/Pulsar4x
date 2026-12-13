@@ -70,6 +70,12 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "comms-preview", "Show Comms Preview (officer messages)",
+            () => CommsPreviewWindow.GetInstance().ToggleActive(),
+            () => CommsPreviewWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "portrait-builder", "Show Portrait Builder",
             () => PortraitBuilderWindow.GetInstance().ToggleActive(),
             () => PortraitBuilderWindow.GetInstance().GetActive(),

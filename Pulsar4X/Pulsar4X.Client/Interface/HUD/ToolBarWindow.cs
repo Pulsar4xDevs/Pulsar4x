@@ -93,6 +93,15 @@ namespace Pulsar4X.Client
 
             btn = new ToolBarOption()
             {
+                Picture = _uiState.Img_Commanders(),
+                TooltipText = "Officer Comms: briefings and reports from your administrators and captains",
+                OnClick = new Action(OfficerCommsWindow.GetInstance().ToggleActive),
+                GetActive = new Func<bool>(OfficerCommsWindow.GetInstance().GetActive)
+            };
+            orderedButtons.Add((167, btn));
+
+            btn = new ToolBarOption()
+            {
                 Picture = _uiState.Img_GalaxyMap(),
                 TooltipText = "Galaxy Browser",
                 OnClick = new Action(GalaxyWindow.GetInstance().ToggleActive),

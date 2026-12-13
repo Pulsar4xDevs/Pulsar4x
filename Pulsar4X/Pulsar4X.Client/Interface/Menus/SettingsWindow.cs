@@ -295,6 +295,15 @@ namespace Pulsar4X.Client
                 settings.ShowFPS = showFPS;
             }
 
+            // Tutorial briefings from the faction's officers (OfficerCommsWindow).
+            bool showTutorial = settings.ShowTutorial;
+            if (ImGui.Checkbox("Show Tutorial Briefings", ref showTutorial))
+            {
+                settings.ShowTutorial = showTutorial;
+            }
+            if (ImGui.IsItemHovered())
+                SetTooltipUnformatted("Your colony administrator and a ship's captain walk you through the first steps of a new game. Turning this off ends a running tutorial.");
+
             // Date and time format: every game date in the UI goes through DateDisplay. Applies at once.
             int dateStyle = (int)settings.DateStyle;
             if (ImGui.Combo("Date format", ref dateStyle, DateDisplay.DateStyleLabels, DateDisplay.DateStyleLabels.Length))

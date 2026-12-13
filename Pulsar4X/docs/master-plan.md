@@ -28,6 +28,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 
 | Plan | Status |
 |---|---|
+| [Officer comms and tutorial](plans/officer-comms.md) | Built 2026-12-14, tests pass, **not played**. Delete once played. Messages from the faction's real administrator and ship captains (`FactionComms.Post`), an Officer Comms window with portrait, Focus and inbox, a five-step first-steps tutorial with Skip and a setting, an asteroid-alert hook. Open questions for Jon. |
 | [Hit Replay keyframe grid](plans/damage-replay-grid-notes.md) | Built 2026-12-12, tests pass, **not played**. Delete once played. The Hit Replay Viewer plays `ReplayKeyframe` cell grids as a texture under the component overlay; "Load demo grid (dev)" shows a made-up one. Row orientation assumption and material palette inside. Open questions for Jon. |
 | [Battery Bank log slider](plans/battery-log-slider.md) | Built, tests pass, **not played**. Delete once played. Ship Battery Bank Mass slider is log scale and snaps to 25 kg, opted in by `"LogScale": true` on the template property. Open questions for Jon. |
 | [Designer log-scale sliders](plans/designer-log-sliders.md) | Built 2026-12-11, tests pass, **not played**. Delete once played. A decimal log slider (`SliderDoubleLog`); log scale on 20 whole-number and 25 decimal basemod sliders; 19 decimal sliders that only take whole numbers are now whole-number sliders. Tables of conversions and of the decimals kept. Open questions for Jon. |

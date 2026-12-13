@@ -3185,6 +3185,61 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>Everyone in the faction's service, for the personnel roster. Faction-scoped:
         /// only the faction's own commanders are ever projected.</summary>
+        /// <summary>
+        /// The faction's officer comms, oldest first, and where its tutorial is. Empty (never null) for a faction that has
+        /// none yet. The tutorial is offered only while the game is in its first 30 days, so a late save does not start it.
+        /// </summary>
+        public CommsSnapshot ProjectComms(int factionId)
+        {
+            if (!_game.Factions.TryGetValue(factionId, out var faction))
+                return CommsSnapshot.Empty;
+            bool early = _game.TimePulse.GameGlobalDateTime - _game.Settings.StartDateTime <= TimeSpan.FromDays(30);
+            if (!faction.TryGetDataBlob<Pulsar4X.Comms.FactionCommsDB>(out var db))
+                return CommsSnapshot.Empty with { TutorialOffered = early, TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count };
+
+            var messages = new List<CommsMessageSnapshot>(db.Messages.Count);
+            int unread = 0;
+            foreach (var m in db.Messages)
+            {
+                if (!m.Read)
+                    unread++;
+                int? focusId = null;
+                string? focusSystem = null;
+                string? focusName = null;
+                if (m.FocusEntityId >= 0 && _game.GlobalManager.TryGetGlobalEntityById(m.FocusEntityId, out var focus) && focus.IsValid)
+                {
+                    focusId = focus.Id;
+                    focusSystem = focus.Manager is StarSystem system ? system.ID : null;
+                    focusName = focus.GetName(factionId);
+                }
+                messages.Add(new CommsMessageSnapshot(m.Id, m.PostedOn, m.Category, m.Title, m.Body, m.SpeakerRole, m.SpeakerName, m.SpeakerTitle)
+                {
+                    SpeakerEntityId = m.SpeakerEntityId,
+                    PortraitSeed = m.PortraitSeed,
+                    PortraitRole = m.PortraitRole,
+                    PortraitSpecies = m.PortraitSpecies,
+                    FocusEntityId = focusId,
+                    FocusSystemId = focusSystem,
+                    FocusName = focusName,
+                    TutorialStepId = m.TutorialStepId,
+                    ActionHint = m.ActionHint,
+                    Read = m.Read,
+                    Dismissed = m.Dismissed,
+                });
+            }
+
+            var step = Pulsar4X.Comms.TutorialDirector.Current(db);
+            return new CommsSnapshot(messages, db.TutorialState)
+            {
+                TutorialStepId = step?.Id,
+                TutorialStepTrigger = step?.Trigger ?? TutorialTrigger.Acknowledge,
+                TutorialStepNumber = step == null ? 0 : db.TutorialStepIndex + 1,
+                TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count,
+                TutorialOffered = db.TutorialState == TutorialState.NotStarted && early,
+                UnreadCount = unread,
+            };
+        }
+
         public IReadOnlyList<CommanderSnapshot>? ProjectCommanders(int factionId)
         {
             if (!_game.Factions.TryGetValue(factionId, out var faction)) return null;
