@@ -385,10 +385,10 @@ public class ReplayViewportTests
     public void Follow_StartsOnTheWholeShip_HoldsOnTheTarget_AndNeverLosesIt()
     {
         var track = Enumerable.Range(0, 21).Select(i => new Vec2d(15 - i * 0.5, 2 + i * 0.1)).ToArray();
-        Assert.That(ReplayView.Follow(track, 0, 6), Is.EqualTo(ReplayView.Whole));
-        Assert.That(ReplayView.Follow(track, 20, 6), Is.EqualTo(ReplayView.Whole));
+        Assert.That(ReplayView.Follow(track, 0, 0, 6), Is.EqualTo(ReplayView.Whole));
+        Assert.That(ReplayView.Follow(track, 20, 1, 6), Is.EqualTo(ReplayView.Whole));
 
-        var mid = ReplayView.Follow(track, 10, 6);
+        var mid = ReplayView.Follow(track, 10, 0.5, 6);
         Assert.That(mid.Zoom, Is.EqualTo(6).Within(1e-9));
         Assert.That(mid.FocusX, Is.EqualTo(track[10].X).Within(1e-9), "centred on the target during the hold");
         Assert.That(mid.FocusY, Is.EqualTo(track[10].Y).Within(1e-9));
@@ -396,7 +396,7 @@ public class ReplayViewportTests
         double lastZoom = 1;
         for (double s = 0; s <= 20; s += 0.25)
         {
-            var v = ReplayView.Follow(track, s, 6);
+            var v = ReplayView.Follow(track, s, s / 20, 6);
             var p = v.ToScreen(Canvas, Interp(track, s).X, Interp(track, s).Y);
             Assert.That(p.X, Is.InRange(0, 1000), $"step {s}");
             Assert.That(p.Y, Is.InRange(0, 500), $"step {s}");
@@ -416,14 +416,14 @@ public class ReplayViewportTests
     [Test]
     public void Follow_IsTheWholeShipForTooShortATrack_AndClampsBadClosenessAndSteps()
     {
-        Assert.That(ReplayView.Follow(Array.Empty<Vec2d>(), 0, 6), Is.EqualTo(ReplayView.Whole));
-        Assert.That(ReplayView.Follow(new[] { new Vec2d(1, 1) }, 0, 6), Is.EqualTo(ReplayView.Whole));
+        Assert.That(ReplayView.Follow(Array.Empty<Vec2d>(), 0, 0.5, 6), Is.EqualTo(ReplayView.Whole));
+        Assert.That(ReplayView.Follow(new[] { new Vec2d(1, 1) }, 0, 0.5, 6), Is.EqualTo(ReplayView.Whole));
         var track = Enumerable.Range(0, 11).Select(i => new Vec2d(i, 0)).ToArray();
-        Assert.That(ReplayView.Follow(track, 5, double.NaN).Zoom, Is.EqualTo(ReplayView.DefaultCloseness).Within(1e-9));
-        Assert.That(ReplayView.Follow(track, 5, 1000).Zoom, Is.EqualTo(ReplayView.MaxCloseness).Within(1e-9));
-        Assert.That(ReplayView.Follow(track, 5, 0.1).Zoom, Is.EqualTo(ReplayView.MinCloseness).Within(1e-9));
-        Assert.That(ReplayView.Follow(track, double.NaN, 6), Is.EqualTo(ReplayView.Whole));
-        Assert.That(ReplayView.Follow(track, 999, 6), Is.EqualTo(ReplayView.Whole), "past the end is the last step");
+        Assert.That(ReplayView.Follow(track, 5, 0.5, double.NaN).Zoom, Is.EqualTo(ReplayView.DefaultCloseness).Within(1e-9));
+        Assert.That(ReplayView.Follow(track, 5, 0.5, 1000).Zoom, Is.EqualTo(ReplayView.MaxCloseness).Within(1e-9));
+        Assert.That(ReplayView.Follow(track, 5, 0.5, 0.1).Zoom, Is.EqualTo(ReplayView.MinCloseness).Within(1e-9));
+        Assert.That(ReplayView.Follow(track, double.NaN, double.NaN, 6), Is.EqualTo(ReplayView.Whole));
+        Assert.That(ReplayView.Follow(track, 999, 1, 6), Is.EqualTo(ReplayView.Whole), "past the end is the last step");
     }
 
     // ---- impact view of the replay kinds ----

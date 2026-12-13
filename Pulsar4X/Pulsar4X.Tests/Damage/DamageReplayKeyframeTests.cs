@@ -147,28 +147,46 @@ public class DamageReplayKeyframeTests
     }
 
     [Test]
-    public void Playback_StopsAtTheLastKeyframe_AndNeverWrapsRound()
-    {
-        Assert.That(Raster.AdvancePlayback(0, 3), Is.EqualTo((1, true)));
-        Assert.That(Raster.AdvancePlayback(2, 3), Is.EqualTo((3, true)));
-        Assert.That(Raster.AdvancePlayback(3, 3), Is.EqualTo((3, false)), "at the end it stays on the last keyframe and stops");
-        Assert.That(Raster.AdvancePlayback(0, 0), Is.EqualTo((0, false)));
-    }
-
-    [Test]
-    public void Keyframes_AreOrderedByTime_AndPickedByTime()
+    public void Keyframes_AreOrderedByTime_AndThePlayheadMovesBetweenThemBySimTime()
     {
         var a = Keyframe(0.0);
         var b = Keyframe(0.1);
-        var c = Keyframe(0.2);
+        var c = Keyframe(0.3);
         var ordered = Raster.Ordered(new[] { c, a, b });
         Assert.That(ordered, Is.EqualTo(new[] { a, b, c }));
         Assert.That(Raster.Ordered(null), Is.Empty);
 
-        Assert.That(Raster.StepAtTime(ordered, -1), Is.EqualTo(0), "before them all: the first");
-        Assert.That(Raster.StepAtTime(ordered, 0.1), Is.EqualTo(1), "exact time");
-        Assert.That(Raster.StepAtTime(ordered, 0.15), Is.EqualTo(1), "between: the one before");
-        Assert.That(Raster.StepAtTime(ordered, 5), Is.EqualTo(2), "after them all: the last");
+        Assert.That(Raster.StepAt(ordered, -1), Is.EqualTo(0), "before them all: the first");
+        Assert.That(Raster.StepAt(ordered, 0.1), Is.EqualTo(1), "exact time");
+        Assert.That(Raster.StepAt(ordered, 0.05), Is.EqualTo(0.5).Within(1e-12), "half way to the next by time");
+        Assert.That(Raster.StepAt(ordered, 0.25), Is.EqualTo(1.75).Within(1e-12), "uneven gaps are by time, not count");
+        Assert.That(Raster.StepAt(ordered, 5), Is.EqualTo(2), "after them all: the last, so playback stops there");
+        Assert.That(Raster.StepAt(ordered, double.NaN), Is.EqualTo(0));
+        Assert.That(Raster.StepAt(Array.Empty<ReplayKeyframe>(), 1), Is.EqualTo(0));
+
+        foreach (double t in new[] { 0.0, 0.05, 0.1, 0.17, 0.3 })
+            Assert.That(Raster.TimeAt(ordered, Raster.StepAt(ordered, t)), Is.EqualTo(t).Within(1e-12), "TimeAt undoes StepAt");
+        Assert.That(Raster.TimeAt(ordered, 99), Is.EqualTo(0.3), "past the end is the last time");
+        Assert.That(Raster.TimeAt(new[] { a }, 0.5), Is.EqualTo(0));
+
+        // Keyframes at one time: the playhead still reaches each by index.
+        var same = new[] { Keyframe(1), Keyframe(1), Keyframe(1) };
+        Assert.That(Raster.TimeAt(same, 1.5), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void TrackTrail_IsThePathBetweenTwoTimes_InterpolatedAtBothEnds_AndEmptyOutsideTheTrack()
+    {
+        var track = new ReplayTrack("hit0", "projectile", new[] { 0.0, 1.0, 2.0 }, new[] { new Vec3d(0, 10, 0), new Vec3d(0, 6, 0), new Vec3d(2, 6, 0) });
+        Assert.That(Raster.TrackTrail(track, -2, -1), Is.Empty, "not yet fired");
+        Assert.That(Raster.TrackTrail(track, 3, 4), Is.Empty, "the trail has run out after the track ends");
+
+        var trail = Raster.TrackTrail(track, 0.5, 1.5);
+        Assert.That(trail, Is.EqualTo(new[] { new Vec2d(0, 8), new Vec2d(0, 6), new Vec2d(1, 6) }), "oldest first, the head last");
+
+        var all = Raster.TrackTrail(track, double.NegativeInfinity, double.PositiveInfinity);
+        Assert.That(all, Is.EqualTo(new[] { new Vec2d(0, 10), new Vec2d(0, 6), new Vec2d(2, 6) }), "the whole track for frame replays");
+        Assert.That(Raster.TrackTrail(track, 1.9, 5)[^1], Is.EqualTo(new Vec2d(2, 6)), "the head rests at the last point");
     }
 
     [Test]

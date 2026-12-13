@@ -160,3 +160,7 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Flashpoint Dart flies contact-fuzed since the fuze moved to the electronics suite
 
 2026-12-13. The missile fuze (Trigger Type, Proximity Standoff) is now on `missile-electronics-suite`. `ExpanseFlashpointStart.CreateOrdnance` gives the Torpedo a "Prox Fuze" suite, but not the Dart: a 10 kg suite (0.0167 m^3) makes the Dart about 206 mm across, wider than the 200 mm Swarm Missile Rack. The Dart (and the Hydra's darts) were 50 m prox; they are now contact. To restore prox: widen the rack, or make the suite's mass follow its options (a dumbfire fuze-only suite is still 10 kg). Not tested: the Expanse scenario tests are slow and were not run.
+
+### `GlobalUIState.SDLRendererPtr` is always zero
+
+2026-12-13. `GlobalUIState` sets it with `SDL.CreateRenderer(window, "pulsar4x")`, but `SDL3Window` already made the window's renderer with `SDL_CreateWindowAndRenderer`, and SDL refuses a second ("Renderer already associated with window"; "pulsar4x" is not a driver name either). Anything drawn or made on it does nothing. It blanked the Hit Replay canvas, which now uses `ViewPort.Renderer` (`SandSimPluginTests.ARealSandSimReplay_DrawsItsGridOnTheCanvas_…`). `DistanceRuler` still draws its measuring line with it, so that line has never shown. Pointing the property at `ViewPort.Renderer` would make that line draw, but it is drawn mid-ImGui-frame before `RenderClear`, and its `SetRenderDrawColor(255,255,255,255)` would make every later clear white. Not fixed.

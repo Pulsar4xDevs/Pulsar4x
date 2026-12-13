@@ -254,30 +254,78 @@ namespace Pulsar4X.Client
         static (byte R, byte G, byte B) Mix((byte R, byte G, byte B) a, (byte R, byte G, byte B) b, double t)
             => ((byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
 
-        /// <summary>
-        /// One playback tick from keyframe <paramref name="step"/> of <paramref name="last"/> + 1: the next keyframe, or, at the
-        /// last one, stay there and stop. Playback never wraps round.
-        /// </summary>
-        public static (int Step, bool Playing) AdvancePlayback(int step, int last)
-            => step < last ? (step + 1, true) : (Math.Max(0, last), false);
-
         public static uint Pack(byte r, byte g, byte b, byte a) => ((uint)r << 24) | ((uint)g << 16) | ((uint)b << 8) | a;
 
         /// <summary>The keyframes in time order (stable for equal times); empty for none.</summary>
         public static IReadOnlyList<ReplayKeyframe> Ordered(IReadOnlyList<ReplayKeyframe>? keyframes)
             => keyframes == null ? Array.Empty<ReplayKeyframe>() : keyframes.OrderBy(k => k.TimeS).ToList();
 
-        /// <summary>The index of the last of <paramref name="ordered"/> at or before <paramref name="timeS"/>; 0 when it is before them all.</summary>
-        public static int StepAtTime(IReadOnlyList<ReplayKeyframe> ordered, double timeS)
+        /// <summary>Real seconds a whole keyframe replay takes to play by default: slow motion, as in the SandSim workbench's videos.</summary>
+        public const double DefaultPlaySeconds = 6;
+
+        /// <summary>
+        /// The fractional keyframe index at <paramref name="timeS"/> in <paramref name="ordered"/>: the last keyframe at or before
+        /// it, plus how far it is towards the next by time. 0 before them all, the last index after them all.
+        /// </summary>
+        public static double StepAt(IReadOnlyList<ReplayKeyframe> ordered, double timeS)
         {
-            int step = 0;
-            for (int i = 0; i < ordered.Count; i++)
+            if (ordered.Count == 0 || !double.IsFinite(timeS) || timeS <= ordered[0].TimeS)
+                return 0;
+            int i = 0;
+            while (i + 1 < ordered.Count && ordered[i + 1].TimeS <= timeS)
+                i++;
+            if (i + 1 >= ordered.Count)
+                return ordered.Count - 1;
+            double gap = ordered[i + 1].TimeS - ordered[i].TimeS;
+            return gap > 0 ? i + (timeS - ordered[i].TimeS) / gap : i;
+        }
+
+        /// <summary>The sim time at fractional keyframe <paramref name="step"/>: the keyframes' times, linear between them.</summary>
+        public static double TimeAt(IReadOnlyList<ReplayKeyframe> ordered, double step)
+        {
+            if (ordered.Count == 0)
+                return 0;
+            double s = Math.Clamp(double.IsFinite(step) ? step : 0, 0, ordered.Count - 1);
+            int i = Math.Min((int)s, Math.Max(0, ordered.Count - 2));
+            if (i + 1 >= ordered.Count)
+                return ordered[i].TimeS;
+            return ordered[i].TimeS + (ordered[i + 1].TimeS - ordered[i].TimeS) * (s - i);
+        }
+
+        /// <summary>
+        /// The part of <paramref name="track"/> between <paramref name="fromS"/> and <paramref name="toS"/> (ship frame, metres),
+        /// oldest first: the recorded points in between, with both ends interpolated. Empty when the track does not overlap that
+        /// time, so a body shows only while it is recorded and its trail runs out after.
+        /// </summary>
+        public static List<Vec2d> TrackTrail(ReplayTrack track, double fromS, double toS)
+        {
+            var path = new List<Vec2d>();
+            var times = track.TimesS;
+            var points = track.PositionsM;
+            int n = Math.Min(times.Count, points.Count);
+            if (n == 0 || !(toS >= times[0]) || !(fromS <= times[n - 1]))
+                return path;
+            Vec2d at(double t)
             {
-                if (ordered[i].TimeS > timeS)
-                    break;
-                step = i;
+                if (n == 1 || t <= times[0])
+                    return new Vec2d(points[0].X, points[0].Y);
+                for (int i = 1; i < n; i++)
+                {
+                    if (t > times[i])
+                        continue;
+                    double gap = times[i] - times[i - 1];
+                    double f = gap > 0 ? (t - times[i - 1]) / gap : 1;
+                    return new Vec2d(points[i - 1].X + (points[i].X - points[i - 1].X) * f, points[i - 1].Y + (points[i].Y - points[i - 1].Y) * f);
+                }
+                return new Vec2d(points[n - 1].X, points[n - 1].Y);
             }
-            return step;
+            double from = Math.Max(fromS, times[0]), to = Math.Min(toS, times[n - 1]);
+            path.Add(at(from));
+            for (int i = 0; i < n; i++)
+                if (times[i] > from && times[i] < to)
+                    path.Add(new Vec2d(points[i].X, points[i].Y));
+            path.Add(at(to));
+            return path;
         }
 
         /// <summary>A stable colour for a key: FNV-1a hash to a hue (not string.GetHashCode, which changes every run).</summary>

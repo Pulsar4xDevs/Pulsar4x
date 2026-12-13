@@ -14,6 +14,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Orbital;
 using Pulsar4X.Ships;
+using SDL3;
 
 namespace Pulsar4X.Tests.Damage;
 
@@ -244,5 +245,114 @@ public class SandSimPluginTests
         Assert.That(keyframes.Any(k => k.CellPhase!.Any(p => p == (byte)ReplayCellPhase.Solid)), Is.True, "solids are marked");
         Assert.That(keyframes.Any(k => k.CellColour!.Any(c => c != 0u)), Is.True, "the engine sends its own colours");
         Assert.That(DamageReplayGridRaster.HasGasData(keyframes), Is.True);
+    }
+
+    /// <summary>
+    /// The Hit Replay viewer on a real SandSim hit. Its canvas was once blank: the grid texture was made on
+    /// <c>GlobalUIState.SDLRendererPtr</c>, a second renderer SDL refuses for a window that already has one (so always zero),
+    /// and no texture was ever made. Here every keyframe rasterizes to drawn cells that land on the canvas in the Whole, Impact
+    /// and Follow views all through playback, and the texture made the viewer's way, on a window's own renderer, reads back
+    /// the rasterized colours.
+    /// </summary>
+    [Test]
+    public void ARealSandSimReplay_DrawsItsGridOnTheCanvas_InEveryView_WithATextureThatReadsBack()
+    {
+        UseSandSim();
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Replay Canvas Test");
+        var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun") });
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message);
+        var record = _game.Damage.Replays.Snapshot().Single();
+        var keyframes = DamageReplayGridRaster.Ordered(record.Replay!.Keyframes);
+        Assert.That(keyframes.Count, Is.GreaterThan(1), "a grid to play and follow");
+        Assert.That(record.Replay.Tracks.Any(t => t.TimesS.Count > 1), Is.True, "the projectile's track, drawn as a trail");
+
+        // The grid is on the canvas: in every view, all through playback, some drawn cell's centre is inside it.
+        var canvas = new ReplayCanvas(800, 400, Math.Max(record.Scene.WidthM, 1e-3), Math.Max(record.Scene.HeightM, 1e-3));
+        var followTrack = ReplayView.FollowTrack(keyframes, Vec2d.Zero);
+        var damaged = ReplayView.DamagedCells(keyframes);
+        Assert.That(damaged, Is.Not.Null, "the hit changed some cells");
+        var impactView = ReplayView.Frame(canvas, damaged!.Value, ReplayView.FrameMargin, ReplayView.CellSize(keyframes[0]));
+        double t0 = keyframes[0].TimeS, spanS = keyframes[^1].TimeS - t0;
+        Assert.That(spanS, Is.GreaterThan(0));
+        for (double step = 0; step <= keyframes.Count - 1; step += 0.25)
+        {
+            var k = keyframes[(int)step];
+            var pixels = DamageReplayGridRaster.Rasterize(k, record.Scene.Materials);
+            double progress = (DamageReplayGridRaster.TimeAt(keyframes, step) - t0) / spanS;
+            var follow = ReplayView.Follow(followTrack, step, progress, ReplayView.DefaultCloseness);
+            foreach (var (name, view) in new[] { ("whole", ReplayView.Whole), ("impact", impactView), ("follow", follow) })
+            {
+                var g = view.GridScreenRect(canvas, k.BoundsM);
+                Assert.That(g.X1 > 0 && g.X0 < canvas.Width && g.Y1 > 0 && g.Y0 < canvas.Height, Is.True, $"{name} at step {step}: grid {g} is off the canvas");
+                Assert.That(DrawnCellsOnCanvas(view, canvas, k, pixels), Is.GreaterThan(0), $"{name} at step {step} ({view}) shows no drawn cell");
+            }
+        }
+
+        // The texture, on a headless window's own renderer the way the viewer makes it. The dummy video driver with the
+        // software renderer: the offscreen driver crashes the test host when it exits.
+        SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
+        SDL.SetHint("SDL_RENDER_DRIVER", "software");
+        Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
+        IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, texture = IntPtr.Zero;
+        try
+        {
+            Assert.That(SDL.CreateWindowAndRenderer("replay", 64, 64, 0, out window, out renderer), Is.True, SDL.GetError());
+            Assert.That(SDL.CreateRenderer(window, null), Is.EqualTo(IntPtr.Zero), "a window takes one renderer: a second is refused");
+
+            var last = keyframes[^1];
+            var pixels = DamageReplayGridRaster.Rasterize(last, record.Scene.Materials);
+            Assert.That(DamageReplayWindow.CreateGridTexture(IntPtr.Zero, pixels, last.Columns, last.Rows), Is.EqualTo(IntPtr.Zero));
+            texture = DamageReplayWindow.CreateGridTexture(renderer, pixels, last.Columns, last.Rows);
+            Assert.That(texture, Is.Not.EqualTo(IntPtr.Zero), SDL.GetError());
+
+            // One opaque cell drawn 8x8 on black reads back as its rasterized colour, channels in order.
+            int cell = Array.FindIndex(pixels, p => (p & 0xFF) == 0xFF && (p >> 24) != ((p >> 8) & 0xFF));
+            Assert.That(cell, Is.GreaterThanOrEqualTo(0), "an opaque cell whose red and blue differ");
+            SDL.SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL.RenderClear(renderer);
+            var src = new SDL.FRect { X = cell % last.Columns, Y = cell / last.Columns, W = 1, H = 1 };
+            var dst = new SDL.FRect { X = 0, Y = 0, W = 8, H = 8 };
+            Assert.That(SDL.RenderTexture(renderer, texture, src, dst), Is.True, SDL.GetError());
+            var surface = SDL.RenderReadPixels(renderer, null);
+            Assert.That(surface, Is.Not.EqualTo(IntPtr.Zero), SDL.GetError());
+            try
+            {
+                Assert.That(SDL.ReadSurfacePixel(surface, 4, 4, out byte red, out byte green, out byte blue, out _), Is.True, SDL.GetError());
+                uint p = pixels[cell];
+                Assert.That((red, green, blue), Is.EqualTo(((byte)(p >> 24), (byte)(p >> 16), (byte)(p >> 8))), $"cell {cell} pixel {p:X8}");
+            }
+            finally
+            {
+                SDL.DestroySurface(surface);
+            }
+        }
+        finally
+        {
+            if (texture != IntPtr.Zero)
+                SDL.DestroyTexture(texture);
+            if (renderer != IntPtr.Zero)
+                SDL.DestroyRenderer(renderer);
+            if (window != IntPtr.Zero)
+                SDL.DestroyWindow(window);
+            SDL.Quit();
+        }
+    }
+
+    /// <summary>How many of <paramref name="k"/>'s drawn (not transparent) cells have their centre on the canvas in <paramref name="view"/>.</summary>
+    static int DrawnCellsOnCanvas(ReplayView view, ReplayCanvas canvas, ReplayKeyframe k, uint[] pixels)
+    {
+        int count = 0;
+        for (int row = 0; row < k.Rows; row++)
+            for (int col = 0; col < k.Columns; col++)
+            {
+                if ((pixels[row * k.Columns + col] & 0xFF) == 0)
+                    continue;
+                var c = ReplayView.CellRect(k, col, row).Center;
+                var (x, y) = view.ToScreen(canvas, c.X, c.Y);
+                if (x >= 0 && x <= canvas.Width && y >= 0 && y <= canvas.Height)
+                    count++;
+            }
+        return count;
     }
 }

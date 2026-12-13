@@ -29,6 +29,12 @@
     <ProjectReference Include="..\Pulsar4X.Tests.DamagePlugin\Pulsar4X.Tests.DamagePlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- SDL itself, for tests that make a texture the way a window does on a headless (offscreen) renderer. -->
+    <Reference Include="SDL3-CS">
+      <HintPath>..\Pulsar4X.Client\Libs\SDL3-CS.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
     <None Remove="mono_crash.197419f3c8.0.json" />
   </ItemGroup>
   <ItemGroup>

@@ -397,12 +397,14 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The follow camera at fractional keyframe <paramref name="step"/> of <paramref name="track"/>: the size goes from the whole
-        /// ship to <paramref name="closeness"/> times closer in log space, and the tracked point's place in the frame goes from
-        /// where it sits in the whole-ship shot to the centre, so the camera dives onto it and never loses it. A close-up less than
-        /// <see cref="MinFollowFactor"/> times closer, or fewer than two keyframes, stays on the whole ship.
+        /// The follow camera at fractional keyframe <paramref name="step"/> of <paramref name="track"/>, <paramref name="progress"/>
+        /// (0..1) of the way through the replay's time: the size goes from the whole ship to <paramref name="closeness"/> times
+        /// closer in log space (<see cref="FollowFraction"/> of the progress), and the tracked point's place in the frame goes from
+        /// where it sits in the whole-ship shot to the centre, so the camera dives onto it and never loses it. Progress is by sim
+        /// time, not keyframe count, so the camera moves at an even pace however unevenly the engine spaced its keyframes. A
+        /// close-up less than <see cref="MinFollowFactor"/> times closer, or fewer than two keyframes, stays on the whole ship.
         /// </summary>
-        public static ReplayView Follow(Vec2d[] track, double step, double closeness)
+        public static ReplayView Follow(Vec2d[] track, double step, double progress, double closeness)
         {
             double k = Math.Min(ClampCloseness(closeness), MaxZoom);
             if (track.Length < 2 || !(k >= MinFollowFactor))
@@ -412,13 +414,24 @@ namespace Pulsar4X.Client
             double f = s - i;
             double tx = track[i].X + (track[i + 1].X - track[i].X) * f;
             double ty = track[i].Y + (track[i + 1].Y - track[i].Y) * f;
-            double z = FollowFraction(s / (track.Length - 1));
+            double z = FollowFraction(progress);
             if (!(z > 0))
                 return Whole;
             double zoom = Math.Exp(Math.Log(k) * z);
             // The whole-ship shot is centred on the origin: the target sits at (t - 0) * wholeScale from the centre; at this zoom
             // it sits (1 - z) of that, in pixels.
             return new ReplayView(zoom, tx - (1 - z) * tx / zoom, ty - (1 - z) * ty / zoom);
+        }
+
+        /// <summary>
+        /// Where a keyframe grid with <paramref name="bounds"/> lands on the canvas, in pixels from its top-left corner (min and
+        /// max corners). With the half turn, the screen's top-left is (MaxX, Y) and its bottom-right (X, MaxY).
+        /// </summary>
+        public (double X0, double Y0, double X1, double Y1) GridScreenRect(ReplayCanvas c, Rect2d bounds)
+        {
+            var a = ToScreen(c, bounds.MaxX, bounds.Y);
+            var b = ToScreen(c, bounds.X, bounds.MaxY);
+            return (Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
         }
 
         // ---- scale bar ----

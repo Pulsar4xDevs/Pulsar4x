@@ -33,11 +33,17 @@ namespace Pulsar4X.Client
         bool _changedOnly = true;
 
         /// <summary>
-        /// Keyframe playback: keyframes per real second (playback stops at the last), and draw the component overlay on the grid
-        /// (off by default so the engine's own cells show; the overlay's health tint washes them out).
+        /// Keyframe playback: the playhead as a fractional keyframe index (between two keyframes the grid blends from one to the
+        /// next), the real seconds the whole replay takes (slow motion at an even sim-time rate; playback stops at the last
+        /// keyframe), and draw the component overlay on the grid (off by default so the engine's own cells show; the overlay's
+        /// health tint washes them out).
         /// </summary>
-        float _gridFps = 20;
+        double _playStep;
+        float _playSeconds = (float)DamageReplayGridRaster.DefaultPlaySeconds;
         bool _showComponents = false;
+
+        /// <summary>A projectile's trail is the last this many real seconds of playback.</summary>
+        const double TrailRealS = 0.25;
 
         /// <summary>How the keyframe grid is drawn: the workbench's Game view with Material alpha gas by default.</summary>
         DamageReplayGridRaster.GridView _gridView = DamageReplayGridRaster.GridView.Game;
@@ -64,14 +70,14 @@ namespace Pulsar4X.Client
         DamageReplayRecord? _demo;
         const long DemoSequence = -2;
 
-        /// <summary>The record whose keyframes are cached, its keyframes in time order, their pixels by step, and the one texture
-        /// showing the keyframe at <see cref="_gridTextureStep"/>.</summary>
+        /// <summary>
+        /// The record whose keyframes are cached, its keyframes in time order, one texture per keyframe (made the first time it is
+        /// shown, never updated in place; zero when SDL could not make it), and SDL's error when it could not.
+        /// </summary>
         DamageReplayRecord? _gridRecord;
         IReadOnlyList<ReplayKeyframe> _keyframes = Array.Empty<ReplayKeyframe>();
-        readonly Dictionary<int, uint[]> _gridPixels = new();
-        IntPtr _gridTexture;
-        int _gridTextureStep = -1;
-        int _gridW, _gridH;
+        readonly Dictionary<int, IntPtr> _gridTextures = new();
+        string? _gridError;
 
         /// <summary>A hit asked for from a ship's log, picked on the next draw once the records are fresh.</summary>
         (long Sequence, int TargetId, DateTime At)? _wanted;
@@ -215,6 +221,7 @@ namespace Pulsar4X.Client
             ResetView(r);
             // Keyframes start at the first; frames at "after".
             _step = r.Replay?.Keyframes.Count > 0 ? 0 : StepCount(r);
+            _playStep = 0;
             _playing = false;
         }
 
@@ -250,10 +257,11 @@ namespace Pulsar4X.Client
             if (_keyframes.Count > 0)
             {
                 DisplayKeyframeControls(r);
-                var kfHealth = HealthAtKeyframe(r, _step, _keyframes.Count);
+                var kfHealth = HealthAtKeyframe(r, _playStep, _keyframes.Count);
                 DisplayViewControls(true);
                 float kfCanvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
-                DrawCanvas(r, kfHealth, _step, _keyframes[_step], new Vector2(ImGui.GetContentRegionAvail().X, kfCanvasHeight));
+                DrawCanvas(r, kfHealth, _step, _playStep, DamageReplayGridRaster.TimeAt(_keyframes, _playStep), _keyframes[_step],
+                    new Vector2(ImGui.GetContentRegionAvail().X, kfCanvasHeight));
                 DisplaySlotTable(r, kfHealth);
                 return;
             }
@@ -290,56 +298,77 @@ namespace Pulsar4X.Client
             var health = HealthAt(r, _step);
             DisplayViewControls(false);
             float canvasHeight = Math.Max(200, ImGui.GetContentRegionAvail().Y * 0.6f);
-            DrawCanvas(r, health, _step, null, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
+            // Bodies' tracks are drawn up to the shown frame's time: none before, all of them after.
+            var shownFrames = r.Replay?.Frames;
+            double frameTimeS = _step == 0 ? double.NegativeInfinity
+                : shownFrames is { Count: > 0 } ? shownFrames[Math.Min(_step, shownFrames.Count) - 1].TimeS : double.PositiveInfinity;
+            DrawCanvas(r, health, _step, _step, frameTimeS, null, new Vector2(ImGui.GetContentRegionAvail().X, canvasHeight));
             DisplaySlotTable(r, health);
         }
 
-        /// <summary>Play/Pause, step buttons, speed, the grid view and gas colour, the keyframe scrubber, the overlay toggle and the engine's moments.</summary>
+        /// <summary>
+        /// Play/Pause, step buttons, how long the replay plays, the grid view and gas colour, the scrubber, the overlay toggle and
+        /// the engine's moments. Playing moves the playhead at an even sim-time rate, so the whole replay takes the chosen real
+        /// seconds; the step buttons and moments jump to a keyframe or moment.
+        /// </summary>
         void DisplayKeyframeControls(DamageReplayRecord r)
         {
             int last = _keyframes.Count - 1;
-            _step = Math.Clamp(_step, 0, last);
+            double spanS = _keyframes[last].TimeS - _keyframes[0].TimeS;
+            _playStep = Math.Clamp(double.IsFinite(_playStep) ? _playStep : 0, 0, last);
             if (ImGui.ArrowButton("##kfBack", ImGuiDir.Left))
             {
-                _step = Math.Max(0, _step - 1);
+                _playStep = Math.Max(0, Math.Ceiling(_playStep) - 1);
                 _playing = false;
             }
             ImGui.SameLine();
             if (ImGui.Button(_playing ? "Pause" : "Play"))
             {
                 _playing = !_playing;
-                if (_playing && _step >= last)
-                    _step = 0;
-                _playClock = 0;
+                if (_playing && _playStep >= last)
+                    _playStep = 0;
             }
             ImGui.SameLine();
             if (ImGui.ArrowButton("##kfForward", ImGuiDir.Right))
             {
-                _step = Math.Min(last, _step + 1);
+                _playStep = Math.Min(last, Math.Floor(_playStep) + 1);
                 _playing = false;
             }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(140);
-            ImGui.SliderFloat("##kfFps", ref _gridFps, 5, 60, "%.0f keyframes/s");
+            ImGui.SliderFloat("##kfPlaySeconds", ref _playSeconds, 1, 60, "plays in %.1f s", ImGuiSliderFlags.Logarithmic);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(spanS > 0
+                    ? FormattableString.Invariant($"Real seconds the whole replay takes: {spanS * 1e3:0.###} ms of sim at x{spanS / Math.Max(_playSeconds, 1):0.######} speed.")
+                    : "Real seconds the whole replay takes.");
             ImGui.SameLine();
             ImGui.Checkbox("Show components", ref _showComponents);
             DisplayGridStyleControls();
 
             if (_playing)
             {
-                _playClock += ImGui.GetIO().DeltaTime;
-                float stepS = 1f / Math.Clamp(_gridFps, 5, 60);
-                while (_playing && _playClock >= stepS)
+                double dt = ImGui.GetIO().DeltaTime;
+                double seconds = Math.Max(_playSeconds, 0.1);
+                _playStep = spanS > 0
+                    ? DamageReplayGridRaster.StepAt(_keyframes, DamageReplayGridRaster.TimeAt(_keyframes, _playStep) + dt * spanS / seconds)
+                    : _playStep + dt * last / seconds;
+                if (_playStep >= last)
                 {
-                    _playClock -= stepS;
-                    (_step, _playing) = DamageReplayGridRaster.AdvancePlayback(_step, last);
+                    _playStep = last;
+                    _playing = false;
                 }
             }
 
-            var keyframe = _keyframes[_step];
+            _step = Math.Clamp((int)Math.Floor(_playStep), 0, last);
+            double timeS = DamageReplayGridRaster.TimeAt(_keyframes, _playStep);
+            float scrub = (float)_playStep;
             ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X - 160));
-            if (ImGui.SliderInt("##kfStep", ref _step, 0, last, $"keyframe {_step + 1} / {_keyframes.Count}   t = {keyframe.TimeS * 1e3:0.###} ms"))
+            if (ImGui.SliderFloat("##kfStep", ref scrub, 0, last, FormattableString.Invariant($"t = {timeS * 1e3:0.000} ms   keyframe {_step + 1} / {_keyframes.Count}")))
+            {
+                _playStep = Math.Clamp(scrub, 0, last);
+                _step = Math.Clamp((int)Math.Floor(_playStep), 0, last);
                 _playing = false;
+            }
             ImGui.SameLine();
             ImGui.Checkbox("Changed only", ref _changedOnly);
 
@@ -356,12 +385,13 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if (ImGui.GetCursorScreenPos().X + width > right)
                         ImGui.NewLine();
-                    bool reached = m.TimeS <= keyframe.TimeS;
+                    bool reached = m.TimeS <= timeS;
                     if (!reached)
                         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, 0.5f);
                     if (ImGui.SmallButton(label))
                     {
-                        _step = DamageReplayGridRaster.StepAtTime(_keyframes, m.TimeS);
+                        _playStep = DamageReplayGridRaster.StepAt(_keyframes, m.TimeS);
+                        _step = Math.Clamp((int)Math.Floor(_playStep), 0, last);
                         _playing = false;
                     }
                     if (!reached)
@@ -402,17 +432,16 @@ namespace Pulsar4X.Client
                 return;
             _gridView = view;
             _gasMode = gas;
-            _gridPixels.Clear();
-            _gridTextureStep = -1;
+            DropGridTextures();
         }
 
         /// <summary>
-        /// Health by slot at keyframe <paramref name="step"/> of <paramref name="count"/>: keyframes carry no slot health, so it
-        /// runs linearly from "before" at the first keyframe to "after" at the last.
+        /// Health by slot at fractional keyframe <paramref name="step"/> of <paramref name="count"/>: keyframes carry no slot
+        /// health, so it runs linearly from "before" at the first keyframe to "after" at the last.
         /// </summary>
-        static Dictionary<string, float> HealthAtKeyframe(DamageReplayRecord r, int step, int count)
+        static Dictionary<string, float> HealthAtKeyframe(DamageReplayRecord r, double step, int count)
         {
-            float u = count > 1 ? Math.Clamp(step / (float)(count - 1), 0f, 1f) : 1f;
+            float u = count > 1 ? Math.Clamp((float)(step / (count - 1)), 0f, 1f) : 1f;
             return r.Slots.ToDictionary(s => s.SlotId, s => s.HealthBefore + (s.HealthAfter - s.HealthBefore) * u);
         }
 
@@ -428,57 +457,63 @@ namespace Pulsar4X.Client
 
         void DropGrid()
         {
-            if (_gridTexture != IntPtr.Zero)
-                Textures.DeleteTexture(_gridTexture);
-            _gridTexture = IntPtr.Zero;
-            _gridTextureStep = -1;
-            _gridPixels.Clear();
+            DropGridTextures();
             _gridRecord = null;
             _keyframes = Array.Empty<ReplayKeyframe>();
         }
 
-        /// <summary>
-        /// The texture showing keyframe <paramref name="step"/>: rasterized once per keyframe, uploaded only when the shown keyframe
-        /// changes, sampled nearest so each cell stays a sharp square.
-        /// </summary>
-        IntPtr GridTexture(DamageReplayRecord r, int step, ReplayKeyframe keyframe)
+        void DropGridTextures()
         {
-            if (_gridTexture != IntPtr.Zero && _gridTextureStep == step)
-                return _gridTexture;
-            if (keyframe.Columns <= 0 || keyframe.Rows <= 0)
+            foreach (var texture in _gridTextures.Values)
+                if (texture != IntPtr.Zero)
+                    Textures.DeleteTexture(texture);
+            _gridTextures.Clear();
+            _gridError = null;
+        }
+
+        /// <summary>
+        /// The texture showing keyframe <paramref name="step"/>, made the first time it is asked for on the window's own renderer
+        /// (<c>ViewPort.Renderer</c>, the one ImGui draws with; not <c>SDLRendererPtr</c>, which is always zero). Zero when SDL
+        /// could not make it; <see cref="_gridError"/> then says why and the canvas shows it.
+        /// </summary>
+        IntPtr GridTexture(DamageReplayRecord r, int step)
+        {
+            if (_gridTextures.TryGetValue(step, out var texture))
+                return texture;
+            var keyframe = _keyframes[step];
+            var pixels = DamageReplayGridRaster.Rasterize(keyframe, r.Scene.Materials, _gridView, _gasMode);
+            texture = pixels.Length == 0 ? IntPtr.Zero : CreateGridTexture(_uiState.ViewPort.Renderer, pixels, keyframe.Columns, keyframe.Rows);
+            if (texture == IntPtr.Zero && pixels.Length > 0)
+                _gridError = $"Could not make the grid texture for keyframe {step + 1}: {SDL.GetError()}";
+            _gridTextures[step] = texture;
+            return texture;
+        }
+
+        /// <summary>
+        /// A keyframe grid's texture on <paramref name="renderer"/>: <paramref name="pixels"/> as packed RGBA8888
+        /// (<see cref="DamageReplayGridRaster.Pack"/>), alpha blended, sampled nearest so each cell stays a sharp square. Made
+        /// once and never updated, so the texture format SDL picks for it cannot disagree with the bytes. Zero on failure.
+        /// </summary>
+        internal static IntPtr CreateGridTexture(IntPtr renderer, uint[] pixels, int columns, int rows)
+        {
+            if (renderer == IntPtr.Zero || columns <= 0 || rows <= 0 || pixels.Length < columns * rows)
                 return IntPtr.Zero;
-            if (!_gridPixels.TryGetValue(step, out var pixels))
-            {
-                pixels = DamageReplayGridRaster.Rasterize(keyframe, r.Scene.Materials, _gridView, _gasMode);
-                // Keep the cache under about 64 MB however large the grids are.
-                if ((long)_gridPixels.Count * pixels.Length > 16_000_000)
-                    _gridPixels.Clear();
-                _gridPixels[step] = pixels;
-            }
-            if (_gridTexture != IntPtr.Zero && (keyframe.Columns != _gridW || keyframe.Rows != _gridH))
-            {
-                Textures.DeleteTexture(_gridTexture);
-                _gridTexture = IntPtr.Zero;
-            }
-            bool created = _gridTexture == IntPtr.Zero;
+            var texture = IntPtr.Zero;
             var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
             try
             {
-                Textures.UpdateOrCreate(_uiState.SDLRendererPtr, ref _gridTexture, keyframe.Columns, keyframe.Rows, handle.AddrOfPinnedObject());
+                Textures.CreateTexture(renderer, ref texture, columns, rows, 32, columns * 4, handle.AddrOfPinnedObject());
             }
             finally
             {
                 handle.Free();
             }
-            if (created && _gridTexture != IntPtr.Zero)
+            if (texture != IntPtr.Zero)
             {
-                SDL.SetTextureBlendMode(_gridTexture, SDL.BlendMode.Blend);
-                SDL.SetTextureScaleMode(_gridTexture, SDL.ScaleMode.Nearest);
+                SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
+                SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
             }
-            _gridW = keyframe.Columns;
-            _gridH = keyframe.Rows;
-            _gridTextureStep = step;
-            return _gridTexture;
+            return texture;
         }
 
         /// <summary>Health by slot after <paramref name="step"/> steps: the "before" values with the first frames laid over.</summary>
@@ -558,8 +593,11 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>The view for this frame in the current mode (the stored manual view for <see cref="ReplayViewMode.Manual"/>).</summary>
-        ReplayView ViewFor(DamageReplayRecord r, ReplayCanvas canvas, ReplayKeyframe? keyframe, int step)
+        /// <summary>
+        /// The view for this frame in the current mode (the stored manual view for <see cref="ReplayViewMode.Manual"/>). The follow
+        /// camera moves with the fractional <paramref name="playStep"/> and the share of sim time played, so it glides.
+        /// </summary>
+        ReplayView ViewFor(DamageReplayRecord r, ReplayCanvas canvas, ReplayKeyframe? keyframe, double playStep)
         {
             double cell = keyframe != null && _crisp ? ReplayView.CellSize(keyframe) : 0;
             double? cellM = cell > 0 ? cell : null;
@@ -568,8 +606,14 @@ namespace Pulsar4X.Client
                 case ReplayViewMode.Impact:
                     return FocusArea(r, canvas) is { } area ? ReplayView.Frame(canvas, area, ReplayView.FrameMargin, cellM) : ReplayView.Whole;
                 case ReplayViewMode.Follow when keyframe != null && _keyframes.Count > 1:
+                {
                     _followTrack ??= ReplayView.FollowTrack(_keyframes, FocusArea(r, canvas)?.Center ?? Vec2d.Zero);
-                    return ReplayView.Follow(_followTrack, step, _closeness);
+                    double t0 = _keyframes[0].TimeS, spanS = _keyframes[^1].TimeS - t0;
+                    double progress = spanS > 0
+                        ? (DamageReplayGridRaster.TimeAt(_keyframes, playStep) - t0) / spanS
+                        : playStep / (_keyframes.Count - 1);
+                    return ReplayView.Follow(_followTrack, playStep, progress, _closeness);
+                }
                 case ReplayViewMode.Manual:
                     return _view.Sanitized();
                 default:
@@ -598,10 +642,12 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The top-down view. With a <paramref name="keyframe"/> its cell grid is drawn first, and the components, arrows and rays
-        /// only when "Show components" is on, their fills faint so the grid shows through.
+        /// The top-down view. With a <paramref name="keyframe"/> its cell grid is drawn first, blended towards the next keyframe as
+        /// <paramref name="playStep"/> moves between them, and the components, arrows and rays only when "Show components" is on,
+        /// their fills faint so the grid shows through. The engine's tracks (the projectile) are drawn up to
+        /// <paramref name="timeS"/> with a short fading trail.
         /// </summary>
-        void DrawCanvas(DamageReplayRecord r, Dictionary<string, float> health, int step, ReplayKeyframe? keyframe, Vector2 size)
+        void DrawCanvas(DamageReplayRecord r, Dictionary<string, float> health, int step, double playStep, double timeS, ReplayKeyframe? keyframe, Vector2 size)
         {
             var origin = ImGui.GetCursorScreenPos();
             double shipW = Math.Max(r.Scene.WidthM, 1e-3), shipH = Math.Max(r.Scene.HeightM, 1e-3);
@@ -611,7 +657,7 @@ namespace Pulsar4X.Client
             var draw = ImGui.GetWindowDrawList();
 
             // View: the mode's view, then the wheel (zoom at the cursor), a drag (pan) and a double-click (whole ship) on it.
-            var view = ViewFor(r, canvas, keyframe, step);
+            var view = ViewFor(r, canvas, keyframe, playStep);
             double cellSize = keyframe != null && _crisp ? ReplayView.CellSize(keyframe) : 0;
             var content = ReplayView.ContentBounds(canvas, keyframe?.BoundsM, FocusArea(r, canvas));
             var io = ImGui.GetIO();
@@ -650,17 +696,56 @@ namespace Pulsar4X.Client
 
             if (keyframe != null)
             {
-                var texture = GridTexture(r, step, keyframe);
-                if (texture != IntPtr.Zero)
+                // Keep about 64 MB of grid textures; the keyframes shown this frame are always kept.
+                if ((long)_gridTextures.Count * keyframe.Columns * keyframe.Rows > 16_000_000)
                 {
-                    // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture, column 0 the aft (BoundsM.X) column.
-                    // With the half turn, starboard is up and the nose (MaxX) is on the left, so the screen's top-left corner is
-                    // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1.
-                    var b = keyframe.BoundsM;
-                    var (g0, g1) = box(toScreen(b.MaxX, b.Y), toScreen(b.X, b.MaxY));
-                    draw.AddImage(texture.ToTextureRef(), g0, g1, new Vector2(1, 0), new Vector2(0, 1));
+                    foreach (int old in _gridTextures.Keys.Where(k => k != step && k != step + 1).ToList())
+                    {
+                        if (_gridTextures[old] != IntPtr.Zero)
+                            Textures.DeleteTexture(_gridTextures[old]);
+                        _gridTextures.Remove(old);
+                    }
                 }
+                // Pixel row 0 is the BoundsM.Y (starboard) row and the top of the texture, column 0 the aft (BoundsM.X) column.
+                // With the half turn, starboard is up and the nose (MaxX) is on the left, so the screen's top-left corner is
+                // (MaxX, Y): texture u = 1, v = 0; the bottom-right is (X, MaxY): u = 0, v = 1.
+                void drawGrid(int at, float alpha)
+                {
+                    var texture = GridTexture(r, at);
+                    if (texture == IntPtr.Zero)
+                        return;
+                    var g = view.GridScreenRect(canvas, _keyframes[at].BoundsM);
+                    draw.AddImage(texture.ToTextureRef(), origin + new Vector2((float)g.X0, (float)g.Y0), origin + new Vector2((float)g.X1, (float)g.Y1),
+                        new Vector2(1, 0), new Vector2(0, 1), Colour(1, 1, 1, alpha));
+                }
+                drawGrid(step, 1);
+                float blend = (float)Math.Clamp(playStep - step, 0, 1);
+                if (blend > 0.001f && step + 1 < _keyframes.Count)
+                    drawGrid(step + 1, blend);
+                if (_gridError != null)
+                    draw.AddText(origin + new Vector2(6, 40), Colour(1f, 0.4f, 0.4f, 1), _gridError);
             }
+
+            // The engine's tracks: where each body is at this time, with a trail fading behind it.
+            double trailS = keyframe == null ? double.PositiveInfinity
+                : _keyframes.Count > 1 ? TrailRealS * (_keyframes[^1].TimeS - _keyframes[0].TimeS) / Math.Max(_playSeconds, 0.1) : 0;
+            foreach (var track in r.Replay?.Tracks ?? Array.Empty<ReplayTrack>())
+            {
+                var trail = DamageReplayGridRaster.TrackTrail(track, timeS - trailS, timeS);
+                if (trail.Count == 0)
+                    continue;
+                bool projectile = track.Kind.Contains("projectile", StringComparison.OrdinalIgnoreCase);
+                var (cr, cg, cb) = projectile ? (1f, 0.95f, 0.55f) : (1f, 0.6f, 0.3f);
+                for (int i = 1; i < trail.Count; i++)
+                {
+                    float a = 0.15f + 0.85f * i / (trail.Count - 1);
+                    draw.AddLine(toScreen(trail[i - 1].X, trail[i - 1].Y), toScreen(trail[i].X, trail[i].Y), Colour(cr, cg, cb, a), 1 + 2.5f * a);
+                }
+                var head = toScreen(trail[^1].X, trail[^1].Y);
+                draw.AddCircleFilled(head, 7, Colour(cr, cg, cb, 0.25f));
+                draw.AddCircleFilled(head, 3.5f, Colour(1, 1, 1, 1));
+            }
+
             bool overlay = keyframe == null || _showComponents;
             float fillAlpha = keyframe == null ? 1f : 0.3f;
 
@@ -711,8 +796,9 @@ namespace Pulsar4X.Client
             }
 
             // Incoming hits: one arrow per hit up to this step (all of them when there are no frames).
+            // Frame replays step through the frames; keyframe replays show every hit, and the rays up to the playhead's time.
             var frames = r.Replay?.Frames;
-            bool framed = frames is { Count: > 0 };
+            bool framed = frames is { Count: > 0 } && keyframe == null;
             float arrowLen = (float)Math.Max(shipW, shipH) * 0.3f;
             for (int i = 0; i < (overlay ? r.Impacts.Count : 0); i++)
             {
@@ -732,12 +818,13 @@ namespace Pulsar4X.Client
             }
 
             // Engine rays: this step's bright, earlier ones faint.
-            if (framed && overlay)
+            if (frames is { Count: > 0 } && overlay)
             {
-                double maxJ = frames!.SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()).Select(x => x.EnergyJ).DefaultIfEmpty(1).Max();
-                for (int i = 0; i < Math.Min(step, frames!.Count); i++)
+                int shown = framed ? Math.Min(step, frames.Count) : frames.Count(f => f.TimeS <= timeS);
+                double maxJ = frames.SelectMany(f => f.Rays ?? Array.Empty<ReplayRay>()).Select(x => x.EnergyJ).DefaultIfEmpty(1).Max();
+                for (int i = 0; i < shown; i++)
                 {
-                    bool current = i == step - 1;
+                    bool current = i == shown - 1;
                     foreach (var ray in frames[i].Rays ?? Array.Empty<ReplayRay>())
                     {
                         float weight = 1.5f + 3f * (float)(Math.Log10(1 + ray.EnergyJ) / Math.Log10(1 + Math.Max(maxJ, 1)));
@@ -765,7 +852,7 @@ namespace Pulsar4X.Client
                 ? "<- nose   port v   (arrows: hits, magenta: engine rays)"
                 : $"<- nose   port v   (grid: {keyframe.Columns} x {keyframe.Rows} cells of slice {keyframe.SliceId}; arrows: hits)";
             draw.AddText(origin + new Vector2(6, 4), Colour(0.8f, 0.8f, 0.8f, 1), legend);
-            var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= keyframe.TimeS);
+            var moment = keyframe == null ? null : r.Replay?.Moments.LastOrDefault(m => m.TimeS <= timeS);
             if (moment != null)
                 draw.AddText(origin + new Vector2(6, 22), Colour(1f, 0.85f, 0.4f, 1), moment.Label);
             if (hoverText != null)
