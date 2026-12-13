@@ -75,6 +75,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>A contact burst still has the hull this far away, metres.</summary>
     const double MinBlastStandoffM = 0.1;
 
+    /// <summary>
+    /// Part of a contact blast's (<see cref="BlastHit.IsContact"/>) energy at the hull that enters the plate as a shock and
+    /// leaves its inner face as spall, passing the armour; the rest is gas, soaked by the armour like any blast.
+    /// </summary>
+    public const double ContactSpallFraction = 0.2;
+
     /// <summary>Replay time between one hit's frame and the next. Nominal: the engine has no clock.</summary>
     public const double ReplayStepS = 0.001;
 
@@ -197,6 +203,21 @@ public sealed class SimpleDamageEngine : IDamageEngine
         public Dictionary<Slot, (Vec2d From, Vec2d To)> Spans = new();
         /// <summary>The burst point of a blast.</summary>
         public Vec2d Burst;
+
+        /// <summary>A contact blast's spall, J: spread over the slots like the rest of the blast, but past the armour.</summary>
+        public double SpallJ;
+
+        /// <summary>The filler a kinetic hit carries (<see cref="KineticHit.InternalBurst"/>); null for none.</summary>
+        public InternalBurstSpec? InternalBurst;
+        /// <summary>The filler going off on the hull, for a penetrator the armour stops.</summary>
+        public Plan? OutsideBurst;
+        /// <summary>Scatter of each slot's share of an internal burst.</summary>
+        public Dictionary<Slot, double>? BurstScatter;
+        /// <summary>The hit's line: origin, unit direction, and the distance along it where it meets the ship.</summary>
+        public Vec2d Origin, Dir;
+        public double EntryT;
+        /// <summary>How far the penetrator travels in its fuze delay, m.</summary>
+        public double FuzeTravelM;
     }
 
     Plan PlanHit(Scene s, DamageEvent hit, ulong seed, int index)
@@ -260,6 +281,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 return plan; // not a hit this engine knows
         }
 
+        if (hit is BlastHit { IsContact: true })
+        {
+            plan.SpallJ = incoming * ContactSpallFraction;
+            incoming -= plan.SpallJ;
+        }
+
         double thickness = plate == null ? 0 : plate.ThicknessM > 0 ? plate.ThicknessM : Math.Min(plate.BoundsM.Width, plate.BoundsM.Height);
         double armorStopJ = thickness * footprintM2 * strengthJm3;
         plan.IncomingJ = incoming;
@@ -321,8 +348,24 @@ public sealed class SimpleDamageEngine : IDamageEngine
             var from = plan.ArmorSpan?.To ?? origin;
             plan.Spans[picked] = (from, picked.Center);
         }
+
+        if (hit is KineticHit { InternalBurst: { } burst } kinetic)
+        {
+            plan.InternalBurst = burst;
+            plan.Origin = origin;
+            plan.Dir = dir;
+            plan.EntryT = plate != null ? plateT : plan.Path.Count > 0 ? AlongLine(plan, plan.Spans[plan.Path[0]].From) : 0;
+            plan.FuzeTravelM = kinetic.RelativeVelocityMs.Length * Math.Max(0, burst.FuzeDelayS);
+            plan.BurstScatter = new Dictionary<Slot, double>();
+            foreach (var slot in s.Slots)
+                plan.BurstScatter[slot] = 0.5 + rng.NextDouble();
+            plan.OutsideBurst = PlanHit(s, new BlastHit(hit.Impact, burst.EnergyJ, 0, hit.SourceId), seed, index);
+        }
         return plan;
     }
+
+    /// <summary>Distance of <paramref name="point"/> along the plan's line from its origin.</summary>
+    static double AlongLine(Plan plan, Vec2d point) => (point.X - plan.Origin.X) * plan.Dir.X + (point.Y - plan.Origin.Y) * plan.Dir.Y;
 
     /// <summary>Spends the plan's energy on the slots; adds the hit's path to <paramref name="rays"/> when given.</summary>
     void Deposit(Scene s, Plan plan, List<ReplayRay>? rays)
@@ -344,8 +387,14 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 s.ArmorHealth[plan.PlateId] = after <= 1e-6f ? 0f : Math.Clamp(after, 0f, 1f);
             }
         }
+        remaining += plan.SpallJ;
         if (remaining <= 0)
+        {
+            // The armour stopped the penetrator: its filler goes off on the hull.
+            if (plan.OutsideBurst != null)
+                Deposit(s, plan.OutsideBurst, rays);
             return;
+        }
         if (plan.Shares != null)
         {
             foreach (var slot in s.Slots)
@@ -357,16 +406,55 @@ public sealed class SimpleDamageEngine : IDamageEngine
             }
             return;
         }
+        double stopT = double.MaxValue;
         foreach (var slot in plan.Path)
         {
+            var (from, to) = plan.Spans[slot];
             if (rays != null)
-            {
-                var (from, to) = plan.Spans[slot];
                 rays.Add(Ray(from, to, remaining));
-            }
             remaining -= Wreck(s, slot, remaining, wreckJPerKg);
             if (remaining <= 0)
+            {
+                if (plan.InternalBurst != null)
+                    stopT = AlongLine(plan, (from + to) * 0.5);
                 break;
+            }
+        }
+        if (plan.InternalBurst != null)
+            DepositInternalBurst(s, plan, stopT, rays);
+    }
+
+    /// <summary>
+    /// A penetrator's filler goes off inside the hull: where the penetrator is after its fuze delay, or sooner where it
+    /// stopped (half way through the component that stopped it) or where it leaves the last component on its line. Its
+    /// energy (yield plus fragments) is spread over every slot, more to the heavy ones and the ones nearer the burst,
+    /// with some scatter; no armour is in the way. Wrecks at the blast wreck energy.
+    /// </summary>
+    void DepositInternalBurst(Scene s, Plan plan, double stopT, List<ReplayRay>? rays)
+    {
+        double exitT = plan.Path.Count > 0 ? plan.Path.Max(slot => AlongLine(plan, plan.Spans[slot].To)) : plan.EntryT;
+        double t = Math.Min(Math.Min(plan.EntryT + plan.FuzeTravelM, stopT), exitT);
+        var point = plan.Origin + plan.Dir * t;
+        double length = Math.Max(s.Slice.WidthM, 1e-3);
+
+        var weights = new Dictionary<Slot, double>();
+        double total = 0;
+        foreach (var slot in s.Slots)
+        {
+            double w = slot.MassKg * plan.BurstScatter![slot] / (1 + (slot.Center - point).Length / length);
+            weights[slot] = w;
+            total += w;
+        }
+        if (total <= 0)
+            return;
+
+        double energy = Math.Max(0, plan.InternalBurst!.EnergyJ);
+        foreach (var slot in s.Slots)
+        {
+            double share = energy * weights[slot] / total;
+            if (rays != null && share > 0)
+                rays.Add(Ray(point, slot.Center, share));
+            Wreck(s, slot, share, _wreckJPerKg);
         }
     }
 

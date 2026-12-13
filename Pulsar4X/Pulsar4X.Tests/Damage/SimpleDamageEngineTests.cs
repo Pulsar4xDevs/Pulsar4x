@@ -279,4 +279,52 @@ public class SimpleDamageEngineTests : DamageEngineConformanceTestsBase
         var result = Run(engine, new[] { Slug(1) }, prior: PriorWithPlates(engine, WholePlates));
         Assert.That(result.Components.Where(c => c.SlotId == "plate.fore").All(c => c.NewHealth > 0.999f));
     }
+
+    // ---- APHE (KineticHit.InternalBurst) and HESH (contact BlastHit) ----
+
+    /// <summary><see cref="Slug"/> carrying a 50 MJ filler on a 0.5 ms fuze that breaks into a hundred 10 g fragments.</summary>
+    static KineticHit Penetrator(double energyJ) => Slug(energyJ) with { InternalBurst = new InternalBurstSpec(5e7, 0.0005, 100, 0.01, 1500) };
+
+    [Test]
+    public void InternalBurst_APenetratorThatGetsIn_BurstsInside_AndReachesPartsOffItsLine()
+    {
+        double tenthOfTheNose = 0.1 * 500 * SimpleDamageEngine.DefaultKineticWreckEnergyJPerKg;
+        var scene = WithArmor(0.01);
+        var plain = Run(Engine(), new[] { Slug(tenthOfTheNose) }, scene: scene);
+        var aphe = Run(Engine(), new[] { Penetrator(tenthOfTheNose) }, scene: scene);
+
+        Assert.That(Health(plain, "middle"), Is.EqualTo(1f), "the penetrator alone stops in the nose");
+        Assert.That(Health(aphe, "middle"), Is.LessThan(1f), "the burst spreads inside");
+        Assert.That(Health(aphe, "tail"), Is.LessThan(1f));
+        Assert.That(Health(aphe, "nose"), Is.LessThan(Health(plain, "nose")));
+        Assert.That(Run(Engine(threads: 4), new[] { Penetrator(tenthOfTheNose) }, scene: scene).Components, Is.EqualTo(aphe.Components), "deterministic");
+    }
+
+    [Test]
+    public void InternalBurst_StoppedByTheArmour_GoesOffOnTheHull_AndSparesTheInside()
+    {
+        var hit = new[] { Penetrator(1e6) }; // a metre of steel soaks ~6 MJ of it, a centimetre ~60 kJ
+        var engine = Engine();
+        var stopped = Run(engine, hit, scene: WithArmor(1), prior: PriorWithPlates(engine, WholePlates));
+        var inside = Run(engine, hit, scene: WithArmor(0.01));
+
+        foreach (var slot in new[] { "nose", "middle", "tail" })
+            Assert.That(Health(stopped, slot), Is.EqualTo(1f), slot);
+        Assert.That(Health(inside, "middle"), Is.LessThan(1f));
+
+        var plainOnThePlate = Run(engine, new[] { Slug(1e6) }, scene: WithArmor(1), prior: PriorWithPlates(engine, WholePlates));
+        Assert.That(Health(stopped, "plate.fore"), Is.LessThan(Health(plainOnThePlate, "plate.fore")), "the filler goes off on the plate");
+    }
+
+    [Test]
+    public void ContactBlast_ThrowsSpallPastArmourThatStopsItsGas()
+    {
+        var scene = WithArmor(2);
+        var gas = Run(Engine(), new[] { new BlastHit(FromPort, 1e9, 0) }, scene: scene);
+        var squash = Run(Engine(), new[] { new BlastHit(FromPort, 1e9, 0) { IsContact = true, PadRadiusM = 0.2 } }, scene: scene);
+
+        Assert.That(Health(gas, "middle"), Is.EqualTo(1f), "two metres of steel stop the gas");
+        Assert.That(Health(squash, "middle"), Is.LessThan(1f), "the spall comes off the inside of the plate");
+        Assert.That(new BlastHit(FromPort, 1e9, 0) { IsContact = true }.RequiredCap, Is.EqualTo(DamageCaps.Blast));
+    }
 }

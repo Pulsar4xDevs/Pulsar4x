@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Weapons
@@ -17,6 +18,8 @@ namespace Pulsar4X.Weapons
         public const double DefaultTerminalTimeToGo_s = 60;
         public const double DefaultProximityRadius_m = 50;
         public const double DefaultMaxFlightTime_s = 12 * 3600;
+        /// <summary>An interceptor whose missile is gone looks for another hostile missile this close to it, m.</summary>
+        public const double InterceptorRetargetRadius_m = 50_000;
 
         [JsonProperty] public int TargetId { get; internal set; } = -1;
         [JsonProperty] public int LaunchedById { get; internal set; } = -1;
@@ -43,6 +46,9 @@ namespace Pulsar4X.Weapons
 
         /// <summary>0 for a missile fired by a launcher, 1 for one released by a bus, and so on.</summary>
         [JsonProperty] public int NestingLevel { get; internal set; }
+
+        /// <summary>What the design locks onto (its electronics suite). Ship for a missile saved before it was stored.</summary>
+        [JsonProperty] public MissileTargetClass TargetClass { get; internal set; } = MissileTargetClass.Ship;
 
         /// <summary>Unit facing: burn vector while thrusting, velocity relative to the target while coasting.</summary>
         [JsonProperty] public Vector3 Facing { get; internal set; } = Vector3.UnitX;
@@ -74,6 +80,7 @@ namespace Pulsar4X.Weapons
             BodyLength_m = db.BodyLength_m;
             Warheads = new List<MissileWarheadSpec>(db.Warheads);
             NestingLevel = db.NestingLevel;
+            TargetClass = db.TargetClass;
             Facing = db.Facing;
             HasSample = db.HasSample;
             LastSampleTime = db.LastSampleTime;

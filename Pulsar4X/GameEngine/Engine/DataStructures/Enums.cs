@@ -289,7 +289,11 @@ namespace Pulsar4X.DataStructures
         Explosive,
         Shaped,
         BombPumpedLaser,
-        Submunitions
+        Submunitions,
+        /// <summary>Armour-piercing high explosive: a penetrator whose filler goes off inside the hull after a delay.</summary>
+        APHE,
+        /// <summary>High explosive squash head: plastic explosive that spreads on the hull and throws spall off its inner face.</summary>
+        HESH,
     }
 
     /// <summary>Liner of a shaped charge. Cone: a fast, thin HEAT jet. EFP: an explosively formed penetrator, a compact slow slug.</summary>

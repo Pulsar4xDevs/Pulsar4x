@@ -81,8 +81,22 @@ namespace Pulsar4X.Weapons
             return SeedTree.Mix(SeedTree.Mix(unchecked((ulong)(uint)missileEntityId) ^ 0x4D495353494C4521UL) ^ unchecked((ulong)tick));
         }
 
+        /// <summary>
+        /// The impact descriptors of a detonation. On a Contact detonation the body strikes, less the mass of any
+        /// armour-piercing penetrators, which strike on their own with their filler (<see cref="BuildPenetrator"/>); an
+        /// armour-piercing warhead adds no blast of its own, its filler is the penetrator's. A squash head's blast is a
+        /// contact blast on a Contact detonation and a plain one otherwise.
+        /// </summary>
         public static MissileDetonationResult Build(MissileDetonationContext ctx)
         {
+            bool contact = ctx.Trigger == MissileDetonationTrigger.Contact;
+            double penetratorMass = 0;
+            foreach (var spec in ctx.Warheads)
+            {
+                if (spec.Kind == MissileWarheadKind.ArmourPiercing)
+                    penetratorMass += Math.Max(0, spec.PenetratorMass_kg);
+            }
+
             var result = new MissileDetonationResult
             {
                 MissileEntityId = ctx.MissileEntityId,
@@ -100,8 +114,8 @@ namespace Pulsar4X.Weapons
                 RelativeVelocity_ms = ctx.RelativeVelocity_ms,
                 Facing = ctx.Facing,
                 Seed = ctx.Seed,
-                Body = ctx.Trigger == MissileDetonationTrigger.Contact
-                    ? BuildBodyImpact(ctx.MissileMass_kg, ctx.MissileRadius_m, ctx.MissileLength_m,
+                Body = contact
+                    ? BuildBodyImpact(Math.Max(0, ctx.MissileMass_kg - penetratorMass), ctx.MissileRadius_m, ctx.MissileLength_m,
                         ctx.RelativeVelocity_ms, ctx.DetonationPoint_m, ctx.Facing)
                     : null,
             };
@@ -112,8 +126,21 @@ namespace Pulsar4X.Weapons
                 if (spec.Kind == MissileWarheadKind.None)
                     continue;
 
-                if (spec.TntEquivalent_kg > 0)
+                if (spec.Kind == MissileWarheadKind.Squash)
+                {
+                    if (spec.TntEquivalent_kg > 0)
+                        result.Blasts.Add(BuildSquashBlast(spec, ctx.DetonationPoint_m, contact));
+                }
+                else if (spec.Kind == MissileWarheadKind.ArmourPiercing)
+                {
+                    var penetrator = contact ? BuildPenetrator(spec, ctx.DetonationPoint_m, ctx.Facing, ctx.RelativeVelocity_ms) : null;
+                    if (penetrator != null)
+                        result.Penetrators.Add(penetrator);
+                }
+                else if (spec.TntEquivalent_kg > 0)
+                {
                     result.Blasts.Add(BuildBlast(spec.TntEquivalent_kg, ctx.DetonationPoint_m));
+                }
 
                 if (spec.Kind == MissileWarheadKind.Explosive)
                 {
@@ -165,6 +192,66 @@ namespace Pulsar4X.Weapons
                 Radius_m = radius,
                 Duration_s = radius / DetonationProductSpeed_ms,
                 Center_m = center_m,
+            };
+        }
+
+        /// <summary>
+        /// A squash head's blast: <see cref="BuildBlast"/> of its filler, flat on the hull over its pad when
+        /// <paramref name="contact"/> (the charge only spreads on the hull it struck).
+        /// </summary>
+        public static MissileBlastImpact BuildSquashBlast(MissileWarheadSpec spec, Vector3 center_m, bool contact)
+        {
+            var blast = BuildBlast(spec.TntEquivalent_kg, center_m);
+            return new MissileBlastImpact
+            {
+                TntEquivalent_kg = blast.TntEquivalent_kg,
+                Energy_J = blast.Energy_J,
+                Radius_m = blast.Radius_m,
+                Duration_s = blast.Duration_s,
+                Center_m = blast.Center_m,
+                IsContact = contact,
+                PadRadius_m = contact ? Math.Max(0, spec.PadRadius_m) : 0,
+            };
+        }
+
+        /// <summary>
+        /// An armour-piercing penetrator striking along the missile's line at the closing speed: a steel cylinder of the
+        /// spec's mass and radius, carrying its filler as a <see cref="MissileInternalBurst"/>. The case breaks into the
+        /// spec's fragments, their total mass capped at the penetrator's, at the Gurney speed of that case mass round the
+        /// filler. Null without a penetrator mass.
+        /// </summary>
+        public static MissileKineticImpact? BuildPenetrator(MissileWarheadSpec spec, Vector3 point_m, Vector3 facing, Vector3 relativeVelocity_ms)
+        {
+            double mass = spec.PenetratorMass_kg;
+            if (mass <= 0)
+                return null;
+
+            double radius = spec.PenetratorRadius_m > 0 ? spec.PenetratorRadius_m : Math.Cbrt(mass / (2 * Math.PI * FragmentDensity_kgm3));
+            double length = mass / (FragmentDensity_kgm3 * Math.PI * radius * radius);
+
+            int fragments = Math.Max(0, (int)Math.Round(spec.FragmentCount));
+            double fragmentMass = fragments > 0 ? Math.Min(Math.Max(0, spec.FragmentMass_kg), mass / fragments) : 0;
+            double tnt = Math.Max(0, spec.TntEquivalent_kg);
+
+            return new MissileKineticImpact
+            {
+                Source = MissileKineticSource.Penetrator,
+                Mass_kg = mass,
+                Count = 1,
+                Radius_m = radius,
+                Length_m = length,
+                RelativeVelocity_ms = relativeVelocity_ms,
+                ImpactPoint_m = point_m,
+                Direction = MissileGuidance.Facing(Vector3.Zero, relativeVelocity_ms, facing),
+                InternalBurst = new MissileInternalBurst
+                {
+                    TntEquivalent_kg = tnt,
+                    Energy_J = tnt * TntJoulesPerKg,
+                    FuzeDelay_s = Math.Max(0, spec.FuzeDelay_s),
+                    FragmentCount = fragmentMass > 0 ? fragments : 0,
+                    FragmentMass_kg = fragmentMass,
+                    FragmentSpeed_ms = fragmentMass > 0 ? FragmentSpeed_ms(fragmentMass * fragments, tnt) : 0,
+                },
             };
         }
 

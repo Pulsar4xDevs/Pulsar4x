@@ -27,10 +27,12 @@
           "Units": "kg",
           "DescriptionFormula": "'Total Mass of the payload'",
           "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2') + PropertyValue('Mass3')"
+          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2') + PropertyValue('Mass3') + PropertyValue('Mass4') + PropertyValue('Mass5')"
         },
         {
           "Name": "Trigger Type",
+          "DescriptionFormula": "'When the payload goes off. APHE always uses Depth (contact, then its fuze delay) and HESH always Contact'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, false, true)",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "Pulsar4X.DataStructures.TriggerTypes",
           "MaxFormula": "TechLevel('tech-triggers') + 3",
@@ -40,10 +42,10 @@
         },
         {
           "Name": "Payload Type",
-          "DescriptionFormula": "'Explosive, shaped charge, bomb-pumped X-ray laser, or a submunition bay carrying smaller missiles'",
+          "DescriptionFormula": "'Explosive, shaped charge, bomb-pumped X-ray laser, a submunition bay carrying smaller missiles, APHE (a penetrator that bursts inside the hull after a delay), or HESH (a squash head that throws spall off the inside of the plate)'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "Pulsar4X.DataStructures.PayloadTypes",
-          "MaxFormula": "3",
+          "MaxFormula": "5",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -51,8 +53,8 @@
         {
           "Name": "Explosive Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of explosive'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
+          "DescriptionFormula": "'Mass of explosive (the filler of an APHE penetrator, the plastic explosive of a HESH head)'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1 || PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "1",
@@ -64,7 +66,7 @@
           "Name": "TNT Equivalent",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1 || PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
@@ -395,6 +397,104 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass3'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'), PropertyValue('Bay Capacity'), PropertyValue('Release Range'), PropertyValue('Ejection Speed'), PropertyValue('Ejection Cone'), PropertyValue('Retarget Radius'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceSubmunitionsPayload"
+        },
+        {
+          "Name": "Penetrator Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the hardened steel penetrator that carries the filler; its case breaks into the internal fragments'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "20"
+        },
+        {
+          "Name": "Penetrator Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of the penetrator; narrower punches deeper for its mass'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "300",
+          "MinFormula": "5",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "40"
+        },
+        {
+          "Name": "Fuze Delay",
+          "Units": "ms",
+          "DescriptionFormula": "'Time from striking the hull to the burst; the penetrator travels on at the closing speed meanwhile'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "50",
+          "MinFormula": "0.01",
+          "StepFormula": "0.01",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Internal Frag Count",
+          "DescriptionFormula": "'Fragments the penetrator case breaks into at the burst, thrown out all round inside the hull'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "1000",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "Internal Frag Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of each internal fragment; all together are at most the penetrator mass'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10",
+          "MinFormula": "0.001",
+          "StepFormula": "0.001",
+          "LogScale": true,
+          "PropertyFormula": "0.1"
+        },
+        {
+          "Name": "Mass4",
+          "Units": "kg",
+          "DescriptionFormula": "'Penetrator plus filler'",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Payload Type') = 4, PropertyValue('Explosive Mass') + PropertyValue('Penetrator Mass'), 0)"
+        },
+        {
+          "Name": "ApHeDataBlob",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(3, PropertyValue('Mass4'), PropertyValue('Penetrator Mass'), PropertyValue('Penetrator Radius'), PropertyValue('TNT Equivalent'), PropertyValue('Fuze Delay'), PropertyValue('Internal Frag Count'), PropertyValue('Internal Frag Mass'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceApHePayload"
+        },
+        {
+          "Name": "Pad Radius",
+          "Units": "mm",
+          "DescriptionFormula": "'Radius of the patch of hull the plastic explosive spreads over before it goes off'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 5, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "10",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "150"
+        },
+        {
+          "Name": "Mass5",
+          "Units": "kg",
+          "DescriptionFormula": "'Plastic explosive'",
+          "GuiHint": "None",
+          "PropertyFormula": "if(PropertyValue('Payload Type') = 5, PropertyValue('Explosive Mass'), 0)"
+        },
+        {
+          "Name": "HeshDataBlob",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 5, true, false)",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass5'), PropertyValue('TNT Equivalent'), PropertyValue('Pad Radius'))",
+          "AttributeType": "Pulsar4X.Weapons.OrdnanceHeshPayload"
         }
       ]
     }

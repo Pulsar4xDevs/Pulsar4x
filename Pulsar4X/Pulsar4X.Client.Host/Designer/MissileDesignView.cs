@@ -416,7 +416,7 @@ namespace Pulsar4X.Client
                 foreach (var trigger in payloadTriggers.Distinct())
                 {
                     if (FromTrigger(trigger) == null)
-                        messages.Add(new(FuzeMessageLevel.Warning, $"A payload uses the {trigger} trigger, which does nothing in flight; it only goes off on contact."));
+                        messages.Add(new(FuzeMessageLevel.Warning, $"A payload uses the {trigger} trigger, which does nothing in flight; it only goes off on contact (an APHE penetrator then bursts after its fuze delay)."));
                     else if (trigger != wanted)
                         messages.Add(new(FuzeMessageLevel.Warning, $"A payload is built with the {trigger} trigger; the missile fuzes by the payload's trigger, not this setting. Pick a payload built for {mode}."));
                 }
@@ -484,6 +484,8 @@ namespace Pulsar4X.Client
         {
             OrdnanceExplosivePayload => "High explosive / fragmentation",
             OrdnanceShapedPayload => "Shaped charge",
+            OrdnanceApHePayload => "Armour-piercing high explosive (APHE)",
+            OrdnanceHeshPayload => "High explosive squash head (HESH)",
             OrdnanceLaserPayload => "Bomb-pumped laser",
             OrdnanceSubmunitionsPayload => "Submunitions",
             _ => "Unknown",
@@ -539,6 +541,20 @@ namespace Pulsar4X.Client
                     }
                     break;
                 }
+                case OrdnanceApHePayload aphe:
+                {
+                    var burst = MissileImpactBuilder.BuildPenetrator(MissileWarheadSpec.FromPayload(aphe), OVector3.Zero, OVector3.UnitX, OVector3.Zero)?.InternalBurst;
+                    lines.Add(("Penetrator", $"{aphe.PenetratorMass:0.##} kg, radius {aphe.PenetratorRadius_mm:0.#} mm"));
+                    lines.Add(("Filler (TNT eq)", $"{aphe.TntEquivalentMass:0.##} kg, {aphe.TntEquivalentMass * MissileImpactBuilder.TntJoulesPerKg / 1e6:0.#} MJ"));
+                    lines.Add(("Fuze delay", $"{aphe.FuzeDelay_ms:0.##} ms after contact"));
+                    if (burst != null && burst.FragmentCount > 0)
+                        lines.Add(("Internal fragments", $"{burst.FragmentCount} x {burst.FragmentMass_kg * 1000:0.#} g at {burst.FragmentSpeed_ms:0} m/s"));
+                    break;
+                }
+                case OrdnanceHeshPayload hesh:
+                    lines.Add(("Explosive (TNT eq)", $"{hesh.TntEquivalentMass:0.##} kg, {hesh.TntEquivalentMass * MissileImpactBuilder.TntJoulesPerKg / 1e6:0.#} MJ"));
+                    lines.Add(("Pad radius", $"{hesh.PadRadius_mm:0} mm"));
+                    break;
                 case OrdnanceLaserPayload:
                     lines.Add(("Status", "Not delivered yet: flies as no warhead"));
                     break;

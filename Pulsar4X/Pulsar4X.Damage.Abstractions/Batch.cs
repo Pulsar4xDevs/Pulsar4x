@@ -24,6 +24,10 @@ public abstract record DamageEvent(ImpactGeometry Impact, string? SourceId = nul
 /// <param name="RelativeVelocityMs">Projectile velocity relative to the ship, ship frame, m/s.</param>
 /// <param name="ProjectileMaterialKey">A <see cref="MaterialProfile.Key"/> in the scene, or null for engine default.</param>
 /// <param name="ProjectileRadiusM">0 lets the engine derive it from the mass.</param>
+/// <remarks>
+/// <see cref="InternalBurst"/> is init-only (not a constructor parameter), so an engine built against the six-argument
+/// constructor keeps working.
+/// </remarks>
 public sealed record KineticHit(
     ImpactGeometry Impact,
     double MassKg,
@@ -32,10 +36,34 @@ public sealed record KineticHit(
     double ProjectileRadiusM = 0,
     string? SourceId = null) : DamageEvent(Impact, SourceId)
 {
-    /// <summary>½mv².</summary>
+    /// <summary>
+    /// Optional filler the projectile carries (an armour-piercing high-explosive penetrator): it goes off
+    /// <see cref="InternalBurstSpec.FuzeDelayS"/> after the projectile meets the hull, wherever the projectile then is.
+    /// Null: a plain projectile. The engine that resolves this hit resolves its burst too; Pulsar sends no separate
+    /// <see cref="BlastHit"/> for it.
+    /// </summary>
+    public InternalBurstSpec? InternalBurst { get; init; }
+
+    /// <summary>½mv². The burst is not included; see <see cref="InternalBurstSpec.EnergyJ"/>.</summary>
     public override double IncomingEnergyJ => 0.5 * MassKg * RelativeVelocityMs.Dot(RelativeVelocityMs);
 
-    public override DamageCaps RequiredCap => DamageCaps.Kinetic;
+    /// <summary>
+    /// <see cref="DamageCaps.Kinetic"/>, plus <see cref="DamageCaps.Blast"/> when it carries an <see cref="InternalBurst"/>:
+    /// an engine without blasts would resolve the penetrator and drop the burst.
+    /// </summary>
+    public override DamageCaps RequiredCap => InternalBurst == null ? DamageCaps.Kinetic : DamageCaps.Kinetic | DamageCaps.Blast;
+}
+
+/// <summary>A charge carried inside a <see cref="KineticHit"/> projectile that goes off after a delay.</summary>
+/// <param name="YieldJ">Energy the filler releases, J.</param>
+/// <param name="FuzeDelayS">Time from the projectile meeting the hull to the burst, s.</param>
+/// <param name="FragmentCount">Fragments the projectile's case breaks into, thrown out evenly in all directions round the burst.</param>
+/// <param name="FragmentMassKg">Mass of each fragment, kg.</param>
+/// <param name="FragmentSpeedMs">Speed the fragments leave the burst at, relative to the projectile, m/s.</param>
+public sealed record InternalBurstSpec(double YieldJ, double FuzeDelayS, int FragmentCount = 0, double FragmentMassKg = 0, double FragmentSpeedMs = 0)
+{
+    /// <summary>The yield plus the fragments' kinetic energy relative to the projectile, J.</summary>
+    public double EnergyJ => YieldJ + 0.5 * FragmentCount * FragmentMassKg * FragmentSpeedMs * FragmentSpeedMs;
 }
 
 /// <summary>A beam pulse.</summary>
@@ -59,12 +87,22 @@ public sealed record BeamHit(
 /// <summary>An explosion near or on the ship.</summary>
 /// <param name="YieldJ">Total energy released.</param>
 /// <param name="StandoffM">Distance from the burst to the entry point; 0 is a contact burst.</param>
+/// <remarks><see cref="IsContact"/> and <see cref="PadRadiusM"/> are init-only, so an engine built against the four-argument constructor keeps working.</remarks>
 public sealed record BlastHit(
     ImpactGeometry Impact,
     double YieldJ,
     double StandoffM,
     string? SourceId = null) : DamageEvent(Impact, SourceId)
 {
+    /// <summary>
+    /// The charge lies flat on the hull when it goes off (a squash head, HESH): part of the energy goes into the plate as a
+    /// shock that throws spall off its inner face, the rest into gas. <see cref="StandoffM"/> is 0. False: a gas burst.
+    /// </summary>
+    public bool IsContact { get; init; }
+
+    /// <summary>Radius of the patch of hull a contact charge is spread over, m. 0: the engine picks one from the yield.</summary>
+    public double PadRadiusM { get; init; }
+
     /// <summary>The whole yield; how much of it reaches the hull is the engine's business.</summary>
     public override double IncomingEnergyJ => YieldJ;
 

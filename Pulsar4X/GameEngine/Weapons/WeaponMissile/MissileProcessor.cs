@@ -101,6 +101,7 @@ namespace Pulsar4X.Weapons
                 BodyRadius_m = MissileBody.BodyRadius_m(volume),
                 BodyLength_m = MissileBody.BodyLength_m(volume),
                 NestingLevel = nestingLevel,
+                TargetClass = design.TargetClass,
             };
 
             foreach (var (component, _) in design.Components)

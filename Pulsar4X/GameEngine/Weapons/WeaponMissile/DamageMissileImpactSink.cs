@@ -183,14 +183,22 @@ namespace Pulsar4X.Weapons
             double standoff = Math.Max(0, offset.Length() - targetRadius_m);
             foreach (var blast in result.Blasts)
             {
+                Vector3 toCentre = offset.Length() > 0 ? -offset : result.RelativeVelocity_ms;
+                if (blast.IsContact)
+                {
+                    one.Add(new BlastHit(Geometry(facing, offset, toCentre), blast.Energy_J, 0, source) { IsContact = true, PadRadiusM = blast.PadRadius_m });
+                    continue;
+                }
                 if (standoff > blast.Radius_m)
                     continue;
-                Vector3 toCentre = offset.Length() > 0 ? -offset : result.RelativeVelocity_ms;
                 one.Add(new BlastHit(Geometry(facing, offset, toCentre), blast.Energy_J, standoff, source));
             }
 
             foreach (var jet in result.ShapedJets)
                 AddIfItHits(one, jet, facing, offset, targetRadius_m, source);
+            // A penetrator carries its filler: the engine that resolves the hit resolves the burst, so no blast is added for it.
+            foreach (var penetrator in result.Penetrators)
+                AddIfItHits(one, penetrator, facing, offset, targetRadius_m, source);
             AddLaserRods(one, result, result.TargetEntityId, facing);
 
             int missiles = Math.Max(1, result.MissileCount);
@@ -358,7 +366,12 @@ namespace Pulsar4X.Weapons
             string? material = projectile.Source is MissileKineticSource.ShapedJet or MissileKineticSource.EfpSlug
                 ? MissileImpactBuilder.LinerMaterialKey
                 : null;
-            return new KineticHit(Geometry(facing, offset, v), projectile.Mass_kg, velocity, material, projectile.Radius_m, source);
+            var burst = projectile.InternalBurst;
+            return new KineticHit(Geometry(facing, offset, v), projectile.Mass_kg, velocity, material, projectile.Radius_m, source)
+            {
+                InternalBurst = burst == null ? null
+                    : new InternalBurstSpec(burst.Energy_J, burst.FuzeDelay_s, burst.FragmentCount, burst.FragmentMass_kg, burst.FragmentSpeed_ms),
+            };
         }
 
         /// <summary>A line from the burst along <paramref name="travel"/>, ship frame. With no flat direction, a hit aimed at the centre.</summary>

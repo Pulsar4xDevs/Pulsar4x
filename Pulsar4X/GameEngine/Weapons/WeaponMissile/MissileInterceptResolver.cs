@@ -82,6 +82,11 @@ namespace Pulsar4X.Weapons
                     if (DamageMissileImpactSink.LineHitsSphere(offset, jet.RelativeVelocity_ms, cluster))
                         Strike(jet, jet.Count);
                 }
+                foreach (var penetrator in result.Penetrators)
+                {
+                    if (DamageMissileImpactSink.LineHitsSphere(offset, penetrator.RelativeVelocity_ms, cluster))
+                        Strike(penetrator, penetrator.Count);
+                }
             }
 
             int kills = 0;

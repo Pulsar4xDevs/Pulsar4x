@@ -127,6 +127,74 @@ namespace Pulsar4X.Weapons
         }
     }
 
+    /// <summary>
+    /// Armour-piercing high explosive: a hard penetrator carrying a small filler. On contact the penetrator strikes at
+    /// the closing speed; <see cref="FuzeDelay_ms"/> later the filler goes off wherever the penetrator then is (inside the
+    /// hull if it got through) and the case breaks into <see cref="FragmentCount"/> fragments thrown out all round.
+    /// Fuzed by the Depth trigger: contact, then the delay. Sizes as in the template (radius in mm, delay in ms).
+    /// </summary>
+    public class OrdnanceApHePayload : OrdnancePayloadAtb
+    {
+        /// <summary>TNT equivalent of the filler, kg.</summary>
+        [JsonProperty] public double TntEquivalentMass { get; private set; }
+
+        /// <summary>Mass of the penetrator (its case, fragments included), kg.</summary>
+        [JsonProperty] public double PenetratorMass { get; private set; }
+
+        [JsonProperty] public double PenetratorRadius_mm { get; private set; }
+
+        /// <summary>Time from the penetrator meeting the hull to the burst, ms.</summary>
+        [JsonProperty] public double FuzeDelay_ms { get; private set; }
+
+        /// <summary>Fragments the case breaks into at the burst. Their total mass is at most <see cref="PenetratorMass"/>.</summary>
+        [JsonProperty] public int FragmentCount { get; private set; }
+
+        /// <summary>Mass of one fragment, kg.</summary>
+        [JsonProperty] public double FragmentMass { get; private set; }
+
+        [JsonConstructor]
+        OrdnanceApHePayload() : base(TriggerTypes.Depth, 0)
+        {
+        }
+
+        public OrdnanceApHePayload(int trigger, double totalMass, double penetratorMass, double penetratorRadius_mm, double tntEqMass,
+            double fuzeDelay_ms, int fragmentCount, double fragmentMass)
+            : base((TriggerTypes)trigger, totalMass)
+        {
+            PenetratorMass = penetratorMass;
+            PenetratorRadius_mm = penetratorRadius_mm;
+            TntEquivalentMass = tntEqMass;
+            FuzeDelay_ms = fuzeDelay_ms;
+            FragmentCount = fragmentCount;
+            FragmentMass = fragmentMass;
+        }
+    }
+
+    /// <summary>
+    /// High explosive squash head: plastic explosive that spreads over a pad of <see cref="PadRadius_mm"/> on the hull
+    /// and goes off there. Part of the energy enters the plate as a shock that throws spall off its inner face, so it hurts
+    /// what is behind armour it does not pierce. Contact trigger only.
+    /// </summary>
+    public class OrdnanceHeshPayload : OrdnancePayloadAtb
+    {
+        /// <summary>TNT equivalent of the plastic explosive, kg.</summary>
+        [JsonProperty] public double TntEquivalentMass { get; private set; }
+
+        [JsonProperty] public double PadRadius_mm { get; private set; }
+
+        [JsonConstructor]
+        OrdnanceHeshPayload() : base(TriggerTypes.Contact, 0)
+        {
+        }
+
+        public OrdnanceHeshPayload(int trigger, double totalMass, double tntEqMass, double padRadius_mm)
+            : base((TriggerTypes)trigger, totalMass)
+        {
+            TntEquivalentMass = tntEqMass;
+            PadRadius_mm = padRadius_mm;
+        }
+    }
+
     /// <summary>A laser warhead built from a ship laser design. Not delivered: a launched missile carries it as no warhead.
     /// The bomb-pumped laser is <see cref="OrdnanceBombPumpedLaserPayload"/>.</summary>
     public class OrdnanceLaserPayload : OrdnancePayloadAtb

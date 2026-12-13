@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Interfaces;
@@ -59,6 +60,8 @@ namespace Pulsar4X.Weapons
             if (!missile.Manager.TryGetGlobalEntityById(db.TargetId, out var target) || !target.IsValid
                 || !target.TryGetDataBlob<PositionDB>(out var targetPosDB))
             {
+                if (db.TargetClass == MissileTargetClass.Missile && Retarget(missile, db, now, game))
+                    return;
                 ShipCombatLog.NoteMissileReport(missile, "lost its target and self-destructed.", now);
                 missile.Destroy(); // nothing left to fly at
                 return;
@@ -130,6 +133,80 @@ namespace Pulsar4X.Weapons
             db.LastSampleTime = now;
             db.LastMissilePosition_m = missilePos;
             db.LastTargetPosition_m = targetPos;
+        }
+
+        /// <summary>
+        /// An interceptor whose missile is gone turns on another: a hostile missile (see
+        /// <see cref="PointDefenceProcessor.IsHostile"/>; not an interceptor itself) within
+        /// <see cref="MissileGuidanceDB.InterceptorRetargetRadius_m"/> that the Δv left can reach before the flight time
+        /// runs out. Missiles the faction has fewer interceptors in flight at than the salvo has missiles come first, then
+        /// the soonest reached, then the lowest id. The launching ship's <see cref="PointDefenceDB.Interceptors"/> entry
+        /// follows the interceptor to its new target. The interceptor goes Terminal at it, with a fresh position sample.
+        /// False when there is none; the caller then self-destructs it.
+        /// </summary>
+        static bool Retarget(Entity missile, MissileGuidanceDB db, DateTime now, Game game)
+        {
+            var manager = missile.Manager!;
+            if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) || tank.DeltaV <= ThrustToTargetCmd.MinDeltaV_ms)
+                return false;
+            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            double sinceSample = (now - db.LastSampleTime).TotalSeconds;
+            Vector3 ourVelocity = db.HasSample && sinceSample > 0 ? (here - db.LastMissilePosition_m) / sinceSample : Vector3.Zero;
+            double timeLeft = db.MaxFlightTime_s - (now - db.LaunchTime).TotalSeconds;
+            var inFlight = PointDefenceProcessor.InterceptorsInFlight(manager, missile.FactionOwnerID);
+
+            Entity? best = null;
+            Vector3 bestPosition = Vector3.Zero;
+            (bool covered, double reach, int id) bestKey = default;
+            foreach (var g in manager.GetAllDataBlobsOfType<MissileGuidanceDB>())
+            {
+                var other = g.OwningEntity;
+                if (other == null || !other.IsValid || other.Id == missile.Id
+                    || !PointDefenceProcessor.IsHostile(game, missile.FactionOwnerID, other.FactionOwnerID)
+                    || !other.TryGetDataBlob<PositionDB>(out var otherPos))
+                    continue;
+                // An interceptor threatens no ship: not worth one.
+                if (manager.TryGetGlobalEntityById(g.TargetId, out var itsTarget) && itsTarget.IsValid && itsTarget.HasDataBlob<MissileGuidanceDB>())
+                    continue;
+
+                Vector3 relPos = otherPos.AbsolutePosition - here;
+                if (relPos.Length() > MissileGuidanceDB.InterceptorRetargetRadius_m)
+                    continue;
+                double otherSince = (now - g.LastSampleTime).TotalSeconds;
+                Vector3 otherVelocity = g.HasSample && otherSince > 0 ? (otherPos.AbsolutePosition - g.LastMissilePosition_m) / otherSince : Vector3.Zero;
+                var (_, reach) = MissileGuidance.InterceptDirection(relPos, otherVelocity - ourVelocity, tank.DeltaV);
+                if (!(reach <= timeLeft))
+                    continue;
+
+                int salvo = other.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
+                var key = (inFlight.GetValueOrDefault(other.Id) >= salvo, reach, other.Id);
+                if (best == null || key.CompareTo(bestKey) < 0)
+                    (best, bestKey, bestPosition) = (other, key, otherPos.AbsolutePosition);
+            }
+            if (best == null)
+                return false;
+
+            if (manager.TryGetGlobalEntityById(db.LaunchedById, out var launcher) && launcher.IsValid
+                && launcher.TryGetDataBlob<PointDefenceDB>(out var pd))
+            {
+                for (int i = 0; i < pd.Interceptors.Count; i++)
+                {
+                    if (pd.Interceptors[i].InterceptorId == missile.Id)
+                        pd.Interceptors[i] = pd.Interceptors[i] with { TargetId = best.Id };
+                }
+            }
+
+            db.TargetId = best.Id;
+            db.Phase = MissileGuidancePhase.Terminal;
+            db.HasSample = true;
+            db.LastSampleTime = now;
+            db.LastMissilePosition_m = here;
+            db.LastTargetPosition_m = bestPosition;
+            if (missile.TryGetDataBlob<ActionQueueDB>(out var queue))
+                queue.ActionList.RemoveAll(a => a is ThrustToTargetCmd);
+            game.OrderHandler.HandleOrder(ThrustToTargetCmd.CreateCommand(missile.FactionOwnerID, missile, now, best));
+            ShipCombatLog.NoteMissileReport(missile, $"lost its target and turned on {ShipCombatLog.TargetNameForLauncher(missile, best)}.", now);
+            return true;
         }
 
         /// <summary>

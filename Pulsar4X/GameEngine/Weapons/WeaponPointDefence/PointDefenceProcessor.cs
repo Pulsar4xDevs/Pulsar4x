@@ -281,7 +281,7 @@ namespace Pulsar4X.Weapons
         /// <see cref="PointDefenceDB.Interceptors"/> of faction <paramref name="factionId"/>, so two ships do not both
         /// cover the same missile. Dead interceptors are dropped from the lists first.
         /// </summary>
-        static Dictionary<int, int> InterceptorsInFlight(EntityManager manager, int factionId)
+        internal static Dictionary<int, int> InterceptorsInFlight(EntityManager manager, int factionId)
         {
             var count = new Dictionary<int, int>();
             foreach (var db in manager.GetAllDataBlobsOfType<PointDefenceDB>())

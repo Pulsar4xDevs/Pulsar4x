@@ -169,6 +169,7 @@ namespace Pulsar4X.Tests.Weapons
                 LastMissilePosition_m = targetPos.AbsolutePosition + startOffset_m,
                 LastTargetPosition_m = targetPos.AbsolutePosition,
                 NestingLevel = nestingLevel,
+                TargetClass = design.TargetClass,
             };
             foreach (var (part, _) in design.Components)
                 foreach (var atb in part.AttributesByType.Values)

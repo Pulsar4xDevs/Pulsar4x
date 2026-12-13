@@ -184,6 +184,43 @@ public class SandSimPluginTests
         Assert.That(record.Replay, Is.Not.Null, "the beam hit was captured with SandSim's replay");
     }
 
+    /// <summary>
+    /// The 0.3.0 package was built before <see cref="KineticHit.InternalBurst"/> and the contact members of
+    /// <see cref="BlastHit"/>; it still loads and resolves against these abstractions. Without <see cref="DamageCaps.Blast"/>
+    /// it is never handed an APHE penetrator (which would lose its burst) or a HESH blast: the simple engine takes those,
+    /// and a plain hit in the same batch stays with SandSim.
+    /// </summary>
+    [Test]
+    public void SandSim030_WithoutBlast_LeavesApheBurstsAndContactBlastsToSimple()
+    {
+        UseSandSim();
+        var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
+        bool hasBlast;
+        try
+        {
+            hasBlast = engine.Info.Has(DamageCaps.Blast);
+        }
+        finally
+        {
+            (engine as IDisposable)?.Dispose();
+        }
+        Assume.That(hasBlast, Is.False, "a sandsim that declares Blast resolves bursts itself");
+
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim APHE Test");
+        var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var aphe = new KineticHit(impact, 20, new Vec3d(-3000, 0, 0), SourceId: "test-aphe") { InternalBurst = new InternalBurstSpec(2e7, 0.001, 100, 0.05, 1200) };
+        var hesh = new BlastHit(impact, 3e7, 0, "test-hesh") { IsContact = true, PadRadiusM = 0.15 };
+        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { aphe, hesh });
+        Assert.That(applied.Result.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId), applied.Result.Message);
+        Assert.That(applied.ComponentsDamaged, Is.GreaterThan(0));
+
+        var plain = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
+        var mixed = _game.Damage.ResolveAndApply(ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Mixed Test"), new DamageEvent[] { plain, aphe });
+        Assert.That(mixed.Result.EngineId, Is.EqualTo("sandsim+simple"), mixed.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+        Assert.That(mixed.Result.Status, Is.EqualTo(DamageStatus.Completed), mixed.Result.Message);
+        Assert.That(mixed.ComponentsDamaged, Is.GreaterThan(0));
+    }
+
     [Test]
     public void SandSim_FullReplay_HasKeyframesWithPhaseGasAndColourLayers()
     {

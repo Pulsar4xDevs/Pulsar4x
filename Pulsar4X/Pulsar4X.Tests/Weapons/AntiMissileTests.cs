@@ -322,6 +322,97 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(incoming.IsValid, Is.False, "the missile was destroyed");
         }
 
+        // ---- retargeting ----
+
+        /// <summary>
+        /// One of the defender's interceptors flying at <paramref name="target"/> (on it now, 1 km short five seconds ago),
+        /// fuelled, recorded as the defender's, with point defence holding fire so nothing else launches.
+        /// </summary>
+        static Entity InterceptorAt(Rig rig, Entity target)
+        {
+            rig.Pd.Doctrine = InterceptorDoctrine.Hold;
+            var interceptor = rig.Kit.MissileInFlight(rig.Interceptor, target, new Vector3(-1_000, 0, 0));
+            interceptor.SetDataBlob(new ComponentInstancesDB());
+            foreach (var (part, n) in rig.Interceptor.Components)
+                interceptor.AddComponent(part, n);
+            interceptor.GetDataBlob<NewtonThrustAbilityDB>().SetFuel(rig.Interceptor.WetMass - rig.Interceptor.DryMass, rig.Interceptor.WetMass);
+            interceptor.GetDataBlob<MissileGuidanceDB>().LaunchedById = rig.Defender.Id;
+            rig.Pd.Interceptors.Add(new InterceptorAssignment(interceptor.Id, target.Id));
+            return interceptor;
+        }
+
+        static void MoveTo(Entity missile, Vector3 position)
+        {
+            var g = missile.GetDataBlob<MissileGuidanceDB>();
+            Vector3 shift = position - missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            missile.GetDataBlob<PositionDB>().AbsolutePosition = position;
+            g.LastMissilePosition_m += shift;
+        }
+
+        [Test]
+        public void AnInterceptorWhoseMissileIsGone_TurnsOnTheNearestHostileMissile_NotAFriendlyOne()
+        {
+            var rig = MakeRig();
+            var first = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
+            var second = rig.Incoming(rig.Defender, new Vector3(60_000, 12_000, 0), new Vector3(59_000, 12_000, 0));
+            var interceptor = InterceptorAt(rig, first);
+            Vector3 here = interceptor.GetDataBlob<PositionDB>().AbsolutePosition;
+
+            // Closer than the hostile missile: one of the kit faction's own missiles, flying at an enemy ship.
+            var friendly = rig.Kit.MissileInFlight(rig.Dart, rig.Kit.Ship(rig.Enemy, "Enemy"), new Vector3(1_000, 0, 0));
+            MoveTo(friendly, here + new Vector3(0, 2_000, 0));
+            // And an enemy interceptor flying at a missile: no threat to a ship.
+            var enemyInterceptor = rig.Incoming(rig.Defender, new Vector3(60_000, 3_000, 0), new Vector3(59_000, 3_000, 0));
+            enemyInterceptor.GetDataBlob<MissileGuidanceDB>().TargetId = friendly.Id;
+
+            first.Destroy();
+            new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
+
+            var guidance = interceptor.GetDataBlob<MissileGuidanceDB>();
+            Assert.That(interceptor.IsValid, Is.True, "it did not self-destruct");
+            Assert.That(guidance.TargetId, Is.EqualTo(second.Id));
+            Assert.That(guidance.Phase, Is.EqualTo(MissileGuidancePhase.Terminal));
+            Assert.That(guidance.LastTargetPosition_m, Is.EqualTo(second.GetDataBlob<PositionDB>().AbsolutePosition));
+            Assert.That(rig.Pd.Interceptors, Is.EqualTo(new[] { new InterceptorAssignment(interceptor.Id, second.Id) }), "the assignment follows it");
+        }
+
+        [Test]
+        public void AnInterceptorPrefersAMissileNoOtherInterceptorCovers()
+        {
+            var rig = MakeRig();
+            var first = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
+            var covered = rig.Incoming(rig.Defender, new Vector3(60_000, 5_000, 0), new Vector3(59_000, 5_000, 0));
+            var open = rig.Incoming(rig.Defender, new Vector3(60_000, 15_000, 0), new Vector3(59_000, 15_000, 0));
+            var interceptor = InterceptorAt(rig, first);
+            InterceptorAt(rig, covered);
+
+            first.Destroy();
+            new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
+
+            Assert.That(interceptor.GetDataBlob<MissileGuidanceDB>().TargetId, Is.EqualTo(open.Id), "the nearer one already has an interceptor");
+        }
+
+        [Test]
+        public void AnInterceptorWithNothingInReach_StillSelfDestructs_AndAShipMissileNeverRetargets()
+        {
+            var rig = MakeRig();
+            var first = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
+            rig.Incoming(rig.Defender, new Vector3(60_000, 0, 80_000), new Vector3(59_000, 0, 80_000)); // 80 km off: out of the retarget radius
+            var interceptor = InterceptorAt(rig, first);
+            first.Destroy();
+            new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
+            Assert.That(interceptor.IsValid, Is.False);
+
+            // A ship missile whose target missile is gone does not turn on the hostile missile beside it.
+            var second = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
+            rig.Incoming(rig.Defender, new Vector3(60_000, 2_000, 0), new Vector3(59_000, 2_000, 0));
+            var shipMissile = InterceptorAt(rig, second);
+            shipMissile.GetDataBlob<MissileGuidanceDB>().TargetClass = MissileTargetClass.Ship;
+            second.Destroy();
+            new MissileGuidanceProcessor().ProcessEntity(shipMissile, 5);
+            Assert.That(shipMissile.IsValid, Is.False);
+        }
+
         [Test]
         public void APartialIntercept_TakesTheKillsOffTheSalvo()
         {

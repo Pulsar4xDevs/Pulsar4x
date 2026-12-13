@@ -13,6 +13,22 @@ namespace Pulsar4X.Weapons
         ShapedJet,
         /// <summary>The slug of an explosively formed penetrator (an EFP liner).</summary>
         EfpSlug,
+        /// <summary>An armour-piercing penetrator; carries its filler as <see cref="MissileKineticImpact.InternalBurst"/>.</summary>
+        Penetrator,
+    }
+
+    /// <summary>The filler a penetrator carries, going off after a delay inside whatever it struck.</summary>
+    public sealed class MissileInternalBurst
+    {
+        public double TntEquivalent_kg { get; init; }
+        public double Energy_J { get; init; }
+        /// <summary>Time from the penetrator meeting the hull to the burst, s.</summary>
+        public double FuzeDelay_s { get; init; }
+        /// <summary>Fragments the case breaks into, thrown out evenly round the burst.</summary>
+        public int FragmentCount { get; init; }
+        public double FragmentMass_kg { get; init; }
+        /// <summary>Gurney speed of the fragments relative to the penetrator, m/s.</summary>
+        public double FragmentSpeed_ms { get; init; }
     }
 
     /// <summary>
@@ -34,6 +50,8 @@ namespace Pulsar4X.Weapons
         public Vector3 ImpactPoint_m { get; init; }
         /// <summary>Unit direction of travel relative to the target.</summary>
         public Vector3 Direction { get; init; }
+        /// <summary>The filler of a <see cref="MissileKineticSource.Penetrator"/>; null for everything else.</summary>
+        public MissileInternalBurst? InternalBurst { get; init; }
 
         public double KineticEnergyEach_J => 0.5 * Mass_kg * RelativeVelocity_ms.LengthSquared();
     }
@@ -46,6 +64,10 @@ namespace Pulsar4X.Weapons
         public double Radius_m { get; init; }
         public double Duration_s { get; init; }
         public Vector3 Center_m { get; init; }
+        /// <summary>A squash head that went off flat on the hull (a contact detonation of <see cref="MissileWarheadKind.Squash"/>).</summary>
+        public bool IsContact { get; init; }
+        /// <summary>Radius of the pad a squash head spreads over, m.</summary>
+        public double PadRadius_m { get; init; }
     }
 
     /// <summary>Everything a missile detonation delivers, handed to <see cref="IMissileImpactSink"/>.</summary>
@@ -76,6 +98,8 @@ namespace Pulsar4X.Weapons
         public List<MissileBlastImpact> Blasts { get; init; } = new();
         public List<MissileKineticImpact> Fragments { get; init; } = new();
         public List<MissileKineticImpact> ShapedJets { get; init; } = new();
+        /// <summary>Armour-piercing penetrators (only on a Contact detonation), each carrying its filler.</summary>
+        public List<MissileKineticImpact> Penetrators { get; init; } = new();
         /// <summary>Bomb-pumped laser rods, each aimed at one ship (not only the target). For one missile, like the rest.</summary>
         public List<MissileLaserRod> LaserRods { get; init; } = new();
     }
@@ -112,6 +136,10 @@ namespace Pulsar4X.Weapons
         BombPumpedLaser,
         /// <summary>A submunition bay: releases missiles, delivers no damage itself.</summary>
         Submunitions,
+        /// <summary>Armour-piercing high explosive: a penetrator whose filler goes off inside after a delay.</summary>
+        ArmourPiercing,
+        /// <summary>High explosive squash head: a contact charge that throws spall off the inner face of the plate.</summary>
+        Squash,
     }
 
     /// <summary>
@@ -125,7 +153,7 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double TotalMass_kg;
         [JsonProperty] public double TntEquivalent_kg;
 
-        /// <summary>Mass of each fragment, kg.</summary>
+        /// <summary>Mass of each fragment, kg. Explosive: the fragment cone. Armour piercing: the case's internal fragments.</summary>
         [JsonProperty] public double FragmentMass_kg;
         [JsonProperty] public double FragmentCount;
         /// <summary>Full apex angle of the fragment cone, degrees (180 = hemisphere, 360 = sphere).</summary>
@@ -137,6 +165,14 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double LinerThickness_m;
         /// <summary>Cone (HEAT jet) or EFP (slug). Cone for a missile saved before the option existed.</summary>
         [JsonProperty] public LinerShapes LinerShape = LinerShapes.Cone;
+
+        /// <summary>Armour piercing: the penetrator's mass and radius, and the delay from contact to the burst.</summary>
+        [JsonProperty] public double PenetratorMass_kg;
+        [JsonProperty] public double PenetratorRadius_m;
+        [JsonProperty] public double FuzeDelay_s;
+
+        /// <summary>Squash head: radius of the pad it spreads over, m.</summary>
+        [JsonProperty] public double PadRadius_m;
 
         /// <summary>Bomb-pumped laser: device yield, J.</summary>
         [JsonProperty] public double Yield_J;
@@ -189,6 +225,22 @@ namespace Pulsar4X.Weapons
                 spec.LinerThickness_m = shaped.LinerThickness_mm / 1000;
                 spec.LinerShape = shaped.LinerShape;
                 spec.Standoff_m = shaped.ProximityStandoff_m;
+            }
+            else if (payload is OrdnanceApHePayload aphe)
+            {
+                spec.Kind = MissileWarheadKind.ArmourPiercing;
+                spec.TntEquivalent_kg = aphe.TntEquivalentMass;
+                spec.PenetratorMass_kg = aphe.PenetratorMass;
+                spec.PenetratorRadius_m = aphe.PenetratorRadius_mm / 1000;
+                spec.FuzeDelay_s = aphe.FuzeDelay_ms / 1000;
+                spec.FragmentCount = aphe.FragmentCount;
+                spec.FragmentMass_kg = aphe.FragmentMass;
+            }
+            else if (payload is OrdnanceHeshPayload hesh)
+            {
+                spec.Kind = MissileWarheadKind.Squash;
+                spec.TntEquivalent_kg = hesh.TntEquivalentMass;
+                spec.PadRadius_m = hesh.PadRadius_mm / 1000;
             }
             else if (payload is OrdnanceBombPumpedLaserPayload laser)
             {
