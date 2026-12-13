@@ -158,7 +158,7 @@ public class SandSimPluginTests
     public void SandSim_DeclaresBeam_AndResolvesABeamHitItself_NotSimple()
     {
         UseSandSim();
-        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.3.0"));
+        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.4.0"));
 
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
         try
@@ -185,40 +185,36 @@ public class SandSimPluginTests
     }
 
     /// <summary>
-    /// The 0.3.0 package was built before <see cref="KineticHit.InternalBurst"/> and the contact members of
-    /// <see cref="BlastHit"/>; it still loads and resolves against these abstractions. Without <see cref="DamageCaps.Blast"/>
-    /// it is never handed an APHE penetrator (which would lose its burst) or a HESH blast: the simple engine takes those,
-    /// and a plain hit in the same batch stays with SandSim.
+    /// SandSim 0.4.0 declares <see cref="DamageCaps.Blast"/> and resolves APHE <see cref="KineticHit.InternalBurst"/>
+    /// and HESH contact <see cref="BlastHit"/> directly in SandSim rather than falling back to simple.
     /// </summary>
     [Test]
-    public void SandSim030_WithoutBlast_LeavesApheBurstsAndContactBlastsToSimple()
+    public void SandSim040_DeclaresBlast_AndResolvesApheAndHeshItself_NotSimple()
     {
         UseSandSim();
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
-        bool hasBlast;
         try
         {
-            hasBlast = engine.Info.Has(DamageCaps.Blast);
+            Assert.That(engine.Info.Has(DamageCaps.Blast), Is.True, "SandSim 0.4.0 should declare DamageCaps.Blast");
         }
         finally
         {
             (engine as IDisposable)?.Dispose();
         }
-        Assume.That(hasBlast, Is.False, "a sandsim that declares Blast resolves bursts itself");
 
-        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim APHE Test");
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim APHE+HESH Test");
         var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var aphe = new KineticHit(impact, 20, new Vec3d(-3000, 0, 0), SourceId: "test-aphe") { InternalBurst = new InternalBurstSpec(2e7, 0.001, 100, 0.05, 1200) };
         var hesh = new BlastHit(impact, 3e7, 0, "test-hesh") { IsContact = true, PadRadiusM = 0.15 };
         var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { aphe, hesh });
-        Assert.That(applied.Result.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId), applied.Result.Message);
-        Assert.That(applied.ComponentsDamaged, Is.GreaterThan(0));
 
-        var plain = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
-        var mixed = _game.Damage.ResolveAndApply(ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Mixed Test"), new DamageEvent[] { plain, aphe });
-        Assert.That(mixed.Result.EngineId, Is.EqualTo("sandsim+simple"), mixed.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
-        Assert.That(mixed.Result.Status, Is.EqualTo(DamageStatus.Completed), mixed.Result.Message);
-        Assert.That(mixed.ComponentsDamaged, Is.GreaterThan(0));
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
+        Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
+
+        var record = _game.Damage.Replays.Snapshot().Single();
+        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
+        Assert.That(record.Replay, Is.Not.Null, "the APHE+HESH batch was captured with SandSim's replay");
     }
 
     [Test]
