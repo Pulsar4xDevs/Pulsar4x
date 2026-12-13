@@ -66,7 +66,7 @@ namespace Pulsar4X.Factions
         public const decimal SeedFunds = 5_000_000m;
         public const int FactionHeadroom = 4;
         public const int DefaultMaxSpawned = 6;
-        public const string SettingsId = "npc-company-settings";
+        public const string SettingsId = CoreIds.NpcCompanySettings;
         /// <summary>
         /// Fallback mine output per day when the kit's mine design has no rate for the cargo.
         /// Preferred path is <see cref="MineOutputPerDay"/>, which reads the design's
@@ -896,11 +896,11 @@ namespace Pulsar4X.Factions
             if (recipe != null && recipe.IndustryPointCosts > 0 && recipe.OutputAmount > 0)
             {
                 double ip = 0;
-                if (string.Equals(recipe.IndustryTypeID, "refining", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(recipe.IndustryTypeID, CoreIds.Refining, StringComparison.OrdinalIgnoreCase))
                     ip = refineries * NominalRefineryPoints;
-                else if (string.Equals(recipe.IndustryTypeID, "manufacturing", StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(recipe.IndustryTypeID, CoreIds.Manufacturing, StringComparison.OrdinalIgnoreCase))
                     ip = factories * NominalFactoryPoints;
-                else if (string.Equals(recipe.IndustryTypeID, "agriculture", StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(recipe.IndustryTypeID, CoreIds.Agriculture, StringComparison.OrdinalIgnoreCase))
                     ip = farmPoints;
                 if (ip > 0)
                     return ip / recipe.IndustryPointCosts * recipe.OutputAmount;

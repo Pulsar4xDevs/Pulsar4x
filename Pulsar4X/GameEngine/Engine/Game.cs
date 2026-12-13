@@ -24,6 +24,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Messaging;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
+using Pulsar4X.Api;
 [assembly: InternalsVisibleTo("Pulsar4X.Tests")]
 [assembly: InternalsVisibleTo("Pulsar4X.Playthrough")]
 
@@ -315,7 +316,7 @@ namespace Pulsar4X.Engine
             AtmosphericGases = new SafeDictionary<string, GasBlueprint>(modDataStore.AtmosphericGas);
             TechCategories = new SafeDictionary<string, TechCategoryBlueprint>(modDataStore.TechCategories);
             // A mod may rename or replace the settings entry: take the default one, else the only (or first) one.
-            SystemGenSettings = ModDataReferences.PreferredOrFirst(modDataStore.SystemGenSettings, "default-system-gen-settings");
+            SystemGenSettings = ModDataReferences.PreferredOrFirst(modDataStore.SystemGenSettings, CoreIds.DefaultSystemGenSettings);
         }
 
         [CanBeNull]

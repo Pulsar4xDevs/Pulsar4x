@@ -12,6 +12,7 @@ using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Engine;
 
@@ -379,7 +380,7 @@ public static class GameSetup
                 0.1,
                 BonusType.Perentage,
                 BonusCategory.ResearchPoints,
-                "tech-category-power-propulsion"
+                CoreIds.PowerPropulsionTechCategory
             ));
         }
 

@@ -23,9 +23,9 @@ namespace Pulsar4X.GeoSurveys;
 /// </summary>
 public static class GeoSurveyLevels
 {
-    public const string CrustSurveyTechId = "tech-crust-survey";
-    public const string MantleSurveyTechId = "tech-mantle-survey";
-    public const string SeabedSurveyTechId = "tech-seabed-survey";
+    public const string CrustSurveyTechId = CoreIds.CrustSurveyTech;
+    public const string MantleSurveyTechId = CoreIds.MantleSurveyTech;
+    public const string SeabedSurveyTechId = CoreIds.SeabedSurveyTech;
 
     /// <summary>The tech that opens survey stations and mines for <paramref name="layer"/>.</summary>
     public static string SurveyTechId(DepositLayer layer) => layer switch

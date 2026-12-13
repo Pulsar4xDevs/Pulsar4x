@@ -11,6 +11,7 @@ using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -28,7 +29,7 @@ namespace Pulsar4X.Ships
         public const double MinHullDiameterM = 1.0;
 
         /// <summary>The store type of fuel tanks (see cargoTypes.json).</summary>
-        public const string FuelStoreTypeId = "fuel-storage";
+        public const string FuelStoreTypeId = CoreIds.FuelStorage;
 
         /// <summary>The style a design id names: a preset by id, else the defaults.</summary>
         public static ResolvedLayoutStyle StyleFor(string? styleId)

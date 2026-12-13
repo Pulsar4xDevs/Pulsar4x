@@ -233,7 +233,7 @@ namespace Pulsar4X.Client
                 i++;
             }
             // The default armour, else the first one by id when a mod renamed or dropped it; null when the faction has none.
-            _armor = ModDataReferences.PreferredOrFirst(factionData.Armor, "plastic-armor");
+            _armor = ModDataReferences.PreferredOrFirst(factionData.Armor, CoreIds.DefaultArmor);
             _armorThickness = 3;
         }
 

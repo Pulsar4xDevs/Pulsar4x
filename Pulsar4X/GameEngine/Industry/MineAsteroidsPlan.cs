@@ -13,6 +13,7 @@ using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Industry;
 
@@ -444,7 +445,7 @@ public class MineAsteroidsPlan : IGoalPlanner
         long units = 0;
         foreach (var (mineral, count) in carried)
         {
-            if (count <= 0 || mineral.VolumePerUnit <= 0 || mineral.CargoTypeID != "general-storage")
+            if (count <= 0 || mineral.VolumePerUnit <= 0 || mineral.CargoTypeID != CoreIds.GeneralStorage)
                 return false;
             if (string.IsNullOrEmpty(mineral.UniqueID) || !info.Data.CargoGoods.IsMineral(mineral.UniqueID))
                 return false;
@@ -452,7 +453,7 @@ public class MineAsteroidsPlan : IGoalPlanner
             units += count;
         }
 
-        if (volume > CargoMath.GetFreeVolume(cargo, "general-storage"))
+        if (volume > CargoMath.GetFreeVolume(cargo, CoreIds.GeneralStorage))
             return false;
 
         return MarketExchangeAction.Affordable(game, colony.FactionOwnerID, CeresStart.LotPrice(game, info.Data)) >= units;

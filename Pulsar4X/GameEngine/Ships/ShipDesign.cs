@@ -16,6 +16,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Ships
 {
@@ -127,11 +128,11 @@ namespace Pulsar4X.Ships
 
         /// <summary>Assembly energy of a hull of this mass, kWh, as <see cref="Recalculate"/> sets it.</summary>
         public static double AssemblyEnergy(FactionDataStore data, long massPerUnit)
-            => (long)(massPerUnit * 0.1) * data.EnergyPerPoint("ship-assembly");
+            => (long)(massPerUnit * 0.1) * data.EnergyPerPoint(CoreIds.ShipAssembly);
 
         //TODO: this is one of those places where moddata has bled into hardcode...
         //the guid here is from IndustryTypeData.json "Ship Assembly"
-        public string IndustryTypeID { get; } = "ship-assembly"; //new Guid("91823C5B-A71A-4364-A62C-489F0183EFB5");
+        public string IndustryTypeID { get; } = CoreIds.ShipAssembly; //new Guid("91823C5B-A71A-4364-A62C-489F0183EFB5");
         public ushort OutputAmount { get; } = 1;
 
         public void OnConstructionComplete(Entity industryEntity, CargoStorageDB storage, string productionLine, IndustryJob batchJob, IConstructableDesign designInfo)

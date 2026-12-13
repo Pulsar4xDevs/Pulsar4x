@@ -12,12 +12,13 @@ using GameEngine.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.People;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Industry
 {
     public static class IndustryTools
     {
-        public const string ShipAssemblyIndustryType = "ship-assembly";
+        public const string ShipAssemblyIndustryType = CoreIds.ShipAssembly;
 
         public static bool IsShipyardLine(IndustryAbilityDB.ProductionLine line)
             => line?.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(ShipAssemblyIndustryType);

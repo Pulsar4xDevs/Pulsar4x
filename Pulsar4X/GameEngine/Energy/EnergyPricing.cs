@@ -6,6 +6,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -79,7 +80,7 @@ namespace Pulsar4X.Energy
         {
             DryMass_kg = 51913, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks
             FuelMass_kg = 2393601,
-            FuelType = "methalox",
+            FuelType = CoreIds.Methalox,
             ExhaustVelocity = 3615,
             FuelBurnRate = 600,
             ThrustInNewtons = 2169000,

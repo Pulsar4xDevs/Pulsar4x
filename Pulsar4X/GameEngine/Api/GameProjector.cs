@@ -2446,7 +2446,7 @@ namespace Pulsar4X.Engine.Api
                         LineId = lineId,
                         LineName = string.IsNullOrEmpty(line.Name) ? lineId : line.Name,
                         LineKind = IndustryTools.IsShipyardLine(line) ? IndustryLineKinds.Shipyard
-                            : builder.IndustryTypeID == "refining" ? IndustryLineKinds.Refinery
+                            : builder.IndustryTypeID == CoreIds.Refining ? IndustryLineKinds.Refinery
                             : IndustryLineKinds.Factory,
                         QueueQuantity = shortfall.QueueQuantity,
                     };
@@ -2591,7 +2591,7 @@ namespace Pulsar4X.Engine.Api
                     });
                 }
 
-                bool shipyard = line.IndustryTypeRates.ContainsKey("ship-assembly");
+                bool shipyard = line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly);
                 long refitPoints = 0;
                 var refitShips = new List<RefitShipView>();
                 var refitCargo = new List<RefitPartView>();

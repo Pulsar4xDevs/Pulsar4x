@@ -2530,7 +2530,7 @@ namespace Pulsar4X.Client
 
             ImGui.TextWrapped("Fill the tank from a colony in cargo range. Loads " + fuelName + ".");
             var stores = SubjectEntity(galaxy)?.GetView<CargoStorageView>()?.Stores;
-            var tank = stores?.FirstOrDefault(store => store.TypeId == "fuel-storage");
+            var tank = stores?.FirstOrDefault(store => store.TypeId == CoreIds.FuelStorage);
             if (tank == null)
             {
                 ImGui.Text("This ship has no fuel tank.");

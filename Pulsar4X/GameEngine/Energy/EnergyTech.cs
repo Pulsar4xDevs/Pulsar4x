@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Energy
 {
@@ -12,14 +13,14 @@ namespace Pulsar4X.Energy
     /// </summary>
     public static class EnergyTech
     {
-        public const string ThermalEfficiency = "tech-thermal-efficiency";
-        public const string CombinedCycle = "tech-combined-cycle";
-        public const string FissionPowerPlant = "tech-fission-power-plant";
-        public const string ReactorPowerDensity = "tech-reactor-power-density";
-        public const string PowerConversion = "tech-power-conversion";
-        public const string GridDistribution = "tech-grid-distribution";
-        public const string IndustrialEnergyEfficiency = "tech-industrial-energy-efficiency";
-        public const string FuelCells = "tech-fuel-cells";
+        public const string ThermalEfficiency = CoreIds.ThermalEfficiencyTech;
+        public const string CombinedCycle = CoreIds.CombinedCycleTech;
+        public const string FissionPowerPlant = CoreIds.FissionPowerPlantTech;
+        public const string ReactorPowerDensity = CoreIds.ReactorPowerDensityTech;
+        public const string PowerConversion = CoreIds.PowerConversionTech;
+        public const string GridDistribution = CoreIds.GridDistributionTech;
+        public const string IndustrialEnergyEfficiency = CoreIds.IndustrialEnergyEfficiencyTech;
+        public const string FuelCells = CoreIds.FuelCellsTech;
 
         /// <summary>
         /// The tech's data value at the faction's level: open techs at their level, locked ones at

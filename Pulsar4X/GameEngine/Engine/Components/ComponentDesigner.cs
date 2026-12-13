@@ -10,6 +10,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Technology;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Components
 {
@@ -143,7 +144,7 @@ namespace Pulsar4X.Components
                 UniqueID = "tech-" + _design.UniqueID,
                 Name = _design.Name + " Design Research",
                 Description = "Research into building " + _design.Name,
-                Category = "tech-category-designs",
+                Category = CoreIds.DesignsTechCategory,
                 MaxLevel = 1,
                 CostFormula = _design.ResearchCostValue.ToString(),
                 Faction = factionEntity,

@@ -14,6 +14,7 @@ using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Colonies
 {
@@ -75,9 +76,9 @@ namespace Pulsar4X.Colonies
 
     public static class ColonyNeeds
     {
-        public const string FoodId = "food";
-        public const string WaterId = "water";
-        public const string AgricultureId = "agriculture";
+        public const string FoodId = CoreIds.Food;
+        public const string WaterId = CoreIds.Water;
+        public const string AgricultureId = CoreIds.Agriculture;
         public const double FoodPerPersonPerDay = 0.5;
         public const double WaterPerPersonPerDay = 1.0;
         public const double StartSatisfaction = 60;
@@ -93,9 +94,9 @@ namespace Pulsar4X.Colonies
         public const double HoldDays = 180;
         /// <summary>Share of a starving or unhappy colony that wants to leave (posted as relocation listings).</summary>
         public const double LeavingShare = 0.05;
-        public const string ConsumerGoodsId = "consumer-goods";
-        public const string MedicalId = "medical-supplies";
-        public const string LuxuryId = "luxury-goods";
+        public const string ConsumerGoodsId = CoreIds.ConsumerGoods;
+        public const string MedicalId = CoreIds.MedicalSupplies;
+        public const string LuxuryId = CoreIds.LuxuryGoods;
         /// <summary>Monthly wants per 1,000 people, kg (phase 7b, plan §7.4). Habitable worlds do not self-supply them.</summary>
         public const double ConsumerPer1000PerMonth = 2;
         public const double MedicalPer1000PerMonth = 1;
