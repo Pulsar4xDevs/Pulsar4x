@@ -266,7 +266,11 @@ public class ComponentShapeEditorLogicTests
     [Test]
     public void Patch_InsertsAShapeAfterResourceCost_WhereThereIsNone()
     {
-        string text = File.ReadAllText(StorageFile);
+        // Every basemod template has a Shape now, so the warehouse's is taken out first (the file written back as the
+        // hand-written files are indented).
+        var source = JArray.Parse(File.ReadAllText(StorageFile));
+        PayloadOf(source, "warehouse-facility").Remove("Shape");
+        string text = source.ToString(Newtonsoft.Json.Formatting.Indented);
         Assert.That(PayloadOf(JArray.Parse(text), "warehouse-facility")["Shape"], Is.Null, "the test needs a template without a Shape");
         var spec = Sample();
 

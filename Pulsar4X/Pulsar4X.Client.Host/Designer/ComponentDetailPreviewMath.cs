@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
@@ -78,9 +80,19 @@ namespace Pulsar4X.Client
             return new ComponentFootprint(Math.Max(length, MinSizeM), Math.Max(width, MinSizeM), Math.Max(width, MinSizeM));
         }
 
-        /// <summary>The footprint of the live design in the Component Designer.</summary>
+        /// <summary>
+        /// The footprint of the live design in the Component Designer. A ground installation (a Shape with a Site) covers its
+        /// ground area and is as tall as its Site says (see <see cref="FacilityFootprints"/>); the depth is then its height.
+        /// </summary>
         public static ComponentFootprint FootprintOf(ComponentDesigner designer, ComponentTemplateBlueprint template)
-            => Footprint(designer.VolumeM3Value, AspectOf(template.Shape, 1.0));
+        {
+            if (template.Shape?.Site != null)
+            {
+                var site = FacilityFootprints.Of(designer.VolumeM3Value, template.Shape, ShapeDrives.LookupOf(designer));
+                return new ComponentFootprint(site.LengthM, site.WidthM, site.HeightM);
+            }
+            return Footprint(designer.VolumeM3Value, AspectOf(template.Shape, 1.0));
+        }
 
         /// <summary>The smallest 1, 2, 5 x 10^n step that is at least <paramref name="value"/>.</summary>
         static double StepUp(double value)
@@ -209,8 +221,14 @@ namespace Pulsar4X.Client
                 return ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(designer));
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
                 return ComponentShapes.Tank(designer.ResourceCostValues, storage.StoreTypeID == ShipDesignLayout.FuelStoreTypeId ? "fuel" : "cargo");
+            if (IsGroundOnly(template))
+                return ComponentShapes.Facility(designer.ResourceCostValues);
             return ComponentShapes.Default(designer.ResourceCostValues);
         }
+
+        /// <summary>A template that only goes on colonies: its fallback shape is a facility building (<see cref="FacilityFootprints.ShapeOf"/>).</summary>
+        public static bool IsGroundOnly(ComponentTemplateBlueprint template)
+            => template.MountType.HasFlag(ComponentMountType.PlanetInstallation) && !template.MountType.HasFlag(ComponentMountType.ShipComponent);
 
         /// <summary>
         /// What a component is for, from its live attributes, or from the attribute types its template's properties make when
@@ -243,6 +261,8 @@ namespace Pulsar4X.Client
         /// <summary>The exposure of the shape, worded for the readout.</summary>
         public static string ExposureLabel(ComponentShapeSpec spec, bool ownShape)
         {
+            if (spec.Site != null)
+                return spec.Site.Kind.Length > 0 ? $"Ground installation: {spec.Site.Kind}" : "Ground installation";
             if (!ownShape)
                 return "Internal (no shape spec)";
             return spec.Placement.Exposure switch
@@ -262,6 +282,11 @@ namespace Pulsar4X.Client
         /// <summary>The dimension readout, e.g. "L 4.20 m  x  W 1.40 m  x  D 1.40 m".</summary>
         public static string DimensionText(ComponentFootprint f)
             => $"L {Metres(f.LengthM)}  x  W {Metres(f.WidthM)}  x  D {Metres(f.DepthM)}";
+
+        /// <summary>The dimension readout of a ground installation, e.g. "E-W 40.0 m  x  N-S 25.0 m  x  H 12.0 m  (1,000 m²)".</summary>
+        public static string SiteDimensionText(ComponentFootprint f)
+            => string.Format(CultureInfo.InvariantCulture, "E-W {0}  x  N-S {1}  x  H {2}  ({3:N0} m²)",
+                Metres(f.LengthM), Metres(f.WidthM), Metres(f.DepthM), f.PlanAreaM2);
 
         /// <summary>
         /// Each zone's share of the component's structure mass (from the live resource costs, split as the damage scene does) and
