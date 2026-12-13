@@ -159,7 +159,7 @@ public class SandSimPluginTests
     public void SandSim_DeclaresBeam_AndResolvesABeamHitItself_NotSimple()
     {
         UseSandSim();
-        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.4.0"));
+        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.5.0"));
 
         var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
         try

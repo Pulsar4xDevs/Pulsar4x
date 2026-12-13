@@ -1,17 +1,17 @@
 rid: linux-x64
 file: libsandsim_c.so
-sha256: 4554345c098dbbaffbb735a090078c44642ae839fb5a14181cdc2510a5ee630a
+sha256: 55ebcd18adaf5f57296fe720cded87381d6d4b60aa2fc747073cd8eae1654b39
 bytes: 102064
 compiler: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.4) 11.4.0
 march: x86-64-v2
-native source sha256: d0b9d90dbceb53b89a449465e34c7dbb350ddfc38d50bac09b2c1a1169eefafb
-built: 2026-12-12T22:12:06Z by tools/build-native.sh on Linux 6.9.3-76060903-generic x86_64
+native source sha256: da409c89690cfb67a4e1e26d56eeec8820dedd1de6e6f21b1460d39b14ea1791
+built: 2026-12-13T17:29:19Z by tools/build-native.sh on Linux 6.9.3-76060903-generic x86_64
 
 rid: win-x64
 file: sandsim_c.dll
-sha256: 0bbc3781e44910bca0e96e756495160533cb870279fd3aca3627c9190a048051
+sha256: f3c10d5b6092fd15ac33e1e4702cfebbdfb1680d7807b7514bd11e00f5b4e60f
 bytes: 766590
 compiler: x86_64-w64-mingw32-gcc-posix (GCC) 14-posix
 march: x86-64-v2
-native source sha256: d0b9d90dbceb53b89a449465e34c7dbb350ddfc38d50bac09b2c1a1169eefafb
-built: 2026-12-12T22:12:28Z by tools/build-native.sh on Linux 6.12.113+ x86_64
+native source sha256: da409c89690cfb67a4e1e26d56eeec8820dedd1de6e6f21b1460d39b14ea1791
+built: 2026-12-13T17:30:29Z by tools/build-native.sh on Linux 6.9.3-76060903-generic x86_64
