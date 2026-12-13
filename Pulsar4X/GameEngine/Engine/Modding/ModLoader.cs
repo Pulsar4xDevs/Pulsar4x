@@ -702,6 +702,8 @@ namespace Pulsar4X.Modding
                     ApplyModGeneric<ComponentTemplateBlueprint>(baseData.ComponentTemplates, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.Gas:
+                    // A mod written before a gas id was renamed still edits that gas, not a second copy.
+                    mod.Data.UniqueID = Pulsar4X.Galaxy.GasIdMigration.Current(mod.Data.UniqueID);
                     ApplyModGeneric<GasBlueprint>(baseData.AtmosphericGas, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.IndustryType:
