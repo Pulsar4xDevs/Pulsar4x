@@ -148,7 +148,7 @@
         {
           "Name": "Sensitivity at Ideal Wavelength",
           "Units": "W",
-          "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.",
+          "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
         },

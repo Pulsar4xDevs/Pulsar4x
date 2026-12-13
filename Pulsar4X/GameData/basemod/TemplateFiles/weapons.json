@@ -312,14 +312,14 @@
         },
         {
           "Name": "genericWpnAtbArgs",
-          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire\nAtbConstrArgs(PropertyValue('Charge Period') * PropertyValue('Power Input'), PropertyValue('Power Input'), PropertyValue('Pulse Energy'), 1)",
+          "DescriptionFormula": "'int magSize, int reloadPerSec, int amountPerShot, int minShotsPerfire'",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(6, 2, 3, 2)",
           "AttributeType": "Pulsar4X.Weapons.GenericWeaponAtb"
         },
         {
           "Name": "genericBeamWpnAtbArgs",
-          "DescriptionFormula": "'double range, double wavelength (nm), double pulse energy (J), double aperture diameter (m), double beam quality M2",
+          "DescriptionFormula": "'double range, double wavelength (nm), double pulse energy (J), double aperture diameter (m), double beam quality M2'",
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Target Wavelength'), PropertyValue('Pulse Energy'), PropertyValue('Lens Diameter'), PropertyValue('Beam Quality'))",
           "AttributeType": "Pulsar4X.Weapons.GenericBeamWeaponAtb"
