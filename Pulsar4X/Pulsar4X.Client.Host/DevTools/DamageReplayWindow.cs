@@ -204,7 +204,9 @@ namespace Pulsar4X.Client
             for (int i = _records.Count - 1; i >= 0; i--)
             {
                 var r = _records[i];
-                string label = $"{r.GameTime:yyyy-MM-dd HH:mm:ss}  {r.TargetName}\n  {r.EngineId}, {r.Impacts.Count} hit(s): "
+                string label = $"{r.GameTime:yyyy-MM-dd HH:mm:ss}  {r.TargetName}\n"
+                               + (string.IsNullOrEmpty(r.Summary) ? "" : $"  {r.Summary}\n")
+                               + $"  {r.EngineId}, {r.Impacts.Count} hit(s): "
                                + $"{r.ComponentsDamaged} damaged, {r.ComponentsDestroyed} destroyed{(r.ShipDestroyed ? ", SHIP LOST" : "")}"
                                + $"##replay{r.Sequence}";
                 if (ImGui.Selectable(label, r.Sequence == _selectedSequence))
@@ -248,6 +250,8 @@ namespace Pulsar4X.Client
             if (!ReferenceEquals(r, _viewRecord))
                 ResetView(r);
             ImGui.Text($"{r.TargetName} (entity {r.TargetId}, faction {r.TargetFactionId})  at {r.GameTime:yyyy-MM-dd HH:mm:ss}");
+            if (!string.IsNullOrEmpty(r.Summary))
+                ImGui.TextWrapped(r.Summary);
             ImGui.Text($"Engine: {r.EngineId}   Status: {r.Status}   Scene: {r.Scene.SceneHash}");
             if (!string.IsNullOrEmpty(r.Message))
                 ImGui.TextWrapped(r.Message);
@@ -911,15 +915,22 @@ namespace Pulsar4X.Client
 
         void DisplaySlotTable(DamageReplayRecord r, Dictionary<string, float> health)
         {
-            if (!ImGui.BeginTable("ReplaySlots", 6, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
+            // Names and slot ids share the spare width; the numbers keep a fixed width, so a long slot id is clipped in its own
+            // cell instead of running into the next one.
+            var flags = ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.BordersOuter | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY
+                        | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp;
+            var size = new Vector2(0, Math.Max(120, ImGui.GetContentRegionAvail().Y));
+            if (!ImGui.BeginTable("ReplaySlots", 6, flags, size))
                 return;
+            float number = ImGui.CalcTextSize("At step").X + ImGui.GetStyle().CellPadding.X * 2;
+            float result = ImGui.CalcTextSize("destroyed").X + ImGui.GetStyle().CellPadding.X * 2;
             ImGui.TableSetupScrollFreeze(0, 1);
-            ImGui.TableSetupColumn("Component");
-            ImGui.TableSetupColumn("Slot");
-            ImGui.TableSetupColumn("Before");
-            ImGui.TableSetupColumn("At step");
-            ImGui.TableSetupColumn("After");
-            ImGui.TableSetupColumn("Result");
+            ImGui.TableSetupColumn("Component", ImGuiTableColumnFlags.WidthStretch, 1f);
+            ImGui.TableSetupColumn("Slot", ImGuiTableColumnFlags.WidthStretch, 1f);
+            ImGui.TableSetupColumn("Before", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("At step", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("After", ImGuiTableColumnFlags.WidthFixed, number);
+            ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthFixed, result);
             ImGui.TableHeadersRow();
             foreach (var slot in r.Slots)
             {

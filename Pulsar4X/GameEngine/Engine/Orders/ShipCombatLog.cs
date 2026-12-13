@@ -138,22 +138,13 @@ static class ShipCombatLog
 
     /// <summary>
     /// A resolved batch of hits on <paramref name="ship"/>, in its own log: "Hit by Railgun from MCRN Donnager (4 impacts):
-    /// 3 components damaged, 1 destroyed." The attacker is named when it is the ship's own faction or the ship's faction
-    /// holds a sensor contact on it. <paramref name="replaySequence"/> (or -1) links the line to the hit's replay.
+    /// 3 components damaged, 1 destroyed." It opens with <see cref="HitHeadline"/>. <paramref name="replaySequence"/> (or -1) links the line to the hit's replay.
     /// Nothing is written once the ship is gone.
     /// </summary>
     public static void NoteHitTaken(Entity ship, Entity? attacker, string source, int impacts, DamageApplication applied, long replaySequence, DateTime at)
     {
         if (ship == null || !ship.IsValid || applied.ShipDestroyed)
             return;
-        string from = "";
-        if (attacker != null && attacker.IsValid && attacker.Id != ship.Id
-            && (attacker.FactionOwnerID == ship.FactionOwnerID || ship.Manager.HasSensorContact(ship.FactionOwnerID, attacker.Id)))
-        {
-            string name = NameFor(attacker, ship.FactionOwnerID, "");
-            if (name.Length > 0)
-                from = " from " + name;
-        }
         string count = impacts == 1 ? "1 impact" : $"{impacts} impacts";
         string summary = applied.ComponentsDamaged > 0 || applied.ComponentsDestroyed > 0
             ? DamageSummary(applied)
@@ -165,9 +156,26 @@ static class ShipCombatLog
             At = at,
             Kind = ShipLogKind.Own,
             OtherEntityId = attacker?.Id ?? -1,
-            Text = $"Hit by {source}{from} ({count}): {summary}.",
+            Text = $"{HitHeadline(ship, attacker, source)} ({count}): {summary}.",
             ReplaySequence = replaySequence,
         });
+    }
+
+    /// <summary>
+    /// "Hit by Railgun from MCRN Donnager": what hit <paramref name="ship"/>, as its log line opens. The attacker is named when
+    /// it is the ship's own faction or the ship's faction holds a sensor contact on it.
+    /// </summary>
+    public static string HitHeadline(Entity ship, Entity? attacker, string source)
+    {
+        string from = "";
+        if (attacker != null && attacker.IsValid && attacker.Id != ship.Id
+            && (attacker.FactionOwnerID == ship.FactionOwnerID || ship.Manager.HasSensorContact(ship.FactionOwnerID, attacker.Id)))
+        {
+            string name = NameFor(attacker, ship.FactionOwnerID, "");
+            if (name.Length > 0)
+                from = " from " + name;
+        }
+        return $"Hit by {source}{from}";
     }
 
     /// <summary>The weapon kind a batch of hits reads as, when the caller did not say: beam, kinetic rounds or blast.</summary>

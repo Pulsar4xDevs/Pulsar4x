@@ -363,6 +363,9 @@ public sealed class DamageService
             return;
         var ship = hit.Ship;
         var engine = hit.Engine;
+        // Named before applying: the hit may destroy the ship.
+        string source = hit.Source ?? ShipCombatLog.SourceOf(hit.Events);
+        string headline = ShipCombatLog.HitHeadline(ship, hit.Attacker, source);
         DamageApplication applied;
         if (hit.Whole)
         {
@@ -389,8 +392,8 @@ public sealed class DamageService
 
         long replay = -1;
         if (hit.Before != null)
-            replay = Record(ship, hit.TargetName, hit.TargetFaction, hit.Scene, hit.Batch, applied, hit.Before);
-        ShipCombatLog.NoteHitTaken(ship, hit.Attacker, hit.Source ?? ShipCombatLog.SourceOf(hit.Events), hit.Events.Count, applied, replay, hit.Batch.GameTime);
+            replay = Record(ship, hit.TargetName, hit.TargetFaction, hit.Scene, hit.Batch, applied, hit.Before, headline);
+        ShipCombatLog.NoteHitTaken(ship, hit.Attacker, source, hit.Events.Count, applied, replay, hit.Batch.GameTime);
         hit.OnApplied?.Invoke(applied);
     }
 
@@ -571,7 +574,7 @@ public sealed class DamageService
     /// was destroyed.
     /// </summary>
     long Record(Entity ship, string targetName, int targetFaction, ShipScene scene, DamageBatch batch, DamageApplication applied,
-        Dictionary<string, (string Name, float Health)> before)
+        Dictionary<string, (string Name, float Health)> before, string headline)
     {
         var after = !applied.ShipDestroyed && ship.IsValid && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.BySlot : null;
         var slots = before.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv =>
@@ -583,7 +586,7 @@ public sealed class DamageService
         var result = applied.Result;
         return Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
             DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
-            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed)).Sequence;
+            applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed, headline)).Sequence;
     }
 
     /// <summary>Resolves on <paramref name="engine"/>, saving its blob if it keeps one. Null when the engine threw or timed out.</summary>

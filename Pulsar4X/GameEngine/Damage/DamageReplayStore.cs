@@ -90,6 +90,7 @@ public sealed class DamageReplayStore
 /// <param name="Impacts">The hits, ship frame, in batch order.</param>
 /// <param name="Replay">What the engine recorded (frames, rays, moments); null when it records none.</param>
 /// <param name="Slots">Every component slot the ship had, with its health before and after.</param>
+/// <param name="Summary">What hit it, as the ship's log line opens ("Hit by Railgun from MCRN Donnager"); null when unknown.</param>
 public sealed record DamageReplayRecord(
     long Sequence,
     DateTime GameTime,
@@ -105,7 +106,8 @@ public sealed record DamageReplayRecord(
     IReadOnlyList<DamageReplaySlot> Slots,
     int ComponentsDamaged,
     int ComponentsDestroyed,
-    bool ShipDestroyed)
+    bool ShipDestroyed,
+    string? Summary = null)
 {
     /// <summary>
     /// The top-down plan of <paramref name="scene"/>: outline, blocks and the scene's material keys in order (so a keyframe's
