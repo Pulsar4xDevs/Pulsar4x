@@ -11,7 +11,7 @@ namespace Pulsar4X.Modding
     /// Checks the loaded blueprints for references to ids that are not loaded: the component and ship
     /// design lists on a colony or faction start, the template id of a component design a start names, the
     /// component and armor ids on a ship design, the cargo and industry types of goods and templates, tech unlocks,
-    /// tech ids in template formulas, colony starting items, and NPC kit installations and cargo.
+    /// tech ids in template formulas, colony starting items, and NPC kit installations, cargo and category.
     /// <see cref="FindMissingCoreIds"/> checks the ids the engine itself names (<see cref="CoreIds.Required"/>).
     /// </summary>
     public static class ModDataReferences
@@ -143,6 +143,10 @@ namespace Pulsar4X.Modding
                 AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Cargo?.Select(i => i.Id).ToList(),
                     nameof(NpcCompanyKitBlueprint.Cargo),
                     id => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id) || data.ComponentDesigns.ContainsKey(id));
+                // The engine picks and sizes a kit by its category; an unknown word would never be chosen.
+                AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Category,
+                    nameof(NpcCompanyKitBlueprint.Category),
+                    category => NpcCompanyKitBlueprint.Categories.Contains(category, StringComparer.OrdinalIgnoreCase));
             }
 
             return errors;

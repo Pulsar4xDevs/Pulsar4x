@@ -75,8 +75,7 @@ namespace Pulsar4X.Factions
         const double NominalMinePerDay = 1000;
         const double NominalRefineryPoints = 500;
         const double NominalFactoryPoints = 100;
-        const double FarmSitePointsPerDay = 2000; // farm-site default Size 5000 × 0.4
-        const double FarmSmallPointsPerDay = 1000; // farm-small Size 2500 × 0.4
+        const double FarmSitePointsPerDay = 2000; // a farm the sponsor holds no design for: farm-site default Size 5000 × 0.4
 
         public static void TickSystem(Game game, StarSystem system, DateTime now)
         {
@@ -311,19 +310,19 @@ namespace Pulsar4X.Factions
             var layer = placed.Value.Layer;
             // A mantle or seabed charter mines with the sponsor's design for that layer, in place of the kit's crust mine.
             if (layer != DepositLayer.Crust)
-                kit = WithLayerMine(kit, placed.Value.MineDesignId!);
+                kit = WithLayerMine(game, kit, placed.Value.MineDesignId!);
 
             string goodName = GoodName(sponsorInfo.Data, cargoId);
             string companyName = UniqueName(game, CompanyName(game, sponsor, goodName));
             string abbr = Abbreviation(companyName);
 
-            int scale = KitScale(system, cargoId, kit, body, sponsorInfo, layer);
+            int scale = KitScale(game, system, cargoId, kit, body, sponsorInfo, layer);
             int people = PeopleForScale(scale);
             if (!TryTakePeople(sponsorColony, people, out var species, out _))
                 return null;
-            var installations = ScaledInstallations(kit, scale);
+            var installations = ScaledInstallations(game, kit, scale);
             var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>()).ToList();
-            double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit, layer) * scale);
+            double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(game, sponsorInfo, body, cargoId, kit, layer) * scale);
 
             var blueprint = new ColonyBlueprint
             {
@@ -651,22 +650,21 @@ namespace Pulsar4X.Factions
                 if (kit.Goods != null && kit.Goods.Any(g => string.Equals(g, cargoId, StringComparison.Ordinal)))
                     return kit;
             }
-            bool mineral = game.StartingGameData.Minerals.ContainsKey(cargoId)
-                || kits.Values.Any(k => string.Equals(k.Category, "mining", StringComparison.OrdinalIgnoreCase)
-                    && game.Factions.Values.Select(f => f.GetDataBlob<FactionInfoDB>().Data)
-                        .Any(d => d.CargoGoods.IsMineral(cargoId) || d.LockedCargoGoods.IsMineral(cargoId)));
-            // Cheaper: ask any faction store, else mining if it looks like a mineral unique id in Minerals values.
+            // A mineral no kit lists uses the first mining kit; any other good the first manufacturing kit.
             foreach (var faction in game.Factions.Values)
             {
                 if (faction.TryGetDataBlob<FactionInfoDB>(out var info)
                     && (info.Data.CargoGoods.IsMineral(cargoId) || info.Data.LockedCargoGoods.IsMineral(cargoId)))
                 {
-                    return kits.Values.FirstOrDefault(k => string.Equals(k.Category, "mining", StringComparison.OrdinalIgnoreCase));
+                    return kits.Values.FirstOrDefault(k => IsCategory(k, NpcCompanyKitBlueprint.Mining));
                 }
             }
-            return kits.Values.FirstOrDefault(k => string.Equals(k.Category, "manufacturing", StringComparison.OrdinalIgnoreCase))
+            return kits.Values.FirstOrDefault(k => IsCategory(k, NpcCompanyKitBlueprint.Manufacturing))
                 ?? kits.Values.FirstOrDefault();
         }
+
+        static bool IsCategory(NpcCompanyKitBlueprint kit, string category)
+            => string.Equals(kit.Category, category, StringComparison.OrdinalIgnoreCase);
 
         internal readonly record struct Placement(Entity Body, DepositLayer Layer, string? MineDesignId);
 
@@ -704,7 +702,7 @@ namespace Pulsar4X.Factions
         /// </summary>
         static Placement? PlaceOnLayer(Game game, StarSystem system, FactionInfoDB info, string cargoId, NpcCompanyKitBlueprint kit)
         {
-            if (!string.Equals(kit.Category, "mining", StringComparison.OrdinalIgnoreCase))
+            if (!IsCategory(kit, NpcCompanyKitBlueprint.Mining))
                 return null;
             Placement? best = null;
             long bestAmount = -1;
@@ -759,7 +757,7 @@ namespace Pulsar4X.Factions
                 ? null
                 : atb.ResourcesPerEconTick.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal).First().Key;
 
-        static NpcCompanyKitBlueprint WithLayerMine(NpcCompanyKitBlueprint kit, string mineDesignId)
+        static NpcCompanyKitBlueprint WithLayerMine(Game game, NpcCompanyKitBlueprint kit, string mineDesignId)
         {
             var copy = new NpcCompanyKitBlueprint
             {
@@ -773,7 +771,7 @@ namespace Pulsar4X.Factions
             {
                 copy.Installations.Add(new ColonyBlueprint.StartingItemBlueprint
                 {
-                    Id = IsMine(item.Id ?? "") ? mineDesignId : item.Id,
+                    Id = RoleOf(game, item.Id).HasFlag(KitInstallationRole.Mine) ? mineDesignId : item.Id,
                     Amount = item.Amount,
                     Type = item.Type,
                 });
@@ -783,10 +781,9 @@ namespace Pulsar4X.Factions
 
         static bool CanProduce(Entity sponsor, Entity body, string cargoId, NpcCompanyKitBlueprint kit)
         {
-            string category = kit.Category ?? "";
             if (!GeoSurveyLevels.CanFoundColony(body, sponsor.Id))
                 return false;
-            if (string.Equals(category, "mining", StringComparison.OrdinalIgnoreCase))
+            if (IsCategory(kit, NpcCompanyKitBlueprint.Mining))
                 return HasDeposit(sponsor.GetDataBlob<FactionInfoDB>(), body, cargoId, out _);
             // Refining, farming and manufacturing can be done on the sponsor's body.
             return true;
@@ -861,10 +858,10 @@ namespace Pulsar4X.Factions
         }
 
 
-        static int KitScale(StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo, DepositLayer layer = DepositLayer.Crust)
+        static int KitScale(Game game, StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo, DepositLayer layer = DepositLayer.Crust)
         {
             double need = UnmetQuantityPerDay(system, cargoId);
-            double one = EstimateKitOutputPerDay(sponsorInfo, body, cargoId, kit, layer);
+            double one = EstimateKitOutputPerDay(game, sponsorInfo, body, cargoId, kit, layer);
             if (need <= 0 || one <= 0)
                 return 1;
             return (int)Math.Min(MaxKitScale, Math.Max(1, Math.Ceiling(need / one)));
@@ -885,12 +882,12 @@ namespace Pulsar4X.Factions
             return Math.Max(use, buy / (double)ManageWarehousePlan.RunwayDays);
         }
 
-        internal static double EstimateKitOutputPerDay(FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit, DepositLayer layer = DepositLayer.Crust)
+        internal static double EstimateKitOutputPerDay(Game game, FactionInfoDB sponsorInfo, Entity body, string cargoId, NpcCompanyKitBlueprint kit, DepositLayer layer = DepositLayer.Crust)
         {
-            int mines = InstallationCount(kit, id => IsMine(id));
-            int refineries = InstallationCount(kit, id => id.Contains("refinery", StringComparison.OrdinalIgnoreCase));
-            int factories = InstallationCount(kit, id => id.Contains("factory", StringComparison.OrdinalIgnoreCase));
-            double farmPoints = FarmPoints(kit);
+            int mines = InstallationCount(game, kit, KitInstallationRole.Mine);
+            int refineries = InstallationCount(game, kit, KitInstallationRole.Refinery);
+            int factories = InstallationCount(game, kit, KitInstallationRole.Factory);
+            double farmPoints = FarmPoints(game, sponsorInfo, kit);
 
             var recipe = MaterialOf(sponsorInfo.Data, cargoId);
             if (recipe != null && recipe.IndustryPointCosts > 0 && recipe.OutputAmount > 0)
@@ -906,13 +903,13 @@ namespace Pulsar4X.Factions
                     return ip / recipe.IndustryPointCosts * recipe.OutputAmount;
             }
 
-            if (string.Equals(kit.Category, "farm", StringComparison.OrdinalIgnoreCase)
+            if (IsCategory(kit, NpcCompanyKitBlueprint.Farm)
                 || string.Equals(cargoId, ColonyNeeds.FoodId, StringComparison.Ordinal))
                 return Math.Max(1, farmPoints);
 
             if (mines > 0)
             {
-                double perDay = MineOutputPerDay(sponsorInfo, cargoId, kit);
+                double perDay = MineOutputPerDay(game, sponsorInfo, cargoId, kit);
                 if (HasDeposit(sponsorInfo, body, cargoId, layer, out _, out double accessibility))
                     return perDay * Math.Max(0, accessibility);
                 return perDay;
@@ -926,24 +923,70 @@ namespace Pulsar4X.Factions
             return 0;
         }
 
-        static int InstallationCount(NpcCompanyKitBlueprint kit, Func<string, bool> match)
-            => kit.Installations?.Sum(i => match(i.Id ?? "") ? (int)i.Amount : 0) ?? 0;
+        static int InstallationCount(Game game, NpcCompanyKitBlueprint kit, KitInstallationRole role)
+            => kit.Installations?.Sum(i => RoleOf(game, i.Id).HasFlag(role) ? (int)i.Amount : 0) ?? 0;
 
-        static bool IsMine(string id)
-            => id.Contains("mine", StringComparison.OrdinalIgnoreCase)
-               && !id.Contains("admin", StringComparison.OrdinalIgnoreCase);
+        /// <summary>What a kit installation does (docs/plans/mod-data-coupling.md, step 4).</summary>
+        [Flags]
+        public enum KitInstallationRole
+        {
+            None = 0,
+            Mine = 1,
+            Refinery = 2,
+            Factory = 4,
+            Farm = 8,
+            /// <summary>A city hall or logistics office: one per company, whatever the kit's scale.</summary>
+            ColonyOffice = 16,
+        }
+
+        /// <summary>
+        /// The role of a kit installation, read from its design's template rather than its id: a
+        /// <see cref="MineResourcesAtbDB"/> is a mine, an <see cref="IndustryAtb"/> is a refinery, factory or farm by
+        /// the industry types it lists, and an <see cref="AdminSpaceAtb"/> or <see cref="LogiBaseAtb"/> is an office.
+        /// None when the design or its template is not loaded.
+        /// </summary>
+        internal static KitInstallationRole RoleOf(Game game, string? designId)
+        {
+            var data = game.StartingGameData;
+            if (data == null || string.IsNullOrEmpty(designId) || !data.ComponentDesigns.TryGetValue(designId, out var design))
+                return KitInstallationRole.None;
+            string templateId = design.TemplateId ?? "";
+            if (!data.ComponentTemplates.TryGetValue(templateId, out var template))
+                template = ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, templateId);
+            if (template?.Properties == null)
+                return KitInstallationRole.None;
+            var role = KitInstallationRole.None;
+            foreach (var property in template.Properties)
+            {
+                string type = property.AttributeType ?? "";
+                if (type == typeof(MineResourcesAtbDB).FullName)
+                    role |= KitInstallationRole.Mine;
+                else if (type == typeof(AdminSpaceAtb).FullName || type == typeof(LogiBaseAtb).FullName)
+                    role |= KitInstallationRole.ColonyOffice;
+                else if (type == typeof(IndustryAtb).FullName && property.DataDict != null)
+                {
+                    if (property.DataDict.ContainsKey(CoreIds.Refining))
+                        role |= KitInstallationRole.Refinery;
+                    if (property.DataDict.ContainsKey(CoreIds.Manufacturing))
+                        role |= KitInstallationRole.Factory;
+                    if (property.DataDict.ContainsKey(CoreIds.Agriculture))
+                        role |= KitInstallationRole.Farm;
+                }
+            }
+            return role;
+        }
 
         /// <summary>
         /// Daily output of this kit's mines for <paramref name="cargoId"/>, from each installation's
         /// <see cref="MineResourcesAtbDB.ResourcesPerEconTick"/> when the sponsor has that design.
         /// Falls back to <see cref="NominalMinePerDay"/> per mine that has no listed rate.
         /// </summary>
-        static double MineOutputPerDay(FactionInfoDB info, string cargoId, NpcCompanyKitBlueprint kit)
+        static double MineOutputPerDay(Game game, FactionInfoDB info, string cargoId, NpcCompanyKitBlueprint kit)
         {
             double total = 0;
             foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
             {
-                if (!IsMine(item.Id ?? ""))
+                if (!RoleOf(game, item.Id).HasFlag(KitInstallationRole.Mine))
                     continue;
                 total += MineRatePerDay(info, item.Id, cargoId) * Math.Max(1, (long)item.Amount);
             }
@@ -964,44 +1007,44 @@ namespace Pulsar4X.Factions
             return NominalMinePerDay;
         }
 
-        static double FarmPoints(NpcCompanyKitBlueprint kit)
+        /// <summary>
+        /// Daily agriculture points of the kit's farms, from the sponsor's design of each when it holds one, else
+        /// <see cref="FarmSitePointsPerDay"/> a farm.
+        /// </summary>
+        static double FarmPoints(Game game, FactionInfoDB info, NpcCompanyKitBlueprint kit)
         {
             double points = 0;
             if (kit.Installations == null)
                 return 0;
             foreach (var item in kit.Installations)
             {
-                string id = item.Id ?? "";
-                if (id.Contains("farm-small", StringComparison.OrdinalIgnoreCase))
-                    points += item.Amount * FarmSmallPointsPerDay;
-                else if (id.Contains("farm", StringComparison.OrdinalIgnoreCase))
-                    points += item.Amount * FarmSitePointsPerDay;
+                if (!RoleOf(game, item.Id).HasFlag(KitInstallationRole.Farm))
+                    continue;
+                double each = FarmSitePointsPerDay;
+                if (info.ComponentDesigns != null
+                    && info.ComponentDesigns.TryGetValue(item.Id ?? "", out var design)
+                    && design != null
+                    && design.TryGetAttribute<IndustryAtb>(out var industry)
+                    && industry.IndustryPoints.TryGetValue(CoreIds.Agriculture, out int rate)
+                    && rate > 0)
+                    each = rate;
+                points += item.Amount * each;
             }
             return points;
         }
 
-        static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(NpcCompanyKitBlueprint kit, int scale)
+        static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(Game game, NpcCompanyKitBlueprint kit, int scale)
         {
             scale = Math.Clamp(scale, 1, MaxKitScale);
             var list = new List<ColonyBlueprint.StartingItemBlueprint>();
             foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
             {
                 uint amount = item.Amount;
-                if (scale > 1 && ScalesWithDemand(item.Id))
+                if (scale > 1 && !RoleOf(game, item.Id).HasFlag(KitInstallationRole.ColonyOffice))
                     amount = (uint)Math.Min(uint.MaxValue, (long)item.Amount * scale);
                 list.Add(new ColonyBlueprint.StartingItemBlueprint { Id = item.Id, Amount = amount, Type = item.Type });
             }
             return list;
-        }
-
-        static bool ScalesWithDemand(string? id)
-        {
-            if (string.IsNullOrEmpty(id))
-                return false;
-            if (id.Contains("city-hall", StringComparison.OrdinalIgnoreCase)
-                || id.Contains("logistics-office", StringComparison.OrdinalIgnoreCase))
-                return false;
-            return true;
         }
 
         static List<ColonyBlueprint.MarketRowBlueprint> CharterMarket(FactionInfoDB info, string cargoId, double targetPerDay)
