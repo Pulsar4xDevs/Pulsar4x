@@ -2014,14 +2014,16 @@ namespace Pulsar4X.Engine.Api
             var target = (SetFireControlTargetCommand)command;
             if (!TryResolve(target.TargetId, out var targetEntity))
                 return CommandResult.Reject($"Entity {target.TargetId} not found.");
-            // A faction can only target what it can see (no locking onto undetected entities).
+            // A faction can only target what it can see (no locking onto undetected entities). A colony on the body the
+            // ship orbits is in plain view (colonies have no sensor profile; see GroundStrike).
             if (targetEntity.Manager == null
-                || !targetEntity.Manager.IsEntityVisibleToFaction(targetEntity, faction.Id))
+                || !(targetEntity.Manager.IsEntityVisibleToFaction(targetEntity, faction.Id)
+                     || (Pulsar4X.Weapons.GroundStrike.IsGroundTarget(targetEntity) && Pulsar4X.Weapons.GroundStrike.OrbitsBodyOf(commanded, targetEntity))))
                 return CommandResult.Reject($"Entity {target.TargetId} not found.");
 
             bool accepted = Pulsar4X.Weapons.SetTargetFireControlOrder.CreateCommand(
                 _game, commanded.StarSysDateTime, faction.Id, commanded.Id,
-                target.FireControlId, target.TargetId);
+                target.FireControlId, target.TargetId, target.InstallationSlotId);
             return accepted
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("Command rejected by engine validation.");

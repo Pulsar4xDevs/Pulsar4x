@@ -129,6 +129,12 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
     /// </summary>
     private static void OnHit(BeamInfoDB beamInfo, (Vector3 AbsolutePosition, Vector3 VelocityVector) state, DateTime nowTime, (Vector3 pos, double seconds) futurePosTime, DamageQueue queue)
     {
+        if (GroundStrike.IsGroundTarget(beamInfo.TargetEntity))
+        {
+            OnGround(beamInfo, nowTime);
+            beamInfo.OwningEntity.Destroy();
+            return;
+        }
         // The beam's travel direction, turned into the target's ship frame. Its whole energy arrives as one pulse.
         var target = beamInfo.TargetEntity;
         var facing = ShipFacing.GetFacing(target, nowTime);
@@ -183,6 +189,24 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         beamInfo.OwningEntity.Destroy();
     }
 
+    /// <summary>
+    /// A pulse reaching a colony from orbit (see <see cref="GroundStrike"/>): what the atmosphere lets through comes straight
+    /// down, its spot spread over the firer's altitude (else the beam's path); the spot is its aim error on the ground.
+    /// </summary>
+    static void OnGround(BeamInfoDB beamInfo, DateTime nowTime)
+    {
+        var colony = beamInfo.TargetEntity;
+        var attacker = colony.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) && firedBy.IsValid ? firedBy : null;
+        double rangeM = attacker != null && GroundStrike.TryGetGeometry(attacker, colony, out var g)
+            ? g.AltitudeM
+            : (beamInfo.LaunchPosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length();
+        var body = GroundStrike.BodyOf(colony);
+        double energy = beamInfo.Energy * (body != null ? GroundStrike.BeamTransmission(body) : 1);
+        double spot = BeamOptics.SpotRadiusM(beamInfo.ApertureM, beamInfo.WavelengthNm, beamInfo.BeamQualityM2, rangeM);
+        var pulse = GroundStrike.BeamPulse(energy, beamInfo.WavelengthNm, spot, beamInfo.FiredBy.ToString());
+        GroundStrike.Land(colony, new DamageEvent[] { pulse }, beamInfo.AimSlotId, Math.Max(1, spot), attacker, "a beam", nowTime);
+    }
+
     private static void OnMiss(BeamInfoDB beamInfoDB, DateTime nowTime)
     {
         beamInfoDB.OwningEntity.Manager.Game.Events.Publish(
@@ -210,7 +234,7 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
     /// <param name="wavelen">Wavelength, nm.</param>
     /// <param name="apertureM">Diameter of the firing optic, metres.</param>
     /// <param name="beamQualityM2">Beam quality factor M².</param>
-    public static void FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds,
+    public static Entity FireBeamWeapon(Entity launchingEntity, Entity targetEntity, bool hitsTarget, double energy, double wavelen, double beamVelocity, double beamLenInSeconds,
         double apertureM = BeamOptics.DefaultApertureM, double beamQualityM2 = BeamOptics.DefaultBeamQualityM2)
     {
         var nowTime = launchingEntity.StarSysDateTime;
@@ -243,5 +267,6 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
 
         // Add the beam to the game
         launchingEntity.Manager.AddEntity(newbeam, dataBlobs);
+        return newbeam;
     }
 }

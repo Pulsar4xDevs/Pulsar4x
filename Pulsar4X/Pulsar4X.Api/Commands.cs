@@ -635,11 +635,15 @@ public sealed record SetFireControlWeaponsCommand(
     string FireControlId,
     IReadOnlyList<string> WeaponIds) : GameCommand(TargetEntityId);
 
-/// <summary>Point a fire control at a target entity.</summary>
+/// <summary>
+/// Point a fire control at a target entity. With a colony target (<see cref="GroundTargetSnapshot"/>),
+/// <paramref name="InstallationSlotId"/> aims at one of its installations; null strikes the whole colony.
+/// </summary>
 public sealed record SetFireControlTargetCommand(
     int TargetEntityId,
     string FireControlId,
-    int TargetId) : GameCommand(TargetEntityId);
+    int TargetId,
+    string? InstallationSlotId = null) : GameCommand(TargetEntityId);
 
 /// <summary>Load an ordnance design (<see cref="OrdnanceStoreItem.Id"/>) into a weapon.</summary>
 public sealed record AssignOrdnanceCommand(

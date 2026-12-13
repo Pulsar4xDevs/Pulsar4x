@@ -220,7 +220,9 @@ namespace Pulsar4X.Weapons
             Vector3 r1 = missilePos - targetPos;
             Vector3 v = (r1 - r0) / dt;
 
-            double targetRadius = target.TryGetDataBlob<MassVolumeDB>(out var tmv) ? tmv.RadiusInM : 0;
+            // A colony is a point on the ground: the missile has hit when it is within GroundStrike.MissileFuzeRadiusM of it.
+            double targetRadius = GroundStrike.IsGroundTarget(target) ? GroundStrike.MissileFuzeRadiusM
+                : target.TryGetDataBlob<MassVolumeDB>(out var tmv) ? tmv.RadiusInM : 0;
             double timerRemaining = db.FuzeTimer_s - (db.LastSampleTime - db.LaunchTime).TotalSeconds;
             var fuze = new MissileFuze(targetRadius + db.BodyRadius_m, db.ProximityRadius_m, timerRemaining);
 

@@ -109,7 +109,17 @@ namespace Pulsar4X.Weapons
         /// <summary>Fires one pulse, as <see cref="FireWeapon(Entity, Entity, int)"/>, and notes it in the ship's log under the gun's name.</summary>
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
-            FireWeapon(launchingEntity, tgtEntity, count);
+            if (GroundStrike.IsGroundTarget(tgtEntity))
+            {
+                // A colony is struck only from orbit over it (see GroundStrike).
+                if (!GroundStrike.TryGetGeometry(launchingEntity, tgtEntity, out _))
+                    return;
+                var beamLen = Math.Min(1, count * LenPerPulseInSeconds);
+                var beam = BeamWeaponProcessor.FireBeamWeapon(launchingEntity, tgtEntity, true, Energy, WaveLength, BeamSpeed, beamLen, ApertureM, BeamQualityM2);
+                beam.GetDataBlob<BeamInfoDB>().AimSlotId = GroundStrike.AimOf(state);
+            }
+            else
+                FireWeapon(launchingEntity, tgtEntity, count);
             string name = state?.ComponentInstance?.Design?.Name ?? "beam weapon";
             ShipCombatLog.NoteWeaponFired(launchingEntity, tgtEntity, name, 1, "pulse", launchingEntity.StarSysDateTime);
         }

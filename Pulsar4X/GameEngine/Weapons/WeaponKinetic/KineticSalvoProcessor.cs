@@ -104,6 +104,11 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     static void Land(KineticSalvoDB salvo, DateTime at, DamageQueue queue)
     {
         var target = salvo.TargetEntity;
+        if (GroundStrike.IsGroundTarget(target))
+        {
+            LandOnGround(salvo, target, at);
+            return;
+        }
         var rng = new Pcg32Random(unchecked((ulong)target.Manager.RNG.NextInt64()));
         var offsets = KineticBallistics.RollRounds(rng, salvo.Rounds, salvo.SpreadSigmaM);
         double radius = TargetRadiusM(target);
@@ -135,6 +140,29 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
                     $"{weapon}: {landed.Count} of {rounds} rounds hit, {applied.ComponentsDamaged} components damaged, {applied.ComponentsDestroyed} destroyed",
                     firedByFaction, systemId, target.Id, parties));
         });
+    }
+
+    /// <summary>
+    /// A salvo fired at a colony from orbit (see <see cref="GroundStrike"/>): every round reaches the ground, coming down
+    /// along the salvo's <see cref="KineticSalvoDB.ImpactVelocity"/> taken into the colony's up and along; where each lands
+    /// is rolled by <see cref="GroundStrike.Land"/>, and the strike is resolved at once.
+    /// </summary>
+    static void LandOnGround(KineticSalvoDB salvo, Entity colony, DateTime at)
+    {
+        var body = GroundStrike.BodyOf(colony);
+        var colonyPos = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) && (colonyPos - bodyPos.AbsolutePosition).Length() > 0
+            ? Vector3.Normalise(colonyPos - bodyPos.AbsolutePosition)
+            : new Vector3(1, 0, 0);
+        var v = salvo.ImpactVelocity;
+        double vertical = Vector3.Dot(v, up);
+        double along = (v - up * vertical).Length();
+        string source = salvo.FiredBy.ToString();
+        var hits = new List<DamageEvent>(salvo.Rounds);
+        for (int i = 0; i < salvo.Rounds; i++)
+            hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source));
+        var attacker = colony.Manager.TryGetEntityById(salvo.FiredBy, out var firedBy) ? firedBy : null;
+        GroundStrike.Land(colony, hits, salvo.AimSlotId, salvo.SpreadSigmaM, attacker, salvo.WeaponName, at);
     }
 
     /// <summary>

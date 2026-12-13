@@ -1614,7 +1614,19 @@ public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireCont
 
     /// <summary>The entity's point defence and interceptor settings; null when it has neither PD mounts nor interceptors.</summary>
     public PointDefenceSnapshot? PointDefence { get; init; }
+
+    /// <summary>Other factions' colonies on the body this entity orbits, which its fire controls can strike from orbit.</summary>
+    public IReadOnlyList<GroundTargetSnapshot> GroundTargets { get; init; } = Array.Empty<GroundTargetSnapshot>();
 }
+
+/// <summary>
+/// A colony a ship in orbit can target (space-to-ground combat). <paramref name="InStrikeRange"/>: the ship is low enough
+/// over the body to strike it now (else its weapons hold fire at it).
+/// </summary>
+public sealed record GroundTargetSnapshot(int ColonyId, string Name, bool InStrikeRange, IReadOnlyList<InstallationTargetSnapshot> Installations);
+
+/// <summary>One installation of a <see cref="GroundTargetSnapshot"/>: its slot id (the aim), name and health 0..1.</summary>
+public sealed record InstallationTargetSnapshot(string SlotId, string Name, float Health);
 
 /// <summary>What a ship's point defence mounts shoot at.</summary>
 public enum PointDefenceModeChoice
@@ -1672,6 +1684,9 @@ public sealed record FireControlSnapshot(
     bool IsEngaging)
 {
     public IReadOnlyList<string> AssignedWeaponIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
+    public string? AimSlotId { get; init; }
 }
 
 /// <summary>One weapon component: its fire-control assignment, magazine state and loaded ordnance.</summary>

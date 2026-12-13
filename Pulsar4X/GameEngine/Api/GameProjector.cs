@@ -1741,6 +1741,7 @@ namespace Pulsar4X.Engine.Api
                     fc.IsEngaging)
                 {
                     AssignedWeaponIds = fc.ChildrenStates.Select(w => w.ID).ToList(),
+                    AimSlotId = fc.AimSlotId,
                 });
             }
 
@@ -1800,11 +1801,27 @@ namespace Pulsar4X.Engine.Api
                     inFlight);
             }
 
+            // Space-to-ground: other factions' colonies on the body this entity orbits.
+            var groundTargets = new List<GroundTargetSnapshot>();
+            if (fcStates.Count > 0 && entity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var here) && here.Parent is { } body && body.IsValid)
+            {
+                foreach (var colony in body.ColoniesOnBody())
+                {
+                    if (colony.FactionOwnerID == entity.FactionOwnerID || colony == entity)
+                        continue;
+                    var installations = Pulsar4X.Weapons.GroundStrike.Installations(colony)
+                        .Select(i => new InstallationTargetSnapshot(i.SlotId!, i.GetName(), i.HealthPercent)).ToList();
+                    groundTargets.Add(new GroundTargetSnapshot(colony.Id, colony.GetName(entity.FactionOwnerID),
+                        Pulsar4X.Weapons.GroundStrike.TryGetGeometry(entity, colony, out _), installations));
+                }
+            }
+
             return new FireControlView(fireControls)
             {
                 Weapons = weapons,
                 Ordnance = ordnanceItems.OrderBy(o => o.Name).ToList(),
                 PointDefence = pointDefence,
+                GroundTargets = groundTargets,
             };
         }
 

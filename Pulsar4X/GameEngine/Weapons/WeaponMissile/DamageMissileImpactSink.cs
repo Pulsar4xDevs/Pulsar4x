@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -38,6 +39,12 @@ namespace Pulsar4X.Weapons
             if (found && target.HasDataBlob<MissileGuidanceDB>() && !target.HasDataBlob<ShipInfoDB>())
             {
                 Intercept(result, target);
+                return;
+            }
+
+            if (found && GroundStrike.IsGroundTarget(target))
+            {
+                OnGround(result, target, attacker);
                 return;
             }
 
@@ -112,6 +119,73 @@ namespace Pulsar4X.Weapons
             if (info != null)
                 info.Count = outcome.Left;
             ShipCombatLog.NoteMissileReport(target, $"{outcome.Kills} intercepted by {by}, {outcome.Left} still flying.", result.DetonationTime);
+        }
+
+        /// <summary>
+        /// A detonation at a colony (see <see cref="GroundStrike"/>): <see cref="GroundEvents"/> on the ground round it, each
+        /// landing where <see cref="GroundStrike.Land"/> rolls (missiles strike the whole colony), and the missile reports back.
+        /// </summary>
+        void OnGround(MissileDetonationResult result, Entity colony, Entity? attacker)
+        {
+            var events = GroundEvents(result);
+            ColonyStrikeOutcome? outcome = events.Count > 0
+                ? GroundStrike.Land(colony, events, null, 0, attacker, Source(result), result.DetonationTime)
+                : null;
+            if (!_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var missile) || !missile.IsValid)
+                return;
+            string name = ShipCombatLog.TargetNameForLauncher(missile, colony);
+            string text = outcome == null
+                ? $"detonated ({result.Trigger}) over {name}, nothing reached the ground."
+                : $"struck {name} ({result.Trigger}): {outcome.InstallationsDamaged} installations damaged, {outcome.InstallationsDestroyed} destroyed, {outcome.Casualties} killed.";
+            ShipCombatLog.NoteMissileReport(missile, text, result.DetonationTime);
+        }
+
+        /// <summary>
+        /// A detonation's hits on the ground, in the strike-site frame, for every missile in the salvo: the body,
+        /// penetrators and jets coming straight down at the missile's speed, each blast at its height over the ground (0 on
+        /// contact), half of the fragments (the rest fly up and out) merged into a few hits, and the laser rods aimed at the colony.
+        /// </summary>
+        public static List<DamageEvent> GroundEvents(MissileDetonationResult result)
+        {
+            string source = result.LaunchedByEntityId.ToString();
+            double height = result.Trigger == MissileDetonationTrigger.Contact ? 0 : Math.Max(0, result.MissDistance_m - GroundStrike.MissileFuzeRadiusM);
+            var one = new List<DamageEvent>();
+            KineticHit Down(MissileKineticImpact p)
+            {
+                string? material = p.Source is MissileKineticSource.ShapedJet or MissileKineticSource.EfpSlug ? MissileImpactBuilder.LinerMaterialKey : null;
+                var burst = p.InternalBurst;
+                return GroundStrike.KineticRound(p.Mass_kg, p.RelativeVelocity_ms.Length(), 0, material, p.Radius_m, source) with
+                {
+                    InternalBurst = burst == null ? null
+                        : new InternalBurstSpec(burst.Energy_J, burst.FuzeDelay_s, burst.FragmentCount, burst.FragmentMass_kg, burst.FragmentSpeed_ms),
+                };
+            }
+            if (result.Body != null)
+                one.Add(Down(result.Body));
+            foreach (var blast in result.Blasts)
+            {
+                if (!blast.IsContact && height > blast.Radius_m)
+                    continue;
+                one.Add(GroundStrike.Blast(blast.Energy_J, height, blast.IsContact, blast.PadRadius_m, source));
+            }
+            foreach (var jet in result.ShapedJets)
+                one.Add(Down(jet));
+            foreach (var penetrator in result.Penetrators)
+                one.Add(Down(penetrator));
+            foreach (var rod in result.LaserRods)
+            {
+                if (rod.TargetEntityId == result.TargetEntityId && rod.EmittedEnergy_J > 0)
+                    one.Add(GroundStrike.BeamPulse(rod.EmittedEnergy_J, rod.Wavelength_nm, rod.SpotRadius_m, source));
+            }
+
+            int missiles = Math.Max(1, result.MissileCount);
+            var all = new List<DamageEvent>(one.Count * missiles + MaxFragmentHitsPerTarget);
+            for (int i = 0; i < missiles; i++)
+                all.AddRange(one);
+            var down = result.Fragments.Select(f => (f, Math.Max(1, f.Count * missiles / 2))).ToList();
+            foreach (var merged in MergeFragmentHits(down, MaxFragmentHitsPerTarget))
+                all.Add(Down(merged));
+            return all;
         }
 
         /// <summary>What hit the ship, as its own log names it.</summary>

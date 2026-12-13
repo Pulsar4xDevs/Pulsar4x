@@ -16,9 +16,17 @@ namespace Pulsar4X.Weapons
         [JsonProperty]
         private NameDB? _TargetNameDB;
 
-        internal void SetTarget(Entity target)
+        /// <summary>
+        /// The installation (its slot id) this fire control aims at when its target is a colony; null aims at the whole
+        /// colony. See docs/plans/space-to-ground-combat.md.
+        /// </summary>
+        [JsonProperty]
+        public string? AimSlotId { get; private set; }
+
+        internal void SetTarget(Entity target, string? aimSlotId = null)
         {
             Target = target;
+            AimSlotId = aimSlotId;
             if (target == null)
                 _TargetNameDB = null;
             else
@@ -53,6 +61,7 @@ namespace Pulsar4X.Weapons
         public FireControlAbilityState(FireControlAbilityState db) : base(db.ComponentInstance)
         {
             Target = db.Target;
+            AimSlotId = db.AimSlotId;
             IsEngaging = db.IsEngaging;
         }
     }

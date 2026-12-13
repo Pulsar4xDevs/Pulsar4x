@@ -31,6 +31,8 @@ public class BeamInfoDB : BaseDataBlob
     public bool HitsTarget;
     public Entity TargetEntity;
     public Vector3 LaunchPosition;
+    /// <summary>A strike on a colony: the installation (slot id) aimed at, null for the whole colony.</summary>
+    public string? AimSlotId;
     /// <summary>Saves made before the rename called the wavelength "Frequency"; read only.</summary>
     [JsonProperty("Frequency")]
     private double LegacyFrequency { set => WavelengthNm = value; }
