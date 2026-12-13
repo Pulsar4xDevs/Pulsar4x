@@ -1,6 +1,6 @@
 # Mod data coupling audit
 
-Status: audit only, 9 Dec 2026 (Ada). No code or data was changed. The fix plan in (f) is a proposal and is not built until Jon asks.
+Status: audit 9 Dec 2026 (Ada). Phase 1 built 14 Dec 2026 on `mod-data-cleanup`, tests pass: steps 1, 2, 3, 6 and 7 of (f). Steps 4, 5, 8, 9 and 10 are not built. See "As built" at the end. Line numbers in (b) to (f) are from the audit and have moved.
 
 Jon's question: "how much of the modfiles are bleeding into the engine/ui. eg how much will break if we completely rewrote names, etc. everything from the modfiles."
 
@@ -251,3 +251,13 @@ Rename any of these only together with step 8.
 9. `default-system-gen-settings`: one per mod, or one chosen per scenario?
 10. Should the same audit be run on any other mod folder (e.g. sol-trade, if it is still used)? This audit covers only basemod, the three scenarios and the three systems.
 11. Should the duplicate `hydrogen-sulphide` gas id and the misspelt gas ids be fixed now (data plus a migration row), or left alone?
+
+---
+
+## As built (phase 1, 14 Dec 2026)
+
+- **Step 2.** `Game.ApplyModData` and the ship designer take the default entry by id, else the first by id (`ModDataReferences.PreferredOrFirst`). `ComponentDesigner` and `ComponentsWindow` read `Description` with `TryGetValue`. The other `ComponentDesigner` schema keys (`Mass`, `Volume`, `CrewReq`, `HTK`, `ResearchCost`, `BuildPointCost`, `CreditCost`) still hard-index; they are template fields, not ids. Test: `ModDataFallbackTests`.
+- **Step 3.** `Pulsar4X.Api/CoreIds.cs` holds every mod id the engine, host and client name in code (Api, so the client sees it too). The constants classes keep their names and take their values from it. Left out on purpose and listed in its header: migration tables, the Thrumbrood organ map (step 10), `FactionSpawner` kit categories and id substrings (step 4), `MiningHelper.MineralGroups`, `ContentsMaterials`.
+- **Step 1.** `GameSetup.Create` throws a `ModLoadException` naming each `CoreIds.Required` id the store lacks (`ModDataReferences.FindMissingCoreIds`). Only that path checks it, so tests that make a `Game` from a partial store are not affected. `FindMissing` (every new `Game`) also checks `CargoTypeID` (`"None"` allowed on templates) and `IndustryTypeID` on minerals, materials and templates, literal tech ids in template formulas (`TechData`/`TechLevel`), tech `Unlocks`, colony `StartingItems`/`StartingResearchable`, and NPC kit installations and cargo. Not checked: `ResourceCost` keys (`gallicite`, `duranium`, `mercassium` are still named and not loaded), tech `CostFormula`/`DataFormula`, colony `Installations`/`Cargo`, ship design `TemplateId` for designs no start names. Every shipped scenario passes. Test: `ModDataReferencesTests`.
+- **Step 6.** `SystemBodyBlueprint.KnownCrust`, set on Earth in `systems/sol/earth.json`. A blueprint that leaves it unset counts only if it is `planet-earth` (`CoreIds.EarthBody`), so data without the flag still grants Earth. Bodies are matched to their blueprint by name, as the starting body is. Saves are not touched, because the grant runs at new game. Test: `GeoSurveyLevelTests.KnownCrust_FollowsTheBlueprintFlag_NotTheNameEarth`.
+- **Step 7.** `"Better": "Lower"`/`"Higher"` (`BetterWhen`) on template properties. `ComponentUpgradeHelper.ClassifyStat(designer, name)` reads it and falls back to the name table. All 145 basemod `GuiTextDisplay` stats the table knows now carry it. The table stays for the fixed stats (Mass … Build energy) and for mod templates without the field. Test: `ComponentUpgradeBetterTests`.
