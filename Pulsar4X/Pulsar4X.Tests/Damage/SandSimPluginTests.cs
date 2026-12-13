@@ -89,7 +89,7 @@ public class SandSimPluginTests
         try
         {
             Assert.That(engine.Info.Id, Is.EqualTo("sandsim"));
-            Assert.That(engine.Info.Has(DamageCaps.Kinetic | DamageCaps.Replay), Is.True);
+            Assert.That(engine.Info.Has(DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Replay), Is.True, engine.Info.Caps.ToString());
             Assert.That(System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(engine.GetType().Assembly), Is.InstanceOf<DamagePluginLoadContext>());
         }
         finally
@@ -143,5 +143,73 @@ public class SandSimPluginTests
         _game.Damage.ResetEngines();
         var next = _game.Damage.ResolveAndApply(ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Test 2"), new DamageEvent[] { hit });
         Assert.That(next.Result.EngineId, Is.EqualTo(SimpleDamageEngine.EngineId));
+    }
+
+    void UseSandSim()
+    {
+        Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the package carries x64 native cores");
+        _game.Settings.DamageEngineId = "sandsim";
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
+        _game.Damage.ResetEngines();
+        _game.Damage.Replays.Clear();
+    }
+
+    [Test]
+    public void SandSim_DeclaresBeam_AndResolvesABeamHitItself_NotSimple()
+    {
+        UseSandSim();
+        Assert.That(File.ReadAllText(Path.Combine(PluginDir, "PLUGIN_COMMIT")), Does.Contain("version: 0.3.0"));
+
+        var engine = _game.Damage.Registry.Create("sandsim", new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
+        try
+        {
+            Assert.That(engine.Info.Has(DamageCaps.Beam), Is.True, "sandsim 0.3.0 declares DamageCaps.Beam: " + engine.Info.Caps);
+        }
+        finally
+        {
+            (engine as IDisposable)?.Dispose();
+        }
+
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Beam Test");
+        var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var beam = new BeamHit(impact, 5e8, 1.0, 700, 0.05, SourceId: "test-laser");
+        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { beam });
+
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
+        Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f), Is.True);
+
+        var record = _game.Damage.Replays.Snapshot().Single();
+        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
+        Assert.That(record.Replay, Is.Not.Null, "the beam hit was captured with SandSim's replay");
+    }
+
+    [Test]
+    public void SandSim_FullReplay_HasKeyframesWithPhaseGasAndColourLayers()
+    {
+        UseSandSim();
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "SandSim Layers Test");
+        Assert.That(_game.Damage.ShouldCaptureReplay(ship), Is.True, "a player's ship asks for ReplayDetail.Full");
+        var impact = ShipFacing.GetFacing(ship, ship.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var hit = new KineticHit(impact, 0.5, new Vec3d(-15000, 0, 0), SourceId: "test-gun");
+        var applied = _game.Damage.ResolveAndApply(ship, new DamageEvent[] { hit });
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message);
+
+        var record = _game.Damage.Replays.Snapshot().Single();
+        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
+        var keyframes = record.Replay!.Keyframes;
+        Assert.That(keyframes, Is.Not.Empty);
+        foreach (var k in keyframes)
+        {
+            int cells = k.Columns * k.Rows;
+            Assert.That(k.CellPhase, Is.Not.Null.And.Length.EqualTo(cells), "CellPhase layer");
+            Assert.That(k.CellGas, Is.Not.Null.And.Length.EqualTo(cells), "CellGas layer");
+            Assert.That(k.CellColour, Is.Not.Null.And.Length.EqualTo(cells), "CellColour layer");
+            Assert.That(k.CellGas!.All(g => g is >= 0f and <= 1f), Is.True, "gas is normalised");
+            Assert.That(k.CellColour!.All(c => c <= 0xFFFFFFu), Is.True, "0xRRGGBB");
+        }
+        Assert.That(keyframes.Any(k => k.CellPhase!.Any(p => p == (byte)ReplayCellPhase.Solid)), Is.True, "solids are marked");
+        Assert.That(keyframes.Any(k => k.CellColour!.Any(c => c != 0u)), Is.True, "the engine sends its own colours");
+        Assert.That(DamageReplayGridRaster.HasGasData(keyframes), Is.True);
     }
 }
