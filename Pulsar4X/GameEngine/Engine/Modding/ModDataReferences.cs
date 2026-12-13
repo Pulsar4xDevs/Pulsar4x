@@ -88,6 +88,27 @@ namespace Pulsar4X.Modding
             return errors;
         }
 
+        /// <summary>
+        /// The entry named <paramref name="preferredId"/>, else the entry with the lowest id (ordinal), else null. For a
+        /// default the code would like by id (an armour, the system generation settings) that a mod may rename or omit.
+        /// </summary>
+        public static T? PreferredOrFirst<T>(IEnumerable<KeyValuePair<string, T>> entries, string preferredId) where T : class
+        {
+            T? lowest = null;
+            string? lowestId = null;
+            foreach (var (id, value) in entries)
+            {
+                if (id == preferredId && value != null)
+                    return value;
+                if (value != null && (lowestId == null || string.CompareOrdinal(id, lowestId) < 0))
+                {
+                    lowest = value;
+                    lowestId = id;
+                }
+            }
+            return lowest;
+        }
+
         private static void AddMissing(
             List<ModLoadError> errors,
             Blueprint blueprint,

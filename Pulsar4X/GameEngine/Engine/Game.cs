@@ -314,7 +314,8 @@ namespace Pulsar4X.Engine
             Themes = new SafeDictionary<string, ThemeBlueprint>(modDataStore.Themes);
             AtmosphericGases = new SafeDictionary<string, GasBlueprint>(modDataStore.AtmosphericGas);
             TechCategories = new SafeDictionary<string, TechCategoryBlueprint>(modDataStore.TechCategories);
-            SystemGenSettings = modDataStore.SystemGenSettings["default-system-gen-settings"];
+            // A mod may rename or replace the settings entry: take the default one, else the only (or first) one.
+            SystemGenSettings = ModDataReferences.PreferredOrFirst(modDataStore.SystemGenSettings, "default-system-gen-settings");
         }
 
         [CanBeNull]
