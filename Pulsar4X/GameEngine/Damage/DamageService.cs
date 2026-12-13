@@ -209,6 +209,67 @@ public sealed class DamageService
     }
 
     /// <summary>
+    /// Resolves hits on a scene that is not a ship's (a doom asteroid's impact site, the Earth impact slice). Nothing is
+    /// applied to an entity: the caller keeps the health and reads <see cref="BodyDamageOutcome.Result"/>. The engine is
+    /// <see cref="BodyDamageRequest.EngineId"/>, else the one the settings select; one that lacks a hit's caps, throws, times
+    /// out or fails is replaced by the simple engine, as for a ship. A request that captures a replay goes into <see cref="Replays"/>.
+    /// </summary>
+    public BodyDamageOutcome ResolveBody(BodyDamageRequest request)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var settings = _game.Settings;
+        string id = request.EngineId
+                    ?? (string.IsNullOrEmpty(settings.DamageEngineId) ? DamageEngineRegistry.DefaultEngineId : settings.DamageEngineId);
+        var engine = EngineFor(id);
+        var batch = new DamageBatch(request.TargetId.ToString(), request.Seed, request.Events, request.GameTime);
+        var budget = request.CaptureReplay ? new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)) : DamageBudget.Unlimited;
+        var timeout = BuildContext().WatchdogTimeout ?? DefaultWatchdog;
+        var needed = request.Events.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap);
+
+        Resolved? outcome = null;
+        if (engine.Info.Has(needed))
+            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+        else
+            Log?.Invoke($"Damage engine '{engine.Info.Id}' lacks {needed & ~engine.Info.Caps}, using simple.");
+        if (outcome != null && outcome.Result == null)
+            Log?.Invoke(outcome.Error ?? "Damage engine failed.");
+        if ((outcome?.Result == null || outcome.Result.Status is DamageStatus.Failed or DamageStatus.Cancelled)
+            && engine.Info.Id != SimpleDamageEngine.EngineId)
+        {
+            engine = EngineFor(SimpleDamageEngine.EngineId);
+            outcome = ResolveOn(engine, request.Scene, BodyPrior(request, engine.Info), batch, budget, timeout);
+        }
+        var result = outcome?.Result ?? DamageResult.Empty(SimpleDamageEngine.EngineId, DamageStatus.Failed, outcome?.Error);
+
+        long sequence = -1;
+        if (request.CaptureReplay)
+        {
+            var after = result.Components.ToDictionary(c => c.SlotId);
+            var slots = request.Scene.Slices.SelectMany(sl => sl.Blocks).Select(b => b.SlotId).Distinct().OrderBy(s => s, StringComparer.Ordinal)
+                .Select(slot =>
+                {
+                    float before = request.Health.TryGetValue(slot, out float h) ? h : 1f;
+                    bool changed = after.TryGetValue(slot, out var c);
+                    return new DamageReplaySlot(slot, request.SlotName?.Invoke(slot) ?? slot, before, changed ? c!.NewHealth : before, changed && c!.Destroyed);
+                }).ToList();
+            sequence = Replays.Add(new DamageReplayRecord(0, request.GameTime, request.TargetId, request.TargetName, request.TargetFactionId,
+                result.EngineId, result.Status, result.Message, DamageReplayRecord.SnapshotOf(request.Scene),
+                request.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
+                slots.Count(s => s.HealthAfter < s.HealthBefore), slots.Count(s => s.Destroyed), false, request.Summary)).Sequence;
+        }
+        return new BodyDamageOutcome(result, outcome?.State, sequence, watch.Elapsed);
+    }
+
+    /// <summary>The request's health, with its saved engine blob when it was written by <paramref name="info"/> for this scene.</summary>
+    static ShipDamageState BodyPrior(BodyDamageRequest request, DamageEngineInfo info)
+    {
+        var health = new Dictionary<string, float>(request.Health);
+        if (request.Saved is { } saved && saved.BlobMatches(info, request.Scene.SceneHash, saved.BlobSchema))
+            return saved with { HealthBySlot = health };
+        return new ShipDamageState(info.Id, info.Version, request.Scene.SceneHash, info.Id, health, null, 0);
+    }
+
+    /// <summary>
     /// A new, empty <see cref="DamageQueue"/>: hits added to it are resolved and applied together by
     /// <see cref="DamageQueue.ResolveAll"/>, different ships at once. Use one per processor step, on the step's thread.
     /// </summary>
