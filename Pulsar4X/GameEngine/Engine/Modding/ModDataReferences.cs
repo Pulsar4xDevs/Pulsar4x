@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 
 namespace Pulsar4X.Modding
 {
     /// <summary>
     /// Checks the loaded blueprints for references to ids that are not loaded: the component and ship
-    /// design lists on a colony or faction start, the template id of a component design a start names, and the
-    /// component and armor ids on a ship design.
+    /// design lists on a colony or faction start, the template id of a component design a start names, the
+    /// component and armor ids on a ship design, the cargo and industry types of goods and templates, tech unlocks,
+    /// tech ids in template formulas, colony starting items, and NPC kit installations and cargo.
+    /// <see cref="FindMissingCoreIds"/> checks the ids the engine itself names (<see cref="CoreIds.Required"/>).
     /// </summary>
     public static class ModDataReferences
     {
@@ -85,7 +89,117 @@ namespace Pulsar4X.Modding
                 }
             }
 
+            // Cargo and industry types a good or template names. An empty field is allowed.
+            foreach (var mineral in data.Minerals.Values)
+                AddMissing(errors, mineral, nameof(MineralBlueprint), mineral.CargoTypeID,
+                    nameof(MineralBlueprint.CargoTypeID), data.CargoTypes.ContainsKey);
+            foreach (var material in data.ProcessedMaterials.Values)
+            {
+                AddMissing(errors, material, nameof(ProcessedMaterialBlueprint), material.CargoTypeID,
+                    nameof(ProcessedMaterialBlueprint.CargoTypeID), data.CargoTypes.ContainsKey);
+                AddMissing(errors, material, nameof(ProcessedMaterialBlueprint), material.IndustryTypeID,
+                    nameof(ProcessedMaterialBlueprint.IndustryTypeID), data.IndustryTypes.ContainsKey);
+            }
+            foreach (var template in data.ComponentTemplates.Values)
+            {
+                // "None" marks a template whose designs are not carried as cargo (installations, power plants).
+                AddMissing(errors, template, nameof(ComponentTemplateBlueprint), template.CargoTypeID,
+                    nameof(ComponentTemplateBlueprint.CargoTypeID), id => id == "None" || data.CargoTypes.ContainsKey(id));
+                AddMissing(errors, template, nameof(ComponentTemplateBlueprint), template.IndustryTypeID,
+                    nameof(ComponentTemplateBlueprint.IndustryTypeID), data.IndustryTypes.ContainsKey);
+                // A formula that names a tech which is not loaded throws when the template is first designed.
+                AddMissing(errors, template, nameof(ComponentTemplateBlueprint), FormulaTechIds(template).ToList(),
+                    nameof(ComponentTemplateBlueprint.Formulas), data.Techs.ContainsKey);
+            }
+
+            // What a tech unlocks, and a colony's starting items, go through FactionDataStore.Unlock, which skips an
+            // unknown id without a word.
+            bool unlockable(string id) => data.Techs.ContainsKey(id)
+                || data.ComponentTemplates.ContainsKey(id)
+                || data.Armor.ContainsKey(id)
+                || data.CargoTypes.ContainsKey(id)
+                || data.IndustryTypes.ContainsKey(id)
+                || data.Minerals.ContainsKey(id)
+                || data.ProcessedMaterials.ContainsKey(id)
+                || ComponentTemplateBlueprint.FindByFormerId(data.ComponentTemplates.Values, id) != null;
+            foreach (var tech in data.Techs.Values)
+            {
+                foreach (var level in tech.Unlocks ?? new Dictionary<int, List<string>>())
+                    AddMissing(errors, tech, nameof(TechBlueprint), level.Value, nameof(TechBlueprint.Unlocks), unlockable);
+            }
+            foreach (var colony in data.Colonies.Values)
+            {
+                AddMissing(errors, colony, nameof(ColonyBlueprint), colony.StartingItems,
+                    nameof(ColonyBlueprint.StartingItems), unlockable);
+                AddMissing(errors, colony, nameof(ColonyBlueprint), colony.StartingResearchable,
+                    nameof(ColonyBlueprint.StartingResearchable), data.Techs.ContainsKey);
+            }
+
+            // An NPC company kit's installations are component designs; its cargo is goods.
+            foreach (var kit in data.NpcCompanyKits.Values)
+            {
+                AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Installations?.Select(i => i.Id).ToList(),
+                    nameof(NpcCompanyKitBlueprint.Installations), data.ComponentDesigns.ContainsKey);
+                AddMissing(errors, kit, nameof(NpcCompanyKitBlueprint), kit.Cargo?.Select(i => i.Id).ToList(),
+                    nameof(NpcCompanyKitBlueprint.Cargo),
+                    id => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id) || data.ComponentDesigns.ContainsKey(id));
+            }
+
             return errors;
+        }
+
+        /// <summary>
+        /// Every id in <see cref="CoreIds.Required"/> that the store does not define. The engine looks these up by id
+        /// and carries on quietly without them, so a full mod load that lacks one should not start. Run on a store a
+        /// new game is set up from (<see cref="Pulsar4X.Engine.GameSetup.Create"/>), not on the partial stores tests build.
+        /// </summary>
+        public static List<ModLoadError> FindMissingCoreIds(ModDataStore data)
+        {
+            var errors = new List<ModLoadError>();
+            foreach (var (kind, name, id) in CoreIds.Required)
+            {
+                bool loaded = kind switch
+                {
+                    CoreIdKind.CargoGood => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id),
+                    CoreIdKind.CargoType => data.CargoTypes.ContainsKey(id),
+                    CoreIdKind.IndustryType => data.IndustryTypes.ContainsKey(id),
+                    CoreIdKind.Tech => data.Techs.ContainsKey(id),
+                    CoreIdKind.TechCategory => data.TechCategories.ContainsKey(id),
+                    CoreIdKind.ComponentTemplate => data.ComponentTemplates.ContainsKey(id),
+                    CoreIdKind.AtmosphericGas => data.AtmosphericGas.ContainsKey(id),
+                    CoreIdKind.Armor => data.Armor.ContainsKey(id),
+                    CoreIdKind.SystemGenSettings => data.SystemGenSettings.ContainsKey(id),
+                    _ => true,
+                };
+                if (!loaded)
+                    errors.Add(new ModLoadError("engine", "Pulsar4X.Api/CoreIds.cs", kind.ToString(), name, nameof(CoreIds.Required), id));
+            }
+            return errors;
+        }
+
+        static readonly Regex TechIdInFormula = new(@"Tech(?:Data|Level)\(\s*'([^']+)'\s*\)", RegexOptions.Compiled);
+
+        /// <summary>The literal tech ids in a template's formulas, e.g. 'tech-rail-launchers' in TechData('tech-rail-launchers').</summary>
+        static IEnumerable<string> FormulaTechIds(ComponentTemplateBlueprint template)
+        {
+            var formulas = new List<string?>();
+            formulas.AddRange(template.Formulas?.Values ?? Enumerable.Empty<string>());
+            formulas.AddRange(template.ResourceCost?.Values ?? Enumerable.Empty<string>());
+            foreach (var property in template.Properties ?? new List<ComponentTemplatePropertyBlueprint>())
+            {
+                formulas.Add(property.PropertyFormula);
+                formulas.Add(property.DescriptionFormula);
+                formulas.Add(property.GuiIsEnabledFormula);
+                formulas.Add(property.MaxFormula);
+                formulas.Add(property.MinFormula);
+                formulas.Add(property.StepFormula);
+                formulas.Add(property.MaxRangeFormula);
+                formulas.Add(property.LinkedFormula);
+                formulas.AddRange(property.DataDict?.Values ?? Enumerable.Empty<string>());
+            }
+            return formulas.Where(f => !string.IsNullOrEmpty(f))
+                .SelectMany(f => TechIdInFormula.Matches(f!).Select(m => m.Groups[1].Value))
+                .Distinct();
         }
 
         /// <summary>
@@ -107,6 +221,18 @@ namespace Pulsar4X.Modding
                 }
             }
             return lowest;
+        }
+
+        private static void AddMissing(
+            List<ModLoadError> errors,
+            Blueprint blueprint,
+            string objectType,
+            string? id,
+            string field,
+            Func<string, bool> isLoaded)
+        {
+            if (!string.IsNullOrEmpty(id) && !isLoaded(id))
+                errors.Add(new ModLoadError(blueprint.ModNamespace, blueprint.JsonFileName, objectType, blueprint.UniqueID, field, id));
         }
 
         private static void AddMissing(

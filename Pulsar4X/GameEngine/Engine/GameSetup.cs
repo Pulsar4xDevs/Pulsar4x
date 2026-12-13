@@ -234,6 +234,12 @@ public static class GameSetup
     /// <summary>Creates the game, systems, player faction, species, colonies and starting people. Null when the start system or body is not found.</summary>
     public static NewGameResult? Create(ModDataStore modDataStore, NewGameOptions request)
     {
+        // A full mod load must define every id the engine names (CoreIds.Required); the game constructor checks the
+        // references inside the data. Tests that build a partial store make a Game directly and skip this.
+        var missingCoreIds = ModDataReferences.FindMissingCoreIds(modDataStore);
+        if (missingCoreIds.Count > 0)
+            throw new ModLoadException(missingCoreIds);
+
         var gameSettings = new NewGameSettings
         {
             MaxSystems = Math.Min(request.MaxSystems, GalaxyGraphSettings.MaxStarCount),
