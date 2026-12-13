@@ -893,18 +893,18 @@ namespace Pulsar4X.Factions
             if (recipe != null && recipe.IndustryPointCosts > 0 && recipe.OutputAmount > 0)
             {
                 double ip = 0;
-                if (string.Equals(recipe.IndustryTypeID, CoreIds.Refining, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(recipe.IndustryTypeID, IndustryRole(game, CoreIds.Refining), StringComparison.OrdinalIgnoreCase))
                     ip = refineries * NominalRefineryPoints;
-                else if (string.Equals(recipe.IndustryTypeID, CoreIds.Manufacturing, StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(recipe.IndustryTypeID, IndustryRole(game, CoreIds.Manufacturing), StringComparison.OrdinalIgnoreCase))
                     ip = factories * NominalFactoryPoints;
-                else if (string.Equals(recipe.IndustryTypeID, CoreIds.Agriculture, StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(recipe.IndustryTypeID, IndustryRole(game, CoreIds.Agriculture), StringComparison.OrdinalIgnoreCase))
                     ip = farmPoints;
                 if (ip > 0)
                     return ip / recipe.IndustryPointCosts * recipe.OutputAmount;
             }
 
             if (IsCategory(kit, NpcCompanyKitBlueprint.Farm)
-                || string.Equals(cargoId, ColonyNeeds.FoodId, StringComparison.Ordinal))
+                || string.Equals(cargoId, CoreRoles.Id(game, CoreIdKind.CargoGood, ColonyNeeds.FoodId), StringComparison.Ordinal))
                 return Math.Max(1, farmPoints);
 
             if (mines > 0)
@@ -965,16 +965,19 @@ namespace Pulsar4X.Factions
                     role |= KitInstallationRole.ColonyOffice;
                 else if (type == typeof(IndustryAtb).FullName && property.DataDict != null)
                 {
-                    if (property.DataDict.ContainsKey(CoreIds.Refining))
+                    if (property.DataDict.ContainsKey(IndustryRole(game, CoreIds.Refining)))
                         role |= KitInstallationRole.Refinery;
-                    if (property.DataDict.ContainsKey(CoreIds.Manufacturing))
+                    if (property.DataDict.ContainsKey(IndustryRole(game, CoreIds.Manufacturing)))
                         role |= KitInstallationRole.Factory;
-                    if (property.DataDict.ContainsKey(CoreIds.Agriculture))
+                    if (property.DataDict.ContainsKey(IndustryRole(game, CoreIds.Agriculture)))
                         role |= KitInstallationRole.Farm;
                 }
             }
             return role;
         }
+
+        /// <summary>The industry type that plays <paramref name="role"/> (refining, manufacturing, agriculture) in the game's data.</summary>
+        static string IndustryRole(Game game, string role) => CoreRoles.Id(game, CoreIdKind.IndustryType, role);
 
         /// <summary>
         /// Daily output of this kit's mines for <paramref name="cargoId"/>, from each installation's
@@ -1025,7 +1028,7 @@ namespace Pulsar4X.Factions
                     && info.ComponentDesigns.TryGetValue(item.Id ?? "", out var design)
                     && design != null
                     && design.TryGetAttribute<IndustryAtb>(out var industry)
-                    && industry.IndustryPoints.TryGetValue(CoreIds.Agriculture, out int rate)
+                    && industry.IndustryPoints.TryGetValue(IndustryRole(game, CoreIds.Agriculture), out int rate)
                     && rate > 0)
                     each = rate;
                 points += item.Amount * each;

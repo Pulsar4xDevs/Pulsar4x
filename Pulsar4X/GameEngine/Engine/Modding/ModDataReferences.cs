@@ -11,7 +11,8 @@ namespace Pulsar4X.Modding
     /// Checks the loaded blueprints for references to ids that are not loaded: the component and ship
     /// design lists on a colony or faction start, the template id of a component design a start names, the
     /// component and armor ids on a ship design, the cargo and industry types of goods and templates, tech unlocks,
-    /// tech ids in template formulas, colony starting items, and NPC kit installations, cargo and category.
+    /// tech ids in template formulas, colony starting items, NPC kit installations, cargo and category, and engine roles
+    /// claimed twice.
     /// <see cref="FindMissingCoreIds"/> checks the ids the engine itself names (<see cref="CoreIds.Required"/>).
     /// </summary>
     public static class ModDataReferences
@@ -149,19 +150,25 @@ namespace Pulsar4X.Modding
                     category => NpcCompanyKitBlueprint.Categories.Contains(category, StringComparer.OrdinalIgnoreCase));
             }
 
+            // Two goods (or cargo or industry types) that claim one engine role: the engine would use only one.
+            errors.AddRange(CoreRoles.FindDuplicates(data));
+
             return errors;
         }
 
         /// <summary>
-        /// Every id in <see cref="CoreIds.Required"/> that the store does not define. The engine looks these up by id
+        /// Every id in <see cref="CoreIds.Required"/> that the store does not define (a cargo good, cargo type or industry
+        /// type counts when an entry is tagged with it as a role, <see cref="CoreRoles"/>). The engine looks these up by id
         /// and carries on quietly without them, so a full mod load that lacks one should not start. Run on a store a
         /// new game is set up from (<see cref="Pulsar4X.Engine.GameSetup.Create"/>), not on the partial stores tests build.
         /// </summary>
         public static List<ModLoadError> FindMissingCoreIds(ModDataStore data)
         {
             var errors = new List<ModLoadError>();
-            foreach (var (kind, name, id) in CoreIds.Required)
+            foreach (var (kind, name, role) in CoreIds.Required)
             {
+                // A cargo good, cargo type or industry type may be renamed and tagged with the role (CoreRoles).
+                string id = CoreRoles.Kinds.Contains(kind) ? CoreRoles.Id(data, kind, role) : role;
                 bool loaded = kind switch
                 {
                     CoreIdKind.CargoGood => data.Minerals.ContainsKey(id) || data.ProcessedMaterials.ContainsKey(id),

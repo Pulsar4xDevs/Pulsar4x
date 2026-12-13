@@ -15,6 +15,7 @@ using Pulsar4X.Logistics;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
 using Pulsar4X.Api;
+using Pulsar4X.Modding;
 
 namespace Pulsar4X.Colonies
 {
@@ -74,6 +75,13 @@ namespace Pulsar4X.Colonies
         public override object Clone() => new ColonyNeedsDB(this);
     }
 
+    /// <remarks>
+    /// <see cref="FoodId"/>, <see cref="WaterId"/>, the goods ids and <see cref="AgricultureId"/> name roles
+    /// (docs/plans/mod-data-coupling.md, step 5): a mod may rename the good and tag it, so code that meets a real cargo or
+    /// industry id compares it with <see cref="Good"/> or <see cref="Agriculture"/>. <see cref="WantPer1000"/>,
+    /// <see cref="GoodsMet"/> and <see cref="GoodsPerDay"/> take the role name; <see cref="Stock"/> and
+    /// <see cref="DaysOfStock"/> take the role name or the cargo id; <see cref="HoldUnits"/> takes the cargo id.
+    /// </remarks>
     public static class ColonyNeeds
     {
         public const string FoodId = CoreIds.Food;
@@ -117,6 +125,12 @@ namespace Pulsar4X.Colonies
         public const double ConsumerGrowth = 1.10, MedicalGrowth = 1.10, MedicalMissGrowth = 0.75;
         /// <summary>Medical met halves shortage deaths; luxuries met raise the colony's rank as a migration destination by 20 %.</summary>
         public const double MedicalDeathFactor = 0.5, LuxuryMigrationPull = 1.2;
+
+        /// <summary>The cargo id that plays a need role (<see cref="FoodId"/>, <see cref="WaterId"/>, a goods id) in the colony's game.</summary>
+        public static string Good(Entity colony, string role) => CoreRoles.Id(colony, CoreIdKind.CargoGood, role);
+
+        /// <summary>The industry type farms grow food with, in the colony's game.</summary>
+        public static string Agriculture(Entity colony) => CoreRoles.Id(colony, CoreIdKind.IndustryType, AgricultureId);
 
         /// <summary>Shortage-death multiplier: 0.5 while last month's medical want was met, else 1.</summary>
         public static double MedicalFactor(Entity colony)
@@ -198,6 +212,7 @@ namespace Pulsar4X.Colonies
 
         static ICargoable? Cargo(Entity colony, string id)
         {
+            id = Good(colony, id);
             var game = colony.Manager?.Game;
             if (game == null || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
                 || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
@@ -214,7 +229,7 @@ namespace Pulsar4X.Colonies
         /// <summary>Days of stock at today's use; null when the colony draws none.</summary>
         public static double? DaysOfStock(Entity colony, string id)
         {
-            double use = id == FoodId ? FoodPerDay(colony) : WaterPerDay(colony);
+            double use = Good(colony, id) == Good(colony, FoodId) ? FoodPerDay(colony) : WaterPerDay(colony);
             return use > 0 ? Stock(colony, id) / use : null;
         }
 
@@ -224,9 +239,9 @@ namespace Pulsar4X.Colonies
             // A scenario demand row (Luna's gap rows) sets its own hold; the runway applies only without one.
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row) && row.Min > 0)
                 return 0;
-            if (cargoId == FoodId)
+            if (cargoId == Good(colony, FoodId))
                 return (long)Math.Ceiling(FoodPerDay(colony) * HoldDays);
-            if (cargoId == WaterId)
+            if (cargoId == Good(colony, WaterId))
                 return (long)Math.Ceiling(WaterPerDay(colony) * HoldDays);
             return 0;
         }
@@ -507,12 +522,14 @@ namespace Pulsar4X.Colonies
             if (days <= 0 || !colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
                 return 0;
             double points = 0;
+            string agriculture = Agriculture(colony);
+            string foodId = Good(colony, FoodId);
             foreach (var line in industry.ProductionLines.Values)
             {
-                if (line.IndustryTypeRates == null || !line.IndustryTypeRates.TryGetValue(AgricultureId, out var rate))
+                if (line.IndustryTypeRates == null || !line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
                     continue;
                 // Food is the only agriculture recipe and the farms grow it here; a stray food job would double it.
-                line.Jobs.RemoveAll(j => j.ItemGuid == FoodId);
+                line.Jobs.RemoveAll(j => j.ItemGuid == foodId);
                 points += rate;
             }
             if (points <= 0)
@@ -574,15 +591,16 @@ namespace Pulsar4X.Colonies
         /// redesigned, so this is kept to one rule.
         /// </summary>
         public static long LocalWaterCap(Entity colony)
-            => Pulsar4X.Logistics.StockRules.Get(colony, WaterId)?.IndustryMax ?? LocalWaterStock;
+            => Pulsar4X.Logistics.StockRules.Get(colony, Good(colony, WaterId))?.IndustryMax ?? LocalWaterStock;
 
         /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
         public static long FoodCap(Entity colony)
         {
             // The warehouse Make (IndustryMin) is where the farms stop, as for any industry.
-            if (Pulsar4X.Logistics.StockRules.Get(colony, FoodId)?.Min is long make)
+            string foodId = Good(colony, FoodId);
+            if (Pulsar4X.Logistics.StockRules.Get(colony, foodId)?.Min is long make)
                 return make;
-            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(FoodId, out var row) && row.Max > 0)
+            if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(foodId, out var row) && row.Max > 0)
                 return row.Max;
             return Math.Max(30_000, (long)Math.Ceiling(FoodPerDay(colony) * HoldDays));
         }

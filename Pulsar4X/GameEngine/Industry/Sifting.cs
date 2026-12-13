@@ -181,7 +181,7 @@ public static class Sifting
                 continue;
             var mineral = info.Data.CargoGoods.GetMineral(id);
             if (recipe.ResourceCosts.ContainsKey(mineral.UniqueID)
-                || mineral.UniqueID == Pulsar4X.Colonies.ColonyNeeds.WaterId || mineral.UniqueID == Spice.MineralId)
+                || mineral.UniqueID == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId) || mineral.UniqueID == Spice.MineralId)
                 continue;
             double weight = deposit.Amount.Actual * Math.Max(0, deposit.Accessibility);
             if (weight > 0)

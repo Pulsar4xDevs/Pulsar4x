@@ -22,8 +22,11 @@ public enum CoreIdKind
 /// The feature constants classes (<c>ColonyNeeds</c>, <c>EnergyTech</c>, <c>GeoSurveyLevels</c> …) keep their names
 /// and take their values from here. <see cref="Required"/> lists the ids a new game checks are loaded, so a mod
 /// that renames or drops one fails at load and names it, instead of the rule going quiet.
-/// Not here yet, on purpose: save-migration tables (they name old ids), the Thrumbrood organ map (plan step 10), NPC
-/// kit categories and installation id substrings in <c>FactionSpawner</c> (step 4), the mineral groups in
+/// The cargo good, cargo type and industry type values are also role names (step 5): an entry tagged
+/// <c>"Roles": ["food"]</c> plays food whatever its id (<c>Pulsar4X.Modding.CoreRoles</c>), and the engine code that
+/// has a game at hand looks them up that way.
+/// Not here, on purpose: save-migration tables (they name old ids), the Thrumbrood organ map (plan step 10), NPC
+/// kit categories (constants on <c>NpcCompanyKitBlueprint</c>, step 4), the mineral groups in
 /// <c>MiningHelper</c>, and the tank mixtures in <c>ContentsMaterials</c>.
 /// </summary>
 public static class CoreIds

@@ -4,6 +4,7 @@ using System.Linq;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using Pulsar4X.Api;
+using Pulsar4X.Modding;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -2446,7 +2447,7 @@ namespace Pulsar4X.Engine.Api
                         LineId = lineId,
                         LineName = string.IsNullOrEmpty(line.Name) ? lineId : line.Name,
                         LineKind = IndustryTools.IsShipyardLine(line) ? IndustryLineKinds.Shipyard
-                            : builder.IndustryTypeID == CoreIds.Refining ? IndustryLineKinds.Refinery
+                            : builder.IndustryTypeID == CoreRoles.Id(colony, CoreIdKind.IndustryType, CoreIds.Refining) ? IndustryLineKinds.Refinery
                             : IndustryLineKinds.Factory,
                         QueueQuantity = shortfall.QueueQuantity,
                     };
