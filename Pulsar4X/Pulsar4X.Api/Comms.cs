@@ -1,0 +1,124 @@
+namespace Pulsar4X.Api;
+
+/// <summary>What kind of officer comms message this is. Tutorial and Alert messages open the comms window on arrival.</summary>
+public enum CommsCategory
+{
+    Tutorial,
+    Alert,
+    Discovery,
+    Event,
+}
+
+/// <summary>
+/// Who is meant to say a message. The engine resolves the role to a real person of the faction when it posts
+/// (the home colony's administrator, a ship's captain, a scientist), and falls back to an office name when the post is empty.
+/// </summary>
+public enum CommsSpeakerRole
+{
+    Administrator,
+    Captain,
+    ChiefScientist,
+    System,
+}
+
+/// <summary>Where the faction is in the first-steps tutorial.</summary>
+public enum TutorialState
+{
+    NotStarted,
+    Running,
+    Completed,
+    Skipped,
+}
+
+/// <summary>
+/// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> is checked by the engine;
+/// <see cref="ColonyWindowOpened"/> and <see cref="FocusSelected"/> are seen by the client, which then sends
+/// <see cref="AdvanceTutorialCommand"/> for that step.
+/// </summary>
+public enum TutorialTrigger
+{
+    Acknowledge,
+    ColonyWindowOpened,
+    FocusSelected,
+    TimeAdvanced,
+}
+
+/// <summary>Which sample message <see cref="PostCommsPreviewCommand"/> posts (dev tools).</summary>
+public enum CommsPreviewKind
+{
+    AdministratorBriefing,
+    CaptainTransmission,
+    AsteroidAlert,
+}
+
+/// <summary>
+/// One officer comms message, display-ready. The speaker's name, title and portrait are taken when the message is posted,
+/// so the message still reads the same if that person later changes post or leaves.
+/// </summary>
+public sealed record CommsMessageSnapshot(
+    int Id,
+    DateTime PostedOn,
+    CommsCategory Category,
+    string Title,
+    string Body,
+    CommsSpeakerRole SpeakerRole,
+    string SpeakerName,
+    string SpeakerTitle)
+{
+    /// <summary>The person who speaks, or -1 when no one holds the post (an office speaks instead).</summary>
+    public int SpeakerEntityId { get; init; } = -1;
+
+    /// <summary>The speaker's portrait seed; 0 when an office speaks (the client draws an empty frame).</summary>
+    public int PortraitSeed { get; init; }
+
+    /// <summary>One of <see cref="PortraitRoles"/>.</summary>
+    public string PortraitRole { get; init; } = PortraitRoles.Civilian;
+
+    public string PortraitSpecies { get; init; } = "human";
+
+    /// <summary>The entity the Focus button jumps to, or null.</summary>
+    public int? FocusEntityId { get; init; }
+
+    /// <summary>The star system of <see cref="FocusEntityId"/>, or null when it is not in a system.</summary>
+    public string? FocusSystemId { get; init; }
+
+    /// <summary>The focus entity's name as this faction knows it.</summary>
+    public string? FocusName { get; init; }
+
+    /// <summary>The tutorial step this message belongs to, or null.</summary>
+    public string? TutorialStepId { get; init; }
+
+    /// <summary>A short "what to do" line, shown under the body. Null when there is none.</summary>
+    public string? ActionHint { get; init; }
+
+    public bool Read { get; init; }
+
+    public bool Dismissed { get; init; }
+}
+
+/// <summary>The faction's comms: every kept message, oldest first, and the tutorial state.</summary>
+public sealed record CommsSnapshot(
+    IReadOnlyList<CommsMessageSnapshot> Messages,
+    TutorialState TutorialState)
+{
+    public static readonly CommsSnapshot Empty = new(Array.Empty<CommsMessageSnapshot>(), TutorialState.NotStarted);
+
+    /// <summary>The running step's id, or null when the tutorial is not running.</summary>
+    public string? TutorialStepId { get; init; }
+
+    /// <summary>What finishes the running step besides its Next button.</summary>
+    public TutorialTrigger TutorialStepTrigger { get; init; }
+
+    /// <summary>1-based number of the running step, 0 when not running.</summary>
+    public int TutorialStepNumber { get; init; }
+
+    public int TutorialStepCount { get; init; }
+
+    /// <summary>
+    /// True when the tutorial has not started and the game is still in its first days, so the client may start it
+    /// (a save loaded late in a game does not offer it).
+    /// </summary>
+    public bool TutorialOffered { get; init; }
+
+    public int UnreadCount { get; init; }
+}

@@ -23,6 +23,7 @@ public enum GameEventType
     StancesChanged,  // the viewer's stance toward other factions changed; payload carries Stances
     LogEvent,        // one or more game-log entries for the faction; payload carries Log
     SimulationFaulted, // a processor threw and the clock stopped; payload carries FaultReport
+    CommsChanged,    // the faction's officer comms or tutorial state changed; payload carries Comms
 }
 
 /// <summary>
@@ -65,4 +66,5 @@ public sealed record GameEventEnvelope(
     IReadOnlyList<CommanderSnapshot>? Commanders = null,
     IReadOnlyList<LogEvent>? Log = null,
     IReadOnlyList<FactionStanceRow>? Stances = null,
-    string? FaultReport = null);
+    string? FaultReport = null,
+    CommsSnapshot? Comms = null);
