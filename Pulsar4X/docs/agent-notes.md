@@ -68,6 +68,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-12, `damage/combat-orbit-tick` (ADA-137). Ships in combat get the `OrbitUpdateCombatDB` marker and move along their plain `OrbitDB` every second; `CombatOrbitTickTests`. See [damage-intercept-math-notes.md](plans/damage-intercept-math-notes.md).
 
+### DesignerSliderTemplateTests: Bay Capacity is log scale but not listed
+
+2026-12-13. Fixed with the warhead split: the lists name the six `missile-warhead-*` templates' log sliders (and the suite's Proximity Standoff); the three slider-list tests pass.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -133,10 +137,6 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 - At its real volume (about 3,000 m^3) the solver cannot place the three side by side. It needs about 13,000 m^3 of hull.
 - This is a design or solver choice. See open question 1 in [damage-ordnance-rack-volumes-notes.md](plans/damage-ordnance-rack-volumes-notes.md).
 
-### DesignerSliderTemplateTests: Bay Capacity is log scale but not listed
-
-2026-12-12. `DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders` fails on unchanged DamageBranch (fccb92e61). The failure names `missile-payload/Bay Capacity`, which `DecimalLogScale` does not list. Either add it to the list, or take log scale off the template.
-
 ### Tachi layout fixed: autocannons may mount on Port and Starboard
 
 2026-12-12. Jon chose this fix for the note above. `autocannon` `Placement.Faces` in `kinetics.json` is now `Fore, Port, Starboard`. The symmetric solver pairs the Tachi's two light autocannons onto the port and starboard shoulders, leaving the keel railgun on the fore face. Ships with an even autocannon count now carry them on the sides.
@@ -155,4 +155,8 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 ### Four focused tests already fail at 286ec320c
 
-2026-12-13. Seen on `DamageBranch` during the missile-launcher rework; each fails the same way at 286ec320c (checked in a clean worktree). `DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders`: `missile-payload/Bay Capacity` (and others) are log-scale but not in the test's list. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…`: clear-arc errors (Leonidas lasers blocked by the PD mount, Donnager PD mount #3 by the Mk-7 railguns, Pella mass driver by the PD mount). `ExpanseCombatScenarioTests.AFewMinutesOfCombat…`: no MIRV bus releases its darts in the 120 s fight (point defence kills them first). Not fixed.
+2026-12-13. Seen on `DamageBranch` during the missile-launcher rework; each fails the same way at 286ec320c (checked in a clean worktree). (`DesignerSliderTemplateTests.LogScale_IsOnExactlyTheListedDecimalSliders` passes since the warhead split.) `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…`: clear-arc errors (Leonidas lasers blocked by the PD mount, Donnager PD mount #3 by the Mk-7 railguns, Pella mass driver by the PD mount). `ExpanseCombatScenarioTests.AFewMinutesOfCombat…`: no MIRV bus releases its darts in the 120 s fight (point defence kills them first). Not fixed.
+
+### Flashpoint Dart flies contact-fuzed since the fuze moved to the electronics suite
+
+2026-12-13. The missile fuze (Trigger Type, Proximity Standoff) is now on `missile-electronics-suite`. `ExpanseFlashpointStart.CreateOrdnance` gives the Torpedo a "Prox Fuze" suite, but not the Dart: a 10 kg suite (0.0167 m^3) makes the Dart about 206 mm across, wider than the 200 mm Swarm Missile Rack. The Dart (and the Hydra's darts) were 50 m prox; they are now contact. To restore prox: widen the rack, or make the suite's mass follow its options (a dumbfire fuze-only suite is still 10 kg). Not tested: the Expanse scenario tests are slow and were not run.

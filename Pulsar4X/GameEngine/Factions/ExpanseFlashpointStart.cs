@@ -225,26 +225,20 @@ public static class ExpanseFlashpointStart
         var info = faction.GetDataBlob<FactionInfoDB>();
         var srb = Part(side, faction, "missile-srb", "srb", "Torpedo Booster", d => d.ComponentDesignProperties["Engine Mass"].SetValueFromInput(10));
         var dartSrb = Part(side, faction, "missile-srb", "dart-srb", "Dart Booster", _ => { });
-        var frag = Part(side, faction, "missile-payload", "frag", "Frag Warhead", d =>
-        {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
-        });
-        var laser = Part(side, faction, "missile-payload", "bpl", "X-Ray Laser Device", d =>
-        {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.BombPumpedLaser);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
-            d.ComponentDesignProperties["Detonation Standoff"].SetValueFromInput(8000);
-        });
+        var frag = Part(side, faction, "missile-warhead-he", "frag", "Frag Warhead", _ => { });
+        // The fuze is on the electronics suite. The Dart flies without one (contact): a 10 kg suite would make it too
+        // wide for the 200 mm Swarm Missile Rack.
+        var proxFuze = Part(side, faction, "missile-electronics-suite", "prox-fuze", "Prox Fuze", d =>
+            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox));
+        var laser = Part(side, faction, "missile-warhead-laser", "bpl", "X-Ray Laser Device", d =>
+            d.ComponentDesignProperties["Detonation Standoff"].SetValueFromInput(8000));
 
         var dart = new OrdnanceDesign(info, "Dart", 20, new List<(ComponentDesign, int)> { (dartSrb, 1), (frag, 1) }, OrdnanceId(side, Dart), true);
-        new OrdnanceDesign(info, "Torpedo", 60, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1) }, OrdnanceId(side, Torpedo), true);
+        new OrdnanceDesign(info, "Torpedo", 60, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1), (proxFuze, 1) }, OrdnanceId(side, Torpedo), true);
         new OrdnanceDesign(info, "Lance BPL", 60, new List<(ComponentDesign, int)> { (srb, 1), (laser, 1) }, OrdnanceId(side, Bpl), true);
 
-        var bay = Part(side, faction, "missile-payload", "bay", "Hydra Bay", d =>
+        var bay = Part(side, faction, "missile-warhead-submunitions", "bay", "Hydra Bay", d =>
         {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Submunitions);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
             d.ComponentDesignProperties["Submunition Count"].SetValueFromInput(4);
             d.ComponentDesignProperties["Bay Capacity"].SetValueFromInput(1000);
             d.ComponentDesignProperties["Release Range"].SetValueFromInput(8000);

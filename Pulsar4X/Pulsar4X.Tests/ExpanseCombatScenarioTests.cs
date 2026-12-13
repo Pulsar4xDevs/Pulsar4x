@@ -90,7 +90,8 @@ public class ExpanseCombatScenarioTests
                     $"{side.Abbreviation} is hostile to {other.GetDataBlob<NameDB>().DefaultName}");
 
             // The new weapons are open to every side for the Ship and Missile Designers.
-            foreach (var template in new[] { "railgun", "autocannon", "ciws-turret", "point-defence-mount", "laser-weapon", "missile-launcher", "missile-payload", "missile-srb" })
+            foreach (var template in new[] { "railgun", "autocannon", "ciws-turret", "point-defence-mount", "laser-weapon", "missile-launcher", "missile-warhead-he", "missile-warhead-shaped", "missile-warhead-laser",
+                         "missile-warhead-submunitions", "missile-warhead-aphe", "missile-warhead-hesh", "missile-srb", "missile-electronics-suite" })
                 Assert.That(info.Data.ComponentTemplates.ContainsKey(template), Is.True, $"{side.Abbreviation} can design with {template}");
         }
     }

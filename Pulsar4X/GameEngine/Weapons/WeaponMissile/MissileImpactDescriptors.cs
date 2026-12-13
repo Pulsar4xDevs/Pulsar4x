@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Components;
 using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Weapons
@@ -153,7 +154,7 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double TotalMass_kg;
         [JsonProperty] public double TntEquivalent_kg;
 
-        /// <summary>Mass of each fragment, kg. Explosive: the fragment cone. Armour piercing: the case's internal fragments.</summary>
+        /// <summary>Mass of each fragment, kg. Explosive: the round steel balls (BBs) of the fragment cone. Armour piercing: the case's internal fragments.</summary>
         [JsonProperty] public double FragmentMass_kg;
         [JsonProperty] public double FragmentCount;
         /// <summary>Full apex angle of the fragment cone, degrees (180 = hemisphere, 360 = sphere).</summary>
@@ -183,8 +184,9 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double Divergence_rad;
         [JsonProperty] public double RodRadius_m;
         /// <summary>
-        /// Proximity fuze range, m: an explosive or shaped warhead's own standoff (zero: the default, see
-        /// <see cref="MissileProcessor.ArmFuzes"/>), a laser's detonation standoff, or a submunition bay's release range.
+        /// Proximity fuze range, m: an explosive or shaped warhead's standoff from the electronics suite (or its own, on
+        /// a design from before the fuze moved; zero: the default, see <see cref="MissileProcessor.ArmFuzes"/>), a laser's
+        /// detonation standoff, or a submunition bay's release range.
         /// </summary>
         [JsonProperty] public double Standoff_m;
         [JsonProperty] public double MaxStandoff_m;
@@ -198,6 +200,54 @@ namespace Pulsar4X.Weapons
 
         /// <summary>Energy each laser rod emits, J.</summary>
         public double EnergyPerRod_J => RodCount > 0 ? Yield_J * LasingEfficiency / RodCount : 0;
+
+        /// <summary>
+        /// The warheads of a missile made of <paramref name="components"/>, one per payload row, fuzed by the first
+        /// electronics suite that sets a fuze (<see cref="ElectronicsSuite.FuzeOf"/>).
+        /// </summary>
+        public static List<MissileWarheadSpec> FromComponents(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            var fuze = ElectronicsSuite.FuzeOf(components);
+            var specs = new List<MissileWarheadSpec>();
+            foreach (var (component, _) in components)
+            {
+                foreach (var atb in component.AttributesByType.Values)
+                {
+                    if (atb is OrdnancePayloadAtb payload)
+                        specs.Add(FromPayload(payload, fuze));
+                }
+            }
+            return specs;
+        }
+
+        /// <summary>
+        /// <see cref="FromPayload(OrdnancePayloadAtb)"/>, fuzed by the electronics suite <paramref name="fuze"/> when it
+        /// sets a trigger. HE and shaped charge: the suite's trigger and proximity standoff. Bomb-pumped laser: a Timer
+        /// suite fires it by timer, anything else by proximity, both at its own detonation standoff. Submunition bay: the
+        /// suite's trigger (it always releases at its release range). APHE and HESH keep their own contact fuzes.
+        /// With no suite fuze the payload's own trigger and standoff stand (a design from before the fuze moved).
+        /// </summary>
+        public static MissileWarheadSpec FromPayload(OrdnancePayloadAtb payload, ElectronicsSuite? fuze)
+        {
+            var spec = FromPayload(payload);
+            if (fuze?.Trigger is not { } trigger)
+                return spec;
+            switch (spec.Kind)
+            {
+                case MissileWarheadKind.Explosive:
+                case MissileWarheadKind.Shaped:
+                    spec.Trigger = trigger;
+                    spec.Standoff_m = fuze.ProximityStandoff_m;
+                    break;
+                case MissileWarheadKind.BombPumpedLaser:
+                    spec.Trigger = trigger == TriggerTypes.Timer ? TriggerTypes.Timer : TriggerTypes.Prox;
+                    break;
+                case MissileWarheadKind.Submunitions:
+                    spec.Trigger = trigger;
+                    break;
+            }
+            return spec;
+        }
 
         public static MissileWarheadSpec FromPayload(OrdnancePayloadAtb payload)
         {

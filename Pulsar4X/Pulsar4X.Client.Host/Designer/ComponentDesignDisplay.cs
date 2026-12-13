@@ -1171,11 +1171,19 @@ namespace Pulsar4X.Client
 
             Title(property.Name, property.Description);
 
-            ImGui.TextWrapped(property.Value.ToString());
+            string selectedId = property.ResultAsString;
+            int match = Array.FindIndex(ordnances, o => o.UniqueID == selectedId);
+            property.ListSelection = match;
+
+            string display = match >= 0
+                ? ordnances[match].Name
+                : (string.IsNullOrEmpty(selectedId) ? "(none)" : selectedId);
+            ImGui.TextWrapped(display);
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
-            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length))
+            if (ImGui.Combo("###Select", ref property.ListSelection, _listNames, _listNames.Length)
+                && property.ListSelection >= 0 && property.ListSelection < ordnances.Length)
             {
                 property.SetValueFromString(ordnances[property.ListSelection].UniqueID);
             }
@@ -1256,8 +1264,10 @@ namespace Pulsar4X.Client
                 case GuiHint.GuiSelectionMinMaxRange:
                 case GuiHint.GuiEnumSelectionList:
                 case GuiHint.GuiTechSelectionList:
-                case GuiHint.GuiOrdnanceSelectionList:
                     _ = property.Value;
+                    break;
+                case GuiHint.GuiOrdnanceSelectionList:
+                    _ = property.ResultAsString;
                     break;
                 case GuiHint.GuiTextSelectionFormula:
                     _ = property.ResultAsString;

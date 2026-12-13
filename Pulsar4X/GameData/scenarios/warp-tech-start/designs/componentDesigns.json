@@ -399,7 +399,9 @@
         { "Key": "Ideal Detection Wavelength", "Value": 470 },
         { "Key": "Detection Bandwidth", "Value": 2 },
         { "Key": "Resolution", "Value": 1 },
-        { "Key": "Guidance Type", "Value": 2 }
+        { "Key": "Guidance Type", "Value": 2 },
+        { "Key": "Trigger Type", "Value": 2 },
+        { "Key": "Proximity Standoff", "Value": 50 }
       ]
     }
   },
@@ -408,10 +410,8 @@
     "Payload": {
       "UniqueId": "default-design-prox-frag-5kg",
       "Name": "Prox Frag 5kg",
-      "TemplateId": "missile-payload",
+      "TemplateId": "missile-warhead-he",
       "Properties": [
-        { "Key": "Trigger Type", "Value": 2 },
-        { "Key": "Payload Type", "Value": 0 },
         { "Key": "Explosive Mass", "Value": 2 },
         { "Key": "Frag Mass", "Value": 0.1 },
         { "Key": "Frag Count", "Value": 30 },

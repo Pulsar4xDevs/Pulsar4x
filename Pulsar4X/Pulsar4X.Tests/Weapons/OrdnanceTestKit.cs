@@ -24,8 +24,8 @@ using Pulsar4X.Weapons;
 namespace Pulsar4X.Tests.Weapons
 {
     /// <summary>
-    /// Builds missile parts from the basemod templates (<c>missile-srb</c>, <c>missile-payload</c>) and ordnance designs
-    /// from them, for one faction; and a quickstart game with a missile in flight, for the MIRV and BPL tests.
+    /// Builds missile parts from the basemod templates (<c>missile-srb</c>, the <c>missile-warhead-*</c> warheads and the
+    /// <c>missile-electronics-suite</c> that carries the fuze) and ordnance designs from them, for one faction; and a quickstart game with a missile in flight, for the MIRV and BPL tests.
     /// </summary>
     internal sealed class OrdnanceTestKit
     {
@@ -36,6 +36,13 @@ namespace Pulsar4X.Tests.Weapons
         readonly FactionTechDB _techs;
         int _n;
 
+        /// <summary>The six warhead templates the old <c>missile-payload</c> was split into.</summary>
+        public static readonly string[] WarheadTemplates =
+        {
+            "missile-warhead-he", "missile-warhead-shaped", "missile-warhead-laser",
+            "missile-warhead-submunitions", "missile-warhead-aphe", "missile-warhead-hesh",
+        };
+
         OrdnanceTestKit(Game game, Entity faction)
         {
             Game = game;
@@ -43,8 +50,10 @@ namespace Pulsar4X.Tests.Weapons
             Info = faction.GetDataBlob<FactionInfoDB>();
             _data = Info.Data;
             _techs = faction.GetDataBlob<FactionTechDB>();
-            _data.Unlock("missile-payload");
+            foreach (var id in WarheadTemplates)
+                _data.Unlock(id);
             _data.Unlock("missile-srb");
+            _data.Unlock("missile-electronics-suite");
         }
 
         /// <summary>A one-system game with a bare faction: enough for designs.</summary>
@@ -114,18 +123,21 @@ namespace Pulsar4X.Tests.Weapons
         /// <summary>A 5 kg solid rocket booster (template default), 4 km/s exhaust.</summary>
         public ComponentDesign Srb() => Part("missile-srb", _ => { });
 
-        /// <summary>10 kg of explosive and ten 0.1 kg fragments: 11 kg, 11 / 1500 m^3.</summary>
-        public ComponentDesign Explosive(TriggerTypes trigger = TriggerTypes.Contact) => Part("missile-payload", d =>
-        {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)trigger);
-        });
+        /// <summary>10 kg of explosive and ten 0.1 kg steel balls: 11 kg, 11 / 1500 m^3. Contact unless an electronics suite sets a fuze.</summary>
+        public ComponentDesign Explosive() => Part("missile-warhead-he", _ => { });
+
+        /// <summary>An electronics suite (dumbfire) whose fuze is <paramref name="trigger"/>, with a proximity standoff of <paramref name="standoff_m"/>.</summary>
+        public ComponentDesign Fuze(TriggerTypes trigger, double standoff_m = 50, MissileTargetClass targetClass = MissileTargetClass.Ship)
+            => Part("missile-electronics-suite", d =>
+            {
+                d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)trigger);
+                d.ComponentDesignProperties["Proximity Standoff"].SetValueFromInput(standoff_m);
+                d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)targetClass);
+            });
 
         /// <summary>A submunition bay: structure a tenth of the capacity, volume the capacity at 500 kg/m^3.</summary>
-        public ComponentDesign Bay(string childId, int count, double capacity_kg, double retargetRadius_m = 50_000) => Part("missile-payload", d =>
+        public ComponentDesign Bay(string childId, int count, double capacity_kg, double retargetRadius_m = 50_000) => Part("missile-warhead-submunitions", d =>
         {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Submunitions);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
             d.ComponentDesignProperties["Submunition Count"].SetValueFromInput(count);
             d.ComponentDesignProperties["Bay Capacity"].SetValueFromInput(capacity_kg);
             d.ComponentDesignProperties["Retarget Radius"].SetValueFromInput(retargetRadius_m);
@@ -133,11 +145,7 @@ namespace Pulsar4X.Tests.Weapons
         });
 
         /// <summary>A bomb-pumped laser with the template defaults (1 kt, 8 rods, 5 km standoff, 50 km reach).</summary>
-        public ComponentDesign Laser(TriggerTypes trigger = TriggerTypes.Prox) => Part("missile-payload", d =>
-        {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.BombPumpedLaser);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)trigger);
-        });
+        public ComponentDesign Laser() => Part("missile-warhead-laser", _ => { });
 
         public OrdnanceDesign Missile(string name, double fuel_kg, params (ComponentDesign design, int count)[] parts)
             => new(Info, name, fuel_kg, parts.ToList(), null, true);
@@ -171,10 +179,7 @@ namespace Pulsar4X.Tests.Weapons
                 NestingLevel = nestingLevel,
                 TargetClass = design.TargetClass,
             };
-            foreach (var (part, _) in design.Components)
-                foreach (var atb in part.AttributesByType.Values)
-                    if (atb is OrdnancePayloadAtb payload)
-                        guidance.Warheads.Add(MissileWarheadSpec.FromPayload(payload));
+            guidance.Warheads.AddRange(MissileWarheadSpec.FromComponents(design.Components));
             MissileProcessor.ArmFuzes(guidance, double.PositiveInfinity, velocity.Length());
 
             var missile = Entity.Create();

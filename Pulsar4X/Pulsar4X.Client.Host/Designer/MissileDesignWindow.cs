@@ -15,8 +15,9 @@ namespace Pulsar4X.Client
     /// <summary>
     /// The Missile Designer: pick a warhead, fuze, guidance and engine from the faction's missile parts, set the fuel, and
     /// see the missile as an axial stack with its performance and which launchers can take it. Existing designs can be
-    /// loaded to inspect or to start from. Parts are designed in the Component Designer (missile-payload, missile-srb and
-    /// missile-electronics-suite templates). Reads the faction's design data through <see cref="IDesignDataProvider"/>.
+    /// loaded to inspect or to start from. Parts are designed in the Component Designer (the missile-warhead-* templates
+    /// (HE, shaped, laser, submunitions, APHE, HESH), missile-srb, and missile-electronics-suite, which carries the
+    /// missile's fuze: Trigger Type and Proximity Standoff). Reads the faction's design data through <see cref="IDesignDataProvider"/>.
     /// Saving is not offered yet: there is no command to create an ordnance design (see the notes file).
     /// </summary>
     public class MissileDesignWindow : UniquePulsarGuiWindow<MissileDesignWindow>
@@ -105,8 +106,9 @@ namespace Pulsar4X.Client
         OrdnanceDesign? FindOrdnance(string id)
             => _info != null && _info.MissileDesigns.TryGetValue(id, out var design) ? design : null;
 
+        /// <summary>The triggers the payloads fly with: the electronics suite's fuze, or each payload's own without one.</summary>
         static List<TriggerTypes> PayloadTriggers(List<(ComponentDesign design, int count)> components)
-            => components.Select(c => MissileStackView.PayloadOf(c.design)).Where(p => p != null).Select(p => p!.Trigger).ToList();
+            => MissileWarheadSpec.FromComponents(components).Select(s => s.Trigger).ToList();
 
         void RefreshParts(FactionInfoDB info)
         {
@@ -130,7 +132,7 @@ namespace Pulsar4X.Client
                 _draft.Payload = _payloads.FirstOrDefault();
                 _draft.Engine = _engines.FirstOrDefault();
                 _draft.Guidance = _guidance.FirstOrDefault();
-                SyncFuzeToPayload();
+                _draft.SyncFuze();
             }
         }
 
@@ -146,7 +148,7 @@ namespace Pulsar4X.Client
                     Guidance = _guidance.FirstOrDefault(),
                 };
                 _loadedDesignId = null;
-                SyncFuzeToPayload();
+                _draft.SyncFuze();
                 SyncInputs();
             }
             if (_missiles.Count == 0)
@@ -171,16 +173,9 @@ namespace Pulsar4X.Client
             _delayInput = _draft.Fuze.Delay_s;
         }
 
-        /// <summary>A new payload sets the fuze to the payload's own trigger and proximity standoff, which is what will fly.</summary>
-        void SyncFuzeToPayload()
-        {
-            if (_draft.Payload != null && MissileStackView.PayloadOf(_draft.Payload) is { } payload && MissileFuzeCheck.FromTrigger(payload.Trigger) is { } mode)
-                _draft.Fuze = _draft.Fuze with { Mode = mode, StandoffRange_m = MissileFuzeCheck.StandoffOf(payload) };
-        }
-
         void Controls(FuzeValidation fuze)
         {
-            DisplayHelpers.Header("Design", "Missile parts are designed in the Component Designer\n(Missile Payload, Missile SRB, Missile Electronics Suite templates).");
+            DisplayHelpers.Header("Design", "Missile parts are designed in the Component Designer\n(the warhead templates, Missile SRB, Missile Electronics Suite).");
             ImGui.SetNextItemWidth(-1);
             if (ImGui.InputText("##missile-name", _nameBuffer, (uint)_nameBuffer.Length))
                 _draft.Name = Utils.StringFromBytes(_nameBuffer);
@@ -240,13 +235,13 @@ namespace Pulsar4X.Client
 
         void PayloadSection()
         {
-            DisplayHelpers.Header("Warhead / Payload", "The payload component sets the warhead and its trigger.");
+            DisplayHelpers.Header("Warhead / Payload", "The payload component sets the warhead. Its fuze comes from the electronics suite.");
             if (_payloads.Count == 0)
                 ImGui.TextDisabled("No payload designs: design one in the Component Designer.");
             if (PartCombo("##payload", _payloads, _draft.Payload, true, out var picked))
             {
                 _draft.Payload = picked;
-                SyncFuzeToPayload();
+                _draft.SyncFuze();
             }
             if (_draft.Payload == null)
                 return;
@@ -259,7 +254,7 @@ namespace Pulsar4X.Client
                 return;
             if (ImGui.BeginTable("##warhead-stats", 2, ImGuiTableFlags.SizingStretchProp))
             {
-                foreach (var (label, value) in MissileWarheadSummary.Lines(payload, FindOrdnance))
+                foreach (var (label, value) in MissileWarheadSummary.Lines(payload, FindOrdnance, ElectronicsSuite.FuzeOf(_draft.Components())))
                 {
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
@@ -274,7 +269,8 @@ namespace Pulsar4X.Client
         void FuzeSection(FuzeValidation fuze)
         {
             DisplayHelpers.Header("Fuze", "Contact: goes off on hitting the target.\nProximity: goes off inside the standoff range.\n" +
-                                          "Timer: goes off after the delay.\nIn flight the payload's own trigger decides; a mismatch is flagged.");
+                                          "Timer: goes off after the delay.\nIn flight the electronics suite's Trigger Type decides (a design from before\n" +
+                                          "it moved there: the warhead's own); a mismatch is flagged.");
             var modes = Enum.GetValues<MissileFuzeMode>();
             var current = _draft.Fuze.Mode;
             for (int i = 0; i < modes.Length; i++)
@@ -285,12 +281,13 @@ namespace Pulsar4X.Client
                     _draft.Fuze = _draft.Fuze with { Mode = modes[i] };
             }
 
+            var suiteFuze = ElectronicsSuite.FuzeOf(_draft.Components());
+            var payloadAtb = _draft.Payload != null ? MissileStackView.PayloadOf(_draft.Payload) : null;
             if (_draft.Fuze.Mode == MissileFuzeMode.Proximity)
             {
-                // The standoff is a property of the payload part (Proximity Standoff), set in the Component Designer.
-                var payloadAtb = _draft.Payload != null ? MissileStackView.PayloadOf(_draft.Payload) : null;
+                // The standoff is a property of the electronics suite (Proximity Standoff), set in the Component Designer.
                 if (payloadAtb != null)
-                    ImGui.TextColored(Styles.DescriptiveColor, $"Standoff {MissileFuzeCheck.StandoffOf(payloadAtb):0.#} m (the payload's Proximity Standoff, set in the Component Designer)");
+                    ImGui.TextColored(Styles.DescriptiveColor, $"Standoff {MissileFuzeCheck.StandoffOf(payloadAtb, suiteFuze):0.#} m (the electronics suite's Proximity Standoff, set in the Component Designer)");
             }
             else if (_draft.Fuze.Mode == MissileFuzeMode.Timer)
             {
@@ -305,17 +302,20 @@ namespace Pulsar4X.Client
                 _delayInput = _draft.Fuze.Delay_s;
             }
 
-            // Offer a payload built with the chosen trigger and the same warhead type.
+            // Offer an electronics suite built with the chosen trigger.
             var wanted = MissileFuzeCheck.ToTrigger(_draft.Fuze.Mode);
-            var payload = _draft.Payload != null ? MissileStackView.PayloadOf(_draft.Payload) : null;
-            if (payload != null && payload.Trigger != wanted)
+            if (payloadAtb != null && suiteFuze?.Trigger != wanted)
             {
-                var match = _payloads.FirstOrDefault(p => MissileStackView.PayloadOf(p) is { } other && other.Trigger == wanted && other.GetType() == payload.GetType());
+                var match = _guidance.FirstOrDefault(g => g.TryGetAttribute<ElectronicsSuite>(out var other) && other.Trigger == wanted);
                 if (match != null && ImGui.SmallButton($"Use {match.Name} ({wanted})"))
-                    _draft.Payload = match;
+                {
+                    _draft.Guidance = match;
+                    _draft.SyncFuze();
+                }
             }
 
-            foreach (var message in fuze.Messages)
+            var payloads = payloadAtb != null ? new[] { payloadAtb } : Array.Empty<OrdnancePayloadAtb>();
+            foreach (var message in fuze.Messages.Concat(MissileFuzeCheck.Conflicts(payloads, suiteFuze)))
             {
                 var colour = message.Level switch
                 {
@@ -333,9 +333,21 @@ namespace Pulsar4X.Client
         {
             DisplayHelpers.Header("Guidance / Sensor", "The electronics suite: dumbfire, parent-guided, passive or active seeker.");
             if (PartCombo("##guidance", _guidance, _draft.Guidance, true, out var picked))
+            {
                 _draft.Guidance = picked;
+                _draft.SyncFuze();
+            }
             if (_draft.Guidance != null && _draft.Guidance.TryGetAttribute<ElectronicsSuite>(out var suite))
+            {
                 ImGui.TextColored(Styles.DescriptiveColor, $"Guidance: {suite.GuidenceType}, targets {suite.TargetClass}, {_draft.Guidance.MassPerUnit} kg");
+                string fuzeText = suite.Trigger switch
+                {
+                    null => "none set (an older suite): the warheads use their own triggers",
+                    TriggerTypes.Prox => $"Prox at {suite.ProximityStandoff_m:0.#} m",
+                    { } trigger => trigger.ToString(),
+                };
+                ImGui.TextColored(Styles.DescriptiveColor, $"Fuze: {fuzeText}");
+            }
         }
 
         void EngineSection()

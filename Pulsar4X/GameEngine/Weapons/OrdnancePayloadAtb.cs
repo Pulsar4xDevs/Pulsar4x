@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
@@ -7,9 +8,11 @@ using Pulsar4X.DataStructures;
 namespace Pulsar4X.Weapons
 {
     /// <summary>
-    /// A missile payload, made by the <c>missile-payload</c> template through <c>AtbConstrArgs</c>. The numbers are read
-    /// once at launch into a <see cref="MissileWarheadSpec"/>; the payload itself does nothing when installed.
-    /// The trigger arrives as an int because template formulas give numbers.
+    /// A missile payload, made by one of the <c>missile-warhead-*</c> templates through <c>AtbConstrArgs</c>. The numbers
+    /// are read once at launch into a <see cref="MissileWarheadSpec"/>; the payload itself does nothing when installed.
+    /// The trigger arrives as an int because template formulas give numbers. It is the warhead's own fuze, used only when
+    /// the missile's electronics suite sets none (a design from before the fuze moved there); see
+    /// <see cref="ElectronicsSuite.Trigger"/>.
     /// </summary>
     public abstract class OrdnancePayloadAtb : IComponentDesignAttribute
     {
@@ -43,14 +46,17 @@ namespace Pulsar4X.Weapons
         }
     }
 
-    /// <summary>High explosive with a fragmenting case.</summary>
+    /// <summary>
+    /// High explosive in a case that breaks into round steel fragments (BBs): each a sphere of
+    /// <see cref="FragmentMass"/> (see <see cref="MissileImpactBuilder.FragmentRadius_m"/>).
+    /// </summary>
     public class OrdnanceExplosivePayload : OrdnancePayloadAtb
     {
         /// <summary>TNT equivalent of the explosive, kg. Saved under its old name.</summary>
         [JsonProperty("ExposiveTnTEQMass")]
         public double TntEquivalentMass { get; private set; }
 
-        /// <summary>Mass of one fragment, kg.</summary>
+        /// <summary>Mass of one fragment, a steel ball, kg.</summary>
         [JsonProperty("FragMass")]
         public double FragmentMass { get; private set; }
 
@@ -61,7 +67,7 @@ namespace Pulsar4X.Weapons
         [JsonProperty("FragCone")]
         public double FragmentConeAngle { get; private set; }
 
-        /// <summary>Proximity fuze range of this warhead, m. Zero (a design or mod from before it existed): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
+        /// <summary>Proximity fuze range of this warhead, m, on a design from before the fuze moved to the electronics suite. Zero (new designs, or older still): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
         [JsonProperty] public double ProximityStandoff_m { get; private set; }
 
         [JsonConstructor]
@@ -98,7 +104,7 @@ namespace Pulsar4X.Weapons
 
         public double LinerThickness_mm { get; private set; }
 
-        /// <summary>Proximity fuze range of this warhead, m. Zero (a design or mod from before it existed): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
+        /// <summary>Proximity fuze range of this warhead, m, on a design from before the fuze moved to the electronics suite. Zero (new designs, or older still): <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>.</summary>
         [JsonProperty] public double ProximityStandoff_m { get; private set; }
 
         /// <summary>Cone for a design or mod from before the option existed.</summary>
@@ -316,12 +322,23 @@ namespace Pulsar4X.Weapons
         }
     }
 
+    /// <summary>
+    /// A missile's guidance and its fuze. <see cref="Trigger"/> and <see cref="ProximityStandoff_m"/> drive the fuze of
+    /// the missile's warheads (see <see cref="MissileWarheadSpec.FromPayload(OrdnancePayloadAtb, ElectronicsSuite)"/>);
+    /// a suite from before the fuze moved here has no trigger, and the warheads keep their own.
+    /// </summary>
     public class ElectronicsSuite : IComponentDesignAttribute
     {
         public GuidanceTypes GuidenceType = GuidanceTypes.Dumbfire;
 
         /// <summary>What the missile locks onto. Ship for a suite from before the option existed.</summary>
         public MissileTargetClass TargetClass = MissileTargetClass.Ship;
+
+        /// <summary>The missile's fuze. Null for a suite from before the fuze moved here: the warheads keep their own trigger.</summary>
+        [JsonProperty] public TriggerTypes? Trigger { get; private set; }
+
+        /// <summary>Proximity fuze range of an HE or shaped charge warhead, m, used with the Prox trigger.</summary>
+        [JsonProperty] public double ProximityStandoff_m { get; private set; }
 
         [JsonConstructor]
         ElectronicsSuite()
@@ -337,6 +354,24 @@ namespace Pulsar4X.Weapons
             : this(guidenceType)
         {
             TargetClass = (MissileTargetClass)targetClass;
+        }
+
+        public ElectronicsSuite(int guidenceType, int targetClass, int trigger, double proximityStandoff_m)
+            : this(guidenceType, targetClass)
+        {
+            Trigger = (TriggerTypes)trigger;
+            ProximityStandoff_m = proximityStandoff_m;
+        }
+
+        /// <summary>The first electronics suite among <paramref name="components"/> that sets a fuze; null when none does.</summary>
+        public static ElectronicsSuite? FuzeOf(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            foreach (var (design, _) in components)
+            {
+                if (design.TryGetAttribute<ElectronicsSuite>(out var suite) && suite.Trigger != null)
+                    return suite;
+            }
+            return null;
         }
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)

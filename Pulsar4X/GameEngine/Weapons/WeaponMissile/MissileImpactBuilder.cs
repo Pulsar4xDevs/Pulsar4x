@@ -264,8 +264,16 @@ namespace Pulsar4X.Weapons
         }
 
         /// <summary>
+        /// Radius of one HE/frag fragment, m: a round steel ball (a BB) of <paramref name="mass_kg"/>,
+        /// r = cbrt(3 m / (4 pi rho)) at <see cref="FragmentDensity_kgm3"/>.
+        /// </summary>
+        public static double FragmentRadius_m(double mass_kg)
+            => Math.Cbrt(3 * Math.Max(0, mass_kg) / (4 * Math.PI * FragmentDensity_kgm3));
+
+        /// <summary>
         /// Fragments thrown uniformly over the spherical cap of the warhead cone (half-angle = FragmentConeAngle / 2)
-        /// around <paramref name="axis"/>. Total fragment mass is FragmentMass * FragmentCount exactly; above
+        /// around <paramref name="axis"/>. Each fragment is a round steel ball (<see cref="FragmentRadius_m"/>; its
+        /// length is its diameter), not a rod. Total fragment mass is FragmentMass * FragmentCount exactly; above
         /// <see cref="MaxFragmentEntries"/> fragments the entries are grouped and carry a Count.
         /// </summary>
         public static List<MissileKineticImpact> BuildFragments(MissileWarheadSpec spec, Vector3 point_m, Vector3 axis,
@@ -279,7 +287,7 @@ namespace Pulsar4X.Weapons
             double totalMass = spec.FragmentMass_kg * spec.FragmentCount;
             double massEach = totalMass / n;
             double speed = FragmentSpeed_ms(totalMass, spec.TntEquivalent_kg);
-            double radius = Math.Cbrt(3 * massEach / (4 * Math.PI * FragmentDensity_kgm3));
+            double radius = FragmentRadius_m(massEach);
 
             double halfAngle = Math.Clamp(spec.FragmentConeAngle_deg * 0.5, 0, 180) * Math.PI / 180;
             double cosMax = Math.Cos(halfAngle);

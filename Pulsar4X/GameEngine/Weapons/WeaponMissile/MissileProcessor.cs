@@ -74,7 +74,8 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// A missile entity of <paramref name="design"/> standing for <paramref name="count"/> missiles, at
         /// <paramref name="position"/> moving at <paramref name="velocity"/> (SOI-parent relative), with its warheads
-        /// read from the design, its body size, and full tanks. Guidance starts in Boost with no boost Δv and no fuzes
+        /// read from the design (fuzed by its electronics suite, see <see cref="MissileWarheadSpec.FromComponents"/>), its
+        /// body size, and full tanks. Guidance starts in Boost with no boost Δv and no fuzes
         /// beyond contact; the caller aims it and arms it.
         /// </summary>
         static (Entity missile, MissileGuidanceDB guidance, NewtonMoveDB move) CreateMissile(EntityManager manager, int factionId,
@@ -104,14 +105,7 @@ namespace Pulsar4X.Weapons
                 TargetClass = design.TargetClass,
             };
 
-            foreach (var (component, _) in design.Components)
-            {
-                foreach (var atb in component.AttributesByType.Values)
-                {
-                    if (atb is OrdnancePayloadAtb payload)
-                        guidance.Warheads.Add(MissileWarheadSpec.FromPayload(payload));
-                }
-            }
+            guidance.Warheads.AddRange(MissileWarheadSpec.FromComponents(design.Components));
 
             List<BaseDataBlob> dataBlobs = new List<BaseDataBlob>();
             dataBlobs.Add(new ProjectileInfoDB(launchedById, count));
@@ -143,9 +137,10 @@ namespace Pulsar4X.Weapons
         /// <summary>
         /// Arms the fuzes each warhead asks for. <paramref name="interceptTime_s"/> is the expected time from launch to
         /// the target (infinity: unknown) and <paramref name="closingSpeed_ms"/> the speed the range closes at.
-        /// Explosive and shaped warheads: proximity at their own standoff (<see cref="MissileWarheadSpec.Standoff_m"/>; with none
-        /// stored, as on a design from before it existed, <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>), timer at
-        /// the intercept. Bomb-pumped laser: proximity or timer at its standoff. Submunition bay: proximity at its
+        /// The triggers are the electronics suite's where it sets one (<see cref="MissileWarheadSpec.FromComponents"/>).
+        /// Explosive and shaped warheads: proximity at the suite's Proximity Standoff (<see cref="MissileWarheadSpec.Standoff_m"/>;
+        /// with none stored, <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>), timer at the intercept. APHE and
+        /// HESH: contact only (APHE then bursts after its fuze delay). Bomb-pumped laser: proximity or timer at its standoff. Submunition bay: proximity at its
         /// release range whatever its trigger, and with a timer trigger also a timer at the release range.
         /// The widest proximity and the earliest timer win.
         /// </summary>

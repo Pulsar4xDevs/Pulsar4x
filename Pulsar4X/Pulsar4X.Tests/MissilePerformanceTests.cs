@@ -67,13 +67,29 @@ public class MissilePerformanceTests
         var he = new OrdnanceExplosivePayload((int)TriggerTypes.Prox, 11, 10, 0.1, 10, 180);
         var heLines = MissileWarheadSummary.Lines(he).ToDictionary(l => l.Label, l => l.Value);
         Assert.That(heLines["Type"], Is.EqualTo("High explosive / fragmentation"));
-        Assert.That(heLines["Trigger"], Is.EqualTo("Prox"));
+        Assert.That(heLines["Trigger"], Does.StartWith("Prox"));
         Assert.That(heLines["Blast"], Does.Contain($"{10 * MissileImpactBuilder.TntJoulesPerKg / 1e6:0.#} MJ"));
+        Assert.That(heLines["Fragments"], Does.Contain("round steel balls"));
+        Assert.That(heLines["Fragments"], Does.Contain($"{2000 * MissileImpactBuilder.FragmentRadius_m(0.1):0.#} mm"));
 
         var shaped = new OrdnanceShapedPayload(0, 12, 10, 50, 100, 3);
         var shapedLines = MissileWarheadSummary.Lines(shaped).ToDictionary(l => l.Label, l => l.Value);
         Assert.That(shapedLines, Does.ContainKey("Penetration (est.)"));
         Assert.That(MissileWarheadSummary.JetPenetration_m(1), Is.EqualTo(Math.Sqrt(MissileImpactBuilder.LinerDensity_kgm3 / 7850)).Within(1e-12));
+    }
+
+    [Test]
+    public void WarheadSummary_ShowsTheElectronicsSuiteFuze()
+    {
+        var he = new OrdnanceExplosivePayload((int)TriggerTypes.Contact, 11, 10, 0.1, 10, 180);
+        var own = MissileWarheadSummary.Lines(he).ToDictionary(l => l.Label, l => l.Value);
+        Assert.That(own["Trigger"], Is.EqualTo("Contact (warhead's own)"));
+        Assert.That(own, Does.Not.ContainKey("Proximity standoff"));
+
+        var suite = new ElectronicsSuite((int)GuidanceTypes.Dumbfire, (int)MissileTargetClass.Ship, (int)TriggerTypes.Prox, 20);
+        var fuzed = MissileWarheadSummary.Lines(he, null, suite).ToDictionary(l => l.Label, l => l.Value);
+        Assert.That(fuzed["Trigger"], Is.EqualTo("Prox (electronics suite)"));
+        Assert.That(fuzed["Proximity standoff"], Is.EqualTo("20 m"));
     }
 
     [Test]

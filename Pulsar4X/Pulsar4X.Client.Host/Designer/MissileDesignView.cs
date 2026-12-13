@@ -331,8 +331,9 @@ namespace Pulsar4X.Client
     }
 
     /// <summary>
-    /// Checks fuze input. The engine fuzes a missile by its payload component's <see cref="TriggerTypes"/>: proximity at
-    /// the payload's own Proximity Standoff (<see cref="StandoffOf"/>), timer at the predicted intercept time. The delay
+    /// Checks fuze input. The engine fuzes a missile by its electronics suite's Trigger Type (a design from before the
+    /// fuze moved there: by each payload's own trigger), see <see cref="MissileWarheadSpec.FromComponents"/>: proximity
+    /// at the suite's Proximity Standoff (<see cref="StandoffOf"/>), timer at the predicted intercept time. The delay
     /// asked for here is not stored on the design yet, so it is reported against what will fly.
     /// </summary>
     public static class MissileFuzeCheck
@@ -350,13 +351,54 @@ namespace Pulsar4X.Client
         };
 
         /// <summary>
-        /// The proximity range a payload's warhead flies with, m: its Proximity Standoff, else (a payload from before it
-        /// existed) <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>; a bomb-pumped laser's detonation standoff.
+        /// The proximity range a payload's warhead flies with under the electronics fuze <paramref name="fuze"/>, m: the
+        /// suite's Proximity Standoff for HE and shaped charges (with no suite fuze, the payload's own), else
+        /// <see cref="MissileGuidanceDB.DefaultProximityRadius_m"/>; a bomb-pumped laser's detonation standoff; a
+        /// submunition bay's release range.
         /// </summary>
-        public static double StandoffOf(OrdnancePayloadAtb payload)
+        public static double StandoffOf(OrdnancePayloadAtb payload, ElectronicsSuite? fuze = null)
         {
-            var spec = MissileWarheadSpec.FromPayload(payload);
+            var spec = MissileWarheadSpec.FromPayload(payload, fuze);
             return spec.Standoff_m > 0 ? spec.Standoff_m : MissileGuidanceDB.DefaultProximityRadius_m;
+        }
+
+        /// <summary>
+        /// How the warheads go with the electronics fuze <paramref name="fuze"/>: a warning for a warhead that ignores it
+        /// (APHE and HESH need contact), a note for one that keeps its own range (bomb-pumped laser, submunition bay),
+        /// and a note when the suite sets no fuze at all.
+        /// </summary>
+        public static List<FuzeMessage> Conflicts(IEnumerable<OrdnancePayloadAtb> payloads, ElectronicsSuite? fuze)
+        {
+            var messages = new List<FuzeMessage>();
+            var list = payloads.ToList();
+            if (list.Count == 0)
+                return messages;
+            if (fuze?.Trigger is not { } trigger)
+            {
+                messages.Add(new(FuzeMessageLevel.Info, "The electronics suite sets no fuze: each warhead flies with its own trigger (Contact for a new HE or shaped charge warhead)."));
+                return messages;
+            }
+
+            bool contact = trigger is TriggerTypes.Contact or TriggerTypes.Depth;
+            foreach (var payload in list)
+            {
+                switch (payload)
+                {
+                    case OrdnanceApHePayload aphe when !contact:
+                        messages.Add(new(FuzeMessageLevel.Warning, $"The APHE warhead ignores the electronics suite's {trigger} fuze: it needs contact, then bursts {aphe.FuzeDelay_ms:0.##} ms after striking the hull. Use a Contact fuze."));
+                        break;
+                    case OrdnanceHeshPayload when !contact:
+                        messages.Add(new(FuzeMessageLevel.Warning, $"The HESH warhead ignores the electronics suite's {trigger} fuze: a squash head only works on contact. Use a Contact fuze."));
+                        break;
+                    case OrdnanceBombPumpedLaserPayload laser when trigger != TriggerTypes.Timer:
+                        messages.Add(new(FuzeMessageLevel.Info, $"The bomb-pumped laser fires at its own {laser.DetonationStandoff_m:0} m Detonation Standoff, not the suite's {trigger} fuze."));
+                        break;
+                    case OrdnanceSubmunitionsPayload bay when trigger != TriggerTypes.Timer:
+                        messages.Add(new(FuzeMessageLevel.Info, $"The submunition bay releases at its own {bay.ReleaseRange_m:0} m Release Range whatever the fuze."));
+                        break;
+                }
+            }
+            return messages;
         }
 
         /// <summary>The fuze mode a payload trigger flies as; null for a trigger with no flight behaviour (Depth).</summary>
@@ -418,7 +460,7 @@ namespace Pulsar4X.Client
                     if (FromTrigger(trigger) == null)
                         messages.Add(new(FuzeMessageLevel.Warning, $"A payload uses the {trigger} trigger, which does nothing in flight; it only goes off on contact (an APHE penetrator then bursts after its fuze delay)."));
                     else if (trigger != wanted)
-                        messages.Add(new(FuzeMessageLevel.Warning, $"A payload is built with the {trigger} trigger; the missile fuzes by the payload's trigger, not this setting. Pick a payload built for {mode}."));
+                        messages.Add(new(FuzeMessageLevel.Warning, $"A warhead flies with the {trigger} trigger (the electronics suite's Trigger Type, or the warhead's own on an older design), not this setting. Pick an electronics suite built for {mode}."));
                 }
             }
 
@@ -486,7 +528,8 @@ namespace Pulsar4X.Client
             OrdnanceShapedPayload => "Shaped charge",
             OrdnanceApHePayload => "Armour-piercing high explosive (APHE)",
             OrdnanceHeshPayload => "High explosive squash head (HESH)",
-            OrdnanceLaserPayload => "Bomb-pumped laser",
+            OrdnanceBombPumpedLaserPayload => "Bomb-pumped laser",
+            OrdnanceLaserPayload => "Laser (ship laser design)",
             OrdnanceSubmunitionsPayload => "Submunitions",
             _ => "Unknown",
         };
@@ -495,12 +538,15 @@ namespace Pulsar4X.Client
         public static double JetPenetration_m(double jetLength_m)
             => jetLength_m * Math.Sqrt(MissileImpactBuilder.LinerDensity_kgm3 / ReferenceArmourDensity_kgm3);
 
-        public static List<(string Label, string Value)> Lines(OrdnancePayloadAtb payload, Func<string, OrdnanceDesign?>? findOrdnance = null)
+        /// <param name="fuze">The missile's electronics suite fuze (<see cref="ElectronicsSuite.FuzeOf"/>); null: the payload's own trigger.</param>
+        public static List<(string Label, string Value)> Lines(OrdnancePayloadAtb payload, Func<string, OrdnanceDesign?>? findOrdnance = null,
+            ElectronicsSuite? fuze = null)
         {
+            var flying = MissileWarheadSpec.FromPayload(payload, fuze);
             var lines = new List<(string, string)>
             {
                 ("Type", KindOf(payload)),
-                ("Trigger", payload.Trigger.ToString()),
+                ("Trigger", fuze?.Trigger != null ? $"{flying.Trigger} (electronics suite)" : $"{flying.Trigger} (warhead's own)"),
                 ("Payload mass", $"{payload.Mass:0.##} kg"),
             };
             switch (payload)
@@ -511,19 +557,20 @@ namespace Pulsar4X.Client
                     lines.Add(("TNT equivalent", $"{he.TntEquivalentMass:0.##} kg"));
                     lines.Add(("Blast", $"{blast.Energy_J / 1e6:0.#} MJ, radius {blast.Radius_m:0.#} m"));
                     double fragTotal = he.FragmentMass * he.FragmentCount;
-                    lines.Add(("Fragments", $"{he.FragmentCount:0} x {he.FragmentMass * 1000:0.#} g"));
+                    double ballDiameter_mm = 2000 * MissileImpactBuilder.FragmentRadius_m(he.FragmentMass);
+                    lines.Add(("Fragments", $"{he.FragmentCount:0} round steel balls (BBs) x {he.FragmentMass * 1000:0.#} g, {ballDiameter_mm:0.#} mm across"));
                     lines.Add(("Fragment speed", $"{MissileImpactBuilder.FragmentSpeed_ms(fragTotal, he.TntEquivalentMass):0} m/s (plus closing speed)"));
                     lines.Add(("Fragment cone", $"{he.FragmentConeAngle:0}°"));
-                    if (he.Trigger == TriggerTypes.Prox)
-                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(he):0.#} m"));
+                    if (flying.Trigger == TriggerTypes.Prox)
+                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(he, fuze):0.#} m"));
                     break;
                 }
                 case OrdnanceShapedPayload shaped:
                 {
                     lines.Add(("TNT equivalent", $"{shaped.TntEquivalentMass:0.##} kg"));
                     lines.Add(("Liner", $"{shaped.LinerShape}: R {shaped.LinerRadius_mm:0.#} mm, H {shaped.LinerDepth_mm:0.#} mm, t {shaped.LinerThickness_mm:0.#} mm"));
-                    if (shaped.Trigger == TriggerTypes.Prox)
-                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(shaped):0.#} m"));
+                    if (flying.Trigger == TriggerTypes.Prox)
+                        lines.Add(("Proximity standoff", $"{MissileFuzeCheck.StandoffOf(shaped, fuze):0.#} m"));
                     var spec = MissileWarheadSpec.FromPayload(shaped);
                     var jet = MissileImpactBuilder.BuildShapedJet(spec, OVector3.Zero, OVector3.UnitX, OVector3.Zero);
                     if (jet != null && jet.Source == MissileKineticSource.EfpSlug)
@@ -555,6 +602,10 @@ namespace Pulsar4X.Client
                     lines.Add(("Explosive (TNT eq)", $"{hesh.TntEquivalentMass:0.##} kg, {hesh.TntEquivalentMass * MissileImpactBuilder.TntJoulesPerKg / 1e6:0.#} MJ"));
                     lines.Add(("Pad radius", $"{hesh.PadRadius_mm:0} mm"));
                     break;
+                case OrdnanceBombPumpedLaserPayload laser:
+                    lines.Add(("Rods", $"{laser.RodCount} x {laser.EnergyPerRod_J / 1e6:0.#} MJ"));
+                    lines.Add(("Detonation standoff", $"{laser.DetonationStandoff_m:0} m (the warhead's own)"));
+                    break;
                 case OrdnanceLaserPayload:
                     lines.Add(("Status", "Not delivered yet: flies as no warhead"));
                     break;
@@ -562,7 +613,7 @@ namespace Pulsar4X.Client
                 {
                     var child = findOrdnance != null && !string.IsNullOrEmpty(sub.DesignId) ? findOrdnance(sub.DesignId) : null;
                     lines.Add(("Carries", child != null ? $"{sub.Count} x {child.Name} ({child.WetMass:0.#} kg each)" : $"{sub.Count} x (unknown design)"));
-                    lines.Add(("Status", "Not delivered yet: flies as no warhead"));
+                    lines.Add(("Release range", $"{sub.ReleaseRange_m:0} m (the bay's own)"));
                     break;
                 }
             }
@@ -637,9 +688,21 @@ namespace Pulsar4X.Client
                     draft.Others.Add((part, count));
                 }
             }
-            if (draft.Payload != null && MissileStackView.PayloadOf(draft.Payload) is { } payload && MissileFuzeCheck.FromTrigger(payload.Trigger) is { } mode)
-                draft.Fuze = draft.Fuze with { Mode = mode, StandoffRange_m = MissileFuzeCheck.StandoffOf(payload) };
+            draft.SyncFuze();
             return draft;
+        }
+
+        /// <summary>
+        /// Sets the fuze to what will fly: the payload's trigger and proximity standoff under the electronics suite's fuze
+        /// (<see cref="ElectronicsSuite.FuzeOf"/>), or the payload's own with no suite fuze.
+        /// </summary>
+        public void SyncFuze()
+        {
+            if (Payload == null || MissileStackView.PayloadOf(Payload) is not { } payload)
+                return;
+            var fuze = ElectronicsSuite.FuzeOf(Components());
+            if (MissileFuzeCheck.FromTrigger(MissileWarheadSpec.FromPayload(payload, fuze).Trigger) is { } mode)
+                Fuze = Fuze with { Mode = mode, StandoffRange_m = MissileFuzeCheck.StandoffOf(payload, fuze) };
         }
     }
 }

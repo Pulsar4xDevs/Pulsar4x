@@ -22,9 +22,8 @@ namespace Pulsar4X.Tests.Weapons
         static readonly JsonSerializerSettings Settings = new() { ContractResolver = new NonPublicResolver() };
         static readonly ShipFacing NoseX = new(Vector3.UnitX, ShipFacing.FacingSource.Default);
 
-        static ComponentDesign Aphe(OrdnanceTestKit kit) => kit.Part("missile-payload", d =>
+        static ComponentDesign Aphe(OrdnanceTestKit kit) => kit.Part("missile-warhead-aphe", d =>
         {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.APHE);
             d.ComponentDesignProperties["Explosive Mass"].SetValueFromInput(4);
             d.ComponentDesignProperties["Penetrator Mass"].SetValueFromInput(30);
             d.ComponentDesignProperties["Penetrator Radius"].SetValueFromInput(50);
@@ -33,9 +32,8 @@ namespace Pulsar4X.Tests.Weapons
             d.ComponentDesignProperties["Internal Frag Mass"].SetValueFromInput(0.05);
         });
 
-        static ComponentDesign Hesh(OrdnanceTestKit kit) => kit.Part("missile-payload", d =>
+        static ComponentDesign Hesh(OrdnanceTestKit kit) => kit.Part("missile-warhead-hesh", d =>
         {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.HESH);
             d.ComponentDesignProperties["Explosive Mass"].SetValueFromInput(8);
             d.ComponentDesignProperties["Pad Radius"].SetValueFromInput(200);
         });

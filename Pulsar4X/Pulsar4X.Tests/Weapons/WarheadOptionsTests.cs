@@ -13,25 +13,16 @@ using Pulsar4X.Weapons;
 namespace Pulsar4X.Tests.Weapons
 {
     /// <summary>
-    /// Per-warhead proximity standoff (and its 50 m fallback for old designs and saves), the shaped charge's copper
-    /// liner and EFP option, and the electronics suite's target class.
+    /// The missile fuze on the electronics suite (trigger and proximity standoff, the warhead's own on older designs, and
+    /// the 50 m fallback for old saves), the shaped charge's copper liner and EFP option, and the suite's target class.
     /// </summary>
     [TestFixture]
     public class WarheadOptionsTests
     {
         static readonly JsonSerializerSettings Settings = new() { ContractResolver = new NonPublicResolver() };
 
-        static ComponentDesign ProxFrag(OrdnanceTestKit kit, double standoff_m) => kit.Part("missile-payload", d =>
+        static ComponentDesign Shaped(OrdnanceTestKit kit, LinerShapes shape) => kit.Part("missile-warhead-shaped", d =>
         {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
-            d.ComponentDesignProperties["Proximity Standoff"].SetValueFromInput(standoff_m);
-        });
-
-        static ComponentDesign Shaped(OrdnanceTestKit kit, LinerShapes shape) => kit.Part("missile-payload", d =>
-        {
-            d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Shaped);
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
             d.ComponentDesignProperties["Liner Shape"].SetValueFromInput((int)shape);
             d.ComponentDesignProperties["Explosive Mass"].SetValueFromInput(20);
             d.ComponentDesignProperties["Liner Radius"].SetValueFromInput(60);
@@ -51,22 +42,82 @@ namespace Pulsar4X.Tests.Weapons
             return guidance.ProximityRadius_m;
         }
 
+        /// <summary>The single warhead of a missile made of <paramref name="parts"/>, fuzed as it would fly.</summary>
+        static MissileWarheadSpec Flying(params ComponentDesign[] parts)
+            => MissileWarheadSpec.FromComponents(parts.Select(p => (p, 1)).ToList()).Single();
+
         // ---- proximity standoff ----
 
         [Test]
-        public void ProximityStandoff_FromTheTemplate_ArmsTheFuzeAtThatRange()
+        public void ProximityStandoff_FromTheElectronicsSuite_ArmsTheFuzeAtThatRange()
         {
             var kit = OrdnanceTestKit.Bare();
-            var payload = (OrdnanceExplosivePayload)Payload(ProxFrag(kit, 20));
-            Assert.That(payload.ProximityStandoff_m, Is.EqualTo(20));
+            var fuze = kit.Fuze(TriggerTypes.Prox, 20);
+            Assert.That(fuze.GetAttribute<ElectronicsSuite>().Trigger, Is.EqualTo(TriggerTypes.Prox));
+            Assert.That(fuze.GetAttribute<ElectronicsSuite>().ProximityStandoff_m, Is.EqualTo(20));
 
-            var spec = MissileWarheadSpec.FromPayload(payload);
+            var he = kit.Explosive();
+            Assert.That(Payload(he).Trigger, Is.EqualTo(TriggerTypes.Contact), "a warhead alone is contact fuzed");
+            var spec = Flying(he, fuze);
+            Assert.That(spec.Trigger, Is.EqualTo(TriggerTypes.Prox));
             Assert.That(spec.Standoff_m, Is.EqualTo(20));
             Assert.That(ArmedProximity(spec), Is.EqualTo(20));
 
-            var shaped = (OrdnanceShapedPayload)Payload(Shaped(kit, LinerShapes.Cone));
-            Assert.That(shaped.ProximityStandoff_m, Is.EqualTo(50), "template default");
-            Assert.That(ArmedProximity(MissileWarheadSpec.FromPayload(shaped)), Is.EqualTo(50));
+            var shaped = Flying(Shaped(kit, LinerShapes.Cone), kit.Fuze(TriggerTypes.Prox));
+            Assert.That(ArmedProximity(shaped), Is.EqualTo(50), "suite default");
+
+            Assert.That(ArmedProximity(Flying(he, kit.Fuze(TriggerTypes.Contact, 20))), Is.EqualTo(0), "a contact suite arms no proximity fuze");
+            Assert.That(ArmedProximity(Flying(he)), Is.EqualTo(0), "no suite: the warhead's own contact trigger");
+        }
+
+        [Test]
+        public void ElectronicsFuze_LeavesTheWarheadIntrinsicRangesAlone()
+        {
+            var kit = OrdnanceTestKit.Bare();
+            var prox = kit.Fuze(TriggerTypes.Prox, 20);
+
+            var laser = Flying(kit.Laser(), prox);
+            Assert.That(laser.Trigger, Is.EqualTo(TriggerTypes.Prox));
+            Assert.That(ArmedProximity(laser), Is.EqualTo(5000), "the laser fires at its own Detonation Standoff");
+            Assert.That(Flying(kit.Laser(), kit.Fuze(TriggerTypes.Contact)).Trigger, Is.EqualTo(TriggerTypes.Prox), "a laser never waits for contact");
+            Assert.That(Flying(kit.Laser(), kit.Fuze(TriggerTypes.Timer)).Trigger, Is.EqualTo(TriggerTypes.Timer));
+
+            var bay = Flying(kit.Bay("some-missile", 2, 1000), kit.Fuze(TriggerTypes.Contact));
+            Assert.That(ArmedProximity(bay), Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultReleaseRange_m), "the bay releases at its Release Range");
+
+            var aphe = Flying(kit.Part("missile-warhead-aphe", _ => { }), prox);
+            Assert.That(aphe.Trigger, Is.EqualTo(TriggerTypes.Depth), "APHE keeps contact plus its fuze delay");
+            Assert.That(aphe.FuzeDelay_s, Is.EqualTo(0.001).Within(1e-12));
+            Assert.That(ArmedProximity(aphe), Is.EqualTo(0));
+
+            var hesh = Flying(kit.Part("missile-warhead-hesh", _ => { }), prox);
+            Assert.That(hesh.Trigger, Is.EqualTo(TriggerTypes.Contact));
+            Assert.That(ArmedProximity(hesh), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void OlderDesign_WithNoElectronicsFuze_FliesWithTheWarheadsOwnTrigger()
+        {
+            // A warhead built before the fuze moved (trigger and standoff on the payload) with an old suite (no trigger).
+            var oldWarhead = new OrdnanceExplosivePayload((int)TriggerTypes.Prox, 11, 10, 0.1, 10, 180, 25);
+            var oldSuite = JsonConvert.DeserializeObject<ElectronicsSuite>(
+                JsonConvert.SerializeObject(new ElectronicsSuite((int)GuidanceTypes.Passive, (int)MissileTargetClass.Ship), Settings), Settings)!;
+            var json = JObject.Parse(JsonConvert.SerializeObject(oldSuite, Settings));
+            json.Remove("Trigger");
+            json.Remove("ProximityStandoff_m");
+            oldSuite = JsonConvert.DeserializeObject<ElectronicsSuite>(json.ToString(), Settings)!;
+            Assert.That(oldSuite.Trigger, Is.Null);
+
+            var spec = MissileWarheadSpec.FromPayload(oldWarhead, oldSuite);
+            Assert.That(spec.Trigger, Is.EqualTo(TriggerTypes.Prox));
+            Assert.That(ArmedProximity(spec), Is.EqualTo(25));
+
+            // A new suite's fuze drives the old warhead.
+            var newSuite = new ElectronicsSuite((int)GuidanceTypes.Passive, (int)MissileTargetClass.Ship, (int)TriggerTypes.Prox, 12);
+            Assert.That(ArmedProximity(MissileWarheadSpec.FromPayload(oldWarhead, newSuite)), Is.EqualTo(12));
+            var suiteBack = JsonConvert.DeserializeObject<ElectronicsSuite>(JsonConvert.SerializeObject(newSuite, Settings), Settings)!;
+            Assert.That(suiteBack.Trigger, Is.EqualTo(TriggerTypes.Prox));
+            Assert.That(suiteBack.ProximityStandoff_m, Is.EqualTo(12));
         }
 
         [Test]
@@ -88,7 +139,7 @@ namespace Pulsar4X.Tests.Weapons
         public void OldSavedPayloads_LoadWithDefaults_AndNewOnesRoundTrip()
         {
             var kit = OrdnanceTestKit.Bare();
-            var frag = (OrdnanceExplosivePayload)Payload(ProxFrag(kit, 25));
+            var frag = new OrdnanceExplosivePayload((int)TriggerTypes.Prox, 11, 10, 0.1, 10, 180, 25);
             var efp = (OrdnanceShapedPayload)Payload(Shaped(kit, LinerShapes.EFP));
 
             var fragBack = JsonConvert.DeserializeObject<OrdnanceExplosivePayload>(JsonConvert.SerializeObject(frag, Settings), Settings)!;
@@ -156,13 +207,55 @@ namespace Pulsar4X.Tests.Weapons
                     DetonationOffset_m = new Vector3(-20, 0, 0),
                     RelativeVelocity_ms = new Vector3(500, 0, 0),
                     Facing = Vector3.UnitX,
-                    Warheads = new[] { Spec(Shaped(kit, shape)), Spec(ProxFrag(kit, 20)) },
+                    Warheads = new[] { Spec(Shaped(kit, shape)), Spec(kit.Explosive()) },
                     Seed = 7,
                 });
                 var kinetic = DamageMissileImpactSink.ToDamageEvents(result, facing, 10).OfType<KineticHit>().ToList();
                 Assert.That(kinetic.Count(k => k.ProjectileMaterialKey == MissileImpactBuilder.LinerMaterialKey), Is.EqualTo(1), shape.ToString());
                 Assert.That(kinetic.Where(k => k.ProjectileMaterialKey == null), Is.Not.Empty, "fragments keep the engine's default");
             }
+        }
+
+        // ---- HE fragments: round steel balls ----
+
+        [Test]
+        public void HeFragments_AreRoundSteelBalls_SizedFromTheirMass()
+        {
+            var kit = OrdnanceTestKit.Bare();
+            var he = kit.Part("missile-warhead-he", d =>
+            {
+                d.ComponentDesignProperties["Frag Mass"].SetValueFromInput(0.02);
+                d.ComponentDesignProperties["Frag Count"].SetValueFromInput(40);
+            });
+            var spec = Spec(he);
+            double rho = MissileImpactBuilder.FragmentDensity_kgm3;
+            double expected = System.Math.Cbrt(3 * 0.02 / (4 * System.Math.PI * rho));
+            Assert.That(MissileImpactBuilder.FragmentRadius_m(0.02), Is.EqualTo(expected).Within(1e-15));
+            Assert.That(expected * 2000, Is.EqualTo(16.95).Within(0.01), "a 20 g steel ball is about 17 mm across");
+
+            var fragments = MissileImpactBuilder.BuildFragments(spec, Vector3.Zero, Vector3.UnitX, Vector3.Zero, 3);
+            Assert.That(fragments.Sum(f => f.Mass_kg * f.Count), Is.EqualTo(0.8).Within(1e-12));
+            foreach (var f in fragments)
+            {
+                Assert.That(f.Radius_m, Is.EqualTo(expected).Within(1e-15));
+                Assert.That(f.Length_m, Is.EqualTo(2 * f.Radius_m).Within(1e-15), "a ball, not a rod: as long as it is wide");
+                Assert.That(4.0 / 3 * System.Math.PI * System.Math.Pow(f.Radius_m, 3) * rho, Is.EqualTo(f.Mass_kg).Within(1e-12), "a sphere of its mass");
+            }
+
+            // Hits merged for the damage engine stay balls of their (larger) mass.
+            var merged = DamageMissileImpactSink.MergeFragmentHits(fragments.Select(f => (f, f.Count)).ToList(), 4);
+            Assert.That(merged, Has.Count.EqualTo(4));
+            foreach (var m in merged)
+            {
+                Assert.That(m.Radius_m, Is.EqualTo(MissileImpactBuilder.FragmentRadius_m(m.Mass_kg)).Within(1e-15));
+                Assert.That(m.Length_m, Is.EqualTo(2 * m.Radius_m).Within(1e-15));
+            }
+
+            // The template shows the ball's diameter from the same formula.
+            var designer = new ComponentDesigner(kit.Info.Data.ComponentTemplates["missile-warhead-he"], kit.Info.Data,
+                kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+            designer.ComponentDesignProperties["Frag Mass"].SetValueFromInput(0.02);
+            Assert.That(designer.ComponentDesignProperties["Frag Diameter"].Value, Is.EqualTo(expected * 2000).Within(1e-3));
         }
 
         // ---- target class ----
@@ -175,7 +268,7 @@ namespace Pulsar4X.Tests.Weapons
             var seeker = kit.Part("missile-electronics-suite", d => d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)MissileTargetClass.Missile));
             Assert.That(seeker.GetAttribute<ElectronicsSuite>().TargetClass, Is.EqualTo(MissileTargetClass.Missile));
 
-            var interceptor = kit.Missile("interceptor", 10, (kit.Srb(), 1), (ProxFrag(kit, 15), 1), (seeker, 1));
+            var interceptor = kit.Missile("interceptor", 10, (kit.Srb(), 1), (kit.Explosive(), 1), (seeker, 1));
             var shipMissile = kit.Missile("ship-killer", 10, (kit.Srb(), 1), (kit.Explosive(), 1));
             Assert.That(interceptor.TargetClass, Is.EqualTo(MissileTargetClass.Missile));
             Assert.That(shipMissile.TargetClass, Is.EqualTo(MissileTargetClass.Ship), "no suite: ship");

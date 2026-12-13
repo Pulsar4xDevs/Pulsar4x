@@ -227,7 +227,7 @@ namespace Pulsar4X.Weapons
         /// Otherwise the fragments, in the order given (the builder's seeded order, so the same burst always groups the
         /// same way), are split into <paramref name="maxHits"/> runs of as near equal a number as can be, and each run
         /// becomes one fragment of the run's total mass moving at its momentum-weighted mean velocity: total mass and
-        /// momentum are kept. A merged fragment is a steel sphere of its mass.
+        /// momentum are kept. A merged fragment is a round steel ball of its mass (<see cref="MissileImpactBuilder.FragmentRadius_m"/>).
         /// </summary>
         public static List<MissileKineticImpact> MergeFragmentHits(IReadOnlyList<(MissileKineticImpact impact, int count)> hits, int maxHits)
         {
@@ -277,7 +277,7 @@ namespace Pulsar4X.Weapons
                 }
 
                 Vector3 velocity = mass > 0 ? momentum / mass : first.RelativeVelocity_ms;
-                double radius = Math.Cbrt(3 * mass / (4 * Math.PI * MissileImpactBuilder.FragmentDensity_kgm3));
+                double radius = MissileImpactBuilder.FragmentRadius_m(mass);
                 merged.Add(new MissileKineticImpact
                 {
                     Source = MissileKineticSource.Fragment,

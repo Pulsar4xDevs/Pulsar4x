@@ -255,16 +255,16 @@ namespace Pulsar4X.Tests.Weapons
             var faction = FactionFactory.CreateBasicFaction(game, "Payloads", "PL", 0);
             faction.FactionOwnerID = faction.Id;
             var data = faction.GetDataBlob<FactionInfoDB>().Data;
-            data.Unlock("missile-payload");
+            foreach (var id in OrdnanceTestKit.WarheadTemplates)
+                data.Unlock(id);
             return (faction, data, faction.GetDataBlob<FactionTechDB>());
         }
 
-        static ComponentDesign PayloadDesign(int payloadType)
+        static ComponentDesign PayloadDesign(string templateId)
         {
             var (faction, data, techs) = PayloadFaction();
-            var designer = new ComponentDesigner(data.ComponentTemplates["missile-payload"], data, techs);
-            designer.ComponentDesignProperties["Payload Type"].SetValueFromInput(payloadType);
-            designer.Name = "payload-" + payloadType;
+            var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, techs);
+            designer.Name = "payload-" + templateId;
             ComponentDesigner.StartResearched = true;
             try { return designer.CreateDesign(faction); }
             finally { ComponentDesigner.StartResearched = false; }
@@ -273,7 +273,7 @@ namespace Pulsar4X.Tests.Weapons
         [Test]
         public void ShapedChargeTemplate_BuildsAShapedPayload_WithItsLinerAndMass()
         {
-            var design = PayloadDesign(1);
+            var design = PayloadDesign("missile-warhead-shaped");
             Assert.That(design.AttributesByType.ContainsKey(typeof(OrdnanceExplosivePayload)), Is.False);
             var shaped = (OrdnanceShapedPayload)design.AttributesByType[typeof(OrdnanceShapedPayload)];
 
@@ -293,7 +293,7 @@ namespace Pulsar4X.Tests.Weapons
         [Test]
         public void SubmunitionTemplate_BuildsWithAStringDesignId()
         {
-            var design = PayloadDesign((int)PayloadTypes.Submunitions);
+            var design = PayloadDesign("missile-warhead-submunitions");
             var sub = (OrdnanceSubmunitionsPayload)design.AttributesByType[typeof(OrdnanceSubmunitionsPayload)];
             Assert.That(sub.DesignId, Is.EqualTo(""));
             Assert.That(sub.Count, Is.EqualTo(4));

@@ -2,12 +2,12 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "missile-payload",
-      "Name": "Missile Payload",
+      "UniqueID": "missile-warhead-he",
+      "Name": "HE / Fragmentation Warhead",
       "Formulas": {
-        "Description": "Payload of a missile",
+        "Description": "High explosive in a case that breaks into round steel fragments (BBs). The missile's fuze is set on its electronics suite",
         "Mass": "PropertyValue('Mass')",
-        "Volume": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity') / 500, PropertyValue('Mass') / 1500)",
+        "Volume": "PropertyValue('Mass') / 1500",
         "HTK": "0.5",
         "CrewReq": "0",
         "ResearchCost": "0",
@@ -23,38 +23,9 @@
       "IndustryTypeID": "component-construction",
       "Properties": [
         {
-          "Name": "Mass",
-          "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
-          "GuiHint": "None",
-          "PropertyFormula": "PropertyValue('Mass0') + PropertyValue('Mass1') + PropertyValue('Mass2') + PropertyValue('Mass3') + PropertyValue('Mass4') + PropertyValue('Mass5')"
-        },
-        {
-          "Name": "Trigger Type",
-          "DescriptionFormula": "'When the payload goes off. APHE always uses Depth (contact, then its fuze delay) and HESH always Contact'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, false, true)",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.TriggerTypes",
-          "MaxFormula": "TechLevel('tech-triggers') + 3",
-          "MinFormula": "0",
-          "StepFormula": "1",
-          "PropertyFormula": "0"
-        },
-        {
-          "Name": "Payload Type",
-          "DescriptionFormula": "'Explosive, shaped charge, bomb-pumped X-ray laser, a submunition bay carrying smaller missiles, APHE (a penetrator that bursts inside the hull after a delay), or HESH (a squash head that throws spall off the inside of the plate)'",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.PayloadTypes",
-          "MaxFormula": "5",
-          "MinFormula": "0",
-          "StepFormula": "1",
-          "PropertyFormula": "0"
-        },
-        {
           "Name": "Explosive Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of explosive (the filler of an APHE penetrator, the plastic explosive of a HESH head)'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1 || PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, true, false)",
+          "DescriptionFormula": "'Mass of explosive'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "1",
@@ -66,15 +37,13 @@
           "Name": "TNT Equivalent",
           "Units": "kg",
           "DescriptionFormula": "'TNT eq of explosive mass'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1 || PropertyValue('Payload Type') = 4 || PropertyValue('Payload Type') = 5, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
         {
           "Name": "Frag Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass of individual fragments'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "DescriptionFormula": "'Mass of each fragment, a round steel ball (BB)'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "500",
           "MinFormula": "0",
@@ -82,9 +51,15 @@
           "PropertyFormula": "0.1"
         },
         {
+          "Name": "Frag Diameter",
+          "Units": "mm",
+          "DescriptionFormula": "'Diameter of each steel ball: a sphere of the fragment mass at 7850 kg/m^3'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000 * Pow(3 * PropertyValue('Frag Mass') / (4 * 3.14159265359 * 7850), 0.333333333)"
+        },
+        {
           "Name": "Frag Count",
-          "DescriptionFormula": "'Number of individual fragments'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "DescriptionFormula": "'Number of steel balls'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "500",
           "MinFormula": "0",
@@ -93,9 +68,8 @@
         },
         {
           "Name": "Frag Cone Angle",
-          "Units": "kg",
-          "DescriptionFormula": "'Cone angle, larger is more efficent per fragment'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
+          "Units": "Degrees",
+          "DescriptionFormula": "'Full angle of the cone the balls are thrown into; larger is more efficent per fragment'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "360",
           "MinFormula": "45",
@@ -103,36 +77,66 @@
           "PropertyFormula": "180"
         },
         {
-          "Name": "Proximity Standoff",
-          "Units": "m",
-          "DescriptionFormula": "'With a proximity trigger the warhead goes off this far from the target. Small (10-30 m) suits an anti-missile interceptor'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0 || PropertyValue('Payload Type') = 1, true, false)",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "10000",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "50"
-        },
-        {
-          "Name": "Mass0",
+          "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Explosive plus the steel balls'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 0, PropertyValue('Explosive Mass') + PropertyValue('Frag Mass') * PropertyValue('Frag Count'), 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Frag Mass') * PropertyValue('Frag Count')"
         },
         {
           "Name": "ExplDataBlob",
           "DescriptionFormula": "''",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 0, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass0'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'), PropertyValue('Proximity Standoff'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Frag Mass'), PropertyValue('Frag Count'), PropertyValue('Frag Cone Angle'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceExplosivePayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-shaped",
+      "Name": "Shaped Charge Warhead",
+      "Formulas": {
+        "Description": "Explosive behind a copper liner: a cone makes a HEAT jet, a dish an EFP slug. The missile's fuze is set on its electronics suite",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
         {
           "Name": "Liner Shape",
           "DescriptionFormula": "'Cone: a fast, thin HEAT jet. EFP: a dish that folds into a compact slug at 2-3 km/s, which keeps its punch at long standoff'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "Pulsar4X.DataStructures.LinerShapes",
           "MaxFormula": "1",
@@ -144,7 +148,6 @@
           "Name": "Liner Radius",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "500",
           "MinFormula": "0.01",
@@ -156,7 +159,6 @@
           "Name": "Liner Cone Height",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "180",
           "MinFormula": "25",
@@ -167,7 +169,6 @@
           "Name": "Liner Thickness",
           "Units": "mm",
           "DescriptionFormula": "'Affects the shape and velocity of the slug'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10",
           "MinFormula": "1",
@@ -189,25 +190,49 @@
           "PropertyFormula": "PropertyValue('Liner Thickness') * 3.14159265359 * PropertyValue('Liner Radius') * Sqrt( Pow(PropertyValue('Liner Cone Height'),2) + Pow(PropertyValue('Liner Radius'),2) )"
         },
         {
-          "Name": "Mass1",
+          "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Total Mass of the payload'",
+          "DescriptionFormula": "'Explosive plus the copper liner'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 1, PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * PropertyValue('LinerDensity') / 1000000000, 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('LinerVolume') * PropertyValue('LinerDensity') / 1000000000"
         },
         {
           "Name": "ShapeDataBlob",
           "DescriptionFormula": "''",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 1, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass1'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'), PropertyValue('Proximity Standoff'), PropertyValue('Liner Shape'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Liner Radius'), PropertyValue('Liner Cone Height'), PropertyValue('Liner Thickness'), 0, PropertyValue('Liner Shape'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceShapedPayload"
-        },
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-laser",
+      "Name": "Bomb-Pumped Laser Warhead",
+      "Formulas": {
+        "Description": "A nuclear device that pumps X-ray lasing rods. Fires at its Detonation Standoff; a Timer fuze on the electronics suite fires it that far before the expected intercept",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
         {
           "Name": "Device Yield",
           "Units": "kt",
           "DescriptionFormula": "'Yield of the nuclear device that pumps the laser rods, kilotons of TNT'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000",
           "MinFormula": "0.1",
@@ -218,7 +243,6 @@
         {
           "Name": "Rod Count",
           "DescriptionFormula": "'Number of lasing rods; each is one beam, and they can be shared over ships in reach'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "64",
           "MinFormula": "1",
@@ -228,7 +252,6 @@
         {
           "Name": "Lasing Efficiency",
           "DescriptionFormula": "'Fraction of the yield that leaves as X-ray laser light, all rods together'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "0.001"
         },
@@ -236,7 +259,6 @@
           "Name": "Energy Per Rod",
           "Units": "J",
           "DescriptionFormula": "'Energy each rod emits'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Device Yield') * 4184000000000 * PropertyValue('Lasing Efficiency') / PropertyValue('Rod Count')"
         },
@@ -244,7 +266,6 @@
           "Name": "Laser Wavelength",
           "Units": "nm",
           "DescriptionFormula": "'X-ray wavelength of the rods'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10",
           "MinFormula": "0.1",
@@ -256,7 +277,6 @@
           "Name": "Rod Divergence",
           "Units": "microrad",
           "DescriptionFormula": "'Half-angle spread of each beam; the spot grows by this times the distance'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000",
           "MinFormula": "1",
@@ -268,15 +288,13 @@
           "Name": "Rod Radius",
           "Units": "mm",
           "DescriptionFormula": "'Radius of each beam as it leaves its rod'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "5"
         },
         {
           "Name": "Detonation Standoff",
           "Units": "m",
-          "DescriptionFormula": "'The device fires this far from the target (proximity trigger), or this far before the expected intercept (timer trigger)'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
+          "DescriptionFormula": "'The device fires this far from the target (proximity), or this far before the expected intercept (a Timer fuze on the electronics suite)'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "100000",
           "MinFormula": "100",
@@ -288,7 +306,6 @@
           "Name": "Max Effective Standoff",
           "Units": "m",
           "DescriptionFormula": "'A rod does nothing to a hull further away than this'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000000",
           "MinFormula": "1000",
@@ -297,30 +314,53 @@
           "PropertyFormula": "50000"
         },
         {
-          "Name": "Mass2",
+          "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Device of 100 kg per cube root of a kiloton, plus 5 kg per rod'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 2, 100 * Pow(PropertyValue('Device Yield'), 0.333333333) + 5 * PropertyValue('Rod Count'), 0)"
+          "PropertyFormula": "100 * Pow(PropertyValue('Device Yield'), 0.333333333) + 5 * PropertyValue('Rod Count')"
         },
         {
           "Name": "LaserDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 2, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass2'), PropertyValue('Device Yield'), PropertyValue('Rod Count'), PropertyValue('Lasing Efficiency'), PropertyValue('Laser Wavelength'), PropertyValue('Rod Divergence'), PropertyValue('Rod Radius'), PropertyValue('Detonation Standoff'), PropertyValue('Max Effective Standoff'))",
+          "PropertyFormula": "AtbConstrArgs(2, PropertyValue('Mass'), PropertyValue('Device Yield'), PropertyValue('Rod Count'), PropertyValue('Lasing Efficiency'), PropertyValue('Laser Wavelength'), PropertyValue('Rod Divergence'), PropertyValue('Rod Radius'), PropertyValue('Detonation Standoff'), PropertyValue('Max Effective Standoff'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceBombPumpedLaserPayload"
-        },
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-submunitions",
+      "Name": "Submunitions Bay",
+      "Formulas": {
+        "Description": "A bay of smaller missiles, released at the Release Range",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Bay Capacity') / 500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
         {
           "Name": "Submunition Type",
           "DescriptionFormula": "'Missile design the bay carries. It must already exist, fit the bay, and not carry this design'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiOrdnanceSelectionList",
           "PropertyFormula": "''"
         },
         {
           "Name": "Submunition Count",
           "DescriptionFormula": "'Number of missiles in this bay'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "64",
           "MinFormula": "1",
@@ -331,7 +371,6 @@
           "Name": "Bay Capacity",
           "Units": "kg",
           "DescriptionFormula": "'Most wet mass of carried missiles the bay takes; also its volume'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "100000",
           "MinFormula": "10",
@@ -343,7 +382,6 @@
           "Name": "Release Range",
           "Units": "m",
           "DescriptionFormula": "'The bus releases its missiles this far from the target'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "200000",
           "MinFormula": "100",
@@ -355,7 +393,6 @@
           "Name": "Ejection Speed",
           "Units": "m/s",
           "DescriptionFormula": "'Speed each missile is pushed off the bus at'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "200",
           "MinFormula": "1",
@@ -366,7 +403,6 @@
           "Name": "Ejection Cone",
           "Units": "Degrees",
           "DescriptionFormula": "'Half-angle of the cone round the bus heading the missiles are pushed into'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "90",
           "MinFormula": "0",
@@ -377,7 +413,6 @@
           "Name": "Retarget Radius",
           "Units": "m",
           "DescriptionFormula": "'Hostile ships this close to the target share the released missiles; 0 sends them all at the target'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "500000",
           "MinFormula": "0",
@@ -385,24 +420,66 @@
           "PropertyFormula": "50000"
         },
         {
-          "Name": "Mass3",
+          "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Bay structure, a tenth of its capacity; the carried missiles add their own mass'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 3, PropertyValue('Bay Capacity') * 0.1, 0)"
+          "PropertyFormula": "PropertyValue('Bay Capacity') * 0.1"
         },
         {
           "Name": "SubmDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 3, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Trigger Type'), PropertyValue('Mass3'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'), PropertyValue('Bay Capacity'), PropertyValue('Release Range'), PropertyValue('Ejection Speed'), PropertyValue('Ejection Cone'), PropertyValue('Retarget Radius'))",
+          "PropertyFormula": "AtbConstrArgs(2, PropertyValue('Mass'), PropertyValue('Submunition Type'), PropertyValue('Submunition Count'), PropertyValue('Bay Capacity'), PropertyValue('Release Range'), PropertyValue('Ejection Speed'), PropertyValue('Ejection Cone'), PropertyValue('Retarget Radius'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceSubmunitionsPayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-aphe",
+      "Name": "APHE Warhead",
+      "Formulas": {
+        "Description": "Armour-piercing high explosive: a hard penetrator whose filler bursts inside the hull a Fuze Delay after it strikes. Contact only",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the filler explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
         {
           "Name": "Penetrator Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of the hardened steel penetrator that carries the filler; its case breaks into the internal fragments'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000",
           "MinFormula": "1",
@@ -414,7 +491,6 @@
           "Name": "Penetrator Radius",
           "Units": "mm",
           "DescriptionFormula": "'Radius of the penetrator; narrower punches deeper for its mass'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "300",
           "MinFormula": "5",
@@ -426,7 +502,6 @@
           "Name": "Fuze Delay",
           "Units": "ms",
           "DescriptionFormula": "'Time from striking the hull to the burst; the penetrator travels on at the closing speed meanwhile'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "50",
           "MinFormula": "0.01",
@@ -437,7 +512,6 @@
         {
           "Name": "Internal Frag Count",
           "DescriptionFormula": "'Fragments the penetrator case breaks into at the burst, thrown out all round inside the hull'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "1000",
           "MinFormula": "0",
@@ -448,7 +522,6 @@
           "Name": "Internal Frag Mass",
           "Units": "kg",
           "DescriptionFormula": "'Mass of each internal fragment; all together are at most the penetrator mass'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10",
           "MinFormula": "0.001",
@@ -457,24 +530,66 @@
           "PropertyFormula": "0.1"
         },
         {
-          "Name": "Mass4",
+          "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Penetrator plus filler'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 4, PropertyValue('Explosive Mass') + PropertyValue('Penetrator Mass'), 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass') + PropertyValue('Penetrator Mass')"
         },
         {
           "Name": "ApHeDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 4, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(3, PropertyValue('Mass4'), PropertyValue('Penetrator Mass'), PropertyValue('Penetrator Radius'), PropertyValue('TNT Equivalent'), PropertyValue('Fuze Delay'), PropertyValue('Internal Frag Count'), PropertyValue('Internal Frag Mass'))",
+          "PropertyFormula": "AtbConstrArgs(3, PropertyValue('Mass'), PropertyValue('Penetrator Mass'), PropertyValue('Penetrator Radius'), PropertyValue('TNT Equivalent'), PropertyValue('Fuze Delay'), PropertyValue('Internal Frag Count'), PropertyValue('Internal Frag Mass'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceApHePayload"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "missile-warhead-hesh",
+      "Name": "HESH Warhead",
+      "Formulas": {
+        "Description": "High explosive squash head: plastic explosive that spreads on the hull and throws spall off the inside of the plate. Contact only",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "PropertyValue('Mass') / 1500",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 8"
+      },
+      "ComponentType": "Weapon",
+      "MountType": "Missile",
+      "CargoTypeID": "ordnance-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Explosive Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the plastic explosive'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "TNT Equivalent",
+          "Units": "kg",
+          "DescriptionFormula": "'TNT eq of explosive mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Explosive Mass') * TechData('tech-high-explosives')"
         },
         {
           "Name": "Pad Radius",
           "Units": "mm",
           "DescriptionFormula": "'Radius of the patch of hull the plastic explosive spreads over before it goes off'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 5, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000",
           "MinFormula": "10",
@@ -483,17 +598,16 @@
           "PropertyFormula": "150"
         },
         {
-          "Name": "Mass5",
+          "Name": "Mass",
           "Units": "kg",
           "DescriptionFormula": "'Plastic explosive'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Payload Type') = 5, PropertyValue('Explosive Mass'), 0)"
+          "PropertyFormula": "PropertyValue('Explosive Mass')"
         },
         {
           "Name": "HeshDataBlob",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Payload Type') = 5, true, false)",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass5'), PropertyValue('TNT Equivalent'), PropertyValue('Pad Radius'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Mass'), PropertyValue('TNT Equivalent'), PropertyValue('Pad Radius'))",
           "AttributeType": "Pulsar4X.Weapons.OrdnanceHeshPayload"
         }
       ]
@@ -614,6 +728,28 @@
           "PropertyFormula": "0"
         },
         {
+          "Name": "Trigger Type",
+          "DescriptionFormula": "'The missile fuze. Contact: on hitting the target. Prox: inside the Proximity Standoff. Timer: at the predicted intercept. A bomb-pumped laser fires at its own Detonation Standoff, a submunition bay releases at its Release Range, and APHE and HESH warheads need contact'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName" : "Pulsar4X.DataStructures.TriggerTypes",
+          "MaxFormula": "TechLevel('tech-triggers') + 3",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Proximity Standoff",
+          "Units": "m",
+          "DescriptionFormula": "'With a Prox trigger an HE or shaped charge warhead goes off this far from the target. Small (10-30 m) suits an anti-missile interceptor'",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Trigger Type') = 2, true, false)",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "50"
+        },
+        {
           "Name": "Antenna Size",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "m^2",
@@ -712,9 +848,9 @@
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TargetClass)'",
+          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TargetClass, int TriggerType, double ProximityStandoff_m)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'), PropertyValue('Target Class'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'), PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'))",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {

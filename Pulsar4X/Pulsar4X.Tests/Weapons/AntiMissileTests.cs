@@ -159,15 +159,9 @@ namespace Pulsar4X.Tests.Weapons
             var kit = OrdnanceTestKit.Quickstart();
             kit.Info.Data.Unlock("missile-launcher");
             kit.Info.Data.Unlock("ordnance-cargo-hold");
-            kit.Info.Data.Unlock("missile-electronics-suite");
-            var seeker = kit.Part("missile-electronics-suite", d => d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)MissileTargetClass.Missile));
-            var warhead = kit.Part("missile-payload", d =>
-            {
-                d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive);
-                d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
-                d.ComponentDesignProperties["Proximity Standoff"].SetValueFromInput(15);
-            });
-            var interceptor = kit.Missile("interceptor", 40, (kit.Srb(), 1), (warhead, 1), (seeker, 1));
+            // The fuze is on the seeker (electronics suite): proximity at 15 m.
+            var seeker = kit.Fuze(TriggerTypes.Prox, 15, MissileTargetClass.Missile);
+            var interceptor = kit.Missile("interceptor", 40, (kit.Srb(), 1), (kit.Explosive(), 1), (seeker, 1));
             Assume.That(interceptor.IsValid, Is.True, string.Join("; ", interceptor.ValidationErrors));
             Assume.That(interceptor.DeltaV_ms, Is.GreaterThan(500));
 
@@ -214,7 +208,7 @@ namespace Pulsar4X.Tests.Weapons
             var sent = rig.InterceptorsAt(incoming);
             Assert.That(sent, Has.Count.EqualTo(PointDefenceDB.DefaultShotsPerIncoming), "one per launcher, two wanted");
             Assert.That(sent.Select(g => g.OwningEntity!.FactionOwnerID), Is.All.EqualTo(rig.Defender.FactionOwnerID));
-            Assert.That(sent.Select(g => g.ProximityRadius_m), Is.All.EqualTo(15), "the warhead's own standoff");
+            Assert.That(sent.Select(g => g.ProximityRadius_m), Is.All.EqualTo(15), "the seeker's fuze standoff");
             Assert.That(rig.Pd.Interceptors.Select(a => a.TargetId), Is.All.EqualTo(incoming.Id));
             Assert.That(rig.Stock, Is.EqualTo(8));
 
@@ -311,9 +305,8 @@ namespace Pulsar4X.Tests.Weapons
             MissileImpactSinks.Register(rig.Kit.Game, new DamageMissileImpactSink(rig.Kit.Game));
 
             // A contact-fuzed interceptor of the kit's faction flying straight through the missile: the body strikes it.
-            var contactWarhead = rig.Kit.Part("missile-payload", d =>
-                d.ComponentDesignProperties["Payload Type"].SetValueFromInput((int)PayloadTypes.Explosive));
-            var rammer = rig.Kit.Missile("rammer", 40, (rig.Kit.Srb(), 1), (contactWarhead, 1), (rig.Interceptor.Components.Last().design, 1));
+            var contactSeeker = rig.Kit.Fuze(TriggerTypes.Contact, targetClass: MissileTargetClass.Missile);
+            var rammer = rig.Kit.Missile("rammer", 40, (rig.Kit.Srb(), 1), (rig.Kit.Explosive(), 1), (contactSeeker, 1));
             Assume.That(rammer.TargetClass, Is.EqualTo(MissileTargetClass.Missile));
             var interceptor = rig.Kit.MissileInFlight(rammer, incoming, new Vector3(-1_000, 0, 0));
             new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
