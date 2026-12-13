@@ -953,6 +953,46 @@ public sealed record InstallationGroup(
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
     bool CanStore);
 
+/// <summary>
+/// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
+/// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
+/// </summary>
+public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots) : IComponentView;
+
+/// <summary>
+/// All installations of one design: a grid of <paramref name="Cells"/>, each one copy of the facility at
+/// <paramref name="CellLengthM"/> x <paramref name="CellWidthM"/>, drawn with <paramref name="Zones"/>.
+/// (<paramref name="MinX"/>, <paramref name="MinY"/>, <paramref name="LengthM"/>, <paramref name="WidthM"/>) is the lot's rectangle.
+/// </summary>
+public sealed record ColonyLotView(
+    string DesignId,
+    string Name,
+    string TemplateName,
+    string Kind,
+    int Count,
+    int OperationalCount,
+    double CellLengthM,
+    double CellWidthM,
+    double HeightM,
+    double UnitMassKg,
+    double MinX,
+    double MinY,
+    double LengthM,
+    double WidthM,
+    IReadOnlyList<ColonyCellView> Cells,
+    IReadOnlyList<ColonyZoneView> Zones);
+
+/// <summary>One drawn copy of a facility, centred at (<paramref name="CentreX"/>, <paramref name="CentreY"/>), standing for <paramref name="Units"/> installations.</summary>
+public sealed record ColonyCellView(double CentreX, double CentreY, int Units);
+
+/// <summary>
+/// One zone of a facility's shape, as a rectangle about the cell's centre in metres (+X east, +Y north).
+/// <paramref name="Op"/> is "rect", "shell", "disc" or "bell"; <paramref name="RimM"/> is a shell's wall. <paramref name="Materials"/>
+/// lists the zone's resources, heaviest first; <paramref name="MassShare"/> is its share of the facility's mass.
+/// </summary>
+public sealed record ColonyZoneView(string Id, string Op, double MinX, double MinY, double MaxX, double MaxY, double RimM,
+    string? Contents, string Materials, double MassShare);
+
 /// <summary>What an external part of a ship is, for the map's colouring. From the component's layout category.</summary>
 public enum ExternalPartKind : byte
 {

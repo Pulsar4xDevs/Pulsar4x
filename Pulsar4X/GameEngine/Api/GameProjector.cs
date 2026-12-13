@@ -371,6 +371,8 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power) ? ToColonyPowerView(power, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() && e.TryGetDataBlob<ComponentInstancesDB>(out var cil)
+                ? ToColonyLayoutView(cil, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToCrewMarketView(e, f) : null,
@@ -1687,6 +1689,31 @@ namespace Pulsar4X.Engine.Api
             CommandSpanKind.Neighbor => CommandSpanLabels.Neighbor,
             _ => CommandSpanLabels.Body,
         };
+
+        private sealed class ColonyLayoutCache
+        {
+            public string Signature = "";
+            public ColonyLayoutView? View;
+        }
+
+        // One layout view per colony, rebuilt only when its installations change (see ColonyLayoutViews.Signature).
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComponentInstancesDB, ColonyLayoutCache> ColonyLayoutCaches = new();
+
+        private static ColonyLayoutView ToColonyLayoutView(ComponentInstancesDB ci, Entity entity)
+        {
+            var cache = ColonyLayoutCaches.GetValue(ci, _ => new ColonyLayoutCache());
+            string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
+            lock (cache)
+            {
+                if (cache.View == null || cache.Signature != signature)
+                {
+                    var layout = Pulsar4X.Colonies.Layout.ColonyLayoutBuilder.Build(ci, entity.Manager?.Game?.StartingGameData);
+                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout);
+                    cache.Signature = signature;
+                }
+                return cache.View;
+            }
+        }
 
         private static InstallationsView ToInstallationsView(ComponentInstancesDB ci, Entity entity)
         {

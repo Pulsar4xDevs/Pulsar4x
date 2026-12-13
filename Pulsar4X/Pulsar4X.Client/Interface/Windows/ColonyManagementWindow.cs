@@ -20,6 +20,7 @@ namespace Pulsar4X.Client
 
         private ColonyProductionDisplay? _productionDisplay;
         private ColonyConstructionDisplay? _constructionDisplay;
+        private ColonyLayoutDisplay? _layoutDisplay;
         private int _logShownId = -1;
         private int _logShownCount = -1;
         private readonly Dictionary<int, int> _academyRecruits = new();
@@ -325,6 +326,13 @@ namespace Pulsar4X.Client
                 {
                     ColonyPowerDisplay.Display(power, selectedColony.Id,
                         ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Only the owner is sent the layout, so the tab shows for own colonies only.
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
+                {
+                    _layoutDisplay ??= new ColonyLayoutDisplay();
+                    _layoutDisplay.Display(selectedColony.Id, layout);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))
