@@ -40,7 +40,9 @@ public sealed record NewGameOptions(
     /// Galaxy shape, link counts and the starting-system band. Null takes the defaults. Its StarCount is ignored: the
     /// procedural star count is <see cref="MaxSystems"/> minus the enabled pre-made systems (at least one).
     /// </summary>
-    GalaxyGraphSettings? Galaxy = null);
+    GalaxyGraphSettings? Galaxy = null,
+    /// <summary>With <see cref="EleStart"/>: years from the start to the doom asteroid's impact on the starting body.</summary>
+    double DoomAsteroidYears = AsteroidFactory.DefaultDoomYears);
 
 /// <summary>A started game: the player faction, its starting system and body.</summary>
 public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System, Entity Body);
@@ -363,7 +365,7 @@ public static class GameSetup
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
+            AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody, request.DoomAsteroidYears);
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);

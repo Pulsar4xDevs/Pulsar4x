@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Pulsar4X.Datablobs;
+
+namespace Pulsar4X.DoomAsteroid;
+
+/// <summary>Where a doom asteroid's story stands.</summary>
+public enum DoomAsteroidState
+{
+    /// <summary>On course for its target.</summary>
+    Inbound,
+    /// <summary>Pushed off course: it will miss the target.</summary>
+    Deflected,
+    /// <summary>Broken up by weapons below <see cref="DoomsdayAsteroidDB.ShatterIntegrity"/>: the pieces are too small to matter.</summary>
+    Shattered,
+    /// <summary>It reached the target.</summary>
+    Impacted,
+}
+
+/// <summary>
+/// An asteroid placed on a collision course with a body (Earth in a Sol start; see <see cref="Pulsar4X.Galaxy.AsteroidFactory.CreateDoomAsteroid"/>).
+/// Holds the predicted impact, what weapons have done to it (mass, integrity, deflection), the health of its SandSim impact-site
+/// scene (<see cref="AsteroidSceneBuilder"/>), and the alien guidance core buried in it that a survey finds (<see cref="DoomAsteroidScan"/>).
+/// </summary>
+public class DoomsdayAsteroidDB : BaseDataBlob
+{
+    /// <summary>Integrity at or below which the rock counts as shattered.</summary>
+    public const double ShatterIntegrity = 0.0;
+
+    [JsonProperty] public int TargetBodyId { get; internal set; }
+    [JsonProperty] public string TargetName { get; internal set; } = "";
+    [JsonProperty] public DateTime PredictedImpactDate { get; internal set; }
+
+    [JsonProperty] public double InitialMassKg { get; internal set; }
+    [JsonProperty] public double MassKg { get; internal set; }
+    [JsonProperty] public double RadiusM { get; internal set; }
+    /// <summary>Speed relative to the target at impact, m/s.</summary>
+    [JsonProperty] public double ImpactSpeedMs { get; internal set; }
+
+    /// <summary>
+    /// Catastrophic disruption threshold Q*D, J/kg: the energy per kilogram that leaves no fragment bigger than half the mass.
+    /// About 1e3 J/kg for a 1 km rubble-pile rock (Benz &amp; Asphaug 1999; Jutzi et al. 2010).
+    /// </summary>
+    [JsonProperty] public double DisruptionEnergyJPerKg { get; internal set; } = 1e3;
+
+    /// <summary>Weapon energy that has reached the rock so far, J.</summary>
+    [JsonProperty] public double DeliveredEnergyJ { get; internal set; }
+
+    /// <summary>Momentum change the hits gave the rock so far, m/s (with the ejecta enhancement <see cref="DoomAsteroidDamage.MomentumEnhancement"/>).</summary>
+    [JsonProperty] public double DeflectionDeltaVMs { get; internal set; }
+
+    [JsonProperty] public DoomAsteroidState State { get; internal set; } = DoomAsteroidState.Inbound;
+
+    /// <summary>Number of weapon batches resolved on it.</summary>
+    [JsonProperty] public int HitCount { get; internal set; }
+
+    /// <summary>Health 0..1 of each slot of the impact-site scene (<see cref="AsteroidSceneBuilder"/>); a missing slot is whole.</summary>
+    [JsonProperty] public Dictionary<string, float> SceneHealth { get; internal set; } = new();
+
+    /// <summary>The damage engine's own blob for the impact-site scene, when it keeps one.</summary>
+    [JsonProperty] public string BlobEngineId { get; internal set; } = "";
+    [JsonProperty] public string BlobEngineVersion { get; internal set; } = "";
+    [JsonProperty] public string BlobSceneHash { get; internal set; } = "";
+    [JsonProperty] public byte[]? EngineBlob { get; internal set; }
+    [JsonProperty] public int BlobSchema { get; internal set; }
+
+    /// <summary>What the alien device buried in the rock is.</summary>
+    [JsonProperty] public string AlienDeviceName { get; internal set; } = "Alien guidance core";
+
+    /// <summary>Factions that have found the alien device (by survey or scan), with the date each found it.</summary>
+    [JsonProperty] public Dictionary<int, DateTime> AlienTechFoundBy { get; internal set; } = new();
+
+    /// <summary>True once weapons have destroyed the alien device's slot of the impact-site scene.</summary>
+    [JsonProperty] public bool AlienCoreDestroyed { get; internal set; }
+
+    /// <summary>
+    /// 0..1: how much of the disruption energy the rock can still take. 1 untouched, 0 shattered.
+    /// 1 - delivered / (Q*D × current mass).
+    /// </summary>
+    public double Integrity => MassKg <= 0 ? 0 : Math.Clamp(1 - DeliveredEnergyJ / (DisruptionEnergyJPerKg * MassKg), 0, 1);
+
+    /// <summary>True while it is still going to hit.</summary>
+    public bool IsThreat => State == DoomAsteroidState.Inbound;
+
+    public DoomsdayAsteroidDB() { }
+
+    public DoomsdayAsteroidDB(DoomsdayAsteroidDB other)
+    {
+        TargetBodyId = other.TargetBodyId;
+        TargetName = other.TargetName;
+        PredictedImpactDate = other.PredictedImpactDate;
+        InitialMassKg = other.InitialMassKg;
+        MassKg = other.MassKg;
+        RadiusM = other.RadiusM;
+        ImpactSpeedMs = other.ImpactSpeedMs;
+        DisruptionEnergyJPerKg = other.DisruptionEnergyJPerKg;
+        DeliveredEnergyJ = other.DeliveredEnergyJ;
+        DeflectionDeltaVMs = other.DeflectionDeltaVMs;
+        State = other.State;
+        HitCount = other.HitCount;
+        SceneHealth = new Dictionary<string, float>(other.SceneHealth);
+        BlobEngineId = other.BlobEngineId;
+        BlobEngineVersion = other.BlobEngineVersion;
+        BlobSceneHash = other.BlobSceneHash;
+        EngineBlob = (byte[]?)other.EngineBlob?.Clone();
+        BlobSchema = other.BlobSchema;
+        AlienDeviceName = other.AlienDeviceName;
+        AlienTechFoundBy = new Dictionary<int, DateTime>(other.AlienTechFoundBy);
+        AlienCoreDestroyed = other.AlienCoreDestroyed;
+    }
+
+    public override object Clone() => new DoomsdayAsteroidDB(this);
+}

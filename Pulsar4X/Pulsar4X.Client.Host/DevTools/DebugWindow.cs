@@ -631,6 +631,8 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Remaining HP: " + dmgDB.Health.ToString());
                             }
                         }
+
+                        DoomAsteroidTools(SelectedEntity);
                     }
 
                     ImGui.EndChild();
@@ -1350,6 +1352,28 @@ namespace Pulsar4X.Client
             BorderGroup.End(137);
             ImGui.Unindent(5);
 
+        }
+
+        /// <summary>
+        /// Dev tools for a doom asteroid: its state, a scan for the player's faction, and impact now (no 50-year wait).
+        /// The entity may be the asteroid itself or a sensor contact on it.
+        /// </summary>
+        static void DoomAsteroidTools(Entity selected)
+        {
+            var entity = selected.TryGetDataBlob<SensorInfoDB>(out var contact) ? contact.DetectedEntity : selected;
+            if (!entity.IsValid || !entity.TryGetDataBlob<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>(out var doom))
+                return;
+            ImGui.Separator();
+            ImGui.Text($"Doom asteroid: {doom.State}, impact on {doom.TargetName} {doom.PredictedImpactDate:yyyy-MM-dd}");
+            ImGui.Text($"Mass {doom.MassKg:E3} kg ({doom.MassKg / doom.InitialMassKg:P3}), integrity {doom.Integrity:P2}, "
+                       + $"delta-v {doom.DeflectionDeltaVMs * 1000:N3} mm/s, miss {Pulsar4X.DoomAsteroid.DoomAsteroidDamage.PredictedMissDistanceM(doom, entity.StarSysDateTime) / 1000:N0} km");
+            ImGui.Text($"Alien core: {(doom.AlienCoreDestroyed ? "destroyed" : "intact")}, found by {doom.AlienTechFoundBy.Count} faction(s), {doom.HitCount} hits");
+            var faction = GameLifecycle.Instance?.Faction;
+            if (faction != null && ImGui.Button("Scan for alien tech"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidScan.Scan(entity, faction.Id, entity.StarSysDateTime);
+            ImGui.SameLine();
+            if (doom.IsThreat && ImGui.Button("Impact now"))
+                Pulsar4X.DoomAsteroid.DoomAsteroidProcessor.Impact(entity);
         }
 
         public override void OnSystemTickChange(DateTime newDate)
