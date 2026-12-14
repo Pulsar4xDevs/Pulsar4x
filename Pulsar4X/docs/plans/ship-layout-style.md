@@ -1,6 +1,7 @@
 # Ship layout style: player-tweakable rules and nose shapes
 
-Status: planned 2026-12-14 on `layout-style` (off DamageBranch 3e93f4252). As built is filled in below as each step lands.
+Status: built 2026-12-14 on `layout-style` (off DamageBranch 3e93f4252), focused tests pass, **not played**. Delete once played.
+The design below is what was planned; **As built** says where the build differs.
 
 Jon's two requests:
 
@@ -143,7 +144,39 @@ The stern uses the same code mirrored, holding aft straddlers (engines) and aft 
 
 ## As built
 
-(filled in as the steps land)
+Commits on `layout-style`: f4abbc4a0 (shapes, knobs, solver), 31ea1ae42 (house styles, overrides, commands), 8ace14552 (designer
+panel), 20d97f8cb (plate test).
+
+Differences from the design above:
+
+- **Only fore and aft straddlers are held by a cap.** Sensors and other surface slots are *not* tucked into the nose: tucking them
+  buried them or blocked their arcs. They are placed outside as before; the working box is stretched to the cap's tip so they go
+  ahead of it. So a wide fore sensor still stands in front of the (now round) nose.
+- **The fore straddler row is straight**, at the one station (`HullContour.CapStation`) where the cap is still as wide as the row,
+  and each item at least the bulkhead gap clear of the internals behind it. A row that follows the curve collapsed the cap.
+- **Tip limit**: the tip stays behind the outer face of every held straddler; if the full length would pass one, the length is
+  bisected down to the longest that fits.
+- **Cap profile** (`HullContour.Cap`): x = x0 + a·sinθ, h = r − c + c·cosθ over 12 chords, c = r for Rounded and min(a, r) for
+  Blunt, a = fineness × width (× ½ for Blunt). Port and starboard keep their own r, so a lopsided hull gets a lopsided nose. Over a
+  cap, straddler tents drop their outward 45° flanks (a side turret's flank used to cover the nose).
+- **Fallback** (`AutoLayoutSolver.Solve`): a shaped end is kept only when it adds no layout error (by code and slot) that the plain
+  cut ends do not also have. Otherwise it tries Blunt instead of Rounded, then a cut stern, then a cut nose, and lastly both cut.
+  `ShipLayout.Ends` records the ends used (old saves read as cut), and `Recontour` and `LayoutSnap` use it. In the quickstart, 9 of
+  10 designs get the rounded nose; the Sanctum Adroit Gunship falls back to Cut45 (its fore sensor finds no clear fore spot).
+- **Side range**: only side straddlers are kept on the straight part between the caps. Surface and external slots use the whole
+  box and settle onto the curve (otherwise Sensor Sat's wing pair was pushed out a row).
+- **DTO** is `ShipLayoutRules` (no id or name; those are command fields): `SaveLayoutStyleCommand(faction, id, name, rules)`.
+  `LayoutStyleRules.ToRules/FromRules` convert. House style ids are made from the name ("house-" + slug, numbered if taken).
+- **UI**: no separate window. A **Rules >** button on the layout toolbar (highlighted when the design has overrides) opens a
+  **Layout Rules** panel beside the canvas, above the Layout Check, so the check updates live with the preview. Editable there:
+  nose/stern shape and fineness, length/width, bulkhead gap, symmetric, spaced armour and its gap, sensor and solar faces, share
+  inside the armour, mount spacing, standoff, plume angle; plus Inherit all. Spine order and protect-first are not editable in the
+  panel (they pass through Save as house style unchanged).
+- `ShipExternalParts` needed no change (no tucked sensors); straddlers are clipped at the outline, curve included.
+- Tests: `HullEndShapeTests` (contour, solver default and fallback contract, style merge/apply/problems), `LayoutStyleRulesTests`,
+  two command/save tests in `ShipDesignSaveLayoutTests` (house style + overrides survive `Game.Save/Load`, refusals),
+  `ShipSceneBuilderLayoutTests.ARoundedNose_IsLinedByAPlatePerCurveSegment`. The focused set has only the two failures already
+  on the base commit (MCRN arc errors, missile body aspect).
 
 ## Open questions
 
@@ -156,3 +189,11 @@ The stern uses the same code mirrored, holding aft straddlers (engines) and aft 
    nose instead when the row is wider than the hull?
 4. House styles are faction-wide; deleting one leaves designs naming it on the defaults at their next re-layout. Should delete be
    refused while designs use it?
+5. When a shaped end would add a layout error the solver silently uses a plainer one (the gunship gets Cut45). Should the designer
+   say so ("Rounded nose did not fit: using Cut 45°")? The panel shows the style's nose, not the one used.
+6. Sensors are not tucked into the nose, so a sensor wider than the tip still stands proud in front of it. Tuck them (and accept
+   their arc rules), or let a sensor row spill to the flanks?
+7. House styles reach the designer through its in-process `FactionInfoDB`. A networked client would need them pushed like the
+   component designs.
+8. The panel re-lays out on every slider move; with the fallback one change can run up to five solves. Fine for the quickstart;
+   may lag on very large designs. Re-lay out on release instead?
