@@ -99,94 +99,67 @@ namespace Pulsar4X.Sensors
 
             var signalAtPosition = AttenuatedForDistance(target, distance);
 */
-            double receverSensitivityFreqMin = recever.RecevingWaveformCapabilty.WavelengthMin_nm;
-            double receverSensitivityFreqAvg = recever.RecevingWaveformCapabilty.WavelengthAverage_nm;
-            double receverSensitivityFreqMax = recever.RecevingWaveformCapabilty.WavelengthMax_nm;
-            double receverSensitivityAltitiude = recever.BestSensitivity_W - recever.WorstSensitivity_W;
+            // A receiver picks up only the part of each waveform inside its band (InBandShare). The threshold rises from
+            // BestSensitivity_W at the band's peak to WorstSensitivity_W at its edges, taken where the overlap is centred.
+            // The strongest waveform over its threshold is the detection.
+            double bandMin = recever.RecevingWaveformCapabilty.WavelengthMin_nm;
+            double bandPeak = recever.RecevingWaveformCapabilty.WavelengthAverage_nm;
+            double bandMax = recever.RecevingWaveformCapabilty.WavelengthMax_nm;
+            double halfBand = (bandMax - bandMin) / 2;
             PercentValue quality = new PercentValue(0.0f);
             double detectedMagnatude = 0;
-            // The strongest waveform the receiver picks up is the detection (a later, fainter one used to replace it).
             foreach (var waveSpectra in signalAtPosition)
             {
-                double signalWaveSpectraFreqMin = waveSpectra.Key.WavelengthMin_nm;
-                double signalWaveSpectraFreqAvg = waveSpectra.Key.WavelengthAverage_nm;
-                double signalWaveSpectraFreqMax = waveSpectra.Key.WavelengthMax_nm;
-                double signalWaveSpectraMagnatude_W = waveSpectra.Value;
+                var signal = waveSpectra.Key;
+                double inBand_W = waveSpectra.Value * InBandShare(signal, bandMin, bandMax);
+                if (inBand_W <= recever.BestSensitivity_W)
+                    continue;
 
+                double overlapCentre = (Math.Max(bandMin, signal.WavelengthMin_nm) + Math.Min(bandMax, signal.WavelengthMax_nm)) / 2;
+                double offPeak = halfBand > 0 ? Math.Clamp(Math.Abs(overlapCentre - bandPeak) / halfBand, 0, 1) : 0;
+                double threshold_W = recever.BestSensitivity_W + (recever.WorstSensitivity_W - recever.BestSensitivity_W) * offPeak;
 
-
-                if (signalWaveSpectraMagnatude_W > recever.BestSensitivity_W) //check if the sensitivy is enough to pick anything up at any frequency.
+                double waveMagnitude = inBand_W - threshold_W;
+                if (waveMagnitude > detectedMagnatude)
                 {
-                    if (Math.Max(receverSensitivityFreqMin, signalWaveSpectraFreqMin) < Math.Max(signalWaveSpectraFreqMin, signalWaveSpectraFreqMax))
-                    {
-                        //we've got something we can detect
-                        double minDetectableWavelength = Math.Min(receverSensitivityFreqMin, signalWaveSpectraFreqMin);
-                        double maxDetectableWavelenght = Math.Min(receverSensitivityFreqMax, signalWaveSpectraFreqMax);
-
-                        double detectedAngleA = Math.Atan(receverSensitivityAltitiude / (receverSensitivityFreqAvg - receverSensitivityFreqMin ));
-                        double receverBaseLen = maxDetectableWavelenght - minDetectableWavelength;
-                        double detectedAngleB = Math.Atan(signalWaveSpectraMagnatude_W / (signalWaveSpectraFreqAvg - signalWaveSpectraFreqMax));
-
-                        bool doesIntersect;
-                        double intersectPointX;
-                        double intersectPointY;
-                        double distortion;
-
-                        if (signalWaveSpectraFreqAvg < receverSensitivityFreqAvg)  //RightsideDetection (recever's ideal wavelenght is higher than the signal wavelenght at it's loudest)
-                        {
-                            doesIntersect = Get_line_intersection(
-                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_W,
-                                signalWaveSpectraFreqMin, 0,
-
-                                receverSensitivityFreqAvg, recever.BestSensitivity_W,
-                                receverSensitivityFreqMax, recever.WorstSensitivity_W,
-
-                                out intersectPointX, out intersectPointY);
-                            //offsetFromCenter = intersectPointX - signalWaveSpectraFreqAvg; //was going to use this for distortion but decided to simplify.
-                            distortion = receverSensitivityFreqAvg - signalWaveSpectraFreqAvg;
-
-                        }
-                        else                                                        //LeftSideDetection
-                        {
-                            doesIntersect = Get_line_intersection(
-                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_W,
-                                signalWaveSpectraFreqMax, 0,
-
-                                receverSensitivityFreqAvg, recever.BestSensitivity_W,
-                                receverSensitivityFreqMin, recever.WorstSensitivity_W,
-
-                                out intersectPointX, out intersectPointY);
-                            //offsetFromCenter = intersectPointX - signalWaveSpectraFreqAvg;
-                            distortion = signalWaveSpectraFreqAvg - receverSensitivityFreqAvg;
-
-                        }
-
-                        double waveMagnitude;
-                        if (doesIntersect) // then we're not detecting the peak of the signal
-                        {
-                            waveMagnitude = intersectPointY - recever.BestSensitivity_W;
-                            distortion *= 2; //pentalty to quality of signal
-                        }
-                        else
-                            waveMagnitude = signalWaveSpectraMagnatude_W - recever.BestSensitivity_W;
-
-                        if (waveMagnitude > detectedMagnatude)
-                        {
-                            detectedMagnatude = waveMagnitude;
-                            quality = new PercentValue((float)(100 - distortion / signalWaveSpectraFreqMax));
-                        }
-
-                    }
+                    detectedMagnatude = waveMagnitude;
+                    quality = new PercentValue((float)(1 - offPeak));
                 }
             }
-
-
-
             return new SensorReturnValues()
             {
                 SignalStrength_W = detectedMagnatude,
                 SignalQuality = quality
             };
+        }
+
+        /// <summary>
+        /// The share, 0-1, of <paramref name="signal"/>'s power that falls between <paramref name="bandMin_nm"/> and
+        /// <paramref name="bandMax_nm"/>. The waveform is a triangle (<see cref="EMWaveForm"/>): zero at its min and max,
+        /// peaked at its average, so this is the triangle's area inside the band over its whole area. A zero-width signal is
+        /// all in or all out.
+        /// </summary>
+        public static double InBandShare(EMWaveForm signal, double bandMin_nm, double bandMax_nm)
+        {
+            double a = signal.WavelengthMin_nm;
+            double b = signal.WavelengthMax_nm;
+            if (b <= a)
+                return a >= bandMin_nm && a <= bandMax_nm ? 1 : 0;
+            double c = Math.Clamp(signal.WavelengthAverage_nm, a, b);
+
+            // The triangle's cumulative share up to x.
+            double Below(double x)
+            {
+                if (x <= a)
+                    return 0;
+                if (x >= b)
+                    return 1;
+                if (x <= c)
+                    return (x - a) * (x - a) / ((b - a) * (c - a));
+                return 1 - (b - x) * (b - x) / ((b - a) * (b - c));
+            }
+
+            return Math.Max(0, Below(bandMax_nm) - Below(bandMin_nm));
         }
 
         /// <summary>
@@ -221,48 +194,6 @@ namespace Pulsar4X.Sensors
                     abilityDB.InstanceAtributes.Add(sensorAtb);
                 }
             }
-        }
-
-        /// <summary>
-        /// Gets the line intersection.
-        /// </summary>
-        /// <returns><c>true</c>, if lines intesect, <c>false</c> otherwise.</returns>
-        /// <param name="p0_x">P0 x.</param>
-        /// <param name="p0_y">P0 y.</param>
-        /// <param name="p1_x">P1 x.</param>
-        /// <param name="p1_y">P1 y.</param>
-        /// <param name="p2_x">P2 x.</param>
-        /// <param name="p2_y">P2 y.</param>
-        /// <param name="p3_x">P3 x.</param>
-        /// <param name="p3_y">P3 y.</param>
-        /// <param name="i_x">the x position of the intersection</param>
-        /// <param name="i_y">the y position of the intersection</param>
-        internal static bool Get_line_intersection(double p0_x, double p0_y, double p1_x, double p1_y,
-            double p2_x, double p2_y, double p3_x, double p3_y, out double i_x, out double i_y)
-        {
-            double s1_x, s1_y, s2_x, s2_y;
-            s1_x = p1_x - p0_x; s1_y = p1_y - p0_y;
-            s2_x = p3_x - p2_x; s2_y = p3_y - p2_y;
-
-            double s, t;
-            s = (-s1_y * (p0_x - p2_x) + s1_x * (p0_y - p2_y)) / (-s2_x * s1_y + s1_x * s2_y);
-            t = (s2_x * (p0_y - p2_y) - s2_y * (p0_x - p2_x)) / (-s2_x * s1_y + s1_x * s2_y);
-
-            i_x = 0;
-            i_y = 0;
-
-            if (s >= 0 && s <= 1 && t >= 0 && t <= 1)
-            {
-                // Collision detected
-
-                    i_x = p0_x + (t * s1_x);
-
-                    i_y = p0_y + (t * s1_y);
-
-                return true;
-            }
-
-            return false; // No collision
         }
 
         /// <summary>

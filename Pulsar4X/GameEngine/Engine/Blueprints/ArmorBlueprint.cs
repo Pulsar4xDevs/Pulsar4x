@@ -17,5 +17,11 @@ namespace Pulsar4X.Blueprints
         public float PhotonReflectivityPeak = 0.95f;
         public EMWaveForm PhotonTransparency = new EMWaveForm(800, 1500, 2000);
         public float PhotonTransparencyPeak = 0.01f;
+        /// <summary>
+        /// Visible albedo of the outer surface, 0-1: the share of starlight a hull of this armour reflects to passive
+        /// sensors (<see cref="Pulsar4X.Sensors.SensorProfileTools.ShipAlbedo"/>). Not the laser reflectivity above, which
+        /// is a polished face at one wavelength. Bare metal about 0.5-0.6, darker composites lower.
+        /// </summary>
+        public float Albedo = 0.5f;
     }
 }

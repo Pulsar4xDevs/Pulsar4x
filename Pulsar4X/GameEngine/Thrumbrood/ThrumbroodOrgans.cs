@@ -145,7 +145,7 @@ public static class ThrumbroodOrgans
     static double SensorBest_W(double mass, ThrumbroodSettings settings)
     {
         double area = mass * settings.SensorArea_m2PerKg;
-        return settings.SensorSensitivity_Wm4 / (area * area);
+        return settings.SensorSensitivity_W / area;
     }
 
     static double Bite(double mass, ThrumbroodSettings settings)

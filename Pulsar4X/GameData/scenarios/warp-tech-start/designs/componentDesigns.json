@@ -366,8 +366,8 @@
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5000 },
-        { "Key": "Ideal Detection Wavelength", "Value": 470 },
-        { "Key": "Detection Bandwidth", "Value": 250 },
+        { "Key": "Min Detection Wavelength", "Value": 345 },
+        { "Key": "Max Detection Wavelength", "Value": 595 },
         { "Key": "Resolution", "Value": 100 },
         { "Key": "Scan Time", "Value": 3600 }
       ]
@@ -381,8 +381,8 @@
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5.5 },
-        { "Key": "Ideal Detection Wavelength", "Value": 479 },
-        { "Key": "Detection Bandwidth", "Value": 200 },
+        { "Key": "Min Detection Wavelength", "Value": 379 },
+        { "Key": "Max Detection Wavelength", "Value": 579 },
         { "Key": "Resolution", "Value": 1 },
         { "Key": "Scan Time", "Value": 3600 }
       ]

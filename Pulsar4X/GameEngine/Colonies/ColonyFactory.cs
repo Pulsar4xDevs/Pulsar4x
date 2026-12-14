@@ -23,6 +23,7 @@ using Pulsar4X.Ships;
 using System;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Colonies
 {
@@ -136,6 +137,7 @@ namespace Pulsar4X.Colonies
             blobs.Add(new ComponentInstancesDB()); //installations get added to the componentInstancesDB
             blobs.Add(new InfrastructureDB()); //capacity gets summed from installations as they're added
             blobs.Add(new Pulsar4X.Energy.ColonyPowerDB()); //the grid gets summed from installations as they're added
+            blobs.Add(new SensorProfileDB()); //emissions from population and power, SensorProfileTools.SetColonyEmissions
 
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = faction.Id;
@@ -180,6 +182,7 @@ namespace Pulsar4X.Colonies
             LoadCargo(colonyEntity, factionInfo.Data, colonyBlueprint.Cargo);
             // The plants were installed before their fuel arrived: recalc so they show as fuelled.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);
+            SensorProfileTools.SetColonyEmissions(colonyEntity);
             // A scenario colony's grid batteries start charged, like its fuel runway: an empty bank
             // would make the first daily passes burn extra fuel to fill it. Batteries built later start empty.
             Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colonyEntity);
@@ -555,6 +558,7 @@ namespace Pulsar4X.Colonies
             blobs.Add(new ComponentInstancesDB()); //installations get added to the componentInstancesDB
             blobs.Add(new InfrastructureDB()); //capacity gets summed from installations as they're added
             blobs.Add(new Pulsar4X.Energy.ColonyPowerDB()); //the grid gets summed from installations as they're added
+            blobs.Add(new SensorProfileDB()); //emissions from population and power, SensorProfileTools.SetColonyEmissions
 
             Entity colonyEntity = Entity.Create();
             colonyEntity.FactionOwnerID = factionEntity.Id;
@@ -577,6 +581,7 @@ namespace Pulsar4X.Colonies
 
             // Sum the grid once now: a colony with people and no installations still has life support.
             Pulsar4X.Energy.ColonyPowerProcessor.Recalc(colonyEntity);
+            SensorProfileTools.SetColonyEmissions(colonyEntity);
             Workforce.Ensure(colonyEntity);
             ColonyNeeds.Ensure(colonyEntity);
 

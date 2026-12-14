@@ -140,25 +140,29 @@ public class SensorReflectionTests
     }
 
     [Test]
-    public void SensorRange_HomeScannerSeesAOneKmRockAtAboutHalfAnAu_ShipsMuchCloser()
+    public void SensorRange_HomeScannerSeesAOneKmRockAtAFewTenthsOfAnAu_ShipsMuchCloser()
     {
         var rock = ReflectingRock(0.5);
         double rockDistanceToSun = (At(rock) - At(Sun)).Length();
         // The rock's full-phase reflection moved to 1 AU from the Sun.
         double rockAt1Au = rock.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Single().Magnitude
                            * Math.Pow(rockDistanceToSun / Au, 2);
+        // Only the part of the starlight inside the scanner's band counts (phase 2).
+        var band = HomeColony.GetDataBlob<SensorAbilityDB>().InstanceAtributes.OrderBy(a => a.BestSensitivity_W).First().RecevingWaveformCapabilty;
+        double inBand = SensorTools.InBandShare(Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm, band.WavelengthMin_nm, band.WavelengthMax_nm);
+        rockAt1Au *= inBand;
         double scannerRange = Range(rockAt1Au, HomeScannerBest_W);
 
         var ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == _player.Id && s.HasDataBlob<SensorAbilityDB>());
         new SensorReflectionProcessor().ProcessEntity(ship, 3600);
-        double shipReflection = ship.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Sum(r => r.Magnitude);
+        double shipReflection = ship.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Sum(r => r.Magnitude) * inBand;
         double shipSensorBest = ship.GetDataBlob<SensorAbilityDB>().InstanceAtributes.Min(a => a.BestSensitivity_W);
 
         TestContext.Out.WriteLine($"home scanner {HomeScannerBest_W:E3} W/m², ship sensor {shipSensorBest:E3} W/m²");
         TestContext.Out.WriteLine($"1 km rock at 1 AU reflects {rockAt1Au:E3} W: home scanner {scannerRange / Au:F3} AU, ship sensor {Range(rockAt1Au, shipSensorBest) / 1000:F0} km");
         TestContext.Out.WriteLine($"ship hull reflects {shipReflection:E3} W: home scanner {Range(shipReflection, HomeScannerBest_W) / Au:F4} AU, ship sensor {Range(shipReflection, shipSensorBest) / 1000:F0} km");
 
-        Assert.That(scannerRange, Is.InRange(0.3 * Au, 0.7 * Au));
+        Assert.That(scannerRange, Is.InRange(0.3 * Au, 0.5 * Au));
         Assert.That(Range(shipReflection, HomeScannerBest_W), Is.LessThan(0.1 * Au), "a ship by its hull alone only fairly close");
     }
 

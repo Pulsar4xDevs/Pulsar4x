@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Sensors;
 
@@ -18,6 +22,12 @@ public static class SensorProfileTools
         {
             sensorProfileDB = new SensorProfileDB();
             parentEntity.SetDataBlob<SensorProfileDB>(sensorProfileDB);
+        }
+        // A colony's emissions come from its population and power, not from its installations' own signatures.
+        if (parentEntity.HasDataBlob<ColonyInfoDB>())
+        {
+            SetColonyEmissions(parentEntity);
+            return;
         }
         ComponentInstancesDB components = parentEntity.GetDataBlob<ComponentInstancesDB>();
         sensorProfileDB.EmittedEMSpectra.Clear();
@@ -41,6 +51,74 @@ public static class SensorProfileTools
 
                 sensorProfileDB.EmittedEMSpectra.Add(emdata);
             }
+        }
+    }
+
+    /// <summary>
+    /// A ship's albedo: its armour's <see cref="ArmorBlueprint.Albedo"/>, or <see cref="SensorProfileDB.DefaultReflectivity"/>
+    /// for a design with no armour. A design has one armour today; per-zone armour would be area-weighted here.
+    /// This is the stealth hook: a low-albedo coating tech or a faction multiplier would scale the result here, the one
+    /// place a ship's reflectivity is set (at build and at refit). See docs/plans/sensor-rework.md, phase 2.
+    /// </summary>
+    public static double ShipAlbedo(ShipDesign design)
+    {
+        var armor = design.Armor.type;
+        if (armor == null)
+            return SensorProfileDB.DefaultReflectivity;
+        return armor.Albedo;
+    }
+
+    /// <summary>Total energy use per colonist, watts (homes, transport, industry): turned into waste heat.</summary>
+    public const double ColonyPowerPerPerson_W = 10_000;
+
+    /// <summary>Share of a colony's waste heat that leaves as visible light (lamps, lit windows, flares).</summary>
+    public const double ColonyVisibleShare = 0.01;
+
+    /// <summary>Share of a colony's waste heat that leaves as radio (communications, radar, leakage).</summary>
+    public const double ColonyRadioShare = 0.0001;
+
+    /// <summary>Temperature of a colony's waste heat, kelvin. Its IR peaks near 10 µm.</summary>
+    public const double ColonyWasteHeat_K = 300;
+
+    /// <summary>
+    /// Sets a colony's emissions from its population and power: total power is people × <see cref="ColonyPowerPerPerson_W"/>
+    /// plus its plants' generation (<see cref="ColonyPowerDB.Generation_kW"/>). Nearly all of it is IR waste heat at
+    /// <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light and
+    /// <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and hourly by
+    /// <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities come later.
+    /// </summary>
+    public static void SetColonyEmissions(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<SensorProfileDB>(out var profile))
+        {
+            profile = new SensorProfileDB();
+            colony.SetDataBlob(profile);
+        }
+        profile.EmittedEMSpectra.Clear();
+
+        double people = 0;
+        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
+            people += count;
+        double power_W = people * ColonyPowerPerPerson_W;
+        if (colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
+            power_W += grid.Generation_kW * 1000;
+        if (power_W <= 0)
+            return;
+
+        double peak = SensorTools.StarPeakWavelengthNm(ColonyWasteHeat_K - 273.15);
+        // A blackbody's spectrum is wide: from about half its peak wavelength to several times it.
+        Add(new EMWaveForm(peak * 0.5, peak, peak * 3), power_W);
+        Add(new EMWaveForm(400, 555, 700), power_W * ColonyVisibleShare);
+        Add(new EMWaveForm(1e7, 1e8, 1e10), power_W * ColonyRadioShare); // 1 cm to 10 m
+
+        void Add(EMWaveForm waveForm, double magnitude_W)
+        {
+            profile.EmittedEMSpectra.Add(new EMData()
+            {
+                SourceEntity = colony,
+                WaveForm = waveForm,
+                Magnitude = magnitude_W,
+            });
         }
     }
 

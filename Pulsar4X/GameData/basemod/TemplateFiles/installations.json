@@ -2875,14 +2875,6 @@
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
         },
         {
-          "Name": "Sensor Signature",
-          "Units": "unknown",
-          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
-          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
-        },
-        {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
@@ -3079,14 +3071,6 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Min Pressure'), PropertyValue('Max Pressure'))",
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
-        },
-        {
-          "Name": "Sensor Signature",
-          "Units": "unknown",
-          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
-          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
         },
         {
           "Name": "Ground Area",
