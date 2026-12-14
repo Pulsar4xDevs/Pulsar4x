@@ -17,26 +17,42 @@ using MaterialProfile = Pulsar4X.Damage.Abstractions.MaterialProfile;
 namespace Pulsar4X.Damage;
 
 /// <summary>
-/// Builds the damage scene of a colony from its installed facilities (see <see cref="ColonyLayoutBuilder"/>), in the same
-/// <see cref="ShipScene"/> contract the ship scenes use. Colony frame: +X east along the strip, +Y north, +Z up; the strip is
-/// centred on the origin and stands on the ground at Z = 0.
-/// <para>One top-down plan slice, as deep as the tallest facility. Each cell of each lot is cut into its facility's Shape
-/// zones exactly as a ship component is (<see cref="ShipSceneBuilder.AddComponent"/>), its blocks carrying the SlotId of the
-/// first installation the cell stands for and the mass of all of them. There is no armour ring: a facility's walls are its
-/// shell zones. The outline is the strip's rectangle. <see cref="ShipScene.Geometry3D"/> has one box per block standing on
-/// the ground, as tall as its facility, for engines that fire from above.</para>
-/// <para>Deterministic. The hash covers the structure (lots, cells, structural blocks, their materials), not health and not
-/// what the storage facilities hold.</para>
+/// Builds the damage scene of a colony: its <see cref="ColonySideCut"/>, the installations seen side-on standing on the ground,
+/// in the same <see cref="ShipScene"/> contract the ship scenes use. Frame: +X east along the street, centred on its middle;
+/// +Y up, the ground's surface at Y = 0; the slice is as deep (Z) as the widest facility. A strike from orbit comes down (-Y).
+/// <para>Each column of each lot is its facility's <see cref="FacilityElevation"/>: a block per piece, the piece's zone's
+/// blended material, the zone's mass shared over its pieces by area and times the installations the column stands for,
+/// carrying the SlotId of the column's first installation. Hollow pieces (halls, tanks) are rectangle shells; a storage
+/// facility's goods are a contents block in its contents zone, as for a ship. Under it all lies the ground: <see cref="RegolithM"/>
+/// of regolith on bedrock, at least <see cref="RockM"/> of it and <see cref="RockUnderDigM"/> below the deepest dig, with every
+/// pit and buried piece dug out of it. The ground's blocks are not installations ("ground.regolith", "ground.rock").</para>
+/// <para>Big blocks on purpose: a whole colony is a few kilometres long, so a grid engine runs it on coarse cells
+/// (<see cref="ShipScene.CellHintM"/>; SandSim also coarsens to its cell budget) and refines only round a hit.</para>
+/// <para>Deterministic. The hash covers the structure (lots, columns, structural blocks, the ground, materials), not health
+/// and not what the storage facilities hold.</para>
 /// </summary>
 public static class ColonySceneBuilder
 {
-    public const string PlanSliceId = ShipSceneBuilder.PlanSliceId;
+    public const string SideSliceId = "colony-side";
+    public const string RegolithSlot = "ground.regolith";
+    public const string RockSlot = "ground.rock";
+    public const int LayoutVersion = 3;
+
+    public const double RegolithM = 4;
+    public const double RockM = 12;
+    /// <summary>Bedrock left under the deepest pit or buried piece, metres.</summary>
+    public const double RockUnderDigM = 8;
+    /// <summary>Open ground beyond each end of the street, metres.</summary>
+    public const double MarginM = 20;
 
     /// <summary>Smallest cell hint, metres.</summary>
     const double MinCellHintM = 0.5;
-
-    /// <summary>The cell hint keeps a grid engine's grid at most this many cells along the strip.</summary>
+    /// <summary>The cell hint keeps a grid engine's grid at most this many cells along the longer side.</summary>
     const double MaxCellsAlong = 1024;
+
+    /// <summary>The ground materials (SandSim knows both keys).</summary>
+    public static readonly MaterialProfile Regolith = new("regolith", 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1);
+    public static readonly MaterialProfile Rock = new("rock", 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3);
 
     /// <summary>The scene of a colony entity's installations.</summary>
     public static ShipScene Build(Entity colony)
@@ -45,60 +61,167 @@ public static class ColonySceneBuilder
             throw new ArgumentException("The colony has no installations to build a damage scene from.", nameof(colony));
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        return Build(ColonyLayoutBuilder.Build(instances, data), data, cargo, "colony:" + colony.Id);
+        return Build(ColonySideCut.Of(ColonyLayoutBuilder.Build(instances, data)), data, cargo, "colony:" + colony.Id);
     }
 
-    /// <summary>The scene of a layout; <paramref name="cargo"/> fills the storage facilities, <paramref name="sceneId"/> is the scene's DesignId.</summary>
-    public static ShipScene Build(ColonyLayout layout, ModDataStore data, CargoStorageDB? cargo, string sceneId)
+    /// <summary>
+    /// The scene of a side cut; <paramref name="cargo"/> fills the storage facilities, <paramref name="sceneId"/> is the scene's
+    /// DesignId. <paramref name="slotOf"/>, when given, names the slot a column's blocks carry, by the column's first slot
+    /// (a strike puts the installation it struck there); a column it does not name carries its first slot.
+    /// </summary>
+    public static ShipScene Build(ColonySideCut cut, ModDataStore data, CargoStorageDB? cargo, string sceneId, IReadOnlyDictionary<string, string>? slotOf = null)
     {
         var table = new MaterialTable(data);
-        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal);
+        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [Rock.Key] = Rock, [Regolith.Key] = Regolith };
         var blocks = new List<SceneBlock>();
+        var depths = new List<double>();
         var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
-        var heights = new List<double>();
-        double depth = 0;
+        var cuts = new List<Rect2d>();
+        double depth = 1;
 
-        foreach (var lot in layout.Lots)
+        foreach (var lot in cut.Lots)
         {
-            depth = Math.Max(depth, lot.Footprint.HeightM);
+            depth = Math.Max(depth, lot.Lot.Footprint.WidthM);
             foreach (var cell in lot.Cells)
             {
-                var placement = new SlotPlacement { SlotId = cell.SlotIds[0], ComponentDesignId = lot.Design.UniqueID, RectM = cell.RectM };
-                ShipSceneBuilder.AddComponent(blocks, stored, materials, table, data, cargo, placement, lot.Design, lot.Shape, cell.SlotIds.Count);
-                while (heights.Count < blocks.Count)
-                    heights.Add(lot.Footprint.HeightM);
+                string slot = slotOf != null && slotOf.TryGetValue(cell.SlotIds[0], out var s) ? s : cell.SlotIds[0];
+                AddFacility(blocks, stored, materials, table, data, cargo, slot, lot.Lot.Design, lot.Lot.Shape, lot.Elevation, cell.CentreX, cell.SlotIds.Count);
+                while (depths.Count < blocks.Count)
+                    depths.Add(lot.Lot.Footprint.WidthM);
+                foreach (var c in lot.Elevation.Cuts)
+                    cuts.Add(new Rect2d(c.X + cell.CentreX, c.Y, c.Width, c.Height));
             }
         }
-        if (!(depth > 0))
-            depth = 1;
 
-        double hx = layout.LengthM / 2, hy = layout.WidthM / 2;
-        var outline = new List<Vec2d> { new(-hx, -hy), new(hx, -hy), new(hx, hy), new(-hx, hy) };
-        var slice = new SceneSlice(PlanSliceId, layout.LengthM, layout.WidthM, depth, outline, blocks);
+        double hx = cut.LengthM / 2 + MarginM;
+        double groundDepth = GroundDepthM(cut);
+        int buildings = blocks.Count;
+        AddGround(blocks, cuts, -hx, hx, -RegolithM, 0, Regolith, BondKind.Loose, RegolithSlot, depth);
+        AddGround(blocks, cuts, -hx, hx, -groundDepth, -RegolithM, Rock, BondKind.Welded, RockSlot, depth);
+        while (depths.Count < blocks.Count)
+            depths.Add(depth);
+
+        double top = Math.Max(cut.TopM, 1);
+        var outline = new List<Vec2d> { new(-hx, -groundDepth), new(hx, -groundDepth), new(hx, top), new(-hx, top) };
+        var slice = new SceneSlice(SideSliceId, 2 * hx, groundDepth + top, depth, outline, blocks);
         var materialList = materials.Values.ToList();
 
         var text = new StringBuilder();
         var inv = CultureInfo.InvariantCulture;
-        text.Append("colony");
-        foreach (var lot in layout.Lots)
-            text.Append(inv, $"|{lot.Design.UniqueID},{lot.Design.DesignVersion},{lot.Count},{lot.RectM.Centre.X:R},{lot.RectM.Centre.Y:R},{lot.Footprint.HeightM:R}");
+        text.Append(inv, $"colony-side:v{LayoutVersion}");
+        foreach (var lot in cut.Lots)
+            text.Append(inv, $"|{lot.Lot.Design.UniqueID},{lot.Lot.Design.DesignVersion},{lot.Lot.Count},{lot.MinX:R}");
         string hash = ShipSceneBuilder.StructureHash(text, slice, materialList, stored);
 
         var modules = new List<ModuleVolume3D>();
-        for (int i = 0; i < blocks.Count; i++)
+        for (int i = 0; i < buildings; i++)
         {
             var b = blocks[i];
-            double hz = heights[i] / 2;
-            modules.Add(new ModuleVolume3D(b.SlotId, new Vec3d(b.BoundsM.Center.X, b.BoundsM.Center.Y, hz),
-                new Vec3d(b.BoundsM.Width / 2, b.BoundsM.Height / 2, hz), b.MaterialKey, b.MassKg, b.Contents));
+            modules.Add(new ModuleVolume3D(b.SlotId, new Vec3d(b.BoundsM.Center.X, b.BoundsM.Center.Y, 0),
+                new Vec3d(b.BoundsM.Width / 2, b.BoundsM.Height / 2, depths[i] / 2), b.MaterialKey, b.MassKg, b.Contents));
         }
-        double cellHint = Math.Max(MinCellHintM, Math.Max(layout.LengthM, layout.WidthM) / MaxCellsAlong);
-        return new ShipScene(sceneId, 1, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules));
+        double cellHint = Math.Max(MinCellHintM, Math.Max(slice.WidthM, slice.HeightM) / MaxCellsAlong);
+        return new ShipScene(sceneId, LayoutVersion, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules));
+    }
+
+    /// <summary>How deep the ground under a side cut goes, metres: <see cref="RegolithM"/> and <see cref="RockM"/>, or <see cref="RockUnderDigM"/> below its deepest dig.</summary>
+    public static double GroundDepthM(ColonySideCut cut) => Math.Max(RegolithM + RockM, -cut.BottomM + RockUnderDigM);
+
+    /// <summary>
+    /// The blocks of one facility column standing at <paramref name="centreX"/>: a block per elevation piece with structure,
+    /// and one contents block (in the first contents zone's first piece) holding the stored goods of <paramref name="units"/>
+    /// installations.
+    /// </summary>
+    static void AddFacility(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
+        CargoStorageDB? cargo, string slot, ComponentDesign design, ComponentShapeSpec shape, FacilityElevation elevation, double centreX, int units)
+    {
+        if (shape.Zones.Count == 0)
+            return;
+        var zoneMasses = ZoneMassNormalizer.Normalize(shape, design.ResourceCosts).Zones;
+        double structureTotal = zoneMasses.Sum(z => (double)z.Total);
+        int fallbackZone = Math.Max(0, shape.Zones.FindIndex(z => z.Contents == null));
+        var areas = new double[shape.Zones.Count];
+        foreach (var piece in elevation.Pieces)
+            areas[piece.Zone] += piece.RectM.Width * piece.RectM.Height;
+        var goods = ShipSceneBuilder.StoredGoods(table, cargo, design, units);
+
+        foreach (var piece in elevation.Pieces)
+        {
+            var zone = shape.Zones[piece.Zone];
+            var zoneMass = zoneMasses[piece.Zone];
+            var r = piece.RectM;
+            var bounds = new Rect2d(r.X + centreX, r.Y, r.Width, r.Height);
+            double share = areas[piece.Zone] > 0 ? r.Width * r.Height / areas[piece.Zone] : 0;
+            double mass = (structureTotal > 0 ? design.MassPerUnit * zoneMass.Total / structureTotal
+                : piece.Zone == fallbackZone ? design.MassPerUnit : 0) * share * units;
+            if (mass > 0)
+            {
+                var material = ShipSceneBuilder.StructureMaterial(table, data, zoneMass, design);
+                materials[material.Key] = material;
+                var bond = zone.Bond switch { ZoneBond.Loose => BondKind.Loose, ZoneBond.Bolted => BondKind.Bolted, _ => BondKind.Welded };
+                blocks.Add(piece.Shell
+                    ? new SceneBlock(slot, BlockShape.RectangleShell, bounds, material.Key, bond, BlockContents.Structure, mass, ThicknessM: piece.WallM)
+                    : new SceneBlock(slot, BlockShape.Rectangle, bounds, material.Key, bond, ShipSceneBuilder.ContentsOf(zone), mass));
+            }
+            if (zone.Contents != null && goods is { Mass: > 0 } g)
+            {
+                materials[g.Material.Key] = g.Material;
+                var contents = new SceneBlock(slot, BlockShape.Rectangle, bounds, g.Material.Key, BondKind.Loose, g.Kind, g.Mass);
+                blocks.Add(contents);
+                stored.Add(contents);
+                goods = null; // one contents block per column
+            }
+        }
     }
 
     /// <summary>
-    /// A zone of a facility cell as a rectangle about the cell's centre, metres (+X east, +Y north): what the colony view
-    /// draws for the zone. The same rectangle <see cref="Build(ColonyLayout, ModDataStore, CargoStorageDB?, string)"/> gives its block.
+    /// A ground layer from <paramref name="y0"/> to <paramref name="y1"/> across <paramref name="x0"/>..<paramref name="x1"/>,
+    /// less the <paramref name="cuts"/>: the layer is split into columns at every cut's sides, and each column into the runs
+    /// between the cuts that cross it.
+    /// </summary>
+    static void AddGround(List<SceneBlock> blocks, List<Rect2d> cuts, double x0, double x1, double y0, double y1, MaterialProfile material,
+        BondKind bond, string slot, double depthM)
+    {
+        var edges = new SortedSet<double> { x0, x1 };
+        foreach (var c in cuts)
+        {
+            if (c.MaxY > y0 && c.Y < y1)
+            {
+                edges.Add(Math.Clamp(c.X, x0, x1));
+                edges.Add(Math.Clamp(c.MaxX, x0, x1));
+            }
+        }
+        var xs = edges.ToList();
+        for (int i = 0; i + 1 < xs.Count; i++)
+        {
+            double a = xs[i], b = xs[i + 1];
+            if (!(b - a > 1e-9))
+                continue;
+            double mid = (a + b) / 2;
+            var holes = cuts.Where(c => c.X < mid && c.MaxX > mid && c.MaxY > y0 && c.Y < y1)
+                .Select(c => (Lo: Math.Max(c.Y, y0), Hi: Math.Min(c.MaxY, y1))).OrderBy(h => h.Lo).ToList();
+            double y = y0;
+            foreach (var (lo, hi) in holes)
+            {
+                if (lo > y)
+                    Add(a, b, y, lo);
+                y = Math.Max(y, hi);
+            }
+            if (y1 > y)
+                Add(a, b, y, y1);
+        }
+
+        void Add(double a, double b, double lo, double hi)
+        {
+            if (hi - lo > 1e-9)
+                blocks.Add(new SceneBlock(slot, BlockShape.Rectangle, new Rect2d(a, lo, b - a, hi - lo), material.Key, bond, BlockContents.Solid,
+                    (b - a) * (hi - lo) * depthM * material.DensityKgM3));
+        }
+    }
+
+    /// <summary>
+    /// A zone of a facility cell as a rectangle about the cell's centre, metres (+X east, +Y north): what the colony's plan
+    /// view draws for the zone.
     /// </summary>
     public static Rect2d ZoneRect(FacilityFootprint footprint, ShapeZone zone)
         => ShipSceneBuilder.ZoneBounds(new SlotPlacement { SlotId = "", ComponentDesignId = "", RectM = new RectM(0, 0, footprint.LengthM, footprint.WidthM) }, zone);

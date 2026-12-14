@@ -236,6 +236,7 @@ namespace Pulsar4X.Ships.Shapes
                 DriveW = CopyDrive(zone.DriveW),
                 DriveH = CopyDrive(zone.DriveH),
                 DriveThickness = CopyDrive(zone.DriveThickness),
+                Rise = zone.Rise == null ? null : new ZoneRise { Form = zone.Rise.Form, Base = zone.Rise.Base, Top = zone.Rise.Top, WallM = zone.Rise.WallM },
             };
         }
 
@@ -374,6 +375,16 @@ namespace Pulsar4X.Ships.Shapes
                     z["DriveH"] = DriveToJObject(zone.DriveH);
                 if (zone.DriveThickness != null)
                     z["DriveThickness"] = DriveToJObject(zone.DriveThickness);
+                if (zone.Rise != null)
+                {
+                    var rise = new JObject { ["Form"] = zone.Rise.Form.ToString() };
+                    if (zone.Rise.Base != 0)
+                        rise["Base"] = Number(zone.Rise.Base);
+                    rise["Top"] = Number(zone.Rise.Top);
+                    if (zone.Rise.WallM is double wall)
+                        rise["WallM"] = Number(wall);
+                    z["Rise"] = rise;
+                }
                 zones.Add(z);
             }
             var hardpoints = new JArray();

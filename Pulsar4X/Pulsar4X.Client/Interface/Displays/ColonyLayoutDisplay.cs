@@ -7,18 +7,26 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The colony window's Layout tab: the colony's installations on their surface strip, top-down with north up. Each lot is a
-    /// grid of copies of its facility drawn with the facility's shape zones in its kind's colour. Wheel zooms about the mouse,
-    /// dragging pans, Fit shows the whole strip; hover a facility for its name and stats and the zone under the mouse.
-    /// Far out, cells and then whole lots are drawn as plain rectangles, so a colony with many installations stays cheap.
+    /// The colony window's Layout tab, two views. Plan: the colony's installations on their surface strip, top-down with north
+    /// up; each lot is a grid of copies of its facility drawn with the facility's shape zones in its kind's colour. Far out,
+    /// cells and then whole lots are drawn as plain rectangles, so a colony with many installations stays cheap. Side: the
+    /// colony side-on, looking north, every lot's columns in one street on regolith and bedrock, each drawn with its facility's
+    /// side elevation, pits dug into the ground (the scene a strike from orbit is resolved on). In both, the wheel zooms about
+    /// the mouse, dragging pans, Fit shows everything; hover a facility for its name and stats and the zone under the mouse.
     /// </summary>
     public sealed class ColonyLayoutDisplay
     {
         static readonly Vector4 Ground = new(0.10f, 0.09f, 0.08f, 1f);
+        static readonly Vector4 Sky = new(0.06f, 0.07f, 0.10f, 1f);
+        static readonly Vector4 RegolithColour = new(0.36f, 0.29f, 0.22f, 1f);
+        static readonly Vector4 RockColour = new(0.24f, 0.22f, 0.21f, 1f);
 
         int _colonyId = -1;
         bool _fit = true;
+        bool _side;
+        bool _fitSide = true;
         ColonyLayoutCamera _camera;
+        ColonyLayoutCamera _sideCamera;
 
         public void Display(int colonyId, ColonyLayoutView view)
         {
@@ -26,6 +34,7 @@ namespace Pulsar4X.Client
             {
                 _colonyId = colonyId;
                 _fit = true;
+                _fitSide = true;
             }
             int installed = view.Lots.Sum(l => l.Count);
             if (view.Lots.Count == 0)
@@ -33,12 +42,33 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, "No installations.");
                 return;
             }
-            ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs on a strip {ColonyLayoutMath.Metres(view.LengthM)} x {ColonyLayoutMath.Metres(view.WidthM)}");
+            if (ImGui.RadioButton("Plan", !_side))
+                _side = false;
+            ImGui.SameLine();
+            if (view.Side != null && ImGui.RadioButton("Side", _side))
+                _side = true;
+            if (view.Side == null)
+                _side = false;
+            ImGui.SameLine();
+            if (_side)
+                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs in a street {ColonyLayoutMath.Metres(view.Side!.LengthM)} long, looking north");
+            else
+                ImGui.Text($"{installed:N0} installations of {view.Lots.Count} designs on a strip {ColonyLayoutMath.Metres(view.LengthM)} x {ColonyLayoutMath.Metres(view.WidthM)}");
             ImGui.SameLine();
             if (ImGui.SmallButton("Fit"))
-                _fit = true;
+            {
+                if (_side)
+                    _fitSide = true;
+                else
+                    _fit = true;
+            }
             ImGui.SameLine();
             ImGui.TextColored(Styles.DescriptiveColor, "(wheel: zoom, drag: pan, hover: details)");
+            if (_side)
+            {
+                DisplaySide(view, view.Side!);
+                return;
+            }
 
             var avail = ImGui.GetContentRegionAvail();
             var size = new Vector2(Math.Max(100f, avail.X), Math.Max(120f, avail.Y - 2f));
@@ -67,7 +97,7 @@ namespace Pulsar4X.Client
             var draw = ImGui.GetWindowDrawList();
             draw.PushClipRect(origin, origin + size, true);
             draw.AddRectFilled(origin, origin + size, U32(Ground));
-            DrawGrid(draw, origin, size, cx, cy);
+            DrawGrid(draw, origin, size, cx, cy, _camera);
 
             var strip0 = _camera.ToScreen(-view.LengthM / 2, view.WidthM / 2, cx, cy);
             var strip1 = _camera.ToScreen(view.LengthM / 2, -view.WidthM / 2, cx, cy);
@@ -76,7 +106,7 @@ namespace Pulsar4X.Client
             foreach (var lot in view.Lots)
                 DrawLot(draw, lot, origin, size, cx, cy);
 
-            ScaleBar(draw, origin, size);
+            ScaleBar(draw, origin, size, _camera, "N ^");
             draw.PopClipRect();
 
             if (hovered)
@@ -85,6 +115,119 @@ namespace Pulsar4X.Client
                 if (ColonyLayoutMath.HitTest(view, wx, wy) is { } hit)
                     ImGui.SetTooltip(ColonyLayoutMath.Tooltip(hit));
             }
+        }
+
+        void DisplaySide(ColonyLayoutView view, ColonySideView side)
+        {
+            var avail = ImGui.GetContentRegionAvail();
+            var size = new Vector2(Math.Max(100f, avail.X), Math.Max(120f, avail.Y - 2f));
+            var origin = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##colony-side-canvas", size);
+            bool hovered = ImGui.IsItemHovered();
+            float cx = origin.X + size.X / 2, cy = origin.Y + size.Y / 2;
+
+            if (_fitSide)
+            {
+                _sideCamera = ColonyLayoutMath.FitSide(side, size.X, size.Y);
+                _fitSide = false;
+            }
+            var io = ImGui.GetIO();
+            if (hovered && io.MouseWheel != 0)
+            {
+                var (wx, wy) = _sideCamera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
+                _sideCamera = ColonyLayoutMath.ZoomAbout(_sideCamera, Math.Pow(1.2, io.MouseWheel), wx, wy);
+            }
+            if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                var d = io.MouseDelta;
+                _sideCamera = _sideCamera with { CentreX = _sideCamera.CentreX - d.X / _sideCamera.PxPerM, CentreY = _sideCamera.CentreY + d.Y / _sideCamera.PxPerM };
+            }
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + size, true);
+            draw.AddRectFilled(origin, origin + size, U32(Sky));
+            // The ground across the whole canvas: regolith over bedrock.
+            float surface = _sideCamera.ToScreen(0, 0, cx, cy).Y;
+            float regolithBottom = _sideCamera.ToScreen(0, -side.RegolithM, cx, cy).Y;
+            float groundBottom = _sideCamera.ToScreen(0, -side.GroundDepthM, cx, cy).Y;
+            draw.AddRectFilled(new Vector2(origin.X, surface), new Vector2(origin.X + size.X, regolithBottom), U32(RegolithColour));
+            draw.AddRectFilled(new Vector2(origin.X, regolithBottom), new Vector2(origin.X + size.X, groundBottom), U32(RockColour));
+            DrawGrid(draw, origin, size, cx, cy, _sideCamera);
+            draw.AddLine(new Vector2(origin.X, surface), new Vector2(origin.X + size.X, surface), U32(new Vector4(0.8f, 0.7f, 0.55f, 0.8f)));
+
+            foreach (var lot in side.Lots)
+            {
+                if (lot.Lot >= 0 && lot.Lot < view.Lots.Count)
+                    DrawSideLot(draw, view.Lots[lot.Lot], lot, origin, size, cx, cy);
+            }
+
+            ScaleBar(draw, origin, size, _sideCamera, "looking north, up ^");
+            draw.PopClipRect();
+
+            if (hovered)
+            {
+                var (wx, wy) = _sideCamera.ToWorld(io.MousePos.X, io.MousePos.Y, cx, cy);
+                if (ColonyLayoutMath.HitTestSide(view, wx, wy) is { } hit)
+                    ImGui.SetTooltip(ColonyLayoutMath.Tooltip(hit));
+            }
+        }
+
+        void DrawSideLot(ImDrawListPtr draw, ColonyLotView lot, ColonySideLotView side, Vector2 origin, Vector2 size, float cx, float cy)
+        {
+            var a = _sideCamera.ToScreen(side.MinX, side.TopM, cx, cy);
+            var b = _sideCamera.ToScreen(side.MaxX, 0, cx, cy);
+            if (b.X < origin.X || a.X > origin.X + size.X)
+                return; // off the canvas
+            var kind = ColonyLayoutMath.KindColour(lot.Kind);
+            foreach (var cell in side.Cells)
+            {
+                // The column's digs first, in the sky's colour, then its pieces over them.
+                foreach (var dig in side.Cuts)
+                {
+                    var d0 = _sideCamera.ToScreen(cell.CentreX + dig.MinX, dig.MaxY, cx, cy);
+                    var d1 = _sideCamera.ToScreen(cell.CentreX + dig.MaxX, dig.MinY, cx, cy);
+                    draw.AddRectFilled(d0, Vector2.Max(d1, d0 + Vector2.One), U32(Sky));
+                }
+                foreach (var piece in side.Pieces)
+                {
+                    var rgb = piece.Zone >= 0 && piece.Zone < lot.Zones.Count ? ColonyLayoutMath.ZoneColour(lot.Zones[piece.Zone], piece.Zone, kind) : kind;
+                    DrawPiece(draw, piece, rgb, cell.CentreX, cx, cy);
+                }
+            }
+
+            string label = ColonyLayoutMath.LotLabel(lot);
+            var textSize = ImGui.CalcTextSize(label);
+            if (textSize.X + 4f <= b.X - a.X)
+            {
+                var at = new Vector2(a.X + 2f, a.Y - textSize.Y - 2f);
+                if (at.Y < origin.Y)
+                    at.Y = origin.Y + 1f;
+                draw.AddText(at + new Vector2(1, 1), U32(new Vector4(0, 0, 0, 0.9f)), label);
+                draw.AddText(at, U32(new Vector4(1, 1, 1, 0.95f)), label);
+            }
+        }
+
+        void DrawPiece(ImDrawListPtr draw, ColonyPieceView piece, Vector4 rgb, double cellX, float cx, float cy)
+        {
+            var min = _sideCamera.ToScreen(cellX + piece.MinX, piece.MaxY, cx, cy);
+            var max = _sideCamera.ToScreen(cellX + piece.MaxX, piece.MinY, cx, cy);
+            max = Vector2.Max(max, min + Vector2.One);
+            uint fill = U32(rgb with { W = 0.9f });
+            uint edge = U32(new Vector4(rgb.X * 0.4f, rgb.Y * 0.4f, rgb.Z * 0.4f, 0.9f));
+            if (piece.Shell)
+            {
+                float wall = Math.Min(Math.Max((float)(piece.WallM * _sideCamera.PxPerM), 1f), Math.Min(max.X - min.X, max.Y - min.Y) / 2);
+                draw.AddRectFilled(min, max, U32(rgb with { W = 0.18f }));
+                draw.AddRectFilled(min, new Vector2(max.X, min.Y + wall), fill);
+                draw.AddRectFilled(new Vector2(min.X, max.Y - wall), max, fill);
+                draw.AddRectFilled(new Vector2(min.X, min.Y + wall), new Vector2(min.X + wall, max.Y - wall), fill);
+                draw.AddRectFilled(new Vector2(max.X - wall, min.Y + wall), new Vector2(max.X, max.Y - wall), fill);
+                draw.AddRect(min, max, edge);
+                return;
+            }
+            draw.AddRectFilled(min, max, fill);
+            if (max.X - min.X >= 4f && max.Y - min.Y >= 4f)
+                draw.AddRect(min, max, edge);
         }
 
         void DrawLot(ImDrawListPtr draw, ColonyLotView lot, Vector2 origin, Vector2 size, float cx, float cy)
@@ -171,35 +314,35 @@ namespace Pulsar4X.Client
             }
         }
 
-        void DrawGrid(ImDrawListPtr draw, Vector2 origin, Vector2 size, float cx, float cy)
+        static void DrawGrid(ImDrawListPtr draw, Vector2 origin, Vector2 size, float cx, float cy, ColonyLayoutCamera camera)
         {
-            double step = ColonyLayoutMath.GridStepM(_camera.PxPerM);
+            double step = ColonyLayoutMath.GridStepM(camera.PxPerM);
             uint colour = U32(new Vector4(1, 1, 1, 0.05f));
-            var (x0, y1) = _camera.ToWorld(origin.X, origin.Y, cx, cy);
-            var (x1, y0) = _camera.ToWorld(origin.X + size.X, origin.Y + size.Y, cx, cy);
+            var (x0, y1) = camera.ToWorld(origin.X, origin.Y, cx, cy);
+            var (x1, y0) = camera.ToWorld(origin.X + size.X, origin.Y + size.Y, cx, cy);
             for (double x = Math.Floor(x0 / step) * step; x <= x1; x += step)
             {
-                float px = _camera.ToScreen(x, 0, cx, cy).X;
+                float px = camera.ToScreen(x, 0, cx, cy).X;
                 draw.AddLine(new Vector2(px, origin.Y), new Vector2(px, origin.Y + size.Y), colour);
             }
             for (double y = Math.Floor(y0 / step) * step; y <= y1; y += step)
             {
-                float py = _camera.ToScreen(0, y, cx, cy).Y;
+                float py = camera.ToScreen(0, y, cx, cy).Y;
                 draw.AddLine(new Vector2(origin.X, py), new Vector2(origin.X + size.X, py), colour);
             }
         }
 
-        void ScaleBar(ImDrawListPtr draw, Vector2 origin, Vector2 size)
+        static void ScaleBar(ImDrawListPtr draw, Vector2 origin, Vector2 size, ColonyLayoutCamera camera, string compass)
         {
-            double m = ColonyLayoutMath.GridStepM(_camera.PxPerM, 60);
-            float px = (float)(m * _camera.PxPerM);
+            double m = ColonyLayoutMath.GridStepM(camera.PxPerM, 60);
+            float px = (float)(m * camera.PxPerM);
             var a = origin + new Vector2(8f, size.Y - 10f);
             uint colour = U32(new Vector4(0.85f, 0.85f, 0.85f, 0.9f));
             draw.AddLine(a, a + new Vector2(px, 0), colour, 2f);
             draw.AddLine(a + new Vector2(0, -4f), a + new Vector2(0, 2f), colour, 1f);
             draw.AddLine(a + new Vector2(px, -4f), a + new Vector2(px, 2f), colour, 1f);
             draw.AddText(a + new Vector2(px + 4f, -8f), colour, ColonyLayoutMath.Metres(m));
-            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), "N ^");
+            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), compass);
         }
 
         static uint U32(Vector4 c) => ImGui.GetColorU32(c);

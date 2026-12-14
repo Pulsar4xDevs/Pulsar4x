@@ -46,7 +46,8 @@
               "aluminium": 1.0,
               "titanium": 1.0,
               "plastic": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "goods",
@@ -56,7 +57,8 @@
             "W": 0.74,
             "H": 0.8,
             "Resources": {},
-            "Contents": "cargo"
+            "Contents": "cargo",
+            "Rise": { "Form": "Block", "Top": 0.85 }
           },
           {
             "Id": "loading-dock",
@@ -68,7 +70,8 @@
             "Resources": {
               "copper": 0.3,
               "aluminium": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.2 }
           }
         ],
         "Hardpoints": []
@@ -165,7 +168,8 @@
               "space-crete": 1.0,
               "iron": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "goods",
@@ -175,7 +179,8 @@
             "W": 0.74,
             "H": 0.8,
             "Resources": {},
-            "Contents": "cargo"
+            "Contents": "cargo",
+            "Rise": { "Form": "Block", "Top": 0.85 }
           },
           {
             "Id": "loading-dock",
@@ -188,7 +193,8 @@
               "iron": 0.3,
               "space-crete": 0.3,
               "copper": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.2 }
           }
         ],
         "Hardpoints": []
@@ -611,7 +617,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
           },
           {
             "Id": "pad-east",
@@ -623,7 +630,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
           },
           {
             "Id": "apron",
@@ -634,7 +642,8 @@
             "H": 0.38,
             "Resources": {
               "space-crete": 0.5
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.02 }
           },
           {
             "Id": "terminal",
@@ -647,7 +656,8 @@
               "iron": 1.0,
               "stainless-steel": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           },
           {
             "Id": "cargo-shed",
@@ -660,7 +670,8 @@
             "Resources": {
               "iron": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           },
           {
             "Id": "cargo",
@@ -670,7 +681,8 @@
             "W": 0.26,
             "H": 0.44,
             "Resources": {},
-            "Contents": "cargo"
+            "Contents": "cargo",
+            "Rise": { "Form": "Block", "Top": 0.7 }
           }
         ],
         "Hardpoints": []

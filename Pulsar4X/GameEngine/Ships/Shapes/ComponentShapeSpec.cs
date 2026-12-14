@@ -163,6 +163,48 @@ namespace Pulsar4X.Ships.Shapes
 
         /// <summary>Optional: a Shell's rim Thickness follows a design property. Null: Thickness is as written.</summary>
         public ShapeDrive? DriveThickness { get; set; }
+
+        /// <summary>
+        /// Ground installations only: how the zone stands up in the facility's side elevation (see <c>FacilityElevation</c>).
+        /// Null: derived from the zone's plan (a rect is a block, a shell a hall, a disc a dome, a whole-site shell a low wall).
+        /// </summary>
+        public ZoneRise? Rise { get; set; }
+    }
+
+    /// <summary>The outline a ground installation's zone has in side elevation, over the zone's plan length (east-west).</summary>
+    public enum RiseForm
+    {
+        /// <summary>A solid block from Base to Top.</summary>
+        Block,
+        /// <summary>A building: walls and a roof round a hollow.</summary>
+        Hall,
+        /// <summary>A hall whose roof is a row of sawtooth north lights.</summary>
+        Sawtooth,
+        /// <summary>A hollow dome, stepped.</summary>
+        Dome,
+        /// <summary>A hollow cooling tower, narrower at the waist and open at the top, stepped.</summary>
+        Tower,
+        /// <summary>A lattice frame: two legs, a brace and a head (headframe, derrick, gantry, crane).</summary>
+        Mast,
+        /// <summary>A stepped solid mound (spoil heap, ore pile).</summary>
+        Heap,
+        /// <summary>A hole dug Base deep into the ground, benched, with the zone's mass as a layer on its floor.</summary>
+        Pit,
+        /// <summary>A perimeter wall or fence: a post at each end of the zone.</summary>
+        Wall,
+    }
+
+    /// <summary>
+    /// A zone's side elevation. Base and Top are fractions of the Site's HeightM above the ground; below zero is underground
+    /// (the ground is dug out under it). A Pit's depth is -Base.
+    /// </summary>
+    public class ZoneRise
+    {
+        public RiseForm Form { get; set; } = RiseForm.Block;
+        public double Base { get; set; } = 0;
+        public double Top { get; set; } = 1;
+        /// <summary>Wall thickness, metres, for the hollow forms. Null: a share of the zone's size (or a Shell zone's rim).</summary>
+        public double? WallM { get; set; }
     }
 
     /// <summary>

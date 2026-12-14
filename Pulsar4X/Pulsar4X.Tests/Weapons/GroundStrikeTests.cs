@@ -109,42 +109,34 @@ public class GroundStrikeTests
     }
 
     [Test]
-    public void Site_IsTheInstallationsLayoutShapeStandingOnRegolithAndRock_AndAHitComesDownOntoTheRoof()
+    public void Site_IsTheColonysSideCutOnRegolithAndRock_TheStruckColumnCarriesItsSlot_AndAHitComesDownOntoIt()
     {
         Assert.That(ColonyStrikeSite.BuildingSize(1e6), Is.EqualTo((ColonyStrikeSite.MaxWidthM, ColonyStrikeSite.MaxHeightM)));
         Assert.That(ColonyStrikeSite.BuildingSize(1), Is.EqualTo((ColonyStrikeSite.MinSideM, ColonyStrikeSite.MinSideM)));
 
-        var layout = ColonyLayoutBuilder.Build(_colony.GetDataBlob<ComponentInstancesDB>(), _game.StartingGameData);
-        foreach (var each in GroundStrike.Installations(_colony).GroupBy(i => i.Design.UniqueID).Select(g => g.First()))
-        {
-            var lot = layout.LotOf(each.SlotId!)!;
-            var eachSite = ColonyStrikeSite.Build(_colony, each);
-            var slice = eachSite.Scene.Slices.Single();
-            var own = slice.Blocks.Where(b => b.SlotId == each.SlotId).ToList();
-            string name = each.Design.Name;
-            Assert.That(slice.Blocks.Select(b => b.SlotId).Distinct(), Is.EquivalentTo(new[] { ColonyStrikeSite.RockSlot, ColonyStrikeSite.RegolithSlot, each.SlotId }), name);
-            Assert.That((eachSite.WidthM, eachSite.HeightM, slice.DepthM), Is.EqualTo((lot.Footprint.LengthM, lot.Footprint.HeightM, lot.Footprint.WidthM)),
-                $"{name}: the site is the layout's footprint");
-            Assert.That(own.Sum(b => b.MassKg), Is.GreaterThanOrEqualTo(each.Design.MassPerUnit * (1 - 1e-9)), $"{name}: the building weighs the installation");
-            double ground = eachSite.RoofX - eachSite.HeightM;
-            Assert.That(own.Min(b => b.BoundsM.X), Is.EqualTo(ground).Within(1e-6), $"{name}: it stands on the ground");
-            Assert.That(own.All(b => b.BoundsM.X >= ground - 1e-6 && b.BoundsM.X + b.BoundsM.Width <= eachSite.RoofX + 1e-6), Is.True, $"{name}: no higher than its roof");
-            if (lot.Shape.Zones.Any(z => z.Op == Pulsar4X.Ships.Shapes.ZoneOp.Shell))
-                Assert.That(own.Any(b => b.Shape == BlockShape.RectangleShell), Is.True, $"{name}: its walls are its shape's shells");
-            Assert.That(Math.Max(slice.WidthM, slice.HeightM) / eachSite.Scene.CellHintM, Is.LessThanOrEqualTo(ColonyStrikeSite.MaxCellsAcross + 1e-9),
-                $"{name}: few enough cells for a quick SandSim resolve");
-        }
+        var target = SomeInstallation();
+        var site = ColonyStrikeSite.Build(_colony, new[] { target.SlotId! });
+        var slice = site.Scene.Slices.Single();
+        Assert.That(slice.SliceId, Is.EqualTo(ColonyStrikeSite.SliceId));
+        Assert.That(slice.Blocks.Any(b => b.SlotId == ColonyStrikeSite.RegolithSlot) && slice.Blocks.Any(b => b.SlotId == ColonyStrikeSite.RockSlot), Is.True);
+        Assert.That(slice.Blocks.Any(b => b.SlotId == target.SlotId), Is.True, "the struck column carries the struck installation's slot");
+        Assert.That(site.Health.Keys, Does.Contain(target.SlotId));
+        Assert.That(site.Health.Keys.All(k => _colony.GetDataBlob<ComponentInstancesDB>().BySlot.ContainsKey(k)), Is.True, "only installations have health");
+        Assert.That(site.SlotName(ColonyStrikeSite.RockSlot), Is.EqualTo("Bedrock"));
+        Assert.That(site.SlotName(target.SlotId!), Is.EqualTo(target.Design.Name));
 
-        var site = ColonyStrikeSite.Build(_colony, SomeInstallation());
-        double lateral = site.WidthM / 4;
-        var hit = site.Aim(GroundStrike.KineticRound(1, 3000, 4000, "tungsten", 0.01, "x"), lateral);
-        Assert.That(hit.Impact.Direction.X, Is.LessThan(0), "coming down");
-        Assert.That(hit.Impact.EntryM.X, Is.GreaterThan(site.RoofX), "from above the roof");
+        var (lot, cell) = site.Cut.Find(target.SlotId!)!.Value;
+        double lateral = lot.Lot.Footprint.LengthM / 4;
+        var hit = site.Aim(GroundStrike.KineticRound(1, 3000, 4000, "tungsten", 0.01, "x"), target.SlotId!, lateral);
+        Assert.That(hit.Impact.Direction.Y, Is.LessThan(0), "coming down");
+        Assert.That(hit.Impact.Direction.X, Is.GreaterThan(0), "drifting east with the ship");
+        Assert.That(hit.Impact.EntryM.Y, Is.GreaterThan(lot.Elevation.TopM), "from above the facility");
         var landsAt = hit.Impact.EntryM + hit.Impact.Direction * ColonyStrikeSite.StandoffM;
-        Assert.That(landsAt.X, Is.EqualTo(site.RoofX).Within(1e-9));
-        Assert.That(landsAt.Y, Is.EqualTo(lateral).Within(1e-9));
-        Assert.That(site.Aim(hit, site.WidthM).Impact.EntryM.Y, Is.EqualTo(site.WidthM / 2 - hit.Impact.Direction.Y * ColonyStrikeSite.StandoffM).Within(1e-9),
-            "held on the roof");
+        Assert.That(landsAt.Y, Is.EqualTo(lot.Elevation.TopM).Within(1e-9));
+        Assert.That(landsAt.X, Is.EqualTo(cell.CentreX + lateral).Within(1e-9));
+        var held = site.Aim(hit, target.SlotId!, 1e9).Impact;
+        Assert.That((held.EntryM + held.Direction * ColonyStrikeSite.StandoffM).X, Is.EqualTo(cell.CentreX + lot.Lot.Footprint.LengthM / 2).Within(1e-9),
+            "held on the column");
     }
 
     [Test]
@@ -223,26 +215,28 @@ public class GroundStrikeTests
     }
 
     [Test]
-    public void SandSim_ResolvesAStrikeSite_InAboutASecond_WithAReplay()
+    public void SandSim_ResolvesAStrikeOnTheWholeSideCut_InAFewSeconds_WithAReplay()
     {
         Assume.That(_game.Damage.Registry.TryGet(DamageEngineRegistry.SandSimEngineId, out _), Is.True, "the SandSim package is beside the tests");
         _game.Settings.DamageEngineId = DamageEngineRegistry.SandSimEngineId;
         _game.Damage.ResetEngines();
         try
         {
-            var installation = GroundStrike.Installations(_colony).OrderByDescending(i => i.Design.VolumePerUnit).First(); // the biggest site
-            var site = ColonyStrikeSite.Build(_colony, installation);
+            var installation = GroundStrike.Installations(_colony).OrderByDescending(i => i.Design.VolumePerUnit).First(); // the biggest
+            string slot = installation.SlotId!;
+            var site = ColonyStrikeSite.Build(_colony, new[] { slot });
+            var slice = site.Scene.Slices.Single();
             foreach (var (name, round) in new[]
                      {
                          ("railgun slug", GroundStrike.KineticRound(0.15, 6000, 7500, "tungsten", 0.0075, "x")),
                          ("2 GJ rod", GroundStrike.KineticRound(10, 16000, 12000, "tungsten", 0.05, "x")),
                      })
             {
-                var outcome = _game.Damage.ResolveBody(new BodyDamageRequest(site.Scene, new Dictionary<string, float> { [site.SlotId] = 1f }, null,
-                    new[] { site.Aim(round, 0) }, 7, _colony.StarSysDateTime, _colony.Id, "test", _colony.FactionOwnerID, true, name, site.SlotName));
-                TestContext.Out.WriteLine($"{name} on {installation.Design.Name} ({site.WidthM:0.#} x {site.HeightM:0.#} m): {outcome.Result.EngineId} "
-                                          + $"{outcome.Result.Status} in {outcome.WallTime.TotalSeconds:0.00} s, building health "
-                                          + $"{outcome.Result.Components.FirstOrDefault(c => c.SlotId == site.SlotId)?.NewHealth ?? 1f:0.###}");
+                var outcome = _game.Damage.ResolveBody(new BodyDamageRequest(site.Scene, site.Health, null,
+                    new[] { site.Aim(round, slot, 0) }, 7, _colony.StarSysDateTime, _colony.Id, "test", _colony.FactionOwnerID, true, name, site.SlotName));
+                TestContext.Out.WriteLine($"{name} on {installation.Design.Name} in a {slice.WidthM:0} x {slice.HeightM:0} m cut of {slice.Blocks.Count} blocks: "
+                                          + $"{outcome.Result.EngineId} {outcome.Result.Status} in {outcome.WallTime.TotalSeconds:0.00} s, health "
+                                          + $"{outcome.Result.Components.FirstOrDefault(c => c.SlotId == slot)?.NewHealth ?? 1f:0.###}; {outcome.Result.Message}");
                 Assert.That(outcome.Result.EngineId, Is.EqualTo(DamageEngineRegistry.SandSimEngineId), outcome.Result.Message);
                 Assert.That(outcome.Result.Status, Is.EqualTo(DamageStatus.Completed));
                 Assert.That(outcome.ReplaySequence, Is.GreaterThanOrEqualTo(0));
@@ -331,7 +325,7 @@ public class GroundStrikeTests
         };
         var events = DamageMissileImpactSink.GroundEvents(result);
         Assert.That(events, Has.Count.EqualTo(4), "body and blast, for each of the two missiles");
-        Assert.That(events.OfType<KineticHit>().All(k => k.RelativeVelocityMs.X < 0), Is.True);
+        Assert.That(events.OfType<KineticHit>().All(k => k.RelativeVelocityMs.Y < 0), Is.True, "coming down (-Y in the side cut)");
         Assert.That(events.OfType<BlastHit>().All(b => b.IsContact), Is.True);
 
         long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r0) ? r0.Impacts : 0;

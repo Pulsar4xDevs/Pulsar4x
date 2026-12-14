@@ -28,6 +28,34 @@ public class ColonyLayoutMathTests
     }
 
     [Test]
+    public void Side_FitsTheWholeCut_AndHitsTheColumnAndThePieceUnderTheMouse()
+    {
+        var lot = Lot("Mine", 0, 0, Zone("hall", "shell", -5, -2, 0, 2), Zone("tower", "rect", 0, -2, 5, 2));
+        var pieces = new List<ColonyPieceView> { new(0, -5, 0, 0, 6, true, 0.5), new(1, 1, 0, 3, 8) };
+        var cuts = new List<ColonyPieceView> { new(-1, -4, -3, -1, 0) };
+        var side = new ColonySideView(40, 8, -3, 4, 16, new List<ColonySideLotView>
+        {
+            new(0, -20, 2, 8, new List<ColonyCellView> { new(-15, 0, 3), new(-3, 0, 1) }, pieces, cuts),
+        });
+        var view = new ColonyLayoutView(30, 10, new List<ColonyLotView> { lot }, side);
+
+        var camera = ColonyLayoutMath.FitSide(side, 1000, 500);
+        Assert.That(camera.PxPerM, Is.EqualTo(0.92 * 500 / 24).Within(1e-9), "height-limited: 500 px over 8 m of roofs and 16 m of ground");
+        Assert.That(camera.ToScreen(0, 8, 500, 250).Y, Is.GreaterThanOrEqualTo(0), "the roof is on the canvas");
+        Assert.That(camera.ToScreen(0, -16, 500, 250).Y, Is.LessThanOrEqualTo(500), "so is the bottom of the ground");
+
+        var tower = ColonyLayoutMath.HitTestSide(view, -15 + 2, 7);
+        Assert.That(tower, Is.Not.Null);
+        Assert.That((tower!.Value.Cell, tower.Value.Zone, tower.Value.Units), Is.EqualTo((0, 1, 3)));
+        Assert.That(ColonyLayoutMath.Tooltip(tower.Value), Does.Contain("stands for 3 installations"));
+        Assert.That(ColonyLayoutMath.HitTestSide(view, -3 - 4.8, 3)!.Value.Zone, Is.EqualTo(0), "on the hall's wall");
+        Assert.That(ColonyLayoutMath.HitTestSide(view, -3 - 2.5, 3)!.Value.Zone, Is.EqualTo(-1), "inside the hall: the column, no zone");
+        Assert.That(ColonyLayoutMath.HitTestSide(view, -3, 20), Is.Null, "the sky above the column");
+        Assert.That(ColonyLayoutMath.HitTestSide(view, 10, 3), Is.Null, "past the lot");
+        Assert.That(ColonyLayoutMath.HitTestSide(view with { Side = null }, -13, 7), Is.Null);
+    }
+
+    [Test]
     public void ZoomAbout_KeepsThePointUnderTheMouse()
     {
         var camera = new ColonyLayoutCamera(10, -5, 2);

@@ -88,6 +88,71 @@ public class ColonyFacilityShapesTests
     }
 
     [Test]
+    public void EveryGroundInstallation_StandsUpSideOn_InsideItsLength_EveryZoneShown()
+    {
+        foreach (var template in GroundOnlyTemplates())
+        {
+            string id = template.UniqueID;
+            var shape = template.Shape!;
+            Assert.That(shape.Zones.All(z => z.Rise != null), $"{id}: every basemod zone has a hand-set Rise");
+            var footprint = FacilityFootprints.Of(1000, shape, _ => null);
+            var elevation = FacilityElevation.Of(shape, footprint);
+            double half = footprint.LengthM / 2;
+            for (int z = 0; z < shape.Zones.Count; z++)
+                Assert.That(elevation.Pieces.Any(p => p.Zone == z), $"{id}.{shape.Zones[z].Id} has no piece");
+            foreach (var piece in elevation.Pieces)
+            {
+                string at = $"{id}.{shape.Zones[piece.Zone].Id}";
+                Assert.That(piece.RectM.X, Is.GreaterThanOrEqualTo(-half - 1e-9), at);
+                Assert.That(piece.RectM.MaxX, Is.LessThanOrEqualTo(half + 1e-9), at);
+                Assert.That(piece.RectM.Width, Is.GreaterThan(0), at);
+                Assert.That(piece.RectM.Height, Is.GreaterThan(0), at);
+                var rise = shape.Zones[piece.Zone].Rise!;
+                Assert.That(piece.RectM.MaxY, Is.LessThanOrEqualTo(Math.Max(rise.Top * footprint.HeightM, rise.Base * footprint.HeightM + FacilityElevations.MinPieceM) + 1e-9), at);
+                Assert.That(piece.RectM.Y, Is.GreaterThanOrEqualTo(Math.Min(rise.Base * footprint.HeightM, 0) - 1e-9), at);
+                if (piece.RectM.Y < 0)
+                    Assert.That(elevation.Cuts.Any(c => c.X <= piece.RectM.X + 1e-9 && c.MaxX >= piece.RectM.MaxX - 1e-9 && c.Y <= piece.RectM.Y + 1e-9),
+                        $"{at}: a piece below the ground stands in a dug hole");
+            }
+            Assert.That(elevation.TopM, Is.GreaterThan(0), id);
+        }
+        // The mines dig, the cooling towers are hollow towers, the factory has a sawtooth roof.
+        var mine = _store.ComponentTemplates["dedicated-mine"].Shape!;
+        var mineSide = FacilityElevation.Of(mine, FacilityFootprints.Of(1000, mine, _ => 1e6));
+        Assert.That(mineSide.BottomM, Is.EqualTo(-1.5 * mine.Site!.HeightM).Within(1e-9));
+        Assert.That(mineSide.Cuts, Has.Count.GreaterThanOrEqualTo(FacilityElevations.Steps));
+        var cuts = mineSide.Cuts.OrderByDescending(c => c.MaxY).ToList();
+        for (int i = 1; i < cuts.Count; i++)
+            Assert.That(cuts[i].Width, Is.LessThanOrEqualTo(cuts[i - 1].Width + 1e-9), "benched: narrower going down");
+        Assert.That(_store.ComponentTemplates["thermal-plant"].Shape!.Zones.Count(z => z.Rise!.Form == RiseForm.Tower), Is.EqualTo(2));
+        Assert.That(_store.ComponentTemplates["factory"].Shape!.Zones.Single(z => z.Id == "assembly-hall").Rise!.Form, Is.EqualTo(RiseForm.Sawtooth));
+    }
+
+    [Test]
+    public void ZoneWithoutARise_IsDerivedFromItsPlan_AndARise_SurvivesTheShapeEditorJson()
+    {
+        Assert.That(FacilityElevations.RiseOf(new ShapeZone { Op = ZoneOp.Rect }).Form, Is.EqualTo(RiseForm.Block));
+        Assert.That(FacilityElevations.RiseOf(new ShapeZone { Op = ZoneOp.Shell, W = 0.5, H = 0.5 }).Form, Is.EqualTo(RiseForm.Hall));
+        var perimeter = FacilityElevations.RiseOf(new ShapeZone { Op = ZoneOp.Shell, W = 1, H = 1 });
+        Assert.That((perimeter.Form, perimeter.Top), Is.EqualTo((RiseForm.Wall, FacilityElevations.PerimeterTop)));
+        Assert.That(FacilityElevations.RiseOf(new ShapeZone { Op = ZoneOp.Disc }).Form, Is.EqualTo(RiseForm.Dome));
+        Assert.That(FacilityElevations.RiseOf(new ShapeZone { Op = ZoneOp.Rect, Contents = "cargo" }).Top, Is.EqualTo(FacilityElevations.ContentsTop));
+
+        // A mod facility with no Rise anywhere still stands up: the fallback building in its wall.
+        var fallback = ComponentShapes.Facility(new Dictionary<string, long> { ["space-crete"] = 100 });
+        var side = FacilityElevation.Of(fallback, new FacilityFootprint(40, 20, 10));
+        Assert.That(side.Pieces, Is.Not.Empty);
+        Assert.That(side.TopM, Is.EqualTo(10).Within(1e-9));
+        Assert.That(side.BottomM, Is.EqualTo(0));
+
+        var shape = _store.ComponentTemplates["launch-complex"].Shape!;
+        var back = ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(shape));
+        var bunker = back.Zones.Single(z => z.Id == "control-bunker").Rise!;
+        Assert.That((bunker.Form, bunker.Base, bunker.Top), Is.EqualTo((RiseForm.Hall, -0.2, 0.1)));
+        Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "flame-trench").Rise!.Form, Is.EqualTo(RiseForm.Pit));
+    }
+
+    [Test]
     public void Footprint_UsesTheAreaProperty_ElseVolumeOverHeight_ElseACube()
     {
         var shape = new ComponentShapeSpec { Envelope = { Aspect = 2 }, Site = new ShapeSite { HeightM = 10, AreaProperty = "Ground Area" } };

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
@@ -28,6 +30,9 @@ namespace Pulsar4X.Client
 
         static readonly PreviewZoomAnimator Zoom = new();
 
+        /// <summary>A facility is shown side-on (its elevation standing on the ground) instead of in plan.</summary>
+        static bool _side;
+
         public static void Draw(ComponentDesigner designer, ComponentTemplateBlueprint template)
         {
             DisplayHelpers.Header("Component Detail",
@@ -50,6 +55,15 @@ namespace Pulsar4X.Client
                     : "No shape spec: showing the default the Ship Designer uses.");
             }
 
+            if (spec.Site != null)
+            {
+                if (ImGui.RadioButton("Plan", !_side))
+                    _side = false;
+                ImGui.SameLine();
+                if (ImGui.RadioButton("Side", _side))
+                    _side = true;
+            }
+
             var avail = ImGui.GetContentRegionAvail();
             float height = Math.Max(90f, avail.Y - 2f);
             var size = new Vector2(Math.Max(60f, avail.X), height);
@@ -57,7 +71,75 @@ namespace Pulsar4X.Client
             ImGui.InvisibleButton("##component-detail-canvas", size);
             bool hovered = ImGui.IsItemHovered();
 
-            DrawCanvas(designer, spec, footprint, origin, size, hovered);
+            if (spec.Site != null && _side)
+                DrawSide(designer, spec, footprint, origin, size, hovered);
+            else
+                DrawCanvas(designer, spec, footprint, origin, size, hovered);
+        }
+
+        /// <summary>
+        /// A facility side-on, looking north with east to the right: its <see cref="FacilityElevation"/> standing on a band of
+        /// ground, pits dug into it, as the colony's side cut and its damage scene have it. Fitted to the canvas.
+        /// </summary>
+        static void DrawSide(ComponentDesigner designer, ComponentShapeSpec spec, ComponentFootprint footprint, Vector2 origin, Vector2 size, bool hovered)
+        {
+            var elevation = FacilityElevation.Of(spec, new FacilityFootprint(footprint.LengthM, footprint.WidthM, footprint.DepthM));
+            double groundM = Math.Max(-elevation.BottomM, 0) + Math.Max(0.15 * footprint.DepthM, 1);
+            double spanX = Math.Max(footprint.LengthM, 1e-3) * 1.1, spanY = Math.Max(elevation.TopM + groundM, 1e-3) * 1.1;
+            float top = ImGui.GetTextLineHeight() + 8f, bottom = 22f;
+            float usableH = Math.Max(20f, size.Y - top - bottom);
+            double ppm = Math.Min(size.X / spanX, usableH / spanY);
+            // The ground's surface sits so the roof and the dug ground both fit, centred.
+            float groundY = (float)(origin.Y + top + usableH / 2 + (elevation.TopM - groundM) / 2 * ppm);
+            float midX = origin.X + size.X / 2;
+            Vector2 S(double x, double y) => new((float)(midX + x * ppm), (float)(groundY - y * ppm));
+
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(origin, origin + size, true);
+            draw.AddRectFilled(origin, origin + size, U32(Background));
+            draw.AddRectFilled(new Vector2(origin.X, groundY), new Vector2(origin.X + size.X, S(0, -groundM).Y), U32(new Vector4(0.33f, 0.27f, 0.21f, 1f)));
+            foreach (var dig in elevation.Cuts)
+                draw.AddRectFilled(S(dig.X, dig.MaxY), Vector2.Max(S(dig.MaxX, dig.Y), S(dig.X, dig.MaxY) + Vector2.One), U32(Background));
+            draw.AddLine(new Vector2(origin.X, groundY), new Vector2(origin.X + size.X, groundY), U32(new Vector4(0.8f, 0.7f, 0.55f, 0.8f)));
+
+            var category = ShipLayoutView.ColourOf(ShipLayoutView.GroupOf(ComponentDetailPreviewMath.CategoryOf(designer)));
+            var pieces = elevation.Pieces.Select(p => new ColonyPieceView(p.Zone, p.RectM.X, p.RectM.Y, p.RectM.MaxX, p.RectM.MaxY, p.Shell, p.WallM)).ToList();
+            foreach (var piece in pieces)
+            {
+                var rgb = ShipLayoutShapes.ZoneColour(spec.Zones[piece.Zone], category);
+                var min = S(piece.MinX, piece.MaxY);
+                var max = Vector2.Max(S(piece.MaxX, piece.MinY), min + Vector2.One);
+                uint fill = U32(rgb with { W = 0.85f });
+                uint edge = U32(new Vector4(rgb.X * 0.4f, rgb.Y * 0.4f, rgb.Z * 0.4f, 0.9f));
+                if (piece.Shell)
+                {
+                    float wall = Math.Min(Math.Max((float)(piece.WallM * ppm), 1f), Math.Min(max.X - min.X, max.Y - min.Y) / 2);
+                    draw.AddRectFilled(min, max, U32(rgb with { W = 0.15f }));
+                    draw.AddRectFilled(min, new Vector2(max.X, min.Y + wall), fill);
+                    draw.AddRectFilled(new Vector2(min.X, max.Y - wall), max, fill);
+                    draw.AddRectFilled(new Vector2(min.X, min.Y + wall), new Vector2(min.X + wall, max.Y - wall), fill);
+                    draw.AddRectFilled(new Vector2(max.X - wall, min.Y + wall), new Vector2(max.X, max.Y - wall), fill);
+                }
+                else
+                {
+                    draw.AddRectFilled(min, max, fill);
+                }
+                draw.AddRect(min, max, edge);
+            }
+
+            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), "side, looking north: east ->   up ^");
+            ScaleBar(draw, origin, size, ppm, size.X / ppm);
+            draw.PopClipRect();
+
+            if (!hovered)
+                return;
+            var mouse = ImGui.GetMousePos();
+            int index = ColonyLayoutMath.PieceAt(pieces, (mouse.X - midX) / ppm, (groundY - mouse.Y) / ppm);
+            if (index >= 0)
+            {
+                var masses = ComponentDetailPreviewMath.ZoneMasses(spec, designer.ResourceCostValues, designer.MassValue);
+                ImGui.SetTooltip(ComponentDetailPreviewMath.ZoneTooltip(spec, index, masses, footprint) + $"\nSide: {FacilityElevations.RiseOf(spec.Zones[index]).Form}");
+            }
         }
 
         static void DrawCanvas(ComponentDesigner designer, ComponentShapeSpec spec, ComponentFootprint footprint, Vector2 origin, Vector2 size, bool hovered)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Numerics;
 using Pulsar4X.Api;
@@ -18,8 +19,11 @@ namespace Pulsar4X.Client
             => PxPerM > 0 ? (CentreX + (px - cx) / PxPerM, CentreY - (py - cy) / PxPerM) : (CentreX, CentreY);
     }
 
-    /// <summary>What is under the mouse on the colony layout: a lot, the cell in it (or -1) and the zone of that cell (or -1).</summary>
-    public readonly record struct ColonyLayoutHit(ColonyLotView Lot, int Cell, int Zone);
+    /// <summary>
+    /// What is under the mouse on the colony layout: a lot, the cell (plan) or column (side) in it (or -1), the zone there (or -1),
+    /// and how many installations that cell or column stands for.
+    /// </summary>
+    public readonly record struct ColonyLayoutHit(ColonyLotView Lot, int Cell, int Zone, int Units = 1);
 
     /// <summary>The pure side of the colony window's Layout tab: fitting, zooming, hit tests, colours and tooltips.</summary>
     public static class ColonyLayoutMath
@@ -64,11 +68,69 @@ namespace Pulsar4X.Client
                     double lx = x - cell.CentreX, ly = y - cell.CentreY;
                     if (Math.Abs(lx) > lot.CellLengthM / 2 || Math.Abs(ly) > lot.CellWidthM / 2)
                         continue;
-                    return new ColonyLayoutHit(lot, c, ZoneAt(lot.Zones, lx, ly));
+                    return new ColonyLayoutHit(lot, c, ZoneAt(lot.Zones, lx, ly), cell.Units);
                 }
                 return new ColonyLayoutHit(lot, -1, -1);
             }
             return null;
+        }
+
+        /// <summary>
+        /// The camera that shows the whole side cut on a canvas: the street's length and everything from the bottom of the ground
+        /// to the highest roof, centred.
+        /// </summary>
+        public static ColonyLayoutCamera FitSide(ColonySideView side, double canvasW, double canvasH)
+        {
+            double l = Math.Max(side.LengthM, 1), h = Math.Max(side.TopM + side.GroundDepthM, 1);
+            double ppm = FitFraction * Math.Min(Math.Max(canvasW, 1) / l, Math.Max(canvasH, 1) / h);
+            return new ColonyLayoutCamera(0, (side.TopM - side.GroundDepthM) / 2, ppm);
+        }
+
+        /// <summary>
+        /// The lot, column and zone at a point of the side cut (X east, Y up), or null when it is on no column. The zone is the
+        /// topmost piece there (a hall only on its walls); a point in a column's box but on no piece is the column with no zone.
+        /// </summary>
+        public static ColonyLayoutHit? HitTestSide(ColonyLayoutView view, double x, double y)
+        {
+            if (view.Side == null)
+                return null;
+            foreach (var side in view.Side.Lots)
+            {
+                if (x < side.MinX || x > side.MaxX || side.Lot < 0 || side.Lot >= view.Lots.Count)
+                    continue;
+                var lot = view.Lots[side.Lot];
+                for (int c = 0; c < side.Cells.Count; c++)
+                {
+                    double lx = x - side.Cells[c].CentreX;
+                    if (Math.Abs(lx) > lot.CellLengthM / 2)
+                        continue;
+                    int zone = PieceAt(side.Pieces, lx, y);
+                    double bottom = side.Pieces.Count > 0 ? Math.Min(0, side.Pieces.Min(p => p.MinY)) : 0;
+                    if (zone < 0 && (y < bottom || y > side.TopM))
+                        return null;
+                    return new ColonyLayoutHit(lot, c, zone, side.Cells[c].Units);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The zone of the topmost piece (the last in paint order) at a point about the column's centre, or -1. A shell is hit only on its wall.</summary>
+        public static int PieceAt(IReadOnlyList<ColonyPieceView> pieces, double x, double y)
+        {
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var p = pieces[i];
+                if (x < p.MinX || x > p.MaxX || y < p.MinY || y > p.MaxY)
+                    continue;
+                if (p.Shell)
+                {
+                    double wall = Math.Max(p.WallM, 1e-9);
+                    if (x > p.MinX + wall && x < p.MaxX - wall && y > p.MinY + wall && y < p.MaxY - wall)
+                        continue;
+                }
+                return p.Zone;
+            }
+            return -1;
         }
 
         /// <summary>The topmost zone (the last in paint order) at a point about the cell centre, or -1. A shell is hit only on its wall.</summary>
@@ -159,8 +221,8 @@ namespace Pulsar4X.Client
                 $"Each: {Metres(lot.CellLengthM)} x {Metres(lot.CellWidthM)}, {Metres(lot.HeightM)} tall, {Area(lot.CellLengthM * lot.CellWidthM)}, {Mass(lot.UnitMassKg)}",
                 $"Lot: {Metres(lot.LengthM)} x {Metres(lot.WidthM)}",
             };
-            if (hit.Cell >= 0 && lot.Cells[hit.Cell].Units > 1)
-                lines.Add($"This copy stands for {lot.Cells[hit.Cell].Units} installations");
+            if (hit.Cell >= 0 && hit.Units > 1)
+                lines.Add($"This copy stands for {hit.Units} installations");
             if (hit.Zone >= 0)
             {
                 var zone = lot.Zones[hit.Zone];

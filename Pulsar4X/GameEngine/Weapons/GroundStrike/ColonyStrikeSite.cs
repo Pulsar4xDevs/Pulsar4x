@@ -1,79 +1,54 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
-using Newtonsoft.Json;
 using Pulsar4X.Colonies.Layout;
-using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Modding;
-using Pulsar4X.Ships.Layout;
-using Pulsar4X.Ships.Shapes;
 using Pulsar4X.Storage;
-using MaterialProfile = Pulsar4X.Damage.Abstractions.MaterialProfile;
 
 namespace Pulsar4X.Weapons;
 
 /// <summary>
-/// The damage-engine scene for a strike on one colony installation: a cross-section of the ground with the installation
-/// standing on it, small enough for SandSim to resolve in about a second (see docs/plans/space-to-ground-combat.md).
-/// <para>Frame (as the doom-asteroid Earth slice): X is up, the roof of the building is the highest point and a strike
-/// comes in with a negative X; Y runs along the ground. Layers from the bottom: <see cref="RockM"/> of rock, then
-/// <see cref="RegolithM"/> of regolith, then the building: a side view of the installation's own Shape at its footprint in
-/// the colony's layout (see <see cref="Build"/>), its blocks carrying the installation's slot, so the engine's health for
-/// that slot is the installation's health. A big facility's site is resolved on coarser cells (<see cref="MaxCellsAcross"/>).</para>
-/// <para>The ground blocks ("ground.regolith", "ground.rock") are not installations: their health is not kept.</para>
+/// The damage-engine scene for a strike on a colony: the colony's whole side cut (<see cref="ColonySceneBuilder"/>), every
+/// installation standing on regolith and bedrock, with the columns that were struck carrying the slot of the installation
+/// each was struck on (see docs/plans/space-to-ground-combat.md).
+/// <para>Frame: X east along the street, Y up, the ground's surface at Y = 0; a strike comes down (-Y), drifting along X.
+/// Big blocks on coarse cells: the engine refines round each hit.</para>
+/// <para>The ground blocks (<see cref="RegolithSlot"/>, <see cref="RockSlot"/>) are not installations: their health is not kept.</para>
 /// </summary>
 public sealed class ColonyStrikeSite
 {
-    public const string SliceId = "colony-site";
-    public const string RegolithSlot = "ground.regolith";
-    public const string RockSlot = "ground.rock";
-    public const int LayoutVersion = 2;
+    public const string SliceId = ColonySceneBuilder.SideSliceId;
+    public const string RegolithSlot = ColonySceneBuilder.RegolithSlot;
+    public const string RockSlot = ColonySceneBuilder.RockSlot;
 
-    public const double RockM = 6;
-    public const double RegolithM = 2;
-    /// <summary>Open ground either side of the building, metres.</summary>
-    public const double MarginM = 4;
     /// <summary>Limits of <see cref="BuildingSize"/>, the size an aimed shot must land in.</summary>
     public const double MinSideM = 3;
     public const double MaxWidthM = 16;
     public const double MaxHeightM = 10;
-    /// <summary>How far up the incoming line the entry point sits above the roof, metres.</summary>
+    /// <summary>How far up the incoming line the entry point sits above the struck facility's top, metres.</summary>
     public const double StandoffM = 20;
-    public const double CellHintM = 0.25;
-    /// <summary>A big site's cell hint grows so the scene is at most about this many cells across (a 24 m site at <see cref="CellHintM"/>).</summary>
-    public const double MaxCellsAcross = 96;
 
-    /// <summary>The ground materials, as the doom-asteroid Earth slice has them (SandSim knows both keys).</summary>
-    public static readonly MaterialProfile Regolith = new("regolith", 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1);
-    public static readonly MaterialProfile Rock = new("rock", 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3);
-
-    public string SlotId { get; }
-    public ComponentDesign Design { get; }
-    /// <summary>Building length along the ground (Y), metres: the footprint's length. The slice is the footprint's width deep.</summary>
-    public double WidthM { get; }
-    public double HeightM { get; }
+    public ColonySideCut Cut { get; }
     public ShipScene Scene { get; }
-    /// <summary>X of the roof, scene frame.</summary>
-    public double RoofX { get; }
+    /// <summary>Every installation slot the scene's blocks carry, with its health now.</summary>
+    public IReadOnlyDictionary<string, float> Health { get; }
 
-    ColonyStrikeSite(string slotId, ComponentDesign design, double widthM, double heightM, ShipScene scene, double roofX)
+    readonly IReadOnlyDictionary<string, string> _names;
+
+    ColonyStrikeSite(ColonySideCut cut, ShipScene scene, IReadOnlyDictionary<string, float> health, IReadOnlyDictionary<string, string> names)
     {
-        SlotId = slotId;
-        Design = design;
-        WidthM = widthM;
-        HeightM = heightM;
+        Cut = cut;
         Scene = scene;
-        RoofX = roofX;
+        Health = health;
+        _names = names;
     }
 
     /// <summary>
-    /// The size an aimed shot must land in (<see cref="GroundStrike.PickTarget"/>), not the site's building, which is the
+    /// The size an aimed shot must land in (<see cref="GroundStrike.PickTarget"/>), not the facility in the scene, which is the
     /// layout footprint. From <paramref name="volumeM3"/>: height the cube root (held to <see cref="MinSideM"/>..<see cref="MaxHeightM"/>),
     /// width the square footprint that holds the volume at that height (held to <see cref="MinSideM"/>..<see cref="MaxWidthM"/>).
     /// </summary>
@@ -86,74 +61,57 @@ public sealed class ColonyStrikeSite
     }
 
     /// <summary>
-    /// The site of <paramref name="installation"/> (which must have a slot id) on <paramref name="colony"/>: its lot in the
-    /// colony's layout (<see cref="ColonyLayoutBuilder"/>) gives the footprint and the Shape, as the colony's Layout tab draws it.
-    /// <para>The building is a side view of the shape: each zone spans its share of the footprint's length along the ground
-    /// and stands on the ground, its width share (H) of the facility's height tall, cut into blocks exactly as a ship
-    /// component's zones are (<see cref="ShipSceneBuilder.AddComponent"/>): walls are shells, stored goods a contents block
-    /// holding this installation's share of the colony's store. The slice is the footprint's width deep.</para>
+    /// The strike scene of <paramref name="colony"/>. Each column holding a slot of <paramref name="struck"/> carries that slot
+    /// (the first named, when one column holds several struck installations), so the engine's health for it is that
+    /// installation's; the other columns carry their first installation's slot.
     /// </summary>
-    public static ColonyStrikeSite Build(Entity colony, ComponentInstance installation)
+    public static ColonyStrikeSite Build(Entity colony, IEnumerable<string> struck)
     {
-        var design = installation.Design;
-        string slot = installation.SlotId ?? throw new ArgumentException("The installation has no slot id.", nameof(installation));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+            throw new ArgumentException("The colony has no installations.", nameof(colony));
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
-        var lot = colony.TryGetDataBlob<ComponentInstancesDB>(out var instances) ? ColonyLayoutBuilder.Build(instances, data).LotOf(slot) : null;
-        var footprint = lot?.Footprint ?? FacilityFootprints.Of(design, data);
-        var shape = lot?.Shape ?? FacilityFootprints.ShapeOf(design, data);
-        double w = footprint.LengthM, h = footprint.HeightM, depth = footprint.WidthM;
-        double sceneW = w + 2 * MarginM;
-        double total = RockM + RegolithM + h;
-        double bottom = -total / 2;
-        double regolithBottom = bottom + RockM;
-        double groundTop = regolithBottom + RegolithM;
-        double roof = groundTop + h;
-
-        var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [Rock.Key] = Rock, [Regolith.Key] = Regolith };
-        var blocks = new List<SceneBlock>
+        var cut = ColonySideCut.Of(ColonyLayoutBuilder.Build(instances, data));
+        var slotOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var slot in struck)
         {
-            new(RockSlot, BlockShape.Rectangle, new Rect2d(bottom, -sceneW / 2, RockM, sceneW), Rock.Key, BondKind.Welded, BlockContents.Solid,
-                RockM * sceneW * depth * Rock.DensityKgM3),
-            new(RegolithSlot, BlockShape.Rectangle, new Rect2d(regolithBottom, -sceneW / 2, RegolithM, sceneW), Regolith.Key, BondKind.Loose, BlockContents.Solid,
-                RegolithM * sceneW * depth * Regolith.DensityKgM3),
-        };
-        // Every zone anchored to the starboard edge, and the placement turned 270°, puts the zone's length along the
-        // ground (scene Y) and its width up from the ground (scene X).
-        var standing = JsonConvert.DeserializeObject<ComponentShapeSpec>(JsonConvert.SerializeObject(shape))!;
-        foreach (var zone in standing.Zones)
-            zone.Side = ShapeSide.Starboard;
-        var placement = new SlotPlacement { SlotId = slot, ComponentDesignId = design.UniqueID, RectM = new RectM(groundTop + h / 2, 0, h, w), RotationDeg = 270 };
-        var stored = new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance);
+            if (cut.Find(slot) is { } found)
+                slotOf.TryAdd(found.Cell.SlotIds[0], slot);
+        }
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        ShipSceneBuilder.AddComponent(blocks, stored, materials, new MaterialTable(data), data, cargo, placement, design, standing, 1);
-
-        var outline = new[]
+        var scene = ColonySceneBuilder.Build(cut, data, cargo, "colony:" + colony.Id, slotOf);
+        var health = new Dictionary<string, float>(StringComparer.Ordinal);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in scene.Slices[0].Blocks)
         {
-            new Vec2d(bottom, -sceneW / 2), new Vec2d(roof, -sceneW / 2), new Vec2d(roof, sceneW / 2), new Vec2d(bottom, sceneW / 2),
-        };
-        var slice = new SceneSlice(SliceId, total, sceneW, depth, outline, blocks);
-        var materialList = materials.Values.ToList();
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"colony-site:v{LayoutVersion}:{design.UniqueID}:{design.DesignVersion}:{slot}"));
-        string hash = ShipSceneBuilder.StructureHash(text, slice, materialList, stored);
-        double cellHint = Math.Max(CellHintM, Math.Max(sceneW, total) / MaxCellsAcross);
-        var scene = new ShipScene("colony-site:" + design.UniqueID, LayoutVersion, hash, materialList, new[] { slice }, cellHint);
-        return new ColonyStrikeSite(slot, design, w, h, scene, roof);
+            if (!health.ContainsKey(block.SlotId) && instances.BySlot.TryGetValue(block.SlotId, out var installation))
+            {
+                health[block.SlotId] = installation.HealthPercent;
+                names[block.SlotId] = installation.Design.Name;
+            }
+        }
+        return new ColonyStrikeSite(cut, scene, health, names);
     }
 
     /// <summary>
-    /// <paramref name="hit"/> aimed at the roof <paramref name="lateralM"/> along the ground from the building's middle (held on
-    /// the roof), coming in along its own <see cref="ImpactGeometry.Direction"/> from <see cref="StandoffM"/> up the line.
-    /// A blast enters at its burst point, its <see cref="BlastHit.StandoffM"/> up the line.
+    /// <paramref name="hit"/> aimed at the installation in <paramref name="slotId"/>, <paramref name="lateralM"/> east of its
+    /// column's middle (held on the column), coming in along its own <see cref="ImpactGeometry.Direction"/> from
+    /// <see cref="StandoffM"/> up the line above the facility's top. A blast enters at its burst point, its
+    /// <see cref="BlastHit.StandoffM"/> up the line. An installation not in the cut is aimed at the street's middle.
     /// </summary>
-    public DamageEvent Aim(DamageEvent hit, double lateralM)
+    public DamageEvent Aim(DamageEvent hit, string slotId, double lateralM)
     {
         var dir = hit.Impact.Direction;
         if (dir == Vec3d.Zero)
-            dir = new Vec3d(-1, 0, 0);
-        double y = Math.Clamp(lateralM, -WidthM / 2, WidthM / 2);
-        // A blast's entry point is its burst point (as for a ship), at least half a metre off the roof.
+            dir = new Vec3d(0, -1, 0);
+        double x = 0, top = Cut.TopM;
+        if (Cut.Find(slotId) is { } found)
+        {
+            double half = found.Lot.Lot.Footprint.LengthM / 2;
+            x = found.Cell.CentreX + Math.Clamp(lateralM, -half, half);
+            top = found.Lot.Elevation.TopM;
+        }
         double up = hit is BlastHit blast ? Math.Max(0.5, blast.StandoffM) : StandoffM;
-        var entry = new Vec3d(RoofX - dir.X * up, y - dir.Y * up, 0);
+        var entry = new Vec3d(x - dir.X * up, top - dir.Y * up, 0);
         return hit with { Impact = new ImpactGeometry(SliceId, entry, dir) };
     }
 
@@ -162,7 +120,6 @@ public sealed class ColonyStrikeSite
     {
         RegolithSlot => "Regolith",
         RockSlot => "Bedrock",
-        _ when slot == SlotId => Design.Name,
-        _ => slot,
+        _ => _names.TryGetValue(slot, out var name) ? name : slot,
     };
 }

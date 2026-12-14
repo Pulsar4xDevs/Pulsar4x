@@ -23,7 +23,26 @@ namespace Pulsar4X.Colonies.Layout
                     lot.Footprint.LengthM, lot.Footprint.WidthM, lot.Footprint.HeightM, design.MassPerUnit,
                     lot.RectM.MinX, lot.RectM.MinY, lot.RectM.Length, lot.RectM.Width, cells, Zones(lot)));
             }
-            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots);
+            return new ColonyLayoutView(layout.LengthM, layout.WidthM, lots, Side(layout));
+        }
+
+        /// <summary>The side cut of the layout, as <see cref="ColonySceneBuilder"/> builds the damage scene from it.</summary>
+        static ColonySideView Side(ColonyLayout layout)
+        {
+            var cut = ColonySideCut.Of(layout);
+            var lots = new List<ColonySideLotView>();
+            foreach (var side in cut.Lots)
+            {
+                var pieces = side.Elevation.Pieces.Select(p => new ColonyPieceView(p.Zone, p.RectM.X, p.RectM.Y, p.RectM.MaxX, p.RectM.MaxY, p.Shell, p.WallM)).ToList();
+                var cuts = side.Elevation.Cuts.Select(c => new ColonyPieceView(-1, c.X, c.Y, c.MaxX, c.MaxY)).ToList();
+                var cells = side.Cells.Select(c => new ColonyCellView(c.CentreX, 0, c.SlotIds.Count)).ToList();
+                int index = -1;
+                for (int i = 0; i < layout.Lots.Count; i++)
+                    if (ReferenceEquals(layout.Lots[i], side.Lot))
+                        index = i;
+                lots.Add(new ColonySideLotView(index, side.MinX, side.MaxX, side.Elevation.TopM, cells, pieces, cuts));
+            }
+            return new ColonySideView(cut.LengthM, cut.TopM, cut.BottomM, ColonySceneBuilder.RegolithM, ColonySceneBuilder.GroundDepthM(cut), lots);
         }
 
         /// <summary>A lot's zones about its cell centre, with their materials and mass shares split as the damage scene splits them.</summary>

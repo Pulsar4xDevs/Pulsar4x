@@ -113,47 +113,88 @@ public class ColonyLayoutTests
         Assert.That(lot.Cells.SelectMany(c => c.SlotIds), Is.Unique);
         Assert.That(lot.Cells.Max(c => c.SlotIds.Count) - lot.Cells.Min(c => c.SlotIds.Count), Is.LessThanOrEqualTo(1), "dealt evenly");
 
-        var scene = ColonySceneBuilder.Build(layout, _game.StartingGameData, null, "test");
+        var cut = ColonySideCut.Of(layout);
+        Assert.That(cut.Lots.Single().Cells, Has.Count.EqualTo(lot.Columns), "one column of the lot each");
+        Assert.That(cut.Lots.Single().Cells.SelectMany(c => c.SlotIds), Is.EquivalentTo(lot.Cells.SelectMany(c => c.SlotIds)), "the columns stand for all 100");
+        var scene = ColonySceneBuilder.Build(cut, _game.StartingGameData, null, "test");
         double expected = 100.0 * design.MassPerUnit;
-        Assert.That(scene.Slices[0].Blocks.Sum(b => b.MassKg), Is.EqualTo(expected).Within(expected * 1e-9), "the cells weigh all 100");
+        Assert.That(scene.Slices[0].Blocks.Where(b => !b.SlotId.StartsWith("ground.")).Sum(b => b.MassKg), Is.EqualTo(expected).Within(expected * 1e-9),
+            "the columns weigh all 100");
     }
 
     [Test]
-    public void Scene_HasBlocksInsideTheirCells_WeighingTheInstallations_StandingOnTheGround()
+    public void Scene_IsTheSideCut_ColumnsInsideTheirLots_WeighingTheInstallations_OnDugGround()
     {
         var layout = Layout();
+        var cut = ColonySideCut.Of(layout);
         var scene = ColonySceneBuilder.Build(_colony);
         var slice = scene.Slices.Single();
-        Assert.That(slice.SliceId, Is.EqualTo(ColonySceneBuilder.PlanSliceId));
-        Assert.That(slice.WidthM, Is.EqualTo(layout.LengthM).Within(1e-9));
-        Assert.That(slice.HeightM, Is.EqualTo(layout.WidthM).Within(1e-9));
-        Assert.That(slice.DepthM, Is.EqualTo(layout.Lots.Max(l => l.Footprint.HeightM)));
+        Assert.That(slice.SliceId, Is.EqualTo(ColonySceneBuilder.SideSliceId));
+        Assert.That(slice.WidthM, Is.EqualTo(cut.LengthM + 2 * ColonySceneBuilder.MarginM).Within(1e-9));
+        Assert.That(cut.LengthM, Is.EqualTo(layout.Lots.Sum(l => l.RectM.Length) + (layout.Lots.Count - 1) * layout.RoadM).Within(1e-6), "one street, a road apart");
+        Assert.That(cut.TopM, Is.EqualTo(cut.Lots.Max(l => l.Elevation.TopM)));
+        Assert.That(cut.BottomM, Is.LessThan(0), "the mines dig into the ground");
         var keys = scene.Materials.Select(m => m.Key).ToHashSet();
 
-        var cellOf = layout.Lots.SelectMany(l => l.Cells).ToDictionary(c => c.SlotIds[0]);
-        var structural = slice.Blocks.Where(b => b.Contents is not (BlockContents.Cargo or BlockContents.Fuel) || b.Bond != BondKind.Loose).ToList();
-        foreach (var block in slice.Blocks)
+        var columnOf = cut.Lots.SelectMany(l => l.Cells.Select(c => (Lot: l, Cell: c))).ToDictionary(x => x.Cell.SlotIds[0]);
+        var ground = slice.Blocks.Where(b => b.SlotId is ColonySceneBuilder.RegolithSlot or ColonySceneBuilder.RockSlot).ToList();
+        var buildings = slice.Blocks.Where(b => b.SlotId is not (ColonySceneBuilder.RegolithSlot or ColonySceneBuilder.RockSlot)).ToList();
+        foreach (var block in buildings)
         {
             Assert.That(keys, Does.Contain(block.MaterialKey));
-            Assert.That(cellOf.ContainsKey(block.SlotId), $"block of unknown slot {block.SlotId}");
-            var r = cellOf[block.SlotId].RectM;
-            Assert.That(block.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-6), block.SlotId);
-            Assert.That(block.BoundsM.MaxX, Is.LessThanOrEqualTo(r.MaxX + 1e-6), block.SlotId);
-            Assert.That(block.BoundsM.Y, Is.GreaterThanOrEqualTo(r.MinY - 1e-6), block.SlotId);
-            Assert.That(block.BoundsM.MaxY, Is.LessThanOrEqualTo(r.MaxY + 1e-6), block.SlotId);
+            Assert.That(columnOf.ContainsKey(block.SlotId), $"block of unknown slot {block.SlotId}");
+            var (lot, cell) = columnOf[block.SlotId];
+            double half = lot.Lot.Footprint.LengthM / 2;
+            Assert.That(block.BoundsM.X, Is.GreaterThanOrEqualTo(cell.CentreX - half - 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.MaxX, Is.LessThanOrEqualTo(cell.CentreX + half + 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.MaxY, Is.LessThanOrEqualTo(lot.Elevation.TopM + 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.Y, Is.GreaterThanOrEqualTo(lot.Elevation.BottomM - 1e-6), block.SlotId);
         }
+        // No building block overlaps the ground: pits and buried pieces are dug out of it.
+        foreach (var g in ground)
+            foreach (var b in buildings)
+            {
+                double ox = Math.Min(g.BoundsM.MaxX, b.BoundsM.MaxX) - Math.Max(g.BoundsM.X, b.BoundsM.X);
+                double oy = Math.Min(g.BoundsM.MaxY, b.BoundsM.MaxY) - Math.Max(g.BoundsM.Y, b.BoundsM.Y);
+                Assert.That(ox <= 1e-6 || oy <= 1e-6, Is.True, $"{b.SlotId} overlaps the ground");
+            }
+        Assert.That(ground.Max(g => g.BoundsM.MaxY), Is.EqualTo(0).Within(1e-9), "the ground's top is Y = 0");
+        Assert.That(ground.Min(g => g.BoundsM.Y), Is.LessThanOrEqualTo(cut.BottomM - ColonySceneBuilder.RockUnderDigM + 1e-6));
+        var mine = cut.Lots.First(l => l.Lot.Kind == "mine");
+        var pitFloor = buildings.Where(b => b.SlotId == mine.Cells[0].SlotIds[0]).Min(b => b.BoundsM.Y);
+        Assert.That(pitFloor, Is.LessThan(0), "the mine's pit floor is below the ground");
+        Assert.That(ground.Any(g => g.BoundsM.X < mine.Cells[0].CentreX && g.BoundsM.MaxX > mine.Cells[0].CentreX && g.BoundsM.MaxY < -1e-6 && g.BoundsM.MaxY > pitFloor - 1e-6),
+            Is.True, "under the pit the ground starts at the pit's floor");
+
         double installed = Instances.ComponentsByDesign.Values.Sum(l => l.Sum(i => (double)i.Design.MassPerUnit));
-        double built = structural.Sum(b => b.MassKg);
+        double built = buildings.Where(b => !(b.Bond == BondKind.Loose && b.Contents is BlockContents.Cargo or BlockContents.Fuel)).Sum(b => b.MassKg);
         Assert.That(built, Is.EqualTo(installed).Within(installed * 1e-6), "structure weighs the installations");
+        Assert.That(buildings.Any(b => b.Shape == BlockShape.RectangleShell), Is.True, "halls and tanks are hollow");
 
         Assert.That(scene.Geometry3D, Is.Not.Null);
-        Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(slice.Blocks.Count));
-        foreach (var m in scene.Geometry3D.Modules)
-            Assert.That(m.CenterM.Z - m.HalfExtentsM.Z, Is.EqualTo(0).Within(1e-9), "boxes stand on the ground");
+        Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(buildings.Count));
 
         var again = ColonySceneBuilder.Build(_colony);
         Assert.That(again.SceneHash, Is.EqualTo(scene.SceneHash));
         Assert.That(again.Slices[0].Blocks, Is.EqualTo(slice.Blocks));
+    }
+
+    [Test]
+    public void View_CarriesTheSideCut_AsTheSceneHasIt()
+    {
+        var layout = Layout();
+        var cut = ColonySideCut.Of(layout);
+        var side = ColonyLayoutViews.Of(layout).Side!;
+        Assert.That(side.LengthM, Is.EqualTo(cut.LengthM));
+        Assert.That((side.TopM, side.BottomM), Is.EqualTo((cut.TopM, cut.BottomM)));
+        Assert.That(side.GroundDepthM, Is.EqualTo(ColonySceneBuilder.GroundDepthM(cut)));
+        Assert.That(side.Lots.Select(l => l.Lot), Is.EqualTo(Enumerable.Range(0, layout.Lots.Count)), "each side lot names its plan lot");
+        for (int i = 0; i < cut.Lots.Count; i++)
+        {
+            Assert.That(side.Lots[i].Cells.Select(c => (c.CentreX, c.Units)), Is.EqualTo(cut.Lots[i].Cells.Select(c => (c.CentreX, c.SlotIds.Count))));
+            Assert.That(side.Lots[i].Pieces, Has.Count.EqualTo(cut.Lots[i].Elevation.Pieces.Count));
+            Assert.That(side.Lots[i].Cuts, Has.Count.EqualTo(cut.Lots[i].Elevation.Cuts.Count));
+        }
     }
 
     [Test]

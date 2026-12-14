@@ -13,7 +13,7 @@ namespace Pulsar4X.Colonies.Layout
     /// A colony's installations laid out on a surface strip, top-down, metres: +X east along the strip, +Y north, the strip
     /// centred on the origin. One <see cref="ColonyLot"/> per installed design, each a grid of cells at the facility's own footprint.
     /// </summary>
-    public sealed record ColonyLayout(double LengthM, double WidthM, IReadOnlyList<ColonyLot> Lots)
+    public sealed record ColonyLayout(double LengthM, double WidthM, IReadOnlyList<ColonyLot> Lots, double RoadM = ColonyLayoutBuilder.MinRoadM)
     {
         /// <summary>The lot holding <paramref name="slotId"/>, or null.</summary>
         public ColonyLot? LotOf(string slotId) => Lots.FirstOrDefault(l => l.Cells.Any(c => c.SlotIds.Contains(slotId)));
@@ -138,7 +138,7 @@ namespace Pulsar4X.Colonies.Layout
                 lots.Add(new ColonyLot(d.Design, d.Kind, d.Count, d.Operational, d.Footprint, d.Shape,
                     RectM.FromMinMax(minX, minY, minX + d.LengthM, minY + d.WidthM), d.Columns, d.Rows, cells));
             }
-            return new ColonyLayout(length, width, lots);
+            return new ColonyLayout(length, width, lots, road);
         }
 
         sealed class Draft

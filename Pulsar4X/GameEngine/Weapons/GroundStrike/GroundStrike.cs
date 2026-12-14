@@ -18,18 +18,19 @@ using Pulsar4X.Orbital;
 namespace Pulsar4X.Weapons;
 
 /// <summary>One hit landing on a colony: the hit in the strike-site frame (see <see cref="ColonyStrikeSite"/>, its entry is
-/// set per site), the installation it lands on (null: open ground) and how far along the ground from the building's middle.</summary>
+/// set by <see cref="ColonyStrikeSite.Aim"/>), the installation it lands on (null: open ground) and how far east of the middle
+/// of the installation's column in the colony's side cut.</summary>
 public sealed record GroundImpact(DamageEvent Hit, string? SlotId, double LateralM);
 
 /// <summary>What a strike on a colony did.</summary>
-/// <param name="Replays">The hit replay of each installation struck, -1 where none was captured.</param>
+/// <param name="Replays">The replay of the strike's one resolve on the colony's side cut (none when no installation was struck), -1 when none was captured.</param>
 public sealed record ColonyStrikeOutcome(int Impacts, int OpenGroundImpacts, int InstallationsDamaged, int InstallationsDestroyed, long Casualties,
     IReadOnlyList<long> Replays);
 
 /// <summary>
 /// Space-to-ground combat (docs/plans/space-to-ground-combat.md): the rules for a ship striking a colony on the body it
 /// orbits, the geometry of the strike, which installation each hit lands on, the casualties, and resolving the hits
-/// against each struck installation's <see cref="ColonyStrikeSite"/> through <see cref="DamageService.ResolveBody"/>.
+/// against the colony's <see cref="ColonyStrikeSite"/> (its whole side cut) through <see cref="DamageService.ResolveBody"/>.
 /// <para>Geometry: a strike is resolved as if from directly overhead at the ship's altitude. A ship orbits far faster than
 /// a siege lasts, so it is taken to fire as the colony passes under it; the line through the planet is not checked.</para>
 /// </summary>
@@ -48,9 +49,7 @@ public static class GroundStrike
     /// <summary>Share of a beam's energy an atmosphere of 1 atm takes out on the way down: exp(-this × pressure).</summary>
     public const double BeamExtinctionPerAtm = 0.3;
 
-    /// <summary>Installations per strike resolved by the selected engine (SandSim); the rest go to the simple engine.</summary>
-    public const int MaxEngineSitesPerStrike = 2;
-    /// <summary>A site batch with more energy than this goes to the simple engine (SandSim hits its watchdog on megaton hits).</summary>
+    /// <summary>A strike with more energy than this goes to the simple engine (SandSim hits its watchdog on megaton hits).</summary>
     public const double MaxEngineEnergyJ = 1e10;
 
     /// <summary>A missile aimed at a colony fuzes when it is this close to it: it has reached the ground.</summary>
@@ -142,20 +141,20 @@ public static class GroundStrike
     public static double BeamTransmission(Entity body)
         => body.TryGetDataBlob<AtmosphereDB>(out var air) && air.Pressure > 0 ? Math.Exp(-BeamExtinctionPerAtm * air.Pressure) : 1;
 
-    /// <summary>A kinetic round in the site frame: down is -X, along is +Y. Its entry is set by <see cref="ColonyStrikeSite.Aim"/>.</summary>
+    /// <summary>A kinetic round in the site frame: down is -Y, along is +X. Its entry is set by <see cref="ColonyStrikeSite.Aim"/>.</summary>
     public static KineticHit KineticRound(double massKg, double downMs, double alongMs, string? material, double radiusM, string? source)
     {
-        var velocity = new Vec3d(-Math.Abs(downMs), alongMs, 0);
+        var velocity = new Vec3d(alongMs, -Math.Abs(downMs), 0);
         return new KineticHit(new ImpactGeometry(ColonyStrikeSite.SliceId, Vec3d.Zero, velocity.Normalized()), massKg, velocity, material, radiusM, source);
     }
 
     /// <summary>A beam pulse straight down.</summary>
     public static BeamHit BeamPulse(double energyJ, double wavelengthNm, double spotRadiusM, string? source)
-        => new(new ImpactGeometry(ColonyStrikeSite.SliceId, Vec3d.Zero, new Vec3d(-1, 0, 0)), energyJ, 1, wavelengthNm, spotRadiusM, source);
+        => new(new ImpactGeometry(ColonyStrikeSite.SliceId, Vec3d.Zero, new Vec3d(0, -1, 0)), energyJ, 1, wavelengthNm, spotRadiusM, source);
 
     /// <summary>A blast <paramref name="heightM"/> above the roof (0 with <paramref name="contact"/>: on it).</summary>
     public static BlastHit Blast(double yieldJ, double heightM, bool contact, double padRadiusM, string? source)
-        => new(new ImpactGeometry(ColonyStrikeSite.SliceId, Vec3d.Zero, new Vec3d(-1, 0, 0)), yieldJ, contact ? 0 : Math.Max(0, heightM), source)
+        => new(new ImpactGeometry(ColonyStrikeSite.SliceId, Vec3d.Zero, new Vec3d(0, -1, 0)), yieldJ, contact ? 0 : Math.Max(0, heightM), source)
         {
             IsContact = contact,
             PadRadiusM = contact ? padRadiusM : 0,
@@ -177,7 +176,7 @@ public static class GroundStrike
         return w * w;
     }
 
-    /// <summary>Length of the installation's footprint along the ground, as the colony's layout and its strike site have it, metres.</summary>
+    /// <summary>Length of the installation's footprint along the ground, as the colony's layout and its side cut have it, metres.</summary>
     static double LengthM(Entity colony, ComponentInstance installation)
         => FacilityFootprints.Of(installation.Design, colony.Manager?.Game?.StartingGameData).LengthM;
 
@@ -192,7 +191,7 @@ public static class GroundStrike
     /// Where one hit lands: on the installation in <paramref name="aimSlot"/> with the chance a round spread by
     /// <paramref name="sigmaM"/> lands on its footprint; otherwise (or with no aim) anywhere on the colony's ground, an
     /// installation by its share of <see cref="SettlementAreaM2"/>, else open ground (null). The lateral offset is spread
-    /// over the length of the installation's layout footprint, where it stands in its strike site.
+    /// over the length of the installation's layout footprint, where it stands in the colony's side cut.
     /// </summary>
     public static (ComponentInstance? Installation, double LateralM) PickTarget(Entity colony, string? aimSlot, double sigmaM, Random rng)
     {
@@ -227,10 +226,10 @@ public static class GroundStrike
     }
 
     /// <summary>
-    /// Resolves <paramref name="impacts"/> on <paramref name="colony"/> and applies them: each struck installation's hits
-    /// as one batch on its <see cref="ColonyStrikeSite"/> (the first <see cref="MaxEngineSitesPerStrike"/> on the selected
-    /// engine, the rest on simple), its health set and a destroyed one removed; casualties from every impact's energy;
-    /// the colony's log, a <see cref="ColonyStrikeDB"/> and an event for both sides.
+    /// Resolves <paramref name="impacts"/> on <paramref name="colony"/> and applies them: every hit on an installation in one
+    /// batch on the colony's <see cref="ColonyStrikeSite"/> (its whole side cut; the simple engine above
+    /// <see cref="MaxEngineEnergyJ"/>), each installation's health set and a destroyed one removed, neighbours included;
+    /// casualties from every impact's energy; the colony's log, a <see cref="ColonyStrikeDB"/> and an event for both sides.
     /// </summary>
     public static ColonyStrikeOutcome Strike(Entity colony, IReadOnlyList<GroundImpact> impacts, Entity? attacker, string source, DateTime at, ulong seed)
     {
@@ -249,40 +248,46 @@ public static class GroundStrike
             killed++;
         killed = Math.Min(killed, Population(colony));
 
-        int damaged = 0, destroyed = 0, sites = 0;
+        int damaged = 0, destroyed = 0;
         var replays = new List<long>();
-        foreach (var group in impacts.Where(i => i.SlotId != null).GroupBy(i => i.SlotId!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        var onInstallations = impacts.Where(i => i.SlotId != null && instances.BySlot.ContainsKey(i.SlotId)).ToList();
+        if (onInstallations.Count > 0)
         {
-            if (!colony.IsValid || !instances.BySlot.TryGetValue(group.Key, out var installation))
-                continue; // destroyed by an earlier hit
-            var site = ColonyStrikeSite.Build(colony, installation);
-            var events = group.Select(i => site.Aim(i.Hit, i.LateralM)).ToList();
-            double energy = events.Sum(e => e.IncomingEnergyJ);
-            string? engineId = sites >= MaxEngineSitesPerStrike || energy > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;
-            sites++;
-            string name = installation.GetName();
-            float before = installation.HealthPercent;
-            var outcome = game.Damage.ResolveBody(new BodyDamageRequest(site.Scene, new Dictionary<string, float> { [site.SlotId] = before }, null, events,
-                unchecked((ulong)rng.NextInt64()), at, colony.Id, colonyName, colony.FactionOwnerID, capture, $"{headline}: {name}", site.SlotName, engineId));
-            // Only the installation's own slot is kept: the ground's health is not.
-            var own = outcome.Result with { Components = outcome.Result.Components.Where(c => c.SlotId == site.SlotId).ToList() };
+            var struck = onInstallations.Select(i => i.SlotId!).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            var site = ColonyStrikeSite.Build(colony, struck);
+            var events = onInstallations.Select(i => site.Aim(i.Hit, i.SlotId!, i.LateralM)).ToList();
+            string? engineId = events.Sum(e => e.IncomingEnergyJ) > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;
+            var before = instances.BySlot.ToDictionary(kv => kv.Key, kv => (kv.Value, kv.Value.HealthPercent), StringComparer.Ordinal);
+            string names = string.Join(", ", struck.Select(site.SlotName).Distinct());
+            var outcome = game.Damage.ResolveBody(new BodyDamageRequest(site.Scene, site.Health, null, events,
+                unchecked((ulong)rng.NextInt64()), at, colony.Id, colonyName, colony.FactionOwnerID, capture, $"{headline}: {names}", site.SlotName, engineId));
+            // Only installations are kept: the ground's health is not.
+            var own = outcome.Result with { Components = outcome.Result.Components.Where(c => instances.BySlot.ContainsKey(c.SlotId)).ToList() };
             var applied = DamageResultApplier.Apply(colony, own);
             damaged += applied.ComponentsDamaged;
             destroyed += applied.ComponentsDestroyed;
             replays.Add(outcome.ReplaySequence);
 
-            string what = applied.ComponentsDestroyed > 0 ? "destroyed"
-                : installation.HealthPercent < before ? $"health {before:P0} to {installation.HealthPercent:P0}"
-                : "no damage got through";
-            int n = group.Count();
-            ShipLogBook.Add(colony, ShipLogBook.BookOf(colony), new ShipLogEntry
+            // A line per installation struck or hurt: struck ones in slot order, then any neighbour the strike reached.
+            var hurt = before.Where(kv => !struck.Contains(kv.Key) && (!instances.BySlot.ContainsKey(kv.Key) || kv.Value.Item1.HealthPercent < kv.Value.Item2))
+                .Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal);
+            foreach (string slot in struck.Concat(hurt))
             {
-                At = at,
-                Kind = Pulsar4X.Api.ShipLogKind.Own,
-                OtherEntityId = attacker?.Id ?? -1,
-                Text = $"{headline} ({(n == 1 ? "1 impact" : $"{n} impacts")}) on {name}: {what}.",
-                ReplaySequence = outcome.ReplaySequence,
-            });
+                var (installation, was) = before[slot];
+                string what = !instances.BySlot.ContainsKey(slot) ? "destroyed"
+                    : installation.HealthPercent < was ? $"health {was:P0} to {installation.HealthPercent:P0}"
+                    : "no damage got through";
+                int n = onInstallations.Count(i => i.SlotId == slot);
+                string count = n == 0 ? "caught nearby" : n == 1 ? "1 impact" : $"{n} impacts";
+                ShipLogBook.Add(colony, ShipLogBook.BookOf(colony), new ShipLogEntry
+                {
+                    At = at,
+                    Kind = Pulsar4X.Api.ShipLogKind.Own,
+                    OtherEntityId = attacker?.Id ?? -1,
+                    Text = $"{headline} ({count}) on {installation.GetName()}: {what}.",
+                    ReplaySequence = outcome.ReplaySequence,
+                });
+            }
         }
 
         int open = impacts.Count(i => i.SlotId == null);

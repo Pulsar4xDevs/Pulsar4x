@@ -48,7 +48,8 @@
             "Resources": {
               "iron": 1.0,
               "graphite": 1.0
-            }
+            },
+            "Rise": { "Form": "Pit", "Base": -1.5, "Top": 0 }
           },
           {
             "Id": "spoil-heap",
@@ -59,7 +60,8 @@
             "H": 0.4,
             "Resources": {
               "space-crete": 0.4
-            }
+            },
+            "Rise": { "Form": "Heap", "Top": 0.6 }
           },
           {
             "Id": "conveyor",
@@ -71,7 +73,8 @@
             "Resources": {
               "stainless-steel": 0.3,
               "aluminium": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.15 }
           },
           {
             "Id": "headframe",
@@ -83,7 +86,8 @@
             "Resources": {
               "stainless-steel": 0.4,
               "iron": 0.4
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "ore-mill",
@@ -97,7 +101,8 @@
               "copper": 1.0,
               "aluminium": 1.0,
               "space-crete": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           }
         ],
         "Hardpoints": []
@@ -219,7 +224,8 @@
               "rare-earth-elements": 1.0,
               "copper": 1.0,
               "plastic": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.6 }
           },
           {
             "Id": "track-north",
@@ -231,7 +237,8 @@
             "Resources": {
               "titanium": 0.4,
               "iron": 0.4
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.2 }
           },
           {
             "Id": "track-south",
@@ -243,7 +250,8 @@
             "Resources": {
               "titanium": 0.4,
               "iron": 0.4
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.2 }
           },
           {
             "Id": "crawler-body",
@@ -256,7 +264,8 @@
               "aluminium": 1.0,
               "titanium": 1.0,
               "silicon": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Base": 0.15, "Top": 0.75 }
           },
           {
             "Id": "cutter-head",
@@ -269,7 +278,8 @@
               "titanium": 1.0,
               "iron": 1.0
             },
-            "Bond": "Bolted"
+            "Bond": "Bolted",
+            "Rise": { "Form": "Dome", "Top": 0.7 }
           }
         ],
         "Hardpoints": []
@@ -392,7 +402,8 @@
             "Resources": {
               "iron": 1.0,
               "graphite": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "harvest-strip-mid",
@@ -404,7 +415,8 @@
             "Resources": {
               "iron": 1.0,
               "graphite": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "harvest-strip-south",
@@ -416,7 +428,8 @@
             "Resources": {
               "iron": 1.0,
               "graphite": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "processing-hall",
@@ -431,7 +444,8 @@
               "silicon": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           }
         ],
         "Hardpoints": []
@@ -666,7 +680,8 @@
             "Resources": {
               "space-crete": 0.3,
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
           },
           {
             "Id": "lab-block",
@@ -678,7 +693,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           },
           {
             "Id": "clean-room",
@@ -690,7 +706,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.5 }
           },
           {
             "Id": "dome-north",
@@ -702,7 +719,8 @@
             "Resources": {
               "stainless-steel": 0.5,
               "iron": 0.5
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 1 }
           },
           {
             "Id": "dome-south",
@@ -714,7 +732,8 @@
             "Resources": {
               "stainless-steel": 0.5,
               "copper": 0.5
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 0.8 }
           }
         ],
         "Hardpoints": []
@@ -821,7 +840,8 @@
             "Resources": {
               "stainless-steel": 0.3,
               "copper": 0.3
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 0.3 }
           },
           {
             "Id": "tank-nw",
@@ -834,7 +854,8 @@
               "stainless-steel": 1.0,
               "iron": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "tank-sw",
@@ -847,7 +868,8 @@
               "stainless-steel": 1.0,
               "iron": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.45 }
           },
           {
             "Id": "tank-ne",
@@ -860,7 +882,8 @@
               "stainless-steel": 1.0,
               "iron": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "tank-se",
@@ -873,7 +896,8 @@
               "stainless-steel": 1.0,
               "iron": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.45 }
           },
           {
             "Id": "distillation-tower",
@@ -886,7 +910,8 @@
               "stainless-steel": 1.0,
               "titanium": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 1 }
           },
           {
             "Id": "cracker-unit",
@@ -899,7 +924,8 @@
               "iron": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           }
         ],
         "Hardpoints": []
@@ -1012,7 +1038,8 @@
             "Resources": {
               "space-crete": 0.3,
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.1 }
           },
           {
             "Id": "pipe-rack",
@@ -1024,7 +1051,8 @@
             "Resources": {
               "stainless-steel": 0.3,
               "copper": 0.3
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 0.3 }
           },
           {
             "Id": "tank-nw",
@@ -1036,7 +1064,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "tank-sw",
@@ -1048,7 +1077,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.45 }
           },
           {
             "Id": "tank-ne",
@@ -1060,7 +1090,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "tank-se",
@@ -1072,7 +1103,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.45 }
           },
           {
             "Id": "distillation-tower",
@@ -1083,7 +1115,8 @@
             "H": 0.12,
             "Resources": {
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 1 }
           },
           {
             "Id": "cracker-unit",
@@ -1096,7 +1129,8 @@
               "space-crete": 1.0,
               "iron": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           }
         ],
         "Hardpoints": []
@@ -1211,7 +1245,8 @@
               "stainless-steel": 1.0,
               "aluminium": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Sawtooth", "Top": 1 }
           },
           {
             "Id": "roof-bays",
@@ -1224,7 +1259,8 @@
             "Resources": {
               "stainless-steel": 0.3,
               "aluminium": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Base": 0.62, "Top": 0.7 }
           },
           {
             "Id": "machine-shop",
@@ -1237,7 +1273,8 @@
               "copper": 1.0,
               "titanium": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           },
           {
             "Id": "loading-yard",
@@ -1248,7 +1285,8 @@
             "H": 0.3,
             "Resources": {
               "iron": 0.2
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "chimney",
@@ -1260,7 +1298,8 @@
             "Resources": {
               "iron": 0.1,
               "stainless-steel": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 1.6 }
           }
         ],
         "Hardpoints": []
@@ -1397,7 +1436,8 @@
             "Resources": {
               "space-crete": 0.3,
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.1 }
           },
           {
             "Id": "assembly-hall",
@@ -1410,7 +1450,8 @@
               "space-crete": 1.0,
               "iron": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Sawtooth", "Top": 1 }
           },
           {
             "Id": "roof-bays",
@@ -1422,7 +1463,8 @@
             "Thickness": 0.04,
             "Resources": {
               "stainless-steel": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Base": 0.62, "Top": 0.7 }
           },
           {
             "Id": "machine-shop",
@@ -1434,7 +1476,8 @@
             "Resources": {
               "copper": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           },
           {
             "Id": "loading-yard",
@@ -1446,7 +1489,8 @@
             "Resources": {
               "iron": 0.2,
               "space-crete": 0.2
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "chimney",
@@ -1458,7 +1502,8 @@
             "Resources": {
               "iron": 0.1,
               "stainless-steel": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 1.6 }
           }
         ],
         "Hardpoints": []
@@ -1595,7 +1640,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.08 }
           },
           {
             "Id": "gantry-north",
@@ -1607,7 +1653,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "gantry-south",
@@ -1619,7 +1666,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "fabrication-hall",
@@ -1632,7 +1680,8 @@
               "iron": 1.0,
               "space-crete": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           }
         ],
         "Hardpoints": []
@@ -1766,7 +1815,8 @@
               "aluminium": 1.0,
               "plastic": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "vehicle-yard",
@@ -1777,7 +1827,8 @@
             "H": 0.35,
             "Resources": {
               "titanium": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "depot-shed",
@@ -1790,7 +1841,8 @@
             "Resources": {
               "aluminium": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           },
           {
             "Id": "dispatch-mast",
@@ -1801,7 +1853,8 @@
             "H": 0.1,
             "Resources": {
               "copper": 0.2
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1.5 }
           }
         ],
         "Hardpoints": []
@@ -1897,7 +1950,8 @@
             "Resources": {
               "space-crete": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "vehicle-yard",
@@ -1908,7 +1962,8 @@
             "H": 0.35,
             "Resources": {
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "depot-shed",
@@ -1921,7 +1976,8 @@
             "Resources": {
               "iron": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           },
           {
             "Id": "dispatch-mast",
@@ -1932,7 +1988,8 @@
             "H": 0.1,
             "Resources": {
               "copper": 0.2
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1.5 }
           }
         ],
         "Hardpoints": []
@@ -2237,7 +2294,8 @@
             "Thickness": 0.02,
             "Resources": {
               "stainless-steel": 0.1
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
           },
           {
             "Id": "tank-west",
@@ -2248,7 +2306,8 @@
             "H": 0.85,
             "Resources": {
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "fuel-west",
@@ -2258,7 +2317,8 @@
             "W": 0.4,
             "H": 0.78,
             "Resources": {},
-            "Contents": "fuel"
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
           },
           {
             "Id": "tank-east",
@@ -2269,7 +2329,8 @@
             "H": 0.85,
             "Resources": {
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "fuel-east",
@@ -2279,7 +2340,8 @@
             "W": 0.4,
             "H": 0.78,
             "Resources": {},
-            "Contents": "fuel"
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
           }
         ],
         "Hardpoints": []
@@ -2425,7 +2487,8 @@
             "Thickness": 0.02,
             "Resources": {
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
           },
           {
             "Id": "lecture-hall",
@@ -2439,7 +2502,8 @@
               "aluminium": 1.0,
               "plastic": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "barracks-north",
@@ -2452,7 +2516,8 @@
               "iron": 1.0,
               "plastic": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           },
           {
             "Id": "barracks-south",
@@ -2465,7 +2530,8 @@
               "iron": 1.0,
               "plastic": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           },
           {
             "Id": "parade-ground",
@@ -2476,7 +2542,8 @@
             "H": 0.25,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.03 }
           }
         ],
         "Hardpoints": []
@@ -2598,7 +2665,8 @@
             "Resources": {
               "aluminium": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "cargo-crane",
@@ -2610,7 +2678,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "control-hut",
@@ -2622,7 +2691,8 @@
             "Resources": {
               "aluminium": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "transfer-dock",
@@ -2634,7 +2704,8 @@
             "Resources": {
               "aluminium": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           }
         ],
         "Hardpoints": []
@@ -2741,7 +2812,8 @@
               "iron": 1.0,
               "aluminium": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 1 }
           },
           {
             "Id": "airlock",
@@ -2753,7 +2825,8 @@
             "Resources": {
               "iron": 0.3,
               "tungsten": 0.3
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.4 }
           },
           {
             "Id": "service-module",
@@ -2766,7 +2839,8 @@
               "aluminium": 1.0,
               "tungsten": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           },
           {
             "Id": "store-room",
@@ -2776,7 +2850,8 @@
             "W": 0.17,
             "H": 0.3,
             "Resources": {},
-            "Contents": "cargo"
+            "Contents": "cargo",
+            "Rise": { "Form": "Block", "Top": 0.5 }
           }
         ],
         "Hardpoints": []
@@ -2931,7 +3006,8 @@
               "space-crete": 1.0,
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 1 }
           },
           {
             "Id": "tunnel",
@@ -2942,7 +3018,8 @@
             "H": 0.08,
             "Resources": {
               "space-crete": 0.2
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.25 }
           },
           {
             "Id": "dome-north",
@@ -2955,7 +3032,8 @@
               "space-crete": 0.5,
               "stainless-steel": 0.5,
               "iron": 0.5
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 0.6 }
           },
           {
             "Id": "dome-south",
@@ -2968,7 +3046,8 @@
               "space-crete": 0.5,
               "stainless-steel": 0.5,
               "iron": 0.5
-            }
+            },
+            "Rise": { "Form": "Dome", "Top": 0.6 }
           },
           {
             "Id": "utility-block",
@@ -2980,7 +3059,8 @@
             "Resources": {
               "copper": 0.3,
               "iron": 0.3
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           }
         ],
         "Hardpoints": []
@@ -3128,7 +3208,8 @@
             "H": 1.0,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.02 }
           },
           {
             "Id": "office-ring",
@@ -3143,7 +3224,8 @@
               "aluminium": 1.0,
               "plastic": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "council-tower",
@@ -3156,7 +3238,8 @@
               "stainless-steel": 1.0,
               "aluminium": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "archive-wing",
@@ -3168,7 +3251,8 @@
             "Resources": {
               "iron": 0.3,
               "plastic": 0.3
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.35 }
           }
         ],
         "Hardpoints": []
@@ -3273,7 +3357,8 @@
             "H": 0.8,
             "Resources": {
               "aluminium": 0.4
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.1 }
           },
           {
             "Id": "tower-crane",
@@ -3285,7 +3370,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "site-office",
@@ -3297,7 +3383,8 @@
             "Resources": {
               "aluminium": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.35 }
           },
           {
             "Id": "batch-plant",
@@ -3309,7 +3396,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "titanium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           }
         ],
         "Hardpoints": []
@@ -3407,7 +3495,8 @@
             "Resources": {
               "iron": 0.4,
               "space-crete": 0.4
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.1 }
           },
           {
             "Id": "tower-crane",
@@ -3418,7 +3507,8 @@
             "H": 0.22,
             "Resources": {
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "site-office",
@@ -3430,7 +3520,8 @@
             "Resources": {
               "iron": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.35 }
           },
           {
             "Id": "batch-plant",
@@ -3442,7 +3533,8 @@
             "Resources": {
               "space-crete": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
           }
         ],
         "Hardpoints": []
@@ -3682,7 +3774,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.06 }
           },
           {
             "Id": "flame-trench",
@@ -3694,7 +3787,8 @@
             "Resources": {
               "space-crete": 0.3,
               "stainless-steel": 0.3
-            }
+            },
+            "Rise": { "Form": "Pit", "Base": -0.25, "Top": 0 }
           },
           {
             "Id": "service-tower",
@@ -3706,7 +3800,8 @@
             "Resources": {
               "stainless-steel": 0.5,
               "iron": 0.5
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "propellant-tanks",
@@ -3718,7 +3813,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.35 }
           },
           {
             "Id": "control-bunker",
@@ -3731,7 +3827,8 @@
               "space-crete": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Base": -0.2, "Top": 0.1 }
           }
         ],
         "Hardpoints": []
@@ -3835,7 +3932,8 @@
             "H": 0.44,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "field-sw",
@@ -3846,7 +3944,8 @@
             "H": 0.44,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "field-ne",
@@ -3857,7 +3956,8 @@
             "H": 0.44,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "greenhouse",
@@ -3870,7 +3970,8 @@
               "stainless-steel": 1.0,
               "iron": 1.0,
               "copper": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.6 }
           },
           {
             "Id": "silo",
@@ -3882,7 +3983,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
           },
           {
             "Id": "barn",
@@ -3894,7 +3996,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.7 }
           }
         ],
         "Hardpoints": []
@@ -4008,7 +4111,8 @@
             "Thickness": 0.02,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.1 }
           },
           {
             "Id": "drill-pad",
@@ -4020,7 +4124,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
           },
           {
             "Id": "derrick",
@@ -4032,7 +4137,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "core-store",
@@ -4044,7 +4150,8 @@
             "Resources": {
               "iron": 0.4,
               "space-crete": 0.4
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.25 }
           },
           {
             "Id": "lab-hut",
@@ -4057,7 +4164,8 @@
               "silicon": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.2 }
           }
         ],
         "Hardpoints": []
@@ -4157,7 +4265,8 @@
             "Thickness": 0.02,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.1 }
           },
           {
             "Id": "drill-pad",
@@ -4169,7 +4278,8 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
           },
           {
             "Id": "derrick",
@@ -4181,7 +4291,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "core-store",
@@ -4193,7 +4304,8 @@
             "Resources": {
               "iron": 0.4,
               "space-crete": 0.4
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.25 }
           },
           {
             "Id": "lab-hut",
@@ -4206,7 +4318,8 @@
               "silicon": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.2 }
           }
         ],
         "Hardpoints": []
@@ -4306,7 +4419,8 @@
             "Thickness": 0.02,
             "Resources": {
               "iron": 0.1
-            }
+            },
+            "Rise": { "Form": "Wall", "Top": 0.1 }
           },
           {
             "Id": "rig-platform",
@@ -4318,7 +4432,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "space-crete": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 0.4 }
           },
           {
             "Id": "moonpool",
@@ -4329,7 +4444,8 @@
             "H": 0.2,
             "Resources": {
               "stainless-steel": 0.2
-            }
+            },
+            "Rise": { "Form": "Pit", "Base": -0.5, "Top": 0 }
           },
           {
             "Id": "core-store",
@@ -4341,7 +4457,8 @@
             "Resources": {
               "iron": 0.4,
               "space-crete": 0.4
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.25 }
           },
           {
             "Id": "lab-hut",
@@ -4354,7 +4471,8 @@
               "silicon": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.2 }
           }
         ],
         "Hardpoints": []
@@ -4455,7 +4573,8 @@
             "Resources": {
               "space-crete": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Pit", "Base": -1.5, "Top": 0 }
           },
           {
             "Id": "headframe-tower",
@@ -4467,7 +4586,8 @@
             "Resources": {
               "iron": 1.0,
               "stainless-steel": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 1 }
           },
           {
             "Id": "winder-house",
@@ -4479,7 +4599,8 @@
             "Resources": {
               "copper": 1.0,
               "silicon": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.4 }
           },
           {
             "Id": "ore-bins",
@@ -4490,7 +4611,8 @@
             "H": 0.3,
             "Resources": {
               "iron": 0.5
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           },
           {
             "Id": "cooling-plant",
@@ -4503,7 +4625,8 @@
               "aluminium": 1.0,
               "graphite": 1.0,
               "iron": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.45 }
           }
         ],
         "Hardpoints": []
@@ -4625,7 +4748,8 @@
             "Resources": {
               "iron": 1.0,
               "graphite": 1.0
-            }
+            },
+            "Rise": { "Form": "Pit", "Base": -0.25, "Top": 0 }
           },
           {
             "Id": "riser-platform",
@@ -4637,7 +4761,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "space-crete": 1.0
-            }
+            },
+            "Rise": { "Form": "Mast", "Top": 0.6 }
           },
           {
             "Id": "slurry-pipe",
@@ -4648,7 +4773,8 @@
             "H": 0.03,
             "Resources": {
               "stainless-steel": 0.2
-            }
+            },
+            "Rise": { "Form": "Block", "Top": 0.05 }
           },
           {
             "Id": "dewatering-plant",
@@ -4661,7 +4787,8 @@
               "silicon": 1.0,
               "copper": 1.0,
               "aluminium": 1.0
-            }
+            },
+            "Rise": { "Form": "Hall", "Top": 0.5 }
           }
         ],
         "Hardpoints": []

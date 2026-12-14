@@ -53,15 +53,14 @@ Branch `space-ground` (off DamageBranch), December 2026. Ships in orbit strike a
 
 ### How damage resolves
 
-Each struck installation gets a strike site (`ColonyStrikeSite`): a small ground cross-section in the doom-asteroid frame (X up, roof highest, hits coming down).
+A strike is resolved on the colony's whole side cut (`ColonyStrikeSite`, built by `ColonySceneBuilder` from `ColonySideCut`; see [colony-facility-components.md](colony-facility-components.md), side view). Since 2026-12-14 (branch `colony-side-view`); before that each struck installation had its own small site.
 
-- **Layers.** 6 m of `rock`, 2 m of `regolith`, then the building.
-- **Building.** It is the installation's lot in the colony's layout (`ColonyLayoutBuilder`, the footprint and Shape the Layout tab draws), seen from the side:
-  - It is the footprint's length along the ground and the footprint's height tall, with 4 m of open ground either side. The slice is the footprint's width deep.
-  - Its blocks are the Shape's zones, cut as a ship component's are (`ShipSceneBuilder.AddComponent`). Each zone spans its share of the length and stands on the ground, its width share of the height tall. Walls are shells, and a storage facility has a contents block holding its share of the colony's store. Every block carries the installation's slot.
-- **Scene size.** It follows the footprint, so the Warp Tech warehouse is 458.7 × 12 m. Big sites get a coarser cell hint, at most `MaxCellsAcross` = 96 cells across.
-- **Batches.** All hits on one installation in one landing go as one batch through `DamageService.ResolveBody`. The engine is the selected one, with fallback to simple. A Hit Replay is captured when the colony's owner is a player, or a player has a contact on it.
-- **Health.** Only the installation's slot health is kept; the ground's is not.
+- **Frame.** X east along the colony's street, Y up, the ground's surface at Y = 0. Hits come down (−Y) and drift east (+X) at the ship's orbital speed.
+- **Ground.** 4 m of `regolith` on `rock`, at least 12 m of rock and 8 m below the deepest dig. Mine pits, the launch complex's flame trench and buried pieces are dug out of it.
+- **Buildings.** Every lot's front row of columns, side-on, each its facility's side elevation (`FacilityElevation`). A column stands for the installations of its whole column of the plan; its blocks carry its first installation's slot, except that a struck column carries the slot of the installation it was struck on.
+- **Scene size.** The quickstart colony is a 5,485 × 113 m cut of 291 blocks. The cell hint is the longer side / 1024 (at least 0.5 m); SandSim caps it at 0.15 m and coarsens to its 250,000-cell budget (about 1.6 m cells here), then refines up to 4 rungs (16×) round each hit. Big blocks, coarse cells: the cost is the hit, not the colony.
+- **Batches.** All hits of one landing on installations go as one batch through `DamageService.ResolveBody`, aimed at their columns (`ColonyStrikeSite.Aim`, 20 m up the line above the facility's top). The engine is the selected one, with fallback to simple; a batch over 1e10 J goes to simple. A Hit Replay is captured when the colony's owner is a player, or a player has a contact on it.
+- **Health.** Every installation slot in the scene goes in with its health; the result is applied to installations only (neighbours a hit reaches included). The ground's health is not kept.
 
 **Hits in the site frame:**
 
@@ -71,18 +70,19 @@ Each struck installation gets a strike site (`ColonyStrikeSite`): a small ground
 | Beam | Straight down, energy × exp(−0.3 × surface pressure in atm), so Earth passes 74 %. The spot is spread over the altitude by `BeamOptics`. |
 | Missile | Fuzes within 100 m of the colony. The body, penetrators and jets come straight down at the missile's speed. Each blast arrives at its burst height over the roof, 0 on contact. Half the fragments (merged, `MergeFragmentHits`) and the laser rods aimed at the colony also reach the ground. |
 
-**Performance budget (measured, SandSim 0.5.0, Debug, this machine).** On the biggest site:
+**Performance budget (measured, SandSim 0.5.0, Debug, this machine, one thread).**
 
-| Hit | Old site: 16 × 10 m block | Layout site: 458.7 × 12 m warehouse, ~5 m cells |
-|---|---|---|
-| Railgun slug (0.15 kg) | 0.74 s, health 0.996 | 1.4–1.8 s, health 1.000 |
-| 2 GJ rod | 0.52 s, health 0.952 | 1.1–2.2 s, health 0.999 |
+| Hit | Old site: 16 × 10 m block | Layout site: 458.7 × 12 m warehouse | Side cut: whole quickstart colony, 5,485 × 113 m |
+|---|---|---|---|
+| Railgun slug (0.15 kg) on the warehouse | 0.74 s, health 0.996 | 1.35 s, health 1.000 | 1.32–1.41 s, health 1.000 |
+| 2 GJ rod on the warehouse | 0.52 s, health 0.952 | 1.02 s, health 0.999 | 0.74–0.76 s, health 0.999 |
+| Quickstart strike: 2 GJ rods on the Warehouse and City Hall (`GroundStrike.Strike`, 3 runs) | | 2.07 / 1.15 / 0.92 s (two sites) | 1.63 / 1.05 / 0.79 s (one cut) |
 
-Each strike sends at most `MaxEngineSitesPerStrike` = 2 sites to the selected engine; further sites, and any site batch over 1e10 J, go to the simple engine (SandSim hit its watchdog on megaton hits in doom-asteroid). A whole-colony salvo mostly lands on open ground, and open-ground hits need no scene at all.
+A whole-colony salvo mostly lands on open ground, and open-ground hits need no scene at all.
 
 ### Consequences
 
-- The colony's log gets one line per struck installation, linked to its Hit Replay: "Struck from orbit by Railgun from X (3 impacts) on Warehouse: health 100% to 96%." A further line covers open-ground impacts and the number killed.
+- The colony's log gets one line per struck installation, linked to the strike's Hit Replay: "Struck from orbit by Railgun from X (3 impacts) on Warehouse: health 100% to 96%." A neighbour the strike reached gets "(caught nearby)". A further line covers open-ground impacts and the number killed.
 - A `TargetHit` event goes to both factions with impacts, installations damaged and destroyed, and the number killed.
 - The firing ship's log has the usual "Fired …" lines. A missile reports "struck X (Contact): … killed."
 - `ColonyStrikeDB` on the colony counts impacts, casualties and installations destroyed, and records the last strike. For 30 days after a strike, `ColonyNeeds.Breakdown` adds "Bombarded from orbit −20", which over time can push people to leave (the existing below-30 rule).

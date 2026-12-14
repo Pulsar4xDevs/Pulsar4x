@@ -205,7 +205,7 @@ public static class ShipSceneBuilder
     /// What a storage component holds: its share (by capacity) of the ship's store of its type, and that store's goods blended
     /// by mass into one profile. Null when it stores nothing.
     /// </summary>
-    static (BlockContents Kind, double Mass, MaterialProfile Material)? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component, int count)
+    internal static (BlockContents Kind, double Mass, MaterialProfile Material)? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component, int count)
     {
         if (cargo == null || !component.TryGetAttribute<CargoStorageAtb>(out var atb)
             || !cargo.TypeStores.TryGetValue(atb.StoreTypeID, out var store) || !(store.MaxVolume > 0))
@@ -231,7 +231,7 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>The structure of a zone: its resources with a physics profile, blended; the generic component blend when none has one.</summary>
-    static MaterialProfile StructureMaterial(MaterialTable table, ModDataStore data, ZoneMass zoneMass, ComponentDesign component)
+    internal static MaterialProfile StructureMaterial(MaterialTable table, ModDataStore data, ZoneMass zoneMass, ComponentDesign component)
     {
         var known = new ZoneMass(zoneMass.Zone);
         foreach (var (id, mass) in zoneMass.Masses)
@@ -262,7 +262,7 @@ public static class ShipSceneBuilder
     }
 
     /// <summary>What a structural zone holds, from its Contents word; a shell with none is structure, anything else solid.</summary>
-    static BlockContents ContentsOf(ShapeZone zone) => zone.Contents switch
+    internal static BlockContents ContentsOf(ShapeZone zone) => zone.Contents switch
     {
         null => zone.Op == ZoneOp.Shell ? BlockContents.Structure : BlockContents.Solid,
         "crew" => BlockContents.Crew,

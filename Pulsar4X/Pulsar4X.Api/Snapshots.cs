@@ -971,7 +971,30 @@ public sealed record InstallationGroup(
 /// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
 /// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
 /// </summary>
-public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots) : IComponentView;
+public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots, ColonySideView? Side = null) : IComponentView;
+
+/// <summary>
+/// The colony seen side-on, looking north (the engine's ColonySideCut, which is also its damage scene): every lot in one street
+/// west to east, standing on the ground. Metres: X east, centred on the street's middle; Y up, 0 the ground's surface.
+/// The ground is <paramref name="RegolithM"/> of regolith on bedrock down to -<paramref name="GroundDepthM"/>.
+/// <paramref name="TopM"/> is the highest roof, <paramref name="BottomM"/> the deepest dig.
+/// </summary>
+public sealed record ColonySideView(double LengthM, double TopM, double BottomM, double RegolithM, double GroundDepthM, IReadOnlyList<ColonySideLotView> Lots);
+
+/// <summary>
+/// One lot in the side cut: <paramref name="Lot"/> is its index in <see cref="ColonyLayoutView.Lots"/>. It runs from
+/// <paramref name="MinX"/> to <paramref name="MaxX"/>; each of its <paramref name="Cells"/> (columns) is drawn with
+/// <paramref name="Pieces"/> and digs <paramref name="Cuts"/> out of the ground, both about the column's centre.
+/// </summary>
+public sealed record ColonySideLotView(int Lot, double MinX, double MaxX, double TopM, IReadOnlyList<ColonyCellView> Cells,
+    IReadOnlyList<ColonyPieceView> Pieces, IReadOnlyList<ColonyPieceView> Cuts);
+
+/// <summary>
+/// A rectangle of a facility's side elevation about its column's centre (X east) and up from the ground (Y). <paramref name="Zone"/>
+/// is the zone of the lot's <see cref="ColonyLotView.Zones"/> it belongs to (-1 for a cut); a <paramref name="Shell"/> is walls
+/// <paramref name="WallM"/> thick round a hollow.
+/// </summary>
+public sealed record ColonyPieceView(int Zone, double MinX, double MinY, double MaxX, double MaxY, bool Shell = false, double WallM = 0);
 
 /// <summary>
 /// All installations of one design: a grid of <paramref name="Cells"/>, each one copy of the facility at
