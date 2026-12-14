@@ -1,0 +1,231 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using NUnit.Framework;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.DoomAsteroid;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.GeoSurveys;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The Earth-bound doom asteroid: its 50-year intercept orbit, the alien device a survey finds, weapon hits resolved on its
+/// SandSim impact site, and the scaled Earth impact slice. See docs/plans/doom-asteroid-sandsim.md.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class DoomAsteroidTests
+{
+    const double EarthRadiusM = 6.371e6;
+
+    Game _game = null!;
+    StarSystem _sys = null!;
+    Entity _earth = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        _game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        _game.Settings.EnforceSingleThread = true;
+        // SandSim is the default when its package is found; the tests that want it say so.
+        _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
+        _sys = new StarSystem();
+        _sys.Initialize(_game, "Doom", -1);
+
+        var sun = Entity.Create();
+        double sunMass = 1.989e30;
+        _sys.AddEntity(sun, new BaseDataBlob[]
+        {
+            new NameDB("Sun"), new PositionDB(Vector3.Zero), MassVolumeDB.NewFromMassAndRadius_m(sunMass, 6.96342e8), new OrbitDB(),
+        });
+        double earthMass = 5.97237e24;
+        var orbit = OrbitDB.FromMajorPlanetFormat(sun, sunMass, earthMass, 1.0, 0.0167, 0, 0, 102.9, 100.5, _sys.StarSysDateTime);
+        _earth = Entity.Create();
+        _sys.AddEntity(_earth, new BaseDataBlob[]
+        {
+            new NameDB("Earth"), new PositionDB(OrbitMath.GetPosition(orbit, _sys.StarSysDateTime), sun),
+            MassVolumeDB.NewFromMassAndRadius_m(earthMass, EarthRadiusM), orbit,
+        });
+    }
+
+    [TearDown]
+    public void BackToSimple()
+    {
+        _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
+        _game.Damage.ResetEngines();
+        _game.Damage.Replays.Clear();
+    }
+
+    Entity Doom(double years = AsteroidFactory.DefaultDoomYears) => AsteroidFactory.CreateDoomAsteroid(_sys, _earth, years);
+
+    void UseSandSim()
+    {
+        Assume.That(RuntimeInformation.ProcessArchitecture, Is.EqualTo(Architecture.X64), "the SandSim package carries x64 native cores");
+        _game.Settings.DamageEngineId = "sandsim";
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
+        _game.Damage.ResetEngines();
+        _game.Damage.Replays.CaptureAll = true;
+    }
+
+    [Test]
+    public void Factory_PutsTheRockOnEarth_FiftyYearsOut()
+    {
+        var now = _sys.StarSysDateTime;
+        var rock = Doom();
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        var orbit = rock.GetDataBlob<OrbitDB>();
+
+        Assert.That((doom.PredictedImpactDate - now).TotalDays / 365.25, Is.EqualTo(50).Within(0.01));
+        Assert.That(doom.TargetBodyId, Is.EqualTo(_earth.Id));
+        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Inbound));
+        Assert.That(orbit.Eccentricity, Is.InRange(0.3, 0.9), "a bound Apollo-type orbit");
+
+        var earthOrbit = _earth.GetDataBlob<OrbitDB>();
+        var miss = (OrbitMath.GetPosition(orbit, doom.PredictedImpactDate) - OrbitMath.GetPosition(earthOrbit, doom.PredictedImpactDate)).Length();
+        Assert.That(miss, Is.LessThan(EarthRadiusM), "at the impact date it is inside Earth");
+        var today = (OrbitMath.GetPosition(orbit, now) - OrbitMath.GetPosition(earthOrbit, now)).Length();
+        Assert.That(today, Is.GreaterThan(1e9), "today it is far away");
+        Assert.That(doom.ImpactSpeedMs, Is.InRange(15000, 20000));
+        Assert.That(rock.HasDataBlob<GeoSurveyableDB>(), Is.True);
+    }
+
+    [Test]
+    public void Surveying_FindsTheAlienCore_Once()
+    {
+        var rock = Doom();
+        var faction = FactionFactory.CreateBasicFaction(_game, "Terra", "T", 0);
+        faction.FactionOwnerID = faction.Id;
+        _game.Factions[faction.Id] = faction;
+        var ship = Entity.Create();
+        _sys.AddEntity(ship, new BaseDataBlob[] { new NameDB("Surveyor") });
+        ship.FactionOwnerID = faction.Id;
+        new GeoSurveyAtb(10_000, 1).OnComponentInstallation(ship, null!);
+
+        new GeoSurveyProcessor(ship, rock).ProcessEntity(ship, _sys.StarSysDateTime);
+
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(DoomAsteroidScan.HasAlienTechLead(doom, faction.Id), Is.True);
+        Assert.That(DoomAsteroidScan.Scan(rock, faction.Id, _sys.StarSysDateTime), Is.False, "found only once");
+        Assert.That(DoomAsteroidScan.DiscoveryText(rock, doom), Does.Contain("Earth").And.Contain("on purpose"));
+    }
+
+    [Test]
+    public void SiteScene_HoldsTheAlienCore_InMaterialsSandSimKnows()
+    {
+        var scene = AsteroidSceneBuilder.Build();
+        var blocks = scene.Slices[0].Blocks;
+        Assert.That(blocks.Count(b => b.SlotId == AsteroidSceneBuilder.AlienCoreSlot), Is.EqualTo(4));
+        Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
+        Assert.That(MaterialKeys.Parse(AsteroidSceneBuilder.AlienAlloy).Dominant!.Value.Id, Is.EqualTo("titanium"));
+    }
+
+    [Test]
+    public void SandSimHit_CarvesTheRock_AndLeavesAReplay()
+    {
+        UseSandSim();
+        var rock = Doom();
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var slug = new KineticHit(impact, 50, new Vec3d(-15000, 0, 0), SourceId: "railgun");
+
+        var watch = Stopwatch.StartNew();
+        var applied = _game.Damage.ResolveAndApply(rock, new DamageEvent[] { slug }, null, "Railgun");
+        TestContext.Out.WriteLine($"asteroid site hit: {watch.ElapsedMilliseconds} ms, {applied.ComponentsDamaged} slots damaged, mass lost {doom.InitialMassKg - doom.MassKg:N0} kg");
+
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+        Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
+        Assert.That(applied.ComponentsDamaged, Is.GreaterThan(0));
+        Assert.That(doom.MassKg, Is.LessThan(doom.InitialMassKg));
+        Assert.That(doom.Integrity, Is.LessThan(1));
+        Assert.That(doom.HitCount, Is.EqualTo(1));
+        Assert.That(doom.SceneHealth.Keys.Any(k => k.StartsWith("regolith")), Is.True, "the face takes the crater");
+
+        var record = _game.Damage.Replays.Snapshot().Single();
+        Assert.That(record.TargetId, Is.EqualTo(rock.Id));
+        Assert.That(record.EngineId, Is.EqualTo("sandsim"));
+        Assert.That(record.Replay, Is.Not.Null);
+        Assert.That(record.Replay!.Keyframes, Is.Not.Empty);
+        Assert.That(record.Slots.Any(s => s.HealthAfter < s.HealthBefore), Is.True);
+    }
+
+    [Test]
+    public void AMegatonBlast_ShattersIt_InSandSim_WithoutTheWatchdog()
+    {
+        UseSandSim();
+        var rock = Doom();
+        var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        var nuke = new BlastHit(impact, 4.184e15, 0, "nuke");
+
+        var watch = Stopwatch.StartNew();
+        var applied = _game.Damage.ResolveAndApply(rock, new DamageEvent[] { nuke });
+        TestContext.Out.WriteLine($"megaton on the site: {watch.ElapsedMilliseconds} ms, engine {applied.Result.EngineId}");
+
+        Assert.That(applied.Result.EngineId, Is.EqualTo("sandsim"), "the yield is capped for the site, so SandSim answers in time");
+        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(applied.ShipDestroyed, Is.True);
+        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Shattered));
+        Assert.That(DoomAsteroidProcessor.Impact(rock), Is.False, "a shattered rock does not hit");
+    }
+
+    [Test]
+    public void EnoughMomentumEarly_DeflectsIt()
+    {
+        var rock = Doom();
+        var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
+        // A 50 t kinetic impactor at 20 km/s, β 3.6: about 2.4 mm/s, which 50 years turn into a miss of several Earth radii.
+        var impactor = new KineticHit(impact, 50_000, new Vec3d(-20000, 0, 0), SourceId: "impactor");
+
+        _game.Damage.ResolveAndApply(rock, new DamageEvent[] { impactor });
+
+        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
+        Assert.That(DoomAsteroidDamage.PredictedMissDistanceM(doom, rock.StarSysDateTime), Is.GreaterThan(1.5 * EarthRadiusM));
+    }
+
+    [Test]
+    public void ImpactTrigger_HitsEarth_WithAReplay()
+    {
+        _game.Damage.Replays.CaptureAll = true;
+        var rock = Doom();
+
+        Assert.That(DoomAsteroidProcessor.Impact(rock), Is.True);
+
+        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().State, Is.EqualTo(DoomAsteroidState.Impacted));
+        Assert.That(_game.Damage.Replays.Snapshot().Single().TargetName, Is.EqualTo("Earth"));
+        Assert.That(DoomAsteroidProcessor.Impact(rock), Is.False, "it hits once");
+    }
+
+    [Test]
+    public void EarthImpactSlice_ResolvesQuickly_InSandSim_WithAReplay()
+    {
+        UseSandSim();
+        var doom = Doom().GetDataBlob<DoomsdayAsteroidDB>();
+
+        var outcome = EarthImpactSlice.Resolve(_game.Damage, doom, _earth.Id, "Earth", _sys.StarSysDateTime, true, 42);
+        TestContext.Out.WriteLine($"earth slice: {outcome.WallTime.TotalMilliseconds:N0} ms, engine {outcome.Result.EngineId}, "
+                                  + $"{outcome.Result.Components.Count(c => c.NewHealth < c.PriorHealth)} strips damaged, "
+                                  + $"keyframe {outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Columns}x{outcome.Result.Replay?.Keyframes.FirstOrDefault()?.Rows}");
+
+        Assert.That(outcome.Result.EngineId, Is.EqualTo("sandsim"), outcome.Result.Message);
+        Assert.That(outcome.Result.Status, Is.EqualTo(DamageStatus.Completed), outcome.Result.Message);
+        Assert.That(outcome.Result.Components.Any(c => c.SlotId.StartsWith("ocean") && c.NewHealth < c.PriorHealth), Is.True, "the ocean over the impact is gone");
+        Assert.That(outcome.Result.Replay!.Keyframes, Is.Not.Empty);
+        Assert.That(outcome.ReplaySequence, Is.GreaterThan(0));
+        Assert.That(outcome.WallTime, Is.LessThan(TimeSpan.FromSeconds(10)));
+    }
+}

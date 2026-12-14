@@ -447,6 +447,12 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider
     /// describes the rest engine-free.</summary>
     private GameActivation Activate(Game game, Entity playerFaction, string systemId, Entity startingBody)
     {
+        // A new game played in the client stops the clock when the player first sees a doom asteroid and when it hits
+        // (docs/plans/doom-asteroid-comms.md). Not a GameSettings default, so headless games and tests keep running.
+        var eventLog = playerFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidDetected, true);
+        eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidImpact, true);
+
         _state.ClearGameState();
         SetGame(game);
         BindFaction(playerFaction, setAsPlayer: true);

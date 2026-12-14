@@ -53,6 +53,12 @@ namespace Pulsar4X.Modding
             public string FactionName { get; set; }
             public string FactionAbbreviation { get; set; }
 
+            /// <summary>
+            /// Test starts: with end-of-life on, the doom asteroid hits the starting body this many days after the start
+            /// (instead of the usual 50 years) and the player has already seen it. Null keeps the normal start.
+            /// </summary>
+            public double? DoomAsteroidDays { get; set; }
+
             /// <summary>Merges starts in order, base first. A later start overwrites a field
             /// only when it sets one: non-null, and for strings non-empty. Null when every
             /// start is null.</summary>
@@ -89,6 +95,8 @@ namespace Pulsar4X.Modding
                         merged.FactionName = start.FactionName;
                     if (!string.IsNullOrEmpty(start.FactionAbbreviation))
                         merged.FactionAbbreviation = start.FactionAbbreviation;
+                    if (start.DoomAsteroidDays != null)
+                        merged.DoomAsteroidDays = start.DoomAsteroidDays;
                 }
 
                 return merged;

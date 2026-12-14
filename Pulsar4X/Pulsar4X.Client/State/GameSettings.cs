@@ -31,6 +31,9 @@ namespace Pulsar4X.Client
         public bool ShowTooltips { get; set; } = true;
         public bool ShowFPS { get; set; } = false;
 
+        /// <summary>Officer comms tutorial: offered at the start of a new game when on. Turning it off ends a running tutorial.</summary>
+        public bool ShowTutorial { get; set; } = true;
+
         /// <summary>
         /// Power widget inner-ring style: the v5 cyan headroom ring, or the two half-rings
         /// scaled by time to full or empty. Clicking the widget toggles this.

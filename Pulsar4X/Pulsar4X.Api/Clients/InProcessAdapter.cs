@@ -186,6 +186,10 @@ public sealed class InProcessAdapter : IGameClient
                 if (evt.Log != null) _galaxy.AddLogEvents(evt.Log);
                 return;
 
+            case GameEventType.CommsChanged:
+                if (evt.Comms != null) _galaxy.Comms = evt.Comms;
+                return;
+
             case GameEventType.SystemRevealed:
                 // The reveal carries the whole system + its visible entities — apply it directly.
                 if (evt.System != null)

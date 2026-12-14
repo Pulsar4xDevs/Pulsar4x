@@ -134,5 +134,16 @@ namespace Pulsar4X.Events
         /// <summary>An obsolete component or ship design nothing used any more was deleted (<see cref="Pulsar4X.Industry.ObsoleteDesigns.RemoveUnused"/>).</summary>
         ObsoleteDesignRemoved,
         #endregion
+
+        #region Doom asteroid (appended so saved ordinals stay put)
+        /// <summary>A survey or scan found the alien device in a doom asteroid, or weapons destroyed it (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidScan"/>).</summary>
+        AlienTechDiscovered,
+        /// <summary>A doom asteroid was shattered or deflected and will not hit its target.</summary>
+        DoomAsteroidAverted,
+        /// <summary>A doom asteroid hit its target (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidProcessor"/>).</summary>
+        DoomAsteroidImpact,
+        /// <summary>A faction first saw a doom asteroid (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected"/>).</summary>
+        DoomAsteroidDetected,
+        #endregion
     }
 }

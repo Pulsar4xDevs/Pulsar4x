@@ -692,6 +692,20 @@ namespace Pulsar4X.Engine
                         TimePulse.AddHaltingInterupt(action.ActionOnDate);
                 }
             }
+
+            // A doom asteroid's impact pauses the player's clock (DoomAsteroidImpact halt, set by the client). The step
+            // ends an hour after the predicted date, by when the hourly DoomAsteroidProcessor has hit, so the pause lands
+            // there and not at the end of a long tick.
+            if (Factions.TryGetValue(LocalHumanFactionId, out var player) && player.TryGetDataBlob<FactionInfoDB>(out var playerInfo)
+                && playerInfo.EventLog != null && playerInfo.EventLog.HaltsOn(EventType.DoomAsteroidImpact))
+            {
+                foreach (var doom in manager.GetAllDataBlobsOfType<Pulsar4X.DoomAsteroid.DoomsdayAsteroidDB>())
+                {
+                    var hit = doom.PredictedImpactDate + TimeSpan.FromHours(1);
+                    if (doom.IsThreat && hit > now)
+                        TimePulse.AddHaltingInterupt(hit);
+                }
+            }
         }
 
         /// <summary>

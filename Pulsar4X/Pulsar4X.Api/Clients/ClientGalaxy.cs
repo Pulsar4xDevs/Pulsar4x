@@ -34,6 +34,8 @@ internal sealed class ClientGalaxy : IClientGalaxy
 
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
 
+    public CommsSnapshot Comms { get; internal set; } = CommsSnapshot.Empty;
+
     public IClientSystem? GetSystem(string systemId)
         => _systems.TryGetValue(systemId, out var system) ? system : null;
 

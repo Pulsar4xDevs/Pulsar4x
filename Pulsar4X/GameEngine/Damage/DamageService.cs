@@ -840,6 +840,7 @@ public sealed class DamageQueue
 {
     readonly DamageService _service;
     readonly List<DamageService.QueuedHit> _hits = new();
+    readonly List<(Entity Body, IReadOnlyList<DamageEvent> Events, Entity? Attacker, string? Source, Action<DamageApplication>? OnApplied)> _bodyHits = new();
 
     internal DamageQueue(DamageService service)
     {
@@ -854,6 +855,12 @@ public sealed class DamageQueue
     /// </summary>
     public void Add(Entity ship, IReadOnlyList<DamageEvent> events, Entity? attacker, string? source, Action<DamageApplication>? onApplied)
     {
+        // A doom asteroid is not a ship: its hits go to its impact-site scene when the queue resolves.
+        if (ship.HasDataBlob<DoomAsteroid.DoomsdayAsteroidDB>() && events.Count > 0)
+        {
+            _bodyHits.Add((ship, events, attacker, source, onApplied));
+            return;
+        }
         if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0 || events.Count == 0)
         {
             onApplied?.Invoke(new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, false));
@@ -869,10 +876,20 @@ public sealed class DamageQueue
     /// <summary>Resolves and applies every queued hit and empties the queue.</summary>
     public void ResolveAll()
     {
-        if (_hits.Count == 0)
-            return;
-        var hits = new List<DamageService.QueuedHit>(_hits);
-        _hits.Clear();
-        _service.ResolveQueued(hits);
+        var bodies = new List<(Entity, IReadOnlyList<DamageEvent>, Entity?, string?, Action<DamageApplication>?)>(_bodyHits);
+        _bodyHits.Clear();
+        if (_hits.Count > 0)
+        {
+            var hits = new List<DamageService.QueuedHit>(_hits);
+            _hits.Clear();
+            _service.ResolveQueued(hits);
+        }
+        foreach (var (body, events, attacker, source, onApplied) in bodies)
+        {
+            if (!body.IsValid)
+                continue;
+            var applied = DoomAsteroid.DoomAsteroidDamage.Apply(body, events, attacker, source);
+            onApplied?.Invoke(applied);
+        }
     }
 }

@@ -656,6 +656,7 @@ public class FeedbackServiceTests
         public IReadOnlyList<CommanderSnapshot> Commanders => Array.Empty<CommanderSnapshot>();
         public IReadOnlyList<FactionStanceRow> Stances => Array.Empty<FactionStanceRow>();
         public IReadOnlyList<LogEvent> EventLog => Array.Empty<LogEvent>();
+        public CommsSnapshot Comms => CommsSnapshot.Empty;
     }
 
     /// <summary>The engine side of the client: Start/Pause drive the fake lifecycle's clock, like the in-process adapter.</summary>

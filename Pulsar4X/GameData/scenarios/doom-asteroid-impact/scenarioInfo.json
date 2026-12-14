@@ -1,0 +1,19 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Doom Asteroid Impact (Test)",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.DoomAsteroidImpact",
+  "Description": "Test start. Warp Tech Start in Sol with end-of-life on, but the doom asteroid Ellie is already detected and hits Earth about three days after the start. Advance time to watch the impact: the clock pauses, the administrator's briefing opens in Officer Comms, and the SandSim impact slice is saved as a Hit Replay.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.WarpTechStart"
+  ],
+  "DataFiles": [],
+  "DefaultStart": {
+    "EleStart": true,
+    "DoomAsteroidDays": 3
+  }
+}

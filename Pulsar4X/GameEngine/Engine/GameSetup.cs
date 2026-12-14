@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
+using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -40,7 +41,9 @@ public sealed record NewGameOptions(
     /// Galaxy shape, link counts and the starting-system band. Null takes the defaults. Its StarCount is ignored: the
     /// procedural star count is <see cref="MaxSystems"/> minus the enabled pre-made systems (at least one).
     /// </summary>
-    GalaxyGraphSettings? Galaxy = null);
+    GalaxyGraphSettings? Galaxy = null,
+    /// <summary>With <see cref="EleStart"/>: years from the start to the doom asteroid's impact on the starting body.</summary>
+    double DoomAsteroidYears = AsteroidFactory.DefaultDoomYears);
 
 /// <summary>A started game: the player faction, its starting system and body.</summary>
 public sealed record NewGameResult(Game Game, Entity Faction, StarSystem System, Entity Body);
@@ -365,8 +368,12 @@ public static class GameSetup
             OrbitalStrikeQaStart.Apply(game, modDataStore, playerFaction, startingSystem);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+        // A scenario's DoomAsteroidDays (the "about to hit" test start) brings the impact days away, already detected (below).
+        double? doomDays = modDataStore.ScenarioDefaultStart?.DoomAsteroidDays;
+        Entity? doomAsteroid = null;
         if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateAsteroid(startingSystem, startingBody, game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(365));
+            doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
+                doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears);
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);
@@ -385,6 +392,10 @@ public static class GameSetup
                 "tech-category-power-propulsion"
             ));
         }
+
+        // After the starting people, so the administrator gives the alert.
+        if (doomAsteroid != null && doomDays != null)
+            DoomAsteroidComms.Detected(doomAsteroid, playerFaction.Id, game.TimePulse.GameGlobalDateTime);
 
         game.PostNewGameInitialization();
 
