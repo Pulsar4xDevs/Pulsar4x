@@ -52,6 +52,44 @@ namespace Pulsar4X.Tests.Weapons
         }
 
         [Test]
+        public void TheFireControlTab_ShowsLockedTrackingOrNoTrack_TheEchoSnr_AndTheTorch()
+        {
+            var s = Make();
+            DateTime now = s.Shooter.StarSysDateTime;
+            var projector = new Pulsar4X.Engine.Api.GameProjector(s.Kit.Game);
+            Pulsar4X.Api.FireControlSnapshot Snapshot()
+                => projector.ProjectEntity(s.Shooter, s.Kit.Faction.Id).GetView<Pulsar4X.Api.FireControlView>()!.FireControls.Single(f => f.Id == s.Fc.ComponentInstance.UniqueID);
+
+            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            PlaceTarget(s, lockRange / 2);
+            FireControlTracking.Update(s.Shooter, s.Fc, now);
+            var fc = Snapshot();
+            Assert.That(fc.Locked && fc.ActiveLock && fc.TorchOn, Is.True);
+            Assert.That(fc.SignalToNoise, Is.EqualTo(16).Within(0.5));
+            Assert.That(fc.TorchPower_W, Is.EqualTo(TorchOf(s).Power_W));
+            var (level, text) = Pulsar4X.Client.ShipFireControlDisplay.LockStatus(fc);
+            Assert.That(level, Is.EqualTo(Pulsar4X.Client.ShipFireControlDisplay.LockLevel.Locked));
+            Assert.That(text, Is.EqualTo("Locked, echo SNR 16"));
+
+            // Out of echo range with the faction's contact: tracking, no lock.
+            PlaceTarget(s, lockRange * 2);
+            s.Shooter.Manager!.GetSensorContacts(s.Kit.Faction.Id).AddContact(new SensorContact(s.Kit.Faction, s.Target, now));
+            FireControlTracking.Update(s.Shooter, s.Fc, now + TimeSpan.FromSeconds(1));
+            fc = Snapshot();
+            Assert.That(Pulsar4X.Client.ShipFireControlDisplay.LockStatus(fc).level, Is.EqualTo(Pulsar4X.Client.ShipFireControlDisplay.LockLevel.Tracking));
+            Assert.That(fc.SignalToNoise, Is.Zero);
+
+            // No contact and no echo: no track. Cease fire puts the torch out.
+            s.Shooter.Manager.GetSensorContacts(s.Kit.Faction.Id).RemoveContact(s.Target.Id);
+            FireControlTracking.Update(s.Shooter, s.Fc, now + TimeSpan.FromSeconds(2));
+            Assert.That(Pulsar4X.Client.ShipFireControlDisplay.LockStatus(Snapshot()).level, Is.EqualTo(Pulsar4X.Client.ShipFireControlDisplay.LockLevel.NoTrack));
+            s.Fc.SetTarget(null!);
+            FireControlTracking.Update(s.Shooter, s.Fc, now + TimeSpan.FromSeconds(3));
+            Assert.That(Snapshot().TorchOn, Is.False);
+            Assert.That(Pulsar4X.Client.ShipFireControlDisplay.LockStatus(Snapshot()).level, Is.EqualTo(Pulsar4X.Client.ShipFireControlDisplay.LockLevel.NoTarget));
+        }
+
+        [Test]
         public void Lock_InsideTheEchoRange_NotBeyond_AndTheTorchIsOnTheProfile()
         {
             var s = Make();

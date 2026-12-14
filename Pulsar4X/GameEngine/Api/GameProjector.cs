@@ -1777,6 +1777,9 @@ namespace Pulsar4X.Engine.Api
             var fireControls = new List<FireControlSnapshot>(fcStates.Count);
             foreach (var fc in fcStates)
             {
+                var track = fc.Track;
+                bool hasTarget = fc.Target != null && fc.Target.IsValid && track.TargetId == fc.Target.Id;
+                fc.ComponentInstance.Design.TryGetAttribute<Pulsar4X.Weapons.BeamFireControlAtbDB>(out var fcAtb);
                 fireControls.Add(new FireControlSnapshot(
                     fc.ComponentInstance.UniqueID,
                     fc.Name,
@@ -1786,6 +1789,14 @@ namespace Pulsar4X.Engine.Api
                 {
                     AssignedWeaponIds = fc.ChildrenStates.Select(w => w.ID).ToList(),
                     AimSlotId = fc.AimSlotId,
+                    Locked = hasTarget && track.Locked,
+                    ActiveLock = hasTarget && track.ActiveLock,
+                    HasContact = hasTarget && track.HasContact,
+                    SignalToNoise = hasTarget ? track.SignalToNoise : 0,
+                    TorchOn = Pulsar4X.Sensors.SensorTools.TorchIsOn(entity, Pulsar4X.Weapons.FireControlTracking.TorchKey(fc)),
+                    TorchPower_W = fcAtb?.Torch.Power_W ?? 0,
+                    LockRange_m = hasTarget ? track.LockRange_m : 0,
+                    TrackAge_s = hasTarget ? track.Age_s(entity.StarSysDateTime) : double.PositiveInfinity,
                 });
             }
 

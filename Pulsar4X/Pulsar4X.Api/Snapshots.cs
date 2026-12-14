@@ -1764,6 +1764,23 @@ public sealed record FireControlSnapshot(
 
     /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
     public string? AimSlotId { get; init; }
+
+    /// <summary>Weapons may fire: the fire control's own torch lock (FireControlTrack.Locked).</summary>
+    public bool Locked { get; init; }
+    /// <summary>The torch has the target's echo.</summary>
+    public bool ActiveLock { get; init; }
+    /// <summary>The faction has a sensor contact on the target: the fire control knows roughly where to point.</summary>
+    public bool HasContact { get; init; }
+    /// <summary>Echo × gain over the threshold, 1 at the lock range; 0 with no echo.</summary>
+    public double SignalToNoise { get; init; }
+    /// <summary>The torch is on (heard by every receiver in band).</summary>
+    public bool TorchOn { get; init; }
+    /// <summary>The torch's power, W.</summary>
+    public double TorchPower_W { get; init; }
+    /// <summary>Lock range against this target, m; 0 before the first update.</summary>
+    public double LockRange_m { get; init; }
+    /// <summary>Seconds since the track's estimate was last updated; infinity with none.</summary>
+    public double TrackAge_s { get; init; } = double.PositiveInfinity;
 }
 
 /// <summary>One weapon component: its fire-control assignment, magazine state and loaded ordnance.</summary>

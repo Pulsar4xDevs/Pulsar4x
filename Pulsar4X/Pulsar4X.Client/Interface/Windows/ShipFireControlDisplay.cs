@@ -108,6 +108,8 @@ namespace Pulsar4X.Client
                     submit(new SetFireModeCommand(ship.Id, fc.Id, OpenFire: true));
                 }
 
+                LockLine(fc);
+
                 var groundTarget = view.GroundTargets.FirstOrDefault(g => g.ColonyId == fc.TargetId);
                 if (groundTarget != null)
                     AimAt(ship, fc, groundTarget, submit);
@@ -138,6 +140,42 @@ namespace Pulsar4X.Client
         /// A colony target: strike the whole colony (hits land anywhere on it, mostly open ground and people) or aim at one
         /// installation (hits land on it as often as the weapons' spread allows). Missiles always strike the whole colony.
         /// </summary>
+        /// <summary>How far a fire control is with its target: locked (weapons fire), tracking (a contact, no echo), or no track.</summary>
+        public enum LockLevel { NoTarget, NoTrack, Tracking, Locked }
+
+        /// <summary>The lock state of <paramref name="fc"/> and its words: the track (FireControlTrack) as projected.</summary>
+        public static (LockLevel level, string text) LockStatus(FireControlSnapshot fc)
+        {
+            if (fc.TargetId == null)
+                return (LockLevel.NoTarget, "");
+            if (fc.Locked)
+                return (LockLevel.Locked, $"Locked, echo SNR {fc.SignalToNoise:0.#}");
+            if (fc.HasContact)
+                return (LockLevel.Tracking, fc.LockRange_m > 0 ? $"Tracking, no echo (locks inside {Stringify.Distance(fc.LockRange_m, "#,0")})" : "Tracking, no echo");
+            return (LockLevel.NoTrack, "No track");
+        }
+
+        /// <summary>The lock state and the torch, for a fire control with a target.</summary>
+        static void LockLine(FireControlSnapshot fc)
+        {
+            var (level, text) = LockStatus(fc);
+            if (level == LockLevel.NoTarget)
+                return;
+            ImGui.TextColored(level switch
+            {
+                LockLevel.Locked => Styles.GoodColor,
+                LockLevel.Tracking => Styles.OkColor,
+                _ => Styles.BadColor,
+            }, text);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Weapons fire only on the fire control's own torch lock: its echo over the receiver threshold (SNR 1 at the lock range).\n"
+                    + "Tracking: the faction has a contact, the torch does not yet get an echo. No track: no contact and no lock.");
+            ImGui.SameLine();
+            ImGui.TextColored(fc.TorchOn ? Styles.OkColor : Styles.DescriptiveColor, fc.TorchOn ? $"Torch on ({Stringify.Power(fc.TorchPower_W / 1000)})" : "Torch off");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The torch is on while the fire control engages a target. Everyone with a receiver in its band hears it, much further than it locks.");
+        }
+
         static void AimAt(EntitySnapshot ship, FireControlSnapshot fc, GroundTargetSnapshot colony, Action<GameCommand> submit)
         {
             ImGui.Text("Aim at");
