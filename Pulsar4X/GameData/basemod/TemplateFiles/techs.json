@@ -853,7 +853,7 @@
       "Description": "Better antennas pick up smaller signals from background noise. Feeds the Passive Sensor. Needs Electromagnetic Sensors.",
       "Category": "tech-category-sensors",
       "MaxLevel": 9,
-      "DataFormula": "0.01 - [Level] * 0.001",
+      "DataFormula": "(0.01 - [Level] * 0.001) * 0.0000000008",
       "CostFormula": "(1 + [Level]) * 500"
     }
   },

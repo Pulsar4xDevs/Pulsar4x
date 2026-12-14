@@ -13,6 +13,7 @@ using Pulsar4X.Interfaces;
 using Pulsar4X.Names;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Industry;
 
@@ -404,6 +405,9 @@ public class LocalConstructionProcessor : IHotloopProcessor
         if (!CountsMatch(ship, design))
             return;
         ship.GetDataBlob<ShipInfoDB>().SetDesign(design);
+        // The armour may have changed, and with it the hull's albedo.
+        if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
+            profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);
     }
 
     static bool CountsMatch(Entity ship, ShipDesign design)

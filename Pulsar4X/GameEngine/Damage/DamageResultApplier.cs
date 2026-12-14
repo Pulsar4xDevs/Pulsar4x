@@ -55,7 +55,8 @@ public static class DamageResultApplier
             }
         }
 
-        if (instances.AllComponents.Count == 0)
+        // A colony outlives its installations: only a ship (or another body of parts) goes with its last one.
+        if (instances.AllComponents.Count == 0 && !ship.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
         {
             if (ship.HasDataBlob<ShipInfoDB>())
                 ShipFactory.DestroyShip(ship);

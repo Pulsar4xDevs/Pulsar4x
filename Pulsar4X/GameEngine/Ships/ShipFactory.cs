@@ -12,6 +12,7 @@ using Pulsar4X.People;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Ships
 {
@@ -109,6 +110,7 @@ namespace Pulsar4X.Ships
             dataBlobs.Add(compInstances);
             ActionQueueDB ordable = new ActionQueueDB();
             dataBlobs.Add(ordable);
+            dataBlobs.Add(new SensorProfileDB { Reflectivity = SensorProfileTools.ShipAlbedo(shipDesign) });
             var ship = Entity.Create();
             ship.FactionOwnerID = ownerFaction.Id;
             starsys.AddEntity(ship, dataBlobs);

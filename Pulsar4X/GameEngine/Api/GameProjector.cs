@@ -371,6 +371,8 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power) ? ToColonyPowerView(power, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() && e.TryGetDataBlob<ComponentInstancesDB>(out var cil)
+                ? ToColonyLayoutView(cil, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyWorkforceDB>(out var wf) ? ToWorkforceView(wf, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyNeedsDB>(out var needs) ? ToColonyNeedsView(needs, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToCrewMarketView(e, f) : null,
@@ -1705,6 +1707,31 @@ namespace Pulsar4X.Engine.Api
             _ => CommandSpanLabels.Body,
         };
 
+        private sealed class ColonyLayoutCache
+        {
+            public string Signature = "";
+            public ColonyLayoutView? View;
+        }
+
+        // One layout view per colony, rebuilt only when its installations change (see ColonyLayoutViews.Signature).
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComponentInstancesDB, ColonyLayoutCache> ColonyLayoutCaches = new();
+
+        private static ColonyLayoutView ToColonyLayoutView(ComponentInstancesDB ci, Entity entity)
+        {
+            var cache = ColonyLayoutCaches.GetValue(ci, _ => new ColonyLayoutCache());
+            string signature = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Signature(ci);
+            lock (cache)
+            {
+                if (cache.View == null || cache.Signature != signature)
+                {
+                    var layout = Pulsar4X.Colonies.Layout.ColonyLayoutBuilder.Build(ci, entity.Manager?.Game?.StartingGameData);
+                    cache.View = Pulsar4X.Colonies.Layout.ColonyLayoutViews.Of(layout);
+                    cache.Signature = signature;
+                }
+                return cache.View;
+            }
+        }
+
         private static InstallationsView ToInstallationsView(ComponentInstancesDB ci, Entity entity)
         {
             entity.TryGetDataBlob<CargoStorageDB>(out var storage);
@@ -1758,6 +1785,7 @@ namespace Pulsar4X.Engine.Api
                     fc.IsEngaging)
                 {
                     AssignedWeaponIds = fc.ChildrenStates.Select(w => w.ID).ToList(),
+                    AimSlotId = fc.AimSlotId,
                 });
             }
 
@@ -1817,11 +1845,27 @@ namespace Pulsar4X.Engine.Api
                     inFlight);
             }
 
+            // Space-to-ground: other factions' colonies on the body this entity orbits.
+            var groundTargets = new List<GroundTargetSnapshot>();
+            if (fcStates.Count > 0 && !Pulsar4X.Weapons.GroundStrike.IsGroundTarget(entity) && entity.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var here) && here.Parent is { } body && body.IsValid)
+            {
+                foreach (var colony in body.ColoniesOnBody())
+                {
+                    if (colony.FactionOwnerID == entity.FactionOwnerID || colony == entity)
+                        continue;
+                    var installations = Pulsar4X.Weapons.GroundStrike.Installations(colony)
+                        .Select(i => new InstallationTargetSnapshot(i.SlotId!, i.GetName(), i.HealthPercent)).ToList();
+                    groundTargets.Add(new GroundTargetSnapshot(colony.Id, colony.GetName(entity.FactionOwnerID),
+                        Pulsar4X.Weapons.GroundStrike.TryGetGeometry(entity, colony, out _), installations));
+                }
+            }
+
             return new FireControlView(fireControls)
             {
                 Weapons = weapons,
                 Ordnance = ordnanceItems.OrderBy(o => o.Name).ToList(),
                 PointDefence = pointDefence,
+                GroundTargets = groundTargets,
             };
         }
 
@@ -3202,6 +3246,61 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>Everyone in the faction's service, for the personnel roster. Faction-scoped:
         /// only the faction's own commanders are ever projected.</summary>
+        /// <summary>
+        /// The faction's officer comms, oldest first, and where its tutorial is. Empty (never null) for a faction that has
+        /// none yet. The tutorial is offered only while the game is in its first 30 days, so a late save does not start it.
+        /// </summary>
+        public CommsSnapshot ProjectComms(int factionId)
+        {
+            if (!_game.Factions.TryGetValue(factionId, out var faction))
+                return CommsSnapshot.Empty;
+            bool early = _game.TimePulse.GameGlobalDateTime - _game.Settings.StartDateTime <= TimeSpan.FromDays(30);
+            if (!faction.TryGetDataBlob<Pulsar4X.Comms.FactionCommsDB>(out var db))
+                return CommsSnapshot.Empty with { TutorialOffered = early, TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count };
+
+            var messages = new List<CommsMessageSnapshot>(db.Messages.Count);
+            int unread = 0;
+            foreach (var m in db.Messages)
+            {
+                if (!m.Read)
+                    unread++;
+                int? focusId = null;
+                string? focusSystem = null;
+                string? focusName = null;
+                if (m.FocusEntityId >= 0 && _game.GlobalManager.TryGetGlobalEntityById(m.FocusEntityId, out var focus) && focus.IsValid)
+                {
+                    focusId = focus.Id;
+                    focusSystem = focus.Manager is StarSystem system ? system.ID : null;
+                    focusName = focus.GetName(factionId);
+                }
+                messages.Add(new CommsMessageSnapshot(m.Id, m.PostedOn, m.Category, m.Title, m.Body, m.SpeakerRole, m.SpeakerName, m.SpeakerTitle)
+                {
+                    SpeakerEntityId = m.SpeakerEntityId,
+                    PortraitSeed = m.PortraitSeed,
+                    PortraitRole = m.PortraitRole,
+                    PortraitSpecies = m.PortraitSpecies,
+                    FocusEntityId = focusId,
+                    FocusSystemId = focusSystem,
+                    FocusName = focusName,
+                    TutorialStepId = m.TutorialStepId,
+                    ActionHint = m.ActionHint,
+                    Read = m.Read,
+                    Dismissed = m.Dismissed,
+                });
+            }
+
+            var step = Pulsar4X.Comms.TutorialDirector.Current(db);
+            return new CommsSnapshot(messages, db.TutorialState)
+            {
+                TutorialStepId = step?.Id,
+                TutorialStepTrigger = step?.Trigger ?? TutorialTrigger.Acknowledge,
+                TutorialStepNumber = step == null ? 0 : db.TutorialStepIndex + 1,
+                TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count,
+                TutorialOffered = db.TutorialState == TutorialState.NotStarted && early,
+                UnreadCount = unread,
+            };
+        }
+
         public IReadOnlyList<CommanderSnapshot>? ProjectCommanders(int factionId)
         {
             if (!_game.Factions.TryGetValue(factionId, out var faction)) return null;

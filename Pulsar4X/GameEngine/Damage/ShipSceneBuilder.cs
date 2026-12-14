@@ -72,7 +72,7 @@ public static class ShipSceneBuilder
             if (!instances.BySlot.TryGetValue(placement.SlotId, out var instance) || instance.Design.UniqueID != placement.ComponentDesignId)
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
-            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design);
+            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design, ShipDesignLayout.ShapeOf(instance.Design, data), 1);
         }
 
         var outline = layout.ArmorOutlineM;
@@ -159,26 +159,30 @@ public static class ShipSceneBuilder
         }
     }
 
-    /// <summary>The blocks of one component: a block per zone with structure, and one per contents zone holding stored goods.</summary>
-    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
-        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component)
+    /// <summary>
+    /// The blocks of one component laid out by <paramref name="shape"/>: a block per zone with structure, and one per contents
+    /// zone holding stored goods. <paramref name="units"/> components stand on the placement (a colony cell standing for several
+    /// installations): their mass and their share of the stores go into the one set of blocks.
+    /// </summary>
+    internal static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
+        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, int units)
     {
-        var shape = ShipDesignLayout.ShapeOf(component, data);
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
         var zoneMasses = ZoneMassNormalizer.Normalize(shape, component.ResourceCosts).Zones;
         double structureTotal = zoneMasses.Sum(z => (double)z.Total);
         // With no resource costs at all the whole mass goes where the normaliser puts unclaimed resources.
         int fallbackZone = Math.Max(0, shape.Zones.FindIndex(z => z.Contents == null));
-        var goods = StoredGoods(table, cargo, component);
+        var goods = StoredGoods(table, cargo, component, units);
 
         for (int i = 0; i < shape.Zones.Count; i++)
         {
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
-                : i == fallbackZone ? component.MassPerUnit : 0;
+            // Times units after the division, so one component weighs exactly what it did before cells stood for several.
+            double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal * units
+                : i == fallbackZone ? (double)component.MassPerUnit * units : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
             {
                 var material = StructureMaterial(table, data, zoneMass, component);
@@ -201,12 +205,12 @@ public static class ShipSceneBuilder
     /// What a storage component holds: its share (by capacity) of the ship's store of its type, and that store's goods blended
     /// by mass into one profile. Null when it stores nothing.
     /// </summary>
-    static (BlockContents Kind, double Mass, MaterialProfile Material)? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component)
+    static (BlockContents Kind, double Mass, MaterialProfile Material)? StoredGoods(MaterialTable table, CargoStorageDB? cargo, ComponentDesign component, int count)
     {
         if (cargo == null || !component.TryGetAttribute<CargoStorageAtb>(out var atb)
             || !cargo.TypeStores.TryGetValue(atb.StoreTypeID, out var store) || !(store.MaxVolume > 0))
             return null;
-        double share = Math.Clamp(atb.MaxVolume / store.MaxVolume, 0, 1);
+        double share = Math.Clamp(atb.MaxVolume * count / store.MaxVolume, 0, 1);
         var cargoables = store.GetCargoables();
         var masses = new Dictionary<string, double>(StringComparer.Ordinal);
         var densities = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -238,7 +242,7 @@ public static class ShipSceneBuilder
         return known.Total > 0 ? DamageMaterials.FromShape(table.ForZone(known)) : DamageMaterials.ForComponent(component);
     }
 
-    static SceneBlock Block(SlotPlacement placement, ShapeZone zone, Rect2d bounds, string materialKey, BlockContents contents, double mass)
+    internal static SceneBlock Block(SlotPlacement placement, ShapeZone zone, Rect2d bounds, string materialKey, BlockContents contents, double mass)
     {
         var (lengthM, widthM) = Envelope(placement);
         var bond = zone.Bond switch
@@ -279,7 +283,7 @@ public static class ShipSceneBuilder
     /// A zone's rectangle in the ship frame. In the component's own frame u runs aft to fore (zone X is from the aft end) and v
     /// starboard to port; the frame is turned counter-clockwise by the placement's rotation and centred on its rectangle.
     /// </summary>
-    static Rect2d ZoneBounds(SlotPlacement placement, ShapeZone zone)
+    internal static Rect2d ZoneBounds(SlotPlacement placement, ShapeZone zone)
     {
         var (lengthM, widthM) = Envelope(placement);
         double u0 = (zone.X - 0.5) * lengthM, u1 = (zone.X + zone.W - 0.5) * lengthM;
@@ -333,11 +337,20 @@ public static class ShipSceneBuilder
     /// </summary>
     static string Hash(ShipDesign? design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
     {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"{design?.UniqueID}|{design?.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
+        return StructureHash(text, slice, materials, stored);
+    }
+
+    /// <summary>
+    /// FNV-1a 64, as hex, of <paramref name="text"/> followed by the slice's outline, the materials its structural blocks use
+    /// and those blocks (everything but the <paramref name="stored"/> contents blocks).
+    /// </summary>
+    internal static string StructureHash(StringBuilder text, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
+    {
         var structural = slice.Blocks.Where(b => !stored.Contains(b)).ToList();
         var structuralKeys = new HashSet<string>(structural.Select(b => b.MaterialKey), StringComparer.Ordinal);
         var inv = CultureInfo.InvariantCulture;
-        var text = new StringBuilder();
-        text.Append(inv, $"{design?.UniqueID}|{design?.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
         foreach (var v in slice.ArmorOutlineM)
             text.Append(inv, $"|{v.X:R},{v.Y:R}");
         foreach (var m in materials.Where(m => structuralKeys.Contains(m.Key)))

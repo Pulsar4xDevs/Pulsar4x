@@ -20,6 +20,59 @@
         "plastic": "[Mass] * 0.15",
         "copper": "[Mass] * 0.10"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "storage",
+          "HeightM": 6
+        },
+        "Zones": [
+          {
+            "Id": "shed-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.02,
+            "W": 0.8,
+            "H": 0.9,
+            "Thickness": 0.04,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0,
+              "plastic": 1.0
+            }
+          },
+          {
+            "Id": "goods",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.74,
+            "H": 0.8,
+            "Resources": {},
+            "Contents": "cargo"
+          },
+          {
+            "Id": "loading-dock",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.6,
+            "Resources": {
+              "copper": 0.3,
+              "aluminium": 0.3
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType":"Cargo Hold",
       "MountType": "ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
@@ -85,6 +138,60 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "storage",
+          "HeightM": 12
+        },
+        "Zones": [
+          {
+            "Id": "shed-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.02,
+            "W": 0.8,
+            "H": 0.9,
+            "Thickness": 0.04,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "goods",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.74,
+            "H": 0.8,
+            "Resources": {},
+            "Contents": "cargo"
+          },
+          {
+            "Id": "loading-dock",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.6,
+            "Resources": {
+              "iron": 0.3,
+              "space-crete": 0.3,
+              "copper": 0.3
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Cargo Hold",
       "MountType": "PlanetInstallation",
@@ -479,6 +586,95 @@
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "spaceport",
+          "HeightM": 20,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "pad-west",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.02,
+            "W": 0.3,
+            "H": 0.55,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "pad-east",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.34,
+            "W": 0.3,
+            "H": 0.55,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "apron",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.62,
+            "H": 0.38,
+            "Resources": {
+              "space-crete": 0.5
+            }
+          },
+          {
+            "Id": "terminal",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.42,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "cargo-shed",
+            "Side": "Starboard",
+            "Op": "shell",
+            "X": 0.68,
+            "W": 0.3,
+            "H": 0.5,
+            "Thickness": 0.03,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "cargo",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.26,
+            "H": 0.44,
+            "Resources": {},
+            "Contents": "cargo"
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType":"Cargo Hold",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "None",
@@ -548,6 +744,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(UniqueID('general-storage'), PropertyValue('Stored Volume'))",
           "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.5"
         }
       ]
     }

@@ -52,6 +52,12 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionStanceCommand)] = TranslateSetFactionStance,
                 [typeof(SetFactionGrantCommand)] = TranslateSetFactionGrant,
                 [typeof(SetEventHaltCommand)] = TranslateSetEventHalt,
+                [typeof(MarkCommsReadCommand)] = TranslateComms,
+                [typeof(DismissCommsCommand)] = TranslateComms,
+                [typeof(StartTutorialCommand)] = TranslateComms,
+                [typeof(AdvanceTutorialCommand)] = TranslateComms,
+                [typeof(SkipTutorialCommand)] = TranslateComms,
+                [typeof(PostCommsPreviewCommand)] = TranslateComms,
                 [typeof(SetMarketPolicyCommand)] = TranslateSetMarketPolicy,
                 [typeof(ClearMarketPolicyCommand)] = TranslateClearMarketPolicy,
                 [typeof(RunMarketCommand)] = TranslateRunMarket,
@@ -319,6 +325,29 @@ namespace Pulsar4X.Engine.Api
 
             info.EventLog.SetHaltsOn(eventType, set.Halt);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // Officer comms and the tutorial live on the faction itself.
+        private CommandResult TranslateComms(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Comms commands target the faction itself.");
+            DateTime now = _game.TimePulse.GameGlobalDateTime;
+            if (command is PostCommsPreviewCommand preview)
+            {
+                Pulsar4X.Comms.CommsBriefings.Preview(faction, preview.Kind, now);
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            }
+            string? refusal = command switch
+            {
+                MarkCommsReadCommand read => Pulsar4X.Comms.FactionComms.MarkRead(faction, read.MessageId),
+                DismissCommsCommand dismiss => Pulsar4X.Comms.FactionComms.Dismiss(faction, dismiss.MessageId),
+                StartTutorialCommand => Pulsar4X.Comms.TutorialDirector.Start(faction, now),
+                AdvanceTutorialCommand advance => Pulsar4X.Comms.TutorialDirector.Advance(faction, advance.StepId, now),
+                SkipTutorialCommand => Pulsar4X.Comms.TutorialDirector.Skip(faction),
+                _ => $"Unsupported command: {command.GetType().Name}",
+            };
+            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
         }
 
         private CommandResult TranslateSetMarketPolicy(Entity faction, Entity commanded, GameCommand command)
@@ -2016,14 +2045,16 @@ namespace Pulsar4X.Engine.Api
             var target = (SetFireControlTargetCommand)command;
             if (!TryResolve(target.TargetId, out var targetEntity))
                 return CommandResult.Reject($"Entity {target.TargetId} not found.");
-            // A faction can only target what it can see (no locking onto undetected entities).
+            // A faction can only target what it can see (no locking onto undetected entities). A colony on the body the
+            // ship orbits is in plain view (colonies have no sensor profile; see GroundStrike).
             if (targetEntity.Manager == null
-                || !targetEntity.Manager.IsEntityVisibleToFaction(targetEntity, faction.Id))
+                || !(targetEntity.Manager.IsEntityVisibleToFaction(targetEntity, faction.Id)
+                     || (Pulsar4X.Weapons.GroundStrike.IsGroundTarget(targetEntity) && Pulsar4X.Weapons.GroundStrike.OrbitsBodyOf(commanded, targetEntity))))
                 return CommandResult.Reject($"Entity {target.TargetId} not found.");
 
             bool accepted = Pulsar4X.Weapons.SetTargetFireControlOrder.CreateCommand(
                 _game, commanded.StarSysDateTime, faction.Id, commanded.Id,
-                target.FireControlId, target.TargetId);
+                target.FireControlId, target.TargetId, target.InstallationSlotId);
             return accepted
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("Command rejected by engine validation.");

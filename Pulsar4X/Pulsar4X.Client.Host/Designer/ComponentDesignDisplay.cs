@@ -863,9 +863,15 @@ namespace Pulsar4X.Client
             float trackWidth = trackRightX - trackLeftX;
             if (trackWidth < 1f) { ImGui.Dummy(new Vector2(width, 1f)); return; }
 
-            double ValueToPx(double v) => trackLeftX + (v - axisMin) / (axisMax - axisMin) * trackWidth;
-            double PxToValue(float x) => axisMin + (x - trackLeftX) / trackWidth * (axisMax - axisMin);
-            double PxDeltaToValue(float dx) => dx / trackWidth * (axisMax - axisMin);
+            // A LogScale pair (a sensor's wavelength band) runs on a log track; drags move a handle to the value under
+            // its new pixel, so one code path serves both tracks.
+            bool logTrack = lowProperty.LogScale && axisMin > 0;
+            double ValueToPx(double v) => logTrack
+                ? DotSliderMath.LogValueToPx(v, axisMin, axisMax, trackLeftX, trackWidth)
+                : DotSliderMath.ValueToPx(v, axisMin, axisMax, trackLeftX, trackWidth);
+            double PxToValue(float x) => logTrack
+                ? DotSliderMath.LogPxToValue(x, axisMin, axisMax, trackLeftX, trackWidth)
+                : DotSliderMath.PxToValue(x, axisMin, axisMax, trackLeftX, trackWidth);
 
             float lowPx = (float)ValueToPx(lowVal);
             float highPx = (float)ValueToPx(highVal);
@@ -972,7 +978,7 @@ namespace Pulsar4X.Client
                 {
                     // low must stay >= highVal - maxGap (gap constraint) AND >= axisMin AND <= highVal
                     double lowFloor = Math.Max(axisMin, highVal - maxGap);
-                    double newLow = Math.Clamp(lowVal + PxDeltaToValue(dx), lowFloor, highVal);
+                    double newLow = Math.Clamp(PxToValue(lowPx + dx), lowFloor, highVal);
                     lowProperty.SetValueFromInput(newLow);
                 }
             }
@@ -994,7 +1000,7 @@ namespace Pulsar4X.Client
                 {
                     // high must stay <= lowVal + maxGap (gap constraint) AND >= lowVal AND <= axisMax
                     double highCeil = Math.Min(axisMax, lowVal + maxGap);
-                    double newHigh = Math.Clamp(highVal + PxDeltaToValue(dx), lowVal, highCeil);
+                    double newHigh = Math.Clamp(PxToValue(highPx + dx), lowVal, highCeil);
                     highProperty.SetValueFromInput(newHigh);
                 }
             }
@@ -1014,7 +1020,8 @@ namespace Pulsar4X.Client
                 float dx = ImGui.GetIO().MouseDelta.X;
                 if (dx != 0)
                 {
-                    double delta = PxDeltaToValue(dx);
+                    // The low handle leads; on a log track the band keeps its width in value, not in pixels.
+                    double delta = PxToValue(lowPx + dx) - lowVal;
                     // Clamp so neither bound crosses the shared axis limits.
                     double maxUp = axisMax - highVal;
                     double maxDown = axisMin - lowVal;

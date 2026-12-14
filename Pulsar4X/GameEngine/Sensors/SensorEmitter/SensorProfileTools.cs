@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
-using Stringify = Pulsar4X.Api.Stringify;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Sensors;
 
@@ -19,6 +22,12 @@ public static class SensorProfileTools
         {
             sensorProfileDB = new SensorProfileDB();
             parentEntity.SetDataBlob<SensorProfileDB>(sensorProfileDB);
+        }
+        // A colony's emissions come from its population and power, not from its installations' own signatures.
+        if (parentEntity.HasDataBlob<ColonyInfoDB>())
+        {
+            SetColonyEmissions(parentEntity);
+            return;
         }
         ComponentInstancesDB components = parentEntity.GetDataBlob<ComponentInstancesDB>();
         sensorProfileDB.EmittedEMSpectra.Clear();
@@ -45,72 +54,130 @@ public static class SensorProfileTools
         }
     }
 
-    public static void UpdateReflectionProfile(SensorProfileDB sensorProfileDB, DateTime atDateTime)
+    /// <summary>
+    /// A ship's albedo: its armour's <see cref="ArmorBlueprint.Albedo"/>, or <see cref="SensorProfileDB.DefaultReflectivity"/>
+    /// for a design with no armour. A design has one armour today; per-zone armour would be area-weighted here.
+    /// This is the stealth hook: a low-albedo coating tech or a faction multiplier would scale the result here, the one
+    /// place a ship's reflectivity is set (at build and at refit). See docs/plans/sensor-rework.md, phase 2.
+    /// </summary>
+    public static double ShipAlbedo(ShipDesign design)
+    {
+        var armor = design.Armor.type;
+        if (armor == null)
+            return SensorProfileDB.DefaultReflectivity;
+        return armor.Albedo;
+    }
+
+    /// <summary>Total energy use per colonist, watts (homes, transport, industry): turned into waste heat.</summary>
+    public const double ColonyPowerPerPerson_W = 10_000;
+
+    /// <summary>Share of a colony's waste heat that leaves as visible light (lamps, lit windows, flares).</summary>
+    public const double ColonyVisibleShare = 0.01;
+
+    /// <summary>Share of a colony's waste heat that leaves as radio (communications, radar, leakage).</summary>
+    public const double ColonyRadioShare = 0.0001;
+
+    /// <summary>Temperature of a colony's waste heat, kelvin. Its IR peaks near 10 µm.</summary>
+    public const double ColonyWasteHeat_K = 300;
+
+    /// <summary>
+    /// Sets a colony's emissions from its population and power: total power is people × <see cref="ColonyPowerPerPerson_W"/>
+    /// plus its plants' generation (<see cref="ColonyPowerDB.Generation_kW"/>). Nearly all of it is IR waste heat at
+    /// <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light and
+    /// <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and hourly by
+    /// <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities come later.
+    /// </summary>
+    public static void SetColonyEmissions(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<SensorProfileDB>(out var profile))
+        {
+            profile = new SensorProfileDB();
+            colony.SetDataBlob(profile);
+        }
+        profile.EmittedEMSpectra.Clear();
+
+        double people = 0;
+        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
+            people += count;
+        double power_W = people * ColonyPowerPerPerson_W;
+        if (colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
+            power_W += grid.Generation_kW * 1000;
+        if (power_W <= 0)
+            return;
+
+        double peak = SensorTools.StarPeakWavelengthNm(ColonyWasteHeat_K - 273.15);
+        // A blackbody's spectrum is wide: from about half its peak wavelength to several times it.
+        Add(new EMWaveForm(peak * 0.5, peak, peak * 3), power_W);
+        Add(new EMWaveForm(400, 555, 700), power_W * ColonyVisibleShare);
+        Add(new EMWaveForm(1e7, 1e8, 1e10), power_W * ColonyRadioShare); // 1 cm to 10 m
+
+        void Add(EMWaveForm waveForm, double magnitude_W)
+        {
+            profile.EmittedEMSpectra.Add(new EMData()
+            {
+                SourceEntity = colony,
+                WaveForm = waveForm,
+                Magnitude = magnitude_W,
+            });
+        }
+    }
+
+    /// <summary>Reflections weaker than this, watts, are dropped.</summary>
+    public const double MinReflected_W = 1;
+
+    /// <summary>
+    /// The entities whose light others reflect: the stars. A planet's own glow is tiny beside its star's, and looping over
+    /// stars only keeps the reflection pass linear in the number of reflectors.
+    /// </summary>
+    public static List<Entity> Illuminators(EntityManager manager)
+    {
+        var stars = new List<Entity>();
+        foreach (var star in manager.GetAllEntitiesWithDataBlob<StarInfoDB>())
+        {
+            if (star.HasDataBlob<SensorProfileDB>() && star.HasDataBlob<PositionDB>())
+                stars.Add(star);
+        }
+        return stars;
+    }
+
+    /// <summary>
+    /// Sets the starlight <paramref name="sensorProfileDB"/>'s entity reflects, from each of <paramref name="illuminators"/>:
+    /// the star's flux at the entity, L / (4π d²) W/m², times the entity's albedo × cross section
+    /// (<see cref="SensorProfileDB.ReflectionCoefficent"/>). That is the full-phase power, watts; the sensor applies the
+    /// phase angle and its own distance (<see cref="SensorTools.AttenuatedForDistance"/>). Only this entity's list is changed.
+    /// </summary>
+    public static void UpdateReflectionProfile(SensorProfileDB sensorProfileDB, List<Entity> illuminators, DateTime atDateTime)
     {
         var entity = sensorProfileDB.OwningEntity;
-        var position = sensorProfileDB.OwningEntity.GetDataBlob<PositionDB>();
+        var position = entity.GetDataBlob<PositionDB>();
 
         sensorProfileDB.LastPositionOfReflectionSet = position.AbsolutePosition;
         sensorProfileDB.LastDatetimeOfReflectionSet = atDateTime;
         sensorProfileDB.ReflectedEMSpectra.Clear();
-        
-        var profiles = entity.Manager.GetAllDataBlobsOfType<SensorProfileDB>();
-        
-        foreach (var profileDB in profiles)
+
+        double reflectionCoefficient = sensorProfileDB.ReflectionCoefficent;
+        if (reflectionCoefficient <= 0)
+            return;
+
+        foreach (var star in illuminators)
         {
-            var emittingEntity = profileDB.OwningEntity;
-
-            // onlyl reflect valid entities and not ourself
-            if(emittingEntity == Entity.InvalidEntity || emittingEntity == entity)
+            if (star == entity)
                 continue;
-
-            double distance = position.GetDistanceTo_m(emittingEntity.GetDataBlob<PositionDB>());
-            if (distance < 1)
-                distance = 1;
-            profileDB.ReflectedEMSpectra.Clear();
-            foreach (var emitedItem in profileDB.EmittedEMSpectra)
+            double distance = position.GetDistanceTo_m(star.GetDataBlob<PositionDB>());
+            foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
             {
-                //TODO: we're ignoring anything under a petawatt(pre attenuated) for reflection.
-                //we may have to balance this later, maybe add a flag in the emmissionDB or a seperate dictionary for stuff that should be reflected.
-                //picking up ALL emmisions for reflection is probabily overkill/too much ui data/too much processing.
-                if(emitedItem.Magnitude < 1e+12)
+                double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, distance) * reflectionCoefficient;
+                // Only when the entity is about as close as it is wide: it cannot send back more than the star puts out.
+                reflected = Math.Min(reflected, emitted.Magnitude * sensorProfileDB.Reflectivity);
+                if (reflected < MinReflected_W)
                     continue;
-                
-                var attenuated = SensorTools.AttenuationCalc(emitedItem.Magnitude, distance);//per meter^2
-                var reflectedMagnatude = profileDB.ReflectionCoefficent * attenuated;
-                
-                //debug code:
-                if (emitedItem.Magnitude < 0)
-                    throw new Exception("Source should not be less than 0");
-                if(attenuated > emitedItem.Magnitude)
-                    throw new Exception("Attenuated value shoudl be less than source");
-                if(reflectedMagnatude > emitedItem.Magnitude)
+                sensorProfileDB.ReflectedEMSpectra.Add(new EMData()
                 {
-                    // var source = Stringify.Power(emitedItem.Value);
-                    // var reflec = Stringify.Power(reflectedMagnatude);
-                    // var dist = Stringify.Distance(distance);
-                    // var surface = Stringify.Distance(surfaceArea);
-                    // var dif = Stringify.Power(emitedItem.Value - reflectedMagnatude);
-                    //throw new Exception("final magnitude shoudl not be more than source");
-                    //TODO: there's got to be a better way of calculating this. for now I'm just going to hack it.
-
-                    reflectedMagnatude = emitedItem.Magnitude * sensorProfileDB.Reflectivity;
-
-                }
-                if(reflectedMagnatude < 0)
-                    throw new Exception("Final magnitude should not be less than 0");
-
-                if(reflectedMagnatude > 0.001) //ignore it if the signal is less than a watt
-                {
-                    var emdata = new EMData()
-                    {
-                        SourceEntity = emittingEntity,
-                        Instance = emitedItem.Instance,
-                        WaveForm = emitedItem.WaveForm,
-                        Magnitude = reflectedMagnatude,
-                    };
-                    sensorProfileDB.ReflectedEMSpectra.Add(emdata);
-                }
+                    SourceEntity = star,
+                    Instance = emitted.Instance,
+                    WaveForm = emitted.WaveForm,
+                    Magnitude = reflected,
+                });
             }
         }
     }

@@ -114,9 +114,12 @@ public class ThrumbroodSettings
     public string IonFuelType = "xenon-propellant";
     public double IonEfficiency = 0.7;
 
-    /// <summary>Sensor organ: antenna area per kg (m²/kg) and the sensitivity constant (W·m⁴; best = this / area², worst = 10 × best).</summary>
+    /// <summary>
+    /// Sensor organ: antenna area per kg (m²/kg) and the sensitivity constant (W; best = this / area W/m², worst = 10 × best).
+    /// Level 0 of tech-antenna-sensitivity, the same constant as the Passive Sensor (docs/plans/sensor-rework.md).
+    /// </summary>
     public double SensorArea_m2PerKg = 0.05;
-    public double SensorSensitivity_Wm4 = 0.01;
+    public double SensorSensitivity_W = 0.01 * 0.0000000008;
     public double SensorPeakWavelength_nm = 600;
     public double SensorBandwidth_nm = 250;
 

@@ -20,7 +20,9 @@ namespace Pulsar4X.Client
 
         private ColonyProductionDisplay? _productionDisplay;
         private ColonyConstructionDisplay? _constructionDisplay;
+        private ColonyLayoutDisplay? _layoutDisplay;
         private int _logShownId = -1;
+        private readonly ShipFireControlDisplay _defences = new();
         private int _logShownCount = -1;
         private readonly Dictionary<int, int> _academyRecruits = new();
         private readonly Dictionary<int, int> _academyCrewCount = new();
@@ -325,6 +327,22 @@ namespace Pulsar4X.Client
                 {
                     ColonyPowerDisplay.Display(power, selectedColony.Id,
                         ForeignEntities.IsReadOnly(selectedColony) ? null : command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Planetary defences: owner-only (the projector sends FireControlView only to the owner), once the colony has a fire control installation.
+                if (!ForeignEntities.IsReadOnly(selectedColony)
+                    && selectedColony.GetView<FireControlView>() is { FireControls.Count: > 0 } defences && ImGui.BeginTabItem("Defences"))
+                {
+                    ImGui.TextColored(Styles.DescriptiveColor,
+                        "The colony's fire controls engage hostile ships in reach on their own; a target set here is kept while it stays in reach.");
+                    _defences.Display(selectedSystem, selectedColony, defences, command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Only the owner is sent the layout, so the tab shows for own colonies only.
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
+                {
+                    _layoutDisplay ??= new ColonyLayoutDisplay();
+                    _layoutDisplay.Display(selectedColony.Id, layout);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))

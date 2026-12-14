@@ -1,0 +1,20 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Orbital Strike (QA Test)",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.OrbitalStrikeQA",
+  "Description": "Space-to-ground test. The Warp Tech Sol start, plus a hostile colony on Earth (Orbital Strike Target: warehouse, factories, mines, a Laser Weapon Turret with lasers, and a fission plant to power them) and your QA Strike Frigate already in 637 km orbit over it, with a railgun, a laser and a missile tube, each on its own fire control, slugs and missiles aboard. In the ship's Fire Control tab pick the colony under Colonies below, optionally an installation under Aim at, then Open Fire.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.WarpTechStart"
+  ],
+  "DataFiles": [
+    "colonies.json"
+  ],
+  "DefaultStart": {
+    "EleStart": false
+  }
+}

@@ -23,6 +23,85 @@
         "copper": "[Mass] * 0.05",
         "graphite": "[Mass] * 0.05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "mine",
+          "HeightM": 30,
+          "AreaProperty": "Area"
+        },
+        "Zones": [
+          {
+            "Id": "open-pit",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.03,
+            "W": 0.55,
+            "H": 0.9,
+            "Resources": {
+              "iron": 1.0,
+              "graphite": 1.0
+            }
+          },
+          {
+            "Id": "spoil-heap",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.62,
+            "W": 0.3,
+            "H": 0.4,
+            "Resources": {
+              "space-crete": 0.4
+            }
+          },
+          {
+            "Id": "conveyor",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.25,
+            "H": 0.04,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "headframe",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.66,
+            "W": 0.08,
+            "H": 0.2,
+            "Resources": {
+              "stainless-steel": 0.4,
+              "iron": 0.4
+            }
+          },
+          {
+            "Id": "ore-mill",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.22,
+            "H": 0.3,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0,
+              "space-crete": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "None",
@@ -114,6 +193,87 @@
         "plastic": "[Mass] * 0.05",
         "rare-earth-elements": "[Mass] * 0.05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "mine",
+          "HeightM": 8,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "power-pack",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.18,
+            "H": 0.5,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "copper": 1.0,
+              "plastic": 1.0
+            }
+          },
+          {
+            "Id": "track-north",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.62,
+            "H": 0.14,
+            "Resources": {
+              "titanium": 0.4,
+              "iron": 0.4
+            }
+          },
+          {
+            "Id": "track-south",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.62,
+            "H": 0.14,
+            "Resources": {
+              "titanium": 0.4,
+              "iron": 0.4
+            }
+          },
+          {
+            "Id": "crawler-body",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.2,
+            "W": 0.55,
+            "H": 0.66,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0,
+              "silicon": 1.0
+            }
+          },
+          {
+            "Id": "cutter-head",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.76,
+            "W": 0.22,
+            "H": 0.8,
+            "Resources": {
+              "titanium": 1.0,
+              "iron": 1.0
+            },
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
@@ -172,6 +332,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.MineResourcesAtbDB"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 40"
         }
       ]
     }
@@ -199,6 +366,75 @@
         "aluminium": "[Mass] * 0.05",
         "copper": "[Mass] * 0.05",
         "graphite": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "HeightM": 12,
+          "AreaProperty": "Area"
+        },
+        "Zones": [
+          {
+            "Id": "harvest-strip-north",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.7,
+            "H": 0.28,
+            "Resources": {
+              "iron": 1.0,
+              "graphite": 1.0
+            }
+          },
+          {
+            "Id": "harvest-strip-mid",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.7,
+            "H": 0.28,
+            "Resources": {
+              "iron": 1.0,
+              "graphite": 1.0
+            }
+          },
+          {
+            "Id": "harvest-strip-south",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.7,
+            "H": 0.28,
+            "Resources": {
+              "iron": 1.0,
+              "graphite": 1.0
+            }
+          },
+          {
+            "Id": "processing-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.76,
+            "W": 0.22,
+            "H": 0.5,
+            "Resources": {
+              "space-crete": 1.0,
+              "stainless-steel": 1.0,
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -404,6 +640,85 @@
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.3
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "research",
+          "HeightM": 15,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "space-crete": 0.3,
+              "iron": 0.3
+            }
+          },
+          {
+            "Id": "lab-block",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.55,
+            "H": 0.65,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "clean-room",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.25,
+            "H": 0.3,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "dome-north",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.64,
+            "W": 0.3,
+            "H": 0.42,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "iron": 0.5
+            }
+          },
+          {
+            "Id": "dome-south",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.64,
+            "W": 0.3,
+            "H": 0.42,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "copper": 0.5
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType":"Facility",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "None",
@@ -448,6 +763,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Research Points'), PropertyValue('Cost Per Day'), PropertyValue('Research Specialty'))",
           "AttributeType": "Pulsar4X.Technology.ResearchPointsAtbDB"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "4000"
         }
       ]
     }
@@ -473,6 +795,114 @@
         "titanium": "[Mass] * 0.35",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "HeightM": 25,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "pipe-rack",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.6,
+            "H": 0.06,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "copper": 0.3
+            }
+          },
+          {
+            "Id": "tank-nw",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "tank-sw",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "tank-ne",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "tank-se",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "distillation-tower",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.07,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0,
+              "aluminium": 1.0
+            }
+          },
+          {
+            "Id": "cracker-unit",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.64,
+            "W": 0.33,
+            "H": 0.6,
+            "Resources": {
+              "iron": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -524,6 +954,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 1.5"
         }
       ]
     }
@@ -548,6 +985,121 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "refinery",
+          "HeightM": 40,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "space-crete": 0.3,
+              "iron": 0.3
+            }
+          },
+          {
+            "Id": "pipe-rack",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.6,
+            "H": 0.06,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "copper": 0.3
+            }
+          },
+          {
+            "Id": "tank-nw",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "tank-sw",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "tank-ne",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "tank-se",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.27,
+            "W": 0.2,
+            "H": 0.36,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "distillation-tower",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.07,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "cracker-unit",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.64,
+            "W": 0.33,
+            "H": 0.6,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0,
+              "copper": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -599,6 +1151,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 4"
         }
       ]
     }
@@ -624,6 +1183,87 @@
         "titanium": "[Mass] * 0.35",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.8
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "HeightM": 12,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "assembly-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.6,
+            "H": 0.75,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 1.0,
+              "aluminium": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "roof-bays",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.08,
+            "W": 0.54,
+            "H": 0.65,
+            "Thickness": 0.04,
+            "Resources": {
+              "stainless-steel": 0.3,
+              "aluminium": 0.3
+            }
+          },
+          {
+            "Id": "machine-shop",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.45,
+            "Resources": {
+              "copper": 1.0,
+              "titanium": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "loading-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.3,
+            "Resources": {
+              "iron": 0.2
+            }
+          },
+          {
+            "Id": "chimney",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.05,
+            "H": 0.08,
+            "Resources": {
+              "iron": 0.1,
+              "stainless-steel": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -699,6 +1339,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 10"
         }
       ]
     }
@@ -723,6 +1370,98 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "HeightM": 18,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "space-crete": 0.3,
+              "iron": 0.3
+            }
+          },
+          {
+            "Id": "assembly-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.6,
+            "H": 0.75,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "roof-bays",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.08,
+            "W": 0.54,
+            "H": 0.65,
+            "Thickness": 0.04,
+            "Resources": {
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "machine-shop",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.45,
+            "Resources": {
+              "copper": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "loading-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.3,
+            "Resources": {
+              "iron": 0.2,
+              "space-crete": 0.2
+            }
+          },
+          {
+            "Id": "chimney",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.05,
+            "H": 0.08,
+            "Resources": {
+              "iron": 0.1,
+              "stainless-steel": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -799,6 +1538,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
         }
       ]
     }
@@ -823,6 +1569,73 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "shipyard",
+          "HeightM": 60,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "slipway",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.44,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "gantry-north",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.08,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "gantry-south",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.08,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "fabrication-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.77,
+            "W": 0.21,
+            "H": 0.75,
+            "Resources": {
+              "iron": 1.0,
+              "space-crete": 1.0,
+              "copper": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Facility",
       "MountType": "PlanetInstallation",
@@ -895,6 +1708,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Slip Size'), 2 / 3) * 12"
         }
       ]
     }
@@ -919,6 +1739,72 @@
         "titanium": "[Mass] * 0.30",
         "plastic": "[Mass] * 0.20",
         "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "logistics",
+          "HeightM": 8,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "office",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.36,
+            "H": 0.55,
+            "Resources": {
+              "aluminium": 1.0,
+              "plastic": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "vehicle-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.36,
+            "H": 0.35,
+            "Resources": {
+              "titanium": 0.3
+            }
+          },
+          {
+            "Id": "depot-shed",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.46,
+            "W": 0.5,
+            "H": 0.8,
+            "Thickness": 0.05,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "dispatch-mast",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.36,
+            "W": 0.06,
+            "H": 0.1,
+            "Resources": {
+              "copper": 0.2
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -954,6 +1840,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
           "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "300 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)"
         }
       ]
     }
@@ -978,6 +1871,71 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "logistics",
+          "HeightM": 14,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "office",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.36,
+            "H": 0.55,
+            "Resources": {
+              "space-crete": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "vehicle-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.36,
+            "H": 0.35,
+            "Resources": {
+              "iron": 0.3
+            }
+          },
+          {
+            "Id": "depot-shed",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.46,
+            "W": 0.5,
+            "H": 0.8,
+            "Thickness": 0.05,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "dispatch-mast",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.36,
+            "W": 0.06,
+            "H": 0.1,
+            "Resources": {
+              "copper": 0.2
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Facility",
       "MountType": "PlanetInstallation",
@@ -1013,6 +1971,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
           "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "5000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)"
         }
       ]
     }
@@ -1248,6 +2213,77 @@
       "ResourceCost": {
         "stainless-steel": "[Mass]"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "fuel",
+          "HeightM": 15
+        },
+        "Zones": [
+          {
+            "Id": "bund-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "stainless-steel": 0.1
+            }
+          },
+          {
+            "Id": "tank-west",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.44,
+            "H": 0.85,
+            "Resources": {
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "fuel-west",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.06,
+            "W": 0.4,
+            "H": 0.78,
+            "Resources": {},
+            "Contents": "fuel"
+          },
+          {
+            "Id": "tank-east",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.44,
+            "H": 0.85,
+            "Resources": {
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "fuel-east",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.54,
+            "W": 0.4,
+            "H": 0.78,
+            "Resources": {},
+            "Contents": "fuel"
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType":"Fuel Storage",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "general-storage",
@@ -1364,6 +2400,87 @@
         "plastic": "[Mass] * 0.1",
         "stainless-steel": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "academy",
+          "HeightM": 15,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "iron": 0.3
+            }
+          },
+          {
+            "Id": "lecture-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.4,
+            "H": 0.4,
+            "Resources": {
+              "iron": 1.0,
+              "aluminium": 1.0,
+              "plastic": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "barracks-north",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.45,
+            "H": 0.3,
+            "Resources": {
+              "iron": 1.0,
+              "plastic": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "barracks-south",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.45,
+            "H": 0.3,
+            "Resources": {
+              "iron": 1.0,
+              "plastic": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "parade-ground",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.52,
+            "W": 0.4,
+            "H": 0.25,
+            "Resources": {
+              "iron": 0.1
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "general-storage",
@@ -1424,6 +2541,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Class Size'), PropertyValue('Class Length'), PropertyValue('Crew Seats'), PropertyValue('Crew Course Length'))",
           "AttributeType": "Pulsar4X.People.NavalAcademyAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "8000 + PropertyValue('Class Size') * 1000"
         }
       ]
     }
@@ -1448,6 +2572,72 @@
         "titanium": "[Mass] * 0.35",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "spaceport",
+          "HeightM": 10,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "landing-pad",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.03,
+            "W": 0.55,
+            "H": 0.85,
+            "Resources": {
+              "aluminium": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "cargo-crane",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.08,
+            "H": 0.5,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "control-hut",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.72,
+            "W": 0.25,
+            "H": 0.4,
+            "Resources": {
+              "aluminium": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "transfer-dock",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.72,
+            "W": 0.25,
+            "H": 0.35,
+            "Resources": {
+              "aluminium": 1.0,
+              "stainless-steel": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -1493,6 +2683,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Cargo Transfer Rate'), PropertyValue('Transfer Range'))",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000 * Pow(PropertyValue('Cargo Transfer Rate') / 10, 0.75)"
         }
       ]
     }
@@ -1517,6 +2714,72 @@
         "aluminium": "[Mass] * 0.1",
         "titanium": "[Mass] * 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962",
         "tungsten": "[Mass] * 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.2
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "habitat",
+          "HeightM": 6,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "habitat-dome",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.6,
+            "H": 0.85,
+            "Resources": {
+              "iron": 1.0,
+              "aluminium": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "airlock",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.62,
+            "W": 0.1,
+            "H": 0.2,
+            "Resources": {
+              "iron": 0.3,
+              "tungsten": 0.3
+            }
+          },
+          {
+            "Id": "service-module",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.72,
+            "W": 0.25,
+            "H": 0.45,
+            "Resources": {
+              "aluminium": 1.0,
+              "tungsten": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "store-room",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.76,
+            "W": 0.17,
+            "H": 0.3,
+            "Resources": {},
+            "Contents": "cargo"
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Infrastructure",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -1612,12 +2875,11 @@
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
         },
         {
-          "Name": "Sensor Signature",
-          "Units": "unknown",
-          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
-          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Support Colonists') * 2"
         }
       ]
     }
@@ -1642,6 +2904,86 @@
         "space-crete": "[Mass] * 0.25 * PropertyValue('Hostility')",
         "stainless-steel": "[Mass] * 0.15 * PropertyValue('Hostility')",
         "copper": "[Mass] * 0.05 * PropertyValue('Hostility')"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "habitat",
+          "HeightM": 20,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "dome-main",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.02,
+            "W": 0.5,
+            "H": 0.9,
+            "Resources": {
+              "space-crete": 1.0,
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "tunnel",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.15,
+            "H": 0.08,
+            "Resources": {
+              "space-crete": 0.2
+            }
+          },
+          {
+            "Id": "dome-north",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.56,
+            "W": 0.3,
+            "H": 0.45,
+            "Resources": {
+              "space-crete": 0.5,
+              "stainless-steel": 0.5,
+              "iron": 0.5
+            }
+          },
+          {
+            "Id": "dome-south",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.56,
+            "W": 0.3,
+            "H": 0.45,
+            "Resources": {
+              "space-crete": 0.5,
+              "stainless-steel": 0.5,
+              "iron": 0.5
+            }
+          },
+          {
+            "Id": "utility-block",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.87,
+            "W": 0.12,
+            "H": 0.4,
+            "Resources": {
+              "copper": 0.3,
+              "iron": 0.3
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType":"Infrastructure",
       "MountType": "PlanetInstallation",
@@ -1731,12 +3073,11 @@
           "AttributeType": "Pulsar4X.Galaxy.PressureToleranceAtb"
         },
         {
-          "Name": "Sensor Signature",
-          "Units": "unknown",
-          "DescriptionFormula": "'Placeholder emission so a colony can be picked up by the starting passive sensor. Not balanced.'",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(1e9, 470, 345, 725)",
-          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Support Colonists') * 10"
         }
       ]
     }
@@ -1762,6 +3103,75 @@
         "copper": "[Mass] * 0.1",
         "plastic": "[Mass] * 0.1",
         "stainless-steel": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "admin",
+          "HeightM": 35,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "plaza",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "office-ring",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.12,
+            "W": 0.76,
+            "H": 0.76,
+            "Thickness": 0.16,
+            "Resources": {
+              "iron": 1.0,
+              "aluminium": 1.0,
+              "plastic": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "council-tower",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.42,
+            "W": 0.16,
+            "H": 0.16,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "archive-wing",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.88,
+            "W": 0.1,
+            "H": 0.4,
+            "Resources": {
+              "iron": 0.3,
+              "plastic": 0.3
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -1807,6 +3217,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), PropertyValue('Office Space'))",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Office Space') * 2"
         }
       ]
     }
@@ -1831,6 +3248,71 @@
         "titanium": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.20",
         "copper": "[Mass] * 0.15"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "HeightM": 10,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "materials-yard",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.5,
+            "H": 0.8,
+            "Resources": {
+              "aluminium": 0.4
+            }
+          },
+          {
+            "Id": "tower-crane",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.2,
+            "W": 0.14,
+            "H": 0.22,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0
+            }
+          },
+          {
+            "Id": "site-office",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.58,
+            "W": 0.38,
+            "H": 0.4,
+            "Resources": {
+              "aluminium": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "batch-plant",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.24,
+            "H": 0.38,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "titanium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "ShipCargo, PlanetInstallation",
@@ -1868,6 +3350,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Level') * 500"
         }
       ]
     }
@@ -1892,6 +3381,71 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "HeightM": 25,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "materials-yard",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.5,
+            "H": 0.8,
+            "Resources": {
+              "iron": 0.4,
+              "space-crete": 0.4
+            }
+          },
+          {
+            "Id": "tower-crane",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.2,
+            "W": 0.14,
+            "H": 0.22,
+            "Resources": {
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "site-office",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.58,
+            "W": 0.38,
+            "H": 0.4,
+            "Resources": {
+              "iron": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "batch-plant",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.24,
+            "H": 0.38,
+            "Resources": {
+              "space-crete": 1.0,
+              "stainless-steel": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -1929,6 +3483,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Level') * 4000"
         }
       ]
     }
@@ -2096,6 +3657,85 @@
         "copper": "[Mass] * 0.1",
         "space-crete": "[Mass] * 0.1"
       },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.2
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "launch",
+          "HeightM": 50,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "launch-pad",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.03,
+            "W": 0.45,
+            "H": 0.6,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "flame-trench",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.22,
+            "H": 0.1,
+            "Resources": {
+              "space-crete": 0.3,
+              "stainless-steel": 0.3
+            }
+          },
+          {
+            "Id": "service-tower",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.2,
+            "W": 0.06,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 0.5,
+              "iron": 0.5
+            }
+          },
+          {
+            "Id": "propellant-tanks",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.58,
+            "W": 0.16,
+            "H": 0.3,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "aluminium": 1.0
+            }
+          },
+          {
+            "Id": "control-bunker",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.78,
+            "W": 0.18,
+            "H": 0.28,
+            "Resources": {
+              "space-crete": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
       "CargoTypeID": "None",
@@ -2139,6 +3779,13 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Max Tonnage'), PropertyValue('Launch Fuel'))",
           "AttributeType": "Pulsar4X.Ships.LaunchComplexAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Max Tonnage'), 0.5) * 100"
         }
       ]
     }
@@ -2163,6 +3810,94 @@
         "space-crete": "[Mass] * 0.30",
         "stainless-steel": "[Mass] * 0.15",
         "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "HeightM": 6,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "field-nw",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "field-sw",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "field-ne",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "greenhouse",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0,
+              "copper": 1.0
+            }
+          },
+          {
+            "Id": "silo",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.3,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "barn",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.4,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -2214,6 +3949,13 @@
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
         }
       ]
     }
@@ -2240,6 +3982,85 @@
         "copper": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10",
         "aluminium": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "survey",
+          "HeightM": 25,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "site-fence",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "drill-pad",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.3,
+            "W": 0.3,
+            "H": 0.35,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "derrick",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.08,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "core-store",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.22,
+            "H": 0.45,
+            "Resources": {
+              "iron": 0.4,
+              "space-crete": 0.4
+            }
+          },
+          {
+            "Id": "lab-hut",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.22,
+            "H": 0.4,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -2277,6 +4098,13 @@
           "DataDict": {},
           "PropertyFormula": "AtbConstrArgs('crust', PropertyValue('Survey Speed'))",
           "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1000 * PropertyValue('Survey Speed')"
         }
       ]
     }
@@ -2303,6 +4131,85 @@
         "copper": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10",
         "aluminium": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "survey",
+          "HeightM": 40,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "site-fence",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "drill-pad",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.3,
+            "W": 0.4,
+            "H": 0.45,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "derrick",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.45,
+            "W": 0.1,
+            "H": 0.12,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "iron": 1.0
+            }
+          },
+          {
+            "Id": "core-store",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.22,
+            "H": 0.45,
+            "Resources": {
+              "iron": 0.4,
+              "space-crete": 0.4
+            }
+          },
+          {
+            "Id": "lab-hut",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.22,
+            "H": 0.4,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -2340,6 +4247,13 @@
           "DataDict": {},
           "PropertyFormula": "AtbConstrArgs('mantle', PropertyValue('Survey Speed'))",
           "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "400 * PropertyValue('Survey Speed')"
         }
       ]
     }
@@ -2366,6 +4280,84 @@
         "copper": "[Mass] * 0.10",
         "silicon": "[Mass] * 0.10",
         "aluminium": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "survey",
+          "HeightM": 20,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "site-fence",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "iron": 0.1
+            }
+          },
+          {
+            "Id": "rig-platform",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.25,
+            "W": 0.45,
+            "H": 0.6,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "space-crete": 1.0
+            }
+          },
+          {
+            "Id": "moonpool",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.4,
+            "W": 0.15,
+            "H": 0.2,
+            "Resources": {
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "core-store",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.04,
+            "W": 0.22,
+            "H": 0.45,
+            "Resources": {
+              "iron": 0.4,
+              "space-crete": 0.4
+            }
+          },
+          {
+            "Id": "lab-hut",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.74,
+            "W": 0.22,
+            "H": 0.4,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -2403,6 +4395,13 @@
           "DataDict": {},
           "PropertyFormula": "AtbConstrArgs('seabed', PropertyValue('Survey Speed'))",
           "AttributeType": "Pulsar4X.GeoSurveys.GroundSurveyAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "300 * PropertyValue('Survey Speed')"
         }
       ]
     }
@@ -2430,6 +4429,84 @@
         "aluminium": "[Mass] * 0.05",
         "copper": "[Mass] * 0.05",
         "graphite": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "mine",
+          "HeightM": 45,
+          "AreaProperty": "Area"
+        },
+        "Zones": [
+          {
+            "Id": "shaft-collar",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.1,
+            "W": 0.25,
+            "H": 0.4,
+            "Resources": {
+              "space-crete": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "headframe-tower",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.15,
+            "W": 0.15,
+            "H": 0.12,
+            "Resources": {
+              "iron": 1.0,
+              "stainless-steel": 1.0
+            }
+          },
+          {
+            "Id": "winder-house",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.4,
+            "W": 0.2,
+            "H": 0.3,
+            "Resources": {
+              "copper": 1.0,
+              "silicon": 1.0
+            }
+          },
+          {
+            "Id": "ore-bins",
+            "Side": "Starboard",
+            "Op": "disc",
+            "X": 0.4,
+            "W": 0.2,
+            "H": 0.3,
+            "Resources": {
+              "iron": 0.5
+            }
+          },
+          {
+            "Id": "cooling-plant",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.65,
+            "W": 0.3,
+            "H": 0.5,
+            "Resources": {
+              "aluminium": 1.0,
+              "graphite": 1.0,
+              "iron": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",
@@ -2522,6 +4599,72 @@
         "aluminium": "[Mass] * 0.05",
         "copper": "[Mass] * 0.05",
         "graphite": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "mine",
+          "HeightM": 20,
+          "AreaProperty": "Area"
+        },
+        "Zones": [
+          {
+            "Id": "dredge-field",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.6,
+            "H": 0.9,
+            "Resources": {
+              "iron": 1.0,
+              "graphite": 1.0
+            }
+          },
+          {
+            "Id": "riser-platform",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.66,
+            "W": 0.2,
+            "H": 0.35,
+            "Resources": {
+              "stainless-steel": 1.0,
+              "space-crete": 1.0
+            }
+          },
+          {
+            "Id": "slurry-pipe",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.3,
+            "W": 0.4,
+            "H": 0.03,
+            "Resources": {
+              "stainless-steel": 0.2
+            }
+          },
+          {
+            "Id": "dewatering-plant",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.86,
+            "W": 0.12,
+            "H": 0.5,
+            "Resources": {
+              "silicon": 1.0,
+              "copper": 1.0,
+              "aluminium": 1.0
+            }
+          }
+        ],
+        "Hardpoints": []
       },
       "ComponentType": "Facility",
       "MountType": "PlanetInstallation",

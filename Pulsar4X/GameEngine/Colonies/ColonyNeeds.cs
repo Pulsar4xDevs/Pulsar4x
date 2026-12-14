@@ -400,10 +400,12 @@ namespace Pulsar4X.Colonies
             if (!SelfSupplied(colony) && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
                 && info.Population.Keys.Any(id => MigrationPlanner.Crowded(colony, id, includeLeaving: false) > 0))
                 parts.Add(("Overcrowded", -15));
+            if (colony.TryGetDataBlob<Pulsar4X.Weapons.ColonyStrikeDB>(out var struck) && struck.RecentlyStruck(colony.StarSysDateTime))
+                parts.Add(("Bombarded from orbit", Pulsar4X.Weapons.GroundStrike.BombardedSatisfaction));
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), wages +5 / −15, overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -455,7 +457,7 @@ namespace Pulsar4X.Colonies
                 Publish(colony, EventType.PopulationLeft, now, $"People are leaving {Name(colony)}: {db.LeftTotal} gone so far.");
         }
 
-        static void Remove(ColonyInfoDB info, long count)
+        internal static void Remove(ColonyInfoDB info, long count)
         {
             while (count > 0)
             {

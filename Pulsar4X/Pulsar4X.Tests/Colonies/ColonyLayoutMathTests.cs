@@ -1,0 +1,80 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+
+namespace Pulsar4X.Tests.Colonies;
+
+/// <summary>The colony window's Layout tab without ImGui: fitting, zooming about the mouse, hit tests and tooltips.</summary>
+[TestFixture]
+public class ColonyLayoutMathTests
+{
+    static ColonyLotView Lot(string name, double minX, double minY, params ColonyZoneView[] zones)
+        => new("d-" + name, name, "T " + name, "mine", 2, 1, 10, 4, 8, 5000, minX, minY, 22, 4,
+            new List<ColonyCellView> { new(minX + 5, minY + 2, 1), new(minX + 17, minY + 2, 1) }, zones);
+
+    static ColonyZoneView Zone(string id, string op, double minX, double minY, double maxX, double maxY, double rim = 0)
+        => new(id, op, minX, minY, maxX, maxY, rim, null, "iron", 0.5);
+
+    [Test]
+    public void Fit_ShowsTheWholeStrip_Centred()
+    {
+        var view = new ColonyLayoutView(200, 50, new List<ColonyLotView>());
+        var camera = ColonyLayoutMath.Fit(view, 1000, 500);
+        Assert.That(camera.PxPerM, Is.EqualTo(0.92 * 5).Within(1e-9), "width-limited: 1000 px over 200 m");
+        var corner = camera.ToScreen(100, 25, 500, 250);
+        Assert.That(corner.X, Is.LessThanOrEqualTo(1000));
+        Assert.That(corner.Y, Is.GreaterThanOrEqualTo(0), "north is up");
+    }
+
+    [Test]
+    public void ZoomAbout_KeepsThePointUnderTheMouse()
+    {
+        var camera = new ColonyLayoutCamera(10, -5, 2);
+        var before = camera.ToScreen(40, 30, 300, 200);
+        var zoomed = ColonyLayoutMath.ZoomAbout(camera, 3, 40, 30);
+        var after = zoomed.ToScreen(40, 30, 300, 200);
+        Assert.That(zoomed.PxPerM, Is.EqualTo(6).Within(1e-12));
+        Assert.That(after.X, Is.EqualTo(before.X).Within(1e-3));
+        Assert.That(after.Y, Is.EqualTo(before.Y).Within(1e-3));
+        var (x, y) = zoomed.ToWorld(after.X, after.Y, 300, 200);
+        Assert.That(x, Is.EqualTo(40).Within(1e-3));
+        Assert.That(y, Is.EqualTo(30).Within(1e-3));
+    }
+
+    [Test]
+    public void HitTest_FindsTheCellAndTheTopmostZone_ShellsOnlyOnTheirWall()
+    {
+        var zones = new[]
+        {
+            Zone("wall", "shell", -5, -2, 5, 2, 0.5),
+            Zone("dome", "disc", -4, -1.5, 0, 1.5),
+            Zone("tower", "rect", 2, -1, 3, 1),
+        };
+        var view = new ColonyLayoutView(100, 20, new List<ColonyLotView> { Lot("Mine", 0, 0, zones) });
+        var lot = view.Lots[0];
+
+        Assert.That(ColonyLayoutMath.HitTest(view, 50, 50), Is.Null);
+        var inTower = ColonyLayoutMath.HitTest(view, 5 + 2.5, 2)!.Value;
+        Assert.That(inTower.Cell, Is.EqualTo(0));
+        Assert.That(lot.Zones[inTower.Zone].Id, Is.EqualTo("tower"));
+        Assert.That(lot.Zones[ColonyLayoutMath.HitTest(view, 17 - 2, 2)!.Value.Zone].Id, Is.EqualTo("dome"), "second cell, centre of the dome");
+        Assert.That(ColonyLayoutMath.HitTest(view, 5 + 1, 2)!.Value.Zone, Is.EqualTo(-1), "inside the wall, on no building");
+        Assert.That(lot.Zones[ColonyLayoutMath.HitTest(view, 5 + 4.8, 2)!.Value.Zone].Id, Is.EqualTo("wall"));
+        Assert.That(ColonyLayoutMath.HitTest(view, 5 - 3.9, 2 + 1.45)!.Value.Zone, Is.EqualTo(-1), "in the dome's box but outside its ellipse");
+        Assert.That(ColonyLayoutMath.HitTest(view, 11, 2)!.Value.Cell, Is.EqualTo(-1), "the gap between cells is the lot");
+
+        string tip = ColonyLayoutMath.Tooltip(inTower);
+        Assert.That(tip, Does.Contain("Mine (T Mine)").And.Contain("2 installed, 1 operational").And.Contain("tower (rect)").And.Contain("Material: iron"));
+    }
+
+    [Test]
+    public void GridStep_IsOneTwoFive_AtLeastTheMinimumApart()
+    {
+        Assert.That(ColonyLayoutMath.GridStepM(1), Is.EqualTo(50));
+        Assert.That(ColonyLayoutMath.GridStepM(10), Is.EqualTo(5));
+        Assert.That(ColonyLayoutMath.GridStepM(0.01), Is.EqualTo(5000));
+        Assert.That(ColonyLayoutMath.KindColour("no-such-kind"), Is.EqualTo(ColonyLayoutMath.KindColour("other")));
+        Assert.That(ColonyLayoutMath.KindColour("mine"), Is.Not.EqualTo(ColonyLayoutMath.KindColour("power")));
+    }
+}

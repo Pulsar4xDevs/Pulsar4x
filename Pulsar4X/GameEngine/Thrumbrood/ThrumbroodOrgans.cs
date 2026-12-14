@@ -123,8 +123,8 @@ public static class ThrumbroodOrgans
         }
         if (design.TryGetAttribute<SensorReceiverAtb>(out var sensor))
         {
-            sensor.BestSensitivity_kW = SensorBest_W(mass, settings) * 0.001;
-            sensor.WorstSensitivity_kW = 10 * sensor.BestSensitivity_kW;
+            sensor.BestSensitivity_W = SensorBest_W(mass, settings);
+            sensor.WorstSensitivity_W = 10 * sensor.BestSensitivity_W;
         }
         if (design.TryGetAttribute<ThrumbroodMandiblesAtb>(out var mandibles))
             mandibles.Bite_kgPerDay = Bite(mass, settings);
@@ -145,7 +145,7 @@ public static class ThrumbroodOrgans
     static double SensorBest_W(double mass, ThrumbroodSettings settings)
     {
         double area = mass * settings.SensorArea_m2PerKg;
-        return settings.SensorSensitivity_Wm4 / (area * area);
+        return settings.SensorSensitivity_W / area;
     }
 
     static double Bite(double mass, ThrumbroodSettings settings)

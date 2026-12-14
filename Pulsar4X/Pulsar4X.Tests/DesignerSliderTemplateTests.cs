@@ -86,12 +86,16 @@ public class DesignerSliderTemplateTests
         "ordnance-cargo-hold/Transfer Range",
         "oxidiser-turbine/Size",
         "passive-sensor/Antenna Size",
-        "passive-sensor/Detection Bandwidth",
-        "passive-sensor/Ideal Detection Wavelength",
         "passive-sensor/Resolution",
         "passive-sensor/Scan Time",
         "reactor/Lifetime",
         "thermal-plant/Output",
+    };
+
+    // Min/max range pairs on a log track (the low property carries the pair).
+    static readonly string[] RangeLogScale =
+    {
+        "passive-sensor/Min Detection Wavelength",
     };
 
     static readonly string[] ConvertedToWholeNumber =
@@ -154,11 +158,20 @@ public class DesignerSliderTemplateTests
     }
 
     [Test]
+    public void LogScale_IsOnExactlyTheListedRangeSliders()
+    {
+        var found = Properties()
+            .Where(p => p.property.LogScale && p.property.GuiHint == GuiHint.GuiSelectionMinMaxRange)
+            .Select(p => p.key).OrderBy(k => k, System.StringComparer.Ordinal).ToList();
+        Assert.That(found, Is.EqualTo(RangeLogScale.OrderBy(k => k, System.StringComparer.Ordinal)));
+    }
+
+    [Test]
     public void LogScale_IsOnlyOnSliders_AndEachHasAPositiveMinBelowItsMax()
     {
         foreach (var (key, property) in Properties().Where(p => p.property.LogScale))
         {
-            Assert.That(property.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMin).Or.EqualTo(GuiHint.GuiSelectionMaxMinInt), key);
+            Assert.That(property.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMin).Or.EqualTo(GuiHint.GuiSelectionMaxMinInt).Or.EqualTo(GuiHint.GuiSelectionMinMaxRange), key);
             Assert.That(double.TryParse(property.MinFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double min), Is.True, key + " min is not a plain number");
             Assert.That(min, Is.GreaterThan(0), key);
             if (double.TryParse(property.MaxFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double max))

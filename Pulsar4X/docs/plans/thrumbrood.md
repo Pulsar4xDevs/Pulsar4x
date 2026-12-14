@@ -38,7 +38,7 @@ Slice 1 built the hull only: every creature is born from one shared birth design
 | `solar-skin`, `solar-fins` | `solarArray` | `EnergySolarGenerationAtb` (joins `EnergyGenAbilityDB.SolarPanels`) | area = m × `SolarArea_m2PerKg`; output from `SolarAt` |
 | `energy-store` | `battery-bank` | `EnergyStoreAtb` (adds to the store and its rates) | capacity = m × `StoreKJPerKg`; charge = discharge = capacity × `StoreCRate` / 3600 |
 | `ion-drive` | `ion-engine` | `NewtonionThrustAtb` (sets `NewtonThrustAbilityDB`) | **sized once, when it grows in**: burn = m × `IonFuelBurn_kgPerSPerKg`, thrust = ve × burn, power = thrust × ve / (2 × `IonEfficiency`). Enlarging does not change thrust (see Kepler-area notes). |
-| `sensor-pits` | `passive-sensor` | `SensorReceiverAtb` (joins `SensorAbilityDB`) | area = m × `SensorArea_m2PerKg`; best sensitivity = `SensorSensitivity_Wm4` / area², worst = 10 × best |
+| `sensor-pits` | `passive-sensor` | `SensorReceiverAtb` (joins `SensorAbilityDB`) | area = m × `SensorArea_m2PerKg`; best sensitivity = `SensorSensitivity_W` / area, worst = 10 × best |
 | `mandibles` | `thrumbrood-mandibles` (no basemod template) | `ThrumbroodMandiblesAtb` (new; read by the daily pass) | bite = `AsteroidBite_kgPerDay` × m / `NewOrganMass_kg` |
 | `carapace`, `gut`, `spine-launcher`, `heat-vents`, `brood-sac`, `resonance-crown` | none | `ThrumbroodOrganAtb` marker only | mass only |
 
@@ -185,7 +185,7 @@ Raised by Jon's answers of 9 Dec 2026 (new-queen growth, section 3; none of thes
 | `SolarBestEfficiency_pct` / `SolarWorstEfficiency_pct` | 12 / 6 (the solarArray template at tech level 0) |
 | `StoreKJPerKg` / `StoreCRate` / `StoreEfficiency` | 500 / 1 / 0.9 (the battery-bank template) |
 | `IonExhaustVelocity_ms` / `IonFuelBurn_kgPerSPerKg` / `IonFuelType` / `IonEfficiency` | 40 000 / 0.000004 / `xenon-propellant` / 0.7 (the ion-engine template) |
-| `SensorArea_m2PerKg` / `SensorSensitivity_Wm4` | 0.05 / 0.01 |
+| `SensorArea_m2PerKg` / `SensorSensitivity_W` | 0.05 / 8e-12 (0.01 × the 8e-10 sensor scale, [sensor-rework.md](sensor-rework.md)) |
 | `SensorPeakWavelength_nm` / `SensorBandwidth_nm` | 600 / 250 |
 | `AsteroidBite_kgPerDay` (per `NewOrganMass_kg` of mandibles) | 50 |
 | `AsteroidGrowthYield` | 0.2 |

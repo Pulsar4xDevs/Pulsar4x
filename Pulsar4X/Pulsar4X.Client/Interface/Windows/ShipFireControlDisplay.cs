@@ -69,7 +69,7 @@ namespace Pulsar4X.Client
                 string current = fc.TargetId != null ? fc.TargetName ?? "Unknown" : "None";
                 if (ImGui.BeginCombo("##target", current))
                 {
-                    if (targets.Count == 0)
+                    if (targets.Count == 0 && view.GroundTargets.Count == 0)
                         ImGui.TextDisabled("Nothing to target in this system.");
                     foreach (var (id, name, hostile) in targets)
                     {
@@ -79,6 +79,16 @@ namespace Pulsar4X.Client
                             submit(new SetFireControlTargetCommand(ship.Id, fc.Id, id));
                         if (!hostile)
                             ImGui.PopStyleColor();
+                    }
+                    if (view.GroundTargets.Count > 0)
+                    {
+                        ImGui.SeparatorText("Colonies below");
+                        foreach (var ground in view.GroundTargets)
+                        {
+                            string label = ground.InStrikeRange ? ground.Name : ground.Name + " (too high to strike)";
+                            if (ImGui.Selectable(label + "##g" + ground.ColonyId, fc.TargetId == ground.ColonyId))
+                                submit(new SetFireControlTargetCommand(ship.Id, fc.Id, ground.ColonyId));
+                        }
                     }
                     ImGui.EndCombo();
                 }
@@ -97,6 +107,10 @@ namespace Pulsar4X.Client
                 {
                     submit(new SetFireModeCommand(ship.Id, fc.Id, OpenFire: true));
                 }
+
+                var groundTarget = view.GroundTargets.FirstOrDefault(g => g.ColonyId == fc.TargetId);
+                if (groundTarget != null)
+                    AimAt(ship, fc, groundTarget, submit);
 
                 var assigned = view.Weapons.Where(w => w.FireControlId == fc.Id).ToList();
                 if (assigned.Count == 0)
@@ -118,6 +132,36 @@ namespace Pulsar4X.Client
                 ImGui.TextColored(Styles.DescriptiveColor, "None.");
             foreach (var ordnance in view.Ordnance)
                 ImGui.Text($"{ordnance.Name}: {ordnance.Stored}");
+        }
+
+        /// <summary>
+        /// A colony target: strike the whole colony (hits land anywhere on it, mostly open ground and people) or aim at one
+        /// installation (hits land on it as often as the weapons' spread allows). Missiles always strike the whole colony.
+        /// </summary>
+        static void AimAt(EntitySnapshot ship, FireControlSnapshot fc, GroundTargetSnapshot colony, Action<GameCommand> submit)
+        {
+            ImGui.Text("Aim at");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            var aimed = colony.Installations.FirstOrDefault(i => i.SlotId == fc.AimSlotId);
+            string current = aimed != null ? $"{aimed.Name} ({aimed.Health:P0})" : "Whole colony";
+            if (ImGui.BeginCombo("##aim", current))
+            {
+                if (ImGui.Selectable("Whole colony", aimed == null))
+                    submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId));
+                foreach (var installation in colony.Installations)
+                {
+                    if (ImGui.Selectable($"{installation.Name} ({installation.Health:P0})##{installation.SlotId}", installation.SlotId == fc.AimSlotId))
+                        submit(new SetFireControlTargetCommand(ship.Id, fc.Id, colony.ColonyId, installation.SlotId));
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Whole colony: hits land anywhere on its ground, mostly among its people.\n" +
+                                 "An installation: hits land on it as often as the weapons' spread at this altitude allows.\n" +
+                                 "Missiles always strike the whole colony.");
+            if (!colony.InStrikeRange)
+                ImGui.TextColored(Styles.BadColor, "Too high to strike: descend to within a quarter of the body's radius (at least 500 km).");
         }
 
         /// <summary>One row per weapon: name, magazine, fire control, loaded ordnance.</summary>

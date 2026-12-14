@@ -119,26 +119,41 @@
           "PropertyFormula": "PropertyValue('Antenna Size') * TechData('tech-antenna-efficiency')"
         },
         {
-          "Name": "Ideal Detection Wavelength",
+          "Name": "Min Detection Wavelength",
           "Units": "nm",
-          "DescriptionFormula": "'The wavelength this sensor is most efficient at detecting'",
-          "GuiHint": "GuiSelectionMaxMin",
+          "DescriptionFormula": "'The band this sensor receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band is more sensitive (Efficiency). Drag the handles to set the edges; drag the bar between them to shift the band.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Detection Wavelength",
+          "MaxFormula": "1e12",
+          "MinFormula": "0.01",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth')",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "475"
+        },
+        {
+          "Name": "Max Detection Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
+          "GuiHint": "None",
           "MaxFormula": "1e12",
           "MinFormula": "0.01",
           "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "600"
+          "PropertyFormula": "725"
+        },
+        {
+          "Name": "Ideal Detection Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'The middle of the band, where this sensor is most sensitive'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Min Detection Wavelength') + PropertyValue('Max Detection Wavelength')) / 2"
         },
         {
           "Name": "Detection Bandwidth",
           "Units": "nm",
-          "DescriptionFormula": "'How far from the ideal wavelength will this still detect a signal'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "TechData('tech-antenna-bandwidth')",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "250"
+          "DescriptionFormula": "'Width of the band (at least 1 nm)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
         },
         {
           "Name": "Efficiency",
@@ -147,17 +162,17 @@
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
-          "Units": "W",
-          "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
+          "Units": "W/m²",
+          "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the ideal wavelength, lower is better. Falls as 1 / (effective area x efficiency): range grows with the square root of the antenna area.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
-          "Units": "W",
-          "DescriptionFormula": "'Smallest signal this can detect at the worst wavelength, lower is better.'",
+          "Units": "W/m²",
+          "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the edges of its band, lower is better.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Effective Size') * PropertyValue('Efficiency') * 0.1)"
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency') * 0.1)"
         },
         {
           "Name": "Resolution",
@@ -302,7 +317,7 @@
         ]
       },
       "ComponentType": "Weapon",
-      "MountType": "ShipComponent, ShipCargo",
+      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [

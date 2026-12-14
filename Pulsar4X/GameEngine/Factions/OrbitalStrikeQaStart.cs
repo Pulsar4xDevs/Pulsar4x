@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Fleets;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Modding;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.People;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Factions;
+
+/// <summary>
+/// The Orbital Strike QA start (<c>GameData/scenarios/orbital-strike-qa</c>, docs/plans/space-to-ground-combat.md): the
+/// Warp Tech Sol start plus a hostile NPC colony on Earth (the scenario's <see cref="TargetColonyId"/> blueprint, placed
+/// by <see cref="ColonyFactory.PlaceOwnedColonies"/>) and, made here, the player's warship already in low orbit over it.
+/// <para>The warship is the Sanctum Adroit Gunship's parts plus a railgun, a missile tube, an ordnance magazine and two
+/// more fire controls, so each weapon has its own fire control: railgun, laser, missiles. It carries slugs and missiles;
+/// no target is set, so the player picks the colony under "Colonies below" in the Fire Control tab.</para>
+/// </summary>
+public static class OrbitalStrikeQaStart
+{
+    /// <summary>The scenario's hostile colony blueprint. Its presence in the mod store is what makes a start this one.</summary>
+    public const string TargetColonyId = "colony-strike-qa-target";
+
+    /// <summary>Altitude of the warship's orbit, m: 1.1 Earth radii, inside the 1,593 km strike ceiling.</summary>
+    public const double AltitudeM = 637_000;
+
+    public const string ShipDesignId = "strike-qa-ship-frigate";
+    public const string ShipName = "QA Strike Frigate";
+    public const string FleetName = "QA Strike Group";
+    public const string MissileId = "strike-qa-missile";
+
+    /// <summary>Slugs (kg) and missiles stowed aboard.</summary>
+    public const double AmmoMassKg = 2000;
+    public const int Missiles = 8;
+
+    /// <summary>True when the scenario's target colony blueprint is loaded: the start is the Orbital Strike QA start.</summary>
+    public static bool IsInStore(ModDataStore data) => data.Colonies.ContainsKey(TargetColonyId);
+
+    /// <summary>
+    /// Builds the warship over the target colony (already placed) for <paramref name="playerFaction"/> and returns it.
+    /// The ship sits straight over the colony (both at +X of the body), so a strike is in reach from the first tick.
+    /// </summary>
+    public static Entity Apply(Game game, ModDataStore data, Entity playerFaction, StarSystem system)
+    {
+        var target = TargetColony(game, data);
+        var body = target.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var info = playerFaction.GetDataBlob<FactionInfoDB>();
+
+        var railgun = Design(playerFaction, "railgun", "strike-qa-design-railgun", "QA Railgun");
+        var magazine = Design(playerFaction, "ordnance-cargo-hold", "strike-qa-design-magazine", "QA Ordnance Magazine");
+        var tube = Design(playerFaction, "missile-launcher", "strike-qa-design-missile-tube", "QA Missile Tube");
+        var booster = Design(playerFaction, "missile-srb", "strike-qa-design-srb", "QA Missile Booster");
+        var warhead = Design(playerFaction, "missile-warhead-he", "strike-qa-design-frag", "QA Frag Warhead");
+        var missile = new OrdnanceDesign(info, "QA Strike Missile", 20, new List<(ComponentDesign, int)> { (booster, 1), (warhead, 1) }, MissileId, true);
+        var gunship = info.ShipDesigns["default-ship-design-gunship"];
+        var fireControl = gunship.Components.Single(c => c.design.HasAttribute<BeamFireControlAtbDB>()).design;
+        var laser = gunship.Components.Single(c => c.design.HasAttribute<GenericBeamWeaponAtb>()).design;
+
+        var parts = gunship.Components.ToList();
+        parts.Add((railgun, 1));
+        parts.Add((tube, 1));
+        parts.Add((magazine, 1));
+        parts.Add((fireControl, 2));
+        var design = new ShipDesign(info, "QA Strike Frigate", parts, gunship.Armor, ShipDesignId);
+
+        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        var ship = ShipFactory.CreateShip(design, playerFaction, new Vector3(radius + AltitudeM, 0, 0), body, ShipName);
+        var fleet = FleetFactory.Create(system, playerFaction.Id, FleetName);
+        var fleetDB = fleet.GetDataBlob<FleetDB>();
+        fleetDB.SetParent(playerFaction);
+        fleetDB.AddChild(ship);
+        fleetDB.FlagShipID = ship.Id;
+
+        var captainDB = CommanderFactory.CreateShipCaptain(game);
+        var captain = CommanderFactory.Create(system, playerFaction.Id, captainDB);
+        ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+
+        CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], AmmoMassKg);
+        CargoTransferProcessor.AddStartingCount(ship, missile, Missiles);
+
+        // One fire control per weapon: railgun, laser, missile tube.
+        var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        var launcher = components.Single(c => c.Design == tube);
+        if (!launcher.GetAbilityState<WeaponState>().FireWeaponInstructions.AssignOrdnance(missile))
+            throw new InvalidOperationException("Orbital Strike QA: the missile does not fit the missile tube.");
+        var weapons = new[]
+        {
+            components.Single(c => c.Design == railgun),
+            components.First(c => c.Design == laser), // the gunship carries two; the second stays free for the player to assign
+            launcher,
+        };
+        var fireControls = components.Where(c => c.HasAblity<FireControlAbilityState>()).ToList();
+        for (int i = 0; i < weapons.Length; i++)
+            fireControls[i].GetAbilityState<FireControlAbilityState>().SetChildren(new ComponentTreeHeirarchyAbilityState[] { weapons[i].GetAbilityState<WeaponState>() });
+        return ship;
+    }
+
+    /// <summary>The colony placed from <see cref="TargetColonyId"/>: the one on its body owned by its blueprint's faction.</summary>
+    public static Entity TargetColony(Game game, ModDataStore data)
+    {
+        var blueprint = data.Colonies[TargetColonyId];
+        foreach (var system in game.Systems)
+        {
+            foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            {
+                if (game.Factions.TryGetValue(colony.FactionOwnerID, out var owner) && owner.GetDataBlob<NameDB>().DefaultName == blueprint.OwnerFaction)
+                    return colony;
+            }
+        }
+        throw new InvalidOperationException($"Orbital Strike QA: the colony {TargetColonyId} was not placed.");
+    }
+
+    static ComponentDesign Design(Entity faction, string templateId, string id, string name)
+    {
+        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        data.Unlock(templateId);
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>(), id) { Name = name };
+        ComponentDesigner.StartResearched = true;
+        try { return designer.CreateDesign(faction); }
+        finally { ComponentDesigner.StartResearched = false; }
+    }
+}

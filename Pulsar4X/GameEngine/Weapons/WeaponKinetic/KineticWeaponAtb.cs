@@ -148,13 +148,36 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
             return 0;
 
         var shooterPos = MoveMath.GetAbsolutePosition(shooter);
-        var targetPos = MoveMath.GetAbsolutePosition(target);
-        if ((targetPos - shooterPos).Length() > MaxRangeM)
-            return 0;
         var shooterVel = MoveMath.GetAbsoluteFutureVelocity(shooter, now);
-        var targetVel = MoveMath.GetAbsoluteFutureVelocity(target, now);
-        if (!KineticBallistics.TryIntercept(targetPos - shooterPos, targetVel - shooterVel, MuzzleVelocityMs, out var aim, out double tof))
-            return 0;
+        Vector3 slugVelocity, impactVelocity;
+        double tof, sigma;
+        if (GroundStrike.IsGroundTarget(target))
+        {
+            // A colony: fired straight down from orbit (see GroundStrike); the gun's range is for ships, the ground is too big to miss.
+            if (!GroundStrike.TryGetGeometry(shooter, target, out var g))
+                return 0;
+            tof = GroundStrike.TimeOfFlightS(g, MuzzleVelocityMs);
+            var (down, along) = GroundStrike.ImpactSpeeds(g, MuzzleVelocityMs);
+            var horizontal = g.ShooterVelocity - g.Up * Vector3.Dot(g.ShooterVelocity, g.Up);
+            var alongDir = horizontal.Length() > 0 ? horizontal / horizontal.Length() : Vector3.Zero;
+            impactVelocity = -g.Up * down + alongDir * along;
+            slugVelocity = shooterVel - g.Up * MuzzleVelocityMs;
+            sigma = KineticBallistics.SpreadSigmaM(DispersionRad, MuzzleVelocityMs, tof);
+        }
+        else
+        {
+            var targetPos = MoveMath.GetAbsolutePosition(target);
+            // A colony's guns reach a ship low enough to strike it (see PlanetaryDefenceProcessor), as a ship's reach the ground.
+            if ((targetPos - shooterPos).Length() > MaxRangeM
+                && !(GroundStrike.IsGroundTarget(shooter) && GroundStrike.TryGetGeometry(target, shooter, out _)))
+                return 0;
+            var targetVel = MoveMath.GetAbsoluteFutureVelocity(target, now);
+            if (!KineticBallistics.TryIntercept(targetPos - shooterPos, targetVel - shooterVel, MuzzleVelocityMs, out var aim, out tof))
+                return 0;
+            sigma = KineticBallistics.SpreadSigmaM(DispersionRad, MuzzleVelocityMs, tof, KineticSalvoProcessor.TargetAccelerationMs2(target));
+            impactVelocity = KineticBallistics.ImpactVelocity(shooterVel, aim, MuzzleVelocityMs, targetVel);
+            slugVelocity = shooterVel + aim * MuzzleVelocityMs;
+        }
 
         int rounds = Math.Min(BurstRounds, gun.RoundsLoaded);
         double need = EnergyPerShotJ * rounds;
@@ -174,10 +197,10 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         if (gun.RoundsLoaded <= 0)
             gun.ReloadDone = now + TimeSpan.FromSeconds(ReloadTimeS);
 
-        double sigma = KineticBallistics.SpreadSigmaM(DispersionRad, MuzzleVelocityMs, tof, KineticSalvoProcessor.TargetAccelerationMs2(target));
-        var impactVelocity = KineticBallistics.ImpactVelocity(shooterVel, aim, MuzzleVelocityMs, targetVel);
-        KineticSalvoProcessor.FireSalvo(shooter, target, this, rounds, shooterPos, shooterVel + aim * MuzzleVelocityMs,
+        var salvo = KineticSalvoProcessor.FireSalvo(shooter, target, this, rounds, shooterPos, slugVelocity,
             impactVelocity, now + TimeSpan.FromSeconds(tof), sigma, gun.ComponentInstance.Design.Name);
+        if (gun.ComponentInstance.TryGetAbilityState(out WeaponState? weaponState))
+            salvo.GetDataBlob<KineticSalvoDB>().AimSlotId = GroundStrike.AimOf(weaponState);
         ShipCombatLog.NoteWeaponFired(shooter, target, gun.ComponentInstance.Design.Name, rounds, "round", now);
         return rounds;
     }
@@ -210,6 +233,9 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
     /// <summary>Chance one round hits <paramref name="tgtEntity"/> if fired now; 0 out of range or reach.</summary>
     public float ToHitChance(Entity launchingEntity, Entity tgtEntity)
     {
+        // A colony is too big to miss from orbit; which installation a round lands on is rolled at landing.
+        if (GroundStrike.IsGroundTarget(tgtEntity))
+            return GroundStrike.TryGetGeometry(launchingEntity, tgtEntity, out _) ? 1 : 0;
         var now = launchingEntity.StarSysDateTime;
         var shooterPos = MoveMath.GetAbsolutePosition(launchingEntity);
         var targetPos = MoveMath.GetAbsolutePosition(tgtEntity);

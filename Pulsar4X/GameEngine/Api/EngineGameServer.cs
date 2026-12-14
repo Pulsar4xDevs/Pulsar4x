@@ -287,6 +287,10 @@ namespace Pulsar4X.Engine.Api
                 if (commanders != null)
                     sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
                 sub.Send(StancesEnvelope(sub.FactionId));
+                // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
+                if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
+                    Pulsar4X.Comms.TutorialDirector.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                sub.Send(CommsEnvelope(sub.FactionId));
                 RefreshColonies(sub);
                 RefreshMovers(sub);
             }
@@ -513,6 +517,10 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand)
                     PushFaction(session.FactionId);
 
+                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                    or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand)
+                    PushComms(session.FactionId);
+
                 if (command is SetFactionGrantCommand grant)
                 {
                     PushStances(session.FactionId);
@@ -583,6 +591,17 @@ namespace Pulsar4X.Engine.Api
                 if (research != null)
                     sub.Send(new GameEventEnvelope(GameEventType.ResearchChanged, Research: research));
             }
+        }
+
+        private GameEventEnvelope CommsEnvelope(int factionId)
+            => new(GameEventType.CommsChanged, Comms: _projector.ProjectComms(factionId));
+
+        private void PushComms(int factionId)
+        {
+            var evt = CommsEnvelope(factionId);
+            foreach (var sub in SnapshotSubscriptions())
+                if (sub.FactionId == factionId)
+                    sub.Send(evt);
         }
 
         private GameEventEnvelope StancesEnvelope(int factionId)
@@ -692,6 +711,7 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
 
             sink(StancesEnvelope(session.FactionId));
+            sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as
             // they happen (the subscription's EventManager bridge starts after this, so nothing

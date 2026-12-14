@@ -44,6 +44,27 @@ public sealed record SetFactionGrantCommand(int TargetEntityId, int OtherFaction
 public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, bool Halt)
     : GameCommand(TargetEntityId);
 
+/// <summary>Mark one officer comms message read. Targets the faction entity.</summary>
+public sealed record MarkCommsReadCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
+
+/// <summary>Acknowledge one officer comms message: it is read and leaves the pending list (it stays in the inbox). Targets the faction entity.</summary>
+public sealed record DismissCommsCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
+
+/// <summary>Start the first-steps tutorial. Rejected when it has already started, finished or been skipped. Targets the faction entity.</summary>
+public sealed record StartTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Finish the running tutorial step and post the next. <see cref="StepId"/> must be the running step, so a second
+/// click or a late client check does not skip a step. Targets the faction entity.
+/// </summary>
+public sealed record AdvanceTutorialCommand(int TargetEntityId, string StepId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop the tutorial for good and put away its messages. Targets the faction entity.</summary>
+public sealed record SkipTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Dev tools: post a sample officer message so its look can be checked in game. Targets the faction entity.</summary>
+public sealed record PostCommsPreviewCommand(int TargetEntityId, CommsPreviewKind Kind) : GameCommand(TargetEntityId);
+
 /// <summary>
 /// Set one cargo row of a colony's market policy. Targets the colony.
 /// The book is posted later by <see cref="RunMarketCommand"/>.
@@ -635,11 +656,15 @@ public sealed record SetFireControlWeaponsCommand(
     string FireControlId,
     IReadOnlyList<string> WeaponIds) : GameCommand(TargetEntityId);
 
-/// <summary>Point a fire control at a target entity.</summary>
+/// <summary>
+/// Point a fire control at a target entity. With a colony target (<see cref="GroundTargetSnapshot"/>),
+/// <paramref name="InstallationSlotId"/> aims at one of its installations; null strikes the whole colony.
+/// </summary>
 public sealed record SetFireControlTargetCommand(
     int TargetEntityId,
     string FireControlId,
-    int TargetId) : GameCommand(TargetEntityId);
+    int TargetId,
+    string? InstallationSlotId = null) : GameCommand(TargetEntityId);
 
 /// <summary>Load an ordnance design (<see cref="OrdnanceStoreItem.Id"/>) into a weapon.</summary>
 public sealed record AssignOrdnanceCommand(

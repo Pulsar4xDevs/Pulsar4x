@@ -440,12 +440,12 @@
           "Value": 50
         },
         {
-          "Key": "Ideal Detection Wavelength",
-          "Value": 479
+          "Key": "Min Detection Wavelength",
+          "Value": 379
         },
         {
-          "Key": "Detection Bandwidth",
-          "Value": 200
+          "Key": "Max Detection Wavelength",
+          "Value": 579
         },
         {
           "Key": "Resolution",

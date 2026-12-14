@@ -38,6 +38,9 @@ public class KineticSalvoDB : BaseDataBlob
     /// <summary>The gun's design name, for the event log.</summary>
     [JsonProperty] public string WeaponName = "";
 
+    /// <summary>A strike on a colony: the installation (slot id) aimed at, null for the whole colony.</summary>
+    [JsonProperty] public string? AimSlotId;
+
     PositionDB? _posDB;
 
     [JsonIgnore]
@@ -61,6 +64,7 @@ public class KineticSalvoDB : BaseDataBlob
         ArrivalTime = db.ArrivalTime;
         SpreadSigmaM = db.SpreadSigmaM;
         WeaponName = db.WeaponName;
+        AimSlotId = db.AimSlotId;
     }
 
     public override object Clone() => new KineticSalvoDB(this);

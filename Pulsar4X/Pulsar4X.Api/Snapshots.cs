@@ -967,6 +967,46 @@ public sealed record InstallationGroup(
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
     bool CanStore);
 
+/// <summary>
+/// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
+/// Metres, top-down: +X east along the strip, +Y north, the strip centred on the origin.
+/// </summary>
+public sealed record ColonyLayoutView(double LengthM, double WidthM, IReadOnlyList<ColonyLotView> Lots) : IComponentView;
+
+/// <summary>
+/// All installations of one design: a grid of <paramref name="Cells"/>, each one copy of the facility at
+/// <paramref name="CellLengthM"/> x <paramref name="CellWidthM"/>, drawn with <paramref name="Zones"/>.
+/// (<paramref name="MinX"/>, <paramref name="MinY"/>, <paramref name="LengthM"/>, <paramref name="WidthM"/>) is the lot's rectangle.
+/// </summary>
+public sealed record ColonyLotView(
+    string DesignId,
+    string Name,
+    string TemplateName,
+    string Kind,
+    int Count,
+    int OperationalCount,
+    double CellLengthM,
+    double CellWidthM,
+    double HeightM,
+    double UnitMassKg,
+    double MinX,
+    double MinY,
+    double LengthM,
+    double WidthM,
+    IReadOnlyList<ColonyCellView> Cells,
+    IReadOnlyList<ColonyZoneView> Zones);
+
+/// <summary>One drawn copy of a facility, centred at (<paramref name="CentreX"/>, <paramref name="CentreY"/>), standing for <paramref name="Units"/> installations.</summary>
+public sealed record ColonyCellView(double CentreX, double CentreY, int Units);
+
+/// <summary>
+/// One zone of a facility's shape, as a rectangle about the cell's centre in metres (+X east, +Y north).
+/// <paramref name="Op"/> is "rect", "shell", "disc" or "bell"; <paramref name="RimM"/> is a shell's wall. <paramref name="Materials"/>
+/// lists the zone's resources, heaviest first; <paramref name="MassShare"/> is its share of the facility's mass.
+/// </summary>
+public sealed record ColonyZoneView(string Id, string Op, double MinX, double MinY, double MaxX, double MaxY, double RimM,
+    string? Contents, string Materials, double MassShare);
+
 /// <summary>What an external part of a ship is, for the map's colouring. From the component's layout category.</summary>
 public enum ExternalPartKind : byte
 {
@@ -1628,7 +1668,19 @@ public sealed record FireControlView(IReadOnlyList<FireControlSnapshot> FireCont
 
     /// <summary>The entity's point defence and interceptor settings; null when it has neither PD mounts nor interceptors.</summary>
     public PointDefenceSnapshot? PointDefence { get; init; }
+
+    /// <summary>Other factions' colonies on the body this entity orbits, which its fire controls can strike from orbit.</summary>
+    public IReadOnlyList<GroundTargetSnapshot> GroundTargets { get; init; } = Array.Empty<GroundTargetSnapshot>();
 }
+
+/// <summary>
+/// A colony a ship in orbit can target (space-to-ground combat). <paramref name="InStrikeRange"/>: the ship is low enough
+/// over the body to strike it now (else its weapons hold fire at it).
+/// </summary>
+public sealed record GroundTargetSnapshot(int ColonyId, string Name, bool InStrikeRange, IReadOnlyList<InstallationTargetSnapshot> Installations);
+
+/// <summary>One installation of a <see cref="GroundTargetSnapshot"/>: its slot id (the aim), name and health 0..1.</summary>
+public sealed record InstallationTargetSnapshot(string SlotId, string Name, float Health);
 
 /// <summary>What a ship's point defence mounts shoot at.</summary>
 public enum PointDefenceModeChoice
@@ -1686,6 +1738,9 @@ public sealed record FireControlSnapshot(
     bool IsEngaging)
 {
     public IReadOnlyList<string> AssignedWeaponIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>With a colony target: the installation (slot id) aimed at; null for the whole colony.</summary>
+    public string? AimSlotId { get; init; }
 }
 
 /// <summary>One weapon component: its fire-control assignment, magazine state and loaded ordnance.</summary>

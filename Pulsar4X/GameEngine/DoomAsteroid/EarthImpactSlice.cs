@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.DoomAsteroid;
+
+/// <summary>
+/// The doom asteroid hitting the ground, as a damage-engine scene small enough to resolve in a few seconds (about 3 s in SandSim, 177 x 347 cells). The real event
+/// (a 1 km rock at ~17 km/s, ~2e20 J) is scaled down by <see cref="LengthScale"/> in every length: the slice stands for
+/// a 60 km wide, 30 km deep cut of ocean floor, and the impactor keeps its density and speed, so its mass drops by the
+/// scale cubed. Crater size scales with length in the strength regime, so the crater the engine carves, times 1/scale, is
+/// a fair guess at the real one. Gravity and the atmosphere are left out. See docs/plans/doom-asteroid-sandsim.md.
+/// <para>Frame: the ground surface is the +X edge; the rock comes in along -X. Layers from the surface: ocean, sediment,
+/// crust, each cut into <see cref="Strips"/> strips across so the crater's shape shows in the slot health.</para>
+/// </summary>
+public static class EarthImpactSlice
+{
+    public const string SliceId = "earth-impact";
+    public const string DesignId = "earth-impact-slice";
+    public const int LayoutVersion = 1;
+
+    /// <summary>Model metres per real metre.</summary>
+    public const double LengthScale = 1.0 / 500;
+
+    public const double OceanRealM = 4000;
+    public const double SedimentRealM = 1000;
+    public const double CrustRealM = 25000;
+    public const double WidthRealM = 60000;
+
+    public const int Strips = 8;
+    /// <summary>Suggested grid cell. SandSim sizes its own grid from the impactor, so this is advisory.</summary>
+    public const double CellHintM = 0.3;
+    public const double StandoffM = 20;
+
+    public const string Ocean = "water";
+    public const string Sediment = "regolith";
+    public const string Crust = "rock";
+
+    public static readonly IReadOnlyList<MaterialProfile> Materials = new[]
+    {
+        // Sea water held as the engine's water (it starts as ice in a cold engine; it is a stand-in).
+        new MaterialProfile(Ocean, 1025, 4000, 0.6, 273, 1e5, 1e5, 1, Elasticity: 0.1),
+        new MaterialProfile(Sediment, 1800, 800, 1.0, 1400, 5e5, 1e5, 5, Elasticity: 0.1),
+        new MaterialProfile(Crust, 2900, 840, 2.5, 1500, 2e8, 1.5e7, 200, Elasticity: 0.3),
+    };
+
+    public static double DepthModelM => (OceanRealM + SedimentRealM + CrustRealM) * LengthScale;
+    public static double WidthModelM => WidthRealM * LengthScale;
+
+    /// <summary>The slice: <see cref="DepthModelM"/> along X (into the ground) by <see cref="WidthModelM"/> across.</summary>
+    public static ShipScene Build()
+    {
+        double depth = DepthModelM, width = WidthModelM;
+        double strip = width / Strips;
+        var byKey = Materials.ToDictionary(m => m.Key);
+        var blocks = new List<SceneBlock>();
+        double top = depth / 2;
+        foreach (var (name, key, realM) in new[] { ("ocean", Ocean, OceanRealM), ("sediment", Sediment, SedimentRealM), ("crust", Crust, CrustRealM) })
+        {
+            double thick = realM * LengthScale;
+            for (int i = 0; i < Strips; i++)
+            {
+                var bounds = new Rect2d(top - thick, -width / 2 + i * strip, thick, strip);
+                var bond = key == Crust ? BondKind.Welded : BondKind.Loose;
+                double mass = thick * strip * strip * byKey[key].DensityKgM3;
+                blocks.Add(new SceneBlock($"{name}.{i}", BlockShape.Rectangle, bounds, key, bond, BlockContents.Solid, mass));
+            }
+            top -= thick;
+        }
+        var outline = new[] { new Vec2d(-depth / 2, -width / 2), new Vec2d(depth / 2, -width / 2), new Vec2d(depth / 2, width / 2), new Vec2d(-depth / 2, width / 2) };
+        var slice = new SceneSlice(SliceId, depth, width, strip, outline, blocks);
+        return new ShipScene(DesignId, LayoutVersion, $"{DesignId}:v{LayoutVersion}", Materials, new[] { slice }, CellHintM);
+    }
+
+    /// <summary>The scaled impactor: the rock's density and impact speed, radius and mass scaled down.</summary>
+    public static KineticHit Impactor(DoomsdayAsteroidDB doom)
+    {
+        double radius = doom.RadiusM * LengthScale;
+        double mass = doom.MassKg * Math.Pow(LengthScale, 3);
+        double speed = doom.ImpactSpeedMs > 0 ? doom.ImpactSpeedMs : 17000;
+        var impact = new ImpactGeometry(SliceId, new Vec3d(DepthModelM / 2 + StandoffM, 0, 0), new Vec3d(-1, 0, 0));
+        return new KineticHit(impact, mass, new Vec3d(-speed, 0, 0), Crust, radius, "doom-asteroid");
+    }
+
+    /// <summary>
+    /// Resolves the impact through <see cref="DamageService.ResolveBody"/> (SandSim when selected, or <paramref name="engineId"/>)
+    /// and, with <paramref name="capture"/>, puts the Hit Replay in the store.
+    /// </summary>
+    public static BodyDamageOutcome Resolve(DamageService damage, DoomsdayAsteroidDB doom, int targetId, string targetName, DateTime at,
+        bool capture, ulong seed, string? engineId = null)
+    {
+        return damage.ResolveBody(new BodyDamageRequest(Build(), new Dictionary<string, float>(), null, new DamageEvent[] { Impactor(doom) },
+            seed, at, targetId, targetName, -1, capture, $"Impact of the doom asteroid on {targetName} (1:{1 / LengthScale:N0} scale)",
+            SlotName, engineId));
+    }
+
+    static string SlotName(string slot)
+    {
+        var parts = slot.Split('.');
+        string layer = parts[0] switch { "ocean" => "Ocean", "sediment" => "Sediment", "crust" => "Crust", _ => parts[0] };
+        return parts.Length == 2 ? $"{layer} strip {parts[1]}" : layer;
+    }
+}

@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
+using Pulsar4X.Technology;
+
+namespace Pulsar4X.Tests.Colonies;
+
+/// <summary>
+/// The colony layout built from a colony's installed facilities, the damage scene made from it, the colony window's view of
+/// it, and the Component Designer's ground footprint of a facility.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class ColonyLayoutTests
+{
+    Game _game = null!;
+    Entity _faction = null!;
+    Entity _colony = null!;
+
+    [OneTimeSetUp]
+    public void QuickstartGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
+        Assert.That(created, Is.Not.Null);
+        (_game, _faction) = (created!.Value.game, created.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+        _colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID == _faction.Id)
+            .OrderByDescending(c => c.GetDataBlob<ComponentInstancesDB>().AllComponents.Count).First();
+    }
+
+    ComponentInstancesDB Instances => _colony.GetDataBlob<ComponentInstancesDB>();
+
+    ColonyLayout Layout() => ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
+
+    static bool Inside(Pulsar4X.Ships.Layout.RectM inner, Pulsar4X.Ships.Layout.RectM outer, double tol = 1e-6)
+        => inner.MinX >= outer.MinX - tol && inner.MaxX <= outer.MaxX + tol && inner.MinY >= outer.MinY - tol && inner.MaxY <= outer.MaxY + tol;
+
+    [Test]
+    public void Layout_HasALotPerDesign_EveryInstallationOnce_LotsApart_InsideTheStrip()
+    {
+        var layout = Layout();
+        var byDesign = Instances.ComponentsByDesign.Where(kv => kv.Value.Count > 0).ToDictionary(kv => kv.Key, kv => kv.Value);
+        Assert.That(byDesign, Has.Count.GreaterThanOrEqualTo(3), "the quickstart colony has several kinds of installation");
+        Assert.That(layout.Lots.Select(l => l.Design.UniqueID), Is.EquivalentTo(byDesign.Keys));
+
+        var strip = new Pulsar4X.Ships.Layout.RectM(0, 0, layout.LengthM, layout.WidthM);
+        foreach (var lot in layout.Lots)
+        {
+            Assert.That(lot.Count, Is.EqualTo(byDesign[lot.Design.UniqueID].Count));
+            Assert.That(lot.Cells, Has.Count.EqualTo(Math.Min(lot.Count, ColonyLayoutBuilder.MaxCellsPerLot)));
+            Assert.That(lot.Cells.SelectMany(c => c.SlotIds), Is.EquivalentTo(byDesign[lot.Design.UniqueID].Select(i => i.SlotId)));
+            Assert.That(Inside(lot.RectM, strip), lot.Design.Name);
+            foreach (var cell in lot.Cells)
+            {
+                Assert.That(Inside(cell.RectM, lot.RectM), lot.Design.Name);
+                Assert.That(cell.RectM.Length, Is.EqualTo(lot.Footprint.LengthM).Within(1e-9));
+            }
+        }
+        for (int i = 0; i < layout.Lots.Count; i++)
+            for (int j = i + 1; j < layout.Lots.Count; j++)
+                Assert.That(layout.Lots[i].RectM.OverlapArea(layout.Lots[j].RectM), Is.EqualTo(0).Within(1e-6),
+                    $"{layout.Lots[i].Design.Name} overlaps {layout.Lots[j].Design.Name}");
+
+        var again = Layout();
+        Assert.That(again.Lots.Select(l => l.RectM), Is.EqualTo(layout.Lots.Select(l => l.RectM)), "deterministic");
+    }
+
+    [Test]
+    public void GroundInstallations_GetTheirSiteKindAndGroundArea()
+    {
+        var layout = Layout();
+        var shaped = layout.Lots.Where(l => l.Shape.Site != null).ToList();
+        Assert.That(shaped, Is.Not.Empty);
+        foreach (var lot in shaped)
+        {
+            Assert.That(lot.Kind, Is.EqualTo(lot.Shape.Site!.Kind));
+            Assert.That(lot.Footprint.HeightM, Is.EqualTo(lot.Shape.Site.HeightM));
+            if (lot.Shape.Site.AreaProperty is { } property && lot.Design.DisplayProperties.TryGetValue(property, out double area))
+                Assert.That(lot.Footprint.AreaM2, Is.EqualTo(area).Within(area * 1e-9), lot.Design.Name);
+        }
+    }
+
+    [Test]
+    public void ManyInstallations_AreDealtOverAtMost36Cells()
+    {
+        var entity = Entity.Create();
+        _colony.Manager!.AddEntity(entity, new[] { new ComponentInstancesDB() });
+        var design = Instances.ComponentsByDesign.Values.First(l => l.Count > 0)[0].Design;
+        entity.AddComponent(design, 100);
+        var layout = ColonyLayoutBuilder.Build(entity.GetDataBlob<ComponentInstancesDB>(), _game.StartingGameData);
+        var lot = layout.Lots.Single();
+        Assert.That(lot.Count, Is.EqualTo(100));
+        Assert.That(lot.Cells, Has.Count.EqualTo(ColonyLayoutBuilder.MaxCellsPerLot));
+        Assert.That(lot.Cells.Sum(c => c.SlotIds.Count), Is.EqualTo(100));
+        Assert.That(lot.Cells.SelectMany(c => c.SlotIds), Is.Unique);
+        Assert.That(lot.Cells.Max(c => c.SlotIds.Count) - lot.Cells.Min(c => c.SlotIds.Count), Is.LessThanOrEqualTo(1), "dealt evenly");
+
+        var scene = ColonySceneBuilder.Build(layout, _game.StartingGameData, null, "test");
+        double expected = 100.0 * design.MassPerUnit;
+        Assert.That(scene.Slices[0].Blocks.Sum(b => b.MassKg), Is.EqualTo(expected).Within(expected * 1e-9), "the cells weigh all 100");
+    }
+
+    [Test]
+    public void Scene_HasBlocksInsideTheirCells_WeighingTheInstallations_StandingOnTheGround()
+    {
+        var layout = Layout();
+        var scene = ColonySceneBuilder.Build(_colony);
+        var slice = scene.Slices.Single();
+        Assert.That(slice.SliceId, Is.EqualTo(ColonySceneBuilder.PlanSliceId));
+        Assert.That(slice.WidthM, Is.EqualTo(layout.LengthM).Within(1e-9));
+        Assert.That(slice.HeightM, Is.EqualTo(layout.WidthM).Within(1e-9));
+        Assert.That(slice.DepthM, Is.EqualTo(layout.Lots.Max(l => l.Footprint.HeightM)));
+        var keys = scene.Materials.Select(m => m.Key).ToHashSet();
+
+        var cellOf = layout.Lots.SelectMany(l => l.Cells).ToDictionary(c => c.SlotIds[0]);
+        var structural = slice.Blocks.Where(b => b.Contents is not (BlockContents.Cargo or BlockContents.Fuel) || b.Bond != BondKind.Loose).ToList();
+        foreach (var block in slice.Blocks)
+        {
+            Assert.That(keys, Does.Contain(block.MaterialKey));
+            Assert.That(cellOf.ContainsKey(block.SlotId), $"block of unknown slot {block.SlotId}");
+            var r = cellOf[block.SlotId].RectM;
+            Assert.That(block.BoundsM.X, Is.GreaterThanOrEqualTo(r.MinX - 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.MaxX, Is.LessThanOrEqualTo(r.MaxX + 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.Y, Is.GreaterThanOrEqualTo(r.MinY - 1e-6), block.SlotId);
+            Assert.That(block.BoundsM.MaxY, Is.LessThanOrEqualTo(r.MaxY + 1e-6), block.SlotId);
+        }
+        double installed = Instances.ComponentsByDesign.Values.Sum(l => l.Sum(i => (double)i.Design.MassPerUnit));
+        double built = structural.Sum(b => b.MassKg);
+        Assert.That(built, Is.EqualTo(installed).Within(installed * 1e-6), "structure weighs the installations");
+
+        Assert.That(scene.Geometry3D, Is.Not.Null);
+        Assert.That(scene.Geometry3D!.Modules, Has.Count.EqualTo(slice.Blocks.Count));
+        foreach (var m in scene.Geometry3D.Modules)
+            Assert.That(m.CenterM.Z - m.HalfExtentsM.Z, Is.EqualTo(0).Within(1e-9), "boxes stand on the ground");
+
+        var again = ColonySceneBuilder.Build(_colony);
+        Assert.That(again.SceneHash, Is.EqualTo(scene.SceneHash));
+        Assert.That(again.Slices[0].Blocks, Is.EqualTo(slice.Blocks));
+    }
+
+    [Test]
+    public void View_CarriesEveryLotAndItsZones_AndTheSignatureFollowsTheCounts()
+    {
+        var layout = Layout();
+        var view = ColonyLayoutViews.Of(layout);
+        Assert.That(view.Lots, Has.Count.EqualTo(layout.Lots.Count));
+        for (int i = 0; i < layout.Lots.Count; i++)
+        {
+            var lot = view.Lots[i];
+            Assert.That(lot.Zones, Has.Count.EqualTo(layout.Lots[i].Shape.Zones.Count));
+            Assert.That(lot.Cells.Sum(c => c.Units), Is.EqualTo(lot.Count));
+            Assert.That(lot.Zones.Where(z => z.MassShare > 0).Sum(z => z.MassShare), Is.EqualTo(1).Within(1e-9), lot.Name);
+            foreach (var zone in lot.Zones)
+            {
+                Assert.That(zone.MinX, Is.GreaterThanOrEqualTo(-lot.CellLengthM / 2 - 1e-6), lot.Name + "." + zone.Id);
+                Assert.That(zone.MaxY, Is.LessThanOrEqualTo(lot.CellWidthM / 2 + 1e-6), lot.Name + "." + zone.Id);
+            }
+            var hit = ColonyLayoutMath.HitTest(view, lot.Cells[0].CentreX, lot.Cells[0].CentreY);
+            Assert.That(hit, Is.Not.Null);
+            Assert.That(hit!.Value.Lot, Is.SameAs(lot));
+            Assert.That(ColonyLayoutMath.Tooltip(hit.Value), Does.StartWith(lot.Name));
+        }
+
+        var entity = Entity.Create();
+        _colony.Manager!.AddEntity(entity, new[] { new ComponentInstancesDB() });
+        var design = layout.Lots[0].Design;
+        entity.AddComponent(design, 1);
+        var db = entity.GetDataBlob<ComponentInstancesDB>();
+        string one = ColonyLayoutViews.Signature(db);
+        entity.AddComponent(design, 1);
+        Assert.That(ColonyLayoutViews.Signature(db), Is.Not.EqualTo(one));
+    }
+
+    [Test]
+    public void Projector_SendsTheLayoutToTheOwnerOnly()
+    {
+        var projector = new GameProjector(_game);
+        var view = projector.ProjectEntity(_colony, _faction.Id).GetView<ColonyLayoutView>();
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Lots.Sum(l => l.Count), Is.EqualTo(Instances.AllComponents.Count));
+        Assert.That(projector.ProjectEntity(_colony, _faction.Id).GetView<ColonyLayoutView>(), Is.SameAs(view), "cached while nothing changes");
+        foreach (int rival in _game.Factions.Keys.Where(id => id != _faction.Id))
+            Assert.That(projector.ProjectEntity(_colony, rival).HasView<ColonyLayoutView>(), Is.False);
+    }
+
+    [Test]
+    public void Designer_ShowsAFacilityAtItsGroundArea()
+    {
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        var template = _game.StartingGameData.ComponentTemplates["factory-site"];
+        var designer = new ComponentDesigner(template, info.Data, _faction.GetDataBlob<FactionTechDB>());
+        double size = designer.ComponentDesignProperties["Size"].Value;
+        var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
+        Assert.That(footprint.PlanAreaM2, Is.EqualTo(size * 20).Within(1e-6), "Ground Area = Size * 20");
+        Assert.That(footprint.DepthM, Is.EqualTo(template.Shape!.Site!.HeightM));
+        var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool own);
+        Assert.That(own, Is.True);
+        Assert.That(ComponentDetailPreviewMath.ExposureLabel(spec, own), Does.Contain("industry"));
+    }
+}
