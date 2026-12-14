@@ -133,7 +133,7 @@ public class MissileStackViewTests
     }
 
     [Test]
-    public void Layout_IsFinless_WithANoseConeSizedFromTheBody()
+    public void Layout_IsFinless_WithARoundedNoseSizedFromTheBody()
     {
         var stack = new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 4) }, 1);
 
@@ -141,7 +141,9 @@ public class MissileStackViewTests
 
         Assert.That(g.NoseLength_m, Is.EqualTo(Math.Min(MissileStackView.NoseLengthToDiameter * 1, MissileStackView.MaxNoseFraction * 4)));
         Assert.That(g.RadiusAt(0.5), Is.EqualTo(0.5));
-        Assert.That(g.RadiusAt(4 - g.NoseLength_m / 2), Is.EqualTo(0.25).Within(1e-12), "halfway up the cone");
+        Assert.That(g.RadiusAt(4 - g.NoseLength_m / 2), Is.EqualTo(0.5 * Pulsar4X.Api.MissileNoseProfile.HalfWidthFraction(0.5)).Within(1e-12), "halfway up the nose");
+        Assert.That(g.RadiusAt(4 - g.NoseLength_m / 2), Is.GreaterThan(0.25 + 0.1), "an ogive is fuller than a cone");
+        Assert.That(g.RadiusAt(4 - g.NoseLength_m * 0.02), Is.GreaterThan(0.5 * 0.02 * 5), "a rounded tip, not a point");
         Assert.That(g.RadiusAt(4), Is.EqualTo(0));
         Assert.That(typeof(MissileStackGeometry).GetMethod("Fins"), Is.Null, "no aero fins");
         Assert.That(g.Bounds.MaxY, Is.EqualTo(0.5).Within(1e-12), "nothing sticks out of the body");
@@ -159,7 +161,7 @@ public class MissileStackViewTests
         Assert.That(body, Has.Count.EqualTo(4));
         Assert.That(body.Max(p => p.Y), Is.EqualTo(0.4).Within(1e-12));
 
-        // The cone runs from x = 2.8 (radius 0.5) to the tip at 4: a zone up to the tip is cut down to the cone.
+        // The nose runs from x = 2.8 (radius 0.5) to the tip at 4: a zone up to the tip is cut down to its curve.
         var nose = g.ClipToCasing(RectM.FromMinMax(3.0, -0.4, 4.0, 0.4));
         Assert.That(nose.All(p => Math.Abs(p.Y) <= g.RadiusAt(p.X) + 1e-9));
         Assert.That(nose.Max(p => p.X), Is.EqualTo(4).Within(1e-12));
@@ -167,7 +169,7 @@ public class MissileStackViewTests
     }
 
     [Test]
-    public void SliceOutline_IsARectangleInTheBody_AndTapersIntoTheNose()
+    public void SliceOutline_IsARectangleInTheBody_AndCurvesIntoTheNose()
     {
         var stack = new MissileStack("m", new[] { Section(MissileSectionKind.Warhead, 4) }, 1);
         var g = MissileStackView.Layout(stack);
@@ -177,9 +179,11 @@ public class MissileStackViewTests
         Assert.That(body.All(p => Math.Abs(p.Y) == 0.5));
 
         var nose = g.SliceOutline(2, 4);
-        Assert.That(nose, Has.Count.EqualTo(5), "tail corners, cone start top/bottom, one tip");
+        Assert.That(nose, Has.Count.EqualTo(2 + 2 * (Pulsar4X.Api.MissileNoseProfile.Stations - 1) + 1), "tail corners, the nose stations top and bottom, one tip");
         Assert.That(nose.Count(p => p.X == 4), Is.EqualTo(1));
         Assert.That(nose.Max(p => p.Y), Is.EqualTo(0.5));
+        Assert.That(nose.All(p => Math.Abs(Math.Abs(p.Y) - g.RadiusAt(p.X)) < 1e-12), "every point on the casing");
+        Assert.That(IsConvex(nose), "the casing slice stays convex for clipping and ImGui's convex fill");
     }
 
     [Test]
@@ -191,7 +195,7 @@ public class MissileStackViewTests
         Assert.That(MissileStackView.SectionAt(g, new Vec2(0.2, 0))!.Section.Kind, Is.EqualTo(MissileSectionKind.Engine));
         Assert.That(MissileStackView.SectionAt(g, new Vec2(3.0, 0.1))!.Section.Kind, Is.EqualTo(MissileSectionKind.Warhead));
         Assert.That(MissileStackView.SectionAt(g, new Vec2(1, 0.6)), Is.Null, "outside the radius");
-        Assert.That(MissileStackView.SectionAt(g, new Vec2(3.95, 0.4)), Is.Null, "outside the nose cone");
+        Assert.That(MissileStackView.SectionAt(g, new Vec2(3.95, 0.4)), Is.Null, "outside the nose");
     }
 
     [Test]
@@ -203,5 +207,25 @@ public class MissileStackViewTests
         Assert.That(MissileStackView.Layout(one, double.NaN).Sections, Is.Empty);
         var flat = new MissileStack("m", new[] { Section(MissileSectionKind.Fuel, 0) }, 1);
         Assert.That(MissileStackView.Layout(flat).Sections, Is.Empty);
+    }
+
+    /// <summary>Whether a polygon turns the same way at every vertex (collinear points allowed).</summary>
+    static bool IsConvex(IReadOnlyList<Vec2> poly)
+    {
+        int sign = 0;
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var a = poly[i];
+            var b = poly[(i + 1) % poly.Count];
+            var c = poly[(i + 2) % poly.Count];
+            double cross = (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X);
+            if (Math.Abs(cross) < 1e-12)
+                continue;
+            int s = Math.Sign(cross);
+            if (sign != 0 && s != sign)
+                return false;
+            sign = s;
+        }
+        return true;
     }
 }

@@ -68,21 +68,19 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>
         /// A missile's plan outline as flat x,y metres pairs, closed (the last point repeats the first), centred on the
-        /// body: a cylinder with a pointed nose cone, nose at +X. The cone is 1.5 diameters long, at most 40 % of the body.
+        /// body: a cylinder with the rounded ogive nose every missile drawing shares (<see cref="MissileNoseProfile"/>), nose at
+        /// +X. For a missile whose design outline the snapshot does not carry.
         /// </summary>
         public static double[] MissileOutline(double lengthM, double diameterM)
         {
-            double hl = lengthM / 2, hw = diameterM / 2;
-            double cone = Math.Min(1.5 * diameterM, 0.4 * lengthM);
-            return new[]
-            {
-                -hl, hw,
-                hl - cone, hw,
-                hl, 0,
-                hl - cone, -hw,
-                -hl, -hw,
-                -hl, hw,
-            };
+            var open = MissileNoseProfile.BodyOutline(lengthM, diameterM);
+            if (open.Length < 2)
+                return open;
+            var closed = new double[open.Length + 2];
+            Array.Copy(open, closed, open.Length);
+            closed[open.Length] = open[0];
+            closed[open.Length + 1] = open[1];
+            return closed;
         }
 
         /// <summary>An exhaust flame behind the body, as a closed outline (flat x,y metres), for a missile under thrust.</summary>

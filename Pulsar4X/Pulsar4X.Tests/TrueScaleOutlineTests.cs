@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -68,7 +69,7 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void MissileOutline_IsClosedPointedAndTrueSize()
+        public void MissileOutline_IsClosedRoundNosedAndTrueSize()
         {
             var o = TrueScaleOutline.MissileOutline(1.5, 0.375);
             Assert.That(o[0], Is.EqualTo(o[o.Length - 2]));
@@ -76,9 +77,16 @@ namespace Pulsar4X.Tests
             var (len, width) = TrueScaleOutline.Extent(o);
             Assert.That(len, Is.EqualTo(1.5).Within(1e-12));
             Assert.That(width, Is.EqualTo(0.375).Within(1e-12));
-            // nose tip: the point at +X is on the centreline
-            Assert.That(o[4], Is.EqualTo(0.75).Within(1e-12));
-            Assert.That(o[5], Is.EqualTo(0).Within(1e-12));
+            // One point on the centreline at the nose tip (+X).
+            var tips = Enumerable.Range(0, o.Length / 2 - 1).Where(i => o[2 * i] == 0.75).ToList();
+            Assert.That(tips, Has.Count.EqualTo(1));
+            Assert.That(o[2 * tips[0] + 1], Is.EqualTo(0).Within(1e-12));
+            // Rounded, not pointed: a little way back from the tip the nose is already much wider than a cone would be.
+            double nose = Pulsar4X.Api.MissileNoseProfile.Length_m(1.5, 0.375);
+            double x = 0.75 - 0.05 * nose;
+            double cone = 0.1875 * 0.05;
+            double halfWidth = Enumerable.Range(0, o.Length / 2).Where(i => o[2 * i] >= x - 1e-9).Max(i => Math.Abs(o[2 * i + 1]));
+            Assert.That(halfWidth, Is.GreaterThan(3 * cone));
         }
 
         [Test]

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Movement;
@@ -61,7 +62,8 @@ namespace Pulsar4X.Client
     }
 
     /// <summary>
-    /// The axial side view of a missile: +X nose, Y radial. A finless space missile: a cylinder with a tapered nose cone;
+    /// The axial side view of a missile: +X nose, Y radial. A finless space missile: a cylinder with a rounded ogive nose
+    /// (<see cref="MissileNoseProfile"/>);
     /// the engine section draws its own nozzle. Pure numbers, no ImGui.
     /// </summary>
     public sealed record MissileStackGeometry(
@@ -72,15 +74,18 @@ namespace Pulsar4X.Client
     {
         public double Radius_m => Diameter_m / 2;
 
-        /// <summary>Half-width of the casing at <paramref name="x"/>: the body radius, tapering linearly to zero over the nose cone.</summary>
+        /// <summary>
+        /// Half-width of the casing at <paramref name="x"/>: the body radius, then curving in over the rounded nose
+        /// (<see cref="MissileNoseProfile"/>) to zero at the tip.
+        /// </summary>
         public double RadiusAt(double x)
         {
             if (x <= 0 || x >= Length_m)
                 return x == 0 ? Radius_m : 0;
-            double coneStart = Length_m - NoseLength_m;
-            if (x <= coneStart || NoseLength_m <= 0)
+            double noseStart = Length_m - NoseLength_m;
+            if (x <= noseStart || NoseLength_m <= 0)
                 return Radius_m;
-            return Radius_m * (Length_m - x) / NoseLength_m;
+            return Radius_m * MissileNoseProfile.HalfWidthFraction((Length_m - x) / NoseLength_m);
         }
 
         /// <summary>Everything drawn: the body. Nothing sticks out of it.</summary>
@@ -88,16 +93,24 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The convex outline of the casing between <paramref name="tailX"/> and <paramref name="noseX"/>, clockwise from the
-        /// upper tail corner. A slice of the cylinder is a rectangle; a slice that reaches into the nose cone is tapered.
+        /// upper tail corner. A slice of the cylinder is a rectangle; a slice that reaches into the nose follows its curve
+        /// through the <see cref="MissileNoseProfile"/> stations inside the slice.
         /// </summary>
         public List<Vec2> SliceOutline(double tailX, double noseX)
         {
             tailX = Math.Clamp(tailX, 0, Length_m);
             noseX = Math.Clamp(noseX, tailX, Length_m);
             var top = new List<Vec2> { new(tailX, RadiusAt(tailX)) };
-            double coneStart = Length_m - NoseLength_m;
-            if (coneStart > tailX && coneStart < noseX)
-                top.Add(new Vec2(coneStart, Radius_m));
+            if (NoseLength_m > 0)
+            {
+                for (int i = 0; i < MissileNoseProfile.Stations - 1; i++)
+                {
+                    double s = MissileNoseProfile.StationFromTip(i);
+                    double x = Length_m - s * NoseLength_m;
+                    if (x > tailX + 1e-12 && x < noseX - 1e-12)
+                        top.Add(new Vec2(x, Radius_m * MissileNoseProfile.HalfWidthFraction(s)));
+                }
+            }
             double noseR = noseX >= Length_m ? 0 : RadiusAt(noseX);
             top.Add(new Vec2(noseX, noseR));
 
@@ -113,7 +126,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The part of <paramref name="rect"/> inside the casing, as a convex outline (empty when they do not meet): the
-        /// casing slice over the rectangle's length, cut by its top and bottom edges. A zone drawn in the nose cone tapers with it.
+        /// casing slice over the rectangle's length, cut by its top and bottom edges. A zone drawn in the nose curves in with it.
         /// </summary>
         public List<Vec2> ClipToCasing(RectM rect)
         {
@@ -155,9 +168,9 @@ namespace Pulsar4X.Client
         /// <summary>Nested payloads deeper than this are not expanded (also stops a design that carries itself).</summary>
         public const int MaxNestingDepth = 3;
 
-        /// <summary>Nose cone length over body diameter, capped by <see cref="MaxNoseFraction"/> of the body.</summary>
-        public const double NoseLengthToDiameter = 1.5;
-        public const double MaxNoseFraction = 0.3;
+        /// <summary>Nose length over body diameter, capped by <see cref="MaxNoseFraction"/> of the body (<see cref="MissileNoseProfile"/>).</summary>
+        public const double NoseLengthToDiameter = MissileNoseProfile.LengthToDiameter;
+        public const double MaxNoseFraction = MissileNoseProfile.MaxFraction;
 
         public static bool IsMissilePart(ComponentDesign design)
             => (design.ComponentMountType & ComponentMountType.Missile) == ComponentMountType.Missile;
@@ -267,7 +280,7 @@ namespace Pulsar4X.Client
             double diameter = stack.Diameter_m * scale;
             length = double.IsFinite(length) && length > 0 ? length : 0;
             diameter = double.IsFinite(diameter) && diameter > 0 ? diameter : 0;
-            double nose = Math.Min(NoseLengthToDiameter * diameter, MaxNoseFraction * length);
+            double nose = MissileNoseProfile.Length_m(length, diameter);
 
             var placed = new List<PlacedSection>();
             if (length > 0)

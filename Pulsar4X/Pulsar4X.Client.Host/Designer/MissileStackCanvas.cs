@@ -9,8 +9,8 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// The missile designer's axial side view, to scale: nose left, like the ship layout canvas (<see cref="PlanTransform"/>), a
-    /// finless casing with its nose cone, every section coloured like the ship layout canvas and cut into its component's Shape
-    /// zones (as the Component Designer's detail preview draws them, tapered with the nose cone), the fuel tank as propellant
+    /// finless casing with its rounded nose, every section coloured like the ship layout canvas and cut into its component's Shape
+    /// zones (as the Component Designer's detail preview draws them, curving in with the nose), the fuel tank as propellant
     /// inside its walls, dimensions, a scale bar, a legend and a tooltip per section. A payload bay that carries other
     /// ordnance draws the child missile inside it. When the stack's size changes while the same draft is shown (the fuel, a
     /// part), the view zooms to the new fit over a fraction of a second (<see cref="PreviewZoomAnimator"/>) instead of popping;
@@ -113,7 +113,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The section's Shape zones, projected into its length and designed diameter as the detail preview projects them. Zones
-        /// wholly in the cylinder keep their own look; in the nose cone each is clipped to the casing so it tapers.
+        /// wholly in the cylinder keep their own look; in the nose each is clipped to the casing so it follows the curve.
         /// </summary>
         static void DrawZones(ImDrawListPtr draw, PlanTransform t, MissileStackGeometry geometry, PlacedSection placed, ComponentShapeSpec shape,
             Vector4 colour, Vector2[] slice)
@@ -130,11 +130,11 @@ namespace Pulsar4X.Client
                 RectM = RectM.FromMinMax(placed.TailX_m, -width / 2, placed.NoseX_m, width / 2),
                 RotationDeg = 0,
             };
-            bool inCone = placed.NoseX_m > geometry.Length_m - geometry.NoseLength_m + 1e-9;
+            bool inNose = placed.NoseX_m > geometry.Length_m - geometry.NoseLength_m + 1e-9;
             foreach (var piece in ShipLayoutShapes.Project(placement, shape))
             {
                 var rgb = ShipLayoutShapes.ZoneColour(piece.Zone, colour);
-                if (!inCone)
+                if (!inNose)
                 {
                     ComponentDetailPreview.DrawZone(draw, t.ToScreen, piece, rgb, 0.85f);
                     continue;
