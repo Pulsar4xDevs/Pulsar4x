@@ -1,6 +1,6 @@
 # Sensor rework
 
-Status: phases 1, 2 and 3 built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
+Status: phases 1, 2, 3 and 3b built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
 
 The trigger: the doom asteroid was never a sensor contact. It was only "seen" through a 0.5 AU proximity rule in `DoomAsteroidComms.CanSee`. Phase 1 makes passive sensors see rocks and hulls by the starlight they reflect. The doom asteroid is now found by a normal sensor contact.
 
@@ -174,6 +174,94 @@ The doom asteroid tests pass (the scanner's rock range is still inside 0.3-0.5 A
 
 `Pulsar4X.Tests/SensorPhase3Tests.cs`: quality from the signal's peak with the 2× outside-band penalty; Earth's heat is people + installations' draw + plant loss, and city lights stay 1 %; the designer's track is 300-1,100 nm at the start and widens with InGaAs, InSb, HgCdTe, UV, bolometers and radio (both the passive sensor and the seeker), and InSb is not open before InGaAs; the widest band is the tech fraction × the middle wavelength and Efficiency follows Δλ/λ; the seeker's band from min/max. Updated: `SensorPhase2Tests` (antenna law ratio with fractional bands; colony emissions use `ColonyHeat_W`), `TechTreeFoundationTests.EachBranch_HoldsItsTechs` (the detector chain), `DesignerSliderTemplateTests` (the seeker's range pair; a range pair's track ends may be formulas).
 
+## Jon's answers to the phase 3 questions (2026-12-14)
+
+1. **Colony heat:** production lines add process heat, scaling with their active production (their power draw). Built in phase 3b.
+2. **Detector chain:** radio branches straight off Electromagnetic Sensors. Built in phase 3b, with the gap handled by Detector Coverage.
+3. **Starting detectors:** the Warp Tech start begins with the infrared detectors, and its sensor designs follow. Built in phase 3b.
+4. **Starting bandwidth:** keep the fraction at 1 (no 1.05).
+5. **Quality scale:** keep the signal's half-width.
+6. **First planet scan:** keep the 100-resolution-element gate. It stays a plan.
+7. **Scan kick-off bug:** fix now. Fixed in phase 3b.
+8. **Processing gain:** keep 1e6 → 1e9 over six levels, as planned.
+
+## Phase 3b, as built
+
+**Scan kick-off.** Before, a `SensorScan` chain was started only by `Game.PostNewGameInitialization`, for entities that had sensors at the new game. Four of the five new tests failed before the fix:
+- a ship built after the start never scanned;
+- a colony that installed a sensor later never scanned;
+- after a save and load, that ship still had no scan queued;
+- a ship moved to another system (`EntityManager.Transfer`) lost its scan, because the old system's queue dropped it and nothing queued one in the new system.
+
+The fix:
+- `SensorScan.QueueScan(entity)` queues a scan at the next safe time through `ManagerSubPulse.AddEntityInteruptOnce`, unless one is already queued for the entity. While instance processors run, it queues one second later, because the current sub-step has already been split off.
+- `SensorTools.SetInstances` calls it, which covers a build, a refit, a colony installation and the new game. `SensorAbilityDB.OnSetToEntity` calls it when the blob arrives with instances, which covers a jump to another system.
+- `SensorScan.ProcessEntity` re-queues only when no scan is queued for the entity. So a scan run from outside the queue (the new game's first pass, a test, the dev window) does not start a second chain.
+- Saves already store the queue, and a load does not run either hook.
+- Missiles (`MissileGuidanceDB`) are skipped. A seeker's own scan is step 3 of the missile plan below.
+
+`SensorScanKickOffTests` (5 tests) checks that each entity has exactly one queued scan:
+- a ship built late (it also scans);
+- a refit or a second sensor on a start ship;
+- a colony that installs a sensor;
+- every sensor entity after a save and load, and after 3 more hours;
+- a ship transferred to another system.
+
+**Process heat** (`SensorProfileTools.ColonyHeat_W`, `ProcessHeatFactor` = 10). A consumer line whose design is one of the colony's production lines (`IndustryAbilityDB.ProductionLines`: factories, refineries, shipyards) adds 10 × its current draw on top of the draw itself. That draw is already the full nameplate when a job runs and a fifth of it when idle, and it is scaled by its tier's satisfaction. This is fuel burnt in furnaces, kilns and smelters, not electricity.
+
+Earth at the Warp Tech start is now **1.04e8 W**:
+
+| part | heat |
+|---|---|
+| people | 8.0e7 W |
+| installations' draw | 3.6e6 W |
+| production lines' process heat | 1.2e7 W |
+| fission plant loss | 8.0e6 W |
+
+Phase 3 gave 9.15e7 W and phase 2 gave 9.5e7 W. City lights stay 1 % of the total: 1.04e6 W.
+
+**Radio off Electromagnetic Sensors.**
+- `tech-detector-radio` (1 mm to 1 km) now opens from Electromagnetic Sensors. Bolometers no longer open it.
+- The designer track is still the lowest researched lower edge to the highest researched upper edge.
+- Radio without Bolometers leaves a gap between the top of the infrared chain and 1 mm. The new read-only property **Detector Coverage** (passive sensor and seeker) is the share of the band, linear in wavelength like `InBandShare`, that the researched detectors cover.
+- `Efficiency` is multiplied by it, with a floor of 1e-6. A band in the gap is therefore blind (a million times less sensitive), and a band that straddles the gap loses the uncovered part.
+- Bolometers close the gap.
+- Nothing blocks such a design. A hard refusal would need a validation hook in the designer and in `CreateComponentDesignCommand` (open question 1).
+
+**Warp Tech start detectors and designs.**
+- The four Warp Tech colony tech lists (Earth and the three nations) now start with InGaAs, InSb and HgCdTe, so the track is 300-14,000 nm.
+- New basemod-scenario design **Thermal Scanner** (`default-design-thermal-scanner`, `warp-tech-start/designs/componentDesigns.json`): passive sensor, 5,000 m², 7-14 µm (HgCdTe, Δλ/λ 0.67), 100 MP, 3,600 s.
+- One Thermal Scanner is installed at Earth and is in Earth's design list.
+- The optical Passive Scanner, the S50 and the seeker are unchanged. The S50 stays the cheap visible default.
+
+### Ranges after phase 3b (Warp Tech start)
+
+Optical numbers are unchanged from phase 3. Earth's colony is louder because of process heat.
+
+| | Earth's Passive Scanner | Ship S50 | Earth's Thermal Scanner (1.42e-15 W/m²) |
+|---|---|---|---|
+| 1 km rock, albedo 0.1, full phase at 1 AU | 0.394 AU | 2.02 million km | blind (sunlight is out of band) |
+| largest / smallest hull by reflection | 0.0183 / 0.0016 AU | 93,600 / 8,000 km | blind |
+| ship drive plumes (3,500 K) | 0.0037-0.0153 AU | 21,000-86,500 km | blind |
+| Earth colony lights (1.04e6 W) | 0.0285 AU | 186,000 km | out of band |
+| Earth colony waste heat (1.04e8 W, 9.7 µm) | out of band | out of band | **0.35 AU** |
+
+Ships still have no IR signature (phase 2b), so the Thermal Scanner sees colonies and nothing else for now.
+
+### Tests (phase 3b)
+
+- New: `SensorScanKickOffTests` and `SensorPhase3Tests.RadioWithoutBolometers_LeavesAGap_WhereABandCollectsNothing`.
+- Updated:
+  - `SensorPhase3Tests.ColonyHeat_…`: process heat.
+  - `SensorPhase3Tests.DetectorTechs_…`: the Warp Tech start has IR, and radio opens from Electromagnetic Sensors.
+  - `SensorPhase2Tests.Ranges_…`: the Thermal Scanner column; it hears a colony's heat further than the optical scanner sees its lights, and it is blind to sunlight.
+  - `TechTreeFoundationTests.EachBranch_HoldsItsTechs`: radio is under Electromagnetic Sensors.
+  - `ColonyPowerEnforcementTests.Brownout_ServesTiersInOrder_…`: its small-Earth fixture had 3 kW of slack, and the Thermal Scanner's 50 kW took research to zero, so the test plant goes from 3.5 to 3.7 MW. Real Earth runs on a 15 MW fission plant.
+- Known failures, unchanged by this work:
+  - `ExpanseCombatScenarioTests.EveryWarshipDesign_…`;
+  - `TechTreeFoundationTests.TheRoots_…` and `TheTree_HasNoCycle_…`. These fail the same way on the base `6103cb167` (`tech-compressed-air`).
+  - `CombatMapFixesTests.OneHourStep_OfTheCeresFight_…` times out at 10 minutes, with and without this work (see agent-notes).
+
 ## Proposed phases (not built)
 
 **Phase 2b: thermal (IR) signatures and IR sensors.**
@@ -346,7 +434,7 @@ Reflected-light range depends on the star lighting the target (luminosity and sp
 | Passive (2) | design time only | adds a `SensorReceiverAtb` that is never scanned |
 | Active (3) | design time only | as Passive; there is no emitter |
 
-- **A missile never scans.** Its receiver gives it a `SensorAbilityDB` (`SensorTools.SetInstances`, from `SensorReceiverAtb.OnComponentInstallation`), but `SensorScan` is started only in `Game.PostNewGameInitialization` for entities that had sensors at the start, then reschedules itself. Nothing schedules a first scan for an entity that gains a sensor later. **This also looks true of ships built or refitted after the game starts and of sensors installed on colonies later** (found by reading the code, not confirmed in a game; noted in `agent-notes.md`).
+- **A missile never scans.** Its receiver gives it a `SensorAbilityDB` (`SensorTools.SetInstances`, from `SensorReceiverAtb.OnComponentInstallation`), but `SensorScan` is started only in `Game.PostNewGameInitialization` for entities that had sensors at the start, then reschedules itself. Nothing schedules a first scan for an entity that gains a sensor later. This was also true of ships built or refitted after the start, of colonies that install a sensor, and of ships that jump to another system. That was fixed in phase 3b; missiles are still skipped on purpose.
 - **Homing uses the true target.** `MissileGuidanceProcessor.Update` reads the target entity's real `PositionDB` by `TargetId`; `ThrustToTargetCmd` steers on it; the launch lead (`MissileProcessor`) uses true position and velocity. A missile loses its target only when the entity is gone (then self-destructs, or an interceptor retargets), when its flight time runs out, or when it has passed the target. No detection, band, stealth or field-of-view check.
 - **Retargeting is omniscient.** Interceptor `Retarget` loops over every `MissileGuidanceDB`; submunitions and bomb-pumped laser extra targets use `MissileTargeting.HostileShipsNear`, which scans every ship.
 - **No missile fire control.** The only fire-control attribute is `BeamFireControlAtbDB`. Missile launchers are fired through a beam fire control (`GenericFiringWeaponsProcessor` → `MissileLauncherAtb.FireWeapon` → `LaunchMissile`); `ToHitChance` is always 1 and there is no range check. Sensors are checked once, when a target is assigned (`CommandTranslator` rejects targets not visible to the faction); `SetTargetFireControlOrder` then swaps the contact for the real entity (`SensorInfoDB.DetectedEntity`), and losing the contact later does not matter.
@@ -354,7 +442,7 @@ Reflected-light range depends on the star lighting the target (luminosity and sp
 - **Fuzes** are geometry on true positions (closest approach, a proximity radius, a timer); the seeker plays no part.
 
 **Proposed plan** (not built; order is a suggestion):
-1. **Scan kick-off** (small, and needed for ships too): when an entity gains its first receiver (`SensorTools.SetInstances` creating the `SensorAbilityDB`), schedule a `SensorScan` at its current time, and make sure the start-up pass in `Game.PostNewGameInitialization` does not double it.
+1. ~~**Scan kick-off**~~ Done in phase 3b for ships, colonies and jumps. Missiles are still skipped (`SensorScan.QueueScan`): their scan is step 3.
 2. **Missile fire control**: a component (or a mode of the beam fire control) that holds a *track*: the faction contact's estimated position and velocity, with a track quality from signal strength. Launch needs a track; range from the missile's Δv and the track's age. Assigning a target keeps the contact, not the real entity.
 3. **Guidance by type**, steering on an estimate instead of the truth:
    - Dumbfire: the launch solution only (a predicted intercept point), no updates.
@@ -367,13 +455,8 @@ Reflected-light range depends on the star lighting the target (luminosity and sp
 
 ## Open questions for Jon
 
-Phase 2's questions 1-5 are answered above ("Jon's answers to the phase 2 questions"). New:
+The phase 3 questions are answered above ("Jon's answers to the phase 3 questions"). New:
 
-1. **Colony heat is still population-led.** Counting installations' draw and the plants' loss (instead of the plants' output) gives Earth 9.15e7 W, slightly *less* than phase 2's 9.5e7 W: the start colony's installations draw only 3.6 MW against 80 MW for 8,000 people. To make industry loud, add industrial process heat (fuel burnt in furnaces and refineries, not electricity) per busy installation, or a heat factor on production lines? With a factor of 10 on installations' draw Earth would be about 1.2e8 W.
-2. **Detector chain order.** IR to radio is one chain (InGaAs → InSb → HgCdTe → bolometers → radio) so the researched range never has a gap. Radio receivers are old technology in reality; putting them last is a game choice. Alternatives: a radio branch straight off Electromagnetic Sensors, with the designer then needing a band check against gaps. Which?
-3. **Starting detectors.** Warp Tech starts with silicon only (300-1,100 nm). A near-future faction would plausibly already have InGaAs, InSb and HgCdTe. Add them to the Warp Tech starting items once IR sensors and signatures (phase 2b) exist?
-4. **Starting bandwidth.** The fraction starts at 1 (Δλ/λ), which makes starting sensors about 5 % less sensitive than the 500 nm rule. Keep, or start at 1.05 to keep the old ranges exactly?
-5. **Quality normalisation.** Distortion is the peak offset over the signal's half-width on the receiver's side (the wiki's "peak to max wavelength"). With that, a peak outside the band still gives some quality for a broad signal (sunlight) and none for a narrow one. Right scale?
-6. **First planet scan by sensor.** Diffraction-limited optics resolve planets from very far (an S50 gives 100 elements across Earth at 3.7 AU in visible light). Is a 100-element gate plus quality enough, or should a ship sensor have a seeing/pointing floor so a scan needs a trip?
-7. **Scan kick-off bug.** By reading the code, ships built after the start never get a sensor scan scheduled (see the missile findings; not confirmed in a game). Fix now (step 1 of the missile plan), or with the missile work?
-8. **Processing gain tech.** `tech-coherent-processing` from 1e6 to 1e9 in six levels (×1.33 echo range per level), as in the active plan. Right range?
+1. **The gap below radio.** A band in the gap between the infrared detectors and 1 mm is blind: Detector Coverage scales Efficiency. The designer lets the player make such a design and shows the coverage. Should creating it be refused instead? That needs a validation hook in the designer and in `CreateComponentDesignCommand`.
+2. **Process heat factor.** 10 × a production line's draw puts Earth at 1.04e8 W, still led by its 8,000 people (8e7 W). Is that loud enough for industry, or should the factor be higher, or per industry type (a refinery hotter than a shipyard)?
+3. **Warp Tech sensors.** Earth gets one 7-14 µm Thermal Scanner (5,000 m²). It hears Earth-sized colonies at about 0.35 AU and a 1,000,000-person colony at several AU. The S50 stays optical. Should ships also get a small IR design at the start, now or with phase 2b (ship IR signatures)?

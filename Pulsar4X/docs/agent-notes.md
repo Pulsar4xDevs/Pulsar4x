@@ -72,6 +72,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-13. Fixed with the warhead split: the lists name the six `missile-warhead-*` templates' log sliders (and the suite's Proximity Standoff); the three slider-list tests pass.
 
+### Entities that gain a sensor after the start never scan
+
+2026-12-14, `sensor-rework`. Fixed: `SensorTools.SetInstances` and `SensorAbilityDB.OnSetToEntity` (a jump to another system) queue a scan through `SensorScan.QueueScan` unless one is queued, and `SensorScan` re-queues only when none is. Missiles still do not scan (missile plan). `SensorScanKickOffTests`.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -165,10 +169,10 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 
 2026-12-13. `GlobalUIState` sets it with `SDL.CreateRenderer(window, "pulsar4x")`, but `SDL3Window` already made the window's renderer with `SDL_CreateWindowAndRenderer`, and SDL refuses a second ("Renderer already associated with window"; "pulsar4x" is not a driver name either). Anything drawn or made on it does nothing. It blanked the Hit Replay canvas, which now uses `ViewPort.Renderer` (`SandSimPluginTests.ARealSandSimReplay_DrawsItsGridOnTheCanvas_…`). `DistanceRuler` still draws its measuring line with it, so that line has never shown. Pointing the property at `ViewPort.Renderer` would make that line draw, but it is drawn mid-ImGui-frame before `RenderClear`, and its `SetRenderDrawColor(255,255,255,255)` would make every later clear white. Not fixed.
 
-### Entities that gain a sensor after the start never scan
-
-2026-12-14. Found by reading the code on `sensor-rework` (missile guidance investigation), not confirmed in a game. `SensorScan` is started only by `Game.PostNewGameInitialization` for entities that already have a `SensorAbilityDB`, then reschedules itself (`SensorScan.ProcessEntity`). `SensorReceiverAtb.OnComponentInstallation` → `SensorTools.SetInstances` creates the `SensorAbilityDB` for a ship built later, a refit, a colony that installs a sensor, or a Passive/Active missile, but nothing schedules its first scan. A fix: schedule a `SensorScan` interrupt when `SetInstances` creates the blob, without doubling the start-up pass. Plan step 1 in [sensor-rework.md](plans/sensor-rework.md), "Missile guidance and fire control". Not fixed.
-
 ### TechTreeFoundationTests: tech-compressed-air is a root
 
-2026-12-14. On `sensor-rework`, `TechTreeFoundationTests.TheRoots_AreTheSevenFoundations_AndTheDeferredWeaponTechs` and `TheTree_HasNoCycle_AndEveryTechHangsUnderAFoundationOrAWeaponRoot` fail: `tech-compressed-air` (added by the launcher rework, 711c2131a) hangs under no foundation. The failure names only that tech; not checked on a clean base. Not fixed.
+2026-12-14. `TechTreeFoundationTests.TheRoots_AreTheSevenFoundations_AndTheDeferredWeaponTechs` and `TheTree_HasNoCycle_AndEveryTechHangsUnderAFoundationOrAWeaponRoot` fail: `tech-compressed-air` (added by the launcher rework, 711c2131a) hangs under no foundation. They fail the same way on `6103cb167`, the base of `sensor-rework`, so the sensor techs did not cause it. Not fixed.
+
+### Ceres fight one-hour step times out
+
+2026-12-14. `CombatMapFixesTests.OneHourStep_OfTheCeresFight_RunsInSeconds_AndLeavesNoSpentMissilesOrStackedScans` hits its 10-minute timeout on `sensor-rework` at `e81db126b` (a clean worktree, before the scan kick-off fix) and with the fix. Not looked into; the scan-count part of it is covered by `SensorScanKickOffTests`.
