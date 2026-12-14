@@ -5,6 +5,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
+using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -364,8 +365,12 @@ public static class GameSetup
             ExpanseFlashpointStart.Apply(game, modDataStore, playerFaction, startingSystem, request.SpeciesId, request.ColonyId);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
+        // A scenario's DoomAsteroidDays (the "about to hit" test start) brings the impact days away, already detected (below).
+        double? doomDays = modDataStore.ScenarioDefaultStart?.DoomAsteroidDays;
+        Entity? doomAsteroid = null;
         if (request.EleStart && !request.SystemId.Equals("random"))
-            AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody, request.DoomAsteroidYears);
+            doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
+                doomDays is { } days ? days / 365.25 : request.DoomAsteroidYears);
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);
@@ -384,6 +389,10 @@ public static class GameSetup
                 "tech-category-power-propulsion"
             ));
         }
+
+        // After the starting people, so the administrator gives the alert.
+        if (doomAsteroid != null && doomDays != null)
+            DoomAsteroidComms.Detected(doomAsteroid, playerFaction.Id, game.TimePulse.GameGlobalDateTime);
 
         game.PostNewGameInitialization();
 

@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Comms;
 using Pulsar4X.Engine;
+using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
@@ -37,7 +38,8 @@ public static class DoomAsteroidComms
 
     /// <summary>
     /// Records <paramref name="factionId"/> as knowing about the rock and posts the administrator's alert. Each faction
-    /// is alerted once. True when this call was the first detection.
+    /// is alerted once. True when this call was the first detection. Also publishes <see cref="EventType.DoomAsteroidDetected"/>
+    /// for the faction, which stops the clock when its event log halts on it (the client turns that on for the player).
     /// </summary>
     public static bool Detected(Entity asteroid, int factionId, DateTime now)
     {
@@ -46,6 +48,9 @@ public static class DoomAsteroidComms
             return false;
         doom.DetectedBy[factionId] = now;
         CommsBriefings.AsteroidAlert(faction, asteroid, now);
+        asteroid.Manager.Game.Events.Publish(Event.Create(EventType.DoomAsteroidDetected, now,
+            $"{asteroid.GetName(factionId)} detected on a collision course with {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}",
+            factionId, asteroid.Manager.ManagerID, asteroid.Id));
         return true;
     }
 
@@ -140,12 +145,14 @@ public static class DoomAsteroidComms
     /// <summary>
     /// The rock was deflected, shattered or hit: the administrator tells every faction that knew about it, the faction
     /// whose weapons did it (<paramref name="byFactionId"/>), and, on impact, every faction with a colony on the target.
+    /// Returns the factions told (empty while it is still a threat).
     /// </summary>
-    public static void Outcome(Entity asteroid, int? byFactionId, DateTime now)
+    public static List<int> Outcome(Entity asteroid, int? byFactionId, DateTime now)
     {
         var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        var briefed = new List<int>();
         if (doom.IsThreat)
-            return;
+            return briefed;
         var game = asteroid.Manager.Game;
         var told = new HashSet<int>(doom.DetectedBy.Keys);
         told.UnionWith(doom.AlienTechFoundBy.Keys);
@@ -162,7 +169,11 @@ public static class DoomAsteroidComms
         foreach (int factionId in told)
         {
             if (game.Factions.TryGetValue(factionId, out var faction) && faction != game.GameMasterFaction)
+            {
                 CommsBriefings.DoomAsteroidOutcome(faction, asteroid, now);
+                briefed.Add(factionId);
+            }
         }
+        return briefed;
     }
 }

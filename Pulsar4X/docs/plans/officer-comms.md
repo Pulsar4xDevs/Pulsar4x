@@ -16,5 +16,5 @@ Built 2026-12-14 on branch `advisor-comms`, tests pass (`OfficerCommsTests`), **
 
 1. Steps are C# data in `TutorialDirector.Steps`. Move them to basemod JSON?
 2. The toolbar button reuses the Commanders icon. A comms icon?
-3. Should the asteroid alert (now wired, [doom-asteroid-comms.md](doom-asteroid-comms.md)) pause the clock, like an event halt?
+3. ~~Should the asteroid alert pause the clock?~~ Decided 2026-12-14: detection and impact pause for the player, through event-log halts ([doom-asteroid-comms.md](doom-asteroid-comms.md)).
 4. Who speaks when there are many colonies: the home colony's administrator always, or the colony the message is about (already supported by `about`)?

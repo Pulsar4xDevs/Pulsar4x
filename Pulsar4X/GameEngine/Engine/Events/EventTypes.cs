@@ -142,6 +142,8 @@ namespace Pulsar4X.Events
         DoomAsteroidAverted,
         /// <summary>A doom asteroid hit its target (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidProcessor"/>).</summary>
         DoomAsteroidImpact,
+        /// <summary>A faction first saw a doom asteroid (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected"/>).</summary>
+        DoomAsteroidDetected,
         #endregion
     }
 }

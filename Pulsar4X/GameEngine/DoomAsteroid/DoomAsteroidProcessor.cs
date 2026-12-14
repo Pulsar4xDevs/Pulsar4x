@@ -65,10 +65,11 @@ public class DoomAsteroidProcessor : IHotloopProcessor
         var outcome = EarthImpactSlice.Resolve(game.Damage, doom, doom.TargetBodyId, doom.TargetName, at, capture: true,
             unchecked((ulong)asteroid.Manager.RNG.NextInt64()));
         double energyMt = 0.5 * doom.MassKg * doom.ImpactSpeedMs * doom.ImpactSpeedMs / 4.184e15;
+        // The briefed factions get the event too, so a faction log that halts on it (the player's, in the client) stops the clock.
+        var briefed = DoomAsteroidComms.Outcome(asteroid, null, at);
         game.Events.Publish(Event.Create(EventType.DoomAsteroidImpact, at,
             $"{asteroid.GetDefaultName()} hit {doom.TargetName} at {doom.ImpactSpeedMs / 1000:N1} km/s: about {energyMt:N0} megatons "
-            + $"(impact replay #{outcome.ReplaySequence})", null, asteroid.Manager.ManagerID, asteroid.Id));
-        DoomAsteroidComms.Outcome(asteroid, null, at);
+            + $"(impact replay #{outcome.ReplaySequence})", null, asteroid.Manager.ManagerID, asteroid.Id, briefed));
         return true;
     }
 }

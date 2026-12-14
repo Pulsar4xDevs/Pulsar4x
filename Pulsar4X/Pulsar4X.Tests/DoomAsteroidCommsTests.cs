@@ -11,6 +11,7 @@ using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Engine;
+using Pulsar4X.Events;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
@@ -96,6 +97,30 @@ public class DoomAsteroidCommsTests
 
         Assert.That(DoomAsteroidComms.CanSee(rock, nobody), Is.False);
         Assert.That(DoomAsteroidComms.CanSee(rock, _player), Is.True);
+    }
+
+    [Test]
+    public void SeeingTheRock_PausesThePlayersClock_Once_WhenItsLogHaltsOnIt()
+    {
+        var log = _player.GetDataBlob<FactionInfoDB>().EventLog;
+        log.SetHaltsOn(EventType.DoomAsteroidDetected, true);
+        try
+        {
+            _game.TimePulse.TimeStep(Now); // clears any earlier pause reason without moving the clock
+            var rock = Rock(0.01);
+
+            new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
+            new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
+
+            var reason = _game.TimePulse.GetPauseReason(_player.Id);
+            Assert.That(reason?.Event.EventType, Is.EqualTo(EventType.DoomAsteroidDetected));
+            Assert.That(reason!.Event.EntityId, Is.EqualTo(rock.Id));
+            Assert.That(reason.OthersCount, Is.EqualTo(0), "paused once");
+        }
+        finally
+        {
+            log.SetHaltsOn(EventType.DoomAsteroidDetected, false);
+        }
     }
 
     [Test]
