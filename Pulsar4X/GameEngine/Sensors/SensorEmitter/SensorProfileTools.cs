@@ -7,6 +7,7 @@ using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Industry;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 
@@ -77,15 +78,24 @@ public static class SensorProfileTools
     /// <summary>Share of a colony's waste heat that leaves as radio (communications, radar, leakage).</summary>
     public const double ColonyRadioShare = 0.0001;
 
+    /// <summary>
+    /// Fuel a production line burns (furnaces, kilns, smelters, reactions) per unit of the electricity it draws, as heat.
+    /// A stand-in: recipes give only their electrical job energy (EnergyCost, kWh, spent inside the line's draw) and do
+    /// not say which inputs are burnt rather than built in, nor their heating value. Real heavy industry takes most of its
+    /// energy from fuel, about three times its electricity, so a line's heat is its draw plus three times its draw.
+    /// Replace with the recipes' own fuel energy if they ever carry it.
+    /// </summary>
+    public const double ProcessFuelFactor = 3;
+
     /// <summary>Temperature of a colony's waste heat, kelvin. Its IR peaks near 10 µm.</summary>
     public const double ColonyWasteHeat_K = 300;
 
     /// <summary>
-    /// Sets a colony's emissions from its population and power: total power is people × <see cref="ColonyPowerPerPerson_W"/>
-    /// plus its plants' generation (<see cref="ColonyPowerDB.Generation_kW"/>). Nearly all of it is IR waste heat at
-    /// <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light and
-    /// <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and hourly by
-    /// <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities come later.
+    /// Sets a colony's emissions from its population and its installations (<see cref="ColonyHeat_W"/>). Nearly all of it
+    /// is IR waste heat at <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light (city
+    /// lights) and <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and
+    /// hourly by <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities
+    /// come later.
     /// </summary>
     public static void SetColonyEmissions(Entity colony)
     {
@@ -96,12 +106,7 @@ public static class SensorProfileTools
         }
         profile.EmittedEMSpectra.Clear();
 
-        double people = 0;
-        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
-            people += count;
-        double power_W = people * ColonyPowerPerPerson_W;
-        if (colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
-            power_W += grid.Generation_kW * 1000;
+        double power_W = ColonyHeat_W(colony);
         if (power_W <= 0)
             return;
 
@@ -120,6 +125,73 @@ public static class SensorProfileTools
                 Magnitude = magnitude_W,
             });
         }
+    }
+
+    /// <summary>
+    /// A colony's waste heat, watts. Every watt of energy the colony uses ends as heat once:
+    /// <list type="bullet">
+    /// <item>people × <see cref="ColonyPowerPerPerson_W"/> (homes, transport). This includes household power, so the
+    /// grid's life-support line (the survival share of it) is not added again;</item>
+    /// <item>each other grid line's current draw (<see cref="ColonyPowerConsumer.Draw_kW"/>: a busy facility its
+    /// nameplate, an idle one a fifth of it), scaled by how much of its tier's demand the grid meets. A production line's
+    /// draw is counted here once, with the rest of its design's installations;</item>
+    /// <item>production lines (factories, refineries, shipyards) also burn fuel: <see cref="ProcessFuelFactor"/> × their
+    /// draw, so it follows the line's work;</item>
+    /// <item>the grid's transmission loss on what it serves, served × (1/grid efficiency - 1);</item>
+    /// <item>each fuel plant's own loss, output × (1/η - 1), with the plants run at the share of their output the demand
+    /// takes.</item>
+    /// </list>
+    /// The plants' electric output is not counted on its own: it is the consumers' draw plus the grid loss.
+    /// </summary>
+    public static double ColonyHeat_W(Entity colony)
+    {
+        double people = 0;
+        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
+            people += count;
+        double heat_W = people * ColonyPowerPerPerson_W;
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
+            return heat_W;
+
+        colony.TryGetDataBlob<ComponentInstancesDB>(out var instances);
+        var productionDesigns = new HashSet<string>();
+        if (instances != null && colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+        {
+            foreach (var lineId in industry.ProductionLines.Keys)
+            {
+                if (instances.AllComponents.TryGetValue(lineId, out var facility))
+                    productionDesigns.Add(facility.Design.UniqueID);
+            }
+        }
+        double served_W = 0;
+        foreach (var consumer in grid.Consumers)
+        {
+            double share = grid.TierSatisfaction.TryGetValue(consumer.Tier, out var met) ? Math.Clamp(met, 0, 1) : 1;
+            double draw_W = consumer.Draw_kW * share * 1000;
+            served_W += draw_W;
+            if (consumer.DesignId == ColonyPowerProcessor.LifeSupportLineId)
+                continue; // inside the people's figure
+            heat_W += draw_W;
+            if (productionDesigns.Contains(consumer.DesignId))
+                heat_W += draw_W * ProcessFuelFactor;
+        }
+        if (grid.GridEfficiency > 0 && grid.GridEfficiency < 1)
+            heat_W += served_W * (1 / grid.GridEfficiency - 1);
+
+        double plantLoad = grid.Delivered_kW > 0 ? Math.Clamp(grid.Demand_kW / grid.Delivered_kW, 0, 1) : 0;
+        if (plantLoad > 0 && instances != null)
+        {
+            foreach (var plant in grid.Plants)
+            {
+                if (plant.Kind != ColonyPowerPlantKind.Fuel || plant.Output_kW <= 0)
+                    continue;
+                foreach (var (design, _) in instances.DesignsAndComponentCount)
+                {
+                    if (design.UniqueID == plant.DesignId && design.TryGetAttribute<PowerPlantAtb>(out var atb) && atb.Efficiency > 0)
+                        heat_W += plant.Output_kW * plantLoad * (1 / atb.Efficiency - 1) * 1000;
+                }
+            }
+        }
+        return heat_W;
     }
 
     /// <summary>Reflections weaker than this, watts, are dropped.</summary>

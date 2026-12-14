@@ -1486,8 +1486,8 @@
       "UniqueID": "missile-electronics-suite",
       "Name": "Missile Electronics Suite",
       "Formulas": {
-        "Description": "Sensor components for missiles",
-        "Mass": "10",
+        "Description": "Fuze and guidance for a missile: none (dumbfire), a data link to the launching ship, a passive seeker, an active seeker, or a mix",
+        "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 600",
         "HTK": "0.5",
         "CrewReq": "0",
@@ -1575,19 +1575,65 @@
       "Properties": [
         {
           "Name": "Guidance Type",
-          "DescriptionFormula": "''",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.GuidanceTypes",
-          "MaxFormula": "TechLevel('tech-guidance') + 3",
+          "DescriptionFormula": "'The old single guidance choice (0 dumbfire, 1 parent, 2 passive, 3 active). A design saved before the checkboxes sets it, and the checkboxes follow it.'",
+          "GuiHint": "None",
           "MinFormula": "0",
+          "MaxFormula": "3",
           "StepFormula": "1",
           "PropertyFormula": "0"
+        },
+        {
+          "Name": "Parent Data Link",
+          "DescriptionFormula": "'A data link to the launching ship: while within the link range, and while the launcher's fire control holds its track, the missile steers on that track. Its mass grows with the square of the range. With no box ticked the missile is dumbfire: it flies to the intercept point worked out at launch.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 1, 1, 0)"
+        },
+        {
+          "Name": "Passive Seeker",
+          "DescriptionFormula": "'The missile's own receiver (the band and antenna below): it steers on its own detections of the target from where it is, hearing what the target emits and reflects. Silent. Combines with the data link.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 2, 1, 0)"
+        },
+        {
+          "Name": "Active Seeker",
+          "DescriptionFormula": "'The receiver plus a torch: lights the target and sees the echo, so it finds a dark target, but the target hears the torch long before the echo comes back. The torch goes on near the end of the flight.'",
+          "GuiHint": "GuiCheckbox",
+          "MinFormula": "0",
+          "MaxFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "if(PropertyValue('Guidance Type') = 3, 1, 0)"
+        },
+        {
+          "Name": "Data Link Range",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
+          "DescriptionFormula": "'How far from the launching ship the link reaches, km.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "10000000",
+          "MinFormula": "100",
+          "StepFormula": "100",
+          "LogScale": true,
+          "PropertyFormula": "10000"
+        },
+        {
+          "Name": "Data Link Mass",
+          "Units": "kg",
+          "GuiIsEnabledFormula": "if(PropertyValue('Parent Data Link') = 1, true, false)",
+          "DescriptionFormula": "'0.5 kg, plus 0.5 kg x (range / 10,000 km) squared: a link twice as long needs four times the transmitter and antenna.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Parent Data Link') = 1, 0.5 + 0.5 * Pow(PropertyValue('Data Link Range') / 10000, 2), 0)"
         },
         {
           "Name": "Target Class",
           "DescriptionFormula": "'Ship: goes for ships. Missile: an anti-missile interceptor, fired by point defence at incoming missiles. Any: either'",
           "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.MissileTargetClass",
+          "EnumTypeName": "Pulsar4X.DataStructures.MissileTargetClass",
           "MaxFormula": "2",
           "MinFormula": "0",
           "StepFormula": "1",
@@ -1597,7 +1643,7 @@
           "Name": "Trigger Type",
           "DescriptionFormula": "'The missile fuze. Contact: on hitting the target. Prox: inside the Proximity Standoff. Timer: at the predicted intercept. A bomb-pumped laser fires at its own Detonation Standoff, a submunition bay releases at its Release Range, and APHE and HESH warheads need contact'",
           "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName" : "Pulsar4X.DataStructures.TriggerTypes",
+          "EnumTypeName": "Pulsar4X.DataStructures.TriggerTypes",
           "MaxFormula": "TechLevel('tech-triggers') + 3",
           "MinFormula": "0",
           "StepFormula": "1",
@@ -1607,7 +1653,7 @@
           "Name": "Proximity Standoff",
           "Units": "m",
           "DescriptionFormula": "'With a Prox trigger an HE or shaped charge warhead goes off this far from the target. Small (10-30 m) suits an anti-missile interceptor'",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Trigger Type') = 2, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Trigger Type') = 2, true, false)",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "10000",
           "MinFormula": "1",
@@ -1617,7 +1663,7 @@
         },
         {
           "Name": "Antenna Size",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "m^2",
           "DescriptionFormula": "'Gives an effective area of:  '",
           "GuiHint": "GuiSelectionMaxMin",
@@ -1629,45 +1675,71 @@
         },
         {
           "Name": "Effective Size",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "m^2",
           "GuiHint": "None",
           "PropertyFormula": "PropertyValue('Antenna Size') * TechData('tech-antenna-efficiency')"
         },
-
         {
-          "Name": "Ideal Detection Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Name": "Min Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'The wavelength this sensor is most efficient at detecting'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "1e12",
-          "MinFormula": "0.01",
+          "DescriptionFormula": "'The band the seeker receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency). The track runs over the wavelengths your detector techs reach; until Bolometers the stretch between the infrared and radio (1 mm) is greyed out, and a band may not lie in it or span it.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Detection Wavelength",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth') * PropertyValue('Ideal Detection Wavelength')",
+          "GapMinFormula": "if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))",
+          "GapMaxFormula": "if(TechLevel('tech-detector-radio') > 0, if(TechLevel('tech-detector-bolometer') > 0, 0, 1000000), 0)",
           "StepFormula": "1",
           "LogScale": true,
-          "PropertyFormula": "470"
+          "PropertyFormula": "465"
+        },
+        {
+          "Name": "Max Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "StepFormula": "1",
+          "PropertyFormula": "475"
+        },
+        {
+          "Name": "Ideal Detection Wavelength",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'The middle of the band, where the seeker is most sensitive'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Min Detection Wavelength') + PropertyValue('Max Detection Wavelength')) / 2"
         },
         {
           "Name": "Detection Bandwidth",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'How far from the ideal wavelength will this still detect a signal'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "TechData('tech-antenna-bandwidth')",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "1"
+          "DescriptionFormula": "'Width of the band (at least 1 nm)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
+        },
+        {
+          "Name": "Detector Coverage",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Share of the band your detectors cover. Radio receivers (from 1 mm up) do not join the infrared detectors until Bolometers are researched: a new band may not touch that gap, so this is below 1 only for an older design that does: the part in the gap collects nothing, and Efficiency falls with it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength') < 1, 1, Min(1, (Max(0, Min(PropertyValue('Max Detection Wavelength'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100))))) - PropertyValue('Min Detection Wavelength')) + if(TechLevel('tech-detector-radio') > 0, Max(0, PropertyValue('Max Detection Wavelength') - Max(PropertyValue('Min Detection Wavelength'), 1000000)), 0)) / (PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))))"
         },
         {
           "Name": "Efficiency",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the ideal wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -1675,7 +1747,7 @@
         },
         {
           "Name": "Sensitivity at Worst Wavelength",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "W",
           "DescriptionFormula": "'Smallest signal this can detect at the worst wavelength, lower is better.'",
           "GuiHint": "GuiTextDisplay",
@@ -1683,7 +1755,7 @@
         },
         {
           "Name": "Resolution",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "MegaPixel",
           "DescriptionFormula": "'How much detail it can get from a detection. affects likelyhood of component detection etc. '",
           "GuiHint": "GuiSelectionMaxMin",
@@ -1695,7 +1767,7 @@
         },
         {
           "Name": "Scan Time",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
           "Units": "s",
           "DescriptionFormula": "'how long it takes to complete a full scan'",
           "GuiHint": "GuiSelectionMaxMin",
@@ -1706,25 +1778,75 @@
           "PropertyFormula": "3600"
         },
         {
+          "Name": "Seeker Torch Power",
+          "Units": "W",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Power of the active seeker's torch, W, at the middle of its band. The acquisition range grows as its fourth root; the target hears it as its square root.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Seeker Beam Solid Angle",
+          "Units": "sr",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'The torch beam: the antenna diffraction limit squared, never below 1e-6 sr.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(0.000001, Pow(1.22 * PropertyValue('Ideal Detection Wavelength') * 0.000000001 / Sqrt(4 * PropertyValue('Antenna Size') / 3.14159265359), 2))"
+        },
+        {
+          "Name": "Processing Gain",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Coherent processing gain on its own echoes (Coherent Processing tech).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-coherent-processing')"
+        },
+        {
+          "Name": "Active Acquisition Range",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Range at which the active seeker sees the echo of a 300 m² hull of albedo 0.5.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Seeker Torch Power') * 150 * PropertyValue('Processing Gain') / (4 * 3.14159265359 * PropertyValue('Seeker Beam Solid Angle') * PropertyValue('Sensitivity at Ideal Wavelength')), 0.25) / 1000"
+        },
+        {
+          "Name": "Seeker Torch Heard At",
+          "Units": "km",
+          "GuiIsEnabledFormula": "if(PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'Range at which an S50-class ship sensor (8.1e-13 W/m², in band) hears the seeker torch.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt(PropertyValue('Seeker Torch Power') / (PropertyValue('Seeker Beam Solid Angle') * 0.00000000000081)) / 1000"
+        },
+        {
+          "Name": "Seeker Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'A seeker: 1 kg plus 0.5 kg per m² of antenna; an active seeker adds 1 kg per kW of torch. Nothing without a seeker.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, 1 + 0.5 * PropertyValue('Antenna Size'), 0) + if(PropertyValue('Active Seeker') = 1, PropertyValue('Seeker Torch Power') / 1000, 0)"
+        },
+        {
           "Name": "Mass",
           "Units": "kg",
-          "DescriptionFormula": "'Mass Calculation'",
+          "DescriptionFormula": "'10 kg of autopilot and fuze, plus the data link and the seeker'",
           "GuiHint": "None",
-          "PropertyFormula": "90 + 10 * PropertyValue('Antenna Size') * PropertyValue('Antenna Size')"
+          "PropertyFormula": "10 + PropertyValue('Data Link Mass') + PropertyValue('Seeker Mass')"
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(int GuidanceTypeEnumValue, int TargetClass, int TriggerType, double ProximityStandoff_m)'",
+          "DescriptionFormula": "'(int TargetClass, int TriggerType, double ProximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Guidance Type'), PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Target Class'), PropertyValue('Trigger Type'), PropertyValue('Proximity Standoff'), PropertyValue('Parent Data Link'), PropertyValue('Passive Seeker'), PropertyValue('Active Seeker'), PropertyValue('Data Link Range') * 1000)",
           "AttributeType": "Pulsar4X.Weapons.ElectronicsSuite"
         },
         {
           "Name": "SensorDatablobArguments",
-          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
-          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime)'",
+          "GuiIsEnabledFormula": "if(PropertyValue('Passive Seeker') = 1 || PropertyValue('Active Seeker') = 1, true, false)",
+          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double torchPower_W, double beamSolidAngle_sr, double processingGain)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Active Seeker') * PropertyValue('Seeker Torch Power'), PropertyValue('Seeker Beam Solid Angle'), PropertyValue('Processing Gain'))",
           "AttributeType": "Pulsar4X.Sensors.SensorReceiverAtb"
         }
       ]

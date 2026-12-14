@@ -1,3 +1,4 @@
+using System;
 using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine;
@@ -40,6 +41,21 @@ namespace Pulsar4X.Sensors
         /// Solar arrays use the same code as sensor detection.
         /// </summary>
         [JsonProperty] public bool IsEnergyGen { get; internal set; } = false;
+
+        /// <summary>
+        /// Power of the active sensor's torch, W, emitted at this receiver's band (<see cref="ActiveSensorMath"/>). 0: a
+        /// passive sensor. While the component is on, the torch is an emission on the owner's profile, heard by everyone.
+        /// </summary>
+        [JsonProperty] public double TorchPower_W { get; internal set; }
+
+        /// <summary>Beam solid angle of the torch, sr.</summary>
+        [JsonProperty] public double BeamSolidAngle_sr { get; internal set; }
+
+        /// <summary>Coherent processing gain on the torch's own echoes (tech-coherent-processing). Not applied to anything else.</summary>
+        [JsonProperty] public double ProcessingGain { get; internal set; } = 1;
+
+        /// <summary>True for an active sensor: it has a torch.</summary>
+        [JsonIgnore] public bool IsActive => TorchPower_W > 0 && BeamSolidAngle_sr > 0;
     
 
 
@@ -80,6 +96,16 @@ namespace Pulsar4X.Sensors
             ScanTime = (int)scanTime;
         }
         
+        /// <summary>An active sensor: the passive receiver plus a torch of <paramref name="torchPower_W"/> into <paramref name="beamSolidAngle_sr"/>, with <paramref name="processingGain"/> on its own echoes.</summary>
+        public SensorReceiverAtb(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime,
+            double torchPower_W, double beamSolidAngle_sr, double processingGain)
+            : this(peakWaveLength, bandwidth, bestSensitivity, worstSensitivity, resolution, scanTime)
+        {
+            TorchPower_W = Math.Max(0, torchPower_W);
+            BeamSolidAngle_sr = beamSolidAngle_sr;
+            ProcessingGain = Math.Max(1, processingGain);
+        }
+
         public SensorReceiverAtb(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double efficency)
         {
             //TODO:  should make this component invalid.
@@ -112,6 +138,9 @@ namespace Pulsar4X.Sensors
             WorstSensitivity_W = db.WorstSensitivity_W;
             Resolution = db.Resolution;
             ScanTime = db.ScanTime;
+            TorchPower_W = db.TorchPower_W;
+            BeamSolidAngle_sr = db.BeamSolidAngle_sr;
+            ProcessingGain = db.ProcessingGain;
         }
         
 

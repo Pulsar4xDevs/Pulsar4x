@@ -30,6 +30,10 @@ namespace Pulsar4X.Weapons
     /// once, so it neither detonates nor releases anything. All draws come from a <see cref="Pcg32Random"/> seeded
     /// from the defender and the time.
     ///
+    /// A defender engages only missiles it sees (<see cref="MissileTargeting.Sees"/>: a faction sensor contact, a missile
+    /// aimed at its side or fired by a ship its side sees, or one of its own sensors detecting the missile now), not
+    /// every missile in the system.
+    ///
     /// Missiles are taken in the order of the ship's <see cref="PointDefenceDB.Priority"/> (default: most urgent first).
     /// After the mounts, launchers loaded with anti-missile interceptors fire at what is left, as the ship's
     /// <see cref="PointDefenceDB.Doctrine"/> allows (see <see cref="LaunchInterceptors"/>). Missiles flying at missiles
@@ -132,6 +136,9 @@ namespace Pulsar4X.Weapons
                 foreach (var m in incoming)
                 {
                     if (!m.Entity.IsValid || !IsHostile(manager.Game, defender.FactionOwnerID, m.Entity.FactionOwnerID))
+                        continue;
+                    // Only missiles the defender knows of: its faction's contacts or its own sensors now.
+                    if (!MissileTargeting.Sees(defender, m.Entity))
                         continue;
                     bool atSelf = m.Guidance.TargetId == defender.Id;
                     bool defended = !atSelf && IsDefended(manager.Game, defender.FactionOwnerID, m.Target);

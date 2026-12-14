@@ -343,7 +343,7 @@ namespace Pulsar4X.Client
 
         void GuidanceSection()
         {
-            DisplayHelpers.Header("Guidance / Sensor", "The electronics suite: dumbfire, parent-guided, passive or active seeker.");
+            DisplayHelpers.Header("Guidance / Sensor", "The electronics suite: any of a data link to the launcher, a passive seeker and an active seeker; none is dumbfire.");
             if (PartCombo("##guidance", _guidance, _draft.Guidance, true, out var picked))
             {
                 _draft.Guidance = picked;
@@ -351,7 +351,13 @@ namespace Pulsar4X.Client
             }
             if (_draft.Guidance != null && _draft.Guidance.TryGetAttribute<ElectronicsSuite>(out var suite))
             {
-                ImGui.TextColored(Styles.DescriptiveColor, $"Guidance: {suite.GuidenceType}, targets {suite.TargetClass}, {_draft.Guidance.MassPerUnit} kg");
+                string guidanceText = suite.IsDumbfire ? "dumbfire" : string.Join(" + ", new[]
+                {
+                    suite.ParentLink ? $"data link {suite.LinkRange_m / 1000:N0} km" : null,
+                    suite.PassiveSeeker ? "passive seeker" : null,
+                    suite.ActiveSeeker ? "active seeker" : null,
+                }.Where(s => s != null));
+                ImGui.TextColored(Styles.DescriptiveColor, $"Guidance: {guidanceText}, targets {suite.TargetClass}, {_draft.Guidance.MassPerUnit} kg");
                 string fuzeText = suite.Trigger switch
                 {
                     null => "none set (an older suite): the warheads use their own triggers",

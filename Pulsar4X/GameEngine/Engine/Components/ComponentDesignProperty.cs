@@ -113,6 +113,11 @@ namespace Pulsar4X.Components
             }
             if (!string.IsNullOrEmpty(_templateSD.MaxRangeFormula))
                 MaxRangeFormula = new ChainedExpression(_templateSD.MaxRangeFormula, this, factionDataStore, factionTech);
+            if (!string.IsNullOrEmpty(_templateSD.GapMinFormula) && !string.IsNullOrEmpty(_templateSD.GapMaxFormula))
+            {
+                GapMinFormula = new ChainedExpression(_templateSD.GapMinFormula, this, factionDataStore, factionTech);
+                GapMaxFormula = new ChainedExpression(_templateSD.GapMaxFormula, this, factionDataStore, factionTech);
+            }
             if (_templateSD.AttributeType != null)
             {
                 AttributeType = Type.GetType(_templateSD.AttributeType);
@@ -366,6 +371,23 @@ namespace Pulsar4X.Components
             if (MaxRangeFormula == null) return;
             MaxRangeFormula.Evaluate();
             MaxRangeValue = MaxRangeFormula.DResult;
+        }
+
+        /// <summary>
+        /// For GuiSelectionMinMaxRange: the uncovered stretch of the track (see <see cref="RangeGap"/>). No gap
+        /// while GapMaxValue is not above GapMinValue.
+        /// </summary>
+        public double GapMinValue = 0;
+        public double GapMaxValue = 0;
+        internal ChainedExpression GapMinFormula { get; set; }
+        internal ChainedExpression GapMaxFormula { get; set; }
+        public void SetGap()
+        {
+            if (GapMinFormula == null || GapMaxFormula == null) return;
+            GapMinFormula.Evaluate();
+            GapMaxFormula.Evaluate();
+            GapMinValue = GapMinFormula.DResult;
+            GapMaxValue = GapMaxFormula.DResult;
         }
 
         internal object[] AtbConstrArgs { get; set; }

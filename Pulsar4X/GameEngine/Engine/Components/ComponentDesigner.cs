@@ -182,6 +182,7 @@ namespace Pulsar4X.Components
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
+                    case GuiHint.GuiCheckbox:
                     {
                         _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(int), designAttribute.Value));
                         break;
@@ -277,6 +278,27 @@ namespace Pulsar4X.Components
             SetEnergyCost();
             SetResourceCosts();
 
+        }
+
+        /// <summary>
+        /// Why a range pair's band breaks its uncovered stretch (<see cref="RangeGap"/>: a handle inside it, or a
+        /// band across it), or null when every enabled pair keeps it. The server refuses such a design.
+        /// </summary>
+        public string? RangeGapProblem()
+        {
+            foreach (var low in ComponentDesignProperties.Values)
+            {
+                if (low.GuiHint != GuiHint.GuiSelectionMinMaxRange || string.IsNullOrEmpty(low.PairedPropertyName)
+                    || !low.IsEnabled
+                    || !ComponentDesignProperties.TryGetValue(low.PairedPropertyName, out var high))
+                    continue;
+                low.SetGap();
+                string? problem = RangeGap.Problem(low.Value, high.Value, low.GapMinValue, low.GapMaxValue);
+                if (problem != null)
+                    return $"{low.Name} to {high.Name} ({low.Value:0.###} to {high.Value:0.###}): {problem}, "
+                        + $"{low.GapMinValue:0.###} to {low.GapMaxValue:0.###}, which nothing researched covers.";
+            }
+            return null;
         }
 
         public string TemplateName

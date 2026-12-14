@@ -191,6 +191,35 @@ namespace Pulsar4X.Engine
             }
         }
 
+        /// <summary>True when <paramref name="actionProcessor"/> is already queued for <paramref name="entity"/>.</summary>
+        internal bool HasEntityInterupt(string actionProcessor, Entity entity)
+        {
+            lock (_lock)
+            {
+                foreach (var qi in _instanceProcessorsQueue)
+                {
+                    if (qi.Item.Item1 == actionProcessor && qi.Item.Item2 == entity)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Queues <paramref name="actionProcessor"/> for <paramref name="entity"/> at the first time it can still run,
+        /// unless one is already queued for it. While the instance processors run, the current sub-step is already
+        /// split off (<see cref="AddEntityInterupt"/> would drop it), so it goes one second later.
+        /// </summary>
+        internal void AddEntityInteruptOnce(string actionProcessor, Entity entity)
+        {
+            if (HasEntityInterupt(actionProcessor, entity))
+                return;
+            var at = NextSafeInterruptTime;
+            if (_instanceProcessorsRunning)
+                at = at.AddSeconds(1);
+            AddEntityInterupt(at, actionProcessor, entity);
+        }
+
         /// <summary>
         /// this type of interupt will attempt to run the action processor on all entities within the system
         /// </summary>

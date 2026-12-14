@@ -103,6 +103,7 @@ namespace Pulsar4X.Engine.Api
                     case GuiHint.GuiSelectionMaxMinInt:
                     case GuiHint.GuiSelectionMinMaxRange:
                     case GuiHint.GuiEnumSelectionList:
+                    case GuiHint.GuiCheckbox:
                         if (property.IsLinkDerived)
                             break; // of a linked pair only the input is replayed
                         if (TryGetNumeric(property, out double value))

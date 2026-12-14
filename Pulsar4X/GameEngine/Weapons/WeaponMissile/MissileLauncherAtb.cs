@@ -116,6 +116,24 @@ namespace Pulsar4X.Weapons
             MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, AssignedOrdnance, count);
         }
 
+        /// <summary>Launches on the track of the launcher's fire control (its <see cref="WeaponState.ParentState"/>), which the missile's data link then follows.</summary>
+        public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
+        {
+            var fc = state.ParentState as FireControlAbilityState;
+            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, AssignedOrdnance, count, fc?.Track, fc?.ID);
+        }
+
+        /// <summary>
+        /// The loaded missile can reach the fire control's track (<see cref="MissileProcessor.InLaunchRange"/>): its Δv and
+        /// the track's age set the range. True with no missile loaded (nothing will launch anyway).
+        /// </summary>
+        public bool InLaunchRange(Entity launchingEntity, FireControlTrack track)
+        {
+            if (AssignedOrdnance == null || !launchingEntity.Manager!.TryGetGlobalEntityById(track.TargetId, out var target) || !target.IsValid)
+                return true;
+            return MissileProcessor.InLaunchRange(launchingEntity, this, AssignedOrdnance, track.Estimate, target, out _);
+        }
+
         public float ToHitChance(Entity launchingEntity, Entity tgtEntity)
         {
             //should change this to 1 or 0 depending if the missile is "in range"

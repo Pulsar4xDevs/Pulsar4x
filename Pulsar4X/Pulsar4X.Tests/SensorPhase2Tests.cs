@@ -116,11 +116,11 @@ public class SensorPhase2Tests
     [Test]
     public void AntennaLaw_SensitivityFallsAsOneOverArea()
     {
-        // Scanner 5,000 m², band 250 nm; S50 5.5 m², band 200 nm. Efficiency is (tech bandwidth / band), so the
-        // threshold ratio is the area ratio times 250 / 200.
+        // Scanner 5,000 m², band 345-595 nm; S50 5.5 m², band 379-579 nm. Efficiency is tech bandwidth / (band / middle
+        // wavelength) (phase 3), so the threshold ratio is the area ratio times the ratio of the fractional bands.
         double scanner = Receiver("default-design-passive-sensor").BestSensitivity_W;
         double s50 = Receiver("default-design-passive-sensor-s50").BestSensitivity_W;
-        Assert.That(s50 / scanner, Is.EqualTo(5000 / 5.5 * 200 / 250).Within(1e-6 * s50 / scanner));
+        Assert.That(s50 / scanner, Is.EqualTo(5000 / 5.5 * (200.0 / 479) / (250.0 / 470)).Within(1e-6 * s50 / scanner));
     }
 
     [Test]
@@ -152,7 +152,7 @@ public class SensorPhase2Tests
         var colony = HomeColony;
         SensorProfileTools.SetColonyEmissions(colony);
         double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
-        double expected = people * SensorProfileTools.ColonyPowerPerPerson_W + colony.GetDataBlob<ColonyPowerDB>().Generation_kW * 1000;
+        double expected = SensorProfileTools.ColonyHeat_W(colony); // people plus installations (phase 3)
 
         var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
         Assert.That(emitted, Has.Count.EqualTo(3));
@@ -179,6 +179,8 @@ public class SensorPhase2Tests
     {
         var scanner = Receiver("default-design-passive-sensor");
         var s50 = Receiver("default-design-passive-sensor-s50");
+        var thermal = Receiver("default-design-thermal-scanner"); // 7-14 µm, the Warp Tech start's HgCdTe scanner
+        var t10 = Receiver("default-design-thermal-sensor-t10"); // 7-14 µm, 10 m², the ships' small IR sensor
         var sunWave = Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm;
         double flux1Au = SensorTools.SolarLuminosity_W * SensorTools.AttenuationFactor(Au);
         double rock_W = flux1Au * Math.PI * 500 * 500 * AsteroidFactory.DoomAlbedo;
@@ -196,9 +198,16 @@ public class SensorPhase2Tests
         SensorProfileTools.SetColonyEmissions(HomeColony);
         var colony = HomeColony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
 
+        // A 300 K hull with the fire-control reference cross section (300 m², a sphere of 1,200 m²), emissivity 0.9: what
+        // a ship's skin would radiate once ships have IR signatures (phase 2b). Waveform as a colony's waste heat.
+        double heatPeak = SensorTools.StarPeakWavelengthNm(300 - 273.15);
+        var heatWave = new EMWaveForm(heatPeak * 0.5, heatPeak, heatPeak * 3);
+        double hull300K_W = 0.9 * 5.670374e-8 * Math.Pow(300, 4) * 4 * 300;
+        double millionColony_W = 1e6 * SensorProfileTools.ColonyPowerPerPerson_W;
+
         string Row(string what, double watts, Func<SensorReceiverAtb, double> range) =>
-            $"| {what} | {watts:E2} W | {range(scanner) / Au:F4} AU | {range(s50) / 1000:N0} km |";
-        TestContext.Out.WriteLine($"scanner {scanner.BestSensitivity_W:E3} W/m², S50 {s50.BestSensitivity_W:E3} W/m²");
+            $"| {what} | {watts:E2} W | {range(scanner) / Au:F4} AU | {range(s50) / 1000:N0} km | {range(thermal) / Au:F4} AU | {range(t10) / 1000:N0} km |";
+        TestContext.Out.WriteLine($"scanner {scanner.BestSensitivity_W:E3} W/m², S50 {s50.BestSensitivity_W:E3} W/m², thermal {thermal.BestSensitivity_W:E3} W/m², T10 {t10.BestSensitivity_W:E3} W/m²");
         TestContext.Out.WriteLine(Row("1 km rock, albedo 0.1, 1 AU from the Sun, full phase", rock_W, r => Range(r, sunWave, rock_W)));
         TestContext.Out.WriteLine(Row($"largest hull ({bigHull.name}) by reflection", bigHull.watts, r => Range(r, sunWave, bigHull.watts)));
         TestContext.Out.WriteLine(Row($"smallest hull ({smallHull.name}) by reflection", smallHull.watts, r => Range(r, sunWave, smallHull.watts)));
@@ -206,11 +215,20 @@ public class SensorPhase2Tests
             TestContext.Out.WriteLine(Row($"{h.name} emissions (strongest band)", h.emitted.Sum(e => e.Magnitude), r => Range(r, h.emitted)));
         foreach (var e in colony)
             TestContext.Out.WriteLine(Row($"home colony {e.WaveForm.WavelengthAverage_nm:G3} nm", e.Magnitude, r => Range(r, e.WaveForm, e.Magnitude)));
+        TestContext.Out.WriteLine(Row("300 K hull, 1,200 m² of skin, emissivity 0.9", hull300K_W, r => Range(r, heatWave, hull300K_W)));
+        TestContext.Out.WriteLine(Row("1,000,000-person colony, people only", millionColony_W, r => Range(r, heatWave, millionColony_W)));
         TestContext.Out.WriteLine($"loudest ship by emission: {loudest.name}");
 
         Assert.That(Range(scanner, sunWave, rock_W), Is.InRange(0.3 * Au, 0.5 * Au), "the scanner's reach for a 1 km rock");
         Assert.That(Range(s50, sunWave, rock_W), Is.LessThan(0.05 * Au), "the S50 is the small default sensor");
         Assert.That(Range(s50, sunWave, bigHull.watts), Is.GreaterThan(10_000_000), "but sees a hull past 10,000 km");
         Assert.That(colony.Max(e => Range(scanner, e.WaveForm, e.Magnitude)), Is.GreaterThan(0.01 * Au), "a colony is loud");
+        var heat = colony.OrderByDescending(e => e.Magnitude).First();
+        Assert.That(Range(thermal, heat.WaveForm, heat.Magnitude), Is.GreaterThan(colony.Max(e => Range(scanner, e.WaveForm, e.Magnitude))),
+            "the thermal scanner hears a colony's waste heat further than the optical scanner sees its lights");
+        Assert.That(Range(thermal, sunWave, rock_W), Is.EqualTo(0), "and is blind to sunlight");
+        Assert.That(Range(t10, heat.WaveForm, heat.Magnitude), Is.GreaterThan(Range(s50, heat.WaveForm, heat.Magnitude)),
+            "the ships' T10 hears a colony that the optical S50 cannot");
+        Assert.That(Range(t10, heatWave, hull300K_W), Is.InRange(1e7, 1e9), "and a warm hull at 10,000 to 1,000,000 km");
     }
 }

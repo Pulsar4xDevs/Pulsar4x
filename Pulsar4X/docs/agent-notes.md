@@ -72,6 +72,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-13. Fixed with the warhead split: the lists name the six `missile-warhead-*` templates' log sliders (and the suite's Proximity Standoff); the three slider-list tests pass.
 
+### Entities that gain a sensor after the start never scan
+
+2026-12-14, `sensor-rework`. Fixed: `SensorTools.SetInstances` and `SensorAbilityDB.OnSetToEntity` (a jump to another system) queue a scan through `SensorScan.QueueScan` unless one is queued, and `SensorScan` re-queues only when none is. Missiles still do not scan (missile plan). `SensorScanKickOffTests`.
+
 ## Open
 
 ### Phobos transfer completes when the departure burn finishes
@@ -168,3 +172,20 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Flank railguns block the CIWS side arcs on the Donnager and Truman
 
 2026-12-14. Seen on `weapon-faces`. The railgun and laser templates now allow Fore, Port and Starboard (they were Fore only). The auto layout now mounts the Mk-7 (Donnager) and Mk-IV (Truman) railguns and the Hydra MIRV launchers on the flanks, where they block the Port/Starboard clear arcs of every CIWS turret. `ExpanseCombatScenarioTests.EveryWarshipDesign_HasACleanLayout…` and `DesignerSymmetryWeaponsTests.McrnWarships_LayOutSymmetrically…` already failed (see "Four focused tests already fail at 286ec320c"). The Leonidas laser and Donnager PD #3 fore-arc errors are gone, but these CIWS errors are new and the Truman, which was clean, also warns that Military Sensor Suite #2 has no mirror twin. The solver does not keep a flank weapon out of another mount's side arc. Not fixed.
+### TechTreeFoundationTests: tech-compressed-air is a root
+
+2026-12-14. `TechTreeFoundationTests.TheRoots_AreTheSevenFoundations_AndTheDeferredWeaponTechs` and `TheTree_HasNoCycle_AndEveryTechHangsUnderAFoundationOrAWeaponRoot` fail: `tech-compressed-air` (added by the launcher rework, 711c2131a) hangs under no foundation. They fail the same way on `6103cb167`, the base of `sensor-rework`, so the sensor techs did not cause it. Not fixed.
+
+### Ceres fight one-hour step times out
+
+2026-12-14. `CombatMapFixesTests.OneHourStep_OfTheCeresFight_RunsInSeconds_AndLeavesNoSpentMissilesOrStackedScans` hits its 10-minute timeout on `sensor-rework` at `e81db126b` (a clean worktree, before the scan kick-off fix) and with the fix. Not looked into; the scan-count part of it is covered by `SensorScanKickOffTests`.
+
+2026-12-15. The rest of the Ceres fight is slow too, at `a8e73494e` (before the missile rework) as after it: `CombatMapFixesTests.MissileVectors_OnTheMap_…` (60 s of fight) takes 8 m 18 s (8 m 34 s after), `MissileTrajectory_OnTheMap_…` 13 m 53 s and fails, and `ExpanseMissileFlightTests` does not finish in 25 minutes. Each needs `--blame-hang-timeout` well over 5 minutes. `CombatOrbitTickTests.ShipsInCombat_MoveAlongTheirOrbitEverySecond` hits its 10-minute timeout, and `ExpanseCombatScenarioTests.AFewMinutesOfCombat_FiresEveryWeaponType_…` passes 15 minutes with no result, on both.
+
+### Ceres fight: point defence shoots down every missile, so the save/load tests fail
+
+2026-12-15. `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_…` (no detonation after the load) and `MidCombatSave_WithMissilesInFlight_…` (no missile in flight at 15 s) fail the same way at `a8e73494e` as after the missile rework. In the first 60 s of the fight 64 missiles launch and 58 are logged "shot down by point defence"; none detonates (same on both). The tests assume missiles get through. Not looked into: point defence balance, or the tests' save times.
+
+### Crew and Warp Tech power-sizing tests fail on sensor-rework
+
+2026-12-15. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("…WarpTechStart")` (expected (14, 14, 2), was (8, 14, 2)), `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany` (both starts: crew 5,619 for 6,110 and 5,575 for 6,100) and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (9,637 kW, outside 9,200-9,600; the Thermal Scanner's 50 kW from phase 3b may be the overrun) fail the same way on a clean worktree at `9e788c3ec`, before sensor phase 3c. Not looked into.

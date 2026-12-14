@@ -367,6 +367,8 @@ namespace Pulsar4X.Weapons
                 {
                     fcState.IsEngaging = false;
                     _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
+                    // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
+                    SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
                 }
                 IsRunning = true;
             }

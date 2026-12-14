@@ -79,6 +79,17 @@ namespace Pulsar4X.Sensors
         //public Dictionary<EMWaveForm, double> EmittedEMSpectra { get; } = new Dictionary<EMWaveForm, double>();
 
         public List<EMData> EmittedEMSpectra = new();
+
+        /// <summary>
+        /// Torches of the entity's active sensors, fire controls and seekers while they are on, by source (a component
+        /// instance id, or "seeker" on a missile): an isotropic emission of the torch's effective power
+        /// (<see cref="ActiveSensorMath.EffectiveIsotropicPower_W"/>) at its band. Kept apart from
+        /// <see cref="EmittedEMSpectra"/>, which <see cref="SensorProfileTools.SetProfileDB"/> rebuilds from the components.
+        /// Every other faction's receivers hear these like any emission.
+        /// </summary>
+        [JsonProperty]
+        public Dictionary<string, EMData> TorchEmissions = new();
+
         public SensorProfileDB() { }
 
         public SensorProfileDB(SensorProfileDB db)
@@ -87,6 +98,7 @@ namespace Pulsar4X.Sensors
             //ReflectedEMSpectra = new Dictionary<EMWaveForm, double>(db.ReflectedEMSpectra);
             EmittedEMSpectra = new List<EMData>( db.EmittedEMSpectra);
             ReflectedEMSpectra = new List<EMData>( db.ReflectedEMSpectra);
+            TorchEmissions = new Dictionary<string, EMData>(db.TorchEmissions);
             Reflectivity = db.Reflectivity;
         }
 

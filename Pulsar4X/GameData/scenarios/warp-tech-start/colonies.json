@@ -15,6 +15,7 @@
         { "Id": "default-design-warehouse", "Amount": 1 },
         { "Id": "default-design-fuel-farm-5000k", "Amount": 5 },
         { "Id": "default-design-passive-sensor", "Amount": 1 },
+        { "Id": "default-design-thermal-scanner", "Amount": 1 },
         { "Id": "default-design-refinery-site", "Amount": 1 },
         { "Id": "default-design-factory-site", "Amount": 1 },
         { "Id": "default-design-shipyard", "Amount": 1 },
@@ -80,6 +81,7 @@
         "battery-storage",
         "passive-sensor",
         "beam-fire-control",
+        "active-sensor",
         "battery-bank",
         "rtg",
         "steam-turbine-reactor",
@@ -156,6 +158,9 @@
         "tech-industry-basics",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
+        "tech-detector-ingaas",
+        "tech-detector-insb",
+        "tech-detector-hgcdte",
         "tech-gravitic-theory"
       ],
       "StartingResearchable": [
@@ -232,6 +237,8 @@
         "default-design-NTR1.8",
         "default-design-passive-sensor",
         "default-design-passive-sensor-s50",
+        "default-design-thermal-sensor-t10",
+        "default-design-thermal-scanner",
         "default-design-raptor",
         "default-design-reactor-2t",
         "default-design-reactor-3t",
@@ -664,6 +671,7 @@
         "battery-storage",
         "passive-sensor",
         "beam-fire-control",
+        "active-sensor",
         "battery-bank",
         "rtg",
         "steam-turbine-reactor",
@@ -740,6 +748,9 @@
         "tech-industry-basics",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
+        "tech-detector-ingaas",
+        "tech-detector-insb",
+        "tech-detector-hgcdte",
         "tech-gravitic-theory"
       ],
       "StartingResearchable": [
@@ -886,6 +897,7 @@
         "battery-storage",
         "passive-sensor",
         "beam-fire-control",
+        "active-sensor",
         "battery-bank",
         "rtg",
         "steam-turbine-reactor",
@@ -962,6 +974,9 @@
         "tech-industry-basics",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
+        "tech-detector-ingaas",
+        "tech-detector-insb",
+        "tech-detector-hgcdte",
         "tech-gravitic-theory"
       ],
       "StartingResearchable": [
@@ -1116,6 +1131,7 @@
         "battery-storage",
         "passive-sensor",
         "beam-fire-control",
+        "active-sensor",
         "battery-bank",
         "rtg",
         "steam-turbine-reactor",
@@ -1192,6 +1208,9 @@
         "tech-industry-basics",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
+        "tech-detector-ingaas",
+        "tech-detector-insb",
+        "tech-detector-hgcdte",
         "tech-gravitic-theory"
       ],
       "StartingResearchable": [

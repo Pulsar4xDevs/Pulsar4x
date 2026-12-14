@@ -14,7 +14,10 @@ namespace Pulsar4X.Weapons
 {
     /// <summary>
     /// Each run, for every missile: check the straight line between the last position sample and this one for a
-    /// detonation (closest approach and fuzes), then step the guidance phase and the facing.
+    /// detonation (closest approach and fuzes, on true positions), update its estimate of the target from its seeker or
+    /// data link (<see cref="MissileGuidanceSources"/>), then step the guidance phase and the facing on that estimate.
+    /// A guided missile in Terminal with no fix for <see cref="MissileGuidanceSources.ReacquireWindow_s"/> has lost its
+    /// target and self-destructs.
     /// </summary>
     public class MissileGuidanceProcessor : IFullRateHotloopProcessor
     {
@@ -85,13 +88,29 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
-            // Relative velocity from the position samples: the same straight line the fuze check uses, and free of
-            // the mixed frames MoveMath returns for orbiting vs thrusting entities.
-            Vector3 relPos = missilePos - targetPos;
+            // The estimate: from the seeker, else the data link, else coasting on the last one.
+            var source = MissileGuidanceSources.Update(missile, db, target, now);
+            if (db.SteersOnEstimate && db.IsGuided && db.Phase == MissileGuidancePhase.Terminal && source == MissileGuidanceSource.None)
+            {
+                DateTime since = db.HasHadFix && db.LastFixTime > db.TerminalSince ? db.LastFixTime : db.TerminalSince;
+                if ((now - since).TotalSeconds > MissileGuidanceSources.ReacquireWindow_s)
+                {
+                    ShipCombatLog.NoteMissileReport(missile, $"lost track of {ShipCombatLog.TargetNameForLauncher(missile, target)} and self-destructed.", now);
+                    missile.Destroy();
+                    return;
+                }
+            }
+
+            // Steering runs on where the missile thinks the target is (its true position for a missile without an
+            // estimate). Relative velocity from the position samples: free of the mixed frames MoveMath returns for
+            // orbiting vs thrusting entities.
+            Vector3 aimPos = db.AimPosition(missile, target, now);
+            Vector3 lastAim = db.SteersOnEstimate ? db.LastAimPosition_m : db.LastTargetPosition_m;
+            Vector3 relPos = missilePos - aimPos;
             Vector3 relVel = Vector3.Zero;
             double sampleDt = (now - db.LastSampleTime).TotalSeconds;
             if (db.HasSample && sampleDt > 0)
-                relVel = (relPos - (db.LastMissilePosition_m - db.LastTargetPosition_m)) / sampleDt;
+                relVel = (relPos - (db.LastMissilePosition_m - lastAim)) / sampleDt;
 
             Vector3 burn = Vector3.Zero;
             if (missile.TryGetDataBlob<NewtonMoveDB>(out var moveDB))
@@ -123,6 +142,7 @@ namespace Pulsar4X.Weapons
 
             if (next == MissileGuidancePhase.Terminal && db.Phase != MissileGuidancePhase.Terminal)
             {
+                db.TerminalSince = now;
                 var cmd = ThrustToTargetCmd.CreateCommand(missile.FactionOwnerID, missile, now, target);
                 game.OrderHandler.HandleOrder(cmd);
             }
@@ -133,6 +153,24 @@ namespace Pulsar4X.Weapons
             db.LastSampleTime = now;
             db.LastMissilePosition_m = missilePos;
             db.LastTargetPosition_m = targetPos;
+            db.LastAimPosition_m = aimPos;
+        }
+
+        /// <summary>
+        /// <paramref name="missile"/> knows where <paramref name="other"/> is: its seeker or its faction's contacts
+        /// (<see cref="MissileTargeting.Sees"/>), or over its data link, in range, the launcher sees it.
+        /// </summary>
+        static bool MissileSees(Entity missile, MissileGuidanceDB db, Entity other)
+        {
+            if (MissileTargeting.Sees(missile, other))
+                return true;
+            if (!db.ParentLink || !missile.Manager!.TryGetGlobalEntityById(db.LaunchedById, out var launcher) || !launcher.IsValid
+                || launcher.Manager != missile.Manager)
+                return false;
+            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            return (FireControlTracking.PositionOf(launcher) - here).Length() <= db.LinkRange_m
+                && !DataLinkJamming.IsJammed(launcher, missile, missile.StarSysDateTime)
+                && MissileTargeting.Sees(launcher, other);
         }
 
         /// <summary>
@@ -172,6 +210,9 @@ namespace Pulsar4X.Weapons
                 Vector3 relPos = otherPos.AbsolutePosition - here;
                 if (relPos.Length() > MissileGuidanceDB.InterceptorRetargetRadius_m)
                     continue;
+                // Only what it knows of: its seeker, its faction's contacts, or the launcher over the link.
+                if (!MissileSees(missile, db, other))
+                    continue;
                 double otherSince = (now - g.LastSampleTime).TotalSeconds;
                 Vector3 otherVelocity = g.HasSample && otherSince > 0 ? (otherPos.AbsolutePosition - g.LastMissilePosition_m) / otherSince : Vector3.Zero;
                 var (_, reach) = MissileGuidance.InterceptDirection(relPos, otherVelocity - ourVelocity, tank.DeltaV);
@@ -198,10 +239,14 @@ namespace Pulsar4X.Weapons
 
             db.TargetId = best.Id;
             db.Phase = MissileGuidancePhase.Terminal;
+            db.TerminalSince = now;
             db.HasSample = true;
             db.LastSampleTime = now;
             db.LastMissilePosition_m = here;
             db.LastTargetPosition_m = bestPosition;
+            db.Estimate = new TargetEstimate();
+            db.Estimate.Observe(best, Vector3.Zero, now);
+            db.LastAimPosition_m = db.AimPosition(missile, best, now);
             if (missile.TryGetDataBlob<ActionQueueDB>(out var queue))
                 queue.ActionList.RemoveAll(a => a is ThrustToTargetCmd);
             game.OrderHandler.HandleOrder(ThrustToTargetCmd.CreateCommand(missile.FactionOwnerID, missile, now, best));
@@ -285,7 +330,8 @@ namespace Pulsar4X.Weapons
 
         /// <summary>
         /// For a bomb-pumped laser: the target, then the hostile ships whose centre is within the laser's reach of the
-        /// burst (its widest max standoff plus 10 km for their hulls), nearest first. Empty with no laser warhead.
+        /// burst (its widest max standoff plus 10 km for their hulls) that the missile sees (<see cref="MissileTargeting.Sees"/>),
+        /// nearest first. Empty with no laser warhead.
         /// Other ships are taken where they are now; the burst was at most one tick ago.
         /// </summary>
         static List<MissileLaserTarget> LaserTargets(Entity missile, MissileGuidanceDB db, Entity target, Vector3 point, Vector3 offset, double targetRadius)
@@ -301,7 +347,7 @@ namespace Pulsar4X.Weapons
                 return list;
 
             list.Add(new MissileLaserTarget(target.Id, offset, targetRadius));
-            foreach (var ship in MissileTargeting.HostileShipsNear(missile.Manager!, missile.FactionOwnerID, point, reach + ShipReach_m, target.Id))
+            foreach (var ship in MissileTargeting.HostileShipsSeen(missile, point, reach + ShipReach_m, target.Id))
             {
                 double radius = ship.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
                 list.Add(new MissileLaserTarget(ship.Id, point - ship.GetDataBlob<PositionDB>().AbsolutePosition, radius));
