@@ -213,6 +213,16 @@ namespace Pulsar4X.Weapons
                 guidance.StartDeltaV_ms = newtdb.DeltaV;
             }
 
+            // Its sensor profile: the engine's plume (installed with the engine; MissileGuidanceProcessor keeps it only
+            // while it burns) and the sunlight its body reflects, albedo × the cross section of its volume, set now
+            // rather than at the next hourly pass. Sensors, seekers and fire control torches find it like any target.
+            if (!missile.TryGetDataBlob<SensorProfileDB>(out var profile))
+            {
+                profile = new SensorProfileDB();
+                missile.SetDataBlob(profile);
+            }
+            SensorProfileTools.UpdateReflectionProfile(profile, SensorProfileTools.Illuminators(manager), at);
+
             return (missile, guidance, newtmovedb);
         }
 

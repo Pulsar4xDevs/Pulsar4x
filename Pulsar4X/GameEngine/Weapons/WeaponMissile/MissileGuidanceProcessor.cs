@@ -117,6 +117,16 @@ namespace Pulsar4X.Weapons
                 burn = moveDB.ManuverDeltaV;
             bool burning = burn.Length() > 0;
 
+            // The drive plume (the engine's SensorSignatureAtb) is on the profile only while the engine burns; a coasting
+            // missile shows only the sunlight off its body (set at launch and hourly).
+            if (missile.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
+            {
+                if (!burning)
+                    profile.EmittedEMSpectra.Clear();
+                else if (profile.EmittedEMSpectra.Count == 0)
+                    Pulsar4X.Sensors.SensorProfileTools.SetProfileDB(missile);
+            }
+
             // Past the target: in Terminal since the last sample, its ThrustToTarget done (no burn, no order left) and
             // the range opening. Nothing steers it back, so it would coast on until MaxFlightTime_s (12 h), a live
             // entity and a map trajectory the whole time. It self-destructs, as at the flight time limit.

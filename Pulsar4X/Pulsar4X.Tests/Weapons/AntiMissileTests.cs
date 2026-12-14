@@ -159,8 +159,16 @@ namespace Pulsar4X.Tests.Weapons
             var kit = OrdnanceTestKit.Quickstart();
             kit.Info.Data.Unlock("missile-launcher");
             kit.Info.Data.Unlock("ordnance-cargo-hold");
-            // The fuze is on the seeker (electronics suite): proximity at 15 m.
-            var seeker = kit.Fuze(TriggerTypes.Prox, 15, MissileTargetClass.Missile);
+            // The fuze is on the seeker (electronics suite): proximity at 15 m. A data link to the defender (100 km): an
+            // interceptor whose missile is gone turns on one its launcher sees (missiles are found by their profile).
+            var seeker = kit.Part("missile-electronics-suite", d =>
+            {
+                d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
+                d.ComponentDesignProperties["Proximity Standoff"].SetValueFromInput(15);
+                d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)MissileTargetClass.Missile);
+                d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
+                d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(100);
+            });
             var interceptor = kit.Missile("interceptor", 40, (kit.Srb(), 1), (kit.Explosive(), 1), (seeker, 1));
             Assume.That(interceptor.IsValid, Is.True, string.Join("; ", interceptor.ValidationErrors));
             Assume.That(interceptor.DeltaV_ms, Is.GreaterThan(500));
@@ -330,6 +338,9 @@ namespace Pulsar4X.Tests.Weapons
                 interceptor.AddComponent(part, n);
             interceptor.GetDataBlob<NewtonThrustAbilityDB>().SetFuel(rig.Interceptor.WetMass - rig.Interceptor.DryMass, rig.Interceptor.WetMass);
             interceptor.GetDataBlob<MissileGuidanceDB>().LaunchedById = rig.Defender.Id;
+            var suite = ElectronicsSuite.Of(rig.Interceptor.Components)!;
+            interceptor.GetDataBlob<MissileGuidanceDB>().ParentLink = suite.ParentLink;
+            interceptor.GetDataBlob<MissileGuidanceDB>().LinkRange_m = suite.LinkRange_m;
             rig.Pd.Interceptors.Add(new InterceptorAssignment(interceptor.Id, target.Id));
             return interceptor;
         }

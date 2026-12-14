@@ -55,9 +55,10 @@ namespace Pulsar4X.Weapons
 
         /// <summary>
         /// True when <paramref name="observer"/>'s side knows where <paramref name="target"/> is: its faction holds a
-        /// sensor contact on it, it is ordnance the side sees by the map's rule (aimed at the side, or fired by a ship it
-        /// sees: <see cref="EntityManager.OrdnanceVisible"/>; missiles have no sensor profile), or one of the observer's own receivers detects it now (a ship's or colony's sensors,
-        /// active ones with their torch if it is on; a missile's seeker). This is the "from contacts" check that point
+        /// sensor contact on it, or one of the observer's own receivers detects it now (a ship's or colony's sensors,
+        /// active ones with their torch if it is on; a missile's seeker). A missile is found like any target, by its
+        /// profile (sunlight off its body, its plume while it burns); the map's ordnance rule
+        /// (<see cref="EntityManager.OrdnanceVisible"/>) only draws it. This is the "from contacts" check that point
         /// defence, interceptor retargeting, submunitions and bomb-pumped lasers use instead of looking at every entity.
         /// </summary>
         public static bool Sees(Entity observer, Entity target)
@@ -66,9 +67,6 @@ namespace Pulsar4X.Weapons
             if (manager == null || !target.IsValid)
                 return false;
             if (manager.HasSensorContact(observer.FactionOwnerID, target.Id))
-                return true;
-            // Ordnance has no sensor profile yet: a side sees it when it is aimed at the side or fired by a ship it sees.
-            if (manager.OrdnanceVisible(target, observer.FactionOwnerID))
                 return true;
             Vector3 here = FireControlTracking.PositionOf(observer);
             if (observer.TryGetDataBlob<SensorAbilityDB>(out var sensors))

@@ -197,7 +197,11 @@ namespace Pulsar4X.Tests.Weapons
                 new NameDB("Missile", Faction.Id, design.Name),
                 new NewtonMoveDB(position.Parent!, velocity),
                 guidance,
+                new Pulsar4X.Sensors.SensorProfileDB(),
             });
+            // As a launched missile (MissileProcessor.CreateMissile): seen by the sunlight off its body.
+            Pulsar4X.Sensors.SensorProfileTools.UpdateReflectionProfile(missile.GetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(),
+                Pulsar4X.Sensors.SensorProfileTools.Illuminators(target.Manager), now);
             return missile;
         }
     }
