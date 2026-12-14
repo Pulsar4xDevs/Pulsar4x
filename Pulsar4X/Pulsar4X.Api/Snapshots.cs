@@ -2684,6 +2684,21 @@ public enum ShipLogKind
     Action,
 }
 
+/// <summary>
+/// What a log entry is about, for the log filters (<c>LogFilter</c> in the client). A ship's-log line carries one
+/// (<see cref="ShipLogLine.Category"/>); a game-log event's is worked out from its type and message. Other is the default,
+/// so a line from an older save, or any line that is not about combat, is Other.
+/// </summary>
+public enum LogCategory
+{
+    Other,
+    Detections,
+    PointDefence,
+    WeaponsFire,
+    Hits,
+    Missiles,
+}
+
 /// <summary>One saved line. The text already names the other party.</summary>
 public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text)
 {
@@ -2695,6 +2710,9 @@ public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text)
 
     /// <summary>Lines with the same group that follow one another may be folded into one row (shoot-downs); null for none.</summary>
     public string? Group { get; init; }
+
+    /// <summary>What the line is about, for the log filter.</summary>
+    public LogCategory Category { get; init; }
 }
 
 /// <summary>The owner's book for one ship, fleet, or colony. Another faction does not get this view.</summary>

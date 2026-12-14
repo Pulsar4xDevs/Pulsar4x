@@ -31,7 +31,7 @@ static class ShipCombatLog
     /// Launches of the same design at the same target within <see cref="BurstGap"/> add up on one line.
     /// </summary>
     public static void NoteMissilesFired(Entity shooter, Entity target, string designName, int count, DateTime at)
-        => NoteFired(shooter, target, "missile:" + designName, count, at,
+        => NoteFired(shooter, target, "missile:" + designName, LogCategory.Missiles, count, at,
             (n, name) => $"Fired {n} {designName} at {name}.");
 
     /// <summary>
@@ -39,7 +39,7 @@ static class ShipCombatLog
     /// Shots of the same weapon at the same target within <see cref="BurstGap"/> of the last add up on one line.
     /// </summary>
     public static void NoteWeaponFired(Entity shooter, Entity target, string weaponName, int shots, string unit, DateTime at)
-        => NoteFired(shooter, target, "gun:" + weaponName, shots, at,
+        => NoteFired(shooter, target, "gun:" + weaponName, LogCategory.WeaponsFire, shots, at,
             (n, name) => $"Fired {weaponName} at {name}: {n} {unit}{(n == 1 ? "" : "s")}.");
 
     /// <summary>
@@ -47,7 +47,7 @@ static class ShipCombatLog
     /// target, the last shot no more than <see cref="BurstGap"/> ago, its line still in the book). The line keeps the
     /// time the burst began.
     /// </summary>
-    static void NoteFired(Entity shooter, Entity target, string weaponKey, int count, DateTime at, Func<int, string, string> text)
+    static void NoteFired(Entity shooter, Entity target, string weaponKey, LogCategory category, int count, DateTime at, Func<int, string, string> text)
     {
         if (shooter == null || !shooter.IsValid || target == null || count < 1)
             return;
@@ -73,6 +73,7 @@ static class ShipCombatLog
             Kind = ShipLogKind.Action,
             OtherEntityId = target.Id,
             Text = text(count, targetName),
+            Category = category,
         };
         ShipLogBook.Add(shooter, book, entry);
         book.Bursts[key] = new ShipLogBurst { Entry = entry, LastFired = at, Total = count };
@@ -97,6 +98,7 @@ static class ShipCombatLog
             Kind = ShipLogKind.From,
             OtherEntityId = missile.Id,
             Text = "From " + name + " — " + outcome,
+            Category = LogCategory.Missiles,
         });
     }
 
@@ -133,6 +135,7 @@ static class ShipCombatLog
             OtherEntityId = missile.Id,
             Text = text,
             Group = ShotDownGroup,
+            Category = LogCategory.PointDefence,
         });
         defender.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(Pulsar4X.Events.EventType.MissileShotDown, at,
             NameFor(defender, faction, "Point defence") + ": " + text, faction, defender.Manager.ManagerID, defender.Id));
@@ -196,6 +199,7 @@ static class ShipCombatLog
             OtherEntityId = attacker?.Id ?? -1,
             Text = $"{HitHeadline(ship, attacker, source)} ({count}): {summary}.",
             ReplaySequence = replaySequence,
+            Category = LogCategory.Hits,
         });
     }
 

@@ -49,6 +49,10 @@ public class ShipLogEntry
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public string? Group { get; set; }
+
+    /// <summary>What the line is about, for the log filter: set by <see cref="ShipCombatLog"/>; Other for the rest.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public LogCategory Category { get; set; }
 }
 
 /// <summary>
@@ -83,6 +87,8 @@ public class ShipLogDB : BaseDataBlob
                 Text = entry.Text,
                 Routine = entry.Routine,
                 ReplaySequence = entry.ReplaySequence,
+                Group = entry.Group,
+                Category = entry.Category,
             });
         }
         return copy;

@@ -609,6 +609,18 @@ Point defence, retargeting and submunitions use `MissileTargeting.Sees` as befor
 ### Tests (sensor-rework-7)
 `MissileContactTests` (shown only with a contact; held 5 s then dropped; logged once, not on quick reacquire, again after the gap), `PointDefenceTests.AShootDown_IsLogged_…`, `LogRunsTests`, and the reworked `OrdnanceVisibilityTests` order 1 and `MissileSensorProfileTests.TheTarget_SeesTheMissile_…`.
 
+## Sensor-rework-8, as built (2026-12-15): log filters
+
+The game log window and the Log tab (ships, fleets, colonies) get a filter bar: a search box, one "show" checkbox per category (Detections, Point defence, Weapons fire, Hits and damage, Missiles, Other), and in the game log a list to show one entity. A "Clear filters" button and "Showing N of M" appear while a filter is on. Filters only hide entries: the rest keep their order, and folding (`LogRuns`) runs on the filtered list, so a run split only by hidden entries folds into one row. Settings last while the client runs (the game log's on its window, one shared setting for every Log tab); they are not saved. Opening the game log from a pause reason clears its filters so the reason's rows are shown.
+
+- The logic is `Client/Interface/Windows/LogFilter.cs` (no ImGui); the controls are `LogFilterBar.cs`.
+- A ship's-log line carries its category (`ShipLogEntry.Category`, `ShipLogLine.Category`, new `Api.LogCategory`), set by `ShipCombatLog` (fired missiles and missile reports: Missiles; gun and beam fire: Weapons fire; shoot-downs: Point defence; hits taken and orbital strikes on a colony: Hits). Every other line, and lines from older saves, are Other. `ShipLogDB.Clone` now copies `Group` and `Category`.
+- A game-log event's category comes from its type: `ContactGained`, `DoomAsteroidDetected` are Detections; `MissileShotDown` is Point defence; `ShipDestroyed`, `CrewLosses` are Hits. The shared weapon types (`TargetHit`, `TargetMissed`, `TargetDestroyed`) are split by how the message opens: "Point defence…" is Point defence, "Missile …" is Missiles, else a miss is Weapons fire and a hit or kill is Hits.
+- Search: any case, on the type, entity and message (game log) or the line's text (Log tab).
+
+### Tests (sensor-rework-8)
+`LogFilterTests` (categories, order kept and runs merged when a category is hidden, search and entity filter, ship-log lines); `ShipCombatLogTests` check the categories the combat lines carry.
+
 ## Open questions for Jon
 
 Answered ones are above. Still open, or new (2026-12-15):
@@ -628,3 +640,5 @@ Answered ones are above. Still open, or new (2026-12-15):
 13. **Missile contact timing.** A missile contact is dropped 5 s after its last detection, and a contact regained within 5 minutes of its last detection is not logged again. Both are judgement calls. (new)
 14. **What "new contact" logs.** Every entity not owned by the faction and not visible by default (ships, missiles, colonies, asteroids, comets, jump points without `VisibleByDefaultDB`). A new game's first scans may log a burst of asteroids (folded into one row). Exclude bodies? (new)
 15. **Pass cost when nothing is seen** (14 ms for 300 missiles × 40 receivers) could be cut by checking unseen missiles every other second. Not done. (new)
+16. **Log filter categories.** A missile's hit on a ship is under Missiles (both the launcher's report and the faction event), but the target's own "Hit by a missile" line is under Hits. Weapon misses are Weapons fire. Is that the split you want? (new, sensor-rework-8)
+17. **Log filters are not saved** with the game or the client settings, and one setting serves every Log tab. Save them, or keep one per window? (new)

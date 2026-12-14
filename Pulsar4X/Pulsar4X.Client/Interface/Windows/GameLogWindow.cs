@@ -9,6 +9,9 @@ namespace Pulsar4X.Client
     {
         public HashSet<string> HidenEvents = new HashSet<string>();
 
+        /// <summary>The player's filters on the log; kept while the client runs.</summary>
+        internal readonly LogFilter Filter = new();
+
         /// <summary>The pause-on options shown in the log, as (group, event type, label).</summary>
         public static IEnumerable<(string Group, string Type, string Label)> PauseOptions()
         {
@@ -78,6 +81,8 @@ namespace Pulsar4X.Client
         internal void ShowPauseReason(PauseReasonSnapshot reason)
         {
             _highlight = reason;
+            // The rows behind the pause must be on screen, whatever the filters were.
+            Filter.Clear();
             _scrollToHighlight = true;
             SetActive(true);
         }
@@ -144,6 +149,20 @@ namespace Pulsar4X.Client
                     return;
                 }
 
+                var unhidden = new List<LogEvent>(events.Count);
+                var entities = new SortedSet<string>();
+                foreach (var e in events)
+                {
+                    if (HidenEvents.Contains(e.EventType))
+                        continue;
+                    unhidden.Add(e);
+                    if (!string.IsNullOrEmpty(e.EntityName))
+                        entities.Add(e.EntityName);
+                }
+                // Filters only hide rows; folding below runs on what is left, so hidden rows no longer split a run.
+                var shown = Filter.Apply(unhidden);
+                LogFilterBar.Draw(Filter, "gamelog", new List<string>(entities), shown.Count, unhidden.Count);
+
                 // Display the event count
                 ImGui.Text($"Number of events: {events.Count}");
 
@@ -165,13 +184,6 @@ namespace Pulsar4X.Client
                 ImGui.NextColumn();
                 ImGui.Text("Event Message");
                 ImGui.NextColumn();
-
-                var shown = new List<LogEvent>(events.Count);
-                foreach (var e in events)
-                {
-                    if (!HidenEvents.Contains(e.EventType))
-                        shown.Add(e);
-                }
 
                 // A run of shoot-downs or new contacts in a row folds into one row; the order is kept.
                 foreach (var run in LogRuns.Split(shown, e => FoldedTypes.Contains(e.EventType) ? e.EventType : null))

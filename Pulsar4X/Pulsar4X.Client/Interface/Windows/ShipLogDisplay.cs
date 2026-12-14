@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ImGuiNET;
 using Pulsar4X.Api;
 
@@ -16,16 +17,29 @@ namespace Pulsar4X.Client
         /// </summary>
         internal static Action<int, DateTime, long>? OpenHitReplay;
 
+        /// <summary>The player's filters on the Log tab, shared by every ship, fleet and colony log; kept while the client runs.</summary>
+        internal static readonly LogFilter Filter = new();
+
         public static void Draw(EntitySnapshot? entity, ref int shownEntityId, ref int shownCount)
         {
+            var all = entity?.GetView<ShipLogView>()?.Lines;
+            // Filters only hide lines; folding below runs on what is left, so hidden lines no longer split a run.
+            // The filter bar sits above the scrolling page so it stays in view.
+            List<ShipLogLine>? lines = null;
+            if (all != null && all.Count > 0)
+            {
+                lines = Filter.Apply(all);
+                LogFilterBar.Draw(Filter, "shiplog", null, lines.Count, all.Count);
+                ImGui.Separator();
+            }
+
             if (!ImGui.BeginChild("ShipLog"))
             {
                 ImGui.EndChild();
                 return;
             }
 
-            var lines = entity?.GetView<ShipLogView>()?.Lines;
-            if (lines == null || lines.Count == 0)
+            if (all == null || lines == null)
             {
                 ImGui.Text("No entries.");
             }
@@ -52,11 +66,11 @@ namespace Pulsar4X.Client
                     ImGui.Unindent();
                 }
 
-                if (entity!.Id != shownEntityId || lines.Count != shownCount)
+                if (entity!.Id != shownEntityId || all.Count != shownCount)
                 {
                     ImGui.SetScrollHereY(1f);
                     shownEntityId = entity.Id;
-                    shownCount = lines.Count;
+                    shownCount = all.Count;
                 }
             }
 

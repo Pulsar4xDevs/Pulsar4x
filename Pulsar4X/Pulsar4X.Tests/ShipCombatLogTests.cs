@@ -57,6 +57,7 @@ public class ShipCombatLogTests
         Assert.That(Log(ship).Select(e => e.Text), Is.EqualTo(new[] { "Fired 6 Hornet at Donnager." }));
         Assert.That(Log(ship)[0].At, Is.EqualTo(t0), "the line keeps the time the burst began");
         Assert.That(Log(ship)[0].Kind, Is.EqualTo(ShipLogKind.Action));
+        Assert.That(Log(ship)[0].Category, Is.EqualTo(LogCategory.Missiles), "the log filter's category");
 
         // Past the gap a new burst gets its own line, even with the same words as the last.
         ShipCombatLog.NoteMissilesFired(ship, target, "Hornet", 6, t0 + TimeSpan.FromSeconds(30) + ShipCombatLog.BurstGap + TimeSpan.FromSeconds(1));
@@ -92,6 +93,7 @@ public class ShipCombatLogTests
         ShipCombatLog.NoteWeaponFired(ship, a, "Laser", 1, "pulse", later);
         Assert.That(Log(ship), Has.Count.EqualTo(4));
         Assert.That(Log(ship)[^1].Text, Is.EqualTo("Fired Laser at Alpha: 1 pulse."));
+        Assert.That(Log(ship)[^1].Category, Is.EqualTo(LogCategory.WeaponsFire));
         Assert.That(ship.GetDataBlob<ShipLogDB>().Bursts, Has.Count.EqualTo(1));
     }
 
@@ -122,8 +124,12 @@ public class ShipCombatLogTests
         Assert.That(report.Text, Does.Contain("Target One"));
         Assert.That(report.Text, Does.Match("hit Target One \\(Contact\\)|destroyed Target One"));
         Assert.That(report.OtherEntityId, Is.EqualTo(missile.Id));
+        Assert.That(report.Category, Is.EqualTo(LogCategory.Missiles));
         if (target.IsValid)
+        {
             Assert.That(Log(target).Single().Text, Does.StartWith("Hit by a missile ("), "the launcher is not on the target's sensors, so not named");
+            Assert.That(Log(target).Single().Category, Is.EqualTo(LogCategory.Hits));
+        }
     }
 
     [Test]
