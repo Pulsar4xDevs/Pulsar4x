@@ -1,0 +1,123 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Orbital;
+using Pulsar4X.Ships;
+
+namespace Pulsar4X.Tests.Damage;
+
+/// <summary>
+/// The DamageSim3D damage engine as it ships: Pulsar4X/lib/DamageSim3D copied to damage-engines/damagesim3d/ beside the tests
+/// (build/DamageSim3D.props), found by the real plugin search, loaded in its own context, and resolving real hits on a real ship,
+/// its state kept on the ship between hits.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class DamageSim3DPluginTests
+{
+    const string EngineId = "damagesim3d";
+    static readonly string PluginDir = Path.Combine(AppContext.BaseDirectory, "damage-engines", "damagesim3d");
+
+    Game _game = null!;
+    Entity _faction = null!;
+    Entity _planet = null!;
+    ShipDesign _design = null!;
+
+    [OneTimeSetUp]
+    public void QuickstartGame()
+    {
+        ModsState.RefreshModsList("Data");
+        var mods = ModsState.AvailableMods;
+        var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
+        var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
+        Assert.That(created, Is.Not.Null);
+        (_game, _faction) = (created!.Value.game, created.Value.faction);
+        _game.Settings.EnforceSingleThread = true;
+        var info = _faction.GetDataBlob<FactionInfoDB>();
+        _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
+        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+    }
+
+    [TearDown]
+    public void BackToSimple()
+    {
+        _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
+        _game.Settings.DamageEngineOptions.Clear();
+        _game.Damage.ResetEngines();
+        _game.Damage.Replays.Clear();
+    }
+
+    [Test]
+    public void ThePackage_IsFound_AndLoadedInItsOwnContext()
+    {
+        Assert.That(File.Exists(Path.Combine(PluginDir, "Pulsar4X.Damage.DamageSim3D.dll")), Is.True, PluginDir);
+        Assert.That(File.Exists(Path.Combine(PluginDir, "DamageSim3D.Core.dll")), Is.True);
+        Assert.That(File.Exists(Path.Combine(PluginDir, "Pulsar4X.Damage.Abstractions.dll")), Is.False, "the host's contract is the only one");
+
+        var report = DamageEnginePluginLoader.LoadAll(new[] { DamageEnginePluginLoader.DefaultPluginsPath });
+        Assert.That(report.Messages, Is.Empty);
+        var plugin = report.Plugins.Single(p => p.EngineId == EngineId);
+        Assert.That(plugin.AssemblyPath, Is.EqualTo(Path.Combine(PluginDir, "Pulsar4X.Damage.DamageSim3D.dll")));
+        Assert.That(_game.Damage.Registry.Engines.Select(e => e.Id), Does.Contain(EngineId), "listed in the Settings window's Damage Engine picker");
+
+        var engine = _game.Damage.Registry.Create(EngineId, new DamageEngineContext(new System.Collections.Generic.Dictionary<string, string>(), 1, null));
+        Assert.That(engine.Info.Has(DamageCaps.Kinetic | DamageCaps.Beam | DamageCaps.Blast | DamageCaps.StateBlob | DamageCaps.Replay), Is.True,
+            engine.Info.Caps.ToString());
+        Assert.That(System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(engine.GetType().Assembly), Is.InstanceOf<DamagePluginLoadContext>());
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void RealHits_AreResolvedByDamageSim3D_AndItsStateIsKeptOnTheShip(bool gas)
+    {
+        _game.Settings.DamageEngineId = EngineId;
+        _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
+        if (!gas)
+            _game.Settings.DamageEngineOptions["ds3d.gas"] = "false";
+        _game.Damage.ResetEngines();
+        _game.Damage.Replays.Clear();
+
+        var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D Test");
+        var facing = ShipFacing.GetFacing(ship, ship.StarSysDateTime);
+        var fromPort = facing.ImpactFrom(new Vector3(0, 1, 0));
+        var fromFore = facing.ImpactFrom(new Vector3(1, 0, 0));
+        var batches = new[]
+        {
+            ("kinetic", new DamageEvent[] { new KineticHit(fromPort, 0.5, new Vec3d(0, -15000, 0), SourceId: "test-gun") }),
+            ("beam", new DamageEvent[] { new BeamHit(fromFore, 5e8, 1.0, 700, 0.05, SourceId: "test-laser") }),
+            ("blast", new DamageEvent[] { new BlastHit(fromPort, 3e8, 1, "test-missile") }),
+        };
+        var timings = new System.Collections.Generic.List<string>();
+        foreach (var (name, events) in batches)
+        {
+            var watch = Stopwatch.StartNew();
+            var applied = _game.Damage.ResolveAndApply(ship, events);
+            timings.Add($"{name} {watch.Elapsed.TotalMilliseconds:F1} ms");
+            Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
+            Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
+            Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f && c.NewHealth <= c.PriorHealth), Is.True);
+            Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineId, Is.EqualTo(EngineId), $"{name}: the engine's blob is kept on the ship");
+            Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineBlob, Is.Not.Null.And.Not.Empty);
+        }
+        TestContext.Progress.WriteLine($"DamageSim3D gas={gas} on '{_design.Name}': " + string.Join(", ", timings));
+        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Any(c => c.HealthPercent < 1f), Is.True, "the hits did damage");
+
+        var record = _game.Damage.Replays.Snapshot().Last();
+        Assert.That(record.EngineId, Is.EqualTo(EngineId));
+        Assert.That(record.Replay, Is.Not.Null);
+        Assert.That(record.Replay!.Moments, Is.Not.Empty);
+    }
+}
