@@ -745,6 +745,10 @@ namespace Pulsar4X.Client
             property.SetMin();
             //attribute.SetValue();
             property.SetStep();
+            // A fire control's torch wavelength: the stretch no researched detector covers is greyed and refused.
+            property.SetGap();
+            double gapMin = property.GapMinValue;
+            double gapMax = property.GapMaxValue;
 
             var max = property.MaxValue;
             var min = property.MinValue;
@@ -765,18 +769,24 @@ namespace Pulsar4X.Client
 
             var sizeAvailable = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(sizeAvailable.X);
+            if (RangeGap.IsOpen(gapMin, gapMax))
+                DotSlider.SetNextGap(gapMin, gapMax, $"{ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}: "
+                    + "nothing researched covers this. The value may not lie in it.");
             bool slid = property.LogScale
                 ? DotSlider.SliderDoubleLog("##scaler" + property.Name, ref val, min, max, property.StepValue)
                 : DotSlider.SliderDouble("##scaler" + property.Name, ref val, min, max);
             if (slid)
             {
-                property.SetValueFromInput(val);
+                property.SetValueFromInput(RangeGap.SnapOutOfGap(val, gapMin, gapMax, property.LogScale));
             }
             ImGui.SetNextItemWidth(sizeAvailable.X);
             if (ImGui.InputScalar("##input" + property.Name, ImGuiDataType.Double, valPtr, stepPtr, fstepPtr))
-                property.SetValueFromInput(val);
+                property.SetValueFromInput(RangeGap.SnapOutOfGap(val, gapMin, gapMax, property.LogScale));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+            if (RangeGap.IsOpen(gapMin, gapMax) && property.Value > gapMin && property.Value < gapMax)
+                ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f),
+                    $"{property.Name} lies in a stretch nothing researched covers; move it out to save the design.");
         }
 
         /// <summary>An on/off option (<see cref="GuiHint.GuiCheckbox"/>): the value is 1 when ticked, 0 when not.</summary>

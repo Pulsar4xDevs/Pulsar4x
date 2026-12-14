@@ -93,4 +93,40 @@ public class SensorBandGapTests
             new CommandTranslator(game).Translate(faction, faction, new CreateComponentDesignCommand(faction.Id, templateId, name,
                 extra.Concat(new[] { new DesignerInput("Min Detection Wavelength", min), new DesignerInput("Max Detection Wavelength", max) }).ToList()));
     }
+
+    [Test]
+    public void RadioWithoutBolometers_RefusesAFireControlTorchWavelengthInTheGap()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var game = created.Game;
+        var faction = created.Faction;
+        var info = faction.GetDataBlob<FactionInfoDB>();
+        var techs = faction.GetDataBlob<FactionTechDB>();
+
+        var torch = new ComponentDesigner(info.Data.ComponentTemplates["beam-fire-control"], info.Data, techs, "gap-fc")
+            .ComponentDesignProperties["Torch Wavelength"];
+        torch.SetGap();
+        Assert.That(RangeGap.IsOpen(torch.GapMinValue, torch.GapMaxValue), Is.False, "no radio, no gap");
+
+        info.Data.IncrementTechLevel("tech-detector-radio");
+        torch.SetGap();
+        Assert.That(torch.GapMinValue, Is.EqualTo(14_000), "the top of HgCdTe");
+        Assert.That(torch.GapMaxValue, Is.EqualTo(1_000_000), "radio starts at 1 mm");
+
+        var ir = Create("Gap torch IR", 10_000);
+        Assert.That(ir.Accepted, Is.True, ir.RejectionReason);
+        var radio = Create("Gap torch radio", 2e6);
+        Assert.That(radio.Accepted, Is.True, radio.RejectionReason);
+        var inGap = Create("Gap torch blind", 100_000);
+        Assert.That(inGap.Accepted, Is.False, "a torch in the gap is refused");
+        TestContext.Out.WriteLine(inGap.RejectionReason);
+
+        info.Data.IncrementTechLevel("tech-detector-bolometer");
+        var bolometer = Create("Gap torch bolometer", 100_000);
+        Assert.That(bolometer.Accepted, Is.True, "Bolometers close the gap: " + bolometer.RejectionReason);
+
+        CommandResult Create(string name, double wavelength) =>
+            new CommandTranslator(game).Translate(faction, faction, new CreateComponentDesignCommand(faction.Id, "beam-fire-control", name,
+                new[] { new DesignerInput("Torch Wavelength", wavelength) }.ToList()));
+    }
 }

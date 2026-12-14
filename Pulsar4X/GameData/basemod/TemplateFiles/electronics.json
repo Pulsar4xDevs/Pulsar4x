@@ -671,13 +671,15 @@
         {
           "Name": "Torch Wavelength",
           "Units": "nm",
-          "DescriptionFormula": "'The wavelength of the lock torch and its receiver (a 1 % band on a 1 m² aperture), within your detector techs. Longer wavelengths spread into a wider beam and need far more power for the same range.'",
+          "DescriptionFormula": "'The wavelength of the lock torch and its receiver (a 1 % band on a 1 m² aperture), within your detector techs. Longer wavelengths spread into a wider beam and need far more power for the same range. With Radio researched but not Bolometers, the wavelengths between your infrared detectors and radio are uncovered (greyed) and the torch may not sit there.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
           "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
           "StepFormula": "1",
           "LogScale": true,
-          "PropertyFormula": "1064"
+          "PropertyFormula": "1064",
+          "GapMinFormula": "if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))",
+          "GapMaxFormula": "if(TechLevel('tech-detector-radio') > 0, if(TechLevel('tech-detector-bolometer') > 0, 0, 1000000), 0)"
         },
         {
           "Name": "Torch Beam Solid Angle",

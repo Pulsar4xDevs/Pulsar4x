@@ -282,10 +282,21 @@ namespace Pulsar4X.Components
 
         /// <summary>
         /// Why a range pair's band breaks its uncovered stretch (<see cref="RangeGap"/>: a handle inside it, or a
-        /// band across it), or null when every enabled pair keeps it. The server refuses such a design.
+        /// band across it), or why a single slider (a fire control's torch wavelength) sits inside its stretch, or
+        /// null when every enabled property keeps it. The server refuses such a design.
         /// </summary>
         public string? RangeGapProblem()
         {
+            foreach (var single in ComponentDesignProperties.Values)
+            {
+                if (single.GuiHint != GuiHint.GuiSelectionMaxMin || !single.IsEnabled)
+                    continue;
+                single.SetGap();
+                if (RangeGap.IsOpen(single.GapMinValue, single.GapMaxValue)
+                    && single.Value > single.GapMinValue && single.Value < single.GapMaxValue)
+                    return $"{single.Name} ({single.Value:0.###}) lies in {single.GapMinValue:0.###} to "
+                        + $"{single.GapMaxValue:0.###}, which nothing researched covers.";
+            }
             foreach (var low in ComponentDesignProperties.Values)
             {
                 if (low.GuiHint != GuiHint.GuiSelectionMinMaxRange || string.IsNullOrEmpty(low.PairedPropertyName)

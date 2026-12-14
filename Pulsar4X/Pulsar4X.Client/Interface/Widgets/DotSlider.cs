@@ -22,6 +22,13 @@ public static class DotSlider
     static readonly Vector4 Handle = new(0.85f, 0.90f, 1.00f, 1f);
     static readonly Vector4 HandleHover = new(1f, 1f, 1f, 1f);
     static readonly Vector4 HandleOutline = new(0.10f, 0.15f, 0.25f, 1f);
+    static readonly Vector4 GapFill = new(0.42f, 0.42f, 0.42f, 0.95f);
+    static readonly Vector4 GapOutline = new(0.60f, 0.60f, 0.60f, 1f);
+
+    // An uncovered stretch for the next slider only (SetNextGap), like ImGui's SetNextItemWidth.
+    static double _nextGapMin;
+    static double _nextGapMax;
+    static string? _nextGapTooltip;
 
     // Ctrl-click type-in box. One at a time, keyed by the slider's ImGui id.
     static uint _editId;
@@ -94,9 +101,25 @@ public static class DotSlider
         return true;
     }
 
+    /// <summary>
+    /// Greys out gapMin to gapMax on the next slider drawn (a fire control's torch wavelengths that no researched
+    /// detector covers), and hovering the block shows the tooltip. The caller keeps the value out of it. No gap
+    /// when gapMax is not above gapMin.
+    /// </summary>
+    public static void SetNextGap(double gapMin, double gapMax, string tooltip)
+    {
+        _nextGapMin = gapMin;
+        _nextGapMax = gapMax;
+        _nextGapTooltip = tooltip;
+    }
+
     /// <summary>A null <paramref name="logStep"/> is the plain linear slider.</summary>
     static void Draw(string label, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, double? logStep = null)
     {
+        double gapMin = _nextGapMin, gapMax = _nextGapMax;
+        string? gapTooltip = _nextGapTooltip;
+        _nextGapMin = _nextGapMax = 0;
+        _nextGapTooltip = null;
         format ??= isInt ? "%d" : "%f";
         float width = MathF.Max(1f, ImGui.CalcItemWidth());
         float height = ImGui.GetFrameHeight();
@@ -107,7 +130,7 @@ public static class DotSlider
         if (_editId != 0 && _editId == id)
             DrawEditor(label, ref value, min, max, flags, isInt, width);
         else
-            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep);
+            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep, gapMin, gapMax, gapTooltip);
 
         if (visible.Length > 0)
         {
@@ -117,7 +140,8 @@ public static class DotSlider
         ImGui.EndGroup();
     }
 
-    static void DrawTrack(string label, uint id, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, float width, float height, double? logStep)
+    static void DrawTrack(string label, uint id, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, float width, float height, double? logStep,
+        double gapMin, double gapMax, string? gapTooltip)
     {
         var io = ImGui.GetIO();
         var origin = ImGui.GetCursorScreenPos();
@@ -182,6 +206,21 @@ public static class DotSlider
                 new Vector2(trackLeft, trackY - trackHeight * 0.5f),
                 new Vector2(dotX, trackY + trackHeight * 0.5f),
                 ImGui.GetColorU32(Fill), 2f);
+        }
+        if (gapMax > gapMin && gapMax > min && gapMin < max)
+        {
+            float gapLeft = logStep != null
+                ? DotSliderMath.LogValueToPx(Math.Max(gapMin, min), min, max, trackLeft, trackWidth)
+                : DotSliderMath.ValueToPx(Math.Max(gapMin, min), min, max, trackLeft, trackWidth);
+            float gapRight = logStep != null
+                ? DotSliderMath.LogValueToPx(Math.Min(gapMax, max), min, max, trackLeft, trackWidth)
+                : DotSliderMath.ValueToPx(Math.Min(gapMax, max), min, max, trackLeft, trackWidth);
+            var gapTopLeft = new Vector2(gapLeft, trackY - trackHeight * 0.5f - 2f);
+            var gapBottomRight = new Vector2(gapRight, trackY + trackHeight * 0.5f + 2f);
+            draw.AddRectFilled(gapTopLeft, gapBottomRight, ImGui.GetColorU32(GapFill), 2f);
+            draw.AddRect(gapTopLeft, gapBottomRight, ImGui.GetColorU32(GapOutline), 2f);
+            if (gapTooltip != null && !active && ImGui.IsMouseHoveringRect(gapTopLeft, gapBottomRight))
+                ImGui.SetTooltip(gapTooltip);
         }
         draw.AddCircleFilled(new Vector2(dotX, trackY), radius,
             ImGui.GetColorU32(hovered || active ? HandleHover : Handle), 16);
