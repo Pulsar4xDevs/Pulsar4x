@@ -53,7 +53,19 @@ namespace Pulsar4X.Sensors
                     var sensorAbl = sensorAbility.InstanceStates[i];
                     var sensorAtb = sensorAbility.InstanceAtributes[i];
                     var sensorMgr = manager.GetSensorContacts(entity.FactionOwnerID);
-                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true);
+                    // An active sensor's torch is on while its component is enabled and working (turning the component
+                    // off is emission control): it lights targets for this scan and is heard by everyone else.
+                    bool torchOn = false;
+                    if (sensorAtb.IsActive)
+                    {
+                        var instance = sensorAbl.ComponentInstance;
+                        torchOn = instance.IsEnabled && instance.IsWorking;
+                        if (torchOn)
+                            SensorTools.SetTorch(entity, instance.UniqueID, sensorAtb.RecevingWaveformCapabilty, sensorAtb.TorchPower_W, sensorAtb.BeamSolidAngle_sr);
+                        else
+                            SensorTools.ClearTorch(entity, instance.UniqueID);
+                    }
+                    var detections = SensorTools.GetDetectedEntites(sensorAtb, position.AbsolutePosition, detectableEntitys, atDateTime, faction.Id, true, torchOn);
                     
                     SensorInfoDB sensorInfo;
                     for (int j = 0; j < detections.Length; j++)

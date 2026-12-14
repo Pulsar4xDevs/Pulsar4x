@@ -223,6 +223,278 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "active-sensor",
+      "Name": "Active Sensor",
+      "Formulas": {
+        "Description": "A passive receiver with a torch: it lights targets at its own band and sees their echoes (the radar equation), but everyone hears the torch",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "Max(1, 0.02 * Pow([Mass], 0.6))",
+        "ResearchCost": "Min(1000, 100 * Pow(PropertyValue('Antenna Size') / 5.5, 0.5))",
+        "CreditCost": "[Mass]",
+        "BuildPointCost": "[Mass]"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.5",
+        "plastic": "[Mass] * 0.2",
+        "aluminium": "[Mass] * 0.1",
+        "copper": "[Mass] * 0.1"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "External",
+          "Faces": "Fore",
+          "ClearArcDeg": 120
+        },
+        "Zones": [
+          {
+            "Id": "housing",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "stainless-steel": 0.6
+            }
+          },
+          {
+            "Id": "electronics",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.45,
+            "H": 0.8,
+            "DriveW": {
+              "Property": "Resolution",
+              "Ref": 1,
+              "Exponent": 0.08,
+              "Min": 0.8,
+              "Max": 1.4
+            },
+            "Resources": {
+              "copper": 1.0,
+              "plastic": 0.5,
+              "stainless-steel": 0.4
+            }
+          },
+          {
+            "Id": "aperture",
+            "Side": "Fore",
+            "Op": "disc",
+            "X": 0.5,
+            "W": 0.45,
+            "H": 0.7,
+            "DriveH": {
+              "Property": "Antenna Size",
+              "Ref": 5.5,
+              "Exponent": 0.1,
+              "Min": 0.6,
+              "Max": 1.35,
+              "Ceiling": 0.95
+            },
+            "Resources": {
+              "aluminium": 1.0,
+              "plastic": 0.5
+            },
+            "ArmorLineX": 0.6,
+            "Bond": "Bolted"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "data",
+            "Kind": "data",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
+      "ComponentType": "Sensor",
+      "MountType": "PlanetInstallation, ShipComponent, ShipCargo, Fighter",
+      "IndustryTypeID": "component-construction",
+      "CargoTypeID": "general-storage",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'0.01 kW per square metre of antenna for the receiver, plus the torch at 25 % efficiency (4 kW drawn per kW of torch).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Antenna Size') * 0.01 + PropertyValue('Torch Power') * 4"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Antenna Size",
+          "Units": "m^2",
+          "DescriptionFormula": "'Gives an effective area of:  '",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "50000",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "5.5"
+        },
+        {
+          "Name": "Effective Size",
+          "Units": "m^2",
+          "GuiHint": "None",
+          "PropertyFormula": "PropertyValue('Antenna Size') * TechData('tech-antenna-efficiency')"
+        },
+        {
+          "Name": "Min Detection Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'The band this sensor receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency); Antenna Bandwidth sets the widest. The track runs over the wavelengths your detector techs reach (silicon 300-1,100 nm with Electromagnetic Sensors; radio from 1 mm up joins the infrared only with Bolometers, see Detector Coverage). Drag the handles to set the edges; drag the bar between them to shift the band.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Detection Wavelength",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth') * PropertyValue('Ideal Detection Wavelength')",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "475"
+        },
+        {
+          "Name": "Max Detection Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "StepFormula": "1",
+          "PropertyFormula": "725"
+        },
+        {
+          "Name": "Ideal Detection Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'The middle of the band, where this sensor is most sensitive'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Min Detection Wavelength') + PropertyValue('Max Detection Wavelength')) / 2"
+        },
+        {
+          "Name": "Detection Bandwidth",
+          "Units": "nm",
+          "DescriptionFormula": "'Width of the band (at least 1 nm)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
+        },
+        {
+          "Name": "Detector Coverage",
+          "DescriptionFormula": "'Share of the band your detectors cover. Radio receivers (from 1 mm up) do not join the infrared detectors until Bolometers are researched: the part of a band in that gap collects nothing, and Efficiency falls with it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength') < 1, 1, Min(1, (Max(0, Min(PropertyValue('Max Detection Wavelength'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100))))) - PropertyValue('Min Detection Wavelength')) + if(TechLevel('tech-detector-radio') > 0, Max(0, PropertyValue('Max Detection Wavelength') - Max(PropertyValue('Min Detection Wavelength'), 1000000)), 0)) / (PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))))"
+        },
+        {
+          "Name": "Efficiency",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
+        },
+        {
+          "Name": "Sensitivity at Ideal Wavelength",
+          "Units": "W/m²",
+          "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the ideal wavelength, lower is better. Falls as 1 / (effective area x efficiency): range grows with the square root of the antenna area.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency'))"
+        },
+        {
+          "Name": "Sensitivity at Worst Wavelength",
+          "Units": "W/m²",
+          "DescriptionFormula": "'Faintest in-band flux, W/m², this picks up at the edges of its band, lower is better.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (PropertyValue('Effective Size') * PropertyValue('Efficiency') * 0.1)"
+        },
+        {
+          "Name": "Resolution",
+          "Units": "MegaPixel",
+          "DescriptionFormula": "'How much detail it can get from a detection. affects likelihood of component detection etc. '",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000",
+          "MinFormula": "0.1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Scan Time",
+          "Units": "s",
+          "DescriptionFormula": "'how long it takes to complete a full scan'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "86400",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "3600"
+        },
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'The receiver (as the passive sensor) plus 1 kg per kW of torch'",
+          "GuiHint": "None",
+          "PropertyFormula": "90 + 0.01 * PropertyValue('Antenna Size') * PropertyValue('Antenna Size') + PropertyValue('Torch Power')"
+        },
+        {
+          "Name": "Torch Power",
+          "Units": "kW",
+          "DescriptionFormula": "'Power of the torch, emitted at the middle of the band while the sensor is on. The echo range grows only as the fourth root of it (16 x the power for twice the range); everyone with a receiver in band hears the torch as its square root, far beyond the echo range. Turn the component off to go dark.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "1000000",
+          "MinFormula": "0.1",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Beam Solid Angle",
+          "Units": "sr",
+          "DescriptionFormula": "'The torch beam: the antenna diffraction limit (1.22 x wavelength / diameter), squared, never below 1e-6 sr (about 1 mrad across: how steady a ship holds it). A narrower beam puts the same power on a target harder.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(0.000001, Pow(1.22 * PropertyValue('Ideal Detection Wavelength') * 0.000000001 / Sqrt(4 * PropertyValue('Antenna Size') / 3.14159265359), 2))"
+        },
+        {
+          "Name": "Processing Gain",
+          "DescriptionFormula": "'Coherent processing gain on its own echoes (Coherent Processing tech): the echo is compared with the threshold divided by this.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-coherent-processing')"
+        },
+        {
+          "Name": "Echo Range",
+          "Units": "km",
+          "DescriptionFormula": "'Range at which it sees the echo of a 300 m² hull of albedo 0.5 (radar equation, P σρ G / (4π Ω R⁴) = threshold). Bigger targets a little further, as the fourth root of their size.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Torch Power') * 1000 * 150 * TechData('tech-coherent-processing') / (4 * 3.14159265359 * PropertyValue('Beam Solid Angle') * PropertyValue('Sensitivity at Ideal Wavelength')), 0.25) / 1000"
+        },
+        {
+          "Name": "Heard At",
+          "Units": "km",
+          "DescriptionFormula": "'Range at which an S50-class ship sensor (8.1e-13 W/m², in band) hears the torch: one-way, so it grows with the square root of the power.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt(PropertyValue('Torch Power') * 1000 / (PropertyValue('Beam Solid Angle') * 0.00000000000081)) / 1000"
+        },
+        {
+          "Name": "DatablobArguments",
+          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double torchPower_W, double beamSolidAngle_sr, double processingGain)'",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Torch Power') * 1000, PropertyValue('Beam Solid Angle'), PropertyValue('Processing Gain'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorReceiverAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "beam-fire-control",
       "Name": "Laser Weapon Turret",
       "Formulas": {

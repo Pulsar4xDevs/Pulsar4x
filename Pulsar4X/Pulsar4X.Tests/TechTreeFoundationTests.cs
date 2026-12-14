@@ -123,7 +123,7 @@ public class TechTreeFoundationTests
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
             "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
         Under("tech-electromagnetic-sensors", "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth", "tech-geo-surveyor",
-            "tech-detector-uv", "tech-detector-ingaas", "tech-detector-radio");
+            "tech-detector-uv", "tech-detector-ingaas", "tech-detector-radio", "tech-coherent-processing");
         // The infrared detectors are a chain up to Bolometers (1 mm); radio branches off Electromagnetic Sensors, and
         // the gap between the infrared and 1 mm is the designer's Detector Coverage.
         Assert.That(Parents(store, "tech-detector-insb").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-ingaas" }));

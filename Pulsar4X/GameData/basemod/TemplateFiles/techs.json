@@ -91,7 +91,8 @@
           "tech-geo-surveyor",
           "tech-detector-uv",
           "tech-detector-ingaas",
-          "tech-detector-radio"
+          "tech-detector-radio",
+          "tech-coherent-processing"
         ]
       }
     }
@@ -969,6 +970,23 @@
       "MaxLevel": 1,
       "DataFormula": "1e12",
       "CostFormula": "(1 + [Level]) * 5000"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-coherent-processing",
+      "Name": "Coherent Processing",
+      "Description": "Matched filters and coherent integration: an active sensor knows the waveform of its own torch and pulls its echo out of noise that would bury an unknown signal. The processing gain on echoes, 1,000,000 at the start and x3.2 a level (echo range x1.33). Feeds active sensors, fire controls and active missile seekers. Needs Electromagnetic Sensors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 6,
+      "DataFormula": "1000000 * Pow(10, [Level] * 0.5)",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "active-sensor"
+        ]
+      }
     }
   },
   {

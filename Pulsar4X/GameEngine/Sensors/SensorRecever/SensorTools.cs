@@ -15,7 +15,9 @@ namespace Pulsar4X.Sensors
     public static class SensorTools
     {
 
-        public static SensorReturnValues[] GetDetectedEntites(SensorReceiverAtb sensorAtb, Vector3 position, List<Entity> detectableEntities, DateTime atDate, int factionOwnerId,  bool filterSameFaction = true)
+        /// <param name="torchOn">For an active sensor (<see cref="SensorReceiverAtb.IsActive"/>): its torch is on, so each
+        /// target's echo (<see cref="AddEcho"/>) is added to what it receives.</param>
+        public static SensorReturnValues[] GetDetectedEntites(SensorReceiverAtb sensorAtb, Vector3 position, List<Entity> detectableEntities, DateTime atDate, int factionOwnerId,  bool filterSameFaction = true, bool torchOn = false)
         {
             SensorReturnValues[] detectionValues = new SensorReturnValues[detectableEntities.Count];
             for (int i = 0; i < detectableEntities.Count; i++)
@@ -38,6 +40,8 @@ namespace Pulsar4X.Sensors
 
                     var detectableProfile = detectableEntity.GetDataBlob<SensorProfileDB>();
                     var attentuatedSignal = AttenuatedForDistance(detectableProfile, detectablePosDB.AbsolutePosition, position);
+                    if (torchOn && sensorAtb.IsActive)
+                        AddEcho(attentuatedSignal, sensorAtb, detectableProfile.ReflectionCoefficent, (detectablePosDB.AbsolutePosition - position).Length());
                     SensorReturnValues detectionValue = DetectonQuality(sensorAtb, attentuatedSignal);
                     //if(detectionValue.SignalStrength_W > 0)
                         detectionValues[i] = detectionValue;
@@ -47,6 +51,53 @@ namespace Pulsar4X.Sensors
             return detectionValues;
         }
         
+        /// <summary>
+        /// Adds the echo of <paramref name="receiver"/>'s own torch from a target of albedo × cross section
+        /// <paramref name="sigmaRho_m2"/> at <paramref name="range_m"/> to <paramref name="signalAtPosition"/>, under the
+        /// receiver's band: P σρ / (4π Ω R⁴) times the processing gain (<see cref="ActiveSensorMath"/>). The gain stands
+        /// for comparing the echo with T / G: only the sender knows its waveform, so only its own echoes get it.
+        /// </summary>
+        public static void AddEcho(Dictionary<EMWaveForm, double> signalAtPosition, SensorReceiverAtb receiver, double sigmaRho_m2, double range_m)
+        {
+            double echo = ActiveSensorMath.EchoFlux_Wm2(receiver.TorchPower_W, receiver.BeamSolidAngle_sr, sigmaRho_m2, range_m) * receiver.ProcessingGain;
+            if (echo <= 0)
+                return;
+            var band = receiver.RecevingWaveformCapabilty;
+            signalAtPosition.TryGetValue(band, out double sum);
+            signalAtPosition[band] = sum + echo;
+        }
+
+        /// <summary>
+        /// Puts the torch <paramref name="key"/> on <paramref name="owner"/>'s profile: an emission at
+        /// <paramref name="band"/> of the torch's effective isotropic power (<see cref="ActiveSensorMath.EffectiveIsotropicPower_W"/>),
+        /// heard one-way by every other faction's receivers. An owner with no profile gets one.
+        /// </summary>
+        public static void SetTorch(Entity owner, string key, EMWaveForm band, double torch_W, double beam_sr)
+        {
+            if (!owner.TryGetDataBlob<SensorProfileDB>(out var profile))
+            {
+                profile = new SensorProfileDB();
+                owner.SetDataBlob(profile);
+            }
+            profile.TorchEmissions[key] = new EMData
+            {
+                SourceEntity = owner,
+                WaveForm = band,
+                Magnitude = ActiveSensorMath.EffectiveIsotropicPower_W(torch_W, beam_sr),
+            };
+        }
+
+        /// <summary>Takes the torch <paramref name="key"/> off <paramref name="owner"/>'s profile.</summary>
+        public static void ClearTorch(Entity owner, string key)
+        {
+            if (owner.TryGetDataBlob<SensorProfileDB>(out var profile))
+                profile.TorchEmissions.Remove(key);
+        }
+
+        /// <summary>True when <paramref name="owner"/>'s torch <paramref name="key"/> is on.</summary>
+        public static bool TorchIsOn(Entity owner, string key)
+            => owner.TryGetDataBlob<SensorProfileDB>(out var profile) && profile.TorchEmissions.ContainsKey(key);
+
         public static SensorReturnValues DetectonQuality(SensorReceiverAtb recever, Dictionary<EMWaveForm, double> signalAtPosition)
         {
             /*
@@ -232,6 +283,11 @@ namespace Pulsar4X.Sensors
                 dict.TryGetValue(emdat.WaveForm, out double sum);
                 dict[emdat.WaveForm] = sum + emdat.Magnitude * factor;
             }
+            foreach (var emdat in emissionProfile.TorchEmissions.Values)
+            {
+                dict.TryGetValue(emdat.WaveForm, out double sum);
+                dict[emdat.WaveForm] = sum + emdat.Magnitude * factor;
+            }
             foreach (var emdat in emissionProfile.ReflectedEMSpectra)
             {
                 double phase = 1; // the source is unknown after a load until the next reflection pass
@@ -269,7 +325,7 @@ namespace Pulsar4X.Sensors
         {
             var list = new List<EMData>();
             var factor = AttenuationFactor(distance);
-            foreach (var emdat in emissionProfile.EmittedEMSpectra.Concat(emissionProfile.ReflectedEMSpectra))
+            foreach (var emdat in emissionProfile.EmittedEMSpectra.Concat(emissionProfile.TorchEmissions.Values).Concat(emissionProfile.ReflectedEMSpectra))
             {
                 var reflectedValue = emdat.Magnitude * factor;
                 if(reflectedValue >= cullBelow)
