@@ -119,10 +119,10 @@ public class CrewLifeSupportTests
         var design = player.GetDataBlob<FactionInfoDB>().ShipDesigns["default-ship-design-starship"];
         Assert.That(design.Components.Where(c => c.design.UniqueID == "default-design-reactor-2t").Sum(c => c.count), Is.EqualTo(1));
         Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty);
-        // 3 bridge and parts crew plus the reactor's 3 (the bridge needs one fewer since the 2026-11-15 size pass);
-        // the captain has an officer slot on the bridge, not a crew bunk.
-        Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(6), "3 crew plus the reactor's 3");
-        Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(6));
+        // 3 bridge and parts crew plus the reactor's 3 (the bridge needs one fewer since the 2026-11-15 size pass), plus 1
+        // for the Thermal Sensor T10 (sensor rework); the captain has an officer slot on the bridge, not a crew bunk.
+        Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(7), "3 crew, the reactor's 3 and the T10's 1");
+        Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(7), "every bunk filled");
         Assert.That(design.CrewBerths, Is.EqualTo(7), "a crew bunk for every crew member");
         Assert.That(design.OfficerSlots, Is.EqualTo(4), "the captain's slot");
         Assert.That(ReactorOutput(design.Components), Is.EqualTo(15).Within(1e-9));

@@ -80,7 +80,7 @@ public static class LayoutRules
         double range = arc.RangeM > 0 ? arc.RangeM : settings.DefaultArcRangeFactor * extent;
         if (!(range > 0))
             return null;
-        return new ResolvedArc(direction, Math.Clamp(arc.HalfAngleDeg, 0, 89), range);
+        return new ResolvedArc(direction, Math.Clamp(arc.HalfAngleDeg, 0, 80), range);
     }
 
     /// <summary>Unit vector out of a single face.</summary>

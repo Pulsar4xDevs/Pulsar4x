@@ -509,6 +509,20 @@ public sealed class AutoLayoutSolver
                     m.Face = best == LayoutFace.None ? LayoutFace.Port : best;
                     used[m.Face]++;
                 }
+                // Symmetric: on the fore or aft face too, surface and external slots of one design go in mirrored pairs
+                // either side of the centreline (a pair of fore sensors), and an odd one on it (PlaceExternals).
+                if (_style.Symmetric && members[0].Kind is LayoutMountKind.External or LayoutMountKind.Surface)
+                {
+                    foreach (var face in new[] { LayoutFace.Fore, LayoutFace.Aft })
+                    {
+                        var onFace = members.Where(m => m.Face == face).ToList();
+                        for (int k = 0; k + 1 < onFace.Count; k += 2)
+                        {
+                            onFace[k].Twin = onFace[k + 1];
+                            onFace[k + 1].IsTwin = true;
+                        }
+                    }
+                }
             }
 
             // Each exposed slot turns to point out of its face; a quarter turn swaps its length and width.
@@ -680,15 +694,36 @@ public sealed class AutoLayoutSolver
                     double hi = -lo;
                     RectM? found = null;
                     RectM first = default;
+                    // A mirrored pair: the port one of the two, clear of its starboard twin, scanning out from the centreline.
+                    double pairLo = item.Width / 2 + _s.MountSpacingM / 2;
+                    bool paired = item.Twin != null && pairLo <= hi;
                     for (int k = 0; k < _s.MaxScanRows && found == null; k++)
                     {
                         double centreX = baseX + sign * (k * (item.Length + _s.MountSpacingM) + item.Length / 2);
                         if (k == 0)
                             first = new RectM(centreX, 0, item.Length, item.Width);
-                        found = Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false);
+                        found = paired
+                            ? Scan(v => new RectM(centreX, v, item.Length, item.Width), pairLo, pairLo, hi, alongX: false, item, item.Face, mirrored: true)
+                            : Scan(v => new RectM(centreX, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false);
                     }
+                    if (paired && found != null)
+                    {
+                        Commit(item, Settle(item, found.Value));
+                        continue;
+                    }
+                    // No room for the pair: each goes where it can, as an unpaired slot would.
+                    var twin = item.Twin;
+                    item.Twin = null;
+                    if (paired)
+                        found = Scan(v => new RectM(first.Centre.X, v, item.Length, item.Width), 0, lo, hi, alongX: false, item, item.Face, mirrored: false);
                     item.Rect = found != null ? Settle(item, found.Value) : FreeForeAft(item, first.Centre.X, sign, lo, hi);
                     AddPlaced(item, item.Rect.Value, item.Face);
+                    if (twin != null)
+                    {
+                        var spot = Scan(v => new RectM(first.Centre.X, v, twin.Length, twin.Width), 0, lo, hi, alongX: false, twin, twin.Face, mirrored: false);
+                        twin.Rect = spot != null ? Settle(twin, spot.Value) : FreeForeAft(twin, first.Centre.X, sign, lo, hi);
+                        AddPlaced(twin, twin.Rect.Value, twin.Face);
+                    }
                 }
             }
         }
@@ -707,7 +742,12 @@ public sealed class AutoLayoutSolver
             var hull = surface ? _armorContour : _skinContour ?? _armorContour;
             double standoff = surface ? 0 : Math.Max(0, _s.ExternalStandoffM);
             var inward = LayoutRules.Direction(item.Face) * -1;
-            var mirrorFace = item.Face == LayoutFace.Port ? LayoutFace.Starboard : LayoutFace.Port;
+            var mirrorFace = item.Face switch
+            {
+                LayoutFace.Port => LayoutFace.Starboard,
+                LayoutFace.Starboard => LayoutFace.Port,
+                _ => item.Face, // a fore or aft pair mirrors across the centreline on its own face
+            };
 
             double Reach(RectM r, Vec2 dir)
             {

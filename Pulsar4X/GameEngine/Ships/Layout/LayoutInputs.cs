@@ -62,7 +62,7 @@ public enum SlotSide
 /// and runs <see cref="RangeM"/> metres out.
 /// </summary>
 /// <param name="Direction">One face (Fore, Aft, Port or Starboard); None means "outward from the face the slot was placed on".</param>
-/// <param name="HalfAngleDeg">Half the opening angle, clamped to 0..89 degrees.</param>
+/// <param name="HalfAngleDeg">Half the opening angle, clamped to 0..80 degrees: the last 10 degrees grazing along the hull need not be clear, so a hemisphere turret is not blocked by a neighbour on its side that stands a little taller.</param>
 /// <param name="RangeM">How far out the cone must be clear. Zero or less means <see cref="LayoutSettings.DefaultArcRangeFactor"/>
 /// times the slot's extent along the direction.</param>
 public sealed record ClearArcRequirement(LayoutFace Direction, double HalfAngleDeg, double RangeM);

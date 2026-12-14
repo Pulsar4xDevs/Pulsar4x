@@ -176,7 +176,8 @@
         { "Id": "default-design-fuel-tank-1500", "Amount": 1 },
         { "Id": "default-design-cargo-hold-1t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 3 },
-        { "Id": "default-design-reactor-2t", "Amount": 1 }
+        { "Id": "default-design-reactor-2t", "Amount": 1 },
+        { "Id": "default-design-battery-2t", "Amount": 1 }
       ]
     }
   },
