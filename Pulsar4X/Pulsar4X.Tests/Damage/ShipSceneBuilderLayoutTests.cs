@@ -148,6 +148,26 @@ public class ShipSceneBuilderLayoutTests
     }
 
     [Test]
+    public void ARoundedNose_IsLinedByAPlatePerCurveSegment()
+    {
+        var design = _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal)
+            .FirstOrDefault(d => d.Armor.type != null && d.Armor.thickness > 0 && d.Layout?.Ends.Nose == HullEndShape.Rounded);
+        Assert.That(design, Is.Not.Null, "the default style gives quickstart designs a rounded nose");
+        var outline = design!.Layout!.ArmorOutlineM;
+        var plates = ShipSceneBuilder.Build(NewShip(design)).Slices[0].Blocks.Where(b => b.Contents == BlockContents.Armor).ToList();
+
+        // The nose curve: edges ahead of where the hull is still full width, none of them square to the axes.
+        var v = outline.Vertices;
+        double fullX = v.Where(p => Math.Abs(p.Y - outline.Bounds.MaxY) < 1e-9).Max(p => p.X);
+        var nose = Enumerable.Range(0, v.Count).Where(i => v[i].X >= fullX - 1e-9 && v[(i + 1) % v.Count].X >= fullX - 1e-9
+                                                           && (v[(i + 1) % v.Count] - v[i]).Length > 1e-9).ToList();
+        Assert.That(nose, Has.Count.GreaterThanOrEqualTo(8), "the nose is a curve of many short edges");
+        foreach (int i in nose)
+            Assert.That(plates.Any(p => p.SlotId == $"{ShipSceneBuilder.ArmorPrefix}{i}" || p.SlotId.StartsWith($"{ShipSceneBuilder.ArmorPrefix}{i}.", StringComparison.Ordinal)),
+                Is.True, $"edge {i} of the nose has its plate");
+    }
+
+    [Test]
     public void Materials_ComeFromTheParticleMaterials_AndBlends()
     {
         var scene = ShipSceneBuilder.Build(NewShip(BiggestDesign()));
