@@ -99,9 +99,10 @@ namespace Pulsar4X.Sensors
 
             var signalAtPosition = AttenuatedForDistance(target, distance);
 */
-            // A receiver picks up only the part of each waveform inside its band (InBandShare). The threshold rises from
-            // BestSensitivity_W at the band's peak to WorstSensitivity_W at its edges, taken where the overlap is centred.
-            // The strongest waveform over its threshold is the detection.
+            // Jon's triangle model (docs/plans/sensor-rework.md). Strength: a receiver picks up only the part of each
+            // waveform inside its band (InBandShare); the threshold (the upside-down V) rises from BestSensitivity_W at
+            // the band's middle to WorstSensitivity_W at its edges, taken where the overlap is centred. The strongest
+            // waveform over its threshold is the detection. Quality: SignalDistortion, from the signal's peak.
             double bandMin = recever.RecevingWaveformCapabilty.WavelengthMin_nm;
             double bandPeak = recever.RecevingWaveformCapabilty.WavelengthAverage_nm;
             double bandMax = recever.RecevingWaveformCapabilty.WavelengthMax_nm;
@@ -123,7 +124,7 @@ namespace Pulsar4X.Sensors
                 if (waveMagnitude > detectedMagnatude)
                 {
                     detectedMagnatude = waveMagnitude;
-                    quality = new PercentValue((float)(1 - offPeak));
+                    quality = new PercentValue((float)Math.Clamp(1 - SignalDistortion(signal, bandMin, bandPeak, bandMax), 0, 1));
                 }
             }
             return new SensorReturnValues()
@@ -131,6 +132,26 @@ namespace Pulsar4X.Sensors
                 SignalStrength_W = detectedMagnatude,
                 SignalQuality = quality
             };
+        }
+
+        /// <summary>
+        /// How badly a receiver with ideal wavelength <paramref name="bandPeak_nm"/> sees the shape of
+        /// <paramref name="signal"/>: the offset between the signal's peak and the receiver's ideal wavelength, over the
+        /// signal's half-width on the receiver's side (peak to max when the receiver's ideal is longer, min to peak when
+        /// shorter), doubled when the signal's peak lies outside the receiver's band. 0 is a perfect match; detection
+        /// quality is 1 - distortion. A zero-width side counts as 0 on the peak and 1 off it.
+        /// </summary>
+        public static double SignalDistortion(EMWaveForm signal, double bandMin_nm, double bandPeak_nm, double bandMax_nm)
+        {
+            double signalPeak = signal.WavelengthAverage_nm;
+            double offset = Math.Abs(bandPeak_nm - signalPeak);
+            double halfWidth = bandPeak_nm > signalPeak
+                ? signal.WavelengthMax_nm - signalPeak
+                : signalPeak - signal.WavelengthMin_nm;
+            double distortion = halfWidth > 0 ? offset / halfWidth : (offset > 0 ? 1 : 0);
+            if (signalPeak < bandMin_nm || signalPeak > bandMax_nm)
+                distortion *= 2;
+            return distortion;
         }
 
         /// <summary>

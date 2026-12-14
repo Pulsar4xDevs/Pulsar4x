@@ -81,11 +81,11 @@ public static class SensorProfileTools
     public const double ColonyWasteHeat_K = 300;
 
     /// <summary>
-    /// Sets a colony's emissions from its population and power: total power is people × <see cref="ColonyPowerPerPerson_W"/>
-    /// plus its plants' generation (<see cref="ColonyPowerDB.Generation_kW"/>). Nearly all of it is IR waste heat at
-    /// <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light and
-    /// <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and hourly by
-    /// <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities come later.
+    /// Sets a colony's emissions from its population and its installations (<see cref="ColonyHeat_W"/>). Nearly all of it
+    /// is IR waste heat at <see cref="ColonyWasteHeat_K"/>, plus <see cref="ColonyVisibleShare"/> as visible light (city
+    /// lights) and <see cref="ColonyRadioShare"/> as radio. Replaces the whole emitted list; run on each installation and
+    /// hourly by <see cref="SensorReflectionProcessor"/>, as population and power change. Quieter military facilities
+    /// come later.
     /// </summary>
     public static void SetColonyEmissions(Entity colony)
     {
@@ -96,12 +96,7 @@ public static class SensorProfileTools
         }
         profile.EmittedEMSpectra.Clear();
 
-        double people = 0;
-        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
-            people += count;
-        double power_W = people * ColonyPowerPerPerson_W;
-        if (colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
-            power_W += grid.Generation_kW * 1000;
+        double power_W = ColonyHeat_W(colony);
         if (power_W <= 0)
             return;
 
@@ -120,6 +115,45 @@ public static class SensorProfileTools
                 Magnitude = magnitude_W,
             });
         }
+    }
+
+    /// <summary>
+    /// A colony's waste heat, watts: people × <see cref="ColonyPowerPerPerson_W"/> (homes, transport), plus what its
+    /// installations draw now (<see cref="ColonyPowerConsumer.Draw_kW"/>: a busy facility its nameplate, an idle one a fifth
+    /// of it), scaled by how much of its tier's demand the grid meets, plus each fuel plant's own loss, output × (1/η - 1),
+    /// with the plants run at the share of their output the demand takes. All the electricity a colony uses ends as heat,
+    /// so the plants' output is not counted again.
+    /// </summary>
+    public static double ColonyHeat_W(Entity colony)
+    {
+        double people = 0;
+        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
+            people += count;
+        double heat_W = people * ColonyPowerPerPerson_W;
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
+            return heat_W;
+
+        foreach (var consumer in grid.Consumers)
+        {
+            double share = grid.TierSatisfaction.TryGetValue(consumer.Tier, out var met) ? Math.Clamp(met, 0, 1) : 1;
+            heat_W += consumer.Draw_kW * share * 1000;
+        }
+
+        double plantLoad = grid.Delivered_kW > 0 ? Math.Clamp(grid.Demand_kW / grid.Delivered_kW, 0, 1) : 0;
+        if (plantLoad > 0 && colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+        {
+            foreach (var plant in grid.Plants)
+            {
+                if (plant.Kind != ColonyPowerPlantKind.Fuel || plant.Output_kW <= 0)
+                    continue;
+                foreach (var (design, _) in instances.DesignsAndComponentCount)
+                {
+                    if (design.UniqueID == plant.DesignId && design.TryGetAttribute<PowerPlantAtb>(out var atb) && atb.Efficiency > 0)
+                        heat_W += plant.Output_kW * plantLoad * (1 / atb.Efficiency - 1) * 1000;
+                }
+            }
+        }
+        return heat_W;
     }
 
     /// <summary>Reflections weaker than this, watts, are dropped.</summary>

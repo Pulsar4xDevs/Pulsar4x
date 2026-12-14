@@ -121,12 +121,12 @@
         {
           "Name": "Min Detection Wavelength",
           "Units": "nm",
-          "DescriptionFormula": "'The band this sensor receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band is more sensitive (Efficiency). Drag the handles to set the edges; drag the bar between them to shift the band.'",
+          "DescriptionFormula": "'The band this sensor receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency); Antenna Bandwidth sets the widest. The track runs over the wavelengths your detector techs reach (silicon 300-1,100 nm to start). Drag the handles to set the edges; drag the bar between them to shift the band.'",
           "GuiHint": "GuiSelectionMinMaxRange",
           "PairedPropertyName": "Max Detection Wavelength",
-          "MaxFormula": "1e12",
-          "MinFormula": "0.01",
-          "MaxRangeFormula": "TechData('tech-antenna-bandwidth')",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth') * PropertyValue('Ideal Detection Wavelength')",
           "StepFormula": "1",
           "LogScale": true,
           "PropertyFormula": "475"
@@ -136,8 +136,8 @@
           "Units": "nm",
           "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
           "GuiHint": "None",
-          "MaxFormula": "1e12",
-          "MinFormula": "0.01",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
           "StepFormula": "1",
           "PropertyFormula": "725"
         },
@@ -157,8 +157,9 @@
         },
         {
           "Name": "Efficiency",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ): a narrower band is more sensitive'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",

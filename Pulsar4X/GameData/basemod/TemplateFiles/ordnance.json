@@ -1636,34 +1636,52 @@
         },
 
         {
+          "Name": "Min Detection Wavelength",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'The band the seeker receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency). The track runs over the wavelengths your detector techs reach.'",
+          "GuiHint": "GuiSelectionMinMaxRange",
+          "PairedPropertyName": "Max Detection Wavelength",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "MaxRangeFormula": "TechData('tech-antenna-bandwidth') * PropertyValue('Ideal Detection Wavelength')",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "465"
+        },
+        {
+          "Name": "Max Detection Wavelength",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "Units": "nm",
+          "DescriptionFormula": "'Upper edge of the receiving band. Set with the Min Detection Wavelength range slider.'",
+          "GuiHint": "None",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "StepFormula": "1",
+          "PropertyFormula": "475"
+        },
+        {
           "Name": "Ideal Detection Wavelength",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'The wavelength this sensor is most efficient at detecting'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "1e12",
-          "MinFormula": "0.01",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "470"
+          "DescriptionFormula": "'The middle of the band, where the seeker is most sensitive'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Min Detection Wavelength') + PropertyValue('Max Detection Wavelength')) / 2"
         },
         {
           "Name": "Detection Bandwidth",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'How far from the ideal wavelength will this still detect a signal'",
-          "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "TechData('tech-antenna-bandwidth')",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "LogScale": true,
-          "PropertyFormula": "1"
+          "DescriptionFormula": "'Width of the band (at least 1 nm)'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
         },
         {
           "Name": "Efficiency",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ): a narrower band is more sensitive'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "1 / (PropertyValue('Detection Bandwidth') / TechData('tech-antenna-bandwidth') )"
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",

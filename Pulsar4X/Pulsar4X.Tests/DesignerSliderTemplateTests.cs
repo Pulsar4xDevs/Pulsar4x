@@ -55,8 +55,6 @@ public class DesignerSliderTemplateTests
         "laser-weapon/Radiator Volume",
         "laser-weapon/Target Wavelength",
         "missile-electronics-suite/Antenna Size",
-        "missile-electronics-suite/Detection Bandwidth",
-        "missile-electronics-suite/Ideal Detection Wavelength",
         "missile-electronics-suite/Proximity Standoff",
         "missile-electronics-suite/Resolution",
         "missile-electronics-suite/Scan Time",
@@ -95,6 +93,7 @@ public class DesignerSliderTemplateTests
     // Min/max range pairs on a log track (the low property carries the pair).
     static readonly string[] RangeLogScale =
     {
+        "missile-electronics-suite/Min Detection Wavelength",
         "passive-sensor/Min Detection Wavelength",
     };
 
@@ -172,7 +171,12 @@ public class DesignerSliderTemplateTests
         foreach (var (key, property) in Properties().Where(p => p.property.LogScale))
         {
             Assert.That(property.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMin).Or.EqualTo(GuiHint.GuiSelectionMaxMinInt).Or.EqualTo(GuiHint.GuiSelectionMinMaxRange), key);
-            Assert.That(double.TryParse(property.MinFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double min), Is.True, key + " min is not a plain number");
+            if (!double.TryParse(property.MinFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double min))
+            {
+                // A sensor band's track ends follow the detector techs; SensorPhase3Tests checks them in a game.
+                Assert.That(RangeLogScale, Does.Contain(key), key + " min is not a plain number");
+                continue;
+            }
             Assert.That(min, Is.GreaterThan(0), key);
             if (double.TryParse(property.MaxFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double max))
                 Assert.That(max, Is.GreaterThan(min), key);

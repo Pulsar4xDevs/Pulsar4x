@@ -78,7 +78,7 @@
     "Payload": {
       "UniqueID": "tech-electromagnetic-sensors",
       "Name": "Electromagnetic Sensors",
-      "Description": "Detecting and measuring the electromagnetic spectrum. Opens the antenna techs and the Surface Surveyor.",
+      "Description": "Detecting and measuring the electromagnetic spectrum. Silicon detectors: passive sensors can receive 300-1,100 nm (near ultraviolet, visible and near infrared). Opens the antenna techs, the detector techs and the Surface Surveyor.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -88,7 +88,9 @@
           "tech-antenna-sensitivity",
           "tech-antenna-efficiency",
           "tech-antenna-bandwidth",
-          "tech-geo-surveyor"
+          "tech-geo-surveyor",
+          "tech-detector-uv",
+          "tech-detector-ingaas"
         ]
       }
     }
@@ -874,11 +876,103 @@
     "Payload": {
       "UniqueID": "tech-antenna-bandwidth",
       "Name": "Antenna Bandwidth",
-      "Description": "Better antennas raise the maximum bandwidth of an antenna. Feeds the Passive Sensor. Needs Electromagnetic Sensors.",
+      "Description": "Better antennas take a wider band for the same sensitivity. The widest band a sensor can have, as a fraction of its middle wavelength (Δλ/λ): 1 at the start, so a band centred on 500 nm may run 250-750 nm. Feeds the Passive Sensor and the missile seeker. Needs Electromagnetic Sensors.",
       "Category": "tech-category-sensors",
       "MaxLevel": 95,
-      "DataFormula": "500 + [Level] * 100",
+      "DataFormula": "1 + [Level] * 0.2",
       "CostFormula": "(1 + [Level]) * 500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-uv",
+      "Name": "Ultraviolet Detectors",
+      "Description": "Wide-bandgap (AlGaN) and microchannel-plate detectors. Passive sensors can receive down to 10 nm (far ultraviolet). Needs Electromagnetic Sensors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "10",
+      "CostFormula": "(1 + [Level]) * 1500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-ingaas",
+      "Name": "InGaAs Detectors",
+      "Description": "Indium gallium arsenide detectors: passive sensors can receive up to 1,700 nm (short-wave infrared: hot exhausts and reactors). Needs Electromagnetic Sensors. Opens InSb Detectors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1700",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-insb"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-insb",
+      "Name": "InSb Detectors",
+      "Description": "Cooled indium antimonide detectors: passive sensors can receive up to 5,500 nm (mid-wave infrared: warm hulls and radiators). Needs InGaAs Detectors. Opens HgCdTe Detectors.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "5500",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-hgcdte"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-hgcdte",
+      "Name": "HgCdTe Detectors",
+      "Description": "Cooled mercury cadmium telluride detectors: passive sensors can receive up to 14 µm (long-wave infrared: the waste heat of colonies and planets). Needs InSb Detectors. Opens Bolometers.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "14000",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-bolometer"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-bolometer",
+      "Name": "Bolometers",
+      "Description": "Cryogenic bolometer arrays: passive sensors can receive up to 1 mm (far infrared and submillimetre: cold bodies). Needs HgCdTe Detectors. Opens Microwave and Radio Receivers.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1000000",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "tech-detector-radio"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-detector-radio",
+      "Name": "Microwave and Radio Receivers",
+      "Description": "Heterodyne receivers and dipole arrays: passive sensors can receive up to 1 km wavelength (microwave and radio: communications and radar). Needs Bolometers.",
+      "Category": "tech-category-sensors",
+      "MaxLevel": 1,
+      "DataFormula": "1e12",
+      "CostFormula": "(1 + [Level]) * 5000"
     }
   },
   {

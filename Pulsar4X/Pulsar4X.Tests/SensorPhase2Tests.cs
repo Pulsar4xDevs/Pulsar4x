@@ -116,11 +116,11 @@ public class SensorPhase2Tests
     [Test]
     public void AntennaLaw_SensitivityFallsAsOneOverArea()
     {
-        // Scanner 5,000 m², band 250 nm; S50 5.5 m², band 200 nm. Efficiency is (tech bandwidth / band), so the
-        // threshold ratio is the area ratio times 250 / 200.
+        // Scanner 5,000 m², band 345-595 nm; S50 5.5 m², band 379-579 nm. Efficiency is tech bandwidth / (band / middle
+        // wavelength) (phase 3), so the threshold ratio is the area ratio times the ratio of the fractional bands.
         double scanner = Receiver("default-design-passive-sensor").BestSensitivity_W;
         double s50 = Receiver("default-design-passive-sensor-s50").BestSensitivity_W;
-        Assert.That(s50 / scanner, Is.EqualTo(5000 / 5.5 * 200 / 250).Within(1e-6 * s50 / scanner));
+        Assert.That(s50 / scanner, Is.EqualTo(5000 / 5.5 * (200.0 / 479) / (250.0 / 470)).Within(1e-6 * s50 / scanner));
     }
 
     [Test]
@@ -152,7 +152,7 @@ public class SensorPhase2Tests
         var colony = HomeColony;
         SensorProfileTools.SetColonyEmissions(colony);
         double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
-        double expected = people * SensorProfileTools.ColonyPowerPerPerson_W + colony.GetDataBlob<ColonyPowerDB>().Generation_kW * 1000;
+        double expected = SensorProfileTools.ColonyHeat_W(colony); // people plus installations (phase 3)
 
         var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
         Assert.That(emitted, Has.Count.EqualTo(3));

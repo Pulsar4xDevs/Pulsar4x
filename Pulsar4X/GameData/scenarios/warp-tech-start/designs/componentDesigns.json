@@ -396,8 +396,8 @@
       "TemplateId": "missile-electronics-suite",
       "Properties": [
         { "Key": "Antenna Size", "Value": 10 },
-        { "Key": "Ideal Detection Wavelength", "Value": 470 },
-        { "Key": "Detection Bandwidth", "Value": 2 },
+        { "Key": "Min Detection Wavelength", "Value": 469 },
+        { "Key": "Max Detection Wavelength", "Value": 471 },
         { "Key": "Resolution", "Value": 1 },
         { "Key": "Guidance Type", "Value": 2 },
         { "Key": "Trigger Type", "Value": 2 },
