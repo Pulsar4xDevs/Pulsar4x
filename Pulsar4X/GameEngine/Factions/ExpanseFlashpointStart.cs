@@ -83,6 +83,11 @@ public static class ExpanseFlashpointStart
     public const string Torpedo = "torpedo";
     public const string Mirv = "mirv";
     public const string Bpl = "bpl";
+    /// <summary>The anti-missile interceptor design (in each side's list; no stock launcher is loaded with it).</summary>
+    public const string Interceptor = "interceptor";
+
+    /// <summary>Data link range of the ship missiles' suites, km (1 kg of link): far past the ~10 km fight, inside the fire controls' lock range.</summary>
+    public const double DataLinkRange_km = 10_000;
 
     /// <summary>
     /// Ordnance by launcher design. One launcher design per missile: the loaded ordnance is held on the design's
@@ -219,7 +224,7 @@ public static class ExpanseFlashpointStart
         throw new InvalidOperationException($"Sol Flashpoint: no body named {name} in {system.ID}.");
     }
 
-    /// <summary>Missile parts and the four missile designs of one side: Dart, Torpedo, Hydra MIRV bus (4 Darts) and Lance bomb-pumped laser.</summary>
+    /// <summary>Missile parts and the missile designs of one side: Dart (dumbfire), Torpedo (link and active seeker), Hydra MIRV bus (link; 4 Darts), Lance bomb-pumped laser (link and passive seeker) and an Interceptor (active seeker and link).</summary>
     static void CreateOrdnance(Side side, Entity faction)
     {
         var info = faction.GetDataBlob<FactionInfoDB>();
@@ -237,10 +242,44 @@ public static class ExpanseFlashpointStart
             d.ComponentDesignProperties["Engine Mass"].SetValueFromInput(10);
         });
         var frag = Part(side, faction, "missile-warhead-he", "frag", "Frag Warhead", d => d.ComponentDesignProperties["Diameter"].SetValueFromInput(200));
-        // The fuze is on the electronics suite. The Dart flies without one (contact): a 10 kg suite stretched to its
-        // 200 mm calibre is about half a metre long, too long for the 1 m Swarm Missile Rack.
-        var proxFuze = Part(side, faction, "missile-electronics-suite", "prox-fuze", "Prox Fuze", d =>
-            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox));
+        // Guidance and fuze are the electronics suite. The Dart is a true dumbfire with a contact fuze: a 10 kg suite
+        // stretched to its 200 mm calibre is about half a metre long, too long for the 1 m Swarm Missile Rack, and at
+        // knife range it flies to the launch intercept point. The ship missiles take a data link of DataLinkRange_km to
+        // their launcher's fire control (100 kkm lock range on a 300 m² hull), far past the ~10 km fight; the Torpedo
+        // adds an active seeker for the end game, the Lance a passive one, the Hydra bus only the link.
+        var torpedoSuite = Part(side, faction, "missile-electronics-suite", "prox-fuze", "Torpedo Guidance", d =>
+        {
+            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
+            d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(DataLinkRange_km);
+            d.ComponentDesignProperties["Active Seeker"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Seeker Torch Power"].SetValueFromInput(100);
+        });
+        var lanceSuite = Part(side, faction, "missile-electronics-suite", "lance-guidance", "Lance Guidance", d =>
+        {
+            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
+            d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(DataLinkRange_km);
+            d.ComponentDesignProperties["Passive Seeker"].SetValueFromInput(1);
+        });
+        var busLink = Part(side, faction, "missile-electronics-suite", "bus-link", "Hydra Bus Link", d =>
+        {
+            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
+            d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(DataLinkRange_km);
+        });
+        // An anti-missile interceptor for the designers (no stock launcher carries one): an active seeker finds a
+        // missile by its own echo, and a short link takes the launcher's sight until it does.
+        var interceptorSuite = Part(side, faction, "missile-electronics-suite", "interceptor-seeker", "Interceptor Seeker", d =>
+        {
+            d.ComponentDesignProperties["Target Class"].SetValueFromInput((int)MissileTargetClass.Missile);
+            d.ComponentDesignProperties["Trigger Type"].SetValueFromInput((int)TriggerTypes.Prox);
+            d.ComponentDesignProperties["Proximity Standoff"].SetValueFromInput(15);
+            d.ComponentDesignProperties["Parent Data Link"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Data Link Range"].SetValueFromInput(1000);
+            d.ComponentDesignProperties["Active Seeker"].SetValueFromInput(1);
+            d.ComponentDesignProperties["Seeker Torch Power"].SetValueFromInput(100);
+        });
         var laser = Part(side, faction, "missile-warhead-laser", "bpl", "X-Ray Laser Device", d =>
         {
             d.ComponentDesignProperties["Diameter"].SetValueFromInput(300);
@@ -248,8 +287,9 @@ public static class ExpanseFlashpointStart
         });
 
         var dart = new OrdnanceDesign(info, "Dart", 20, new List<(ComponentDesign, int)> { (dartSrb, 1), (frag, 1) }, OrdnanceId(side, Dart), true);
-        new OrdnanceDesign(info, "Torpedo", 60, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1), (proxFuze, 1) }, OrdnanceId(side, Torpedo), true);
-        new OrdnanceDesign(info, "Lance BPL", 60, new List<(ComponentDesign, int)> { (srb, 1), (laser, 1) }, OrdnanceId(side, Bpl), true);
+        new OrdnanceDesign(info, "Torpedo", 60, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1), (torpedoSuite, 1) }, OrdnanceId(side, Torpedo), true);
+        new OrdnanceDesign(info, "Lance BPL", 60, new List<(ComponentDesign, int)> { (srb, 1), (laser, 1), (lanceSuite, 1) }, OrdnanceId(side, Bpl), true);
+        new OrdnanceDesign(info, "Interceptor", 20, new List<(ComponentDesign, int)> { (srb, 1), (frag, 1), (interceptorSuite, 1) }, OrdnanceId(side, Interceptor), true);
 
         var bay = Part(side, faction, "missile-warhead-submunitions", "bay", "Hydra Bay", d =>
         {
@@ -259,7 +299,7 @@ public static class ExpanseFlashpointStart
             d.ComponentDesignProperties["Release Range"].SetValueFromInput(8000);
             d.ComponentDesignProperties["Submunition Type"].SetValueFromString(dart.UniqueID);
         });
-        new OrdnanceDesign(info, "Hydra MIRV", 150, new List<(ComponentDesign, int)> { (hydraSrb, 1), (bay, 1) }, OrdnanceId(side, Mirv), true);
+        new OrdnanceDesign(info, "Hydra MIRV", 150, new List<(ComponentDesign, int)> { (hydraSrb, 1), (bay, 1), (busLink, 1) }, OrdnanceId(side, Mirv), true);
     }
 
     static ComponentDesign Part(Side side, Entity faction, string templateId, string key, string name, Action<ComponentDesigner> set)

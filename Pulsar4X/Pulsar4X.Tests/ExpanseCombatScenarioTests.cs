@@ -6,6 +6,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -132,6 +133,41 @@ public class ExpanseCombatScenarioTests
             Assert.That(info.MissileDesigns.Values.Single(d => d.Name == "Hydra MIRV").NestingDepth, Is.EqualTo(1));
         }
         Assert.That(problems.Where(p => p.Contains("Error")), Is.Empty);
+    }
+
+    [Test]
+    public void StockMissiles_CarryGuidanceSuitedToTheirJob_AndFitTheirLaunchers()
+    {
+        foreach (var faction in SidesByAbbreviation(Game).Values)
+        {
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == faction.GetDataBlob<NameDB>().DefaultName);
+            ElectronicsSuite? Suite(string kind) => ElectronicsSuite.Of(info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)].Components);
+
+            Assert.That(Suite(ExpanseFlashpointStart.Dart), Is.Null, "the Dart is a true dumbfire");
+            var torpedo = Suite(ExpanseFlashpointStart.Torpedo)!;
+            Assert.That(torpedo.ParentLink && torpedo.ActiveSeeker && !torpedo.PassiveSeeker, Is.True, "Torpedo: link and active seeker");
+            var lance = Suite(ExpanseFlashpointStart.Bpl)!;
+            Assert.That(lance.ParentLink && lance.PassiveSeeker && !lance.ActiveSeeker, Is.True, "Lance: link and passive seeker");
+            var bus = Suite(ExpanseFlashpointStart.Mirv)!;
+            Assert.That(bus.ParentLink && !bus.HasSeeker, Is.True, "Hydra bus: link only");
+            var interceptor = Suite(ExpanseFlashpointStart.Interceptor)!;
+            Assert.That(interceptor.ActiveSeeker && interceptor.TargetClass == MissileTargetClass.Missile, Is.True, "Interceptor: active seeker, aimed at missiles");
+
+            // The links reach far past the ~10 km fight, and the fire controls lock a hull further than the links reach.
+            var fireControl = info.ComponentDesigns["flashpoint-design-fire-control"].GetAttribute<BeamFireControlAtbDB>();
+            foreach (var link in new[] { torpedo, lance, bus })
+            {
+                Assert.That(link.LinkRange_m, Is.GreaterThan(ExpanseFlashpointStart.TaskForceSeparation_m * 100));
+                Assert.That(fireControl.Torch.LockRange_m(150), Is.GreaterThan(link.LinkRange_m));
+            }
+            foreach (var (launcherId, kind) in ExpanseFlashpointStart.Loadouts)
+            {
+                var ordnance = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)];
+                Assert.That(info.ComponentDesigns[launcherId].GetAttribute<MissileLauncherAtb>().CanLoadOrdnance(ordnance), Is.True,
+                    $"{ordnance.Name} ({ordnance.BodyDiameter_m * 1000:0} mm x {ordnance.BodyLength_m:0.00} m) fits {launcherId}");
+            }
+        }
     }
 
     // ---- (c) the fleets and the fight ----
