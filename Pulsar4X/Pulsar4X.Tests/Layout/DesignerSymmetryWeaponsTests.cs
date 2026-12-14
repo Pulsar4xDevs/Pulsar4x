@@ -214,15 +214,19 @@ public class DesignerSymmetryWeaponsTests
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
 
         var donnager = _info.ShipDesigns["flashpoint-ship-donnager"];
-        RectM Rect(ShipDesign d, string name) => d.Layout!.Find(ShipDesignLayout.SlotNames(d).Single(kv => kv.Value == name).Key)!.RectM;
-        var railgun = Rect(donnager, "Mk-7 High-Velocity Railgun #1");
-        var engine = Rect(donnager, "Raptor (Vac) #1");
-        Assert.That(railgun.Length, Is.GreaterThan(engine.Length), "a main gun is longer than one of the engines beside it");
-        Assert.That(railgun.Length / railgun.Width, Is.GreaterThanOrEqualTo(5.9), "a long barrel, not a block");
+        SlotPlacement Slot(ShipDesign d, string name) => d.Layout!.Find(ShipDesignLayout.SlotNames(d).Single(kv => kv.Value == name).Key)!;
+        RectM Rect(ShipDesign d, string name) => Slot(d, name).RectM;
+        // Length and width of the part itself, whichever face it was turned to.
+        static double Along(SlotPlacement s) => s.RotationDeg % 180 == 0 ? s.RectM.Length : s.RectM.Width;
+        static double Across(SlotPlacement s) => s.RotationDeg % 180 == 0 ? s.RectM.Width : s.RectM.Length;
+        var railgun = Slot(donnager, "Mk-7 High-Velocity Railgun #1");
+        var engine = Slot(donnager, "Raptor (Vac) #1");
+        Assert.That(Along(railgun), Is.GreaterThan(Along(engine)), "a main gun is longer than one of the engines beside it");
+        Assert.That(Along(railgun) / Across(railgun), Is.GreaterThanOrEqualTo(5.9), "a long barrel, not a block");
         Assert.That(Rect(donnager, "Lance BPL Launcher #1").Width, Is.GreaterThan(1.0), "a launcher a metre across");
         Assert.That(Rect(donnager, "Point Defence Mount #1").Width, Is.GreaterThan(1.4));
 
         var tachi = _info.ShipDesigns["flashpoint-ship-tachi"];
-        Assert.That(Rect(tachi, "Keel Railgun").Length, Is.GreaterThan(4.0), "the spinal gun runs a tenth of the corvette");
+        Assert.That(Along(Slot(tachi, "Keel Railgun")), Is.GreaterThan(4.0), "the spinal gun runs a tenth of the corvette");
     }
 }

@@ -226,12 +226,17 @@ public class SolarAutoRotateTests
         string laser = SlotNamed(design, "Laser Weapon #1");
         string? twin = ShipDesignLayout.MirrorTwinOf(design.Layout!, laser);
         Assert.That(twin, Is.EqualTo(SlotNamed(design, "Laser Weapon #2")));
+        // The auto layout mounts the pair on the flanks, each a quarter turn out of its own face.
         var before = design.Layout!.Find(laser)!;
-        Assert.That(before.RotationDeg, Is.EqualTo(0));
+        double startSide = before.RectM.Centre.Y >= 0 ? 1 : -1;
+        Assert.That(LayoutRules.OutwardFace(before.RectM, design.Layout.ArmorOutlineM), Is.EqualTo(startSide > 0 ? LayoutFace.Port : LayoutFace.Starboard));
+        Assert.That(before.RotationDeg, Is.EqualTo(startSide > 0 ? 90 : 270));
+        Assert.That(design.Layout.Find(twin!)!.RotationDeg, Is.EqualTo(startSide > 0 ? 270 : 90));
+        double naturalLength = before.RectM.Width, naturalWidth = before.RectM.Length;
         var box = design.Layout.ArmorOutlineM.Bounds;
 
-        // Onto the port flank amidships.
-        double side = before.RectM.Centre.Y >= 0 ? 1 : -1;
+        // Onto the other flank amidships: the pair swap turns.
+        double side = -startSide;
         ShipDesignLayout.MoveSlot(design, laser, twin, 5, side * (box.MaxY + 1));
         ShipDesignLayout.DropSlot(design, laser, Data, snap: true, twinId: twin);
         var gun = design.Layout!.Find(laser)!;
@@ -240,8 +245,8 @@ public class SolarAutoRotateTests
         Assert.That(face, Is.EqualTo(side > 0 ? LayoutFace.Port : LayoutFace.Starboard));
         Assert.That(gun.RotationDeg, Is.EqualTo(side > 0 ? 90 : 270));
         Assert.That(pair.RotationDeg, Is.EqualTo(side > 0 ? 270 : 90));
-        Assert.That(gun.RectM.Length, Is.EqualTo(before.RectM.Width).Within(1e-9), "a quarter turn swaps length and width");
-        Assert.That(gun.RectM.Width, Is.EqualTo(before.RectM.Length).Within(1e-9));
+        Assert.That(gun.RectM.Length, Is.EqualTo(naturalWidth).Within(1e-9), "a quarter turn swaps length and width");
+        Assert.That(gun.RectM.Width, Is.EqualTo(naturalLength).Within(1e-9));
         Assert.That(pair.RectM.Centre.X, Is.EqualTo(gun.RectM.Centre.X).Within(1e-9));
         Assert.That(pair.RectM.Centre.Y, Is.EqualTo(-gun.RectM.Centre.Y).Within(1e-9));
         Assert.That(gun.Side, Is.EqualTo(SlotSide.Straddle), "the turned gun snaps across the armour");
@@ -253,7 +258,15 @@ public class SolarAutoRotateTests
         gun = design.Layout!.Find(laser)!;
         Assert.That(LayoutRules.OutwardFace(gun.RectM, design.Layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Aft));
         Assert.That(gun.RotationDeg, Is.EqualTo(180));
-        Assert.That(gun.RectM.Length, Is.EqualTo(before.RectM.Length).Within(1e-9));
+        Assert.That(gun.RectM.Length, Is.EqualTo(naturalLength).Within(1e-9));
+
+        // Alone onto the fore face: no turn.
+        ShipDesignLayout.MoveSlot(design, laser, null, box.MaxX + 3, 0.5);
+        ShipDesignLayout.DropSlot(design, laser, Data, snap: true);
+        gun = design.Layout!.Find(laser)!;
+        Assert.That(LayoutRules.OutwardFace(gun.RectM, design.Layout.ArmorOutlineM), Is.EqualTo(LayoutFace.Fore));
+        Assert.That(gun.RotationDeg, Is.EqualTo(0));
+        Assert.That(gun.RectM.Length, Is.EqualTo(naturalLength).Within(1e-9));
     }
 
     [Test]
