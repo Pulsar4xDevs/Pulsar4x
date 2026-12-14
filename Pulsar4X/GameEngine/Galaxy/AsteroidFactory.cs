@@ -28,6 +28,13 @@ namespace Pulsar4X.Galaxy
         public const double DefaultDoomRadiusM = 500;
 
         /// <summary>
+        /// The doom asteroid's albedo: an ordinary rock, between dark carbonaceous (about 0.05) and bright stony (up to 0.25).
+        /// With <see cref="DefaultDoomRadiusM"/> the Earth colony's starting Passive Scanner sees it at about half an AU when
+        /// fully lit (docs/plans/sensor-rework.md).
+        /// </summary>
+        public const double DoomAlbedo = 0.1;
+
+        /// <summary>
         /// The rock's velocity relative to the target at impact before the target's own pull, m/s: 12 km/s outward from the
         /// star plus 5 km/s ahead of the target. With Earth that is a bound Apollo-type orbit (a ≈ 2.1 AU, e ≈ 0.53) and,
         /// with Earth's escape speed added, about 17 km/s at impact: a typical near-Earth asteroid.
@@ -43,7 +50,8 @@ namespace Pulsar4X.Galaxy
         /// Creates an asteroid that hits <paramref name="target"/> on <paramref name="impactDate"/>. Its orbit round the
         /// target's parent is built backward from the impact: at that date it is at the target's centre, moving at the target's
         /// velocity plus <see cref="DoomRadialSpeedMs"/> outward and <see cref="DoomProgradeSpeedMs"/> ahead. The target's own
-        /// gravity is ignored on the way in (it only bends the last hours). It carries a <see cref="DoomsdayAsteroidDB"/>, a
+        /// gravity is ignored on the way in (it only bends the last hours). Sensors see it by the sunlight it reflects
+        /// (a <see cref="SensorProfileDB"/> with <see cref="DoomAlbedo"/>). It carries a <see cref="DoomsdayAsteroidDB"/>, a
         /// geo survey record (surveying it finds the alien device, <see cref="DoomAsteroidScan"/>) and the old <see cref="AsteroidDamageDB"/>.
         /// </summary>
         public static Entity CreateDoomAsteroid(StarSystem starSys, Entity target, DateTime impactDate, double massKg = DefaultDoomMassKg,
@@ -88,7 +96,7 @@ namespace Pulsar4X.Galaxy
                 bodyInfo,
                 orbit,
                 new AsteroidDamageDB { FractureChance = new PercentValue(0.75f) },
-                new SensorProfileDB(),
+                new SensorProfileDB { Reflectivity = DoomAlbedo },
                 new GeoSurveyableDB { PointsRequired = 500 },
                 doom,
             };

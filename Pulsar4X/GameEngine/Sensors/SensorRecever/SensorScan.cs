@@ -48,7 +48,7 @@ namespace Pulsar4X.Sensors
                         var detectionValues = detections[j];
                         var detectableEntity = detectableEntitys[j];
                         sensorAbility.CurrentContacts.Add((detectableEntity, detectionValues));
-                        if (detectionValues.SignalStrength_kW > 0.0)
+                        if (detectionValues.SignalStrength_W > 0.0)
                         {
                             
                             if (sensorAtb.IsEnergyGen)//if solar array not sensor
@@ -68,8 +68,8 @@ namespace Pulsar4X.Sensors
                                 if (sensorInfo.HighestDetectionQuality.SignalQuality < detectionValues.SignalQuality)
                                     sensorInfo.HighestDetectionQuality.SignalQuality = detectionValues.SignalQuality;
 
-                                if (sensorInfo.HighestDetectionQuality.SignalStrength_kW < detectionValues.SignalStrength_kW)
-                                    sensorInfo.HighestDetectionQuality.SignalStrength_kW = detectionValues.SignalStrength_kW;
+                                if (sensorInfo.HighestDetectionQuality.SignalStrength_W < detectionValues.SignalStrength_W)
+                                    sensorInfo.HighestDetectionQuality.SignalStrength_W = detectionValues.SignalStrength_W;
                                 SensorEntityFactory.UpdateSensorContact(faction, sensorInfo);
                             }
                             else

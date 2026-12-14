@@ -25,7 +25,7 @@ public class EnergySolarGenerationAtb : IComponentDesignAttribute
     public double BestEfficiency { get; internal set; }//sensitivity at ideal wavelength
 
     /// <summary>
-    /// The sensitivity at worst detectable wavelengths, lower is better, should be higher than BestSensitivity_kW
+    /// The sensitivity at worst detectable wavelengths, lower is better, should be higher than BestSensitivity_W
     /// </summary>
     [JsonProperty]
     public double WorstEfficiency { get; internal set; } // sensitivity at worst detectable wavelengths

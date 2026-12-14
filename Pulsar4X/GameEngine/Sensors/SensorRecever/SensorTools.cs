@@ -37,10 +37,9 @@ namespace Pulsar4X.Sensors
                     //     SetReflectedEMProfile.SetEntityProfile(detectableEntity, atDate);
 
                     var detectableProfile = detectableEntity.GetDataBlob<SensorProfileDB>();
-                    var distance = detectablePosDB.GetDistanceTo_m(position);
-                    var attentuatedSignal = AttenuatedForDistance(detectableProfile, distance);
+                    var attentuatedSignal = AttenuatedForDistance(detectableProfile, detectablePosDB.AbsolutePosition, position);
                     SensorReturnValues detectionValue = DetectonQuality(sensorAtb, attentuatedSignal);
-                    //if(detectionValue.SignalStrength_kW > 0)
+                    //if(detectionValue.SignalStrength_W > 0)
                         detectionValues[i] = detectionValue;
                 }
             }
@@ -103,20 +102,20 @@ namespace Pulsar4X.Sensors
             double receverSensitivityFreqMin = recever.RecevingWaveformCapabilty.WavelengthMin_nm;
             double receverSensitivityFreqAvg = recever.RecevingWaveformCapabilty.WavelengthAverage_nm;
             double receverSensitivityFreqMax = recever.RecevingWaveformCapabilty.WavelengthMax_nm;
-            double receverSensitivityBest = recever.BestSensitivity_kW;
-            double receverSensitivityAltitiude = recever.BestSensitivity_kW - recever.WorstSensitivity_kW;
+            double receverSensitivityAltitiude = recever.BestSensitivity_W - recever.WorstSensitivity_W;
             PercentValue quality = new PercentValue(0.0f);
             double detectedMagnatude = 0;
+            // The strongest waveform the receiver picks up is the detection (a later, fainter one used to replace it).
             foreach (var waveSpectra in signalAtPosition)
             {
                 double signalWaveSpectraFreqMin = waveSpectra.Key.WavelengthMin_nm;
                 double signalWaveSpectraFreqAvg = waveSpectra.Key.WavelengthAverage_nm;
                 double signalWaveSpectraFreqMax = waveSpectra.Key.WavelengthMax_nm;
-                double signalWaveSpectraMagnatude_kW = waveSpectra.Value;
+                double signalWaveSpectraMagnatude_W = waveSpectra.Value;
 
 
 
-                if (signalWaveSpectraMagnatude_kW > recever.BestSensitivity_kW) //check if the sensitivy is enough to pick anything up at any frequency.
+                if (signalWaveSpectraMagnatude_W > recever.BestSensitivity_W) //check if the sensitivy is enough to pick anything up at any frequency.
                 {
                     if (Math.Max(receverSensitivityFreqMin, signalWaveSpectraFreqMin) < Math.Max(signalWaveSpectraFreqMin, signalWaveSpectraFreqMax))
                     {
@@ -126,7 +125,7 @@ namespace Pulsar4X.Sensors
 
                         double detectedAngleA = Math.Atan(receverSensitivityAltitiude / (receverSensitivityFreqAvg - receverSensitivityFreqMin ));
                         double receverBaseLen = maxDetectableWavelenght - minDetectableWavelength;
-                        double detectedAngleB = Math.Atan(signalWaveSpectraMagnatude_kW / (signalWaveSpectraFreqAvg - signalWaveSpectraFreqMax));
+                        double detectedAngleB = Math.Atan(signalWaveSpectraMagnatude_W / (signalWaveSpectraFreqAvg - signalWaveSpectraFreqMax));
 
                         bool doesIntersect;
                         double intersectPointX;
@@ -136,11 +135,11 @@ namespace Pulsar4X.Sensors
                         if (signalWaveSpectraFreqAvg < receverSensitivityFreqAvg)  //RightsideDetection (recever's ideal wavelenght is higher than the signal wavelenght at it's loudest)
                         {
                             doesIntersect = Get_line_intersection(
-                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_kW,
+                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_W,
                                 signalWaveSpectraFreqMin, 0,
 
-                                receverSensitivityFreqAvg, recever.BestSensitivity_kW,
-                                receverSensitivityFreqMax, recever.WorstSensitivity_kW,
+                                receverSensitivityFreqAvg, recever.BestSensitivity_W,
+                                receverSensitivityFreqMax, recever.WorstSensitivity_W,
 
                                 out intersectPointX, out intersectPointY);
                             //offsetFromCenter = intersectPointX - signalWaveSpectraFreqAvg; //was going to use this for distortion but decided to simplify.
@@ -150,11 +149,11 @@ namespace Pulsar4X.Sensors
                         else                                                        //LeftSideDetection
                         {
                             doesIntersect = Get_line_intersection(
-                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_kW,
+                                signalWaveSpectraFreqAvg, signalWaveSpectraMagnatude_W,
                                 signalWaveSpectraFreqMax, 0,
 
-                                receverSensitivityFreqAvg, recever.BestSensitivity_kW,
-                                receverSensitivityFreqMin, recever.WorstSensitivity_kW,
+                                receverSensitivityFreqAvg, recever.BestSensitivity_W,
+                                receverSensitivityFreqMin, recever.WorstSensitivity_W,
 
                                 out intersectPointX, out intersectPointY);
                             //offsetFromCenter = intersectPointX - signalWaveSpectraFreqAvg;
@@ -162,15 +161,20 @@ namespace Pulsar4X.Sensors
 
                         }
 
+                        double waveMagnitude;
                         if (doesIntersect) // then we're not detecting the peak of the signal
                         {
-                            detectedMagnatude = intersectPointY - recever.BestSensitivity_kW;
+                            waveMagnitude = intersectPointY - recever.BestSensitivity_W;
                             distortion *= 2; //pentalty to quality of signal
                         }
                         else
-                            detectedMagnatude = signalWaveSpectraMagnatude_kW - recever.BestSensitivity_kW;
+                            waveMagnitude = signalWaveSpectraMagnatude_W - recever.BestSensitivity_W;
 
-                        quality = new PercentValue((float)(100 - distortion / signalWaveSpectraFreqMax));
+                        if (waveMagnitude > detectedMagnatude)
+                        {
+                            detectedMagnatude = waveMagnitude;
+                            quality = new PercentValue((float)(100 - distortion / signalWaveSpectraFreqMax));
+                        }
 
                     }
                 }
@@ -180,7 +184,7 @@ namespace Pulsar4X.Sensors
 
             return new SensorReturnValues()
             {
-                SignalStrength_kW = detectedMagnatude,
+                SignalStrength_W = detectedMagnatude,
                 SignalQuality = quality
             };
         }
@@ -262,28 +266,46 @@ namespace Pulsar4X.Sensors
         }
 
         /// <summary>
-        /// returns a dictionary of all emmisions including reflected emmisions.
+        /// The flux, W/m² per waveform, a sensor at <paramref name="sensorPosition"/> receives from the entity at
+        /// <paramref name="targetPosition"/>: everything it emits, plus the starlight it reflects scaled by the phase
+        /// (<see cref="ReflectionPhase"/>), all divided by 4π d².
         /// </summary>
-        /// <returns>The for distance.</returns>
-        /// <param name="emissionProfile">Emission.</param>
-        /// <param name="distance">Distance.</param>
-        public static Dictionary<EMWaveForm, double> AttenuatedForDistance(SensorProfileDB emissionProfile, double distance)
+        public static Dictionary<EMWaveForm, double> AttenuatedForDistance(SensorProfileDB emissionProfile, Vector3 targetPosition, Vector3 sensorPosition)
         {
             var dict = new Dictionary<EMWaveForm, double>();
-            foreach (var emdat in emissionProfile.EmittedEMSpectra.Concat(emissionProfile.ReflectedEMSpectra))
+            double factor = AttenuationFactor((targetPosition - sensorPosition).Length());
+            foreach (var emdat in emissionProfile.EmittedEMSpectra)
             {
-                var reflectedValue = AttenuationCalc(emdat.Magnitude, distance);
-                if(!dict.ContainsKey(emdat.WaveForm))
-                    dict.Add(emdat.WaveForm, reflectedValue);
-                else
-                {
-                    dict[emdat.WaveForm] += reflectedValue;
-                }
-
+                dict.TryGetValue(emdat.WaveForm, out double sum);
+                dict[emdat.WaveForm] = sum + emdat.Magnitude * factor;
+            }
+            foreach (var emdat in emissionProfile.ReflectedEMSpectra)
+            {
+                double phase = 1; // the source is unknown after a load until the next reflection pass
+                if (emdat.SourceEntity != null && emdat.SourceEntity.IsValid && emdat.SourceEntity.TryGetDataBlob<PositionDB>(out var sourcePosition))
+                    phase = ReflectionPhase(sourcePosition.AbsolutePosition, targetPosition, sensorPosition);
+                dict.TryGetValue(emdat.WaveForm, out double sum);
+                dict[emdat.WaveForm] = sum + emdat.Magnitude * phase * factor;
             }
             return dict;
         }
-        
+
+        /// <summary>
+        /// The share of its full-phase reflection a body shows a sensor: (1 + cos α) / 2, α the star–body–sensor angle.
+        /// 1 with the star behind the sensor (a full moon), 0 with the body between them (a new moon). A cheap stand-in for
+        /// a Lambert sphere's phase curve, which falls off faster.
+        /// </summary>
+        public static double ReflectionPhase(Vector3 sourcePosition, Vector3 reflectorPosition, Vector3 sensorPosition)
+        {
+            var toSource = sourcePosition - reflectorPosition;
+            var toSensor = sensorPosition - reflectorPosition;
+            double lengths = toSource.Length() * toSensor.Length();
+            if (lengths <= 0)
+                return 1;
+            double cosAlpha = Math.Clamp(Vector3.Dot(toSource, toSensor) / lengths, -1, 1);
+            return (1 + cosAlpha) / 2;
+        }
+
         /// <summary>
         /// returns a dictionary of all emmisions including reflected emmisions.
         /// </summary>
@@ -309,7 +331,7 @@ namespace Pulsar4X.Sensors
         }
 
         /// <summary>
-        /// Power per unit of area.
+        /// Flux, W/m², at <paramref name="distance"/> from an isotropic source of <paramref name="sourceValue"/> watts.
         /// note that this is *not* a decebel mesurment, decebels are mesured logrithmicaly.
         /// </summary>
         /// <returns>souce / (4 pi r^2)</returns>
@@ -353,8 +375,11 @@ namespace Pulsar4X.Sensors
             return 2898000.0 / kelvin;
         }
 
+        /// <summary>The Sun's luminosity, watts (IAU nominal). A star's <see cref="StarInfoDB.Luminosity"/> is in these.</summary>
+        public const double SolarLuminosity_W = 3.828e26;
+
         /// <summary>
-        /// Probibly only needs to be done at star creation, unless we do funky stuff like change a stars temprature and stuff.
+        /// The star's emission, watts. Probibly only needs to be done at star creation, unless we do funky stuff like change a stars temprature and stuff.
         /// </summary>
         /// <returns>The star emmision sig.</returns>
         /// <param name="starInfoDB">Star info db.</param>
@@ -363,7 +388,7 @@ namespace Pulsar4X.Sensors
         {
 
             var wavelength = StarPeakWavelengthNm(starInfoDB.Temperature);
-            var magnitudeInKW = starInfoDB.Luminosity * 3.827e23; //tempDegreesC / starMassVolumeDB.Volume_km3; //maybe this should be lum / volume?
+            var magnitude_W = starInfoDB.Luminosity * SolarLuminosity_W;
 
             //-300, + 600, semi arbitrary number pulled outa my ass from 10min of internet research.
             EMWaveForm waveform = new EMWaveForm(wavelength - 300, wavelength, wavelength + 600);
@@ -375,7 +400,7 @@ namespace Pulsar4X.Sensors
             EMData emdata = new EMData()
             {
                 WaveForm = waveform,
-                Magnitude = magnitudeInKW,
+                Magnitude = magnitude_W,
             };
                 
             emisionSignature.EmittedEMSpectra.Add(emdata);
@@ -402,7 +427,7 @@ namespace Pulsar4X.Sensors
             var emisivity = 1 - sysBodyInfoDB.Albedo;
             var j = emisivity * cop * Math.Pow(kelvin, 4);
             var surfaceArea = 4 * Math.PI * massVolDB.RadiusInM * massVolDB.RadiusInM;
-            var magnitude = j * surfaceArea * 0.001;
+            var magnitude = j * surfaceArea; // watts
 
             //-400 & +600, semi arbitrary number pulled outa my ass from 0min of internet research.
             EMWaveForm waveform = new EMWaveForm(wavelength - 400, wavelength, wavelength + 600);
