@@ -27,6 +27,12 @@ Build and test with the .NET 10 SDK:
 Pulsar4X vendors the package in `Pulsar4X/lib/DamageSim3D` with its `tools/update-damagesim3d.sh --from <this checkout>`, and the build
 copies it to `damage-engines/damagesim3d/`. Then "damagesim3d" is in the Damage Engine picker of the Settings window.
 
+## Ships only
+
+Pulsar sends every scene through the selected engine, including ones that are not ships (a colony's side cut, a doom asteroid's
+impact site, the Earth impact slice). This engine only takes a ship's scene: first slice `plan`, no `Environment`. Anything else is
+answered with `DamageStatus.Failed`, and Pulsar resolves it with the simple engine (`AScene_ThatIsNotAShip_IsDeclined_SoPulsarUsesSimple`).
+
 ## Scene: ShipScene → ShipSpec → ShipModel
 
 DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, four bulkheads) and packs its own module boxes from a
@@ -95,4 +101,7 @@ reported in the batch that triggers it.
 ## Cost
 
 Measured on a 40 × 10 × 8 m test warship (Release, one thread): gas off 1 to 6 ms per batch of one hit (scene translation and
-3D build included); gas on 10 to 170 ms per batch, and a 30 s catch-up with an open fuel fire up to 0.7 s. Declared `DamageCost.Slow`.
+3D build included); gas on 10 to 170 ms per batch, and a 30 s catch-up with an open fuel fire up to 0.7 s. In Pulsar
+(`DamageSim3DPluginTests`, Debug build, Warp Tech "Sanctum Adroit Gunship", one hit per batch): gas on kinetic 216 ms (first call,
+JIT included), beam 46 ms, blast 114 ms; gas off 6, 3 and 8 ms. Reloading a save replays each ship's log once: as long as all the
+gas and fire it ran. Declared `DamageCost.Slow`.
