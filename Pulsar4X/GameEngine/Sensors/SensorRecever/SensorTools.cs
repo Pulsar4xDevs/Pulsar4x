@@ -214,6 +214,7 @@ namespace Pulsar4X.Sensors
                     var sensorAtb = receiverInstance.Design.GetAttribute<SensorReceiverAtb>();
                     abilityDB.InstanceAtributes.Add(sensorAtb);
                 }
+                SensorScan.QueueScan(entity);
             }
         }
 

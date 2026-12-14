@@ -90,7 +90,8 @@
           "tech-antenna-bandwidth",
           "tech-geo-surveyor",
           "tech-detector-uv",
-          "tech-detector-ingaas"
+          "tech-detector-ingaas",
+          "tech-detector-radio"
         ]
       }
     }
@@ -951,16 +952,11 @@
     "Payload": {
       "UniqueID": "tech-detector-bolometer",
       "Name": "Bolometers",
-      "Description": "Cryogenic bolometer arrays: passive sensors can receive up to 1 mm (far infrared and submillimetre: cold bodies). Needs HgCdTe Detectors. Opens Microwave and Radio Receivers.",
+      "Description": "Cryogenic bolometer arrays: passive sensors can receive up to 1 mm (far infrared and submillimetre: cold bodies). Needs HgCdTe Detectors. Joins the infrared detectors to the radio receivers (1 mm).",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1000000",
-      "CostFormula": "(1 + [Level]) * 4000",
-      "Unlocks": {
-        "1": [
-          "tech-detector-radio"
-        ]
-      }
+      "CostFormula": "(1 + [Level]) * 4000"
     }
   },
   {
@@ -968,7 +964,7 @@
     "Payload": {
       "UniqueID": "tech-detector-radio",
       "Name": "Microwave and Radio Receivers",
-      "Description": "Heterodyne receivers and dipole arrays: passive sensors can receive up to 1 km wavelength (microwave and radio: communications and radar). Needs Bolometers.",
+      "Description": "Heterodyne receivers and dipole arrays: passive sensors can receive 1 mm to 1 km wavelength (microwave and radio: communications and radar). Needs Electromagnetic Sensors. Without Bolometers there is a gap between the infrared detectors and 1 mm.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1e12",

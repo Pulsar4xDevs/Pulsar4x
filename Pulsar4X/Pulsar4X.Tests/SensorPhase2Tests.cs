@@ -179,6 +179,7 @@ public class SensorPhase2Tests
     {
         var scanner = Receiver("default-design-passive-sensor");
         var s50 = Receiver("default-design-passive-sensor-s50");
+        var thermal = Receiver("default-design-thermal-scanner"); // 7-14 µm, the Warp Tech start's HgCdTe scanner
         var sunWave = Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm;
         double flux1Au = SensorTools.SolarLuminosity_W * SensorTools.AttenuationFactor(Au);
         double rock_W = flux1Au * Math.PI * 500 * 500 * AsteroidFactory.DoomAlbedo;
@@ -197,8 +198,8 @@ public class SensorPhase2Tests
         var colony = HomeColony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
 
         string Row(string what, double watts, Func<SensorReceiverAtb, double> range) =>
-            $"| {what} | {watts:E2} W | {range(scanner) / Au:F4} AU | {range(s50) / 1000:N0} km |";
-        TestContext.Out.WriteLine($"scanner {scanner.BestSensitivity_W:E3} W/m², S50 {s50.BestSensitivity_W:E3} W/m²");
+            $"| {what} | {watts:E2} W | {range(scanner) / Au:F4} AU | {range(s50) / 1000:N0} km | {range(thermal) / Au:F4} AU |";
+        TestContext.Out.WriteLine($"scanner {scanner.BestSensitivity_W:E3} W/m², S50 {s50.BestSensitivity_W:E3} W/m², thermal {thermal.BestSensitivity_W:E3} W/m²");
         TestContext.Out.WriteLine(Row("1 km rock, albedo 0.1, 1 AU from the Sun, full phase", rock_W, r => Range(r, sunWave, rock_W)));
         TestContext.Out.WriteLine(Row($"largest hull ({bigHull.name}) by reflection", bigHull.watts, r => Range(r, sunWave, bigHull.watts)));
         TestContext.Out.WriteLine(Row($"smallest hull ({smallHull.name}) by reflection", smallHull.watts, r => Range(r, sunWave, smallHull.watts)));
@@ -212,5 +213,9 @@ public class SensorPhase2Tests
         Assert.That(Range(s50, sunWave, rock_W), Is.LessThan(0.05 * Au), "the S50 is the small default sensor");
         Assert.That(Range(s50, sunWave, bigHull.watts), Is.GreaterThan(10_000_000), "but sees a hull past 10,000 km");
         Assert.That(colony.Max(e => Range(scanner, e.WaveForm, e.Magnitude)), Is.GreaterThan(0.01 * Au), "a colony is loud");
+        var heat = colony.OrderByDescending(e => e.Magnitude).First();
+        Assert.That(Range(thermal, heat.WaveForm, heat.Magnitude), Is.GreaterThan(colony.Max(e => Range(scanner, e.WaveForm, e.Magnitude))),
+            "the thermal scanner hears a colony's waste heat further than the optical scanner sees its lights");
+        Assert.That(Range(thermal, sunWave, rock_W), Is.EqualTo(0), "and is blind to sunlight");
     }
 }

@@ -123,12 +123,12 @@ public class TechTreeFoundationTests
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
             "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
         Under("tech-electromagnetic-sensors", "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth", "tech-geo-surveyor",
-            "tech-detector-uv", "tech-detector-ingaas");
-        // The infrared-to-radio detectors are a chain, so the wavelengths a faction can receive stay one unbroken range.
+            "tech-detector-uv", "tech-detector-ingaas", "tech-detector-radio");
+        // The infrared detectors are a chain up to Bolometers (1 mm); radio branches off Electromagnetic Sensors, and
+        // the gap between the infrared and 1 mm is the designer's Detector Coverage.
         Assert.That(Parents(store, "tech-detector-insb").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-ingaas" }));
         Assert.That(Parents(store, "tech-detector-hgcdte").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-insb" }));
         Assert.That(Parents(store, "tech-detector-bolometer").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-hgcdte" }));
-        Assert.That(Parents(store, "tech-detector-radio").Select(p => p.Parent), Is.EqualTo(new[] { "tech-detector-bolometer" }));
         Under("tech-gravitic-theory", "tech-gravitational-surveyor", "tech-spacetime-metric-theory");
         foreach (var id in new[] { "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth" })
             Assert.That(store.Techs[id].Category, Is.EqualTo("tech-category-sensors"), id);

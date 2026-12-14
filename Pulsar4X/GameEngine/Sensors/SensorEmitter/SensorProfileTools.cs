@@ -7,6 +7,7 @@ using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Industry;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 
@@ -77,6 +78,12 @@ public static class SensorProfileTools
     /// <summary>Share of a colony's waste heat that leaves as radio (communications, radar, leakage).</summary>
     public const double ColonyRadioShare = 0.0001;
 
+    /// <summary>
+    /// Process heat of a production line (fuel burnt in furnaces, kilns and smelters, reactions) per unit of the
+    /// electricity it draws: heavy industry runs on heat far more than on electricity.
+    /// </summary>
+    public const double ProcessHeatFactor = 10;
+
     /// <summary>Temperature of a colony's waste heat, kelvin. Its IR peaks near 10 µm.</summary>
     public const double ColonyWasteHeat_K = 300;
 
@@ -122,7 +129,9 @@ public static class SensorProfileTools
     /// installations draw now (<see cref="ColonyPowerConsumer.Draw_kW"/>: a busy facility its nameplate, an idle one a fifth
     /// of it), scaled by how much of its tier's demand the grid meets, plus each fuel plant's own loss, output × (1/η - 1),
     /// with the plants run at the share of their output the demand takes. All the electricity a colony uses ends as heat,
-    /// so the plants' output is not counted again.
+    /// so the plants' output is not counted again. Production lines (factories, refineries, shipyards) also burn fuel in
+    /// furnaces and kilns: on top of their electricity they add <see cref="ProcessHeatFactor"/> × what they
+    /// draw now, so the heat follows the line's work: a busy line its full draw, an idle one a fifth of it.
     /// </summary>
     public static double ColonyHeat_W(Entity colony)
     {
@@ -133,14 +142,25 @@ public static class SensorProfileTools
         if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
             return heat_W;
 
+        colony.TryGetDataBlob<ComponentInstancesDB>(out var instances);
+        var productionDesigns = new HashSet<string>();
+        if (instances != null && colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+        {
+            foreach (var lineId in industry.ProductionLines.Keys)
+            {
+                if (instances.AllComponents.TryGetValue(lineId, out var facility))
+                    productionDesigns.Add(facility.Design.UniqueID);
+            }
+        }
         foreach (var consumer in grid.Consumers)
         {
             double share = grid.TierSatisfaction.TryGetValue(consumer.Tier, out var met) ? Math.Clamp(met, 0, 1) : 1;
-            heat_W += consumer.Draw_kW * share * 1000;
+            double factor = productionDesigns.Contains(consumer.DesignId) ? 1 + ProcessHeatFactor : 1;
+            heat_W += consumer.Draw_kW * share * factor * 1000;
         }
 
         double plantLoad = grid.Delivered_kW > 0 ? Math.Clamp(grid.Demand_kW / grid.Delivered_kW, 0, 1) : 0;
-        if (plantLoad > 0 && colony.TryGetDataBlob<ComponentInstancesDB>(out var instances))
+        if (plantLoad > 0 && instances != null)
         {
             foreach (var plant in grid.Plants)
             {

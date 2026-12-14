@@ -4,10 +4,12 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
+using Pulsar4X.Industry;
 using Pulsar4X.Sensors;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Technology;
@@ -65,19 +67,27 @@ public class SensorPhase3Tests
     }
 
     [Test]
-    public void ColonyHeat_AddsWhatInstallationsDraw_AndThePlantsLoss()
+    public void ColonyHeat_AddsWhatInstallationsDraw_ProductionLinesProcessHeat_AndThePlantsLoss()
     {
         var colony = Info.Colonies.First(c => c.IsValid);
         ColonyPowerProcessor.Recalc(colony);
         var grid = colony.GetDataBlob<ColonyPowerDB>();
         double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        var lineDesigns = industry.ProductionLines.Keys.Select(id => instances.AllComponents[id].Design.UniqueID).ToHashSet();
+        bool IsProductionLine(ColonyPowerConsumer c) => lineDesigns.Contains(c.DesignId);
+        double Draw_W(ColonyPowerConsumer c) => c.Draw_kW * grid.TierSatisfaction.GetValueOrDefault(c.Tier, 1) * 1000;
 
-        double draw_W = grid.Consumers.Sum(c => c.Draw_kW * grid.TierSatisfaction.GetValueOrDefault(c.Tier, 1)) * 1000;
+        double draw_W = grid.Consumers.Sum(Draw_W);
+        double process_W = SensorProfileTools.ProcessHeatFactor * grid.Consumers.Where(IsProductionLine).Sum(Draw_W);
         double heat = SensorProfileTools.ColonyHeat_W(colony);
-        double plantLoss = heat - people * SensorProfileTools.ColonyPowerPerPerson_W - draw_W;
+        double plantLoss = heat - people * SensorProfileTools.ColonyPowerPerPerson_W - draw_W - process_W;
         TestContext.Out.WriteLine($"people {people:N0}: {people * SensorProfileTools.ColonyPowerPerPerson_W:E3} W; installations draw {draw_W:E3} W; " +
-                                  $"plant loss {plantLoss:E3} W; total {heat:E3} W (phase 2 counted {people * SensorProfileTools.ColonyPowerPerPerson_W + grid.Generation_kW * 1000:E3} W)");
+                                  $"production lines' process heat {process_W:E3} W; plant loss {plantLoss:E3} W; total {heat:E3} W " +
+                                  $"(phase 2 counted {people * SensorProfileTools.ColonyPowerPerPerson_W + grid.Generation_kW * 1000:E3} W)");
         Assert.That(draw_W, Is.GreaterThan(0), "Earth's installations draw power");
+        Assert.That(process_W, Is.GreaterThan(0), "Earth's production lines burn fuel");
         Assert.That(plantLoss, Is.GreaterThan(0), "Earth's fuel plants lose heat");
 
         SensorProfileTools.SetColonyEmissions(colony);
@@ -106,25 +116,46 @@ public class SensorPhase3Tests
     [Test]
     public void DetectorTechs_SetTheWavelengthsASensorCanBeDesignedFor()
     {
-        // Silicon comes with Electromagnetic Sensors.
-        Assert.That(Track(Designer("passive-sensor")), Is.EqualTo((300.0, 1100.0)));
-        Assert.That(Track(Designer("missile-electronics-suite")), Is.EqualTo((300.0, 1100.0)));
-
+        // The Warp Tech start has silicon (Electromagnetic Sensors) and the infrared detectors up to HgCdTe.
         var data = Info.Data;
-        Assert.That(data.IsResearchable("tech-detector-ingaas"), Is.True);
-        Assert.That(data.IsResearchable("tech-detector-uv"), Is.True);
-        Assert.That(data.Techs.ContainsKey("tech-detector-insb"), Is.False, "a chain: InSb needs InGaAs");
+        foreach (var id in new[] { "tech-detector-ingaas", "tech-detector-insb", "tech-detector-hgcdte" })
+            Assert.That(data.Techs[id].Level, Is.EqualTo(1), id);
+        Assert.That(Track(Designer("passive-sensor")), Is.EqualTo((300.0, 14_000.0)));
+        Assert.That(Track(Designer("missile-electronics-suite")), Is.EqualTo((300.0, 14_000.0)));
 
-        data.IncrementTechLevel("tech-detector-ingaas");
-        Assert.That(Track(Designer("passive-sensor")).max, Is.EqualTo(1700));
-        foreach (var id in new[] { "tech-detector-insb", "tech-detector-hgcdte" })
-            data.IncrementTechLevel(id);
-        Assert.That(Track(Designer("passive-sensor")).max, Is.EqualTo(14_000));
+        Assert.That(data.IsResearchable("tech-detector-uv"), Is.True);
+        Assert.That(data.IsResearchable("tech-detector-bolometer"), Is.True, "HgCdTe opens Bolometers");
+        Assert.That(data.IsResearchable("tech-detector-radio"), Is.True, "radio branches off Electromagnetic Sensors");
+
         data.IncrementTechLevel("tech-detector-uv");
         Assert.That(Track(Designer("passive-sensor")), Is.EqualTo((10.0, 14_000.0)));
-        foreach (var id in new[] { "tech-detector-bolometer", "tech-detector-radio" })
-            data.IncrementTechLevel(id);
+        data.IncrementTechLevel("tech-detector-radio");
         Assert.That(Track(Designer("missile-electronics-suite")), Is.EqualTo((10.0, 1e12)));
+    }
+
+    static double Coverage(ComponentDesigner designer, double min_nm, double max_nm)
+    {
+        designer.ComponentDesignProperties["Min Detection Wavelength"].SetValueFromInput(min_nm);
+        designer.ComponentDesignProperties["Max Detection Wavelength"].SetValueFromInput(max_nm);
+        return designer.ComponentDesignProperties["Detector Coverage"].Value;
+    }
+
+    [Test]
+    public void RadioWithoutBolometers_LeavesAGap_WhereABandCollectsNothing()
+    {
+        Info.Data.IncrementTechLevel("tech-detector-radio");
+        var designer = Designer("passive-sensor");
+        Assert.That(Coverage(designer, 7_000, 14_000), Is.EqualTo(1), "HgCdTe covers the long-wave infrared");
+        Assert.That(Coverage(designer, 2e6, 4e6), Is.EqualTo(1), "radio covers millimetre waves");
+        double fullEfficiency = designer.ComponentDesignProperties["Efficiency"].Value;
+
+        Assert.That(Coverage(designer, 1e5, 2e5), Is.EqualTo(0), "100-200 µm: no detector");
+        Assert.That(designer.ComponentDesignProperties["Efficiency"].Value, Is.LessThan(1e-5 * fullEfficiency), "blind in the gap");
+        Assert.That(Coverage(designer, 6e5, 1.2e6), Is.EqualTo(0.2 / 0.6).Within(1e-9), "the radio part only");
+        Assert.That(Coverage(designer, 10_000, 20_000), Is.EqualTo(0.4).Within(1e-9), "the HgCdTe part only");
+
+        Info.Data.IncrementTechLevel("tech-detector-bolometer");
+        Assert.That(Coverage(Designer("passive-sensor"), 1e5, 2e5), Is.EqualTo(1), "Bolometers close the gap");
     }
 
     [Test]

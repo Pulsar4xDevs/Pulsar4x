@@ -6,6 +6,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Sensors
 {
@@ -15,6 +16,18 @@ namespace Pulsar4X.Sensors
         public void TriggerProcess(Entity entity, DateTime atDateTime)
         {
             ProcessEntity(entity, atDateTime);
+        }
+
+        /// <summary>
+        /// Queues the entity's next scan now unless one is queued: a ship built or refitted, a colony that installs a
+        /// sensor, or a ship that moved to another system (whose old queue dropped it). Each scan queues the next.
+        /// Missiles do not scan yet: a seeker's scan is the missile guidance plan (docs/plans/sensor-rework.md).
+        /// </summary>
+        internal static void QueueScan(Entity entity)
+        {
+            if (entity.Manager == null || entity.HasDataBlob<MissileGuidanceDB>())
+                return;
+            entity.Manager.ManagerSubpulses.AddEntityInteruptOnce(nameof(SensorScan), entity);
         }
         //TODO: ReWrite this, instead of each component trying to do a scan,
         //multiple components should mix together to form a single suite and the ship itself should scan.
@@ -93,7 +106,8 @@ namespace Pulsar4X.Sensors
 
                 // One rescan for the whole entity: this pass already scanned every sensor. Queuing one per sensor
                 // made each rescan queue as many again, so a ship with two sensors doubled its scans every scan time.
-                if (sensorAbility.InstanceStates.Count > 0)
+                // A scan run from outside the queue (the new game's first pass, a test) leaves a queued one in place.
+                if (sensorAbility.InstanceStates.Count > 0 && !manager.ManagerSubpulses.HasEntityInterupt(this.TypeName, entity))
                     manager.ManagerSubpulses.AddEntityInterupt(atDateTime + TimeSpan.FromSeconds(nextScanS), this.TypeName, entity);
             }
         }

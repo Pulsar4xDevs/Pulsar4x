@@ -1639,7 +1639,7 @@
           "Name": "Min Detection Wavelength",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
           "Units": "nm",
-          "DescriptionFormula": "'The band the seeker receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency). The track runs over the wavelengths your detector techs reach.'",
+          "DescriptionFormula": "'The band the seeker receives, nm. It picks up only the part of a signal inside the band, best at the middle and ten times less sensitive at the edges. A narrower band, as a fraction of its middle wavelength, is more sensitive (Efficiency). The track runs over the wavelengths your detector techs reach; see Detector Coverage for the gap below radio.'",
           "GuiHint": "GuiSelectionMinMaxRange",
           "PairedPropertyName": "Max Detection Wavelength",
           "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
@@ -1677,11 +1677,18 @@
           "PropertyFormula": "Max(1, PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))"
         },
         {
+          "Name": "Detector Coverage",
+          "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
+          "DescriptionFormula": "'Share of the band your detectors cover. Radio receivers (from 1 mm up) do not join the infrared detectors until Bolometers are researched: the part of a band in that gap collects nothing, and Efficiency falls with it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "if(PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength') < 1, 1, Min(1, (Max(0, Min(PropertyValue('Max Detection Wavelength'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100))))) - PropertyValue('Min Detection Wavelength')) + if(TechLevel('tech-detector-radio') > 0, Max(0, PropertyValue('Max Detection Wavelength') - Max(PropertyValue('Min Detection Wavelength'), 1000000)), 0)) / (PropertyValue('Max Detection Wavelength') - PropertyValue('Min Detection Wavelength'))))"
+        },
+        {
           "Name": "Efficiency",
           "GuiIsEnabledFormula" : "if(PropertyValue('Guidance Type') = 2 || PropertyValue('Guidance Type') = 3, true, false)",
-          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ): a narrower band is more sensitive'",
+          "DescriptionFormula": "'Antenna Bandwidth over the band as a fraction of its middle wavelength (Δλ/λ), times the Detector Coverage: a narrower band is more sensitive, and a band where you have no detector is blind there'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength'))"
+          "PropertyFormula": "TechData('tech-antenna-bandwidth') / (PropertyValue('Detection Bandwidth') / PropertyValue('Ideal Detection Wavelength')) * Max(0.000001, PropertyValue('Detector Coverage'))"
         },
         {
           "Name": "Sensitivity at Ideal Wavelength",

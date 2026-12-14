@@ -376,6 +376,21 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-thermal-scanner",
+      "Name": "Thermal Scanner",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 5000 },
+        { "Key": "Min Detection Wavelength", "Value": 7000 },
+        { "Key": "Max Detection Wavelength", "Value": 14000 },
+        { "Key": "Resolution", "Value": 100 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-passive-sensor-s50",
       "Name": "Passive Sensor S50",
       "TemplateId": "passive-sensor",
