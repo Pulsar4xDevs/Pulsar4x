@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -166,11 +167,19 @@ public static class GroundStrike
             ? instances.BySlot.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value).ToList()
             : new List<ComponentInstance>();
 
+    /// <summary>
+    /// The ground an installation offers a falling round, m²: the square of <see cref="ColonyStrikeSite.BuildingSize"/>,
+    /// at most 16 x 16 m. Not the layout footprint the site is built on (see docs/plans/space-to-ground-combat.md, hit chance).
+    /// </summary>
     static double FootprintM2(ComponentInstance installation)
     {
         var (w, _) = ColonyStrikeSite.BuildingSize(installation.Design.VolumePerUnit);
         return w * w;
     }
+
+    /// <summary>Length of the installation's footprint along the ground, as the colony's layout and its strike site have it, metres.</summary>
+    static double LengthM(Entity colony, ComponentInstance installation)
+        => FacilityFootprints.Of(installation.Design, colony.Manager?.Game?.StartingGameData).LengthM;
 
     static long Population(Entity colony)
         => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.Population.Values.Sum() : 0;
@@ -182,7 +191,8 @@ public static class GroundStrike
     /// <summary>
     /// Where one hit lands: on the installation in <paramref name="aimSlot"/> with the chance a round spread by
     /// <paramref name="sigmaM"/> lands on its footprint; otherwise (or with no aim) anywhere on the colony's ground, an
-    /// installation by its share of <see cref="SettlementAreaM2"/>, else open ground (null).
+    /// installation by its share of <see cref="SettlementAreaM2"/>, else open ground (null). The lateral offset is spread
+    /// over the length of the installation's layout footprint, where it stands in its strike site.
     /// </summary>
     public static (ComponentInstance? Installation, double LateralM) PickTarget(Entity colony, string? aimSlot, double sigmaM, Random rng)
     {
@@ -194,7 +204,7 @@ public static class GroundStrike
             {
                 double area = FootprintM2(aimed);
                 if (rng.NextDouble() < KineticBallistics.HitChance(sigmaM, Math.Sqrt(area / Math.PI)))
-                    return (aimed, (rng.NextDouble() - 0.5) * Math.Sqrt(area));
+                    return (aimed, (rng.NextDouble() - 0.5) * LengthM(colony, aimed));
             }
         }
         double total = installations.Sum(FootprintM2) + Population(colony) / UrbanDensityPerM2;
@@ -203,7 +213,7 @@ public static class GroundStrike
         {
             double area = FootprintM2(installation);
             if (x < area)
-                return (installation, (rng.NextDouble() - 0.5) * Math.Sqrt(area));
+                return (installation, (rng.NextDouble() - 0.5) * LengthM(colony, installation));
             x -= area;
         }
         return (null, 0);
@@ -245,7 +255,7 @@ public static class GroundStrike
         {
             if (!colony.IsValid || !instances.BySlot.TryGetValue(group.Key, out var installation))
                 continue; // destroyed by an earlier hit
-            var site = ColonyStrikeSite.Build(installation);
+            var site = ColonyStrikeSite.Build(colony, installation);
             var events = group.Select(i => site.Aim(i.Hit, i.LateralM)).ToList();
             double energy = events.Sum(e => e.IncomingEnergyJ);
             string? engineId = sites >= MaxEngineSitesPerStrike || energy > MaxEngineEnergyJ ? SimpleDamageEngine.EngineId : null;

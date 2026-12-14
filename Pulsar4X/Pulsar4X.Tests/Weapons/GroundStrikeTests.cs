@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -108,27 +109,42 @@ public class GroundStrikeTests
     }
 
     [Test]
-    public void Site_IsTheInstallationStandingOnRegolithAndRock_AndAHitComesDownOntoTheRoof()
+    public void Site_IsTheInstallationsLayoutShapeStandingOnRegolithAndRock_AndAHitComesDownOntoTheRoof()
     {
         Assert.That(ColonyStrikeSite.BuildingSize(1e6), Is.EqualTo((ColonyStrikeSite.MaxWidthM, ColonyStrikeSite.MaxHeightM)));
         Assert.That(ColonyStrikeSite.BuildingSize(1), Is.EqualTo((ColonyStrikeSite.MinSideM, ColonyStrikeSite.MinSideM)));
 
-        var installation = SomeInstallation();
-        var site = ColonyStrikeSite.Build(installation);
-        var blocks = site.Scene.Slices.Single().Blocks;
-        Assert.That(blocks.Select(b => b.SlotId), Is.EquivalentTo(new[] { ColonyStrikeSite.RockSlot, ColonyStrikeSite.RegolithSlot, installation.SlotId }));
-        var building = blocks.Single(b => b.SlotId == installation.SlotId);
-        Assert.That(building.MassKg, Is.EqualTo(Math.Max(1, installation.Design.MassPerUnit)));
-        Assert.That(building.BoundsM.X + building.BoundsM.Width, Is.EqualTo(site.RoofX).Within(1e-9));
-        Assert.That(blocks.All(b => b.BoundsM.X + b.BoundsM.Width <= site.RoofX + 1e-9), Is.True, "the roof is the top of the scene");
-        Assert.That(site.Scene.Slices[0].WidthM * site.Scene.Slices[0].HeightM, Is.LessThan(30 * 30), "small enough for a quick SandSim resolve");
+        var layout = ColonyLayoutBuilder.Build(_colony.GetDataBlob<ComponentInstancesDB>(), _game.StartingGameData);
+        foreach (var each in GroundStrike.Installations(_colony).GroupBy(i => i.Design.UniqueID).Select(g => g.First()))
+        {
+            var lot = layout.LotOf(each.SlotId!)!;
+            var eachSite = ColonyStrikeSite.Build(_colony, each);
+            var slice = eachSite.Scene.Slices.Single();
+            var own = slice.Blocks.Where(b => b.SlotId == each.SlotId).ToList();
+            string name = each.Design.Name;
+            Assert.That(slice.Blocks.Select(b => b.SlotId).Distinct(), Is.EquivalentTo(new[] { ColonyStrikeSite.RockSlot, ColonyStrikeSite.RegolithSlot, each.SlotId }), name);
+            Assert.That((eachSite.WidthM, eachSite.HeightM, slice.DepthM), Is.EqualTo((lot.Footprint.LengthM, lot.Footprint.HeightM, lot.Footprint.WidthM)),
+                $"{name}: the site is the layout's footprint");
+            Assert.That(own.Sum(b => b.MassKg), Is.GreaterThanOrEqualTo(each.Design.MassPerUnit * (1 - 1e-9)), $"{name}: the building weighs the installation");
+            double ground = eachSite.RoofX - eachSite.HeightM;
+            Assert.That(own.Min(b => b.BoundsM.X), Is.EqualTo(ground).Within(1e-6), $"{name}: it stands on the ground");
+            Assert.That(own.All(b => b.BoundsM.X >= ground - 1e-6 && b.BoundsM.X + b.BoundsM.Width <= eachSite.RoofX + 1e-6), Is.True, $"{name}: no higher than its roof");
+            if (lot.Shape.Zones.Any(z => z.Op == Pulsar4X.Ships.Shapes.ZoneOp.Shell))
+                Assert.That(own.Any(b => b.Shape == BlockShape.RectangleShell), Is.True, $"{name}: its walls are its shape's shells");
+            Assert.That(Math.Max(slice.WidthM, slice.HeightM) / eachSite.Scene.CellHintM, Is.LessThanOrEqualTo(ColonyStrikeSite.MaxCellsAcross + 1e-9),
+                $"{name}: few enough cells for a quick SandSim resolve");
+        }
 
-        var hit = site.Aim(GroundStrike.KineticRound(1, 3000, 4000, "tungsten", 0.01, "x"), 1.0);
+        var site = ColonyStrikeSite.Build(_colony, SomeInstallation());
+        double lateral = site.WidthM / 4;
+        var hit = site.Aim(GroundStrike.KineticRound(1, 3000, 4000, "tungsten", 0.01, "x"), lateral);
         Assert.That(hit.Impact.Direction.X, Is.LessThan(0), "coming down");
         Assert.That(hit.Impact.EntryM.X, Is.GreaterThan(site.RoofX), "from above the roof");
         var landsAt = hit.Impact.EntryM + hit.Impact.Direction * ColonyStrikeSite.StandoffM;
         Assert.That(landsAt.X, Is.EqualTo(site.RoofX).Within(1e-9));
-        Assert.That(landsAt.Y, Is.EqualTo(1.0).Within(1e-9));
+        Assert.That(landsAt.Y, Is.EqualTo(lateral).Within(1e-9));
+        Assert.That(site.Aim(hit, site.WidthM).Impact.EntryM.Y, Is.EqualTo(site.WidthM / 2 - hit.Impact.Direction.Y * ColonyStrikeSite.StandoffM).Within(1e-9),
+            "held on the roof");
     }
 
     [Test]
@@ -215,7 +231,7 @@ public class GroundStrikeTests
         try
         {
             var installation = GroundStrike.Installations(_colony).OrderByDescending(i => i.Design.VolumePerUnit).First(); // the biggest site
-            var site = ColonyStrikeSite.Build(installation);
+            var site = ColonyStrikeSite.Build(_colony, installation);
             foreach (var (name, round) in new[]
                      {
                          ("railgun slug", GroundStrike.KineticRound(0.15, 6000, 7500, "tungsten", 0.0075, "x")),
