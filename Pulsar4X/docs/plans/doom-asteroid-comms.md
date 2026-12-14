@@ -17,7 +17,7 @@ This joins [doom-asteroid-sandsim.md](doom-asteroid-sandsim.md) (the rock) to [o
 | Impact (sombre) | home administrator | Alert | `doom-impacted:<id>` | `DoomAsteroidProcessor.Impact` → `Outcome` |
 
 - **Detection** is recorded in the new `DoomsdayAsteroidDB.DetectedBy` (faction → date). A faction sees an inbound rock when it has a sensor contact on it: a passive sensor picked up the sunlight it reflects (albedo 0.1, 500 m radius). Since 2026-12-14 there is no proximity rule. See [sensor-rework.md](sensor-rework.md).
-- **When.** Earth's starting Passive Scanner sees the rock at about 0.46 AU when it is fully lit. On the last approach it comes from the Sun's side and is only about 5 % lit. A 50-year rock is first seen about 15 years in. A rock placed 10 years or less out is seen about 38 days before impact.
+- **When.** Earth's starting Passive Scanner sees the rock at about 0.41 AU when it is fully lit (0.46 AU before sensor-rework phase 2 counted only the in-band light). On the last approach it comes from the Sun's side and is only about 5 % lit. Measured in phase 1: a 50-year rock is first seen about 15 years in; a rock placed 10 years or less out is seen about 38 days before impact. Phase 2 makes these slightly later; they were not re-measured.
 - **The alert** names the target and the impact date, with the years left, and focuses the rock. A rock without a `DoomsdayAsteroidDB` keeps the old wording.
 - **A survey find** also counts as detection. The alert is posted first, then the captain's report.
 - **Countdown.** A faction gets a reminder only for a mark it was already past when it found the rock. For example, a rock found 6 years out gets the 1-year reminder but not the 10-year one.
