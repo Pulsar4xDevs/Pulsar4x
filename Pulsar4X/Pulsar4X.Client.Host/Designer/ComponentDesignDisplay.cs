@@ -839,6 +839,7 @@ namespace Pulsar4X.Client
 
             lowProperty.SetMin(); lowProperty.SetMax(); lowProperty.SetStep();
             lowProperty.SetMaxRange();
+            lowProperty.SetGap();
             highProperty.SetMin(); highProperty.SetMax();
 
             // The two properties share the same allowed band — the wider of the two ends wins.
@@ -889,6 +890,12 @@ namespace Pulsar4X.Client
             float lowPx = (float)ValueToPx(lowVal);
             float highPx = (float)ValueToPx(highVal);
 
+            // An uncovered stretch (a sensor's wavelengths no researched detector reaches) is greyed out; the
+            // handles stay out of it and the band may not span it (RangeGap).
+            double gapMin = lowProperty.GapMinValue;
+            double gapMax = lowProperty.GapMaxValue;
+            bool gapOpen = RangeGap.IsOpen(gapMin, gapMax) && gapMax > axisMin && gapMin < axisMax;
+
             var drawList = ImGui.GetWindowDrawList();
             uint colTrack = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.20f, 0.24f, 1.0f));
             uint colFill = ImGui.ColorConvertFloat4ToU32(new Vector4(0.30f, 0.65f, 1.00f, 0.85f));
@@ -905,6 +912,19 @@ namespace Pulsar4X.Client
                 new Vector2(lowPx, trackY - TrackHeight * 0.5f),
                 new Vector2(highPx, trackY + TrackHeight * 0.5f),
                 colFill, 2f);
+
+            if (gapOpen)
+            {
+                var gapTopLeft = new Vector2((float)ValueToPx(gapMin), trackY - TrackHeight * 0.5f - 2f);
+                var gapBottomRight = new Vector2((float)ValueToPx(gapMax), trackY + TrackHeight * 0.5f + 2f);
+                drawList.AddRectFilled(gapTopLeft, gapBottomRight,
+                    ImGui.ColorConvertFloat4ToU32(new Vector4(0.42f, 0.42f, 0.42f, 0.95f)), 2f);
+                drawList.AddRect(gapTopLeft, gapBottomRight,
+                    ImGui.ColorConvertFloat4ToU32(new Vector4(0.60f, 0.60f, 0.60f, 1.00f)), 2f);
+                if (ImGui.IsMouseHoveringRect(gapTopLeft, gapBottomRight))
+                    ImGui.SetTooltip($"{ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}: "
+                        + "nothing researched covers this. A band may not lie in it or span it.");
+            }
 
             // Label boxes are known before the hit targets so a drag on the number
             // moves the same handle as the dot.
@@ -992,6 +1012,7 @@ namespace Pulsar4X.Client
                     // low must stay >= highVal - maxGap (gap constraint) AND >= axisMin AND <= highVal
                     double lowFloor = Math.Max(axisMin, highVal - maxGap);
                     double newLow = Math.Clamp(PxToValue(lowPx + dx), lowFloor, highVal);
+                    newLow = Math.Min(RangeGap.ClampLow(newLow, highVal, gapMin, gapMax, logTrack), highVal);
                     lowProperty.SetValueFromInput(newLow);
                 }
             }
@@ -1014,6 +1035,7 @@ namespace Pulsar4X.Client
                     // high must stay <= lowVal + maxGap (gap constraint) AND >= lowVal AND <= axisMax
                     double highCeil = Math.Min(axisMax, lowVal + maxGap);
                     double newHigh = Math.Clamp(PxToValue(highPx + dx), lowVal, highCeil);
+                    newHigh = Math.Max(RangeGap.ClampHigh(newHigh, lowVal, gapMin, gapMax, logTrack), lowVal);
                     highProperty.SetValueFromInput(newHigh);
                 }
             }
@@ -1035,6 +1057,8 @@ namespace Pulsar4X.Client
                 {
                     // The low handle leads; on a log track the band keeps its width in value, not in pixels.
                     double delta = PxToValue(lowPx + dx) - lowVal;
+                    // A band dragged into the uncovered stretch jumps to whichever side its middle has reached.
+                    delta = RangeGap.ShiftDelta(lowVal, highVal, delta, gapMin, gapMax, logTrack);
                     // Clamp so neither bound crosses the shared axis limits.
                     double maxUp = axisMax - highVal;
                     double maxDown = axisMin - lowVal;
@@ -1114,7 +1138,8 @@ namespace Pulsar4X.Client
                         new IntPtr(lowPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
                 {
                     double lowFloor = Math.Max(axisMin, highVal - maxGap);
-                    lowProperty.SetValueFromInput(Math.Clamp(lowEdit, lowFloor, highVal));
+                    double newLow = Math.Clamp(lowEdit, lowFloor, highVal);
+                    lowProperty.SetValueFromInput(Math.Min(RangeGap.ClampLow(newLow, highVal, gapMin, gapMax, logTrack), highVal));
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Minimum. " + DesignerModifierStep.Tooltip);
@@ -1124,11 +1149,16 @@ namespace Pulsar4X.Client
                         new IntPtr(highPtr), new IntPtr(stepPtr), new IntPtr(fastPtr)))
                 {
                     double highCeil = Math.Min(axisMax, lowVal + maxGap);
-                    highProperty.SetValueFromInput(Math.Clamp(highEdit, lowVal, highCeil));
+                    double newHigh = Math.Clamp(highEdit, lowVal, highCeil);
+                    highProperty.SetValueFromInput(Math.Max(RangeGap.ClampHigh(newHigh, lowVal, gapMin, gapMax, logTrack), lowVal));
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("Maximum. " + DesignerModifierStep.Tooltip);
             }
+            string? gapProblem = RangeGap.Problem(lowProperty.Value, highProperty.Value, gapMin, gapMax);
+            if (gapProblem != null)
+                ImGui.TextColored(Styles.BadColor, $"The band is refused: {gapProblem} "
+                    + $"({ThrustToMassFormat.Format(gapMin)} to {ThrustToMassFormat.Format(gapMax)}). Move it to one side.");
             ImGui.NewLine();
         }
 

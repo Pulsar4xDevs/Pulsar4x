@@ -32,6 +32,15 @@ namespace Pulsar4X.Blueprints
         public string MaxRangeFormula { get; set; }
 
         /// <summary>
+        /// For GuiSelectionMinMaxRange: an uncovered stretch of the track, from GapMinFormula to GapMaxFormula (a
+        /// sensor's wavelengths with no researched detector). The designer greys it out and keeps the handles out
+        /// of it, and a band may not span it (<see cref="Pulsar4X.Components.RangeGap"/>); a design that breaks
+        /// this is refused. No gap when either is omitted or GapMax is not above GapMin.
+        /// </summary>
+        public string GapMinFormula { get; set; }
+        public string GapMaxFormula { get; set; }
+
+        /// <summary>
         /// Names this property had before a rename. Designs and saves that still key the
         /// old name apply to this property.
         /// </summary>

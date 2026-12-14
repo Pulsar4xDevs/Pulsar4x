@@ -391,6 +391,21 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-thermal-sensor-t10",
+      "Name": "Thermal Sensor T10",
+      "TemplateId": "passive-sensor",
+      "Properties": [
+        { "Key": "Antenna Size", "Value": 10 },
+        { "Key": "Min Detection Wavelength", "Value": 7000 },
+        { "Key": "Max Detection Wavelength", "Value": 14000 },
+        { "Key": "Resolution", "Value": 1 },
+        { "Key": "Scan Time", "Value": 3600 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-passive-sensor-s50",
       "Name": "Passive Sensor S50",
       "TemplateId": "passive-sensor",

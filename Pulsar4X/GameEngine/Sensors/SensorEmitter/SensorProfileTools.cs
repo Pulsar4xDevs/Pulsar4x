@@ -79,10 +79,13 @@ public static class SensorProfileTools
     public const double ColonyRadioShare = 0.0001;
 
     /// <summary>
-    /// Process heat of a production line (fuel burnt in furnaces, kilns and smelters, reactions) per unit of the
-    /// electricity it draws: heavy industry runs on heat far more than on electricity.
+    /// Fuel a production line burns (furnaces, kilns, smelters, reactions) per unit of the electricity it draws, as heat.
+    /// A stand-in: recipes give only their electrical job energy (EnergyCost, kWh, spent inside the line's draw) and do
+    /// not say which inputs are burnt rather than built in, nor their heating value. Real heavy industry takes most of its
+    /// energy from fuel, about three times its electricity, so a line's heat is its draw plus three times its draw.
+    /// Replace with the recipes' own fuel energy if they ever carry it.
     /// </summary>
-    public const double ProcessHeatFactor = 10;
+    public const double ProcessFuelFactor = 3;
 
     /// <summary>Temperature of a colony's waste heat, kelvin. Its IR peaks near 10 µm.</summary>
     public const double ColonyWasteHeat_K = 300;
@@ -125,13 +128,20 @@ public static class SensorProfileTools
     }
 
     /// <summary>
-    /// A colony's waste heat, watts: people × <see cref="ColonyPowerPerPerson_W"/> (homes, transport), plus what its
-    /// installations draw now (<see cref="ColonyPowerConsumer.Draw_kW"/>: a busy facility its nameplate, an idle one a fifth
-    /// of it), scaled by how much of its tier's demand the grid meets, plus each fuel plant's own loss, output × (1/η - 1),
-    /// with the plants run at the share of their output the demand takes. All the electricity a colony uses ends as heat,
-    /// so the plants' output is not counted again. Production lines (factories, refineries, shipyards) also burn fuel in
-    /// furnaces and kilns: on top of their electricity they add <see cref="ProcessHeatFactor"/> × what they
-    /// draw now, so the heat follows the line's work: a busy line its full draw, an idle one a fifth of it.
+    /// A colony's waste heat, watts. Every watt of energy the colony uses ends as heat once:
+    /// <list type="bullet">
+    /// <item>people × <see cref="ColonyPowerPerPerson_W"/> (homes, transport). This includes household power, so the
+    /// grid's life-support line (the survival share of it) is not added again;</item>
+    /// <item>each other grid line's current draw (<see cref="ColonyPowerConsumer.Draw_kW"/>: a busy facility its
+    /// nameplate, an idle one a fifth of it), scaled by how much of its tier's demand the grid meets. A production line's
+    /// draw is counted here once, with the rest of its design's installations;</item>
+    /// <item>production lines (factories, refineries, shipyards) also burn fuel: <see cref="ProcessFuelFactor"/> × their
+    /// draw, so it follows the line's work;</item>
+    /// <item>the grid's transmission loss on what it serves, served × (1/grid efficiency - 1);</item>
+    /// <item>each fuel plant's own loss, output × (1/η - 1), with the plants run at the share of their output the demand
+    /// takes.</item>
+    /// </list>
+    /// The plants' electric output is not counted on its own: it is the consumers' draw plus the grid loss.
     /// </summary>
     public static double ColonyHeat_W(Entity colony)
     {
@@ -152,12 +162,20 @@ public static class SensorProfileTools
                     productionDesigns.Add(facility.Design.UniqueID);
             }
         }
+        double served_W = 0;
         foreach (var consumer in grid.Consumers)
         {
             double share = grid.TierSatisfaction.TryGetValue(consumer.Tier, out var met) ? Math.Clamp(met, 0, 1) : 1;
-            double factor = productionDesigns.Contains(consumer.DesignId) ? 1 + ProcessHeatFactor : 1;
-            heat_W += consumer.Draw_kW * share * factor * 1000;
+            double draw_W = consumer.Draw_kW * share * 1000;
+            served_W += draw_W;
+            if (consumer.DesignId == ColonyPowerProcessor.LifeSupportLineId)
+                continue; // inside the people's figure
+            heat_W += draw_W;
+            if (productionDesigns.Contains(consumer.DesignId))
+                heat_W += draw_W * ProcessFuelFactor;
         }
+        if (grid.GridEfficiency > 0 && grid.GridEfficiency < 1)
+            heat_W += served_W * (1 / grid.GridEfficiency - 1);
 
         double plantLoad = grid.Delivered_kW > 0 ? Math.Clamp(grid.Demand_kW / grid.Delivered_kW, 0, 1) : 0;
         if (plantLoad > 0 && instances != null)

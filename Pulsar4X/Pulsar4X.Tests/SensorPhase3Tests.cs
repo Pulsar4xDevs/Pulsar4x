@@ -67,7 +67,7 @@ public class SensorPhase3Tests
     }
 
     [Test]
-    public void ColonyHeat_AddsWhatInstallationsDraw_ProductionLinesProcessHeat_AndThePlantsLoss()
+    public void ColonyHeat_AddsWhatInstallationsDraw_ProductionLinesFuel_TheGridLoss_AndThePlantsLoss()
     {
         var colony = Info.Colonies.First(c => c.IsValid);
         ColonyPowerProcessor.Recalc(colony);
@@ -77,18 +77,27 @@ public class SensorPhase3Tests
         var instances = colony.GetDataBlob<ComponentInstancesDB>();
         var lineDesigns = industry.ProductionLines.Keys.Select(id => instances.AllComponents[id].Design.UniqueID).ToHashSet();
         bool IsProductionLine(ColonyPowerConsumer c) => lineDesigns.Contains(c.DesignId);
+        bool IsLifeSupport(ColonyPowerConsumer c) => c.DesignId == ColonyPowerProcessor.LifeSupportLineId;
         double Draw_W(ColonyPowerConsumer c) => c.Draw_kW * grid.TierSatisfaction.GetValueOrDefault(c.Tier, 1) * 1000;
 
-        double draw_W = grid.Consumers.Sum(Draw_W);
-        double process_W = SensorProfileTools.ProcessHeatFactor * grid.Consumers.Where(IsProductionLine).Sum(Draw_W);
+        double people_W = people * SensorProfileTools.ColonyPowerPerPerson_W;
+        double lifeSupport_W = grid.Consumers.Where(IsLifeSupport).Sum(Draw_W);
+        double draw_W = grid.Consumers.Where(c => !IsLifeSupport(c)).Sum(Draw_W);
+        double lines_W = grid.Consumers.Where(IsProductionLine).Sum(Draw_W);
+        double process_W = SensorProfileTools.ProcessFuelFactor * lines_W;
+        double gridLoss_W = (draw_W + lifeSupport_W) * (1 / grid.GridEfficiency - 1);
         double heat = SensorProfileTools.ColonyHeat_W(colony);
-        double plantLoss = heat - people * SensorProfileTools.ColonyPowerPerPerson_W - draw_W - process_W;
-        TestContext.Out.WriteLine($"people {people:N0}: {people * SensorProfileTools.ColonyPowerPerPerson_W:E3} W; installations draw {draw_W:E3} W; " +
-                                  $"production lines' process heat {process_W:E3} W; plant loss {plantLoss:E3} W; total {heat:E3} W " +
-                                  $"(phase 2 counted {people * SensorProfileTools.ColonyPowerPerPerson_W + grid.Generation_kW * 1000:E3} W)");
+        double plantLoss = heat - people_W - draw_W - process_W - gridLoss_W;
+        TestContext.Out.WriteLine($"people {people:N0}: {people_W:E3} W (life-support line {lifeSupport_W:E3} W inside it); " +
+                                  $"installations draw {draw_W:E3} W, of which production lines {lines_W:E3} W; " +
+                                  $"production lines' fuel {process_W:E3} W; grid loss {gridLoss_W:E3} W; plant loss {plantLoss:E3} W; " +
+                                  $"total {heat:E3} W");
         Assert.That(draw_W, Is.GreaterThan(0), "Earth's installations draw power");
+        Assert.That(lines_W, Is.GreaterThan(0).And.LessThan(draw_W), "the production lines' draw is part of the installations' draw");
         Assert.That(process_W, Is.GreaterThan(0), "Earth's production lines burn fuel");
+        Assert.That(gridLoss_W, Is.GreaterThan(0), "the grid loses some of what it carries");
         Assert.That(plantLoss, Is.GreaterThan(0), "Earth's fuel plants lose heat");
+        Assert.That(SensorProfileTools.ProcessFuelFactor, Is.EqualTo(3), "the documented stand-in for unmodelled fuel energy");
 
         SensorProfileTools.SetColonyEmissions(colony);
         var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
