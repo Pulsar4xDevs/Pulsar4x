@@ -360,6 +360,9 @@ public static class GameSetup
         // The Sol Flashpoint combat test builds its other two sides, fleets and opening engagement round the player's start.
         if (ExpanseFlashpointStart.IsFlashpointStart(request.ColonyId))
             ExpanseFlashpointStart.Apply(game, modDataStore, playerFaction, startingSystem, request.SpeciesId, request.ColonyId);
+        // The Orbital Strike QA start puts the player's warship in low orbit over its hostile colony on Earth.
+        if (OrbitalStrikeQaStart.IsInStore(modDataStore))
+            OrbitalStrikeQaStart.Apply(game, modDataStore, playerFaction, startingSystem);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         if (request.EleStart && !request.SystemId.Equals("random"))
