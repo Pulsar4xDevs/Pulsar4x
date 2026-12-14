@@ -555,24 +555,47 @@ A guided missile in Terminal with no fix for 60 s self-destructs ("lost track of
 ### Tests (missile and fire-control rework)
 `ActiveSensorTests`, `FireControlTrackingTests` (lock in and out of range, the estimate's error, cue window, torch dropped, launch range), `MissileGuidanceSourceTests` (checkboxes and masses, legacy mapping, dumbfire coasts, active seeker lights and fixes, the link in and out of range, lost-lock self-destruct), `BplWarheadTests` (rods only at seen ships), `DesignerSliderTemplateTests` (new log sliders).
 
+## Jon's answers to the phase 3c and missile questions (2026-12-15)
+
+Phase 3c: (1) make the torch wavelength gap-aware; (2) old saves need no migration; (3) the bar jump is to be tried in play (how to see it is in the sensor-rework-6 report); (4) recipes carry their own fuel energy, data-driven, default zero; process heat is electrical draw plus fuel; (5) count life support again; grid loss stays but is undecided; (6) fit the T10 to stock ships with room. Missiles: (7) keep `RequireActiveLock = true`; (8) the fire control torch adds mass and power draw like the active sensor's, and the stock ships are redesigned to fit; (10) missiles get a sensor profile and point defence finds them by detection; (11) the stock missiles get guidance suited to their job; (14) keep the 600 s cue and the 30 s track age.
+
+## Sensor-rework-6, as built (2026-12-15)
+
+Built on `sensor-rework` (fast-forwarded first to `DamageBranch`, which already held it plus 16 layout, weapon-face and space-ground commits). Focused tests pass, **not played**.
+
+**Fire control torch cost** (`beam-fire-control` template). Mass + Torch Power / 1000 kg (1 kg/kW); a Power Draw of 0.01 + 4 × Torch Power kW (`PowerConsumerAtb`, tier Control). Warp Tech "Beam Fire Control" is now Range 10 (89 W torch, 0.37 kW, 60 kg; Range 100 would have been 0.89 MW and about 1 t). Expanse ships use a new "Fire Control 100 kkm" (187 kW torch, about 0.75 MW, against 50 to 300 MW of reactors). No stock design gained a warning.
+
+**Missile sensor profile.** `MissileProcessor.CreateMissile` gives every missile a `SensorProfileDB` with sunlight reflection (albedo 0.5 × πr² from its `MassVolumeDB`, kept up by the hourly reflection pass). The engine's plume (thrust in W at 811 nm, from the engine's `SensorSignatureAtb`) is emitted only while `MissileGuidanceProcessor` sees the missile burning. `MissileTargeting.Sees` no longer uses the map rule: point defence, retargeting and submunitions see a missile through a contact, their own sensors or a seeker. `EntityManager.OrdnanceVisible` now only draws ordnance on the map (no detection cost added per tick).
+
+**Stock missile guidance** (`ExpanseFlashpointStart`): Torpedo: 10,000 km link + active seeker (100 W torch); Lance: link + passive seeker; Hydra bus: link; Dart: dumbfire; new Interceptor (20 kg: SRB, frag, missile-class active seeker, 15 m prox, 1,000 km link), not loaded on any launcher yet. The 100 kkm fire control locks well past the link range. The Donnager gets a third ordnance magazine: its 16 Lances and 16 Hydras, now with suites, filled 86 % of two (the scenario keeps 15 % spare).
+
+**Lock in the client.** `FireControlSnapshot` carries Locked, ActiveLock, HasContact, SignalToNoise, TorchOn, TorchPower_W, LockRange_m, TrackAge_s. The ship's Fire Control tab shows "Locked, echo SNR x", "Tracking, no echo (locks inside …)" or "No track", and "Torch on (power)" or "Torch off".
+
+**Torch wavelength gap.** The fire control's Torch Wavelength has the sensors' gap formulas: with radio and no Bolometers the 14 µm to 1 mm stretch is greyed on its slider (`DotSlider.SetNextGap`), a slid or typed value in it snaps to the nearer edge, a loaded one shows a red line, and the server refuses it (`ComponentDesigner.RangeGapProblem` checks single sliders too).
+
+**Colony heat.** `ProcessFuelFactor` is gone. A recipe may set `FuelEnergyCost` (kWh of fuel a batch, default 0): stainless steel 40, carbon fibre 1,400, RP-1 2,500, methalox 2,000, hydrolox 13,000, plastic 10, space-crete 30. A job copies it per point; a line totals `FuelUsedLastDay`; colony heat adds that over 24 h. The life-support line counts again. Warp Tech Earth at the start: 9.55e7 W before, 9.20e7 W after (life support +8.1e4 W; the old 3× fuel on idle lines gone; Earth runs no fuel recipe at the start, a busy refinery on stainless adds 2 kWh per point).
+
+**Thermal Sensor T10 on ships.** Fitted to the Warp Tech gunship, dropship, starship, surveyor, crust surveyor, prospector and sensor sat (about 0.1 t, 0.1 kW and 1 crew each). Hook for phase 2b: ships emit no hull heat yet, so the T10 sees colonies and engine plumes only.
+
+**Nose rule.** The solver dropped any shaped nose that added a layout error, the design's own choice too, so on ships with a fore weapon (Pella, Skiff, Tachi, Donnager, Leonidas) every Nose setting gave the same cut hull. Now a nose or stern the design sets itself is kept (`ResolvedLayoutStyle.KeepEnds`) and its error shown; a style's nose still falls back, and the Layout Rules panel says so.
+
+**Clean stock layouts.** Clear arcs now clamp at 80° (was 89°): a hemisphere turret on a side was "blocked" by any neighbour a little taller within about 57 times its arc depth (see `damage-solar-autorotate-notes.md` question 3). Fore and aft external pairs of one design mirror across the centreline (the Truman's two sensors). The Starship gets a battery. `EveryWarshipDesign_HasACleanLayout…` passes; the only red lines left are the Sensor Sat's "no thrust".
+
+### Tests (sensor-rework-6)
+`MissileSensorProfileTests`, `AntiMissileTests`, `StockMissiles_CarryGuidanceSuitedToTheirJob_AndFitTheirLaunchers`, `TheFireControlTab_ShowsLockedTrackingOrNoTrack_TheEchoSnr_AndTheTorch`, `RadioWithoutBolometers_RefusesAFireControlTorchWavelengthInTheGap`, `ColonyHeat_AddsWhatInstallationsDraw_LifeSupport_TheRecipesFuel_TheGridLoss_AndThePlantsLoss`, `RefiningEnergy_IsChargedAtTheRefinery_NotTheMine` (fuel), `NoseRuleTests`, `CrewFormulaTests`, `CrewLifeSupportTests`.
+
 ## Open questions for Jon
 
-The phase 3 and phase 3b questions are answered above. New, from phase 3c (2026-12-15):
+Answered ones are above. Still open, or new (2026-12-15):
 
-1. **Fire control Torch Wavelength.** It is a single slider over the same detector range and can still sit in the gap below radio (a torch with no detector to hear its echo). Make it gap-aware too?
-2. **Old designs in a gap.** Designs from JSON or old saves are not checked; they keep working at their Detector Coverage penalty. Refuse them on load instead?
-3. **Crossing the gap.** Dragging the band's bar makes it jump across once its middle passes the gap's middle. Is that the feel you want, or should crossing need a typed value?
-4. **Process fuel per industry.** The factor 3 is one number for factories, refineries and shipyards. Should recipes carry their own fuel energy (which inputs are burnt, and a heating value), or the factor be per industry type?
-5. **Grid loss and life support.** The colony heat now adds the grid's transmission loss and leaves out the life-support line (it is household power inside 10 kW per person). Agreed?
-6. **T10 on ships.** No stock ship carries the Thermal Sensor T10. Refit some (surveyors, the gunship) when ships get IR signatures (phase 2b)?
-
-From the missile and fire-control rework (2026-12-15):
-
-7. **Active lock required?** `FireControlTracking.RequireActiveLock` is true: weapons fire only on the fire control's own torch lock. False would let a faction contact do.
-8. **Fire control torch cost.** Its torch adds no mass or power draw, so old designs keep their mass (and the crew tests theirs). Should the torch draw power (as the active sensor's does, 4 W per W) and weigh 1 kg/kW?
-9. **Torch pointing.** Everyone hears the torch at main-beam strength (no sidelobes, no pointing). Should only listeners in the beam hear it at full strength?
-10. **Missiles have no sensor profile.** Point defence and retargeting see a missile by the map's ordnance rule (aimed at you, or fired by a ship you see); seekers cannot see missiles, so an interceptor with a seeker and no link coasts on its launch estimate. Give missiles a profile (hull reflection, plume while burning)?
-11. **Dumbfire is now truly dumb.** It flies at the launch intercept point. Expanse ordnance is all dumbfire and fights at about 10 km, so it still hits a target that holds course; one that manoeuvres after launch is missed. Should the Expanse Torpedo get a data link?
-12. **Seeker scan time** is ignored: a seeker updates every guidance tick. Should Scan Time gate it?
-13. **Planetary defence auto-targeting** still picks from `HostileShipsNear`, not contacts.
-14. **Cue window and track age.** 600 s cue without a contact and 30 s maximum track age at launch are guesses.
+1. **Grid loss in colony heat.** Kept, undecided.
+2. **Fuel energy numbers.** The seven `FuelEnergyCost` values are estimates; components, installations and ships burn no fuel. Add a per-industry-type fallback?
+3. **Missile albedo.** Missiles reflect at the default 0.5. Should a missile's material set it (stealth coatings)?
+4. **Missile retention.** A missile seen by a ship's own sensors is not kept as a faction contact beyond the scan; point defence on the next tick needs a fresh sighting. Good enough?
+5. **Interceptor.** The new design is not on any Expanse launcher. Load one, or a PD launcher?
+6. **QA strike missile** stays dumbfire.
+7. **Shaped noses from a style.** They still fall back silently in the layout (the panel now says so). Keep that, or show the error?
+8. **Arc clamp.** 80° is a judgement; wider arcs than 160° in plan view are not modelled.
+9. **Sensor Sat.** The designer calls it invalid ("no thrust"). Exempt designs with no engines (satellites)?
+10. **Torch pointing**, **seeker scan time** and **planetary defence auto-targeting** (old 9, 12, 13) are still open.
+11. **Old designs in a gap** (old 2) are still not refused on load; Jon said no migration.

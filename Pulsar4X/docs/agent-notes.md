@@ -189,3 +189,14 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Crew and Warp Tech power-sizing tests fail on sensor-rework
 
 2026-12-15. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("…WarpTechStart")` (expected (14, 14, 2), was (8, 14, 2)), `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany` (both starts: crew 5,619 for 6,110 and 5,575 for 6,100) and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (9,637 kW, outside 9,200-9,600; the Thermal Scanner's 50 kW from phase 3b may be the overrun) fail the same way on a clean worktree at `9e788c3ec`, before sensor phase 3c. Not looked into.
+
+### Focused tests failing on sensor-rework after the DamageBranch fast-forward
+
+Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 changes. The first four also fail on the tree before that work; the last two were not checked there.
+- `MirvCarrierTests.GuidanceTick_BusReleasesLiveMissiles_SharedOverHostileShips_AndIsSpent`: expected 2 live missiles, got 4.
+- `MissileLauncherReworkTests.LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_AndAMissileThatDoesNotFitStaysAboard`: `Single` finds no match.
+- `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions(WarpTechStart)`: (8, 14, 2), expected (14, 14, 2).
+- `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin`: 9,637 kW, expected 9,200 to 9,600.
+- `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(WarpTechStart)`: company Earth CrewReq 5,619, expected 6,110.
+- `CrewAboardTests.Launch_DrawsTheLargestSpeciesPoolFirst`: written for a 14-crew Courier; it now needs 8, so the other species' pool (22) stays the larger and `Take` draws from it.
+- `DotSliderMathTests.Client_NoLongerCallsImGuiBlockSliders`: the DamageBranch windows call ImGui sliders (`LayoutStylePanel.cs:232`, `ComponentShapeEditorWindow`, `DamageReplayWindow`).
