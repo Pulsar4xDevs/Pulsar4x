@@ -112,6 +112,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-25", "Amount": 1 },
         { "Id": "default-design-crew-quarters-1", "Amount": 3 },
@@ -139,6 +140,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-system", "Amount": 1 },
         { "Id": "default-design-crew-quarters-25", "Amount": 2 },
         { "Id": "default-design-crew-quarters-1", "Amount": 1 },
@@ -168,6 +170,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-7", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1500", "Amount": 1 },
@@ -188,6 +191,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-system", "Amount": 1 },
         { "Id": "default-design-crew-quarters-25", "Amount": 1 },
         { "Id": "default-design-crew-quarters-10", "Amount": 1 },
@@ -214,6 +218,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-10", "Amount": 1 },
         { "Id": "default-design-crew-quarters-7", "Amount": 1 },
@@ -263,6 +268,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-bridge-well", "Amount": 1 },
         { "Id": "default-design-crew-quarters-10", "Amount": 1 },
         { "Id": "default-design-crew-quarters-1", "Amount": 5 },
@@ -308,6 +314,7 @@
       },
       "Components": [
         { "Id": "default-design-passive-sensor-s50", "Amount": 1 },
+        { "Id": "default-design-thermal-sensor-t10", "Amount": 1 },
         { "Id": "default-design-battery-25kg", "Amount": 1 },
         { "Id": "default-design_solarpanel", "Amount": 3 }
       ]

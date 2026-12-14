@@ -205,9 +205,9 @@ public class CrewFormulaTests
         {
             // Lower again since the crew sanity pass (2026-12-12): warp drive, reactor, sensor and fire control
             // crew follow 0.01 x mass^0.7, 0.02 x mass^0.6 and 0.05 x mass^0.6 (docs/plans/damage-crew-requirements-notes.md).
-            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(21), "was 20,365, then 28");
-            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(44), "was 20,454, then 51");
-            Assert.That(crew["Surveyor"], Is.EqualTo(32), "was 103, then 36");
+            Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(22), "was 20,365, then 28, then 21 before the Thermal Sensor T10");
+            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(45), "was 20,454, then 51, then 44 before the T10");
+            Assert.That(crew["Surveyor"], Is.EqualTo(33), "was 103, then 36, then 32 before the T10");
             Assert.That(crew["Colony Ship"], Is.EqualTo(37), "was 126, then 43");
         }
     }
