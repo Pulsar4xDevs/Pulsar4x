@@ -1243,7 +1243,24 @@ namespace Pulsar4X.Engine.Api
         {
             if (!e.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var mg))
                 return new ProjectileView();
-            return new ProjectileView { TargetId = mg.TargetId, BodyLengthM = mg.BodyLength_m, BodyRadiusM = mg.BodyRadius_m };
+            var view = new ProjectileView { TargetId = mg.TargetId, BodyLengthM = mg.BodyLength_m, BodyRadiusM = mg.BodyRadius_m };
+            if (MissilePlanOf(e, mg) is not { OutlineM.Length: >= 6 } plan)
+                return view;
+            return view with { BodyOutlineM = plan.OutlineM, SectionSeamsM = plan.SeamsM, ExternalParts = plan.Parts };
+        }
+
+        // One plan per missile design, shared by every missile of it, so projections compare equal and nothing is rebuilt per tick.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pulsar4X.Weapons.OrdnanceDesign, Pulsar4X.Weapons.MissilePlan> MissilePlanCache = new();
+
+        /// <summary>The plan view of the design a missile was built from (see <see cref="Pulsar4X.Weapons.MissilePlans"/>), or null when the design is unknown.</summary>
+        private static Pulsar4X.Weapons.MissilePlan? MissilePlanOf(Entity e, Pulsar4X.Weapons.MissileGuidanceDB mg)
+        {
+            if (string.IsNullOrEmpty(mg.DesignId) || e.Manager?.Game is not { } game
+                || !game.Factions.TryGetValue(e.FactionOwnerID, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || !info.MissileDesigns.TryGetValue(mg.DesignId, out var design))
+                return null;
+            return MissilePlanCache.GetValue(design, d => Pulsar4X.Weapons.MissilePlans.Of(d, game.StartingGameData));
         }
 
         // One flat outline array per design layout, so every ship of a design shares it and the views compare equal tick to tick.

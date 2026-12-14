@@ -376,6 +376,20 @@ public sealed record ProjectileView : IComponentView
 
     /// <summary>Radius of the missile's body cylinder in metres; 0 when unknown.</summary>
     public double BodyRadiusM { get; init; }
+
+    /// <summary>
+    /// The design's plan-view casing outline (body cylinder and rounded nose, see <see cref="MissileNoseProfile"/>), missile
+    /// frame (+X nose, +Y port), metres, centred on the missile, as flat x,y pairs, not closed, like
+    /// <see cref="ShipView.HullOutlineM"/>. Null when the design is unknown (the map then draws a generic body from the size).
+    /// The same array instance is shared by every missile of a design.
+    /// </summary>
+    public IReadOnlyList<double>? BodyOutlineM { get; init; }
+
+    /// <summary>Lines across the casing where the design's sections meet (x,y0,x,y1 quads, missile frame); null with no outline. Shared per design.</summary>
+    public IReadOnlyList<double>? SectionSeamsM { get; init; }
+
+    /// <summary>The parts that show on the outside (the engine nozzle, fins), missile frame. Null with no outline. Shared per design.</summary>
+    public IReadOnlyList<ExternalPartShape>? ExternalParts { get; init; }
 }
 
 /// <summary>

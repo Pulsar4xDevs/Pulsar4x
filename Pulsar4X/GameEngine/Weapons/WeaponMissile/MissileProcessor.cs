@@ -102,6 +102,7 @@ namespace Pulsar4X.Weapons
                 Phase = MissileGuidancePhase.Boost,
                 BodyRadius_m = design.BodyDiameter_m / 2,
                 BodyLength_m = design.BodyLength_m,
+                DesignId = design.UniqueID ?? "",
                 NestingLevel = nestingLevel,
                 TargetClass = design.TargetClass,
             };

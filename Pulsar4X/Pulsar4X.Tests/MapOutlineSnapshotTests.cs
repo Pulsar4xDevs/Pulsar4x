@@ -11,7 +11,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The snapshot carries what the map needs to draw true-scale outlines: each ship's design hull outline (shared per
-/// design, so projections compare equal) and each missile's body size. Uses the Sol Flashpoint fight at Ceres.
+/// design, so projections compare equal) and each missile's body size and design plan (outline, seams, nozzle), shared per design. Uses the Sol Flashpoint fight at Ceres.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -98,7 +98,22 @@ public class MapOutlineSnapshotTests
             var p = m.GetView<ProjectileView>()!;
             Assert.That(p.BodyLengthM, Is.GreaterThan(0.1));
             Assert.That(p.BodyRadiusM, Is.GreaterThan(0.01));
-            Assert.That(p.BodyLengthM / (2 * p.BodyRadiusM), Is.EqualTo(4).Within(1e-9));
+
+            // The design's plan, like a ship's: casing outline at the body's true size, seams and outside parts, shared per design.
+            Assert.That(p.BodyOutlineM, Is.Not.Null, $"missile {m.Id} carries its design's outline");
+            var (length, width) = Pulsar4X.Client.Rendering.TrueScaleOutline.Extent(p.BodyOutlineM!.ToArray());
+            Assert.That(length, Is.EqualTo(p.BodyLengthM).Within(1e-9));
+            Assert.That(width, Is.EqualTo(2 * p.BodyRadiusM).Within(1e-9));
+            Assert.That(p.SectionSeamsM, Is.Not.Null);
+            Assert.That(p.ExternalParts, Is.Not.Null);
+            Assert.That(p.ExternalParts!.Any(part => part.Kind == ExternalPartKind.Engine), Is.True, "the engine nozzle shows");
+            var again = second.Entities.Single(e => e.Id == m.Id).GetView<ProjectileView>()!;
+            Assert.That(ReferenceEquals(p.BodyOutlineM, again.BodyOutlineM) && ReferenceEquals(p.ExternalParts, again.ExternalParts), Is.True,
+                "the plan is shared across projections");
+            Assert.That(again, Is.EqualTo(p), "an unchanged missile projects equal");
         }
+        // Missiles of one design (one owner, one name) share one outline array.
+        foreach (var group in missiles.GroupBy(m => (m.FactionId, m.GetView<NameView>()?.Name)))
+            Assert.That(group.Select(m => m.GetView<ProjectileView>()!.BodyOutlineM).Distinct().Count(), Is.EqualTo(1), $"{group.Key}");
     }
 }

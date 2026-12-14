@@ -44,6 +44,9 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public double BodyLength_m { get; internal set; }
         [JsonProperty] public List<MissileWarheadSpec> Warheads { get; internal set; } = new();
 
+        /// <summary>The <see cref="OrdnanceDesign"/> the missile was built from (its faction's MissileDesigns key); empty for one saved before it was kept.</summary>
+        [JsonProperty] public string DesignId { get; internal set; } = "";
+
         /// <summary>0 for a missile fired by a launcher, 1 for one released by a bus, and so on.</summary>
         [JsonProperty] public int NestingLevel { get; internal set; }
 
@@ -79,6 +82,7 @@ namespace Pulsar4X.Weapons
             BodyRadius_m = db.BodyRadius_m;
             BodyLength_m = db.BodyLength_m;
             Warheads = new List<MissileWarheadSpec>(db.Warheads);
+            DesignId = db.DesignId;
             NestingLevel = db.NestingLevel;
             TargetClass = db.TargetClass;
             Facing = db.Facing;
