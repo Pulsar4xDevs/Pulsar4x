@@ -9,8 +9,6 @@ using Pulsar4X.Events;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
-using Pulsar4X.Movement;
-using Pulsar4X.Orbital;
 using Pulsar4X.Sensors;
 
 namespace Pulsar4X.DoomAsteroid;
@@ -27,12 +25,6 @@ namespace Pulsar4X.DoomAsteroid;
 /// </summary>
 public static class DoomAsteroidComms
 {
-    /// <summary>
-    /// A faction sees the rock once it is within this of one of its colonies' bodies (ground observatories) or of one of
-    /// its sensor-carrying entities in the system, or once it is a sensor contact. 0.5 AU: a 1 km rock is about magnitude 20 there.
-    /// </summary>
-    public const double DetectionRangeM = 0.5 * UniversalConstants.Units.MetersPerAu;
-
     /// <summary>Years to impact at which an inbound rock is brought up again, largest first.</summary>
     public static readonly int[] CountdownYears = { 10, 1 };
 
@@ -69,31 +61,13 @@ public static class DoomAsteroidComms
         }
     }
 
-    /// <summary>True when <paramref name="faction"/> has a sensor contact on the rock, or a colony or sensor within <see cref="DetectionRangeM"/> of it.</summary>
+    /// <summary>
+    /// True when <paramref name="faction"/> has a sensor contact on the rock: a passive sensor picked up the sunlight it
+    /// reflects (<see cref="Galaxy.AsteroidFactory.DoomAlbedo"/>, docs/plans/sensor-rework.md). Surveying it also counts
+    /// (<see cref="AlienTechFound"/>).
+    /// </summary>
     public static bool CanSee(Entity asteroid, Entity faction)
-    {
-        var manager = asteroid.Manager;
-        if (manager.HasSensorContact(faction.Id, asteroid.Id))
-            return true;
-        var rock = asteroid.GetDataBlob<PositionDB>().AbsolutePosition;
-        if (faction.TryGetDataBlob<FactionInfoDB>(out var info))
-        {
-            foreach (var colony in info.Colonies)
-            {
-                if (colony.IsValid && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) && colonyInfo.PlanetEntity.IsValid
-                    && colonyInfo.PlanetEntity.Manager == manager
-                    && (colonyInfo.PlanetEntity.GetDataBlob<PositionDB>().AbsolutePosition - rock).Length() <= DetectionRangeM)
-                    return true;
-            }
-        }
-        foreach (var sensor in manager.GetAllEntitiesWithDataBlob<SensorAbilityDB>())
-        {
-            if (sensor.FactionOwnerID == faction.Id && sensor.TryGetDataBlob<PositionDB>(out var position)
-                && (position.AbsolutePosition - rock).Length() <= DetectionRangeM)
-                return true;
-        }
-        return false;
-    }
+        => asteroid.Manager.HasSensorContact(faction.Id, asteroid.Id);
 
     /// <summary>
     /// Posts each countdown briefing the rock has reached, to each faction that found it with more than that mark left

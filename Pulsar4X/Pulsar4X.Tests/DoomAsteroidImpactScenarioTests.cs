@@ -60,4 +60,23 @@ public class DoomAsteroidImpactScenarioTests
         var briefing = FactionComms.Of(player).Messages.Single(m => m.DedupeKey == $"doom-impacted:{rock.Id}");
         Assert.That(briefing.Category, Is.EqualTo(CommsCategory.Alert));
     }
+
+    [Test]
+    public void TheScenario_HomeSensorsPickUpTheRockByItsReflection_InTheFirstHours()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.DoomAsteroidImpact", 12345);
+        var game = created.Game;
+        game.Settings.EnforceSingleThread = true;
+        game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
+        game.Damage.ResetEngines();
+        created.System.IncrementExternalObserver(priority: true);
+        var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
+        Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.False, "the start marks it detected, not seen");
+
+        var limit = game.TimePulse.GameGlobalDateTime.AddHours(4);
+        while (!created.System.HasSensorContact(created.Faction.Id, rock.Id) && game.TimePulse.GameGlobalDateTime < limit)
+            game.TimePulse.TimeStep(limit);
+
+        Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.True, "a sensor contact within 4 hours, about 3 days before impact");
+    }
 }

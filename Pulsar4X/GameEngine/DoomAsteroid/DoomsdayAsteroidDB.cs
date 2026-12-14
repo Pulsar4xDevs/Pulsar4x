@@ -72,7 +72,7 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     [JsonProperty] public Dictionary<int, DateTime> AlienTechFoundBy { get; internal set; } = new();
 
     /// <summary>
-    /// Factions that know the rock is coming (sensors or an observer in range, <see cref="DoomAsteroidComms.CheckDetection"/>), with the
+    /// Factions that know the rock is coming (a sensor contact or a survey, <see cref="DoomAsteroidComms.CheckDetection"/>), with the
     /// date each found it. Officer comms about the rock go to these factions.
     /// </summary>
     [JsonProperty] public Dictionary<int, DateTime> DetectedBy { get; internal set; } = new();

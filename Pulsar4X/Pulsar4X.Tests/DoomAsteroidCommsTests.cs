@@ -16,6 +16,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
 using Pulsar4X.People;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 
 namespace Pulsar4X.Tests;
@@ -65,15 +66,23 @@ public class DoomAsteroidCommsTests
 
     Entity Rock(double years) => AsteroidFactory.CreateDoomAsteroid((StarSystem)HomeBody.Manager, HomeBody, years);
 
+    /// <summary>The hourly reflection pass on the rock, then the home colony's sensor scan (what the clock does in play).</summary>
+    void Scan(Entity rock)
+    {
+        new SensorReflectionProcessor().ProcessEntity(rock, 3600);
+        new SensorScan().TriggerProcess(HomeColony, Now);
+    }
+
     CommsMessage? Message(string key) => FactionComms.Of(_player).Messages.SingleOrDefault(m => m.DedupeKey == key);
 
     [Test]
     public void SeeingTheRock_PostsTheAdministratorsAlert_WithTheImpactDate_Once()
     {
-        // Three days out it is well inside the detection range of the home colony.
+        // Three days out the home colony's Passive Scanner sees the sunlight it reflects.
         var rock = Rock(0.01);
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         Assert.That(Message($"asteroid-alert:{rock.Id}"), Is.Null);
+        Scan(rock);
 
         new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
         new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
@@ -94,6 +103,8 @@ public class DoomAsteroidCommsTests
     {
         var rock = Rock(0.01);
         var nobody = FactionFactory.CreateFaction(_game, "Nobody Watching");
+        Assert.That(DoomAsteroidComms.CanSee(rock, _player), Is.False, "not before a sensor has scanned it");
+        Scan(rock);
 
         Assert.That(DoomAsteroidComms.CanSee(rock, nobody), Is.False);
         Assert.That(DoomAsteroidComms.CanSee(rock, _player), Is.True);
@@ -108,6 +119,7 @@ public class DoomAsteroidCommsTests
         {
             _game.TimePulse.TimeStep(Now); // clears any earlier pause reason without moving the clock
             var rock = Rock(0.01);
+            Scan(rock);
 
             new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
             new DoomAsteroidProcessor().ProcessEntity(rock, 3600);
