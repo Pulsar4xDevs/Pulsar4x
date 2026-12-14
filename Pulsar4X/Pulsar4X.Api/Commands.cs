@@ -693,7 +693,8 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// unique name. An obsolete-only change, or no change, is applied in place.
 /// <para>Layout: <see cref="LayoutStyleId"/> null keeps the design's style, else sets it (an unknown id is the default style).
 /// <see cref="LayoutPins"/> null keeps the design's pinned slots, else replaces them (empty unpins every slot); the server then
-/// lays the design out again around the pins. A layout-only change is applied in place.</para></summary>
+/// lays the design out again around the pins. <see cref="LayoutOverrides"/> null keeps the design's own layout rules, else
+/// replaces them (rules with nothing set clear them). A layout-only change is applied in place.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -704,7 +705,43 @@ public sealed record SaveShipDesignCommand(
     bool IsObsolete,
     bool Tanker = false,
     string? LayoutStyleId = null,
-    IReadOnlyList<ShipLayoutPin>? LayoutPins = null) : GameCommand(TargetEntityId);
+    IReadOnlyList<ShipLayoutPin>? LayoutPins = null,
+    ShipLayoutRules? LayoutOverrides = null) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Ship layout rules (the fields of a layout style), each null to inherit: from the house style for a design's overrides, from
+/// the default style for a house style. Enum values travel as their names: <see cref="CoreOrderForeToAft"/> core categories
+/// (Bridge, Sensors, Crew, Reactor, Cargo, Fuel, Engines); <see cref="SolarFace"/> and <see cref="SensorFace"/> faces, comma
+/// separated (Fore, Aft, Port, Starboard, Both, All); <see cref="NoseShape"/> and <see cref="SternShape"/> Cut45, Rounded or Blunt.
+/// Fineness is the cap's length over the hull width (0.05 to 3). The last four are the solver's spacing knobs in metres
+/// (StraddleInsideFraction is the share of a gun or engine inside the armour, 0 to 1; the plume half-angle is in degrees).
+/// </summary>
+public sealed record ShipLayoutRules(
+    double? TargetAspect = null,
+    IReadOnlyList<string>? CoreOrderForeToAft = null,
+    IReadOnlyList<string>? ProtectFirst = null,
+    string? SolarFace = null,
+    string? SensorFace = null,
+    double? BulkheadGapM = null,
+    bool? SpacedArmor = null,
+    double? SpacedArmorGapM = null,
+    bool? Symmetric = null,
+    string? NoseShape = null,
+    double? NoseFineness = null,
+    string? SternShape = null,
+    double? SternFineness = null,
+    double? StraddleInsideFraction = null,
+    double? MountSpacingM = null,
+    double? ExternalStandoffM = null,
+    double? PlumeHalfAngleDeg = null);
+
+/// <summary>Create or replace one of the faction's house layout styles (commanded entity: the faction itself). The id may not
+/// be a preset's or the default style's. Designs that name it keep their saved layouts until they are laid out again.</summary>
+public sealed record SaveLayoutStyleCommand(int TargetEntityId, string StyleId, string Name, ShipLayoutRules Rules) : GameCommand(TargetEntityId);
+
+/// <summary>Delete one of the faction's house layout styles. Designs that name it fall back to the default style the next time
+/// they are laid out.</summary>
+public sealed record DeleteLayoutStyleCommand(int TargetEntityId, string StyleId) : GameCommand(TargetEntityId);
 
 /// <summary>A slot the designer pinned in a ship design's top-down layout: its centre in metres (+X nose, +Y port) and its
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.</summary>

@@ -2,13 +2,15 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Tests.Layout;
 
-/// <summary>Saving a ship design stores its layout, with the style and pins the designer sent.</summary>
+/// <summary>Saving a ship design stores its layout, with the style, pins and layout rules the designer sent; house layout styles
+/// are saved on the faction. Both survive a save.</summary>
 [TestFixture]
 public class ShipDesignSaveLayoutTests : ApiTestBase
 {
@@ -86,5 +88,83 @@ public class ShipDesignSaveLayoutTests : ApiTestBase
         Assert.That(_server.SubmitCommand(session, With(new ShipLayoutPin(slotId, double.PositiveInfinity, 0, 0))).Accepted, Is.False);
         Assert.That(Info(session).ShipDesigns.Values.Any(d => d.Name == "Bad Pins"), Is.False, "nothing is saved");
         Assert.That(_server.SubmitCommand(session, With(new ShipLayoutPin(slotId, 1, 2, 0))).Accepted, Is.True);
+    }
+
+    [Test]
+    public void HouseStyle_AndDesignOverrides_LayerUp_AndSurviveASave()
+    {
+        var session = Connect();
+        var (componentId, armorId) = SetUpDesignData(session);
+        var info = Info(session);
+        var parts = new[] { new ShipComponentCount(componentId, 3) };
+
+        var house = _server.SubmitCommand(session, new SaveLayoutStyleCommand(session.FactionId, "house-blunt", "House Blunt",
+            new ShipLayoutRules(NoseShape: "Blunt", BulkheadGapM: 0.8, SolarFace: "Port, Starboard")));
+        Assert.That(house.Accepted, Is.True, house.RejectionReason);
+        Assert.That(ShipDesignLayout.StyleChoices(info.LayoutStyles).Select(c => c.Id), Has.Member("house-blunt"));
+
+        var save = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, null, "Styled Class", parts, armorId, 3, false,
+            LayoutStyleId: "house-blunt", LayoutOverrides: new ShipLayoutRules(NoseFineness: 1.0, MountSpacingM: 0.3)));
+        Assert.That(save.Accepted, Is.True, save.RejectionReason);
+        var design = info.ShipDesigns.Values.Single(d => d.Name == "Styled Class");
+        var style = ShipDesignLayout.StyleFor(design);
+        Assert.That(style.Id, Is.EqualTo("house-blunt"));
+        Assert.That(style.NoseShape, Is.EqualTo(HullEndShape.Blunt), "from the house style");
+        Assert.That(style.BulkheadGapM, Is.EqualTo(0.8));
+        Assert.That(style.NoseFineness, Is.EqualTo(1.0), "from the design");
+        Assert.That(style.MountSpacingM, Is.EqualTo(0.3));
+        Assert.That(style.SternShape, Is.EqualTo(ResolvedLayoutStyle.Defaults.SternShape), "from the defaults");
+        Assert.That(design.Layout!.StyleId, Is.EqualTo("house-blunt"));
+
+        var loaded = Game.Load(Game.Save(_game));
+        var loadedInfo = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        Assert.That(loadedInfo.LayoutStyles.Select(s => s.Id), Is.EqualTo(new[] { "house-blunt" }));
+        var loadedDesign = loadedInfo.ShipDesigns[design.UniqueID];
+        Assert.That(loadedDesign.LayoutStyleOverrides!.NoseFineness, Is.EqualTo(1.0));
+        Assert.That(loadedDesign.Layout!.Ends, Is.EqualTo(design.Layout.Ends));
+        var loadedStyle = ShipDesignLayout.StyleFor(loadedDesign);
+        Assert.That((loadedStyle.Id, loadedStyle.NoseShape, loadedStyle.NoseFineness, loadedStyle.BulkheadGapM, loadedStyle.MountSpacingM, loadedStyle.SolarFace),
+            Is.EqualTo((style.Id, style.NoseShape, style.NoseFineness, style.BulkheadGapM, style.MountSpacingM, style.SolarFace)),
+            "the loaded design finds its faction's house style again");
+
+        var keep = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Styled Class", parts, armorId, 3, false));
+        Assert.That(keep.Accepted, Is.True, keep.RejectionReason);
+        Assert.That(design.LayoutStyleOverrides!.NoseFineness, Is.EqualTo(1.0), "null rules keep them");
+        var clear = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, "Styled Class", parts, armorId, 3, false,
+            LayoutOverrides: new ShipLayoutRules()));
+        Assert.That(clear.Accepted, Is.True, clear.RejectionReason);
+        Assert.That(design.LayoutStyleOverrides, Is.Null, "rules with nothing set clear them");
+
+        Assert.That(_server.SubmitCommand(session, new DeleteLayoutStyleCommand(session.FactionId, "house-blunt")).Accepted, Is.True);
+        Assert.That(info.LayoutStyles, Is.Empty);
+        Assert.That(ShipDesignLayout.StyleFor(design).Id, Is.EqualTo(ResolvedLayoutStyle.Defaults.Id), "a deleted house style falls back to the default");
+    }
+
+    [Test]
+    public void LayoutStyles_RefuseBuiltInIds_UnknownNames_AndBadValues()
+    {
+        var session = Connect();
+        var (componentId, armorId) = SetUpDesignData(session);
+        var rules = new ShipLayoutRules(NoseShape: "Rounded");
+        bool Save(string id, string name, ShipLayoutRules r) => _server.SubmitCommand(session, new SaveLayoutStyleCommand(session.FactionId, id, name, r)).Accepted;
+
+        Assert.That(Save(ResolvedLayoutStyle.Defaults.Id, "Mine", rules), Is.False, "the default style is built in");
+        Assert.That(Save(LayoutStylePresets.SlimFreighter.Id, "Mine", rules), Is.False, "so are the presets");
+        Assert.That(Save("mine", " ", rules), Is.False, "a name is needed");
+        Assert.That(Save("mine", "Mine", rules with { NoseShape = "Pointy" }), Is.False);
+        Assert.That(Save("mine", "Mine", rules with { SensorFace = "Up" }), Is.False);
+        Assert.That(Save("mine", "Mine", rules with { CoreOrderForeToAft = new[] { "Bridge", "Bridge" } }), Is.False, "a repeated category");
+        Assert.That(Save("mine", "Mine", rules with { NoseFineness = 9 }), Is.False);
+        Assert.That(Info(session).LayoutStyles, Is.Empty, "nothing is saved");
+        Assert.That(Save("mine", "Mine", rules), Is.True);
+        Assert.That(Save("mine", "Mine Again", rules with { NoseShape = "Blunt" }), Is.True, "the same id replaces it");
+        Assert.That(Info(session).LayoutStyles.Single().NoseShape, Is.EqualTo(HullEndShape.Blunt));
+        Assert.That(_server.SubmitCommand(session, new DeleteLayoutStyleCommand(session.FactionId, "nope")).Accepted, Is.False);
+
+        var parts = new[] { new ShipComponentCount(componentId, 1) };
+        var bad = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, null, "Bad Rules", parts, armorId, 3, false,
+            LayoutOverrides: new ShipLayoutRules(StraddleInsideFraction: 2)));
+        Assert.That(bad.Accepted, Is.False);
+        Assert.That(Info(session).ShipDesigns.Values.Any(d => d.Name == "Bad Rules"), Is.False);
     }
 }

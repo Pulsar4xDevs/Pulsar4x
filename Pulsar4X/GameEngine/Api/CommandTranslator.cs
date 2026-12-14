@@ -128,6 +128,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(CreateComponentDesignCommand)] = TranslateCreateComponentDesign,
                 [typeof(SaveShipDesignCommand)] = TranslateSaveShipDesign,
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
+                [typeof(SaveLayoutStyleCommand)] = TranslateSaveLayoutStyle,
+                [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
@@ -2758,6 +2760,23 @@ namespace Pulsar4X.Engine.Api
                 }
             }
 
+            // The design's own layout rules, checked on top of the style the design will have.
+            Pulsar4X.Ships.Layout.LayoutStyle? overrides = null;
+            if (save.LayoutOverrides != null)
+            {
+                overrides = Pulsar4X.Ships.Layout.LayoutStyleRules.FromRules(save.LayoutOverrides, "design", null,
+                    Pulsar4X.Ships.Layout.LayoutStyleScope.Design, out var rulesError);
+                if (overrides == null)
+                    return CommandResult.Reject($"Layout rules: {rulesError}");
+                string? styleId = save.LayoutStyleId
+                                  ?? (!string.IsNullOrEmpty(save.DesignId) && factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var current)
+                                      ? current.LayoutStyleId
+                                      : null);
+                var problems = Pulsar4X.Ships.ShipDesignLayout.StyleFor(styleId, factionInfo.LayoutStyles, overrides).Problems();
+                if (problems.Count > 0)
+                    return CommandResult.Reject($"Layout rules: {string.Join(" ", problems)}");
+            }
+
             try
             {
                 Pulsar4X.Ships.ShipDesign design;
@@ -2793,6 +2812,8 @@ namespace Pulsar4X.Engine.Api
                 design.Tanker = save.Tanker;
                 if (save.LayoutStyleId != null)
                     design.LayoutStyleId = save.LayoutStyleId;
+                if (overrides != null)
+                    design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
                 if (save.LayoutPins != null)
@@ -2838,6 +2859,49 @@ namespace Pulsar4X.Engine.Api
                 || !factionInfo.ShipDesigns.Remove(delete.DesignId))
                 return CommandResult.Reject($"Ship design {delete.DesignId} not found.");
 
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSaveLayoutStyle(Entity faction, Entity commanded, GameCommand command)
+        {
+            var save = (SaveLayoutStyleCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A layout style can only be saved by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return CommandResult.Reject("The faction has no data store.");
+            if (string.IsNullOrWhiteSpace(save.StyleId))
+                return CommandResult.Reject("The layout style needs an id.");
+            if (string.IsNullOrWhiteSpace(save.Name))
+                return CommandResult.Reject("The layout style needs a name.");
+            if (save.StyleId == Pulsar4X.Ships.Layout.ResolvedLayoutStyle.Defaults.Id
+                || Pulsar4X.Ships.Layout.LayoutStylePresets.All.Any(p => p.Id == save.StyleId))
+                return CommandResult.Reject($"Layout style {save.StyleId} is built in and cannot be changed.");
+            if (save.Rules == null)
+                return CommandResult.Reject("The layout style has no rules.");
+            var style = Pulsar4X.Ships.Layout.LayoutStyleRules.FromRules(save.Rules, save.StyleId, save.Name,
+                Pulsar4X.Ships.Layout.LayoutStyleScope.Faction, out var error);
+            if (style == null)
+                return CommandResult.Reject($"Layout rules: {error}");
+            var problems = Pulsar4X.Ships.Layout.LayoutStyle.Resolve(style).Problems();
+            if (problems.Count > 0)
+                return CommandResult.Reject($"Layout rules: {string.Join(" ", problems)}");
+
+            int index = factionInfo.LayoutStyles.FindIndex(s => s.Id == save.StyleId);
+            if (index >= 0)
+                factionInfo.LayoutStyles[index] = style;
+            else
+                factionInfo.LayoutStyles.Add(style);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateDeleteLayoutStyle(Entity faction, Entity commanded, GameCommand command)
+        {
+            var delete = (DeleteLayoutStyleCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A layout style can only be deleted by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                || factionInfo.LayoutStyles.RemoveAll(s => s.Id == delete.StyleId) == 0)
+                return CommandResult.Reject($"Layout style {delete.StyleId} not found.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

@@ -223,8 +223,24 @@ namespace Pulsar4X.Ships
         [JsonIgnore]
         public int LayoutVersion => Layout?.LayoutVersion ?? 0;
 
-        /// <summary>The layout style (a <see cref="LayoutStylePresets"/> id). Null or unknown means the default style.</summary>
+        /// <summary>
+        /// The layout style: the id of one of the faction's house styles (<see cref="FactionInfoDB.LayoutStyles"/>) or of a
+        /// <see cref="LayoutStylePresets"/> preset. Null or unknown means the default style.
+        /// </summary>
         public string? LayoutStyleId { get; set; }
+
+        /// <summary>
+        /// The design's own layout rules, on top of its style: each field left null inherits from the style. Null (as in saves
+        /// from before overrides) overrides nothing. See <see cref="ShipDesignLayout.StyleFor(ShipDesign)"/>.
+        /// </summary>
+        public LayoutStyle? LayoutStyleOverrides { get; set; }
+
+        /// <summary>
+        /// The faction whose house styles <see cref="LayoutStyleId"/> may name. Not saved: set when the design is made or
+        /// recalculated, and by the faction after a load.
+        /// </summary>
+        [JsonIgnore]
+        internal FactionInfoDB? LayoutFaction { get; set; }
 
         /// <summary>Hull diameter in metres. Null works it out from the volume and the style's aspect (see <see cref="ShipDesignLayout.HullFor"/>).</summary>
         public double? HullDiameterM { get; set; }
@@ -299,7 +315,7 @@ namespace Pulsar4X.Ships
             return count;
         }
 
-        /// <summary>Sets the layout style (a <see cref="LayoutStylePresets"/> id; null or unknown is the default style) and lays the design out again.</summary>
+        /// <summary>Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again.</summary>
         public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
         {
             LayoutStyleId = styleId;
@@ -310,7 +326,7 @@ namespace Pulsar4X.Ships
         public LayoutValidationResult ValidateLayout(ModDataStore? data)
         {
             var layout = GetOrCreateLayout(data);
-            return new LayoutValidator().Validate(layout, ShipDesignLayout.SlotInputs(this, data), ShipDesignLayout.StyleFor(LayoutStyleId));
+            return new LayoutValidator().Validate(layout, ShipDesignLayout.SlotInputs(this, data), ShipDesignLayout.StyleFor(this));
         }
 
         /// <summary><see cref="ValidateLayout"/> as readable lines, errors first, slots named by their components.</summary>
@@ -375,6 +391,7 @@ namespace Pulsar4X.Ships
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             IndustryPointCosts = (long)(MassPerUnit * 0.1);
             EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID);
+            LayoutFaction = faction;
             RefreshLayout(ShipDesignLayout.DataFor(faction));
         }
 
@@ -494,6 +511,7 @@ namespace Pulsar4X.Ships
                 // Same components, so the same slot ids: the layout carries over.
                 Layout = Layout,
                 LayoutStyleId = LayoutStyleId,
+                LayoutStyleOverrides = LayoutStyleOverrides,
                 HullDiameterM = HullDiameterM,
             };
 

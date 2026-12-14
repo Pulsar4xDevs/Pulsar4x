@@ -106,7 +106,7 @@ public class ShipSceneBuilderLayoutTests
     {
         var design = BiggestDesign();
         var scene = ShipSceneBuilder.Build(NewShip(design));
-        var hull = ShipDesignLayout.HullFor(design, ShipDesignLayout.StyleFor(design.LayoutStyleId));
+        var hull = ShipDesignLayout.HullFor(design, ShipDesignLayout.StyleFor(design));
         var slice = scene.Slices.Single();
         Assert.That(slice.DepthM, Is.EqualTo(Math.PI * hull.DiameterM / 4).Within(1e-12));
         Assert.That(slice.ArmorOutlineM, Has.Count.GreaterThanOrEqualTo(4));

@@ -30,11 +30,26 @@ namespace Pulsar4X.Ships
         /// <summary>The store type of fuel tanks (see cargoTypes.json).</summary>
         public const string FuelStoreTypeId = "fuel-storage";
 
-        /// <summary>The style a design id names: a preset by id, else the defaults.</summary>
-        public static ResolvedLayoutStyle StyleFor(string? styleId)
+        /// <summary>
+        /// The style <paramref name="design"/> is laid out in: the house style of its faction or the preset its
+        /// <see cref="ShipDesign.LayoutStyleId"/> names (else the defaults), with its <see cref="ShipDesign.LayoutStyleOverrides"/> on top.
+        /// </summary>
+        public static ResolvedLayoutStyle StyleFor(ShipDesign? design)
+            => StyleFor(design?.LayoutStyleId, design?.LayoutFaction?.LayoutStyles, design?.LayoutStyleOverrides);
+
+        /// <summary>
+        /// The style <paramref name="styleId"/> names: one of <paramref name="houseStyles"/> or a preset by id, else the defaults;
+        /// with <paramref name="overrides"/> on top (its fields that are set win, the rest inherit). The result keeps the named
+        /// style's id.
+        /// </summary>
+        public static ResolvedLayoutStyle StyleFor(string? styleId, IReadOnlyList<LayoutStyle>? houseStyles = null, LayoutStyle? overrides = null)
         {
-            var preset = LayoutStylePresets.All.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
-            return preset != null ? LayoutStyle.Resolve(preset) : ResolvedLayoutStyle.Defaults;
+            var named = houseStyles?.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal))
+                        ?? LayoutStylePresets.All.FirstOrDefault(s => string.Equals(s.Id, styleId, StringComparison.Ordinal));
+            if (overrides == null || overrides.IsEmpty)
+                return named != null ? LayoutStyle.Resolve(named) : ResolvedLayoutStyle.Defaults;
+            var basis = named ?? new LayoutStyle { Id = ResolvedLayoutStyle.Defaults.Id, Name = ResolvedLayoutStyle.Defaults.Name };
+            return LayoutStyle.Resolve(basis, overrides with { Id = basis.Id, Name = null });
         }
 
         /// <summary>
@@ -192,7 +207,7 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
         {
-            var style = StyleFor(design.LayoutStyleId);
+            var style = StyleFor(design);
             var inputs = slots.Select(s => previous?.Find(s.SlotId) is { Pinned: true } ? s with { Pinned = true } : s).ToList();
             return new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style, previous);
         }
@@ -200,12 +215,14 @@ namespace Pulsar4X.Ships
         /// <summary>The mod data a faction's designs are laid out with (component template shapes), or null when the faction is not in a game.</summary>
         public static ModDataStore? DataFor(FactionInfoDB faction) => faction.OwningEntity?.Manager?.Game?.StartingGameData;
 
-        /// <summary>The style choices a designer offers: the defaults first, then every preset.</summary>
-        public static IReadOnlyList<(string Id, string Name)> StyleChoices()
+        /// <summary>The style choices a designer offers: the defaults first, then every preset, then the faction's <paramref name="houseStyles"/>.</summary>
+        public static IReadOnlyList<(string Id, string Name)> StyleChoices(IReadOnlyList<LayoutStyle>? houseStyles = null)
         {
             var choices = new List<(string Id, string Name)> { (ResolvedLayoutStyle.Defaults.Id, ResolvedLayoutStyle.Defaults.Name) };
             foreach (var preset in LayoutStylePresets.All)
                 choices.Add((preset.Id, preset.Name ?? preset.Id));
+            foreach (var house in houseStyles ?? Array.Empty<LayoutStyle>())
+                choices.Add((house.Id, house.Name ?? house.Id));
             return choices;
         }
 
@@ -244,7 +261,7 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static ShipLayout Recontour(ShipDesign design, ShipLayout layout, ModDataStore? data)
         {
-            var style = StyleFor(design.LayoutStyleId);
+            var style = StyleFor(design);
             var hull = HullFor(design, style);
             var settings = style.ApplyTo(LayoutSettings.Default);
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
@@ -367,7 +384,7 @@ namespace Pulsar4X.Ships
             if (!snap)
                 return true;
             var inputs = SlotInputs(design, data);
-            var style = StyleFor(design.LayoutStyleId);
+            var style = StyleFor(design);
             double armorM = HullFor(design, style).ArmorThicknessM;
             var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
             bool exposed = input != null && input.MountedOnSlotId == null && LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal;
