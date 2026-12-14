@@ -584,6 +584,31 @@ Built on `sensor-rework` (fast-forwarded first to `DamageBranch`, which already 
 ### Tests (sensor-rework-6)
 `MissileSensorProfileTests`, `AntiMissileTests`, `StockMissiles_CarryGuidanceSuitedToTheirJob_AndFitTheirLaunchers`, `TheFireControlTab_ShowsLockedTrackingOrNoTrack_TheEchoSnr_AndTheTorch`, `RadioWithoutBolometers_RefusesAFireControlTorchWavelengthInTheGap`, `ColonyHeat_AddsWhatInstallationsDraw_LifeSupport_TheRecipesFuel_TheGridLoss_AndThePlantsLoss`, `RefiningEnergy_IsChargedAtTheRefinery_NotTheMine` (fuel), `NoseRuleTests`, `CrewFormulaTests`, `CrewLifeSupportTests`.
 
+## Sensor-rework-7, as built (2026-12-15)
+
+Jon's asks: no magic missile visibility; log shoot-downs and new contacts; fold runs of them in the log UI. Focused tests pass, **not played**.
+
+**No map rule for missiles.** `EntityManager.OrdnanceVisible` is gone. Its salvo and beam half stays as `ShotVisible` (they have no sensor profile, so without it nobody would ever see a round). A faction sees, draws and lists a hostile missile only while it holds a sensor contact on it; the system snapshot, the per-tick mover refresh and every server visibility check go through that one test (`IsEntityVisibleToFaction`).
+
+**Missile contacts each second** (`Sensors/SensorContacts/MissileContacts.cs`). `SensorScan` now leaves missiles out (a scan minutes apart would add and drop them out of step). Once per guidance tick, before point defence fires, each system with missiles in flight runs one pass:
+- for every missile and every other faction with working receivers in the system (ships and colonies, not seekers), `MissileTargeting.Detects` (sunlight, plume, an active sensor's echo while its torch is on);
+- the first receiver that sees it makes or refreshes the contact; the one that saw it last is tried first, so a missile in steady view costs one detection a faction a second;
+- a contact not refreshed for `LoseAfter_s` (5 s) is dropped. The faction's memory of a lost or destroyed missile is dropped with it (no `FactionInfoDB.SensorContacts` growth, no left-over message subscription);
+- gaining and losing push `EntityRevealed` / `EntityHidden` to that faction, so the map adds and drops the missile at once.
+Point defence, retargeting and submunitions use `MissileTargeting.Sees` as before; the faction contact it checks first is now kept fresh every second, so one ship's sight serves the whole side.
+
+**Logs.**
+- `EventType.ContactGained` (faction event log): "New contact: ship|missile|colony|body|object <name>." when a faction gains a contact on something it does not own and does not see by default (`VisibleByDefaultDB`), from either path (`SystemSensorContacts.AddContact`). A contact regained less than `ReacquireLogGap` (5 min) after its last detection is not logged again (debounce); lost-contact times are saved and pruned.
+- `EventType.MissileShotDown`: each kill of a point defence mount ("Defender: Shot down Hornet x4 from MCRN Donnager with CIWS Turret.", "2 of … (2 still flying)") and of an interceptor ("… with interceptor <name>."), at the tick time, to the defender's faction; the same line goes in the defender's ship log (`ShipLogEntry.Group = "shot-down"`). An interceptor's kill replaces its old "From … — intercepted …" line in the launcher's log; a miss still reports there. The per-pass "Point defence fired N shots…" event is unchanged.
+- Both types: 500 entries / 365 days retention; both can be ticked under "Pause on → Combat" (off by default).
+
+**Folding in the UI** (`Client/Interface/Windows/LogRuns.cs`). The game log window folds a run of two or more `MissileShotDown` (or `ContactGained`) entries in a row into one tree row ("12 missile shoot-downs to <time>", "8 new contacts …"); the ship's Log tab does the same for lines with a `Group`. Only neighbours fold: an entry of any other kind between them starts a new run, nothing is reordered, and expanded children are in log order. A pause-reason highlight opens its folded row.
+
+**Cost of the missile pass** (measured with a throwaway test, quickstart, 20 ships with 40 receivers, 300 hostile missiles): 2.4 ms a pass when every missile is in view (the receiver that saw it last answers), 14 ms when none is (every receiver tried, about 1.2 µs a detection). One pass per system per simulated second while missiles fly.
+
+### Tests (sensor-rework-7)
+`MissileContactTests` (shown only with a contact; held 5 s then dropped; logged once, not on quick reacquire, again after the gap), `PointDefenceTests.AShootDown_IsLogged_…`, `LogRunsTests`, and the reworked `OrdnanceVisibilityTests` order 1 and `MissileSensorProfileTests.TheTarget_SeesTheMissile_…`.
+
 ## Open questions for Jon
 
 Answered ones are above. Still open, or new (2026-12-15):
@@ -591,7 +616,7 @@ Answered ones are above. Still open, or new (2026-12-15):
 1. **Grid loss in colony heat.** Kept, undecided.
 2. **Fuel energy numbers.** The seven `FuelEnergyCost` values are estimates; components, installations and ships burn no fuel. Add a per-industry-type fallback?
 3. **Missile albedo.** Missiles reflect at the default 0.5. Should a missile's material set it (stealth coatings)?
-4. **Missile retention.** A missile seen by a ship's own sensors is not kept as a faction contact beyond the scan; point defence on the next tick needs a fresh sighting. Good enough?
+4. ~~**Missile retention.**~~ Superseded by sensor-rework-7: missiles are faction contacts, refreshed every second, dropped 5 s after the last detection (see 13).
 5. **Interceptor.** The new design is not on any Expanse launcher. Load one, or a PD launcher?
 6. **QA strike missile** stays dumbfire.
 7. **Shaped noses from a style.** They still fall back silently in the layout (the panel now says so). Keep that, or show the error?
@@ -599,3 +624,7 @@ Answered ones are above. Still open, or new (2026-12-15):
 9. **Sensor Sat.** The designer calls it invalid ("no thrust"). Exempt designs with no engines (satellites)?
 10. **Torch pointing**, **seeker scan time** and **planetary defence auto-targeting** (old 9, 12, 13) are still open.
 11. **Old designs in a gap** (old 2) are still not refused on load; Jon said no migration.
+12. **Salvos and beams** are still shown by rule (`ShotVisible`: aimed at you, or fired by a ship you see). They have no sensor profile. Give rounds a profile, or keep the rule? (new, sensor-rework-7)
+13. **Missile contact timing.** A missile contact is dropped 5 s after its last detection, and a contact regained within 5 minutes of its last detection is not logged again. Both are judgement calls. (new)
+14. **What "new contact" logs.** Every entity not owned by the faction and not visible by default (ships, missiles, colonies, asteroids, comets, jump points without `VisibleByDefaultDB`). A new game's first scans may log a burst of asteroids (folded into one row). Exclude bodies? (new)
+15. **Pass cost when nothing is seen** (14 ms for 300 missiles × 40 receivers) could be cut by checking unseen missiles every other second. Not done. (new)

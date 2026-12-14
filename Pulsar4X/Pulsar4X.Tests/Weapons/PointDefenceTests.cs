@@ -163,6 +163,34 @@ namespace Pulsar4X.Tests.Weapons
         }
 
         [Test]
+        public void AShootDown_IsLogged_InTheDefendersLog_AndToItsFaction_NamingTheMountAndTheMissile()
+        {
+            var kit = OrdnanceTestKit.Quickstart();
+            var ship = Defender(kit, kit.Enemy(), "Defender", Mount(kit, rate: 20), PointDefenceMode.PointDefence);
+            Sink(kit);
+            var events = new List<Event>();
+            kit.Game.Events.Subscribe(EventType.MissileShotDown, events.Add);
+            var missile = kit.MissileInFlight(Dart(kit), ship, new Vector3(20_000, 0, 0));
+            string missileName = missile.GetDataBlob<Pulsar4X.Names.NameDB>().GetName(ship.FactionOwnerID);
+            string mountName = ship.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values
+                .Single(c => c.Design.AttributesByType.ContainsKey(typeof(PointDefenceAtb))).Design.Name;
+            var now = ship.StarSysDateTime;
+
+            new MissileGuidanceProcessor().ProcessEntity(missile, 5);
+
+            Assume.That(missile.IsValid, Is.False, "shot down");
+            var line = ship.GetDataBlob<GameEngine.Engine.Orders.ShipLogDB>().Entries.Single(e => e.Group == GameEngine.Engine.Orders.ShipCombatLog.ShotDownGroup);
+            Assert.That(line.Text, Is.EqualTo($"Shot down {missileName} with {mountName}."));
+            Assert.That(line.At, Is.EqualTo(now));
+            Assert.That(line.OtherEntityId, Is.EqualTo(missile.Id));
+            var e = events.Single();
+            Assert.That(e.FactionId, Is.EqualTo(ship.FactionOwnerID));
+            Assert.That(e.EntityId, Is.EqualTo(ship.Id));
+            Assert.That(e.StarDate, Is.EqualTo(now));
+            Assert.That(e.Message, Is.EqualTo($"Defender: Shot down {missileName} with {mountName}."));
+        }
+
+        [Test]
         public void Missile_OutsideEngagementRange_IsNotEngaged()
         {
             var kit = OrdnanceTestKit.Quickstart();

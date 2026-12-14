@@ -45,7 +45,10 @@ namespace Pulsar4X.Sensors
             
             if( entity.TryGetDataBlob<SensorAbilityDB>(out var sensorAbility))
             {
+                // Missiles are left to MissileContacts, which looks for them every second: a scan minutes apart would
+                // add and drop them out of step with it.
                 var detectableEntitys = manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
+                detectableEntitys.RemoveAll(e => e.HasDataBlob<ProjectileInfoDB>());
                 sensorAbility.CurrentContacts = new List<(Entity, SensorReturnValues)>();
                 double nextScanS = double.MaxValue;
                 for(int i = 0; i < sensorAbility.InstanceStates.Count; i++)

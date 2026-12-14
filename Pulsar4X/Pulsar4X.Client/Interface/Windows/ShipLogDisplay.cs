@@ -31,23 +31,25 @@ namespace Pulsar4X.Client
             }
             else
             {
-                for (int i = 0; i < lines.Count; i++)
+                // A run of shoot-down lines in a row folds into one tree node; the order is kept.
+                foreach (var run in LogRuns.Split(lines, l => l.Group))
                 {
-                    var line = lines[i];
-                    bool indent = line.Kind != ShipLogKind.Own;
-                    if (indent)
-                        ImGui.Indent();
-                    if (line.ReplaySequence >= 0 && OpenHitReplay != null)
+                    if (run.Group == null)
                     {
-                        if (ImGui.SmallButton("Replay##hit" + i))
-                            OpenHitReplay(entity!.Id, line.At, line.ReplaySequence);
-                        if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip("Open this hit in the Hit Replay Viewer");
-                        ImGui.SameLine();
+                        DrawLine(entity!, lines[run.Start], run.Start);
+                        continue;
                     }
-                    ImGui.TextWrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
-                    if (indent)
-                        ImGui.Unindent();
+                    var first = lines[run.Start];
+                    var last = lines[run.Start + run.Count - 1];
+                    ImGui.Indent();
+                    bool open = ImGui.TreeNode($"{DateDisplay.FormatDateTime(first.At)}  {RunSummary(run.Group, run.Count)} (to {DateDisplay.FormatDateTime(last.At)})###run{run.Group}{first.At.Ticks}");
+                    if (open)
+                    {
+                        for (int i = run.Start; i < run.Start + run.Count; i++)
+                            DrawLine(entity!, lines[i], i);
+                        ImGui.TreePop();
+                    }
+                    ImGui.Unindent();
                 }
 
                 if (entity!.Id != shownEntityId || lines.Count != shownCount)
@@ -59,6 +61,28 @@ namespace Pulsar4X.Client
             }
 
             ImGui.EndChild();
+        }
+
+        /// <summary>The folded row's text: "12 missiles shot down".</summary>
+        internal static string RunSummary(string group, int count)
+            => group == "shot-down" ? $"{count} missile shoot-downs" : $"{count} entries";
+
+        static void DrawLine(EntitySnapshot entity, ShipLogLine line, int i)
+        {
+            bool indent = line.Kind != ShipLogKind.Own;
+            if (indent)
+                ImGui.Indent();
+            if (line.ReplaySequence >= 0 && OpenHitReplay != null)
+            {
+                if (ImGui.SmallButton("Replay##hit" + i))
+                    OpenHitReplay(entity.Id, line.At, line.ReplaySequence);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Open this hit in the Hit Replay Viewer");
+                ImGui.SameLine();
+            }
+            ImGui.TextWrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
+            if (indent)
+                ImGui.Unindent();
         }
     }
 }

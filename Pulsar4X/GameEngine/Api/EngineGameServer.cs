@@ -215,8 +215,8 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>
         /// Whether a mover is re-pushed to <paramref name="factionId"/> each clock advance: its own entities, and
-        /// ordnance in flight (missiles, kinetic salvos, beams) the faction can see, which is fired at it or by a ship
-        /// it has on sensors (<see cref="EntityManager.IsEntityVisibleToFaction"/>).
+        /// ordnance in flight the faction can see (<see cref="EntityManager.IsEntityVisibleToFaction"/>): missiles it holds
+        /// a sensor contact on, and kinetic salvos and beams fired at it or by a ship it sees.
         /// </summary>
         static bool RefreshesFor(Entity mover, int factionId)
         {

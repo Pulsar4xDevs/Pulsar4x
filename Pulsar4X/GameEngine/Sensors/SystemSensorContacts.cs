@@ -1,9 +1,15 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Events;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Messaging;
 using Pulsar4X.Sensors;
+using Pulsar4X.Ships;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Engine.Sensors
 {
@@ -21,6 +27,16 @@ namespace Pulsar4X.Engine.Sensors
 
         [JsonProperty]
         public XThreadData<Message> Changes = new XThreadData<Message>();
+
+        /// <summary>
+        /// A contact regained within this long of its last detection is flicker: it is not logged again
+        /// (<see cref="EventType.ContactGained"/>).
+        /// </summary>
+        public static readonly TimeSpan ReacquireLogGap = TimeSpan.FromMinutes(5);
+
+        /// <summary>Lost contacts by entity id, with when each was last detected, for <see cref="ReacquireLogGap"/>.</summary>
+        [JsonProperty]
+        Dictionary<int, DateTime> _lostLastSeen = new ();
 
         [JsonConstructor]
         public SystemSensorContacts() { }
@@ -56,15 +72,59 @@ namespace Pulsar4X.Engine.Sensors
         {
             _sensorContactsByEntityId.Add(sensorContact.ActualEntityId, sensorContact);
             Changes.Write(Message.Create(MessageTypes.EntityAdded, sensorContact.ActualEntity.Id));
+            LogGained(sensorContact);
         }
         internal void RemoveContact(int ActualEntityId)
         {
             if (_sensorContactsByEntityId.ContainsKey(ActualEntityId))
             {
-                var entity = _sensorContactsByEntityId[ActualEntityId].ActualEntity;
+                var contact = _sensorContactsByEntityId[ActualEntityId];
                 _sensorContactsByEntityId.Remove(ActualEntityId);
                 Changes.Write(Message.Create(MessageTypes.EntityRemoved, ActualEntityId));
+                if (contact.SensorInfo != null)
+                    RememberLost(ActualEntityId, contact.SensorInfo.LastDetection);
             }
+        }
+
+        /// <summary>
+        /// Logs a new contact to the faction (<see cref="EventType.ContactGained"/>): one entry when the contact is
+        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection. Its own
+        /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged.
+        /// </summary>
+        void LogGained(SensorContact contact)
+        {
+            var entity = contact.ActualEntity;
+            var manager = entity?.Manager;
+            if (entity == null || manager?.Game == null || entity.FactionOwnerID == FactionId || entity.HasDataBlob<VisibleByDefaultDB>())
+                return;
+            DateTime at = contact.SensorInfo?.LastDetection ?? manager.StarSysDateTime;
+            if (_lostLastSeen.Remove(entity.Id, out var lastSeen) && at - lastSeen < ReacquireLogGap)
+                return;
+            string text = $"New contact: {KindOf(entity)} {contact.Name}.";
+            manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id));
+        }
+
+        /// <summary>Keeps when a lost contact was last seen; entries older than <see cref="ReacquireLogGap"/> are dropped once there are many.</summary>
+        void RememberLost(int entityId, DateTime lastSeen)
+        {
+            _lostLastSeen[entityId] = lastSeen;
+            if (_lostLastSeen.Count <= 256)
+                return;
+            foreach (var old in _lostLastSeen.Where(kv => lastSeen - kv.Value >= ReacquireLogGap).Select(kv => kv.Key).ToList())
+                _lostLastSeen.Remove(old);
+        }
+
+        static string KindOf(Entity entity)
+        {
+            if (entity.HasDataBlob<ProjectileInfoDB>())
+                return "missile";
+            if (entity.HasDataBlob<ShipInfoDB>())
+                return "ship";
+            if (entity.HasDataBlob<ColonyInfoDB>())
+                return "colony";
+            if (entity.HasDataBlob<SystemBodyInfoDB>())
+                return "body";
+            return "object";
         }
         public List<SensorContact> GetAllContacts()
         {

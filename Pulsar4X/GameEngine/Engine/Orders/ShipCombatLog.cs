@@ -100,6 +100,44 @@ static class ShipCombatLog
         });
     }
 
+    /// <summary>The <see cref="ShipLogEntry.Group"/> of a shoot-down line: the log folds a run of them into one row.</summary>
+    public const string ShotDownGroup = "shot-down";
+
+    /// <summary>
+    /// <paramref name="defender"/>'s <paramref name="weapon"/> (a point defence mount, or an interceptor) shot down
+    /// <paramref name="kills"/> missiles of <paramref name="missile"/>'s salvo, <paramref name="left"/> still flying. One
+    /// line in the defender's log ("Shot down Hornet x4 from MCRN Donnager with CIWS Turret.") and one
+    /// <see cref="EventType.MissileShotDown"/> event to its faction. The missile's launcher is named when the defender's
+    /// faction owns it or holds a sensor contact on it.
+    /// </summary>
+    public static void NoteShotDown(Entity defender, string weapon, Entity missile, int kills, int left, DateTime at)
+    {
+        if (defender?.Manager == null || !defender.IsValid || missile == null || kills < 1)
+            return;
+        int faction = defender.FactionOwnerID;
+        string name = NameFor(missile, faction, "a missile");
+        if (missile.TryGetDataBlob<ProjectileInfoDB>(out var info)
+            && missile.Manager != null && missile.Manager.TryGetGlobalEntityById(info.LaunchedBy, out var launcher) && launcher.IsValid
+            && (launcher.FactionOwnerID == faction || defender.Manager.HasSensorContact(faction, launcher.Id)))
+        {
+            string from = NameFor(launcher, faction, "");
+            if (from.Length > 0)
+                name += " from " + from;
+        }
+        string what = left <= 0 && kills == 1 ? name : left <= 0 ? $"{kills} of {name}" : $"{kills} of {name} ({left} still flying)";
+        string text = $"Shot down {what} with {weapon}.";
+        ShipLogBook.Add(defender, ShipLogBook.BookOf(defender), new ShipLogEntry
+        {
+            At = at,
+            Kind = ShipLogKind.Action,
+            OtherEntityId = missile.Id,
+            Text = text,
+            Group = ShotDownGroup,
+        });
+        defender.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(Pulsar4X.Events.EventType.MissileShotDown, at,
+            NameFor(defender, faction, "Point defence") + ": " + text, faction, defender.Manager.ManagerID, defender.Id));
+    }
+
     static bool TryGetLauncher(Entity missile, int launchedById, out Entity launcher)
     {
         launcher = null!;

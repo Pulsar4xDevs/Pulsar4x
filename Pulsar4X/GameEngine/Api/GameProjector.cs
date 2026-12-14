@@ -3822,7 +3822,7 @@ namespace Pulsar4X.Engine.Api
         {
             var lines = new List<ShipLogLine>(log.Entries.Count);
             foreach (var entry in log.Entries)
-                lines.Add(new ShipLogLine(entry.At, entry.Kind, entry.Text ?? "") { ReplaySequence = entry.ReplaySequence });
+                lines.Add(new ShipLogLine(entry.At, entry.Kind, entry.Text ?? "") { ReplaySequence = entry.ReplaySequence, Group = entry.Group });
             return new ShipLogView(lines);
         }
 

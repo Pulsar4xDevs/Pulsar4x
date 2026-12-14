@@ -57,8 +57,8 @@ namespace Pulsar4X.Weapons
         /// True when <paramref name="observer"/>'s side knows where <paramref name="target"/> is: its faction holds a
         /// sensor contact on it, or one of the observer's own receivers detects it now (a ship's or colony's sensors,
         /// active ones with their torch if it is on; a missile's seeker). A missile is found like any target, by its
-        /// profile (sunlight off its body, its plume while it burns); the map's ordnance rule
-        /// (<see cref="EntityManager.OrdnanceVisible"/>) only draws it. This is the "from contacts" check that point
+        /// profile (sunlight off its body, its plume while it burns); the faction's contacts on missiles are kept up
+        /// every second by <see cref="MissileContacts"/>. This is the "from contacts" check that point
         /// defence, interceptor retargeting, submunitions and bomb-pumped lasers use instead of looking at every entity.
         /// </summary>
         public static bool Sees(Entity observer, Entity target)

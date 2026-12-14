@@ -96,13 +96,22 @@ namespace Pulsar4X.Weapons
             var outcome = MissileInterceptResolver.Resolve(result, count, guidance.BodyRadius_m, guidance.BodyLength_m,
                 MissileInterceptResolver.Toughness_J(mass, hitsToKill));
 
+            // A miss is the interceptor's report to its launcher; a kill is logged as a shoot-down by the launcher
+            // (its log and its faction's event log).
             if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var interceptor) && interceptor.IsValid)
             {
-                string name = ShipCombatLog.TargetNameForLauncher(interceptor, target);
-                string text = outcome.Kills == 0
-                    ? $"detonated {result.MissDistance_m:0.#} m from {name}, no kill."
-                    : outcome.Left == 0 ? $"intercepted {name}." : $"intercepted {outcome.Kills} of {name}, {outcome.Left} still flying.";
-                ShipCombatLog.NoteMissileReport(interceptor, text, result.DetonationTime);
+                if (outcome.Kills == 0)
+                {
+                    string name = ShipCombatLog.TargetNameForLauncher(interceptor, target);
+                    ShipCombatLog.NoteMissileReport(interceptor, $"detonated {result.MissDistance_m:0.#} m from {name}, no kill.", result.DetonationTime);
+                }
+                else if (_game.GlobalManager.TryGetGlobalEntityById(result.LaunchedByEntityId, out var defender) && defender.IsValid)
+                {
+                    string weapon = interceptor.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var interceptorName)
+                        ? "interceptor " + interceptorName.GetName(defender.FactionOwnerID)
+                        : "an interceptor";
+                    ShipCombatLog.NoteShotDown(defender, weapon, target, outcome.Kills, outcome.Left, result.DetonationTime);
+                }
             }
 
             if (outcome.Kills == 0)

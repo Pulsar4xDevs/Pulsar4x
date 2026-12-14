@@ -2692,6 +2692,9 @@ public sealed record ShipLogLine(DateTime At, ShipLogKind Kind, string Text)
     /// (pushed out, or the game was loaded since), so a viewer also checks its target and time against the line.
     /// </summary>
     public long ReplaySequence { get; init; } = -1;
+
+    /// <summary>Lines with the same group that follow one another may be folded into one row (shoot-downs); null for none.</summary>
+    public string? Group { get; init; }
 }
 
 /// <summary>The owner's book for one ship, fleet, or colony. Another faction does not get this view.</summary>

@@ -51,6 +51,8 @@ namespace Pulsar4X.Client
             ("Combat", new[]
             {
                 ("ShipDestroyed", "Ship destroyed"),
+                ("ContactGained", "New contact"),
+                ("MissileShotDown", "Missile shot down"),
             }),
         };
 
@@ -164,43 +166,95 @@ namespace Pulsar4X.Client
                 ImGui.Text("Event Message");
                 ImGui.NextColumn();
 
+                var shown = new List<LogEvent>(events.Count);
                 foreach (var e in events)
                 {
-                    if (HidenEvents.Contains(e.EventType))
-                        continue;
+                    if (!HidenEvents.Contains(e.EventType))
+                        shown.Add(e);
+                }
 
-                    bool highlighted = IsHighlighted(e);
+                // A run of shoot-downs or new contacts in a row folds into one row; the order is kept.
+                foreach (var run in LogRuns.Split(shown, e => FoldedTypes.Contains(e.EventType) ? e.EventType : null))
+                {
+                    if (run.Group == null)
+                    {
+                        DrawRow(shown[run.Start]);
+                        continue;
+                    }
+
+                    var first = shown[run.Start];
+                    var last = shown[run.Start + run.Count - 1];
+                    bool highlighted = false;
+                    for (int i = run.Start; i < run.Start + run.Count && !highlighted; i++)
+                        highlighted = IsHighlighted(shown[i]);
+                    if (highlighted && _scrollToHighlight)
+                        ImGui.SetNextItemOpen(true);
+
                     ImGui.Separator();
-                    if (highlighted)
+                    bool open = ImGui.TreeNodeEx(DateDisplay.FormatDateTime(first.StarDate, seconds: true) + "###run-" + run.Group + first.StarDate.Ticks,
+                        ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.NoTreePushOnOpen);
+                    ImGui.NextColumn();
+                    ImGui.Text(FriendlyLabel(run.Group));
+                    ImGui.NextColumn();
+                    ImGui.Text(first.FactionName ?? "");
+                    ImGui.NextColumn();
+                    ImGui.Text("");
+                    ImGui.NextColumn();
+                    ImGui.TextWrapped(RunSummary(run.Group, run.Count) + " to " + DateDisplay.FormatDateTime(last.StarDate, seconds: true));
+                    ImGui.NextColumn();
+                    // NoTreePushOnOpen: the rows below keep the table's columns, so there is no TreePop.
+                    if (open)
                     {
-                        ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(1f, 0.85f, 0.3f, 1f));
-                        if (_scrollToHighlight)
-                        {
-                            ImGui.SetScrollHereY();
-                            _scrollToHighlight = false;
-                        }
-                    }
-                    try
-                    {
-                        ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
-                        ImGui.NextColumn();
-                        ImGui.Text(e.EventType);
-                        ImGui.NextColumn();
-                        ImGui.Text(e.FactionName ?? "");
-                        ImGui.NextColumn();
-                        ImGui.Text(e.EntityName ?? "N/A");
-                        ImGui.NextColumn();
-                        ImGui.TextWrapped(e.Message);
-                        ImGui.NextColumn();
-                    }
-                    finally
-                    {
-                        if (highlighted)
-                            ImGui.PopStyleColor();
+                        for (int i = run.Start; i < run.Start + run.Count; i++)
+                            DrawRow(shown[i]);
                     }
                 }
 
                 ImGui.Separator();
+            }
+        }
+
+        /// <summary>Event types whose runs fold into one row (<see cref="LogRuns"/>).</summary>
+        internal static readonly HashSet<string> FoldedTypes = new() { "MissileShotDown", "ContactGained" };
+
+        /// <summary>The folded row's text: "12 missile shoot-downs", "8 new contacts".</summary>
+        internal static string RunSummary(string eventType, int count) => eventType switch
+        {
+            "MissileShotDown" => $"{count} missile shoot-downs",
+            "ContactGained" => $"{count} new contacts",
+            _ => $"{count} entries",
+        };
+
+        private void DrawRow(LogEvent e)
+        {
+            bool highlighted = IsHighlighted(e);
+            ImGui.Separator();
+            if (highlighted)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(1f, 0.85f, 0.3f, 1f));
+                if (_scrollToHighlight)
+                {
+                    ImGui.SetScrollHereY();
+                    _scrollToHighlight = false;
+                }
+            }
+            try
+            {
+                ImGui.Text(DateDisplay.FormatDateTime(e.StarDate, seconds: true));
+                ImGui.NextColumn();
+                ImGui.Text(e.EventType);
+                ImGui.NextColumn();
+                ImGui.Text(e.FactionName ?? "");
+                ImGui.NextColumn();
+                ImGui.Text(e.EntityName ?? "N/A");
+                ImGui.NextColumn();
+                ImGui.TextWrapped(e.Message);
+                ImGui.NextColumn();
+            }
+            finally
+            {
+                if (highlighted)
+                    ImGui.PopStyleColor();
             }
         }
 

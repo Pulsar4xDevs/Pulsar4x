@@ -145,5 +145,12 @@ namespace Pulsar4X.Events
         /// <summary>A faction first saw a doom asteroid (<see cref="Pulsar4X.DoomAsteroid.DoomAsteroidComms.Detected"/>).</summary>
         DoomAsteroidDetected,
         #endregion
+
+        #region Contacts and point defence (appended so saved ordinals stay put)
+        /// <summary>A faction gained a sensor contact on a ship, missile or other entity it did not see before, or saw again after a while (<see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.AddContact"/>).</summary>
+        ContactGained,
+        /// <summary>Point defence or an interceptor shot down missiles (<see cref="Pulsar4X.Weapons.PointDefenceProcessor"/>, <see cref="Pulsar4X.Weapons.DamageMissileImpactSink"/>).</summary>
+        MissileShotDown,
+        #endregion
     }
 }

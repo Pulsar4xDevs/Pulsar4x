@@ -30,9 +30,9 @@ namespace Pulsar4X.Weapons
     /// once, so it neither detonates nor releases anything. All draws come from a <see cref="Pcg32Random"/> seeded
     /// from the defender and the time.
     ///
-    /// A defender engages only missiles it sees (<see cref="MissileTargeting.Sees"/>: a faction sensor contact, a missile
-    /// aimed at its side or fired by a ship its side sees, or one of its own sensors detecting the missile now), not
-    /// every missile in the system.
+    /// A defender engages only missiles it sees (<see cref="MissileTargeting.Sees"/>: a faction sensor contact, or one of
+    /// its own sensors detecting the missile now), not every missile in the system. Each kill is logged to the
+    /// defender's faction (<see cref="EventType.MissileShotDown"/>) and in the defender's log.
     ///
     /// Missiles are taken in the order of the ship's <see cref="PointDefenceDB.Priority"/> (default: most urgent first).
     /// After the mounts, launchers loaded with anti-missile interceptors fire at what is left, as the ship's
@@ -126,7 +126,7 @@ namespace Pulsar4X.Weapons
                 db.LastSampleTime = now;
                 db.LastPosition_m = defenderNow;
 
-                var mounts = db.Mode == PointDefenceMode.Off ? new List<PointDefenceAtb>() : Mounts(defender);
+                var mounts = db.Mode == PointDefenceMode.Off ? new List<Mount>() : Mounts(defender);
                 var launchers = db.Doctrine == InterceptorDoctrine.Hold ? new List<InterceptorLauncher>() : InterceptorLaunchers(defender);
                 if (mounts.Count == 0 && launchers.Count == 0)
                     continue;
@@ -175,7 +175,7 @@ namespace Pulsar4X.Weapons
 
                 var rng = new Pcg32Random(SeedTree.Derive(MissileImpactBuilder.MakeSeed(defender.Id, now.Ticks), "point-defence", 0));
                 double tick = incoming.Count > 0 ? incoming.Max(i => i.Dt) : 0;
-                var budget = mounts.Select(mt => mt.ShotsPerSecond * tick).ToArray();
+                var budget = mounts.Select(mt => mt.Atb.ShotsPerSecond * tick).ToArray();
                 bool finalFire = db.Mode == PointDefenceMode.FinalDefensiveFire;
                 int defenderKills = 0, defenderShots = 0, missilesEngaged = 0;
 
@@ -188,7 +188,7 @@ namespace Pulsar4X.Weapons
                     double chance = 0;
                     for (int i = 0; i < mounts.Count && m.Entity.IsValid; i++)
                     {
-                        var mount = mounts[i];
+                        var mount = mounts[i].Atb;
                         if (mount.FinalFireOnly && !s.AtSelf)
                             continue;
                         double range = finalFire ? mount.Range_m * PointDefenceDB.FinalFireRangeFraction : mount.Range_m;
@@ -208,7 +208,7 @@ namespace Pulsar4X.Weapons
 
                         double p = HitChance(mount, s.V.Length(), m.Guidance.BodyRadius_m, finalFire ? PointDefenceDB.FinalFireAccuracyBonus : 1);
                         chance = Math.Max(chance, p);
-                        int fired = 0;
+                        int fired = 0, mountKills = 0;
                         while (fired < n && m.Count > 0)
                         {
                             fired++;
@@ -216,8 +216,11 @@ namespace Pulsar4X.Weapons
                             {
                                 m.Count--;
                                 killsAt++;
+                                mountKills++;
                             }
                         }
+                        if (mountKills > 0)
+                            ShipCombatLog.NoteShotDown(defender, mounts[i].Name, m.Entity, mountKills, m.Count, now);
                         budget[i] = Math.Max(0, budget[i] - fired);
                         shotsAt += fired;
                         if (m.Count <= 0)
@@ -365,10 +368,13 @@ namespace Pulsar4X.Weapons
                 new List<int> { defender.FactionOwnerID }));
         }
 
+        /// <summary>A working point defence mount and its component's name, for the log.</summary>
+        sealed record Mount(PointDefenceAtb Atb, string Name);
+
         /// <summary>The working point defence mounts of <paramref name="entity"/>, longest reaching first.</summary>
-        static List<PointDefenceAtb> Mounts(Entity entity)
+        static List<Mount> Mounts(Entity entity)
         {
-            var mounts = new List<PointDefenceAtb>();
+            var mounts = new List<Mount>();
             if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var instances)
                 || !instances.TryGetComponentsByAttribute<PointDefenceAtb>(out var list))
                 return mounts;
@@ -376,9 +382,9 @@ namespace Pulsar4X.Weapons
             {
                 if (instance.IsEnabled && instance.IsWorking
                     && instance.Design.AttributesByType.TryGetValue(typeof(PointDefenceAtb), out var atb))
-                    mounts.Add((PointDefenceAtb)atb);
+                    mounts.Add(new Mount((PointDefenceAtb)atb, instance.Design.Name));
             }
-            return mounts.OrderByDescending(m => m.Range_m).ToList();
+            return mounts.OrderByDescending(m => m.Atb.Range_m).ToList();
         }
 
         /// <summary>

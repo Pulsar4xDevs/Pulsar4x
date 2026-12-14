@@ -22,8 +22,10 @@ namespace Pulsar4X.Tests.Weapons;
 /// Ordnance in flight on the map. Missiles, kinetic salvos and beams practically never became sensor contacts (salvos
 /// and beams have no sensor profile; a missile lives seconds between sensor scans a minute apart), so a side never saw
 /// the missiles and rounds fired at it (in the Ceres fight the enemy seemed not to fire missiles at all), and no client
-/// ever drew a kinetic salvo, its own included. A faction now sees ordnance aimed
-/// at it or fired by a ship it can see, salvos project a <see cref="KineticSalvoView"/>, and the map draws a tracer.
+/// ever drew a kinetic salvo, its own included. A faction now sees salvos and beams aimed at it or fired by a ship it
+/// can see (<see cref="EntityManager.ShotVisible"/>), salvos project a <see cref="KineticSalvoView"/>, and the map draws a
+/// tracer. A missile is seen only through a sensor contact (<see cref="MissileContacts"/>), which the missile pass keeps
+/// up every second.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -60,7 +62,7 @@ public class OrdnanceVisibilityTests
         => Manager.GetSensorContacts(faction.Id).AddContact(new SensorContact(faction, seen, Manager.StarSysDateTime));
 
     [Test, Order(1)]
-    public void EnemyMissile_FiredAtThePlayer_IsVisibleToThePlayer_AndProjectedAsAMissile()
+    public void EnemyMissile_FiredAtThePlayer_IsVisibleOnlyOnceDetected_AndProjectedAsAMissile()
     {
         var design = _kit.Missile("vis-" + Guid.NewGuid().ToString("N"), 2, (_kit.Srb(), 1), (_kit.Explosive(), 1));
         CargoTransferProcessor.AddStartingCount(_enemyShip, design, 2);
@@ -69,11 +71,13 @@ public class OrdnanceVisibilityTests
         var missile = MissileProcessor.LaunchMissile(_enemyShip, _playerShip, new MissileLauncherAtb(0, 0, 0, 0, 1000, 10), design, 1);
         Assert.That(missile, Is.Not.Null, "the enemy launched");
         Assert.That(missile!.FactionOwnerID, Is.EqualTo(_enemy.Id));
-        Assert.That(Manager.GetSensorContacts(_player.Id).SensorContactExists(missile.Id), Is.False,
-            "no sensor scan has caught it (a 60 s scan rarely catches a missile that lives seconds); the ordnance rule is what shows it");
+        Assert.That(Manager.IsEntityVisibleToFaction(missile, _player.Id), Is.False, "aimed at the player is not enough: no contact yet");
 
-        Assert.That(Manager.IsEntityVisibleToFaction(missile, _player.Id), Is.True, "the side it is fired at sees it");
-        Assert.That(Manager.IsEntityVisibleToFaction(missile, _bystander.Id), Is.False, "a side that sees neither end does not");
+        // The per-second missile pass: the player's ship detects it a few km off.
+        MissileContacts.Update(Manager, Manager.StarSysDateTime);
+        Assert.That(Manager.GetSensorContacts(_player.Id).SensorContactExists(missile.Id), Is.True);
+        Assert.That(Manager.IsEntityVisibleToFaction(missile, _player.Id), Is.True, "the side that detects it sees it");
+        Assert.That(Manager.IsEntityVisibleToFaction(missile, _bystander.Id), Is.False, "a side with no sensors here does not");
         Assert.That(Manager.GetFilteredEntities(EntityFilter.Hostile, _player.Id).Select(e => e.Id), Does.Contain(missile.Id),
             "it is in the player's system snapshot");
 

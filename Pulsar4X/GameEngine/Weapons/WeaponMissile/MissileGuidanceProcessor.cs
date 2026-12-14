@@ -55,7 +55,9 @@ namespace Pulsar4X.Weapons
             DateTime now = missile.StarSysDateTime;
             var game = missile.Manager.Game;
 
-            // Point defence fires once per tick, before any missile of the tick can detonate.
+            // Factions look for the missiles in flight once per tick, then point defence fires once per tick, before
+            // any missile of the tick can detonate.
+            Pulsar4X.Sensors.MissileContacts.Update(missile.Manager, now);
             PointDefenceProcessor.Engage(missile.Manager, now);
             if (!missile.IsValid)
                 return; // shot down

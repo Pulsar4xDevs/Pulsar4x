@@ -16,7 +16,7 @@ namespace Pulsar4X.Tests.Weapons;
 /// <summary>
 /// A launched missile has a sensor profile (docs/plans/sensor-rework.md, missile and fire-control questions): sunlight
 /// off its body from launch, its drive plume only while it burns. Point defence and seekers find it by detection
-/// (<see cref="MissileTargeting.Sees"/>), not by the map's ordnance rule, and a fire control's torch gets its echo.
+/// (<see cref="MissileTargeting.Sees"/>); there is no map rule for missiles any more, and a fire control's torch gets its echo.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -89,10 +89,10 @@ public class MissileSensorProfileTests
         Assume.That(_playerShip.Manager!.GetSensorContacts(_kit.Faction.Id).SensorContactExists(missile.Id), Is.False, "no scan has caught it");
         Assert.That(MissileTargeting.Sees(_playerShip, missile), Is.True, "its sensors detect the missile a few km off");
 
-        // Blind the target: the map still draws the missile aimed at it, but point defence no longer knows where it is.
+        // Blind the target: no sensor, no contact. Neither point defence nor the map knows the missile is there.
         foreach (var sensor in _playerShip.GetDataBlob<SensorAbilityDB>().InstanceStates)
             sensor.ComponentInstance.IsEnabled = false;
-        Assert.That(_playerShip.Manager.IsEntityVisibleToFaction(missile, _kit.Faction.Id), Is.True, "the map rule still draws it");
+        Assert.That(_playerShip.Manager.IsEntityVisibleToFaction(missile, _kit.Faction.Id), Is.False, "no map rule: aimed at the player is not seen");
         Assert.That(MissileTargeting.Sees(_playerShip, missile), Is.False, "no sensor, no contact: point defence does not see it");
     }
 }

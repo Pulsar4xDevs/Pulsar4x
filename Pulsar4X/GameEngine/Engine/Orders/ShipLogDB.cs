@@ -42,6 +42,13 @@ public class ShipLogEntry
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     [System.ComponentModel.DefaultValue(-1L)]
     public long ReplaySequence { get; set; } = -1;
+
+    /// <summary>
+    /// Lines of one kind the log may fold together when they come one after another (a run of shoot-downs), or null.
+    /// See <see cref="ShipCombatLog.ShotDownGroup"/>.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public string? Group { get; set; }
 }
 
 /// <summary>
