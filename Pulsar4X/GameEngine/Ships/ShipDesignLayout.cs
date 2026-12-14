@@ -246,7 +246,7 @@ namespace Pulsar4X.Ships
         {
             var style = StyleFor(design.LayoutStyleId);
             var hull = HullFor(design, style);
-            var settings = LayoutSettings.Default;
+            var settings = style.ApplyTo(LayoutSettings.Default);
             var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
             foreach (var input in SlotInputs(design, data))
                 kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
@@ -257,9 +257,10 @@ namespace Pulsar4X.Ships
                 return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None);
             }).ToList();
             double gap = Math.Max(0, style.BulkheadGapM);
-            var outline = HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction);
+            // The ends the layout was made with, which may be simpler than the style's (see AutoLayoutSolver).
+            var outline = HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             var skin = style.SpacedArmor && style.SpacedArmorGapM > 0
-                ? HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, style.SpacedArmorGapM)
+                ? HullContour.Outline(parts, gap, hull.ArmorThicknessM, settings.StraddleInsideFraction, style.SpacedArmorGapM, layout.Ends)
                 : null;
             return layout with
             {
@@ -410,6 +411,7 @@ namespace Pulsar4X.Ships
             => a.StyleId == b.StyleId
                && a.SliceDepthM.Equals(b.SliceDepthM)
                && a.SliceAreaScale.Equals(b.SliceAreaScale)
+               && a.Ends == b.Ends
                && a.ArmorOutlineM.Equals(b.ArmorOutlineM)
                && Equals(a.SpacedArmorOutlineM, b.SpacedArmorOutlineM)
                && a.Slots.SequenceEqual(b.Slots);

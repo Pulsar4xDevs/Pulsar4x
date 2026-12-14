@@ -341,13 +341,13 @@ public static class LayoutSnap
         }).ToList();
         if (own == LayoutMountKind.Straddle)
         {
-            double f = LayoutSettings.Default.StraddleInsideFraction;
+            double f = style.ApplyTo(LayoutSettings.Default).StraddleInsideFraction;
             var parts = others.Select(o =>
             {
                 var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
                 return new HullPart(o.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None);
             }).ToList();
-            var armour = HullContour.Outline(parts, gap, Math.Max(0, armorM), f);
+            var armour = HullContour.Outline(parts, gap, Math.Max(0, armorM), f, 0, layout.Ends);
             var onArmour = OntoArmour(slot.RectM, obstacles, armour, f);
             if (onArmour != null)
                 return onArmour;

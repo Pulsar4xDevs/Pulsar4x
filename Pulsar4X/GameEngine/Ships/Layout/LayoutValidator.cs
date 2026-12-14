@@ -90,6 +90,7 @@ public sealed class LayoutValidator
         void Report(LayoutIssueCode code, string slotId, string message)
             => issues.Add(new LayoutIssue(code, IsHard(code) ? LayoutIssueSeverity.Error : LayoutIssueSeverity.Warning, slotId, message));
 
+        var settings = style.ApplyTo(Settings);
         double areaTol = Settings.AreaToleranceM2;
         double distTol = Settings.DistanceToleranceM;
         var outline = layout.ArmorOutlineM;
@@ -165,7 +166,7 @@ public sealed class LayoutValidator
             if ((allowed & face) == 0)
                 Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, $"Slot is on the {face} face; allowed: {allowed}.");
 
-            var arc = LayoutRules.EffectiveArc(slotInput, kind, rect, face, Settings);
+            var arc = LayoutRules.EffectiveArc(slotInput, kind, rect, face, settings);
             if (arc != null)
             {
                 var region = LayoutRules.ArcPolygon(rect, arc.Value);

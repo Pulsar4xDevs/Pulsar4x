@@ -12,13 +12,20 @@ namespace Pulsar4X.Ships.Layout;
 /// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. Each row is symmetric:
 /// one slot on the centreline (the most protected lone one), and pairs of one design mirrored port and starboard outward.</item>
 /// <item>Size a working box round the internals with BulkheadGapM clearance plus the armor; the exposed slots are placed against it.</item>
-/// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides.</item>
+/// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides. With a rounded or
+/// blunt nose (stern) the fore (aft) row crosses where the cap round the internals is as wide as the row (see <see cref="HullContour"/>),
+/// and the side slots keep to the straight part of the hull between the caps.</item>
 /// <item>Place surface and external slots outside the hull on their faces, clear of every arc; port/starboard pairs mirror when Symmetric.
 /// Each then settles in toward the contoured armor until it sits on it (an external stands off the skin), unless something is in the way.</item>
 /// <item>Place mounted slots against their targets.</item>
 /// <item>Wrap the contoured armor outline (<see cref="HullContour"/>) round every internal slot, pinned ones too, and through every
 /// straddler at its armor line (and the spaced-armor skin round that).</item>
 /// </list>
+/// <para>A rounded or blunt end cannot always be laid out cleanly (a gun whose arc covers everything in front of it leaves a sensor
+/// no fore-facing spot beside a round nose). When the style's ends give hard errors (<see cref="LayoutValidator"/>) the solver tries
+/// simpler ends in turn (a blunt nose for a rounded one, then a 45-degree stern, then a 45-degree nose, then both cut) and keeps the
+/// first with fewer errors, until one has none. <see cref="ShipLayout.Ends"/> says which ends it used.</para>
+/// <para>The style's own <see cref="LayoutSettings"/> knobs (<see cref="ResolvedLayoutStyle.ApplyTo"/>) go on top of <see cref="Settings"/>.</para>
 /// <para>Pinned slots keep their placement; the rest flow around them. Inputs are sorted by SlotId (ordinal) first and no randomness
 /// is used, so the same inputs in any order give the same layout.</para>
 /// </summary>
@@ -43,8 +50,43 @@ public sealed class AutoLayoutSolver
         ArgumentNullException.ThrowIfNull(style);
         if (!(hull.DiameterM > 0))
             throw new ArgumentOutOfRangeException(nameof(hull), hull.DiameterM, "Hull diameter must be above zero.");
-        return new Run(Settings, slots, hull, style, previous).Execute();
+        var layout = new Run(Settings, slots, hull, style, previous, style.Ends).Execute();
+        if (style.Ends == HullEnds.Cut)
+            return layout;
+        // A shaped end is kept only when it adds no error the plain cut ends do not have too (by code and slot). Otherwise
+        // the next, plainer ends are tried, down to the cut ends themselves.
+        var validator = new LayoutValidator(Settings);
+        var errors = Errors(validator, layout, slots, style);
+        if (errors.Count == 0)
+            return layout;
+        var e = style.Ends;
+        var cut = e with { Nose = HullEndShape.Cut45, Stern = HullEndShape.Cut45 };
+        var plain = new Run(Settings, slots, hull, style, previous, cut).Execute();
+        var plainErrors = Errors(validator, plain, slots, style);
+        if (errors.IsSubsetOf(plainErrors))
+            return layout;
+        var fallbacks = new[]
+        {
+            e with { Nose = e.Nose == HullEndShape.Rounded ? HullEndShape.Blunt : e.Nose },
+            e with { Stern = HullEndShape.Cut45 },
+            e with { Nose = HullEndShape.Cut45 },
+        };
+        var tried = new List<HullEnds> { e, cut };
+        foreach (var ends in fallbacks)
+        {
+            if (tried.Contains(ends))
+                continue;
+            tried.Add(ends);
+            var other = new Run(Settings, slots, hull, style, previous, ends).Execute();
+            if (Errors(validator, other, slots, style).IsSubsetOf(plainErrors))
+                return other;
+        }
+        return plain;
     }
+
+    static HashSet<(LayoutIssueCode, string)> Errors(LayoutValidator validator, ShipLayout layout, IReadOnlyList<LayoutSlotInput> slots,
+        ResolvedLayoutStyle style)
+        => validator.Validate(layout, slots, style).Errors.Select(i => (i.Code, i.SlotId)).ToHashSet();
 
     private sealed class Item
     {
@@ -77,6 +119,9 @@ public sealed class AutoLayoutSolver
         private readonly double _sliceDepth;
         private readonly double _gap;
         private readonly double _armor;
+        private readonly HullEnds _ends;
+        // Where the nose and stern caps begin (infinity outward for a 45-degree end), once the fore and aft rows are placed.
+        private double _sternBase = double.NegativeInfinity, _noseBase = double.PositiveInfinity;
 
         // Everything placed so far: footprints and clear-arc regions.
         private readonly List<RectM> _rects = new();
@@ -89,9 +134,11 @@ public sealed class AutoLayoutSolver
         // The contoured armor and skin round what is placed before the externals; they settle onto it.
         private Polygon2? _armorContour, _skinContour;
 
-        public Run(LayoutSettings settings, IReadOnlyList<LayoutSlotInput> slots, LayoutHullInput hull, ResolvedLayoutStyle style, ShipLayout? previous)
+        public Run(LayoutSettings settings, IReadOnlyList<LayoutSlotInput> slots, LayoutHullInput hull, ResolvedLayoutStyle style, ShipLayout? previous,
+            HullEnds ends)
         {
-            _s = settings;
+            _s = style.ApplyTo(settings);
+            _ends = ends;
             _hull = hull;
             _style = style;
             _previous = previous;
@@ -124,11 +171,20 @@ public sealed class AutoLayoutSolver
             BuildOutline(box, exposed);
             PlaceRow(exposed, LayoutFace.Aft);
             PlaceRow(exposed, LayoutFace.Fore);
+            (_sternBase, _noseBase) = HullContour.EndStations(Parts(), _gap, _armor, _s.StraddleInsideFraction, _ends);
             PlaceSideStraddlers(exposed);
             // Mounts on internals and straddlers go on before the externals, so the externals flow around them too.
             PlaceMounts(final: false);
             _armorContour = Contour(0);
             _skinContour = _style.SpacedArmor && _style.SpacedArmorGapM > 0 ? Contour(_style.SpacedArmorGapM) : null;
+            // A rounded or blunt end reaches past the working box: the externals start from outside it.
+            if (_ends.Nose != HullEndShape.Cut45 || _ends.Stern != HullEndShape.Cut45)
+            {
+                var reach = (_skinContour ?? _armorContour).Bounds;
+                _aftX = Math.Min(_aftX, _armorContour.Bounds.MinX);
+                _foreX = Math.Max(_foreX, _armorContour.Bounds.MaxX);
+                _skinBox = RectM.FromMinMax(Math.Min(_skinBox.MinX, reach.MinX), _skinBox.MinY, Math.Max(_skinBox.MaxX, reach.MaxX), _skinBox.MaxY);
+            }
             PlaceExternals(exposed);
             PlaceMounts(final: true);
 
@@ -152,6 +208,7 @@ public sealed class AutoLayoutSolver
                 Slots = placements,
                 ArmorOutlineM = outline,
                 SpacedArmorOutlineM = skin,
+                Ends = _ends,
                 SliceDepthM = _sliceDepth,
                 SliceAreaScale = _s.SliceAreaScale,
             };
@@ -506,7 +563,11 @@ public sealed class AutoLayoutSolver
 
         // ---- Stage 4: straddlers ----
 
-        /// <summary>Aft or fore straddlers: one row across the belt line, centred on the centreline (a palindrome when Symmetric).</summary>
+        /// <summary>
+        /// Aft or fore straddlers: one row across the belt line, centred on the centreline (a palindrome when Symmetric). With a rounded
+        /// or blunt end the row crosses the armour where the cap round the internals is still as wide as the row, so it sits inside the
+        /// curve, but at least the bulkhead gap clear of the internals behind each slot.
+        /// </summary>
         private void PlaceRow(List<Item> exposed, LayoutFace face)
         {
             var row = exposed.Where(i => i.Kind == LayoutMountKind.Straddle && i.Face == face)
@@ -538,11 +599,29 @@ public sealed class AutoLayoutSolver
             double f = Math.Clamp(_s.StraddleInsideFraction, 0, 1);
             double total = row.Sum(i => i.Width) + _s.MountSpacingM * (row.Count - 1);
             double y = -total / 2;
+            bool capped = face == LayoutFace.Fore ? _ends.Nose != HullEndShape.Cut45 : _ends.Stern != HullEndShape.Cut45;
+            double? station = capped ? HullContour.CapStation(Parts(), _gap, _armor, f, _ends, face, -total / 2, total / 2) : null;
             foreach (var item in row)
             {
                 double centreX = face == LayoutFace.Aft
                     ? _aftX + f * item.Length - item.Length / 2
                     : _foreX - f * item.Length + item.Length / 2;
+                if (station != null)
+                {
+                    var band = RectM.FromMinMax(-1e6, y - _gap, 1e6, y + item.Width + _gap);
+                    var behind = _items.Where(i => i.Rect != null && i.Kind == LayoutMountKind.Internal && i.Rect.Value.OverlapArea(band) > 0)
+                        .Select(i => i.Rect!.Value).ToList();
+                    if (face == LayoutFace.Fore)
+                    {
+                        double clear = behind.Count > 0 ? behind.Max(r => r.MaxX) + _gap + f * item.Length : double.NegativeInfinity;
+                        centreX = Math.Max(station.Value, clear) - f * item.Length + item.Length / 2;
+                    }
+                    else
+                    {
+                        double clear = behind.Count > 0 ? behind.Min(r => r.MinX) - _gap - f * item.Length : double.PositiveInfinity;
+                        centreX = Math.Min(station.Value, clear) + f * item.Length - item.Length / 2;
+                    }
+                }
                 var rect = new RectM(centreX, y + item.Width / 2, item.Length, item.Width);
                 y += item.Width + _s.MountSpacingM;
                 if (Blockers(rect, item, face, alongX: false).Count > 0)
@@ -728,7 +807,9 @@ public sealed class AutoLayoutSolver
         }
 
         /// <summary>
-        /// Centre-X range that keeps the item on the straight part of the side, and where the scan starts (the fore end).
+        /// Centre-X range that keeps the item on the straight part of the side, and where the scan starts (the fore end). A
+        /// straddler also stays behind a rounded or blunt nose and ahead of such a stern, when it fits there, so its armour line
+        /// meets a straight side; surface and external slots are settled onto the curve instead.
         /// On a hull too short for the surface and external slots bound for this side (a probe with two pairs of solar wings),
         /// they may run out to the hull's ends, so half of each still lies beside the hull, and the scan starts where the row
         /// of them, centred on the hull, begins; otherwise the second pair would be pushed out past the tips of the first.
@@ -737,6 +818,13 @@ public sealed class AutoLayoutSolver
         {
             double lo = _aftX + _chamfer + item.Length / 2;
             double hi = _foreX - _chamfer - item.Length / 2;
+            if (item.Kind == LayoutMountKind.Straddle)
+            {
+                double capLo = Math.Max(_aftX + _chamfer, _sternBase) + item.Length / 2;
+                double capHi = Math.Min(_foreX - _chamfer, _noseBase) - item.Length / 2;
+                if (capLo <= capHi)
+                    (lo, hi) = (capLo, capHi);
+            }
             if (item.Kind is LayoutMountKind.External or LayoutMountKind.Surface)
             {
                 var row = _items.Where(i => i.Kind is LayoutMountKind.External or LayoutMountKind.Surface
@@ -810,14 +898,14 @@ public sealed class AutoLayoutSolver
         /// <summary>
         /// The armor outline round the placed slots, standing <paramref name="extra"/> metres off the armor's outer face
         /// (the spaced-armor gap for the skin). A straddler crosses on the face it was placed on; a pinned one on the face of the
-        /// working box it is nearest.
+        /// working box it is nearest. With a rounded or blunt end, the end is a cap round the internals and the slots it holds.
         /// </summary>
         private Polygon2 Contour(double extra)
-        {
-            var parts = _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
-                i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box))).ToList();
-            return HullContour.Outline(parts, _gap, _armor, _s.StraddleInsideFraction, extra);
-        }
+            => HullContour.Outline(Parts(), _gap, _armor, _s.StraddleInsideFraction, extra, _ends);
+
+        /// <summary>Every placed slot as the contour sees it.</summary>
+        private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
+            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box))).ToList();
 
         // ---- Free-space search ----
 
