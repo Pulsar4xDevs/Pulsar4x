@@ -56,11 +56,10 @@ Branch `space-ground` (off DamageBranch), December 2026. Ships in orbit strike a
 Each struck installation gets a strike site (`ColonyStrikeSite`): a small ground cross-section in the doom-asteroid frame (X up, roof highest, hits coming down).
 
 - **Layers.** 6 m of `rock`, 2 m of `regolith`, then the building.
-- **Building.**
-  - It is one solid block of the installation's mass, in `DamageMaterials.ForComponent`. Its slot is the installation's slot.
-  - Its height is the cube root of the installation's volume, held to 3–10 m.
-  - Its width is whatever holds that volume at that height, held to 3–16 m, with 4 m of open ground either side.
-- **Scene size.** At most about 24 × 18 m.
+- **Building.** It is the installation's lot in the colony's layout (`ColonyLayoutBuilder`, the footprint and Shape the Layout tab draws), seen from the side:
+  - It is the footprint's length along the ground and the footprint's height tall, with 4 m of open ground either side. The slice is the footprint's width deep.
+  - Its blocks are the Shape's zones, cut as a ship component's are (`ShipSceneBuilder.AddComponent`). Each zone spans its share of the length and stands on the ground, its width share of the height tall. Walls are shells, and a storage facility has a contents block holding its share of the colony's store. Every block carries the installation's slot.
+- **Scene size.** It follows the footprint, so the Warp Tech warehouse is 458.7 × 12 m. Big sites get a coarser cell hint, at most `MaxCellsAcross` = 96 cells across.
 - **Batches.** All hits on one installation in one landing go as one batch through `DamageService.ResolveBody`. The engine is the selected one, with fallback to simple. A Hit Replay is captured when the colony's owner is a player, or a player has a contact on it.
 - **Health.** Only the installation's slot health is kept; the ground's is not.
 
@@ -72,12 +71,12 @@ Each struck installation gets a strike site (`ColonyStrikeSite`): a small ground
 | Beam | Straight down, energy × exp(−0.3 × surface pressure in atm), so Earth passes 74 %. The spot is spread over the altitude by `BeamOptics`. |
 | Missile | Fuzes within 100 m of the colony. The body, penetrators and jets come straight down at the missile's speed. Each blast arrives at its burst height over the roof, 0 on contact. Half the fragments (merged, `MergeFragmentHits`) and the laser rods aimed at the colony also reach the ground. |
 
-**Performance budget (measured, SandSim 0.5.0, Debug, this machine).** On the biggest site, a 16 × 10 m warehouse:
+**Performance budget (measured, SandSim 0.5.0, Debug, this machine).** On the biggest site:
 
-| Hit | Time | Warehouse health after |
+| Hit | Old site: 16 × 10 m block | Layout site: 458.7 × 12 m warehouse, ~5 m cells |
 |---|---|---|
-| Railgun slug (0.15 kg) | 0.74 s | 0.996 |
-| 2 GJ rod | 0.52 s | 0.952 |
+| Railgun slug (0.15 kg) | 0.74 s, health 0.996 | 1.4–1.8 s, health 1.000 |
+| 2 GJ rod | 0.52 s, health 0.952 | 1.1–2.2 s, health 0.999 |
 
 Each strike sends at most `MaxEngineSitesPerStrike` = 2 sites to the selected engine; further sites, and any site batch over 1e10 J, go to the simple engine (SandSim hit its watchdog on megaton hits in doom-asteroid). A whole-colony salvo mostly lands on open ground, and open-ground hits need no scene at all.
 
@@ -117,16 +116,50 @@ Each strike sends at most `MaxEngineSitesPerStrike` = 2 sites to the selected en
 | `Planetary defences: …` | basemod fire control as an installation, and `PlanetaryDefenceProcessor` |
 | `Ground strike: a colony is on the ground …` | A colony never strikes "from orbit" at a colony on its own body |
 | `Colony window: Defences tab …` | |
+| `Ground strike: a struck installation's site is its layout footprint and Shape` | `ColonyStrikeSite.Build(colony, installation)` from the colony's layout lot. Aimed hit chance unchanged; the lateral spread covers the footprint's length |
+| `Orbital Strike QA start: …` | `GameData/scenarios/orbital-strike-qa` and `Factions/OrbitalStrikeQaStart.cs`, hooked in `GameSetup.Create` |
 
-Tests: `Pulsar4X.Tests/Weapons/GroundStrikeTests.cs`, 12 tests covering geometry, site, picking, a heavy strike (damage, casualties, log, replay, satisfaction), open ground, a colony outliving its installations, an autocannon salvo, a beam, a missile, fire control targeting with an aim, SandSim timing, and planetary defences.
+Tests: `Pulsar4X.Tests/Weapons/OrbitalStrikeQaStartTests.cs` (the QA start builds, lists the colony below, the turret engages, a railgun strike resolves) and `Pulsar4X.Tests/Weapons/GroundStrikeTests.cs`, 12 tests covering geometry, site, picking, a heavy strike (damage, casualties, log, replay, satisfaction), open ground, a colony outliving its installations, an autocannon salvo, a beam, a missile, fire control targeting with an aim, SandSim timing, and planetary defences.
 
 ### Try it in game
+
+**Quickest: the Orbital Strike QA start.**
+
+1. New Game: pick the scenario "Orbital Strike (QA Test)".
+2. You start with the Warp Tech Sol start, plus two things:
+   - **Orbital Strike Target:** a Hostile colony on Earth with warehouses, factories, mines, a Laser Weapon Turret with two lasers, and a fission plant.
+   - **QA Strike Frigate:** in a 637 km orbit over that colony. It has a railgun, two lasers and a missile tube. The railgun, one laser and the tube each have their own fire control; the second laser is unassigned. It carries slugs and 8 missiles.
+3. In the frigate's Fire Control tab, pick the colony under "Colonies below", optionally an installation under "Aim at", then Open Fire and unpause.
+4. The colony's turret fires back at the frigate on its own.
+
+**By hand:**
 
 1. Start a game with a hostile faction's colony somewhere you can reach, or use the space master to give a colony to another faction.
 2. Take an armed ship to the colony's body and put it in low orbit: within a quarter of the body's radius, 1,593 km for Earth. A ship launched from a colony already starts at 1.1 R.
 3. In the ship window's Fire Control tab, open the target list and pick the colony under "Colonies below". Optionally choose an installation in "Aim at". Assign weapons, then press Open Fire.
 4. Watch the colony window's Log tab, or the attacker's log, and the event log. Click a strike line's replay link to open its Hit Replay.
 5. For defences, build a Laser Weapon Turret and a laser on a colony. It engages hostile ships in low orbit on its own; see the colony window's Defences tab.
+
+### Aimed hit chance from orbit (why a railgun hits about 1 %)
+
+- **Spread.** `KineticWeaponAtb.TryFire` (ground branch) uses `KineticBallistics.SpreadSigmaM`: σ = dispersion × muzzle velocity × time of flight. This is the ship-against-ship formula; the ground adds nothing to it.
+- **Default railgun** (basemod `kinetics.json`): 5,000 m/s and 0.1 mrad.
+- **From 637 km over Earth** (`GroundStrike.TimeOfFlightS`):
+  - The slug comes down at √(5000² + 2μ(1/R − 1/r)) = 6,031 m/s.
+  - It takes 2 × 637,000 / (5,000 + 6,031) = 115.5 s to fall.
+  - So σ = 1e-4 × 5,000 × 115.5 = **57.7 m**.
+- **Target.** `GroundStrike.PickTarget` uses `FootprintM2`, the square of `ColonyStrikeSite.BuildingSize`, at most 16 × 16 m. That is a circle of R = 16/√π = 9.03 m.
+- **Chance.** `KineticBallistics.HitChance` gives 1 − exp(−R²/2σ²) = 1 − exp(−81.5/6,660) = **1.2 %**. A miss lands as a whole-colony hit, mostly on open ground.
+
+**Tuning options (not applied):**
+
+| Option | Change | Effect on an aimed railgun shot from 637 km |
+|---|---|---|
+| A. The layout footprint (Ground Area) is the target | `FootprintM2` from `FacilityFootprints.Of(design, data).AreaM2` | 2,000 m² factory 9.1 %. 200 m² automine 1.0 %. The 458 m warehouse almost always. 50 % needs about 14,500 m². Whole-colony hits also shift from people onto big facilities. |
+| B. Less spread at a stationary ground target | A factor on σ in the ground branch of `TryFire` | σ/2 (28.9 m) 4.8 %. σ/4 (14.4 m) 17.8 %. σ/10 (5.8 m) 70.5 %. All on the same 16 m target. |
+| C. Softer installations | Only the machinery share counts as health, or a lighter or weaker building material | Hit chance is unchanged, but each hit does more. Today a slug takes 0.4 % off the old 16 m block, and about nothing off the layout-sized warehouse. |
+
+A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
 
 ## Open questions (for Jon)
 
@@ -148,6 +181,12 @@ Tests: `Pulsar4X.Tests/Weapons/GroundStrikeTests.cs`, 12 tests covering geometry
 10. **Saving.** A game with an open fire control cannot be saved (agent-notes, `GenericFiringWeaponsDB`). Planetary defences now open fire on their own, so this bug will be met more often.
 11. **Unrest.** "Bombarded −20 for 30 days" is the only unrest. Faction-level war weariness, surrender, and ground forces and invasion are not designed here.
 12. **Railguns on colonies** draw power through `ShipPower.DrawEnergy`, which may give a colony nothing, so railgun installations may never fire. Autocannons and lasers need no power draw.
+13. **Hit chance vs the layout footprint.** The strike site is now the installation's real footprint, but the aim still has to land in the old 16 m box. Should the target be the footprint (option A above)?
+14. **Damage on big sites.** A 458 m warehouse with its mass spread through it barely notices a slug or a 2 GJ rod, and SandSim resolves it on ~5 m cells. Should a big facility be struck as a local section, about 24 m round the impact, instead of the whole building?
+15. **Shapes seen from the side.** A facility Shape is a top-down plan. In the site, every zone stands on the ground and its plan width becomes its height. Is that a fair stand-in, or should Shapes get an elevation?
+16. **QA start.** Two choices to confirm:
+    - The colony's turret engages the QA frigate on its own (the stance is Hostile), so the frigate can be damaged while testing. Should the turret start disabled?
+    - The frigate carries no engine fuel, and its second laser is on no fire control.
 
 ## Not built (later)
 
