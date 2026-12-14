@@ -199,6 +199,34 @@ Aurora's sensors trade size (range) against resolution (the smallest hull class 
 4. **Beams and sweeps**: pointing, a sweep schedule from `ScanTime` and Ω, and a sidelobe share for how the torch is heard outside its beam.
 5. **Emission control**: fleet-level torch on/off, a "being painted" alert when a receiver sees a torch, and AI that goes dark or attacks the source.
 
+## Jon's triangle model, quality, and the player view (added 2026-12-14)
+
+### The model (from `Pulsar4x.wiki/SensorsAndDetection.md` and `doc/*Detection.png`)
+Each signal is a triangle (min, peak, max wavelength; height = magnitude). Each receiver is an upside-down "V" hanging from the top: its point is BestSensitivity at its ideal wavelength, rising to WorstSensitivity at the band edges. The dev window `Pulsar4X.Client.Host/DevTools/SensorDraw.cs` draws exactly this.
+- **Strength**: how far the (attenuated) signal rises above the V. Decides detection and position/velocity accuracy.
+- **Distortion**: offset between the signal's peak and the receiver's ideal wavelength, doubled if the peak falls outside the band. Decides **quality**.
+- **Resolution**: separating close objects, and parts within one.
+
+This is the rule the engine should follow. Phase 2's `SensorTools` detection is close: in-band share of the signal minus a threshold that rises from best to worst towards the band edges, quality = 1 - off-peak. Differences to resolve: it measures off-peak at the centre of the overlap, not at the signal's peak, and has no 2x penalty when the peak is outside the band.
+
+### What quality should do (proposal, Jon to confirm)
+Strength = "where is it", quality = "what is it", resolution = "how many / which parts".
+- An identification ladder for ships like the planet one (`SystemBodyInfoDB`, 20 % / 80 %): ~20 % rough size, ~50 % hull class or mass, ~80 % design and component list.
+- Error bars on mass, thrust and speed estimates that tighten with quality, rather than all-or-nothing.
+- Object type: at low quality a rock, a hull and a dead ship look alike ("unknown object", then "asteroid, ~1 km").
+- Decoys and emission tricks only need to fool poorly matched sensors, which gives stealth and electronic-warfare research something to work against.
+- Quality does not affect targeting or weapon accuracy; strength alone decides whether you can shoot.
+Today only stars and planets read `SignalQuality`; ships ignore it.
+
+### Resolution from aperture
+Aperture area sets sensitivity (detection). Aperture width D compared with wavelength λ sets angular resolution ≈ λ/D, which at range R gives a resolvable size of R·λ/D. That gives Aurora's size-and-resolution feel: long wavelengths with small apertures only make out big things.
+
+### Planet surveys stay separate
+Geo surveys stay a slow, close-up job that gives mineral amounts and accessibility. Sensors give only what light can tell: size, temperature, albedo and rough atmosphere (the existing body quality ladder), and for rocks a spectral-type hint (carbon-rich vs metallic) with no amounts.
+
+### A player-facing triangle view
+Turn the `SensorDraw` dev window into a player view: in the sensor component designer, show the receiver's V against typical targets (a 1 km rock at 1 AU, a hull, a colony) at a chosen range, on a log scale. On a contact's info panel, show the contact's spectrum against your best sensor. Fix the wiki page's broken image links (they point at `github.com/Pulsar4x/Doc/...`).
+
 ## Open questions for Jon
 
 1. **Colony loudness.** With 10 kW a person, Earth's 8,000-person start colony emits 9.5e7 W: the scanner sees its lights at only 0.03 AU, and its IR not at all (no IR sensors). A million-person colony is seen at about 0.5 AU. Is a colony's population a head count, or should a person count for more (a population scale), or should industry add its own heat per installation, to make colonies "fairly loud" across a system?
