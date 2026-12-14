@@ -124,6 +124,24 @@ public class ColonyFacilityShapesTests
         var cuts = mineSide.Cuts.OrderByDescending(c => c.MaxY).ToList();
         for (int i = 1; i < cuts.Count; i++)
             Assert.That(cuts[i].Width, Is.LessThanOrEqualTo(cuts[i - 1].Width + 1e-9), "benched: narrower going down");
+        // The mantle mine is a headframe over a deep, narrow, straight shaft, whatever the mine's area.
+        var mantle = _store.ComponentTemplates["mantle-mine"].Shape!;
+        int shaftZone = mantle.Zones.FindIndex(z => z.Id == "shaft-collar");
+        int frameZone = mantle.Zones.FindIndex(z => z.Id == "headframe-tower");
+        var shaftRise = mantle.Zones[shaftZone].Rise!;
+        Assert.That(shaftRise.Form, Is.EqualTo(RiseForm.Shaft));
+        foreach (double area in new[] { 1e4, 1e6, 1e8 })
+        {
+            var mantleSide = FacilityElevation.Of(mantle, FacilityFootprints.Of(1000, mantle, _ => area));
+            var shaft = mantleSide.Cuts.Single(c => c.Y < -1e-9 && Math.Abs(c.Width - shaftRise.WidthM!.Value) < 1e-9);
+            Assert.That(shaft.Y, Is.EqualTo(shaftRise.Base * mantle.Site!.HeightM).Within(1e-9), $"{area}: as deep as its Base");
+            Assert.That(shaft.MaxY, Is.EqualTo(0).Within(1e-9), $"{area}: straight from the surface");
+            Assert.That(mantleSide.BottomM, Is.EqualTo(shaft.Y).Within(1e-9));
+            Assert.That(mantleSide.Pieces.Count(p => p.Zone == shaftZone), Is.EqualTo(3), "lined both sides, a sump plug");
+            var frame = mantleSide.Pieces.Where(p => p.Zone == frameZone).ToList();
+            Assert.That(frame.Min(p => p.RectM.X), Is.LessThan(shaft.X), $"{area}: the headframe straddles the shaft");
+            Assert.That(frame.Max(p => p.RectM.MaxX), Is.GreaterThan(shaft.MaxX), $"{area}: the headframe straddles the shaft");
+        }
         Assert.That(_store.ComponentTemplates["thermal-plant"].Shape!.Zones.Count(z => z.Rise!.Form == RiseForm.Tower), Is.EqualTo(2));
         Assert.That(_store.ComponentTemplates["factory"].Shape!.Zones.Single(z => z.Id == "assembly-hall").Rise!.Form, Is.EqualTo(RiseForm.Sawtooth));
     }
@@ -150,6 +168,13 @@ public class ColonyFacilityShapesTests
         var bunker = back.Zones.Single(z => z.Id == "control-bunker").Rise!;
         Assert.That((bunker.Form, bunker.Base, bunker.Top), Is.EqualTo((RiseForm.Hall, -0.2, 0.1)));
         Assert.That(ComponentShapeEditorLogic.DeepCopy(shape).Zones.Single(z => z.Id == "flame-trench").Rise!.Form, Is.EqualTo(RiseForm.Pit));
+        var mantle = _store.ComponentTemplates["mantle-mine"].Shape!;
+        var shaft = mantle.Zones.Single(z => z.Id == "shaft-collar").Rise!;
+        foreach (var copy in new[] { ComponentShapeEditorLogic.FromJson(ComponentShapeEditorLogic.ToJson(mantle)), ComponentShapeEditorLogic.DeepCopy(mantle) })
+        {
+            var r = copy.Zones.Single(z => z.Id == "shaft-collar").Rise!;
+            Assert.That((r.Form, r.Base, r.WallM, r.WidthM), Is.EqualTo((shaft.Form, shaft.Base, shaft.WallM, shaft.WidthM)));
+        }
     }
 
     [Test]

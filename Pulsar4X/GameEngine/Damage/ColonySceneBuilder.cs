@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
+using Pulsar4X.Galaxy;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Ships.Shapes;
@@ -28,8 +30,10 @@ namespace Pulsar4X.Damage;
 /// pit and buried piece dug out of it. The ground's blocks are not installations ("ground.regolith", "ground.rock").</para>
 /// <para>Big blocks on purpose: a whole colony is a few kilometres long, so a grid engine runs it on coarse cells
 /// (<see cref="ShipScene.CellHintM"/>; SandSim also coarsens to its cell budget) and refines only round a hit.</para>
-/// <para>Deterministic. The hash covers the structure (lots, columns, structural blocks, the ground, materials), not health
-/// and not what the storage facilities hold.</para>
+/// <para>The scene stands in its body's gravity and air (<see cref="ShipScene.Environment"/>, see <see cref="Environment"/>);
+/// a ship's scene has none.</para>
+/// <para>Deterministic. The hash covers the structure (lots, columns, structural blocks, the ground, materials) and the
+/// environment, not health and not what the storage facilities hold.</para>
 /// </summary>
 public static class ColonySceneBuilder
 {
@@ -44,6 +48,15 @@ public static class ColonySceneBuilder
     public const double RockUnderDigM = 8;
     /// <summary>Open ground beyond each end of the street, metres.</summary>
     public const double MarginM = 20;
+
+    /// <summary>Surface gravity of a colony whose body gives none, m/s².</summary>
+    public const double DefaultGravityMs2 = 9.81;
+    /// <summary>Air temperature where the body gives none, K.</summary>
+    public const double DefaultTemperatureK = 288;
+    /// <summary>One atmosphere, Pa (the game's pressures are in atm).</summary>
+    public const double PaPerAtm = 101325;
+    /// <summary>Longest settling time asked of an engine, s.</summary>
+    public const double MaxSettleS = 5;
 
     /// <summary>Smallest cell hint, metres.</summary>
     const double MinCellHintM = 0.5;
@@ -61,15 +74,51 @@ public static class ColonySceneBuilder
             throw new ArgumentException("The colony has no installations to build a damage scene from.", nameof(colony));
         var data = colony.Manager?.Game?.StartingGameData ?? new ModDataStore();
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        return Build(ColonySideCut.Of(ColonyLayoutBuilder.Build(instances, data)), data, cargo, "colony:" + colony.Id);
+        var cut = ColonySideCut.Of(ColonyLayoutBuilder.Build(instances, data));
+        return Build(cut, data, cargo, "colony:" + colony.Id, null, Environment(colony, cut));
+    }
+
+    /// <summary>
+    /// The gravity and air a colony's scene stands in: its body's surface gravity (<see cref="DefaultGravityMs2"/> when the body
+    /// gives none), its atmosphere's pressure, temperature and gases (no atmosphere: no air), and long enough to settle for
+    /// something to fall from the cut's top to the ground (at most <see cref="MaxSettleS"/>).
+    /// </summary>
+    public static SceneEnvironment Environment(Entity colony, ColonySideCut cut)
+    {
+        var body = colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : null;
+        SystemBodyInfoDB? bodyInfo = null;
+        AtmosphereDB? atmosphere = null;
+        body?.TryGetDataBlob(out bodyInfo);
+        body?.TryGetDataBlob(out atmosphere);
+        double g = bodyInfo != null && bodyInfo.Gravity > 0 && double.IsFinite(bodyInfo.Gravity) ? bodyInfo.Gravity : DefaultGravityMs2;
+        double pressure = atmosphere != null && atmosphere.Pressure > 0 ? atmosphere.Pressure * PaPerAtm : 0;
+        double temperature = atmosphere != null ? atmosphere.SurfaceTemperature + 273.15
+            : bodyInfo != null ? bodyInfo.BaseTemperature + 273.15
+            : DefaultTemperatureK;
+        if (!(temperature > 0) || !double.IsFinite(temperature))
+            temperature = DefaultTemperatureK;
+        var gases = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        if (pressure > 0 && atmosphere!.Composition != null)
+        {
+            double total = atmosphere.Composition.Values.Where(v => v > 0).Sum(v => (double)v);
+            foreach (var (gas, atm) in atmosphere.Composition)
+            {
+                if (atm > 0 && total > 0)
+                    gases[gas] = atm / total;
+            }
+        }
+        double settle = Math.Min(MaxSettleS, Math.Sqrt(2 * Math.Max(cut.TopM, 1) / g));
+        return new SceneEnvironment(new Vec2d(0, -g), 0, pressure, temperature, gases, settle);
     }
 
     /// <summary>
     /// The scene of a side cut; <paramref name="cargo"/> fills the storage facilities, <paramref name="sceneId"/> is the scene's
     /// DesignId. <paramref name="slotOf"/>, when given, names the slot a column's blocks carry, by the column's first slot
     /// (a strike puts the installation it struck there); a column it does not name carries its first slot.
+    /// <paramref name="environment"/> is the gravity and air the scene stands in (<see cref="Environment"/>); null: none.
     /// </summary>
-    public static ShipScene Build(ColonySideCut cut, ModDataStore data, CargoStorageDB? cargo, string sceneId, IReadOnlyDictionary<string, string>? slotOf = null)
+    public static ShipScene Build(ColonySideCut cut, ModDataStore data, CargoStorageDB? cargo, string sceneId, IReadOnlyDictionary<string, string>? slotOf = null,
+        SceneEnvironment? environment = null)
     {
         var table = new MaterialTable(data);
         var materials = new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal) { [Rock.Key] = Rock, [Regolith.Key] = Regolith };
@@ -111,6 +160,12 @@ public static class ColonySceneBuilder
         text.Append(inv, $"colony-side:v{LayoutVersion}");
         foreach (var lot in cut.Lots)
             text.Append(inv, $"|{lot.Lot.Design.UniqueID},{lot.Lot.Design.DesignVersion},{lot.Lot.Count},{lot.MinX:R}");
+        if (environment != null)
+        {
+            text.Append(inv, $"|env:{environment.GravityMs2.X:R},{environment.GravityMs2.Y:R},{environment.GroundLevelM:R},{environment.AirPressurePa:R},{environment.AirTemperatureK:R},{environment.SettleS:R}");
+            foreach (var (gas, share) in environment.AirComposition.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                text.Append(inv, $",{gas}={share:R}");
+        }
         string hash = ShipSceneBuilder.StructureHash(text, slice, materialList, stored);
 
         var modules = new List<ModuleVolume3D>();
@@ -121,7 +176,10 @@ public static class ColonySceneBuilder
                 new Vec3d(b.BoundsM.Width / 2, b.BoundsM.Height / 2, depths[i] / 2), b.MaterialKey, b.MassKg, b.Contents));
         }
         double cellHint = Math.Max(MinCellHintM, Math.Max(slice.WidthM, slice.HeightM) / MaxCellsAlong);
-        return new ShipScene(sceneId, LayoutVersion, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules));
+        return new ShipScene(sceneId, LayoutVersion, hash, materialList, new[] { slice }, cellHint, new Scene3D(Array.Empty<ArmorPlate3D>(), modules))
+        {
+            Environment = environment,
+        };
     }
 
     /// <summary>How deep the ground under a side cut goes, metres: <see cref="RegolithM"/> and <see cref="RockM"/>, or <see cref="RockUnderDigM"/> below its deepest dig.</summary>

@@ -8,6 +8,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Extensions;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Damage;
 
@@ -333,7 +334,8 @@ public sealed class DamageService
     void Prepare(QueuedHit hit)
     {
         var ship = hit.Ship;
-        if (!ship.IsValid || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0)
+        // Only ships: a colony is struck through GroundStrike on its side cut.
+        if (!ship.IsValid || !ship.HasDataBlob<ShipInfoDB>() || !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0)
         {
             hit.Gone = true;
             return;

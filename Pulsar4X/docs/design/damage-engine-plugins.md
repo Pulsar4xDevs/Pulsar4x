@@ -98,6 +98,11 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
 * `BlockContents` says what a block holds; `BondKind` how it is held (`Welded`, `Bolted`, `Loose`). Armour plates have `SlotId` starting
   `armor.` (`ShipSceneBuilder.ArmorPrefix`) and `BlockContents.Armor`; their `MassKg` is their own length of plate.
 * Frame: `+X` fore, `+Y` port, `-Y` starboard; the first slice (`plan`) is the top-down cut, `DepthM` thick along Z. `CellHintM` is a suggested cell size.
+* `ShipScene.Environment` (`SceneEnvironment`, init-only, so a plugin built against the seven-argument constructor still loads) is null for every
+  ship: no gravity, vacuum. A colony's side cut (`colony-side`) sets it: uniform `GravityMs2` in the slice frame (`(0, -g)`), `GroundLevelM`, the air's
+  pressure at the ground (`AirPressurePa`, 0 for an airless body), `AirTemperatureK`, `AirComposition` (Pulsar gas id → mole share, empty: Earth-like
+  air) and `SettleS`, the simulated time to keep stepping after the last hit so loose matter falls (0: the engine's own; an engine may cap it).
+  An engine that ignores it resolves the scene as if in space. SandSim 0.5.0 ignores it.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

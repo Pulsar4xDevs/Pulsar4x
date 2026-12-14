@@ -236,7 +236,7 @@ namespace Pulsar4X.Ships.Shapes
                 DriveW = CopyDrive(zone.DriveW),
                 DriveH = CopyDrive(zone.DriveH),
                 DriveThickness = CopyDrive(zone.DriveThickness),
-                Rise = zone.Rise == null ? null : new ZoneRise { Form = zone.Rise.Form, Base = zone.Rise.Base, Top = zone.Rise.Top, WallM = zone.Rise.WallM },
+                Rise = zone.Rise == null ? null : new ZoneRise { Form = zone.Rise.Form, Base = zone.Rise.Base, Top = zone.Rise.Top, WallM = zone.Rise.WallM, WidthM = zone.Rise.WidthM },
             };
         }
 
@@ -383,6 +383,8 @@ namespace Pulsar4X.Ships.Shapes
                     rise["Top"] = Number(zone.Rise.Top);
                     if (zone.Rise.WallM is double wall)
                         rise["WallM"] = Number(wall);
+                    if (zone.Rise.WidthM is double width)
+                        rise["WidthM"] = Number(width);
                     z["Rise"] = rise;
                 }
                 zones.Add(z);

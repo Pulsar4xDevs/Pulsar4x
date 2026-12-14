@@ -22,7 +22,38 @@ public sealed record ShipScene(
     IReadOnlyList<MaterialProfile> Materials,
     IReadOnlyList<SceneSlice> Slices,
     double CellHintM,
-    Scene3D? Geometry3D = null);
+    Scene3D? Geometry3D = null)
+{
+    /// <summary>
+    /// What the scene stands in. Null (every ship): no gravity and vacuum all round. A colony's scene stands on a body's surface
+    /// and gives its gravity and air. Init-only (not a constructor parameter), so an engine built against the seven-argument
+    /// constructor keeps working; an engine that does not read it resolves the scene as if in space.
+    /// </summary>
+    public SceneEnvironment? Environment { get; init; }
+}
+
+/// <summary>
+/// The surroundings of a scene on a body's surface, in the first slice's frame. An engine that models gravity pulls every loose
+/// or broken piece (regolith, rubble, debris, stored goods) along <see cref="GravityMs2"/>; one that models gas fills every open
+/// cell of the scene with the air (open ground, the halls' hollows, the pits), and the air and the ground go on past the
+/// scene's edges.
+/// </summary>
+/// <param name="GravityMs2">Uniform gravity, m/s², slice frame. A colony: (0, -g), its body's surface gravity.</param>
+/// <param name="GroundLevelM">Y of the ground's surface, metres: <paramref name="AirPressurePa"/> is the pressure there
+/// (hydrostatic above and below it).</param>
+/// <param name="AirPressurePa">Air pressure at the ground, Pa. 0: no air (an airless body): gravity alone.</param>
+/// <param name="AirTemperatureK">Temperature of the air and the ground, K.</param>
+/// <param name="AirComposition">The air's gases by Pulsar's gas id ("nitrogen", "oxygen", "carbon-dioxide"...), each its share
+/// by mole (the shares add up to 1). Empty: Earth-like air. An engine maps them to the gases it knows.</param>
+/// <param name="SettleS">Simulated time, s, the engine should keep stepping after the last hit so that what was knocked loose can
+/// fall and come to rest. 0: the engine's own settling. An engine may cap it to its budget.</param>
+public sealed record SceneEnvironment(
+    Vec2d GravityMs2,
+    double GroundLevelM,
+    double AirPressurePa,
+    double AirTemperatureK,
+    IReadOnlyDictionary<string, double> AirComposition,
+    double SettleS = 0);
 
 /// <summary>
 /// Physical properties of one material (or of a blend Pulsar made for a mixed zone). SI units.

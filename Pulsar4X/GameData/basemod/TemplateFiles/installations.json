@@ -4574,7 +4574,7 @@
               "space-crete": 1.0,
               "stainless-steel": 1.0
             },
-            "Rise": { "Form": "Pit", "Base": -1.5, "Top": 0 }
+            "Rise": { "Form": "Shaft", "Base": -6, "Top": 0, "WallM": 1, "WidthM": 12 }
           },
           {
             "Id": "headframe-tower",
@@ -4587,7 +4587,7 @@
               "iron": 1.0,
               "stainless-steel": 1.0
             },
-            "Rise": { "Form": "Mast", "Top": 1 }
+            "Rise": { "Form": "Mast", "Top": 1.4, "WidthM": 28 }
           },
           {
             "Id": "winder-house",

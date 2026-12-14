@@ -61,6 +61,7 @@ A strike is resolved on the colony's whole side cut (`ColonyStrikeSite`, built b
 - **Scene size.** The quickstart colony is a 5,485 × 113 m cut of 291 blocks. The cell hint is the longer side / 1024 (at least 0.5 m); SandSim caps it at 0.15 m and coarsens to its 250,000-cell budget (about 1.6 m cells here), then refines up to 4 rungs (16×) round each hit. Big blocks, coarse cells: the cost is the hit, not the colony.
 - **Batches.** All hits of one landing on installations go as one batch through `DamageService.ResolveBody`, aimed at their columns (`ColonyStrikeSite.Aim`, 20 m up the line above the facility's top). The engine is the selected one, with fallback to simple; a batch over 1e10 J goes to simple. A Hit Replay is captured when the colony's owner is a player, or a player has a contact on it.
 - **Health.** Every installation slot in the scene goes in with its health; the result is applied to installations only (neighbours a hit reaches included). The ground's health is not kept.
+- **Gravity and air.** The scene carries the body's surface gravity, air (pressure, temperature, gases) and a settling time in `ShipScene.Environment` (`ColonySceneBuilder.Environment`); ships carry none. The SandSim plugin 0.5.0 does not read it yet, so in game colony hits still resolve weightless and airless; see open question 4 and the gravity-and-air paragraph in [colony-facility-components.md](colony-facility-components.md).
 
 **Hits in the site frame:**
 
@@ -77,6 +78,16 @@ A strike is resolved on the colony's whole side cut (`ColonyStrikeSite`, built b
 | Railgun slug (0.15 kg) on the warehouse | 0.74 s, health 0.996 | 1.35 s, health 1.000 | 1.32–1.41 s, health 1.000 |
 | 2 GJ rod on the warehouse | 0.52 s, health 0.952 | 1.02 s, health 0.999 | 0.74–0.76 s, health 0.999 |
 | Quickstart strike: 2 GJ rods on the Warehouse and City Hall (`GroundStrike.Strike`, 3 runs) | | 2.07 / 1.15 / 0.92 s (two sites) | 1.63 / 1.05 / 0.79 s (one cut) |
+
+**With gravity and air (2026-12-14, second pass; measured the same session, Release probe build of the plugin that reads `Environment`, Debug game, one thread).** Without a settle phase (gravity and air only during each hit's own 12–20 ms):
+
+| | Without (packaged plugin) | Gravity only | Gravity and air |
+|---|---|---|---|
+| Railgun slug on the warehouse (2 runs) | 1.02 / 0.48 s | 0.40 / 0.36 s | 0.93 / 0.94 s |
+| 2 GJ rod on the warehouse (2 runs) | 0.34 / 0.30 s | 0.19 / 0.16 s | 0.77 / 0.80 s |
+| Quickstart strike, 2 rods on Warehouse and City Hall (3 runs) | 1.72 / 1.01 / 0.85 s | | 3.07 / 2.02 / 1.82 s |
+
+Same damage in all three. Letting the rubble actually fall is what costs: SandSim stepped only 0.21–0.34 s of settling in a 20 s wall budget (4–8 bodies still awake), about 80 s of wall time per simulated second, so the 3.5 s the quickstart colony asks for would take minutes. Gravity is free, air about 2–2.5× a hit, settling is not affordable as SandSim is today.
 
 A whole-colony salvo mostly lands on open ground, and open-ground hits need no scene at all.
 
@@ -171,7 +182,7 @@ A and B combine: A with σ/2 gives a 2,000 m² factory about 31 % per round.
 3. **Line of sight.** The overhead simplification ignores where the ship is in its orbit. Should firing wait for the colony to be under the ship, needing a ground-track model, with planetary defences only seeing ships above their horizon?
 4. **Atmosphere.**
    - Beams lose energy to the atmosphere; kinetic rounds are not slowed or ablated, and missiles are not affected.
-   - The strike scene has no air.
+   - The strike scene carries the air (`ShipScene.Environment`), but the SandSim plugin does not read it yet, nor gravity, and has no settle phase cheap enough for rubble to fall (see the measurements above). Needed on the SandSim side: read the environment (uniform gravity, hydrostatic `gas` rows, `boundary: ambient`) and a cheap settle.
    - A 0.15 kg slug would burn up in Earth's air; a 10 kg rod would not.
 5. **Sensors and intel.** A colony below is visible and its installation list is shown to any ship that orbits the body. Should that need a sensor contact or a survey, and should the list hide health?
 6. **Missiles always strike the whole colony.** The aim is not carried on the missile. Should it be (`MissileGuidanceDB` would need the slot)?

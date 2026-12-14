@@ -140,6 +140,30 @@ public class GroundStrikeTests
     }
 
     [Test]
+    public void Site_StandsInTheBodysGravityAndAir_AShipSceneInNone()
+    {
+        var site = ColonyStrikeSite.Build(_colony, new[] { SomeInstallation().SlotId! });
+        var env = site.Scene.Environment!;
+        Assert.That(env, Is.Not.Null);
+        double g = _planet.GetDataBlob<SystemBodyInfoDB>().Gravity;
+        Assert.That((env.GravityMs2.X, env.GravityMs2.Y), Is.EqualTo((0.0, -g)), "the body's surface gravity, down");
+        var air = _planet.GetDataBlob<AtmosphereDB>();
+        Assert.That(env.AirPressurePa, Is.EqualTo(air.Pressure * ColonySceneBuilder.PaPerAtm).Within(1e-6));
+        Assert.That(env.AirPressurePa, Is.GreaterThan(0), "the quickstart colony has air");
+        Assert.That(env.AirTemperatureK, Is.EqualTo(air.SurfaceTemperature + 273.15).Within(1e-3));
+        Assert.That(env.AirComposition.Values.Sum(), Is.EqualTo(1).Within(1e-9));
+        Assert.That(env.AirComposition.Keys, Does.Contain("nitrogen"));
+        Assert.That(env.GroundLevelM, Is.EqualTo(0));
+        Assert.That(env.SettleS, Is.EqualTo(Math.Min(ColonySceneBuilder.MaxSettleS, Math.Sqrt(2 * site.Cut.TopM / g))).Within(1e-9));
+
+        var bare = ColonySceneBuilder.Build(site.Cut, _game.StartingGameData, null, site.Scene.DesignId);
+        Assert.That(bare.Environment, Is.Null);
+        Assert.That(bare.SceneHash, Is.Not.EqualTo(ColonySceneBuilder.Build(site.Cut, _game.StartingGameData, null, site.Scene.DesignId, null, env).SceneHash),
+            "the environment is in the hash");
+        Assert.That(ShipSceneBuilder.Build(ShipOver(0.1 * Radius)).Environment, Is.Null, "a ship is in space");
+    }
+
+    [Test]
     public void PickTarget_AimedWithNoSpread_AlwaysLandsOnTheAim_UnaimedMostlyOnOpenGround()
     {
         var aim = SomeInstallation();

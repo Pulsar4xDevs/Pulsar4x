@@ -192,11 +192,13 @@ namespace Pulsar4X.Ships.Shapes
         Pit,
         /// <summary>A perimeter wall or fence: a post at each end of the zone.</summary>
         Wall,
+        /// <summary>A straight vertical hole dug Base deep, lined with walls, with a sump plug at the bottom (a mine shaft).</summary>
+        Shaft,
     }
 
     /// <summary>
     /// A zone's side elevation. Base and Top are fractions of the Site's HeightM above the ground; below zero is underground
-    /// (the ground is dug out under it). A Pit's depth is -Base.
+    /// (the ground is dug out under it). A Pit's or a Shaft's depth is -Base.
     /// </summary>
     public class ZoneRise
     {
@@ -205,6 +207,11 @@ namespace Pulsar4X.Ships.Shapes
         public double Top { get; set; } = 1;
         /// <summary>Wall thickness, metres, for the hollow forms. Null: a share of the zone's size (or a Shell zone's rim).</summary>
         public double? WallM { get; set; }
+        /// <summary>
+        /// East-west width, metres, centred in the zone's plan span (never wider than the span): a shaft or a headframe that
+        /// stays its own size whatever the facility's area. Null: the whole span.
+        /// </summary>
+        public double? WidthM { get; set; }
     }
 
     /// <summary>

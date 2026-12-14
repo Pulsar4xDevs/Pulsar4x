@@ -76,6 +76,11 @@ namespace Pulsar4X.Colonies.Layout
                 double x0 = (zone.X - 0.5) * length, x1 = (zone.X + zone.W - 0.5) * length;
                 if (!(x1 > x0) || !double.IsFinite(x0) || !double.IsFinite(x1))
                     continue;
+                if (rise.WidthM is double width && width > 0 && width < x1 - x0)
+                {
+                    double mid = (x0 + x1) / 2;
+                    (x0, x1) = (mid - width / 2, mid + width / 2);
+                }
                 double b = rise.Base * height, t = rise.Top * height;
                 if (rise.Form != RiseForm.Pit && t - b < MinPieceM)
                     t = b + MinPieceM;
@@ -202,6 +207,17 @@ namespace Pulsar4X.Colonies.Layout
                     }
                     double floorHalf = span / 2 * (1 - 0.6 * (Steps - 1) / Steps);
                     Solid(c - floorHalf, c + floorHalf, -depth, -depth + Math.Min(wall, depth / (2 * Steps)));
+                    break;
+                }
+                case RiseForm.Shaft:
+                {
+                    // Straight down: the hole is the whole span, lined both sides, a sump plug on its floor. The lining stands
+                    // below the ground, so the hole is dug for it with the rest.
+                    double depth = Math.Max(-b, MinPieceM);
+                    cuts.Add(new Rect2d(x0, -depth, span, depth));
+                    Solid(x0, x0 + wall, -depth, 0);
+                    Solid(x1 - wall, x1, -depth, 0);
+                    Solid(x0 + wall, x1 - wall, -depth, -depth + wall);
                     break;
                 }
                 case RiseForm.Wall:

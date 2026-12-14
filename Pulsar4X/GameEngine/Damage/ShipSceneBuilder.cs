@@ -51,10 +51,12 @@ public static class ShipSceneBuilder
 
     public static ShipScene Build(Entity ship)
     {
-        // An entity that is not a ship (a colony's installations) has no design: its components get a layout of their own.
-        var design = ship.TryGetDataBlob<ShipInfoDB>(out var info) ? info.Design : null;
+        // A colony's scene is ColonySceneBuilder's side cut, not this.
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var info) || info.Design == null)
+            throw new ArgumentException("The entity is not a ship with a design.", nameof(ship));
+        var design = info.Design;
         if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances))
-            throw new ArgumentException("The entity has no components to build a damage scene from.", nameof(ship));
+            throw new ArgumentException("The ship has no components to build a damage scene from.", nameof(ship));
         var data = ship.Manager?.Game?.StartingGameData ?? new ModDataStore();
         ship.TryGetDataBlob<CargoStorageDB>(out var cargo);
 
@@ -72,11 +74,11 @@ public static class ShipSceneBuilder
             if (!instances.BySlot.TryGetValue(placement.SlotId, out var instance) || instance.Design.UniqueID != placement.ComponentDesignId)
                 continue; // lost or swapped since the layout was made
             placed.Add(placement.RectM);
-            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design, ShipDesignLayout.ShapeOf(instance.Design, data), 1);
+            AddComponent(blocks, stored, materials, table, data, cargo, placement, instance.Design, ShipDesignLayout.ShapeOf(instance.Design, data));
         }
 
         var outline = layout.ArmorOutlineM;
-        var (armorType, thicknessMm) = design?.Armor ?? default;
+        var (armorType, thicknessMm) = design.Armor;
         double t = armorType != null ? Math.Max(0, thicknessMm) / 1000.0 : 0;
         MaterialProfile? armor = null;
         if (t > 0)
@@ -103,27 +105,23 @@ public static class ShipSceneBuilder
         var slice = new SceneSlice(PlanSliceId, 2 * hx, 2 * hy, depth, outlineM, blocks);
         var materialList = materials.Values.ToList();
         string hash = Hash(design, layout, slice, materialList, stored);
-        return new ShipScene(design?.UniqueID ?? "entity:" + ship.Id, layout.LayoutVersion, hash, materialList, new[] { slice },
+        return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), Geometry3D(slice, armor, t));
     }
 
     /// <summary>
     /// The design's layout while it places every live part. A ship with parts the design does not place (refits, old saves)
-    /// gets a layout of its own live parts, the design's as previous; an entity with no design one on a hull sized to its parts.
+    /// gets a layout of its own live parts, the design's as previous.
     /// </summary>
-    static ShipLayout LayoutFor(ShipDesign? design, ComponentInstancesDB instances, ModDataStore data)
+    static ShipLayout LayoutFor(ShipDesign design, ComponentInstancesDB instances, ModDataStore data)
     {
-        ShipLayout? designLayout = design?.GetOrCreateLayout(data);
+        ShipLayout? designLayout = design.GetOrCreateLayout(data);
         if (designLayout != null && instances.BySlot.All(kv => designLayout.Find(kv.Key)?.ComponentDesignId == kv.Value.Design.UniqueID))
             return designLayout;
 
         var slots = instances.BySlot.OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => ShipDesignLayout.SlotInput(kv.Key, kv.Value.Design, data)).ToList();
-        if (design != null)
-            return ShipDesignLayout.Solve(design, slots, designLayout);
-        var style = ResolvedLayoutStyle.Defaults;
-        var hull = new LayoutHullInput(ShipDesignLayout.DiameterForVolume(slots.Sum(s => s.VolumeM3), style.TargetAspect));
-        return new AutoLayoutSolver().Solve(slots, hull, style);
+        return ShipDesignLayout.Solve(design, slots, designLayout);
     }
 
     /// <summary>
@@ -161,11 +159,10 @@ public static class ShipSceneBuilder
 
     /// <summary>
     /// The blocks of one component laid out by <paramref name="shape"/>: a block per zone with structure, and one per contents
-    /// zone holding stored goods. <paramref name="units"/> components stand on the placement (a colony cell standing for several
-    /// installations): their mass and their share of the stores go into the one set of blocks.
+    /// zone holding stored goods.
     /// </summary>
-    internal static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
-        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape, int units)
+    static void AddComponent(List<SceneBlock> blocks, ISet<SceneBlock> stored, IDictionary<string, MaterialProfile> materials, MaterialTable table, ModDataStore data,
+        CargoStorageDB? cargo, SlotPlacement placement, ComponentDesign component, ComponentShapeSpec shape)
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
@@ -173,16 +170,15 @@ public static class ShipSceneBuilder
         double structureTotal = zoneMasses.Sum(z => (double)z.Total);
         // With no resource costs at all the whole mass goes where the normaliser puts unclaimed resources.
         int fallbackZone = Math.Max(0, shape.Zones.FindIndex(z => z.Contents == null));
-        var goods = StoredGoods(table, cargo, component, units);
+        var goods = StoredGoods(table, cargo, component, 1);
 
         for (int i = 0; i < shape.Zones.Count; i++)
         {
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            // Times units after the division, so one component weighs exactly what it did before cells stood for several.
-            double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal * units
-                : i == fallbackZone ? (double)component.MassPerUnit * units : 0;
+            double mass = structureTotal > 0 ? component.MassPerUnit * zoneMass.Total / structureTotal
+                : i == fallbackZone ? (double)component.MassPerUnit : 0;
             if (mass > 0 || (structureTotal <= 0 && i == fallbackZone))
             {
                 var material = StructureMaterial(table, data, zoneMass, component);
@@ -335,10 +331,10 @@ public static class ShipSceneBuilder
     /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
     /// A material's reflectivity edge is appended only when it has one.
     /// </summary>
-    static string Hash(ShipDesign? design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
+    static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored)
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"{design?.UniqueID}|{design?.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
+        text.Append(CultureInfo.InvariantCulture, $"{design.UniqueID}|{design.DesignVersion}|{layout.StyleId}|{layout.LayoutVersion}|{slice.WidthM:R},{slice.HeightM:R},{slice.DepthM:R}");
         return StructureHash(text, slice, materials, stored);
     }
 

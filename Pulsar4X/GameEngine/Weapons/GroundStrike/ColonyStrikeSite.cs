@@ -16,6 +16,7 @@ namespace Pulsar4X.Weapons;
 /// installation standing on regolith and bedrock, with the columns that were struck carrying the slot of the installation
 /// each was struck on (see docs/plans/space-to-ground-combat.md).
 /// <para>Frame: X east along the street, Y up, the ground's surface at Y = 0; a strike comes down (-Y), drifting along X.
+/// The scene stands in the body's gravity and air (<see cref="ColonySceneBuilder.Environment"/>).
 /// Big blocks on coarse cells: the engine refines round each hit.</para>
 /// <para>The ground blocks (<see cref="RegolithSlot"/>, <see cref="RockSlot"/>) are not installations: their health is not kept.</para>
 /// </summary>
@@ -78,7 +79,7 @@ public sealed class ColonyStrikeSite
                 slotOf.TryAdd(found.Cell.SlotIds[0], slot);
         }
         colony.TryGetDataBlob<CargoStorageDB>(out var cargo);
-        var scene = ColonySceneBuilder.Build(cut, data, cargo, "colony:" + colony.Id, slotOf);
+        var scene = ColonySceneBuilder.Build(cut, data, cargo, "colony:" + colony.Id, slotOf, ColonySceneBuilder.Environment(colony, cut));
         var health = new Dictionary<string, float>(StringComparer.Ordinal);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var block in scene.Slices[0].Blocks)
