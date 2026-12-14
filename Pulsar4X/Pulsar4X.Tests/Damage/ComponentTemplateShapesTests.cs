@@ -206,7 +206,7 @@ public class ComponentTemplateShapesTests
         foreach (var design in _info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal))
         {
             var layout = design.GetOrCreateLayout(_store);
-            var result = validator.Validate(layout, ShipDesignLayout.SlotInputs(design, _store), ShipDesignLayout.StyleFor(design.LayoutStyleId));
+            var result = validator.Validate(layout, ShipDesignLayout.SlotInputs(design, _store), ShipDesignLayout.StyleFor(design));
             problems.AddRange(result.Errors.Select(i => $"{design.Name}: {i.Code} {i.SlotId}: {i.Message}"));
         }
         Assert.That(problems, Is.Empty);

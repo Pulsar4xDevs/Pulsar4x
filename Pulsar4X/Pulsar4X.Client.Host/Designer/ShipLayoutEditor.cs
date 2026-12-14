@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Components;
+using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
@@ -172,8 +174,8 @@ namespace Pulsar4X.Client
     /// to move and pin it, and on release it snaps against the slot it is next to, a weapon onto the armour; right-click to pin,
     /// unpin or turn it) and the live layout check beside it. A slot with a mirror twin drags its twin along at the mirror image;
     /// a lone slot moves alone. Shift places freely: no twin, no snap. A clicked slot stays selected, and the arrow keys nudge it
-    /// (and its twin, mirrored). The contoured armour follows a dragged slot. Edits the working <see cref="ShipDesign"/> in place;
-    /// the designer sends the style and pins with the save.
+    /// (and its twin, mirrored). The contoured armour follows a dragged slot. Rules opens the <see cref="LayoutStylePanel"/> beside
+    /// the canvas. Edits the working <see cref="ShipDesign"/> in place; the designer sends the style, rules and pins with the save.
     /// </summary>
     public class ShipLayoutEditor
     {
@@ -189,6 +191,8 @@ namespace Pulsar4X.Client
         bool _dragFree;
         string? _selectedSlotId;
         string? _menuSlotId;
+        readonly LayoutStylePanel _rules = new();
+        bool _showRules;
 
         // Zoom and pan of the plan on top of the fit; panning is under way from a drag of empty space or the middle button.
         PlanViewport _view = PlanViewport.Fit;
@@ -207,8 +211,13 @@ namespace Pulsar4X.Client
         Dictionary<string, string> _names = new();
         HashSet<string> _errorSlots = new();
 
-        /// <summary>Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).</summary>
-        public bool Display(ShipDesign design, ModDataStore? data, Vector2 size)
+        /// <summary>
+        /// Draws the editor in <paramref name="size"/> pixels. True when the layout was edited (the design is unsaved).
+        /// <paramref name="faction"/> gives the house styles; <paramref name="submit"/> sends house style commands for
+        /// <paramref name="factionId"/> (null: the rules panel edits the design only).
+        /// </summary>
+        public bool Display(ShipDesign design, ModDataStore? data, Vector2 size, FactionInfoDB? faction = null, int factionId = 0,
+            Action<GameCommand, Action<CommandResult>>? submit = null)
         {
             bool edited = false;
             var layout = design.Layout;
@@ -218,29 +227,36 @@ namespace Pulsar4X.Client
                 return false;
             }
 
-            edited |= Toolbar(design, data);
+            edited |= Toolbar(design, data, faction);
             layout = design.Layout!;
             Refresh(design, data, layout);
 
             var style = ImGui.GetStyle();
             float top = ImGui.GetFrameHeightWithSpacing();
             var avail = new Vector2(size.X, Math.Max(40f, size.Y - top));
-            float checkWidth = Math.Clamp(avail.X * 0.3f, 160f, 360f);
+            float checkWidth = _showRules ? Math.Clamp(avail.X * 0.4f, 260f, 440f) : Math.Clamp(avail.X * 0.3f, 160f, 360f);
             var canvasSize = new Vector2(Math.Max(80f, avail.X - checkWidth - style.ItemSpacing.X), avail.Y);
 
             edited |= Canvas(design, data, layout, canvasSize);
             ImGui.SameLine();
             if (ImGui.BeginChild("##ship-layout-check", new Vector2(checkWidth, avail.Y), ImGuiChildFlags.Borders))
+            {
+                if (_showRules)
+                {
+                    edited |= _rules.Display(design, data, faction, factionId, submit);
+                    ImGui.Spacing();
+                }
                 CheckPanel();
+            }
             ImGui.EndChild();
             return edited;
         }
 
-        bool Toolbar(ShipDesign design, ModDataStore? data)
+        bool Toolbar(ShipDesign design, ModDataStore? data, FactionInfoDB? faction)
         {
             bool edited = false;
-            var choices = ShipDesignLayout.StyleChoices();
-            string current = ShipDesignLayout.StyleFor(design.LayoutStyleId).Id;
+            var choices = ShipDesignLayout.StyleChoices(faction?.LayoutStyles);
+            string current = ShipDesignLayout.StyleFor(design.LayoutStyleId, faction?.LayoutStyles).Id;
             int index = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
             ImGui.SetNextItemWidth(170f);
             if (ImGui.BeginCombo("##layout-style", choices[index].Name))
@@ -256,7 +272,20 @@ namespace Pulsar4X.Client
                 ImGui.EndCombo();
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Layout style: the house style the auto-layout follows (shape, spine order, spaced armour).");
+                ImGui.SetTooltip("Layout style: the house style the auto-layout follows (shape, nose, spine order, spaced armour).\n" +
+                                 "Rules sets this design's own rules on top, and saves house styles.");
+
+            ImGui.SameLine();
+            bool overridden = design.LayoutStyleOverrides != null;
+            if (overridden)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+            if (ImGui.Button(_showRules ? "Rules <" : "Rules >"))
+                _showRules = !_showRules;
+            if (overridden)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Show or hide the layout rules: nose and stern shape, gaps, spacing, faces; each inherits from\n" +
+                                 "the style unless set here. Highlighted when this design sets any of its own.");
 
             ImGui.SameLine();
             if (ImGui.Button("Auto-Layout"))

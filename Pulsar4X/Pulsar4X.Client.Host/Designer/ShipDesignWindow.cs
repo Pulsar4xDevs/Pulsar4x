@@ -335,7 +335,8 @@ namespace Pulsar4X.Client
                         var size = ImGui.GetContentRegionAvail();
                         // A layout edit changes no statistics, so it only marks the design unsaved.
                         if (size.X > 0 && size.Y > 0 && _workingDesign != null
-                            && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size))
+                            && _layoutEditor.Display(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), size, _factionInfoDB,
+                                _uiState.GameClient?.Session.FactionId ?? 0, (command, onResult) => SubmitCommand(command, onResult)))
                             _dirty = true;
                     }
                     ImGui.EndChild();
@@ -404,7 +405,11 @@ namespace Pulsar4X.Client
                         .Where(s => s.Pinned)
                         .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg))
                         .ToList();
-                    string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign?.LayoutStyleId).Id;
+                    string layoutStyleId = ShipDesignLayout.StyleFor(_workingDesign).Id;
+                    // Always sent: rules with nothing set clear the design's overrides.
+                    var layoutRules = _workingDesign?.LayoutStyleOverrides is { } overrides
+                        ? Pulsar4X.Ships.Layout.LayoutStyleRules.ToRules(overrides)
+                        : new ShipLayoutRules();
 
                     SubmitCommand(new SaveShipDesignCommand(
                         _uiState.GameClient!.Session.FactionId,
@@ -416,7 +421,8 @@ namespace Pulsar4X.Client
                         SelectedDesignObsolete,
                         SelectedDesignTanker,
                         layoutStyleId,
-                        pins),
+                        pins,
+                        layoutRules),
                         result =>
                         {
                             if (!result.Accepted)
@@ -591,9 +597,10 @@ namespace Pulsar4X.Client
             {
                 Tanker = SelectedDesignTanker,
                 IsValid = false,
-                // Same component rows, so the same slot ids: the copy keeps the layout, its pins and style.
+                // Same component rows, so the same slot ids: the copy keeps the layout, its pins, style and rules.
                 Layout = source?.Layout,
                 LayoutStyleId = source?.LayoutStyleId,
+                LayoutStyleOverrides = source?.LayoutStyleOverrides,
                 HullDiameterM = source?.HullDiameterM,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));

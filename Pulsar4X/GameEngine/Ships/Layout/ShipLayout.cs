@@ -41,6 +41,11 @@ public sealed record ShipLayout
     /// <summary>The outer spaced-armor skin when the style asks for spaced armor, else null.
     /// The skin is a thin plate with openings: it does not bury slots or block arcs.</summary>
     public Polygon2? SpacedArmorOutlineM { get; init; }
+    /// <summary>
+    /// The nose and stern shapes the outline was wrapped with: the style's, or simpler ones when the style's would not lay out
+    /// cleanly (see <see cref="AutoLayoutSolver"/>). A layout saved before nose shapes has the default, the 45-degree cut it was made with.
+    /// </summary>
+    public HullEnds Ends { get; init; }
     public double SliceDepthM { get; init; }
     public double SliceAreaScale { get; init; } = 1.0;
 

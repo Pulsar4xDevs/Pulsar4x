@@ -12,6 +12,17 @@ public enum LayoutStyleScope
     Design,
 }
 
+/// <summary>How the armour ends at the nose or the stern (see <see cref="HullContour"/>).</summary>
+public enum HullEndShape
+{
+    /// <summary>The corners cut at 45 degrees round the internals.</summary>
+    Cut45,
+    /// <summary>An elliptical cap from full width down to a round tip; fore (or aft) items are tucked into it.</summary>
+    Rounded,
+    /// <summary>A flat end with rounded corners; fore (or aft) items are tucked into it.</summary>
+    Blunt,
+}
+
 /// <summary>
 /// A layout house style. Every rule field is nullable: a design-scoped style only sets what it overrides,
 /// and <see cref="Resolve(LayoutStyle, LayoutStyle?)"/> fills the rest from the faction style, then from the defaults.
@@ -36,6 +47,20 @@ public sealed record LayoutStyle
     public double? SpacedArmorGapM { get; init; }
     /// <summary>Mirror port and starboard exposed mounts.</summary>
     public bool? Symmetric { get; init; }
+    public HullEndShape? NoseShape { get; init; }
+    /// <summary>Rounded: nose length as a share of the hull width. Blunt: corner radius as a share of half the width.</summary>
+    public double? NoseFineness { get; init; }
+    public HullEndShape? SternShape { get; init; }
+    /// <summary>As <see cref="NoseFineness"/>, for the stern.</summary>
+    public double? SternFineness { get; init; }
+    /// <summary>Overrides <see cref="LayoutSettings.StraddleInsideFraction"/>.</summary>
+    public double? StraddleInsideFraction { get; init; }
+    /// <summary>Overrides <see cref="LayoutSettings.MountSpacingM"/>.</summary>
+    public double? MountSpacingM { get; init; }
+    /// <summary>Overrides <see cref="LayoutSettings.ExternalStandoffM"/>.</summary>
+    public double? ExternalStandoffM { get; init; }
+    /// <summary>Overrides <see cref="LayoutSettings.DefaultPlumeHalfAngleDeg"/>.</summary>
+    public double? PlumeHalfAngleDeg { get; init; }
 
     /// <summary>Layer <paramref name="design"/> on <paramref name="faction"/>: every null field of the design falls back to the faction.</summary>
     public static LayoutStyle Merge(LayoutStyle faction, LayoutStyle? design)
@@ -56,6 +81,14 @@ public sealed record LayoutStyle
             SpacedArmor = design.SpacedArmor ?? faction.SpacedArmor,
             SpacedArmorGapM = design.SpacedArmorGapM ?? faction.SpacedArmorGapM,
             Symmetric = design.Symmetric ?? faction.Symmetric,
+            NoseShape = design.NoseShape ?? faction.NoseShape,
+            NoseFineness = design.NoseFineness ?? faction.NoseFineness,
+            SternShape = design.SternShape ?? faction.SternShape,
+            SternFineness = design.SternFineness ?? faction.SternFineness,
+            StraddleInsideFraction = design.StraddleInsideFraction ?? faction.StraddleInsideFraction,
+            MountSpacingM = design.MountSpacingM ?? faction.MountSpacingM,
+            ExternalStandoffM = design.ExternalStandoffM ?? faction.ExternalStandoffM,
+            PlumeHalfAngleDeg = design.PlumeHalfAngleDeg ?? faction.PlumeHalfAngleDeg,
         };
     }
 
@@ -78,8 +111,48 @@ public sealed record LayoutStyle
             SpacedArmor = merged.SpacedArmor ?? d.SpacedArmor,
             SpacedArmorGapM = merged.SpacedArmorGapM ?? d.SpacedArmorGapM,
             Symmetric = merged.Symmetric ?? d.Symmetric,
+            NoseShape = merged.NoseShape ?? d.NoseShape,
+            NoseFineness = merged.NoseFineness ?? d.NoseFineness,
+            SternShape = merged.SternShape ?? d.SternShape,
+            SternFineness = merged.SternFineness ?? d.SternFineness,
+            StraddleInsideFraction = merged.StraddleInsideFraction ?? d.StraddleInsideFraction,
+            MountSpacingM = merged.MountSpacingM ?? d.MountSpacingM,
+            ExternalStandoffM = merged.ExternalStandoffM ?? d.ExternalStandoffM,
+            PlumeHalfAngleDeg = merged.PlumeHalfAngleDeg ?? d.PlumeHalfAngleDeg,
         };
     }
+
+    /// <summary>True when no rule field is set (an override that overrides nothing).</summary>
+    public bool IsEmpty => TargetAspect == null && CoreOrderForeToAft == null && ProtectFirst == null && SolarFace == null
+                           && SensorFace == null && BulkheadGapM == null && SpacedArmor == null && SpacedArmorGapM == null
+                           && Symmetric == null && NoseShape == null && NoseFineness == null && SternShape == null
+                           && SternFineness == null && StraddleInsideFraction == null && MountSpacingM == null
+                           && ExternalStandoffM == null && PlumeHalfAngleDeg == null;
+
+    /// <summary>A faction-scope style with every field of <paramref name="resolved"/> set, named <paramref name="id"/>.</summary>
+    public static LayoutStyle From(ResolvedLayoutStyle resolved, string id, string? name) => new()
+    {
+        Id = id,
+        Name = name,
+        Scope = LayoutStyleScope.Faction,
+        TargetAspect = resolved.TargetAspect,
+        CoreOrderForeToAft = resolved.CoreOrderForeToAft.ToArray(),
+        ProtectFirst = resolved.ProtectFirst.ToArray(),
+        SolarFace = resolved.SolarFace,
+        SensorFace = resolved.SensorFace,
+        BulkheadGapM = resolved.BulkheadGapM,
+        SpacedArmor = resolved.SpacedArmor,
+        SpacedArmorGapM = resolved.SpacedArmorGapM,
+        Symmetric = resolved.Symmetric,
+        NoseShape = resolved.NoseShape,
+        NoseFineness = resolved.NoseFineness,
+        SternShape = resolved.SternShape,
+        SternFineness = resolved.SternFineness,
+        StraddleInsideFraction = resolved.StraddleInsideFraction,
+        MountSpacingM = resolved.MountSpacingM,
+        ExternalStandoffM = resolved.ExternalStandoffM,
+        PlumeHalfAngleDeg = resolved.PlumeHalfAngleDeg,
+    };
 }
 
 /// <summary>A layout style with every field set; what the solver and validator read.</summary>
@@ -103,7 +176,14 @@ public sealed record ResolvedLayoutStyle
         SpacedArmor = false,
         SpacedArmorGapM = 1.0,
         Symmetric = true,
+        NoseShape = HullEndShape.Rounded,
+        NoseFineness = 0.5,
+        SternShape = HullEndShape.Cut45,
+        SternFineness = 0.5,
     };
+
+    /// <summary>Lowest and highest nose or stern fineness the style accepts.</summary>
+    public const double MinFineness = 0.05, MaxFineness = 3.0;
 
     public required string Id { get; init; }
     public required string Name { get; init; }
@@ -117,6 +197,27 @@ public sealed record ResolvedLayoutStyle
     public bool SpacedArmor { get; init; }
     public double SpacedArmorGapM { get; init; }
     public bool Symmetric { get; init; }
+    public HullEndShape NoseShape { get; init; }
+    public double NoseFineness { get; init; }
+    public HullEndShape SternShape { get; init; }
+    public double SternFineness { get; init; }
+    /// <summary>The <see cref="LayoutSettings"/> knobs this style sets; null keeps the solver's own setting.</summary>
+    public double? StraddleInsideFraction { get; init; }
+    public double? MountSpacingM { get; init; }
+    public double? ExternalStandoffM { get; init; }
+    public double? PlumeHalfAngleDeg { get; init; }
+
+    /// <summary>The nose and stern shapes as the contour takes them.</summary>
+    public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness);
+
+    /// <summary><paramref name="settings"/> with this style's knobs on top.</summary>
+    public LayoutSettings ApplyTo(LayoutSettings settings) => settings with
+    {
+        StraddleInsideFraction = StraddleInsideFraction ?? settings.StraddleInsideFraction,
+        MountSpacingM = MountSpacingM ?? settings.MountSpacingM,
+        ExternalStandoffM = ExternalStandoffM ?? settings.ExternalStandoffM,
+        DefaultPlumeHalfAngleDeg = PlumeHalfAngleDeg ?? settings.DefaultPlumeHalfAngleDeg,
+    };
 
     /// <summary>What is wrong with this style, if anything. An empty list means the style is usable.</summary>
     public IReadOnlyList<string> Problems()
@@ -140,6 +241,18 @@ public sealed record ResolvedLayoutStyle
             problems.Add("BulkheadGapM must not be negative.");
         if (SpacedArmor && !(SpacedArmorGapM > 0))
             problems.Add("SpacedArmorGapM must be above zero when SpacedArmor is on.");
+        if (!Enum.IsDefined(NoseShape) || !Enum.IsDefined(SternShape))
+            problems.Add("NoseShape and SternShape must be Cut45, Rounded or Blunt.");
+        if (!(NoseFineness >= MinFineness && NoseFineness <= MaxFineness) || !(SternFineness >= MinFineness && SternFineness <= MaxFineness))
+            problems.Add($"NoseFineness and SternFineness must be between {MinFineness} and {MaxFineness}.");
+        if (StraddleInsideFraction is { } f && !(f >= 0 && f <= 1))
+            problems.Add("StraddleInsideFraction must be between 0 and 1.");
+        if (MountSpacingM is { } m && !(m >= 0))
+            problems.Add("MountSpacingM must not be negative.");
+        if (ExternalStandoffM is { } x && !(x >= 0))
+            problems.Add("ExternalStandoffM must not be negative.");
+        if (PlumeHalfAngleDeg is { } p && !(p >= 0 && p <= 89))
+            problems.Add("PlumeHalfAngleDeg must be between 0 and 89.");
         return problems;
     }
 }

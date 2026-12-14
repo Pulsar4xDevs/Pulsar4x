@@ -247,7 +247,7 @@ public class ShipDesignLayoutEditTests
         Assert.That(dropped.RectM.Centre.Y, Is.LessThan(outY), "pulled back in");
         var others = design.Layout.Slots.Where(s => s.SlotId != id).ToList();
         Assert.That(others.All(o => o.RectM.OverlapArea(dropped.RectM) <= 1e-9), Is.True, "overlaps nothing");
-        var style = ShipDesignLayout.StyleFor(design.LayoutStyleId);
+        var style = ShipDesignLayout.StyleFor(design);
         double armour = ShipDesignLayout.HullFor(design, style).ArmorThicknessM;
         // DistanceTo is the straight-line gap, so a slot that settles corner to corner on the bulkhead gap is up to
         // sqrt(2) times the gap away (here 0.5 m on X and 0.5 m on Y from the crew quarters). Compare the larger
