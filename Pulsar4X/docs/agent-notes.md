@@ -176,3 +176,9 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Ceres fight one-hour step times out
 
 2026-12-14. `CombatMapFixesTests.OneHourStep_OfTheCeresFight_RunsInSeconds_AndLeavesNoSpentMissilesOrStackedScans` hits its 10-minute timeout on `sensor-rework` at `e81db126b` (a clean worktree, before the scan kick-off fix) and with the fix. Not looked into; the scan-count part of it is covered by `SensorScanKickOffTests`.
+
+2026-12-15. The rest of the Ceres fight is slow too, at `a8e73494e` (before the missile rework) as after it: `CombatMapFixesTests.MissileVectors_OnTheMap_…` (60 s of fight) takes 8 m 18 s (8 m 34 s after), `MissileTrajectory_OnTheMap_…` 13 m 53 s and fails, and `ExpanseMissileFlightTests` does not finish in 25 minutes. Each needs `--blame-hang-timeout` well over 5 minutes. `CombatOrbitTickTests.ShipsInCombat_MoveAlongTheirOrbitEverySecond` hits its 10-minute timeout, and `ExpanseCombatScenarioTests.AFewMinutesOfCombat_FiresEveryWeaponType_…` passes 15 minutes with no result, on both.
+
+### Ceres fight: point defence shoots down every missile, so the save/load tests fail
+
+2026-12-15. `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_…` (no detonation after the load) and `MidCombatSave_WithMissilesInFlight_…` (no missile in flight at 15 s) fail the same way at `a8e73494e` as after the missile rework. In the first 60 s of the fight 64 missiles launch and 58 are logged "shot down by point defence"; none detonates (same on both). The tests assume missiles get through. Not looked into: point defence balance, or the tests' save times.

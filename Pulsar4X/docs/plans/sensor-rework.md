@@ -372,7 +372,7 @@ Geo surveys stay a slow, close-up job that gives mineral amounts and accessibili
 ### A player-facing triangle view
 Turn the `SensorDraw` dev window into a player view: in the sensor component designer, show the receiver's V against typical targets (a 1 km rock at 1 AU, a hull, a colony) at a chosen range, on a log scale. On a contact's info panel, show the contact's spectrum against your best sensor. Fix the wiki page's broken image links (they point at `github.com/Pulsar4x/Doc/...`).
 
-## Active sensors: processing gain (plan, Jon agreed 2026-12-14; not built)
+## Active sensors: processing gain (plan, Jon agreed 2026-12-14; built 2026-12-15 with the torch, see "Missile and fire-control rework, as built")
 
 The torch's echo gets a coherent processing gain G: the sender knows its own waveform, so matched filtering and integration over the dwell pull the echo out of noise that would bury an unknown signal. In the echo test the threshold is divided by G (or the echo multiplied by it):
 
@@ -422,7 +422,7 @@ Reflected-light range depends on the star lighting the target (luminosity and sp
 - **"Tune to star" preset.** A button that sets the band around the chosen star's peak at the current maximum fraction (for example 501 nm peak, Δλ/λ = 1: 334-668 nm), and a second "tune to thermal" that centres on a body or plume temperature (Wien peak). The player can then narrow it for efficiency.
 - **Not in the attribute.** The design stays star-independent (min, max, sensitivity); only the designer's read-out depends on the reference star. A ship's actual range follows the star it is under, as today.
 
-## Missile guidance and fire control (investigation 2026-12-14, nothing built)
+## Missile guidance and fire control (investigation 2026-12-14; built 2026-12-15, see "as built" below)
 
 **Findings.** Missiles do not use sensors in flight, and the Guidance Type setting does nothing at run time.
 - `GuidanceTypes` (`Engine/DataStructures/Enums.cs`) is stored on `ElectronicsSuite.GuidenceType` (`Weapons/OrdnancePayloadAtb.cs`) and read only by the client's missile designer label. Its one effect is at design time: every seeker property in `missile-electronics-suite`, including the `SensorReceiverAtb` arguments, is enabled only for Passive (2) or Active (3), and `ComponentDesigner.SetAttributes` builds only enabled attributes. So Passive and Active seekers carry a receiver, Dumbfire and Parent do not. The seeker's mass formula is charged whatever the type.
@@ -453,6 +453,52 @@ Reflected-light range depends on the star lighting the target (luminosity and sp
 5. **Point defence and retargeting from contacts**: threat lists, interceptor retargeting, submunition and laser-warhead target lists from the faction's (or the missile's) contacts.
 6. **Optional**: a seeker-driven proximity fuze; seeker mass and cost only when the guidance type has a seeker.
 
+## Missile and fire-control rework, as built (2026-12-15)
+
+Built on `sensor-rework` from Jon's decisions (active torch first; one fire control; suite checkboxes; guidance on an estimate; lost lock; contacts, not omniscient loops). Focused tests pass, **not played**.
+
+**Active sensor torch** (`ActiveSensorMath`, `SensorTools.SetTorch/ClearTorch/AddEcho`, `active-sensor` template, `tech-coherent-processing`). An active sensor is a passive receiver plus a torch at its band. Echo flux P σρ / (4π Ω R⁴) × G against the receiver threshold; the torch is an emission of effective isotropic power P·4π/Ω on the owner's `SensorProfileDB.TorchEmissions`, so every other receiver hears it one-way (no G), at √(P/(ΩT)). Beam Ω = (1.22 λ / D)², never below 1e-6 sr. G from `tech-coherent-processing` (1e6 at level 0, ×√10 a level, max level 6; level 1 unlocks `active-sensor`). A scan with the torch on adds its own echoes.
+
+**One fire control** (`BeamFireControlAtbDB`, kept by name; `FireControlTracking`, `FireControlTrack`, `TargetEstimate`). Beams, guns and missile launchers all go through it. It has a torch: wavelength (designer slider over the detector range, default 1064 nm), a 1 m² aperture, receiver from the antenna techs with a 1 % band, G from Coherent Processing, and the power that locks a 300 m² albedo-0.5 hull (σρ 150 m²) at its Range. Older designs get the same torch from their Range. Mass formula unchanged. Each second while it has a target:
+- the torch is on (heard by everyone); off on cease fire, on clearing the target, or when the target is gone;
+- it is cued while its faction has a contact on the target, or for 600 s after the target was set or last locked;
+- active lock: cued, and echo × G over threshold (SNR ≥ 1). A colony's echo is its planet's;
+- `Locked` (weapons fire) = active lock while `FireControlTracking.RequireActiveLock` (default **true**); with it false, the faction contact is enough;
+- the track (position and velocity relative to the target's SOI parent) is updated with an error of range × 1e-5 rad / √SNR (passive contact only: range × 1e-3 rad), in a fixed direction per fire control and target. The fire control still names the target entity; what it knows of it is the track.
+Weapons without a lock hold fire and keep their magazine.
+
+**Launch range** (`MissileProcessor.InLaunchRange`). A missile launches only when the track is at most 30 s old and the straight-line lead at launch kick plus boost Δv (all of it for a solid booster, half otherwise) reaches the estimate within the flight time limit less the track's age. The missile starts with a copy of the track as its estimate.
+
+**Electronics suite checkboxes** (`missile-electronics-suite`, `ElectronicsSuite`). Guidance Type is hidden; three checkboxes (new `GuiHint.GuiCheckbox`): Parent Data Link, Passive Seeker, Active Seeker. None is dumbfire; they combine. Mass = 10 kg + data link (0.5 + 0.5 × (range / 10,000 km)² kg) + seeker (1 + 0.5 kg/m² of antenna, only with a seeker) + torch (1 kg/kW, active only). Data Link Range is a log slider, 100 km to 10 million km. Old designs: Guidance Type 1/2/3 sets the matching box (the checkbox defaults read it); a saved `ElectronicsSuite` with only the type maps on load; legacy Parent gets a 10,000 km link. Jamming hook: `DataLinkJamming.IsJammed` (always false).
+
+**Guidance on an estimate** (`MissileGuidanceSources`, `MissileGuidanceDB.AimPosition`). Steering and `ThrustToTargetCmd` aim at the missile's estimate; only the fuze (closest approach) uses true positions. Each guidance tick the best working source updates it:
+1. seeker: the in-band triangle detection, from the missile, of its target only (decoys would join in `SeekerCandidates`); an active seeker adds its echo with the torch, which goes on in Terminal or within 2× its reference acquisition range of the estimate. Error range × 1e-4 rad / √SNR;
+2. data link: launcher alive, within link range, not jammed, and its fire control still targets the same entity with a lock this second (point defence launches with no fire control use the launcher's own sight of the target);
+3. none: it coasts on the last estimate (a dumbfire missile always does, so it flies to the launch intercept point).
+A guided missile in Terminal with no fix for 60 s self-destructs ("lost track of …").
+
+**From contacts** (`MissileTargeting.Sees`). Point defence threat lists, interceptor retargeting, submunition target lists and bomb-pumped laser target lists take only what the side knows: a faction sensor contact; ordnance the map rule shows the side (aimed at it, or fired by a ship it sees: `EntityManager.OrdnanceVisible`, since missiles have no sensor profile); the observer's own sensors now (active ones with their torch); or a missile's own seeker (and, for retargeting, the launcher's sight over the link).
+
+**Performance.** A fire control's track updates once per second however many weapons and missiles ask. A seeker looks at one entity per tick; no missile scans the system. The Ceres fight runs at the same speed as before (`MissileVectors_OnTheMap…`: 8 m 18 s before, 8 m 34 s after, in parallel runs).
+
+### Ranges (Warp Tech start, techs as they start: G = 1e6)
+
+| what | number |
+|---|---|
+| Fire control, Range 100 kkm (the Warp Tech "Beam Fire Control"): torch | 0.89 MW, locks the reference hull at 100,000 km, heard by an S50 at 7.0 AU |
+| Fire control, Range 20 kkm (template default) | 1.4 kW, heard at 0.28 AU |
+| Fire control, Range 10 kkm | 89 W, heard at 10.5 million km |
+| Seeker, 1 m², 465-475 nm, 1 kW torch: active acquisition | about 15,100 km on the reference hull |
+| that seeker's torch heard by an S50 at | about 35 million km (0.23 AU) |
+| Passive seeker on a quickstart hull (σρ 88.5 m²) lit by the Sun near Earth: 1 m², 465-475 nm (11 kg suite) | 27,000 km |
+| the same, 10 m², 469-471 nm (the Warp Tech "Passive Yellow Sensor 1MP", 16 kg) | 86,000 km |
+| the same, 100 m², 465-475 nm (61 kg) | 270,000 km |
+| Active 1 m² seeker's own echo on that hull (no sunlight needed) | about 13,000 km; in sunlight its passive reach (27,000 km) is longer, so the torch pays only on a dark target |
+| Data link 1,000 km / 10,000 km / 100,000 km / 1 million km | 0.5 / 1 / 50.5 / 5,000.5 kg |
+
+### Tests (missile and fire-control rework)
+`ActiveSensorTests`, `FireControlTrackingTests` (lock in and out of range, the estimate's error, cue window, torch dropped, launch range), `MissileGuidanceSourceTests` (checkboxes and masses, legacy mapping, dumbfire coasts, active seeker lights and fixes, the link in and out of range, lost-lock self-destruct), `BplWarheadTests` (rods only at seen ships), `DesignerSliderTemplateTests` (new log sliders).
+
 ## Open questions for Jon
 
 The phase 3 questions are answered above ("Jon's answers to the phase 3 questions"). New:
@@ -460,3 +506,14 @@ The phase 3 questions are answered above ("Jon's answers to the phase 3 question
 1. **The gap below radio.** A band in the gap between the infrared detectors and 1 mm is blind: Detector Coverage scales Efficiency. The designer lets the player make such a design and shows the coverage. Should creating it be refused instead? That needs a validation hook in the designer and in `CreateComponentDesignCommand`.
 2. **Process heat factor.** 10 × a production line's draw puts Earth at 1.04e8 W, still led by its 8,000 people (8e7 W). Is that loud enough for industry, or should the factor be higher, or per industry type (a refinery hotter than a shipyard)?
 3. **Warp Tech sensors.** Earth gets one 7-14 µm Thermal Scanner (5,000 m²). It hears Earth-sized colonies at about 0.35 AU and a 1,000,000-person colony at several AU. The S50 stays optical. Should ships also get a small IR design at the start, now or with phase 2b (ship IR signatures)?
+
+From the missile and fire-control rework (2026-12-15):
+
+4. **Active lock required?** `FireControlTracking.RequireActiveLock` is true: weapons fire only on the fire control's own torch lock. False would let a faction contact do.
+5. **Fire control torch cost.** Its torch adds no mass or power draw, so old designs keep their mass (and the crew tests theirs). Should the torch draw power (as the active sensor's does, 4 W per W) and weigh 1 kg/kW?
+6. **Torch pointing.** Everyone hears the torch at main-beam strength (no sidelobes, no pointing). Should only listeners in the beam hear it at full strength?
+7. **Missiles have no sensor profile.** Point defence and retargeting see a missile by the map's ordnance rule (aimed at you, or fired by a ship you see); seekers cannot see missiles, so an interceptor with a seeker and no link coasts on its launch estimate. Give missiles a profile (hull reflection, plume while burning)?
+8. **Dumbfire is now truly dumb.** It flies at the launch intercept point. Expanse ordnance is all dumbfire and fights at about 10 km, so it still hits a target that holds course; one that manoeuvres after launch is missed. Should the Expanse Torpedo get a data link?
+9. **Seeker scan time** is ignored: a seeker updates every guidance tick. Should Scan Time gate it?
+10. **Planetary defence auto-targeting** still picks from `HostileShipsNear`, not contacts.
+11. **Cue window and track age.** 600 s cue without a contact and 30 s maximum track age at launch are guesses.
