@@ -234,6 +234,11 @@ public class ShipDesignLayoutEditTests
         string id = InternalSlot(design);
         var slot = design.Layout!.Find(id)!;
         double outY = ShipLayoutView.PlanBounds(design.Layout).MaxY + 20;
+        // Pin the hull-mounted slots where they are: a flank weapon left free is laid out again onto the armour wrapped
+        // round the dragged slot, right beside it, and the drop is then already touching.
+        var inputs = ShipDesignLayout.SlotInputs(design, Data);
+        foreach (var exposed in design.Layout.Slots.Where(s => LayoutRules.ClassifyKind(inputs.Single(i => i.SlotId == s.SlotId)) != LayoutMountKind.Internal).ToList())
+            design.PinSlot(exposed.SlotId, exposed.RectM.Centre.X, exposed.RectM.Centre.Y, exposed.RotationDeg);
         design.PinSlot(id, slot.RectM.Centre.X, outY, slot.RotationDeg);
 
         Assert.That(ShipDesignLayout.DropSlot(design, id, Data, snap: true), Is.True);
