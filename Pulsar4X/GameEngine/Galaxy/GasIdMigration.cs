@@ -38,6 +38,26 @@ namespace Pulsar4X.Galaxy
                 foreach (var atmosphere in system.GetAllDataBlobsOfType<AtmosphereDB>())
                     Migrate(atmosphere);
             }
+            if (game.StartingGameData?.AtmosphericGas is { } startingGases && startingGases.TryGetValue("hydrogen-sulphide", out var storedGas))
+                RepairHydrogenSulphide(storedGas);
+            if (game.AtmosphericGases != null && game.AtmosphericGases.TryGetValue("hydrogen-sulphide", out var gameGas))
+                RepairHydrogenSulphide(gameGas);
+        }
+
+        /// <summary>
+        /// Basemod once listed iodine under the id "hydrogen-sulphide" too, and it loaded over the real hydrogen sulphide.
+        /// A save from then stores iodine's name, symbol and temperatures under "hydrogen-sulphide"; they become hydrogen
+        /// sulphide's again. Iodine now has its own id, which such a save has none of, so its atmospheres stay as they are.
+        /// </summary>
+        static void RepairHydrogenSulphide(GasBlueprint gas)
+        {
+            if (gas.ChemicalSymbol != "I2")
+                return;
+            gas.Name = "Hydrogen sulphide";
+            gas.ChemicalSymbol = "H2S";
+            gas.IsToxicAtPercentage = 0.002f;
+            gas.BoilingPoint = -61.0;
+            gas.MeltingPoint = -82.0;
         }
 
         /// <summary>

@@ -230,7 +230,7 @@ Everything in the first list except the Earth lookup and the property-name colou
 
 Data observations, no change made:
 
-- `atmosphereGases.json` declares `hydrogen-sulphide` twice (lines 477 and 493), so one silently overwrites the other.
+- ~~`atmosphereGases.json` declares `hydrogen-sulphide` twice (lines 477 and 493), so one silently overwrites the other.~~ Fixed: the second is `iodine`, and the loader now rejects an id defined twice in one mod ([mod-data-roles.md](mod-data-roles.md), step 8).
 - Four gas ids are misspelt (`hyrdogen-chloride`, `hyrdogen-fluoride`, `hyrdogen-deuteride`, `kyrpton`).
 - `particleMaterials.json` uses `aluminum` where `minerals.json` uses `aluminium`.
 
@@ -250,7 +250,7 @@ Rename any of these only together with step 8.
 8. Tests: may tests that check basemod data keep literal basemod ids (my default), with only the fixture-style tests moved to the registry?
 9. `default-system-gen-settings`: one per mod, or one chosen per scenario?
 10. Should the same audit be run on any other mod folder (e.g. sol-trade, if it is still used)? This audit covers only basemod, the three scenarios and the three systems.
-11. Should the duplicate `hydrogen-sulphide` gas id and the misspelt gas ids be fixed now (data plus a migration row), or left alone?
+11. ~~Should the duplicate `hydrogen-sulphide` gas id and the misspelt gas ids be fixed now (data plus a migration row), or left alone?~~ Both fixed.
 
 ---
 
@@ -269,5 +269,5 @@ Design, limits and open questions: [mod-data-roles.md](mod-data-roles.md).
 - **Step 4.** `FactionSpawner.RoleOf` reads a kit installation's role from its design's template. A `MineResourcesAtbDB` makes it a mine. An `IndustryAtb` makes it a refinery, factory or farm, going by its `DataDict` industry types. An `AdminSpaceAtb` or `LogiBaseAtb` makes it an office, which does not scale. No id substrings are left. Farm points come from the sponsor's design. The fuel farm no longer counts as a food farm, which is a bug fix: food companies are now chartered larger. Kit `Category` is a fixed list on `NpcCompanyKitBlueprint`, checked at load. Test: `NpcKitRoleTests`.
 - **Step 5.** Minerals, materials, cargo types and industry types take an optional `Roles` list. `CoreRoles.Id` returns the tagged entry, else the role's own id, so basemod and old saves are unchanged. Basemod tags its 19 role entries. Resolved by role: colony needs and agriculture (`ColonyNeeds` and the food and water checks in logistics and sifting), `FactionSpawner` industry types, the `GameProjector` refinery line kind, and `MineAsteroidsPlan` general storage. Not yet resolved: ship assembly, ordnance, fuel and passenger storage, electricity, launch fuels and spice. Those are stamped on saved objects or checked without a game, and still fail loudly at load if renamed. `FindMissingCoreIds` accepts a tagged entry, and `FindMissing` names a role claimed twice. Test: `CoreRolesTests`.
 - **Cost keys.** `gallicite`, `duranium` and `mercassium` had already been replaced in `c0fba56b9`. `FindMissing` now checks template `ResourceCost` and recipe `ResourceCosts` keys. Test: `ModDataReferencesTests`.
-- **Step 8 (gases).** The `hyrdogen-*` and `kyrpton` ids are fixed in place, so the generation order is unchanged. `GasIdMigration.Renamed` rewrites an old save (stored data, `Game.AtmosphericGases`, every `AtmosphereDB.Composition`), and the mod loader reads an old gas id as the new one. Not done: the duplicate `hydrogen-sulphide`, whose second entry is iodine, because fixing it changes new-game atmospheres; `aluminum`; and general renames for goods, types and designs. Test: `GasIdMigrationTests`.
+- **Step 8 (gases).** The `hyrdogen-*` and `kyrpton` ids are fixed in place, so the generation order is unchanged. `GasIdMigration.Renamed` rewrites an old save (stored data, `Game.AtmosphericGases`, every `AtmosphereDB.Composition`), and the mod loader reads an old gas id as the new one. The duplicate `hydrogen-sulphide` is split: the second entry is now `iodine`, a rare trace gas of hot bodies only (`MinTemperature`, `TraceOnly`), an old save's stored entry is repaired to H2S, and the loader rejects an id defined twice in one mod. Not done: `aluminum`; and general renames for goods, types and designs. Tests: `GasIdMigrationTests`, `AtmosphereGenerationTests`, `ModLoaderTests`.
 - **Steps 9 and 10.** Not built. Step 9 can only be checked with the full suite. Step 10 waits for Thrumbrood work, as the plan says.

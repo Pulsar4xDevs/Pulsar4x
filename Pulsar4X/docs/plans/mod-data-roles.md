@@ -82,9 +82,17 @@ Each was renamed in place, so the load order is unchanged. `SystemBodyFactory.Se
 - The mod loader reads a `Gas` entry with an old id as the new one. A third-party mod that edits `kyrpton` therefore edits krypton rather than adding a second copy.
 - Systems name gases by chemical symbol, so no system or scenario file is affected.
 
+**The duplicate `hydrogen-sulphide` (done, Jon's yes):**
+
+- Its second entry was iodine (`I2`), merged over the real hydrogen sulphide at load. Iodine now has its own id, `iodine`. This changes the atmospheres of systems generated in a new game.
+- Iodine is rare (`Weight` 0.01) and only a trace gas of hot bodies. Two optional `GasBlueprint` fields, used only by system generation (`SystemBodyFactory.SelectGases`), do this in data:
+  - `MinTemperature` (°C): the gas only goes on a body whose base temperature is at least this. Iodine's is 184, its boiling point. Base temperature is what the existing boil-off check uses; the surface temperature is only worked out after the gases are chosen.
+  - `TraceOnly`: the gas is never the primary or secondary gas, only one of the trace gases picked after them.
+- An old save stores iodine's name, symbol, toxicity and temperatures under `hydrogen-sulphide`. `GasIdMigration.AfterLoad` puts hydrogen sulphide's back (only when the stored symbol is `I2`). The save has no `iodine`, and its atmospheres are left as they are, so `hydrogen-sulphide` in them now means H2S.
+- The mod loader now fails a mod (or scenario or system folder) that defines one id twice within one type, naming the type, id and both files. Removing an id and defining it again, editing another mod's entry, and `CollectionOperation` edits are still allowed. All basemod, scenario and system data passes; no other duplicate was found.
+
 **Not built:**
 
-- **The duplicate `hydrogen-sulphide`.** Its second entry is iodine (`I2`). The loader merges it over the first, so the game's `hydrogen-sulphide` has iodine's name, symbol and boiling point. Fixing it means adding an `iodine` gas. That adds an entry to the generation list and changes the atmospheres of every generated system in a new game, so it needs Jon's yes and a check of seeded generation tests.
 - **`aluminum` vs `aluminium`.** This is the particle material id that minerals and materials link to (`PartMatUniqueID`). It is the American spelling, not a typo, and renaming it needs a part-material alias. Left alone.
 - **General renames for minerals, materials, cargo types, industry types and designs.** A save keys cargo stores, market books, stock rules, price history, industry jobs, recipes and design costs by these ids. An alias table would have to rekey all of them, and that is too wide to do safely without the full suite. Step 5 roles already let a mod rename the engine's own goods and types for new games. Renaming basemod ids under existing saves waits for Jon's answer to (g)4.
 
@@ -98,13 +106,15 @@ Each was renamed in place, so the load order is unchanged. `SystemBodyFactory.Se
 - `NpcKitRoleTests` (13): the role of each kit installation comes from its template, renamed designs keep their role, the fuel farm grows no food, and an unknown kit category is named at load.
 - `CoreRolesTests` (5): basemod tags every role on its own id, untagged data plays the role by id, a renamed and tagged food passes the load check, a role claimed twice is named, and a colony's food follows the tag.
 - `ModDataReferencesTests.FindMissing_NamesATemplateCostOrRecipeInputThatIsNoGood`, plus the shipped-scenario cases, which now also cover costs, kit categories and duplicate roles.
-- `GasIdMigrationTests` (3): basemod uses the corrected ids, an old save round-trips to the new ids with the gas order unchanged, and a mod that edits an old id edits the renamed gas.
+- `GasIdMigrationTests` (5): basemod uses the corrected ids, an old save round-trips to the new ids with the gas order unchanged, and a mod that edits an old id edits the renamed gas, hydrogen sulphide is H2S and iodine its own hot trace gas, and an old save whose hydrogen sulphide was iodine loads with H2S.
+- `AtmosphereGenerationTests`: with iodine made common, it is only ever a trace gas of bodies at or above its `MinTemperature`.
+- `ModLoaderTests`: a mod defining one gas id twice fails to load naming both files; editing basemod's gas and removing then redefining it still load.
 - `MiningHelperCrustMiningTests`: only the `EstimateKitOutputPerDay` signature changed (it now takes the game).
 
 ## Open questions (for Jon)
 
 1. Step 4: food companies are now chartered larger, because the fuel farm no longer counts as a food farm. Keep this, or retune `MaxKitScale` and the farm kit?
 2. Step 5: should ship assembly, ordnance, fuel and passenger storage, electricity and the launch fuels also move to roles? That needs the design and datablob defaults resolved at creation, plus a save migration for the stamped ids.
-3. Step 8: may the duplicate `hydrogen-sulphide` be split into hydrogen sulphide and a new `iodine` gas? That changes new-game atmosphere generation.
+3. ~~Step 8: may the duplicate `hydrogen-sulphide` be split into hydrogen sulphide and a new `iodine` gas?~~ Yes; done (see step 8 above).
 4. Step 8: are general id renames under old saves (minerals, materials, types, designs) wanted before 1.0? This is (g)4 of the audit.
 5. Step 9: may fixture-style tests move to `CoreIds` while data-shape tests keep their literals ((g)8)? If yes, the move should be done in a session that may run the full suite.

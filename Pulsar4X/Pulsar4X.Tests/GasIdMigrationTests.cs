@@ -38,6 +38,57 @@ public class GasIdMigrationTests
     }
 
     [Test]
+    public void Basemod_HydrogenSulphideIsH2S_AndIodineIsItsOwnHotTraceGas()
+    {
+        var gases = Basemod().AtmosphericGas;
+
+        Assert.That(gases["hydrogen-sulphide"].ChemicalSymbol, Is.EqualTo("H2S"));
+        Assert.That(gases["hydrogen-sulphide"].Name, Is.EqualTo("Hydrogen sulphide"));
+        Assert.That(gases["hydrogen-sulphide"].BoilingPoint, Is.EqualTo(-61.0));
+        Assert.That(gases["iodine"].ChemicalSymbol, Is.EqualTo("I2"));
+        Assert.That(gases["iodine"].MinTemperature, Is.EqualTo(gases["iodine"].BoilingPoint));
+        Assert.That(gases["iodine"].TraceOnly, Is.True);
+    }
+
+    [Test]
+    public void AnOldSave_WhoseHydrogenSulphideWasIodine_LoadsWithH2S()
+    {
+        ModsState.RefreshModsList("Data");
+        var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
+        const string scenario = "Pulsar4x.Scenario.WarpTechStart";
+        var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), scenario);
+        var result = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
+        Assert.That(result, Is.Not.Null);
+        var game = result!.Value.game;
+        var atmosphere = game.Systems.SelectMany(s => s.GetAllDataBlobsOfType<AtmosphereDB>()).First(a => a.Exists);
+        atmosphere.Composition["hydrogen-sulphide"] = 0.001f;
+
+        // An old save: iodine's data under "hydrogen-sulphide" and no "iodine".
+        foreach (var gases in new[] { game.StartingGameData.AtmosphericGas, game.AtmosphericGases.ToDictionary(g => g.Key, g => g.Value) })
+        {
+            var gas = gases["hydrogen-sulphide"];
+            gas.Name = "Iodine";
+            gas.ChemicalSymbol = "I2";
+            gas.BoilingPoint = 184.0;
+            gas.MeltingPoint = 113.7;
+            gas.IsToxicAtPercentage = 0.0001f;
+        }
+        game.StartingGameData.AtmosphericGas.Remove("iodine");
+        game.AtmosphericGases.Remove("iodine");
+
+        var loaded = Game.Load(Game.Save(game));
+
+        foreach (var gas in new[] { loaded.StartingGameData.AtmosphericGas["hydrogen-sulphide"], loaded.AtmosphericGases["hydrogen-sulphide"] })
+        {
+            Assert.That(gas.ChemicalSymbol, Is.EqualTo("H2S"));
+            Assert.That(gas.Name, Is.EqualTo("Hydrogen sulphide"));
+            Assert.That(gas.BoilingPoint, Is.EqualTo(-61.0));
+        }
+        Assert.That(loaded.Systems.SelectMany(s => s.GetAllDataBlobsOfType<AtmosphereDB>()).Count(a => a.Composition.ContainsKey("hydrogen-sulphide")),
+            Is.GreaterThanOrEqualTo(1));
+    }
+
+    [Test]
     public void AnOldSave_LoadsWithTheNewGasIds_InItsDataAndAtmospheres()
     {
         ModsState.RefreshModsList("Data");
