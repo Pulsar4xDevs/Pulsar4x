@@ -496,9 +496,9 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "beam-fire-control",
-      "Name": "Laser Weapon Turret",
+      "Name": "Fire Control",
       "Formulas": {
-        "Description": "",
+        "Description": "Directs beam weapons, guns and missile launchers. Holds a track on the target and locks it with its own torch: weapons fire only on a lock, and the target hears the torch",
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -603,7 +603,7 @@
         {
           "Name": "Range",
           "Units": "kkm",
-          "DescriptionFormula": "'in kkm'",
+          "DescriptionFormula": "'Lock range on a 300 m² hull of albedo 0.5, thousands of km. A bigger target is locked a little further (fourth root of its size), a missile much closer.'",
           "GuiHint": "GuiSelectionMaxMin",
           "DataDict": {},
           "MaxFormula": "175",
@@ -650,10 +650,56 @@
           "PropertyFormula": "(PropertyValue('Range') + PropertyValue('Tracking Speed') / 100) * PropertyValue('Size vs Range') *  PropertyValue('Size vs TrackingSpeed')"
         },
         {
+          "Name": "Torch Wavelength",
+          "Units": "nm",
+          "DescriptionFormula": "'The wavelength of the lock torch and its receiver (a 1 % band on a 1 m² aperture), within your detector techs. Longer wavelengths spread into a wider beam and need far more power for the same range.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "if(TechLevel('tech-detector-radio') > 0, TechData('tech-detector-radio'), if(TechLevel('tech-detector-bolometer') > 0, TechData('tech-detector-bolometer'), if(TechLevel('tech-detector-hgcdte') > 0, TechData('tech-detector-hgcdte'), if(TechLevel('tech-detector-insb') > 0, TechData('tech-detector-insb'), if(TechLevel('tech-detector-ingaas') > 0, TechData('tech-detector-ingaas'), 1100)))))",
+          "MinFormula": "if(TechLevel('tech-detector-uv') > 0, TechData('tech-detector-uv'), 300)",
+          "StepFormula": "1",
+          "LogScale": true,
+          "PropertyFormula": "1064"
+        },
+        {
+          "Name": "Torch Beam Solid Angle",
+          "Units": "sr",
+          "DescriptionFormula": "'The torch beam: the 1 m² aperture diffraction limit squared, never below 1e-6 sr.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Max(0.000001, Pow(1.22 * PropertyValue('Torch Wavelength') * 0.000000001 / Sqrt(4 / 3.14159265359), 2))"
+        },
+        {
+          "Name": "Torch Sensitivity",
+          "Units": "W/m²",
+          "DescriptionFormula": "'The torch receiver threshold: the antenna techs on 1 m² with a 1 % band.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-antenna-sensitivity') / (TechData('tech-antenna-efficiency') * TechData('tech-antenna-bandwidth') / 0.01)"
+        },
+        {
+          "Name": "Processing Gain",
+          "DescriptionFormula": "'Coherent processing gain on the torch echo (Coherent Processing tech).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-coherent-processing')"
+        },
+        {
+          "Name": "Torch Power",
+          "Units": "W",
+          "DescriptionFormula": "'The torch power that locks a 300 m² hull of albedo 0.5 at the Range (radar equation with the processing gain). Twice the range takes 16 times the power.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Pow(PropertyValue('Range') * 1000000, 4) * 4 * 3.14159265359 * PropertyValue('Torch Beam Solid Angle') * PropertyValue('Torch Sensitivity') / (150 * PropertyValue('Processing Gain'))"
+        },
+        {
+          "Name": "Torch Heard At",
+          "Units": "km",
+          "DescriptionFormula": "'Range at which an S50-class ship sensor (8.1e-13 W/m², in band) hears the torch while the fire control is engaging: it grows with the square of the lock range.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Sqrt(PropertyValue('Torch Power') / (PropertyValue('Torch Beam Solid Angle') * 0.00000000000081)) / 1000"
+        },
+        {
           "Name": "DBargs",
           "GuiHint": "None",
           "DataDict": {},
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Tracking Speed'))",
+          "DescriptionFormula": "'(double range_kkm, double trackingSpeed, double torchWavelength_nm, double torchSensitivity_Wm2, double torchPower_W, double beamSolidAngle_sr, double processingGain)'",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Range'), PropertyValue('Tracking Speed'), PropertyValue('Torch Wavelength'), PropertyValue('Torch Sensitivity'), PropertyValue('Torch Power'), PropertyValue('Torch Beam Solid Angle'), PropertyValue('Processing Gain'))",
           "AttributeType": "Pulsar4X.Weapons.BeamFireControlAtbDB"
         }
       ]

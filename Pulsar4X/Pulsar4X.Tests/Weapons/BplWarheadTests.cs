@@ -18,6 +18,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
 
@@ -177,6 +178,9 @@ namespace Pulsar4X.Tests.Weapons
             float Health(Entity ship) => ship.IsValid ? ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Sum(c => c.HealthPercent) : -1;
             float targetBefore = Health(target), neighbourBefore = Health(neighbour), friendBefore = Health(friend);
 
+            // The rods go only at ships the missile's side knows of: here a sensor contact on the neighbour.
+            target.Manager!.GetSensorContacts(kit.Faction.Id).AddContact(new SensorContact(kit.Faction, neighbour, target.StarSysDateTime));
+
             var design = kit.Missile("excalibur", 30, (kit.Srb(), 1), (kit.Laser(), 1));
             var missile = kit.MissileInFlight(design, target, new Vector3(20_000, 0, 0));
             Assert.That(missile.GetDataBlob<MissileGuidanceDB>().ProximityRadius_m, Is.EqualTo(5000));
@@ -197,6 +201,25 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(Health(target), Is.LessThan(targetBefore), "half a gigajoule a rod burns through");
             Assert.That(Health(neighbour), Is.LessThan(neighbourBefore));
             Assert.That(Health(friend), Is.EqualTo(friendBefore));
+        }
+
+        [Test]
+        public void GuidanceTick_LaserAtStandoff_LeavesANeighbourItsSideDoesNotSee()
+        {
+            var kit = OrdnanceTestKit.Quickstart();
+            var enemy = kit.Enemy();
+            var target = kit.Ship(enemy, "Target");
+            var neighbour = kit.Ship(enemy, "Neighbour");
+
+            var design = kit.Missile("excalibur", 30, (kit.Srb(), 1), (kit.Laser(), 1));
+            var missile = kit.MissileInFlight(design, target, new Vector3(20_000, 0, 0));
+            var sink = new RecordingImpactSink(new DamageMissileImpactSink(kit.Game));
+            MissileImpactSinks.Register(kit.Game, sink);
+            new MissileGuidanceProcessor().ProcessEntity(missile, 5);
+
+            var result = sink.Results.Single();
+            Assert.That(result.LaserRods, Has.Count.EqualTo(8));
+            Assert.That(result.LaserRods.All(r => r.TargetEntityId == target.Id), Is.True, "no contact, no seeker: every rod at its own target");
         }
     }
 }

@@ -28,7 +28,7 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
 
     private void UpdateWeapons(GenericFiringWeaponsDB db)
     {
-        //fire weapons that are able.
+        //fire weapons that are able: each needs its fire control's lock (FireControlTracking), updated once a second.
         for (int i = 0; i < db.WpnIDs.Length; i++)
         {
             int shots = (int)(db.InternalMagQty[i] / db.AmountPerShot[i]);
@@ -36,8 +36,19 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
             {
                 db.ShotsFiredThisTick[i] = shots;
                 var tgt = db.FireControlStates[i].Target;
-                if(tgt.IsValid)
+                if(tgt != null && tgt.IsValid)
                 {
+                    var track = FireControlTracking.Update(db.OwningEntity, db.FireControlStates[i], db.OwningEntity.StarSysDateTime);
+                    if (!track.Locked)
+                    {
+                        db.ShotsFiredThisTick[i] = 0;
+                        continue; // no lock: hold fire, keep the magazine
+                    }
+                    if (db.FireInstructions[i] is MissileLauncherAtb launcher && !launcher.InLaunchRange(db.OwningEntity, track))
+                    {
+                        db.ShotsFiredThisTick[i] = 0;
+                        continue; // the loaded missile cannot reach the track's intercept: hold it
+                    }
                     db.FireInstructions[i].FireWeapon(db.OwningEntity, tgt, shots, db.WeaponStates[i]);
                     db.InternalMagQty[i] -= shots * db.AmountPerShot[i];
                     db.WeaponStates[i].InternalMagCurAmount = db.InternalMagQty[i];
@@ -71,7 +82,7 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
     {
         for(int i  = 0; i < fireControlAbilityStates.Length; i++)
         {
-            if(!fireControlAbilityStates[i].Target.IsValid)
+            if(fireControlAbilityStates[i].Target == null || !fireControlAbilityStates[i].Target.IsValid)
             {
                 SetOpenFireControlOrder.CreateCmd(
                     genericFiringWeaponsDB.OwningEntity.Manager.Game,

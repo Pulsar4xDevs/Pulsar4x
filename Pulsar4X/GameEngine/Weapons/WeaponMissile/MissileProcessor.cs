@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
@@ -10,6 +11,7 @@ using Pulsar4X.Storage;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Weapons
 {
@@ -24,8 +26,12 @@ namespace Pulsar4X.Weapons
         /// <see cref="MissileLauncherAtb.LaunchSpeedFor"/> the missile's wet mass. A design that cannot lock onto the target
         /// (<see cref="OrdnanceDesign.CanTarget"/>: an interceptor at a ship, a ship missile at a missile) is not launched.
         /// Returns the salvo entity, or null when nothing was launched.
+        /// With a fire control <paramref name="track"/> the aim and the missile's starting estimate are the track's
+        /// (<see cref="FireControlTrack.Estimate"/>), not the target's true state; the missile's data link asks
+        /// <paramref name="fireControlId"/> for updates. Without one (point defence) the target as seen now.
         /// </summary>
-        public static Entity? LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count)
+        public static Entity? LaunchMissile(Entity launchingEntity, Entity targetEntity, MissileLauncherAtb launcher, OrdnanceDesign missileDesign, int count,
+            FireControlTrack? track = null, string? fireControlId = null)
         {
             if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
                 return null;
@@ -57,9 +63,15 @@ namespace Pulsar4X.Weapons
             double boostDv = guidance.StartDeltaV_ms * (burnsToEmpty ? 1 : MissileGuidanceDB.DefaultBoostFraction);
             guidance.BoostDeltaV_ms = boostDv;
 
-            // Aim: straight-line lead on the target from the launcher, at the speed the kick and the boost add.
-            Vector3 targetRelPos = targetEntity.GetDataBlob<PositionDB>().AbsolutePosition - parentPositionDB.AbsolutePosition;
-            Vector3 targetRelVel = RelativeVelocity(targetEntity, launchingEntity, atDatetime);
+            // The starting estimate: the fire control's track, else the target as seen now.
+            if (track != null && track.Estimate.IsValid && track.TargetId == targetEntity.Id)
+                guidance.Estimate.CopyFrom(track.Estimate);
+            else
+                guidance.Estimate.Observe(targetEntity, Vector3.Zero, atDatetime);
+            guidance.FireControlId = fireControlId;
+
+            // Aim: straight-line lead on the estimate from the launcher, at the speed the kick and the boost add.
+            var (targetRelPos, targetRelVel) = EstimateRelativeTo(guidance.Estimate, launchingEntity, targetEntity, atDatetime);
             var (aim, interceptTime) = MissileGuidance.InterceptDirection(targetRelPos, targetRelVel, launchSpeed + boostDv);
 
             newtmovedb.CurrentVector_ms = parentVelocity + aim * launchSpeed;
@@ -72,6 +84,53 @@ namespace Pulsar4X.Weapons
             CargoTransferProcessor.RemoveCargoItems(launchingEntity, missileDesign, count);
             ShipCombatLog.NoteMissilesFired(launchingEntity, targetEntity, missileDesign.Name, count, atDatetime);
             return missile;
+        }
+
+        /// <summary>A track older than this does not launch a missile, s.</summary>
+        public const double MaxTrackAgeForLaunch_s = 30;
+
+        /// <summary>
+        /// The launch range rule: a missile of <paramref name="design"/> from <paramref name="launcher"/> goes only when
+        /// the estimate is at most <see cref="MaxTrackAgeForLaunch_s"/> old and the straight-line lead from the launcher,
+        /// at the launch kick plus the boost Δv (<see cref="MissileGuidanceDB.DefaultBoostFraction"/>, all of it for a
+        /// solid booster), reaches it within the flight time limit less the track's age. So the range grows with the
+        /// missile's Δv and shrinks as the track ages. <paramref name="interceptTime_s"/> is the lead time (infinity: none).
+        /// </summary>
+        public static bool InLaunchRange(Entity launchingEntity, MissileLauncherAtb launcher, OrdnanceDesign design, TargetEstimate estimate, Entity target,
+            out double interceptTime_s)
+        {
+            interceptTime_s = double.PositiveInfinity;
+            DateTime now = launchingEntity.StarSysDateTime;
+            double age = estimate.Age_s(now);
+            if (!(age <= MaxTrackAgeForLaunch_s))
+                return false;
+            double speed = LaunchAndBoostSpeed(launcher, design);
+            var (relPos, relVel) = EstimateRelativeTo(estimate, launchingEntity, target, now);
+            (_, interceptTime_s) = MissileGuidance.InterceptDirection(relPos, relVel, speed);
+            return interceptTime_s + age <= MissileGuidanceDB.DefaultMaxFlightTime_s;
+        }
+
+        /// <summary>The speed a missile of <paramref name="design"/> adds along the aim: the launch kick plus its boost Δv.</summary>
+        public static double LaunchAndBoostSpeed(MissileLauncherAtb launcher, OrdnanceDesign design)
+        {
+            bool solid = design.Components.Any(c => c.design.TryGetAttribute<NewtonionThrustAtb>(out var engine) && !engine.CanThrottle);
+            return launcher.LaunchSpeedFor(design.WetMass) + design.DeltaV_ms * (solid ? 1 : MissileGuidanceDB.DefaultBoostFraction);
+        }
+
+        /// <summary>
+        /// The estimated target's position and velocity relative to <paramref name="from"/>: positions absolute, the
+        /// velocity in the shared SOI parent's frame when the estimate is in it, else from the entities' own velocities.
+        /// </summary>
+        static (Vector3 position, Vector3 velocity) EstimateRelativeTo(TargetEstimate estimate, Entity from, Entity target, DateTime at)
+        {
+            var fromPosition = from.GetDataBlob<PositionDB>();
+            Vector3 relPos = estimate.AbsolutePositionAt(from.Manager!, at) - fromPosition.AbsolutePosition;
+            Vector3 relVel;
+            if (fromPosition.Parent != null && fromPosition.Parent.Id == estimate.FrameId)
+                relVel = estimate.RelativeVelocity_ms - MoveMath.GetRelativeFutureVelocity(from, at);
+            else
+                relVel = RelativeVelocity(target, from, at);
+            return (relPos, relVel);
         }
 
         /// <summary>
@@ -104,7 +163,28 @@ namespace Pulsar4X.Weapons
                 BodyLength_m = design.BodyLength_m,
                 NestingLevel = nestingLevel,
                 TargetClass = design.TargetClass,
+                SteersOnEstimate = true,
             };
+
+            // The guidance suite: none is dumbfire. The seeker is the suite's receiver.
+            var suite = ElectronicsSuite.Of(design.Components);
+            if (suite != null)
+            {
+                guidance.ParentLink = suite.ParentLink;
+                guidance.LinkRange_m = suite.LinkRange_m;
+                guidance.ActiveSeeker = suite.ActiveSeeker;
+                if (suite.HasSeeker)
+                {
+                    foreach (var (part, _) in design.Components)
+                    {
+                        if (part.TryGetAttribute<ElectronicsSuite>(out _) && part.TryGetAttribute<SensorReceiverAtb>(out var receiver))
+                        {
+                            guidance.Seeker = receiver;
+                            break;
+                        }
+                    }
+                }
+            }
 
             guidance.Warheads.AddRange(MissileWarheadSpec.FromComponents(design.Components));
 
@@ -224,9 +304,10 @@ namespace Pulsar4X.Weapons
                     || !factionInfo.MissileDesigns.TryGetValue(spec.SubmunitionDesignId, out var design) || !design.IsValid)
                     continue;
 
+                // The bus's target, then the hostile ships near it that the bus sees (its seeker or the faction's contacts).
                 var targets = new List<Entity> { target };
                 if (spec.RetargetRadius_m > 0)
-                    targets.AddRange(MissileTargeting.HostileShipsNear(bus.Manager, bus.FactionOwnerID, targetAtRelease_m, spec.RetargetRadius_m, target.Id));
+                    targets.AddRange(MissileTargeting.HostileShipsSeen(bus, targetAtRelease_m, spec.RetargetRadius_m, target.Id));
 
                 int n = spec.SubmunitionCount;
                 for (int i = 0; i < n; i++)
@@ -241,6 +322,12 @@ namespace Pulsar4X.Weapons
 
                     var (missile, guidance, _) = CreateMissile(bus.Manager, bus.FactionOwnerID, db.LaunchedById, design, salvo,
                         position, busVelocity + push, aimAt.Id, releaseTime, db.NestingLevel + 1);
+                    // The bus's estimate of its own target; another target as the bus saw it at the release.
+                    if (aimAt == target && db.SteersOnEstimate && db.Estimate.IsValid)
+                        guidance.Estimate.CopyFrom(db.Estimate);
+                    else
+                        guidance.Estimate.Observe(aimAt, Vector3.Zero, now);
+                    guidance.FireControlId = db.FireControlId;
 
                     Vector3 start = releasePoint_m + dir * db.BodyLength_m;
                     guidance.Facing = db.Facing;
@@ -249,6 +336,7 @@ namespace Pulsar4X.Weapons
                     guidance.LastSampleTime = releaseTime;
                     guidance.LastMissilePosition_m = start;
                     guidance.LastTargetPosition_m = aimAtPos;
+                    guidance.LastAimPosition_m = guidance.AimPosition(missile, aimAt, releaseTime);
                     double range = (start - aimAtPos).Length();
                     ArmFuzes(guidance, range / closing, closing);
 

@@ -2,6 +2,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Names;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Weapons
 {
@@ -23,10 +24,25 @@ namespace Pulsar4X.Weapons
         [JsonProperty]
         public string? AimSlotId { get; private set; }
 
+        /// <summary>
+        /// The track on the target: the fire control's estimate and lock (<see cref="FireControlTracking"/>). Weapons fire
+        /// and missiles launch on this, not on the target's true state.
+        /// </summary>
+        [JsonProperty]
+        public FireControlTrack Track { get; private set; } = new();
+
+        /// <summary>
+        /// Takes the faction's contact on <paramref name="target"/> as the target: the track starts from it. A new target
+        /// is cued for <see cref="FireControlTracking.CueWindow_s"/> even if the contact is lost before the first lock.
+        /// </summary>
         internal void SetTarget(Entity target, string? aimSlotId = null)
         {
+            if (target?.Id != Target?.Id || Track.TargetId != (target?.Id ?? -1))
+                Track.Reset(target, target?.Manager != null ? target.StarSysDateTime : default);
             Target = target;
             AimSlotId = aimSlotId;
+            if (target == null && ComponentInstance?.ParentInstances?.OwningEntity is { } owner)
+                SensorTools.ClearTorch(owner, FireControlTracking.TorchKey(this));
             if (target == null)
                 _TargetNameDB = null;
             else

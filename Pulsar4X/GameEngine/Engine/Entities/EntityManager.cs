@@ -1160,9 +1160,9 @@ namespace Pulsar4X.Engine
         /// and beams have no sensor profile, and a missile lives seconds between scans that run a minute or more
         /// apart. A faction sees it when it can see whoever fired it (a submunition's bus counts as its firer) or
         /// when it is aimed at one of the faction's own entities. Without this, a faction never saw the missiles and
-        /// rounds fired at it.
+        /// rounds fired at it. Point defence and missile retargeting use it too (<see cref="Pulsar4X.Weapons.MissileTargeting.Sees"/>).
         /// </summary>
-        private bool OrdnanceVisible(Entity entity, int factionId, int depth)
+        public bool OrdnanceVisible(Entity entity, int factionId, int depth = 0)
         {
             int firedBy, targetId;
             if (entity.TryGetDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>(out var projectile))

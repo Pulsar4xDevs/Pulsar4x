@@ -45,6 +45,11 @@ public class DesignerSliderTemplateTests
 
     static readonly string[] DecimalLogScale =
     {
+        "active-sensor/Antenna Size",
+        "active-sensor/Resolution",
+        "active-sensor/Scan Time",
+        "active-sensor/Torch Power",
+        "beam-fire-control/Torch Wavelength",
         "fission-plant/Size",
         "fuel-farm/Tank Volume",
         "fuel-tank/Tank Radius",
@@ -55,9 +60,11 @@ public class DesignerSliderTemplateTests
         "laser-weapon/Radiator Volume",
         "laser-weapon/Target Wavelength",
         "missile-electronics-suite/Antenna Size",
+        "missile-electronics-suite/Data Link Range",
         "missile-electronics-suite/Proximity Standoff",
         "missile-electronics-suite/Resolution",
         "missile-electronics-suite/Scan Time",
+        "missile-electronics-suite/Seeker Torch Power",
         "missile-launcher/Max Calibre",
         "missile-liquid-engine/Diameter",
         "missile-srb/Diameter",
@@ -93,9 +100,13 @@ public class DesignerSliderTemplateTests
     // Min/max range pairs on a log track (the low property carries the pair).
     static readonly string[] RangeLogScale =
     {
+        "active-sensor/Min Detection Wavelength",
         "missile-electronics-suite/Min Detection Wavelength",
         "passive-sensor/Min Detection Wavelength",
     };
+
+    // Log sliders whose ends follow the detector techs (a sensor band, the fire control's torch wavelength).
+    static readonly string[] TechBoundLogScale = RangeLogScale.Append("beam-fire-control/Torch Wavelength").ToArray();
 
     static readonly string[] ConvertedToWholeNumber =
     {
@@ -174,7 +185,7 @@ public class DesignerSliderTemplateTests
             if (!double.TryParse(property.MinFormula, NumberStyles.Float, CultureInfo.InvariantCulture, out double min))
             {
                 // A sensor band's track ends follow the detector techs; SensorPhase3Tests checks them in a game.
-                Assert.That(RangeLogScale, Does.Contain(key), key + " min is not a plain number");
+                Assert.That(TechBoundLogScale, Does.Contain(key), key + " min is not a plain number");
                 continue;
             }
             Assert.That(min, Is.GreaterThan(0), key);

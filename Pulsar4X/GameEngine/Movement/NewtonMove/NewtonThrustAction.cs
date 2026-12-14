@@ -450,7 +450,11 @@ namespace Pulsar4X.Movement
             Entity frame = _newtonMovedb.SOIParent;
             Vector3 framePosition = frame.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 ourPosition = _entityCommanding.GetDataBlob<PositionDB>().AbsolutePosition - framePosition;
-            Vector3 targetPosition = _targetEntity.GetDataBlob<PositionDB>().AbsolutePosition - framePosition;
+            // A missile steers on its estimate of the target (MissileGuidanceDB.AimPosition), not on where it really is.
+            Vector3 targetAbsolute = _entityCommanding.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var guidance)
+                ? guidance.AimPosition(_entityCommanding, _targetEntity, atDateTime)
+                : _targetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+            Vector3 targetPosition = targetAbsolute - framePosition;
 
             double sampleAge = (atDateTime - _targetSampleTime).TotalSeconds;
             bool haveSample = _hasTargetSample && _targetSampleFrameId == frame.Id && sampleAge > 0;

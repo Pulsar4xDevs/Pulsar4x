@@ -4,6 +4,8 @@ using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Orbital;
+using Pulsar4X.Engine;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.Weapons
 {
@@ -53,6 +55,38 @@ namespace Pulsar4X.Weapons
         /// <summary>Unit facing: burn vector while thrusting, velocity relative to the target while coasting.</summary>
         [JsonProperty] public Vector3 Facing { get; internal set; } = Vector3.UnitX;
 
+        /// <summary>
+        /// The missile steers on <see cref="Estimate"/>, not on the target's true position: every missile launched or
+        /// released since the guidance rework. False for a missile built without one (older saves, some tests): it homes
+        /// on the target itself, as before.
+        /// </summary>
+        [JsonProperty] public bool SteersOnEstimate { get; internal set; }
+        /// <summary>Where the missile thinks its target is (<see cref="MissileGuidanceSources"/>).</summary>
+        [JsonProperty] public TargetEstimate Estimate { get; internal set; } = new();
+        /// <summary>The guidance suite: a data link to the launcher.</summary>
+        [JsonProperty] public bool ParentLink { get; internal set; }
+        /// <summary>Data link range, m.</summary>
+        [JsonProperty] public double LinkRange_m { get; internal set; }
+        /// <summary>An active seeker (its torch is on <see cref="Seeker"/>).</summary>
+        [JsonProperty] public bool ActiveSeeker { get; internal set; }
+        /// <summary>The seeker's receiver (passive or active); null without a seeker.</summary>
+        [JsonProperty] public SensorReceiverAtb? Seeker { get; internal set; }
+        /// <summary>The launching ship's fire control (component id) whose track the data link passes on; null when none (point defence).</summary>
+        [JsonProperty] public string? FireControlId { get; internal set; }
+        /// <summary>Where the estimate came from at the last guidance tick.</summary>
+        [JsonProperty] public MissileGuidanceSource Source { get; internal set; }
+        /// <summary>The last time a seeker or the link updated the estimate.</summary>
+        [JsonProperty] public DateTime LastFixTime { get; internal set; }
+        /// <summary>A seeker or the link has updated the estimate since launch.</summary>
+        [JsonProperty] public bool HasHadFix { get; internal set; }
+        /// <summary>When it went Terminal.</summary>
+        [JsonProperty] public DateTime TerminalSince { get; internal set; }
+        /// <summary>The estimated target position at the last sample, absolute (the steering's range rate).</summary>
+        [JsonProperty] public Vector3 LastAimPosition_m { get; internal set; }
+
+        /// <summary>True when something can update the estimate after launch: a data link or a seeker.</summary>
+        [JsonIgnore] public bool IsGuided => ParentLink || Seeker != null;
+
         [JsonProperty] public bool HasSample { get; internal set; }
         [JsonProperty] public DateTime LastSampleTime { get; internal set; }
         [JsonProperty] public Vector3 LastMissilePosition_m { get; internal set; }
@@ -86,6 +120,30 @@ namespace Pulsar4X.Weapons
             LastSampleTime = db.LastSampleTime;
             LastMissilePosition_m = db.LastMissilePosition_m;
             LastTargetPosition_m = db.LastTargetPosition_m;
+            SteersOnEstimate = db.SteersOnEstimate;
+            Estimate = new TargetEstimate();
+            Estimate.CopyFrom(db.Estimate);
+            ParentLink = db.ParentLink;
+            LinkRange_m = db.LinkRange_m;
+            ActiveSeeker = db.ActiveSeeker;
+            Seeker = db.Seeker;
+            FireControlId = db.FireControlId;
+            Source = db.Source;
+            LastFixTime = db.LastFixTime;
+            HasHadFix = db.HasHadFix;
+            TerminalSince = db.TerminalSince;
+            LastAimPosition_m = db.LastAimPosition_m;
+        }
+
+        /// <summary>
+        /// The estimated position of the target now, absolute; the target's true position for a missile that does not
+        /// steer on an estimate.
+        /// </summary>
+        public Vector3 AimPosition(Entity missile, Entity target, DateTime now)
+        {
+            if (SteersOnEstimate && Estimate.IsValid && missile.Manager != null)
+                return Estimate.AbsolutePositionAt(missile.Manager, now);
+            return target.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
         }
 
         public override object Clone()
