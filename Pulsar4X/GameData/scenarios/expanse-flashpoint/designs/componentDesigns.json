@@ -431,6 +431,28 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "flashpoint-design-fire-control",
+      "Name": "Fire Control 100 kkm",
+      "TemplateId": "beam-fire-control",
+      "Properties": [
+        {
+          "Key": "Range",
+          "Value": 100
+        },
+        {
+          "Key": "Tracking Speed",
+          "Value": 5000
+        },
+        {
+          "Key": "Size vs Range",
+          "Value": 1
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "flashpoint-design-sensor",
       "Name": "Military Sensor Suite",
       "TemplateId": "passive-sensor",

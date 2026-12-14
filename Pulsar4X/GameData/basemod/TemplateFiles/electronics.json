@@ -651,7 +651,22 @@
           "Units": "kg",
           "GuiHint": "None",
           "DataDict": {},
-          "PropertyFormula": "(PropertyValue('Range') + PropertyValue('Tracking Speed') / 100) * PropertyValue('Size vs Range') *  PropertyValue('Size vs TrackingSpeed')"
+          "DescriptionFormula": "'The director (range and tracking) plus 1 kg per kW of torch, as the active sensor'",
+          "PropertyFormula": "(PropertyValue('Range') + PropertyValue('Tracking Speed') / 100) * PropertyValue('Size vs Range') *  PropertyValue('Size vs TrackingSpeed') + PropertyValue('Torch Power') / 1000"
+        },
+        {
+          "Name": "Power Draw",
+          "Units": "kW",
+          "DescriptionFormula": "'The torch at 25 % efficiency, as the active sensor: 4 kW drawn per kW of torch, plus 0.01 kW for its 1 m² receiver. It draws all the time the component is on. Twice the range is 16 times the draw.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.01 + PropertyValue('Torch Power') / 1000 * 4"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
           "Name": "Torch Wavelength",

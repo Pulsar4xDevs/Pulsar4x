@@ -78,11 +78,14 @@ public class CrewFormulaTests
     {
         // The stock designs (warp-tech componentDesigns.json): the laser takes the template defaults.
         var laser = Design("laser-weapon");
-        var fireControl = Design("beam-fire-control", ("Range", 100), ("Tracking Speed", 5000), ("Size vs Range", 1));
+        var fireControl = Design("beam-fire-control", ("Range", 10), ("Tracking Speed", 5000), ("Size vs Range", 1));
         Assert.That(laser.MassPerUnit, Is.EqualTo(10100), "the stock laser's mass is unchanged");
         Assert.That(laser.CrewReq, Is.EqualTo(5), "Max(2, 0.02 x mass^0.6); was 10,100");
-        Assert.That(fireControl.MassPerUnit, Is.EqualTo(150));
-        Assert.That(fireControl.CrewReq, Is.EqualTo(1), "Max(1, 0.05 x mass^0.6); was 150, then 4");
+        Assert.That(fireControl.MassPerUnit, Is.EqualTo(60), "director 60 kg; its 10 kkm torch (89 W) adds 0.09 kg");
+        Assert.That(fireControl.CrewReq, Is.EqualTo(1), "Max(1, 0.05 x mass^0.6)");
+        // The torch weighs 1 kg/kW: at 100 kkm it is about 0.89 MW at the start techs, so the director is about a tonne.
+        var longRange = Design("beam-fire-control", ("Range", 100), ("Tracking Speed", 5000), ("Size vs Range", 1));
+        Assert.That(longRange.MassPerUnit, Is.InRange(1000, 1100), "150 kg director + 0.89 MW torch at 1 kg/kW");
 
         // Bigger guns and directors need more crew, but less per kg.
         var small = Design("laser-weapon", ("Power Input", 10000), ("Chamber Volume", 500), ("Radiator Volume", 500));
