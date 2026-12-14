@@ -213,6 +213,7 @@ namespace Pulsar4X.Ships.Shapes
                 },
                 Zones = spec.Zones.Select(CopyZone).ToList(),
                 Hardpoints = spec.Hardpoints.Select(h => new ShapeHardpoint { Id = h.Id, Kind = h.Kind, X = h.X, Y = h.Y, Faces = h.Faces }).ToList(),
+                Site = spec.Site == null ? null : new ShapeSite { Kind = spec.Site.Kind, HeightM = spec.Site.HeightM, AreaProperty = spec.Site.AreaProperty },
             };
         }
 
@@ -387,7 +388,7 @@ namespace Pulsar4X.Ships.Shapes
                     ["Faces"] = hardpoint.Faces.ToString(),
                 });
             }
-            return new JObject
+            var result = new JObject
             {
                 ["Envelope"] = new JObject { ["Aspect"] = Number(spec.Envelope.Aspect) },
                 ["Placement"] = new JObject
@@ -396,9 +397,21 @@ namespace Pulsar4X.Ships.Shapes
                     ["Faces"] = spec.Placement.Faces.ToString(),
                     ["ClearArcDeg"] = WholeOrNumber(spec.Placement.ClearArcDeg),
                 },
-                ["Zones"] = zones,
-                ["Hardpoints"] = hardpoints,
             };
+            if (spec.Site != null)
+            {
+                var site = new JObject
+                {
+                    ["Kind"] = spec.Site.Kind,
+                    ["HeightM"] = WholeOrNumber(spec.Site.HeightM),
+                };
+                if (spec.Site.AreaProperty != null)
+                    site["AreaProperty"] = spec.Site.AreaProperty;
+                result["Site"] = site;
+            }
+            result["Zones"] = zones;
+            result["Hardpoints"] = hardpoints;
+            return result;
         }
 
         static JValue Number(double value) => new(Math.Round(value, JsonDigits));

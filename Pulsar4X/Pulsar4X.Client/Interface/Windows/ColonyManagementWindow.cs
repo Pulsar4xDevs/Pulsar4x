@@ -20,6 +20,7 @@ namespace Pulsar4X.Client
 
         private ColonyProductionDisplay? _productionDisplay;
         private ColonyConstructionDisplay? _constructionDisplay;
+        private ColonyLayoutDisplay? _layoutDisplay;
         private int _logShownId = -1;
         private readonly ShipFireControlDisplay _defences = new();
         private int _logShownCount = -1;
@@ -335,6 +336,13 @@ namespace Pulsar4X.Client
                     ImGui.TextColored(Styles.DescriptiveColor,
                         "The colony's fire controls engage hostile ships in reach on their own; a target set here is kept while it stays in reach.");
                     _defences.Display(selectedSystem, selectedColony, defences, command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ImGui.EndTabItem();
+                }
+                // Only the owner is sent the layout, so the tab shows for own colonies only.
+                if (selectedColony.GetView<ColonyLayoutView>() is { } layout && ImGui.BeginTabItem("Layout"))
+                {
+                    _layoutDisplay ??= new ColonyLayoutDisplay();
+                    _layoutDisplay.Display(selectedColony.Id, layout);
                     ImGui.EndTabItem();
                 }
                 if (tabs.HasFlag(ForeignEntities.ColonyTabs.Log))

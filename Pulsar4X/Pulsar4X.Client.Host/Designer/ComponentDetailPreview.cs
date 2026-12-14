@@ -40,12 +40,14 @@ namespace Pulsar4X.Client
             var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
             var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
 
-            ImGui.Text(ComponentDetailPreviewMath.DimensionText(footprint));
+            ImGui.Text(spec.Site != null ? ComponentDetailPreviewMath.SiteDimensionText(footprint) : ComponentDetailPreviewMath.DimensionText(footprint));
             ImGui.SameLine();
             ImGui.TextColored(Styles.DescriptiveColor, "   " + ComponentDetailPreviewMath.ExposureLabel(spec, ownShape));
             if (!ownShape)
             {
-                ImGui.TextColored(Styles.DescriptiveColor, "No shape spec: showing the default the Ship Designer uses.");
+                ImGui.TextColored(Styles.DescriptiveColor, spec.Site != null
+                    ? "No shape spec: showing the default facility building the colony layout uses."
+                    : "No shape spec: showing the default the Ship Designer uses.");
             }
 
             var avail = ImGui.GetContentRegionAvail();
@@ -119,7 +121,8 @@ namespace Pulsar4X.Client
             }
 
             // Labels and scale bar.
-            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), "<- nose   port v");
+            // A ground installation is a plan of its lot: the shape's fore is east, its port north.
+            draw.AddText(origin + new Vector2(6, 4), U32(new Vector4(0.85f, 0.85f, 0.85f, 1)), spec.Site != null ? "<- east   north v" : "<- nose   port v");
             string gridText = $"grid {ComponentDetailPreviewMath.Metres(ComponentDetailPreviewMath.GridFadeFor(scale.SpanM).LabelStepM)}";
             var gs = ImGui.CalcTextSize(gridText);
             draw.AddText(new Vector2(origin.X + size.X - gs.X - 6, origin.Y + 4), U32(Styles.DescriptiveColor), gridText);

@@ -45,6 +45,30 @@ namespace Pulsar4X.Ships.Shapes
             return new ComponentShapeSpec { Zones = { wall, hollow } };
         }
 
+        /// <summary>
+        /// Fallback for a ground installation template without a Shape block: a building in the middle of its lot inside a
+        /// perimeter wall. The wall gets a fifth of each resource, the building the rest.
+        /// </summary>
+        public static ComponentShapeSpec Facility(IReadOnlyDictionary<string, long> resourceCost)
+        {
+            var wall = Default(resourceCost).Zones[0];
+            wall.Id = "perimeter-wall";
+            wall.Op = ZoneOp.Shell;
+            wall.Thickness = 0.03;
+            var ids = wall.Resources.Keys.ToList();
+            foreach (var id in ids)
+                wall.Resources[id] *= 0.2;
+            var building = new ShapeZone { Id = "building", X = 0.2, W = 0.6, H = 0.6 };
+            foreach (var id in ids)
+                building.Resources[id] = wall.Resources[id] * 4;
+            return new ComponentShapeSpec
+            {
+                Envelope = { Aspect = 1.4 },
+                Site = new ShapeSite(),
+                Zones = { wall, building },
+            };
+        }
+
         /// <summary>Problems with a spec: empty or repeated zone ids, zones outside the envelope, bad shares. Empty when fine.</summary>
         public static List<string> Validate(ComponentShapeSpec spec)
         {
@@ -55,6 +79,8 @@ namespace Pulsar4X.Ships.Shapes
                 problems.Add("Placement.ClearArcDeg must be 0..360");
             if (spec.Zones.Count == 0)
                 problems.Add("no zones");
+            if (spec.Site != null && !(spec.Site.HeightM > 0 && double.IsFinite(spec.Site.HeightM)))
+                problems.Add("Site.HeightM must be a finite number above 0");
 
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var zone in spec.Zones)

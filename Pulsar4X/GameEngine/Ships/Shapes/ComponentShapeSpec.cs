@@ -17,6 +17,29 @@ namespace Pulsar4X.Ships.Shapes
         /// <summary>Zones in paint order: where zones overlap, a later zone covers an earlier one.</summary>
         public List<ShapeZone> Zones { get; set; } = new();
         public List<ShapeHardpoint> Hardpoints { get; set; } = new();
+
+        /// <summary>
+        /// Set for a ground installation: the plan is then top-down (X east, Y north) and sized from the ground the facility
+        /// covers instead of a cube of its volume. Null for ship parts.
+        /// </summary>
+        public ShapeSite? Site { get; set; }
+    }
+
+    /// <summary>
+    /// How a ground installation sits on a colony: what kind of facility it is and how much ground it covers.
+    /// Its plan area is the design property <see cref="AreaProperty"/> when it has one, else Volume / <see cref="HeightM"/>;
+    /// its length over width is the envelope's Aspect. See <c>FacilityFootprints</c>.
+    /// </summary>
+    public class ShapeSite
+    {
+        /// <summary>Kind of facility for the colony view: "mine", "industry", "power", "habitat"... Any word is allowed.</summary>
+        public string Kind { get; set; } = "";
+
+        /// <summary>Height of the structure, metres.</summary>
+        public double HeightM { get; set; } = 10;
+
+        /// <summary>Optional design property that is the plan area in m² (a mine's or a solar farm's Area). Null: Volume / HeightM.</summary>
+        public string? AreaProperty { get; set; }
     }
 
     public class ShapeEnvelope
