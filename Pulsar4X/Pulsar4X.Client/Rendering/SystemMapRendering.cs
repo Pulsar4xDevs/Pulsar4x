@@ -339,7 +339,8 @@ namespace Pulsar4X.Client.Rendering
                 var (bodyLength, bodyDiameter) = TrueScaleOutline.MissileDimensions(
                     projectile.BodyLengthM, projectile.BodyRadiusM, entity.GetView<MassVolumeView>()?.MassKg ?? 0);
                 AddEntityIcon(entity, new ProjectileIcon(position, underThrust: entity.HasView<NewtonMoveView>(),
-                    bodyLength, bodyDiameter, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity)));
+                    bodyLength, bodyDiameter, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
+                    projectile.BodyOutlineM as double[] ?? projectile.BodyOutlineM?.ToArray(), projectile.SectionSeamsM, projectile.ExternalParts));
             }
 
             if (entity.GetView<BeamView>() is { } beam)

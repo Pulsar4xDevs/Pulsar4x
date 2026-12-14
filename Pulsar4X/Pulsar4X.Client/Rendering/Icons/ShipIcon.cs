@@ -593,30 +593,56 @@ namespace Pulsar4X.Client
                 Shapes.Add(_flame);
         }
 
-        // True-scale body outline (cylinder + nose cone), drawn over the generic icon once zoomed in far enough.
+        // True-scale missile, drawn like a ship's true-scale hull (see ShipIcon) once zoomed in far enough: the design's casing
+        // outline (or a generic body from its size), shaded as a lit cylinder, with its section seams and outside parts (nozzle,
+        // fins). Outline, seams and parts are shared per design and their meshes cached, so a frame only transforms vertices.
         double[]? _body;
+        IReadOnlyList<double>? _seams;
+        IReadOnlyList<ExternalPartShape>? _parts;
         double[]? _bodyFlame;
         double _bodyLengthM;
         (byte r, byte g, byte b) _tint;
         Func<double?>? _headingSource;
         double _lastHeading = Math.PI / 2;
+        double _blend;
+        double _detail;
+        Shape[]? _outlineShapes;
+        HullMesh? _mesh;
+        SDL.Vertex[]? _meshVertices;
+        SDL.Vertex[][]? _partVertices;
+        List<double>? _spine;
+        // Missile frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
+        double _cos, _sin, _ppm, _cx, _cy;
 
-        /// <summary>Snapshot constructor with the missile's body size in metres, tint and a nose-heading source.</summary>
+        /// <summary>
+        /// Snapshot constructor with the missile's body size in metres, tint, a nose-heading source and, when the snapshot has
+        /// them, the design's plan outline, section seams and outside parts (see <see cref="ProjectileView"/>). Without an
+        /// outline a generic body of the given size is drawn.
+        /// </summary>
         public ProjectileIcon(IPosition position, bool underThrust, double bodyLengthM, double bodyDiameterM,
-            (byte r, byte g, byte b) tint, Func<double?>? headingSource) : this(position, underThrust)
+            (byte r, byte g, byte b) tint, Func<double?>? headingSource, double[]? bodyOutlineM = null,
+            IReadOnlyList<double>? sectionSeamsM = null, IReadOnlyList<ExternalPartShape>? externalParts = null) : this(position, underThrust)
         {
-            if (bodyLengthM > 0 && bodyDiameterM > 0)
+            if (bodyOutlineM != null && bodyOutlineM.Length >= 6)
+            {
+                var (length, width) = TrueScaleOutline.Extent(bodyOutlineM);
+                _body = bodyOutlineM;
+                _bodyLengthM = length;
+                _seams = sectionSeamsM;
+                _parts = externalParts;
+                if (underThrust)
+                    _bodyFlame = TrueScaleOutline.MissileFlame(length, width);
+            }
+            else if (bodyLengthM > 0 && bodyDiameterM > 0)
             {
                 _bodyLengthM = bodyLengthM;
-                _body = TrueScaleOutline.MissileOutline(bodyLengthM, bodyDiameterM);
+                _body = TrueScaleOutline.SharedMissileOutline(bodyLengthM, bodyDiameterM);
                 if (underThrust)
                     _bodyFlame = TrueScaleOutline.MissileFlame(bodyLengthM, bodyDiameterM);
             }
             _tint = tint;
             _headingSource = headingSource;
         }
-
-
 
         void BasicShape()
         {
@@ -688,42 +714,176 @@ namespace Pulsar4X.Client
 
         void AddOutline(Camera camera)
         {
+            _outlineShapes = null;
+            _blend = 0;
+            _detail = 0;
             if (_body == null)
                 return;
             double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
             double blend = TrueScaleOutline.Blend(_bodyLengthM, ppm, TrueScaleOutline.MissileMinLengthPx);
             if (blend <= 0)
                 return;
+            _blend = blend;
             var h = _headingSource?.Invoke();
             if (h.HasValue)
                 _lastHeading = h.Value;
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
 
-            // The generic icon fades out as the outline fades in.
-            var shapes = new System.Collections.Generic.List<Shape>(DrawShapes.Length + 2);
+            // The generic icon fades out as the true-scale drawing fades in.
+            var faded = new List<Shape>(DrawShapes.Length);
             if (blend < 1)
             {
                 foreach (var s in DrawShapes)
                 {
                     var c = s.Color;
                     c.A = TrueScaleOutline.ScaleAlpha(c.A, 1 - blend);
-                    shapes.Add(new Shape { Points = s.Points, Color = c });
+                    faded.Add(new Shape { Points = s.Points, Color = c });
                 }
             }
-            shapes.Add(new Shape
+            DrawShapes = faded.ToArray();
+
+            var outline = new List<Shape>(2)
             {
-                Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y),
-                Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
-            });
+                new Shape
+                {
+                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading, ppm, centre.X, centre.Y),
+                    Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
+                },
+            };
             if (_bodyFlame != null)
             {
-                shapes.Add(new Shape
+                outline.Add(new Shape
                 {
                     Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading, ppm, centre.X, centre.Y),
                     Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
                 });
             }
-            DrawShapes = shapes.ToArray();
+            _outlineShapes = outline.ToArray();
+
+            _cos = Math.Cos(_lastHeading);
+            _sin = Math.Sin(_lastHeading);
+            _ppm = ppm;
+            _cx = centre.X;
+            _cy = centre.Y;
+            _detail = HullDetail.Blend(_bodyLengthM * ppm);
+
+            _mesh ??= HullMesh.For(_body);
+            _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
+            float alpha = (float)blend;
+            for (int i = 0; i < _mesh.VertexCount; i++)
+            {
+                var (r, g, b) = HullShading.Colour(_mesh.Shade[i], _tint);
+                _meshVertices[i] = new SDL.Vertex
+                {
+                    Position = ToScreen(_mesh.Positions[2 * i], _mesh.Positions[2 * i + 1]),
+                    Color = new SDL.FColor { R = r, G = g, B = b, A = alpha },
+                };
+            }
+
+            if (_detail <= 0)
+                return;
+            _spine ??= HullDetail.Spine(_body);
+            if (_parts == null || _parts.Count == 0)
+                return;
+            _partVertices ??= new SDL.Vertex[_parts.Count][];
+            float partAlpha = (float)(blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var mesh = PartMesh.For(part);
+                var verts = _partVertices[p] ??= new SDL.Vertex[mesh.VertexCount];
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    var (r, g, b) = ExternalPartShading.Colour(part.Kind, mesh.Shade[i], mesh.Lip[i]);
+                    verts[i] = new SDL.Vertex
+                    {
+                        Position = ToScreen(mesh.Positions[2 * i], mesh.Positions[2 * i + 1]),
+                        Color = new SDL.FColor { R = r, G = g, B = b, A = partAlpha },
+                    };
+                }
+            }
+        }
+
+        // A missile-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
+        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        {
+            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
+            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm),
+        };
+
+        public override void Draw(IntPtr rendererPtr, Camera camera)
+        {
+            base.Draw(rendererPtr, camera);
+            if (_outlineShapes == null)
+                return;
+            DrawTrueScale(rendererPtr, camera);
+            var iconShapes = DrawShapes;
+            DrawShapes = _outlineShapes;
+            base.Draw(rendererPtr, camera);
+            DrawShapes = iconShapes;
+        }
+
+        // The shaded casing, its seams and spine, and the outside parts over it, as the ship icon draws a hull.
+        void DrawTrueScale(IntPtr renderer, Camera camera)
+        {
+            if (_mesh == null || _meshVertices == null)
+                return;
+            SDL.GetRenderDrawBlendMode(renderer, out var oldMode);
+            SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+            SDL.RenderGeometry(renderer, IntPtr.Zero, _meshVertices, _meshVertices.Length, _mesh.Indices, _mesh.Indices.Length);
+            if (_detail > 0)
+            {
+                double a = _blend * _detail;
+                DrawSegments(renderer, camera, _seams, (28, 30, 36), TrueScaleOutline.ScaleAlpha(140, a));
+                DrawSegments(renderer, camera, _spine, (190, 196, 206), TrueScaleOutline.ScaleAlpha(55, a));
+                DrawParts(renderer, camera);
+            }
+            SDL.SetRenderDrawBlendMode(renderer, oldMode);
+        }
+
+        void DrawParts(IntPtr renderer, Camera camera)
+        {
+            if (_parts == null || _partVertices == null)
+                return;
+            byte edgeAlpha = TrueScaleOutline.ScaleAlpha(200, _blend * _detail);
+            for (int p = 0; p < _parts.Count; p++)
+            {
+                var part = _parts[p];
+                var verts = _partVertices[p];
+                if (verts == null || verts.Length < 3)
+                    continue;
+                var triangles = PartMesh.For(part).Indices;
+                SDL.RenderGeometry(renderer, IntPtr.Zero, verts, verts.Length, triangles, triangles.Length);
+                var (r, g, b) = ExternalPartColours.Edge(part.Kind);
+                SDL.SetRenderDrawColor(renderer, r, g, b, edgeAlpha);
+                PolylineBatch.Begin(renderer, camera);
+                var poly = part.PolygonM;
+                int n = poly.Length / 2;
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    var u = ToScreen(poly[2 * i], poly[2 * i + 1]);
+                    var v = ToScreen(poly[2 * j], poly[2 * j + 1]);
+                    PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+                }
+                PolylineBatch.Flush();
+            }
+        }
+
+        // Missile-frame line segments as x0,y0,x1,y1 quads.
+        void DrawSegments(IntPtr renderer, Camera camera, IReadOnlyList<double>? segments, (byte r, byte g, byte b) colour, byte alpha)
+        {
+            if (segments == null || alpha == 0)
+                return;
+            SDL.SetRenderDrawColor(renderer, colour.r, colour.g, colour.b, alpha);
+            PolylineBatch.Begin(renderer, camera);
+            for (int i = 0; i + 3 < segments.Count; i += 4)
+            {
+                var u = ToScreen(segments[i], segments[i + 1]);
+                var v = ToScreen(segments[i + 2], segments[i + 3]);
+                PolylineBatch.Add(u.X, u.Y, v.X, v.Y);
+            }
+            PolylineBatch.Flush();
         }
 
     }

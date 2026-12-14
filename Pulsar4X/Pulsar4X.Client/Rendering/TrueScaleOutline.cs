@@ -83,6 +83,26 @@ namespace Pulsar4X.Client.Rendering
             return closed;
         }
 
+        // Generic outlines by body size, so a missile without a design outline does not get a fresh array (and hull mesh) each
+        // time its icon is rebuilt. Missile sizes are few; the cache is cleared if it ever grows past MaxSharedOutlines.
+        static readonly System.Collections.Generic.Dictionary<(double, double), double[]> SharedOutlines = new();
+        const int MaxSharedOutlines = 256;
+
+        /// <summary><see cref="MissileOutline"/>, one array per body size, shared by every caller asking for that size.</summary>
+        public static double[] SharedMissileOutline(double lengthM, double diameterM)
+        {
+            lock (SharedOutlines)
+            {
+                if (SharedOutlines.TryGetValue((lengthM, diameterM), out var outline))
+                    return outline;
+                if (SharedOutlines.Count >= MaxSharedOutlines)
+                    SharedOutlines.Clear();
+                outline = MissileOutline(lengthM, diameterM);
+                SharedOutlines[(lengthM, diameterM)] = outline;
+                return outline;
+            }
+        }
+
         /// <summary>An exhaust flame behind the body, as a closed outline (flat x,y metres), for a missile under thrust.</summary>
         public static double[] MissileFlame(double lengthM, double diameterM)
         {

@@ -90,6 +90,18 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void SharedMissileOutline_IsOneArrayPerBodySize()
+        {
+            // A missile without a design outline is drawn from its size; its icon is rebuilt every tick, so the outline (and the
+            // hull mesh cached on it) must not be a fresh array each time.
+            var a = TrueScaleOutline.SharedMissileOutline(2.0, 0.3);
+            Assert.That(TrueScaleOutline.SharedMissileOutline(2.0, 0.3), Is.SameAs(a));
+            Assert.That(TrueScaleOutline.SharedMissileOutline(2.5, 0.3), Is.Not.SameAs(a));
+            Assert.That(a, Is.EqualTo(TrueScaleOutline.MissileOutline(2.0, 0.3)));
+            Assert.That(HullMesh.For(a), Is.SameAs(HullMesh.For(TrueScaleOutline.SharedMissileOutline(2.0, 0.3))));
+        }
+
+        [Test]
         public void ToScreen_HeadingEast_NoseGoesRight_PortGoesUpScreen()
         {
             // +X nose at heading 0 -> screen right; +Y port -> world up -> screen y smaller.
