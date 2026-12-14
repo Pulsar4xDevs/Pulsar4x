@@ -1,6 +1,6 @@
 # Sensor rework
 
-Status: phases 1, 2, 3 and 3b built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
+Status: phases 1, 2, 3 and 3b built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Jon's answers to the phase 3b questions (band gaps refused, process heat from energy, a ship IR sensor) built 2026-12-15: see "Phase 3c, as built". Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
 
 The trigger: the doom asteroid was never a sensor contact. It was only "seen" through a 0.5 AU proximity rule in `DoomAsteroidComms.CanSee`. Phase 1 makes passive sensors see rocks and hulls by the starlight they reflect. The doom asteroid is now found by a normal sensor contact.
 
@@ -262,6 +262,62 @@ Ships still have no IR signature (phase 2b), so the Thermal Scanner sees colonie
   - `TechTreeFoundationTests.TheRoots_…` and `TheTree_HasNoCycle_…`. These fail the same way on the base `6103cb167` (`tech-compressed-air`).
   - `CombatMapFixesTests.OneHourStep_OfTheCeresFight_…` times out at 10 minutes, with and without this work (see agent-notes).
 
+## Jon's answers to the phase 3b questions (2026-12-15)
+
+These were open questions 1-3 after phase 3b (the job brief called them the phase 4 questions; they are not the proposed "Phase 4: star glare" below).
+
+1. **Band gaps:** the designer's wavelength range slider greys out the stretches no researched detector covers and keeps the handles out of them (snap to the nearest covered edge); a band may not span a gap. The missile seeker gets the same. The server refuses such a design, so it cannot be made through commands. Other users of the slider are unaffected.
+2. **Process heat:** no arbitrary factor 10. Heat from energy: all electricity a colony draws ends as heat once (no double counting of installation and production-line draw), plus the energy of fuel or chemical inputs a recipe burns if the data models it; if not, a documented factor 3 on production-line draw.
+3. **Ship IR sensor:** give the Warp Tech start a small IR sensor design now, in the design lists; do not force it onto existing ship designs.
+
+## Phase 3c, as built (2026-12-15)
+
+**Band gaps** (`RangeGap`, `ComponentTemplatePropertyBlueprint.GapMinFormula`/`GapMaxFormula`, `ComponentDesignProperty.SetGap`, `ComponentDesigner.RangeGapProblem`).
+- A `GuiSelectionMinMaxRange` property may declare one uncovered stretch of its track, `GapMinFormula` to `GapMaxFormula`; there is no gap when either is missing or GapMax is not above GapMin. Templates without them (the infrastructure gravity and pressure windows) are unchanged.
+- The passive sensor, the active sensor and the missile seeker declare the stretch between the top of the infrared chain (HgCdTe 14 µm, InSb 5.5 µm, InGaAs 1.7 µm or silicon 1,100 nm) and 1 mm, open only while `tech-detector-radio` is researched and `tech-detector-bolometer` is not. That is the only gap the detector techs can make: UV and the infrared chain join silicon without a break.
+- The rule (`RangeGap`): no handle inside the gap, and the band lies wholly below or wholly above it.
+- **Designer slider** (`ComponentDesignDisplay.GuiHintMinMaxRange`): the gap is drawn as a grey block on the track with a tooltip. A dragged or typed handle that lands in it snaps to the nearer edge (by ratio on a log track), and a handle cannot pass the gap while the other handle is on the far side. Dragging the bar between the handles moves the whole band; when the band would touch the gap it sits against the near edge until its middle passes the gap's middle (geometric on a log track), then jumps to the far side at the same width. That jump is the only way across: the widest band (Δλ/λ = tech fraction) is far narrower than the gap. A loaded design already in the gap shows a red line under the slider.
+- **Server** (`CommandTranslator.TranslateCreateComponentDesign`): after replaying the inputs, `RangeGapProblem` checks every enabled range pair; a band in or across a gap is refused with the reason. A seeker with neither seeker box ticked has its band disabled and is not checked.
+- Designs loaded from JSON and old saves are not checked; such a design keeps working at its Detector Coverage, which stays as it was (now only an older design's penalty).
+- The fire control's single **Torch Wavelength** slider (over the same detector range) is not gap-aware (open question 1).
+
+**Process heat from energy** (`SensorProfileTools.ColonyHeat_W`, `ProcessFuelFactor` = 3; `ProcessHeatFactor` 10 removed). What the game data models:
+- Recipes (`materials.json`) and designs carry an `EnergyCost` in kWh: the job's electricity, spent inside the line's process capacity (`IndustryTools.LineEnergyBudget_kWh`), so it is already in the line's draw.
+- Recipe inputs do not say which are burnt and which end up in the product (hydrocarbons are carbon fibre's and RP-1's feedstock and 1 % of stainless steel), and nothing but power-plant fuel (`PowerPlantAtb.LHV_MJperKg`) has a heating value.
+
+So fuel burnt in production is not modelled, and the stand-in is used: a production line burns **3 ×** its current draw as fuel (heavy industry gets most of its energy from fuel, not electricity), on top of the draw itself. Every term now counts energy once:
+
+| part | rule | Earth (Warp Tech start) |
+|---|---|---|
+| people | × 10 kW (homes, transport; includes household power) | 8.0e7 W |
+| installations' draw | each grid line's current draw × its tier's satisfaction, once; production lines are in their design's line; the life-support line (8.1e4 W) is skipped because it is household power, already in the people's figure | 3.56e6 W, of which production lines 1.2e6 W |
+| production lines' fuel | 3 × their draw | 3.6e6 W |
+| grid loss (new) | served × (1/grid efficiency - 1), 0.92 at the start | 3.2e5 W |
+| fuel plants' loss | output × (1/η - 1), at demand / delivered | 8.0e6 W |
+| **total** | | **9.55e7 W** (phase 3b: 1.04e8 W; phase 3: 9.15e7 W) |
+
+City lights stay 1 % of the total: 9.55e5 W. Earth is still led by its population; Earth's industry is small at the start (1.2 MW of production lines).
+
+**Ship IR sensor.** New Warp Tech design **Thermal Sensor T10** (`default-design-thermal-sensor-t10`, `warp-tech-start/designs/componentDesigns.json`): passive sensor, 10 m², 7-14 µm (HgCdTe, the 300 K peak is 9.7 µm), 1 MP, 3,600 s; 91 kg, 0.1 kW (the S50 is 5.5 m², 90 kg). Threshold 7.1e-13 W/m², close to the S50's 8.1e-13. It is in Earth's design list and the two Ceres companies' lists (Strata Survey, Lode Mining), next to the S50. No stock ship carries it: the Warp Tech ship layouts are full, and ships have no IR signature until phase 2b, so it would see only colonies today.
+
+### Ranges after phase 3c (Warp Tech start)
+
+Optical numbers are unchanged from phase 3b. The 300 K hull is what a ship's skin would radiate once ships have IR signatures (phase 2b): the fire-control reference hull (300 m² cross section, a sphere of 1,200 m²) at emissivity 0.9, 4.96e5 W, with the colony's blackbody waveform. Ships do not emit it yet.
+
+| | Earth's Passive Scanner | Ship S50 | Earth's Thermal Scanner | **Thermal Sensor T10** |
+|---|---|---|---|---|
+| 1 km rock, sunlight | 0.394 AU | 2.02 million km | blind | blind |
+| hulls by reflection | 0.0016-0.0183 AU | 8,000-93,600 km | blind | blind |
+| Earth colony lights (9.55e5 W) | 0.0274 AU | 179,000 km | out of band | out of band |
+| Earth colony waste heat (9.55e7 W) | out of band | out of band | 0.338 AU | **2.26 million km (0.015 AU)** |
+| 1,000,000-person colony (1e10 W, people only) | out of band | out of band | 3.46 AU | **23 million km (0.155 AU)** |
+| 300 K hull (4.96e5 W) | out of band | out of band | 0.0244 AU (3.6 million km) | **163,000 km** |
+
+### Tests (phase 3c)
+
+- New: `SensorBandGapTests`: the `RangeGap` rules (snap, clamp, the band's jump, the problem text); no gap without radio; with radio and no Bolometers the passive sensor's and the seeker's gap is 14,000 nm to 1 mm; the server accepts a 7-14 µm band and a 1-1.5 mm band and refuses a band in the gap, a band with one edge in it, and a seeker band in it; Bolometers make the refused band acceptable.
+- Updated: `SensorPhase3Tests.ColonyHeat_…` (people, draw without the life-support line, production lines' fuel at 3 ×, grid loss, plant loss); `SensorPhase2Tests.Ranges_…` (a T10 column, the 300 K hull and million-person colony rows; the T10 hears Earth further than the S50 sees it, and the warm hull at 10,000 to 1,000,000 km).
+
 ## Proposed phases (not built)
 
 **Phase 2b: thermal (IR) signatures and IR sensors.**
@@ -501,19 +557,22 @@ A guided missile in Terminal with no fix for 60 s self-destructs ("lost track of
 
 ## Open questions for Jon
 
-The phase 3 questions are answered above ("Jon's answers to the phase 3 questions"). New:
+The phase 3 and phase 3b questions are answered above. New, from phase 3c (2026-12-15):
 
-1. **The gap below radio.** A band in the gap between the infrared detectors and 1 mm is blind: Detector Coverage scales Efficiency. The designer lets the player make such a design and shows the coverage. Should creating it be refused instead? That needs a validation hook in the designer and in `CreateComponentDesignCommand`.
-2. **Process heat factor.** 10 × a production line's draw puts Earth at 1.04e8 W, still led by its 8,000 people (8e7 W). Is that loud enough for industry, or should the factor be higher, or per industry type (a refinery hotter than a shipyard)?
-3. **Warp Tech sensors.** Earth gets one 7-14 µm Thermal Scanner (5,000 m²). It hears Earth-sized colonies at about 0.35 AU and a 1,000,000-person colony at several AU. The S50 stays optical. Should ships also get a small IR design at the start, now or with phase 2b (ship IR signatures)?
+1. **Fire control Torch Wavelength.** It is a single slider over the same detector range and can still sit in the gap below radio (a torch with no detector to hear its echo). Make it gap-aware too?
+2. **Old designs in a gap.** Designs from JSON or old saves are not checked; they keep working at their Detector Coverage penalty. Refuse them on load instead?
+3. **Crossing the gap.** Dragging the band's bar makes it jump across once its middle passes the gap's middle. Is that the feel you want, or should crossing need a typed value?
+4. **Process fuel per industry.** The factor 3 is one number for factories, refineries and shipyards. Should recipes carry their own fuel energy (which inputs are burnt, and a heating value), or the factor be per industry type?
+5. **Grid loss and life support.** The colony heat now adds the grid's transmission loss and leaves out the life-support line (it is household power inside 10 kW per person). Agreed?
+6. **T10 on ships.** No stock ship carries the Thermal Sensor T10. Refit some (surveyors, the gunship) when ships get IR signatures (phase 2b)?
 
 From the missile and fire-control rework (2026-12-15):
 
-4. **Active lock required?** `FireControlTracking.RequireActiveLock` is true: weapons fire only on the fire control's own torch lock. False would let a faction contact do.
-5. **Fire control torch cost.** Its torch adds no mass or power draw, so old designs keep their mass (and the crew tests theirs). Should the torch draw power (as the active sensor's does, 4 W per W) and weigh 1 kg/kW?
-6. **Torch pointing.** Everyone hears the torch at main-beam strength (no sidelobes, no pointing). Should only listeners in the beam hear it at full strength?
-7. **Missiles have no sensor profile.** Point defence and retargeting see a missile by the map's ordnance rule (aimed at you, or fired by a ship you see); seekers cannot see missiles, so an interceptor with a seeker and no link coasts on its launch estimate. Give missiles a profile (hull reflection, plume while burning)?
-8. **Dumbfire is now truly dumb.** It flies at the launch intercept point. Expanse ordnance is all dumbfire and fights at about 10 km, so it still hits a target that holds course; one that manoeuvres after launch is missed. Should the Expanse Torpedo get a data link?
-9. **Seeker scan time** is ignored: a seeker updates every guidance tick. Should Scan Time gate it?
-10. **Planetary defence auto-targeting** still picks from `HostileShipsNear`, not contacts.
-11. **Cue window and track age.** 600 s cue without a contact and 30 s maximum track age at launch are guesses.
+7. **Active lock required?** `FireControlTracking.RequireActiveLock` is true: weapons fire only on the fire control's own torch lock. False would let a faction contact do.
+8. **Fire control torch cost.** Its torch adds no mass or power draw, so old designs keep their mass (and the crew tests theirs). Should the torch draw power (as the active sensor's does, 4 W per W) and weigh 1 kg/kW?
+9. **Torch pointing.** Everyone hears the torch at main-beam strength (no sidelobes, no pointing). Should only listeners in the beam hear it at full strength?
+10. **Missiles have no sensor profile.** Point defence and retargeting see a missile by the map's ordnance rule (aimed at you, or fired by a ship you see); seekers cannot see missiles, so an interceptor with a seeker and no link coasts on its launch estimate. Give missiles a profile (hull reflection, plume while burning)?
+11. **Dumbfire is now truly dumb.** It flies at the launch intercept point. Expanse ordnance is all dumbfire and fights at about 10 km, so it still hits a target that holds course; one that manoeuvres after launch is missed. Should the Expanse Torpedo get a data link?
+12. **Seeker scan time** is ignored: a seeker updates every guidance tick. Should Scan Time gate it?
+13. **Planetary defence auto-targeting** still picks from `HostileShipsNear`, not contacts.
+14. **Cue window and track age.** 600 s cue without a contact and 30 s maximum track age at launch are guesses.

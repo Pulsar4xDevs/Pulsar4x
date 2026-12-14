@@ -182,3 +182,7 @@ Options (none applied, and the numbers below are balance changes that Tweaker sh
 ### Ceres fight: point defence shoots down every missile, so the save/load tests fail
 
 2026-12-15. `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_…` (no detonation after the load) and `MidCombatSave_WithMissilesInFlight_…` (no missile in flight at 15 s) fail the same way at `a8e73494e` as after the missile rework. In the first 60 s of the fight 64 missiles launch and 58 are logged "shot down by point defence"; none detonates (same on both). The tests assume missiles get through. Not looked into: point defence balance, or the tests' save times.
+
+### Crew and Warp Tech power-sizing tests fail on sensor-rework
+
+2026-12-15. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("…WarpTechStart")` (expected (14, 14, 2), was (8, 14, 2)), `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany` (both starts: crew 5,619 for 6,110 and 5,575 for 6,100) and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (9,637 kW, outside 9,200-9,600; the Thermal Scanner's 50 kW from phase 3b may be the overrun) fail the same way on a clean worktree at `9e788c3ec`, before sensor phase 3c. Not looked into.
