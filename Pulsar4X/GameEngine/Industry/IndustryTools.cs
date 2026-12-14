@@ -231,6 +231,7 @@ namespace Pulsar4X.Industry
                 // Industrial Energy Efficiency scales every point's kWh (1 at level 0).
                 double energyFactor = Pulsar4X.Energy.EnergyTech.IndustrialEnergyFactor(factionInfo.Data);
                 double energyUsed = 0;
+                double fuelUsed = 0;
 
                 foreach(var batchJob in prodLine.Jobs.ToArray())
                 {
@@ -334,6 +335,7 @@ namespace Pulsar4X.Industry
                         }
                         energyUsed += pointsToUse * energyPerPoint;
                         batchJob.EnergyUsed += pointsToUse * energyPerPoint;
+                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor;
 
                         //construct only enough for the amount of resources we have.
                         batchJob.ProductionPointsLeft -= pointsToUse;
@@ -366,6 +368,7 @@ namespace Pulsar4X.Industry
                     }
                 }
                 prodLine.EnergyUsedLastDay = energyUsed;
+                prodLine.FuelUsedLastDay = fuelUsed;
             }
 
             // A finished or stalled job changes its line's draw, and a finished site-only facility

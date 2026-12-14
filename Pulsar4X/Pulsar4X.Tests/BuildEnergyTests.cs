@@ -216,6 +216,16 @@ public class BuildEnergyTests
         Assert.That(job.EnergyUsed, Is.EqualTo(points * 3.5).Within(1e-6), "kWh = points x 70 kWh / 20 IP");
         Assert.That(line.EnergyUsedLastDay, Is.EqualTo(job.EnergyUsed).Within(1e-6));
         Assert.That(job.EnergyOrdered, Is.EqualTo(50 * 70).Within(1e-9));
+
+        // Stainless steel also burns 40 kWh of fuel a batch (FuelEnergyCost): not drawn from the grid, but colony heat.
+        Assert.That(job.FuelPerPoint, Is.EqualTo(2), "40 kWh / 20 IP");
+        Assert.That(line.FuelUsedLastDay, Is.EqualTo(points * 2).Within(1e-6));
+        double heat = Pulsar4X.Sensors.SensorProfileTools.ColonyHeat_W(_earth);
+        double fuel = line.FuelUsedLastDay;
+        line.FuelUsedLastDay = 0;
+        Assert.That(heat - Pulsar4X.Sensors.SensorProfileTools.ColonyHeat_W(_earth), Is.EqualTo(fuel * 1000 / 24).Within(1e-6 * heat),
+            "the day's fuel spread over the day, as watts");
+        line.FuelUsedLastDay = fuel;
     }
 
     // ---- job energy and the draw cap ----

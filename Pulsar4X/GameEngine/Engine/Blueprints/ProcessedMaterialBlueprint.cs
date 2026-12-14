@@ -15,6 +15,13 @@ namespace Pulsar4X.Blueprints
         /// job runs. Optional: null falls back to IP x the industry type's EnergyPerPoint.
         /// </summary>
         public double? EnergyCost { get; set; }
+
+        /// <summary>
+        /// Fuel one batch burns, kWh of heating value (furnaces, kilns, crackers, reformers), on top of the electrical
+        /// EnergyCost. It is not drawn from the grid; it ends as the colony's waste heat as the line works. 0 (the
+        /// default) for a recipe that runs on electricity alone.
+        /// </summary>
+        public double FuelEnergyCost { get; set; }
         public string IndustryTypeID { get; set; }
         public string Description { get; set; }
         public ConstructableGuiHints GuiHints { get; set; }

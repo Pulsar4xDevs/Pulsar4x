@@ -67,37 +67,37 @@ public class SensorPhase3Tests
     }
 
     [Test]
-    public void ColonyHeat_AddsWhatInstallationsDraw_ProductionLinesFuel_TheGridLoss_AndThePlantsLoss()
+    public void ColonyHeat_AddsWhatInstallationsDraw_LifeSupport_TheRecipesFuel_TheGridLoss_AndThePlantsLoss()
     {
         var colony = Info.Colonies.First(c => c.IsValid);
+        ColonyPowerProcessor.Recalc(colony);
+        double before = SensorProfileTools.ColonyHeat_W(colony);
+        IndustryTools.ConstructStuff(colony); // one daily pass: the lines burn their recipes' fuel, if any
         ColonyPowerProcessor.Recalc(colony);
         var grid = colony.GetDataBlob<ColonyPowerDB>();
         double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
         var industry = colony.GetDataBlob<IndustryAbilityDB>();
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
-        var lineDesigns = industry.ProductionLines.Keys.Select(id => instances.AllComponents[id].Design.UniqueID).ToHashSet();
-        bool IsProductionLine(ColonyPowerConsumer c) => lineDesigns.Contains(c.DesignId);
         bool IsLifeSupport(ColonyPowerConsumer c) => c.DesignId == ColonyPowerProcessor.LifeSupportLineId;
         double Draw_W(ColonyPowerConsumer c) => c.Draw_kW * grid.TierSatisfaction.GetValueOrDefault(c.Tier, 1) * 1000;
 
         double people_W = people * SensorProfileTools.ColonyPowerPerPerson_W;
         double lifeSupport_W = grid.Consumers.Where(IsLifeSupport).Sum(Draw_W);
-        double draw_W = grid.Consumers.Where(c => !IsLifeSupport(c)).Sum(Draw_W);
-        double lines_W = grid.Consumers.Where(IsProductionLine).Sum(Draw_W);
-        double process_W = SensorProfileTools.ProcessFuelFactor * lines_W;
-        double gridLoss_W = (draw_W + lifeSupport_W) * (1 / grid.GridEfficiency - 1);
+        double draw_W = grid.Consumers.Sum(Draw_W);
+        double fuel_W = industry.ProductionLines.Values.Sum(l => l.FuelUsedLastDay) * 1000 / 24;
+        double gridLoss_W = draw_W * (1 / grid.GridEfficiency - 1);
         double heat = SensorProfileTools.ColonyHeat_W(colony);
-        double plantLoss = heat - people_W - draw_W - process_W - gridLoss_W;
-        TestContext.Out.WriteLine($"people {people:N0}: {people_W:E3} W (life-support line {lifeSupport_W:E3} W inside it); " +
-                                  $"installations draw {draw_W:E3} W, of which production lines {lines_W:E3} W; " +
-                                  $"production lines' fuel {process_W:E3} W; grid loss {gridLoss_W:E3} W; plant loss {plantLoss:E3} W; " +
-                                  $"total {heat:E3} W");
-        Assert.That(draw_W, Is.GreaterThan(0), "Earth's installations draw power");
-        Assert.That(lines_W, Is.GreaterThan(0).And.LessThan(draw_W), "the production lines' draw is part of the installations' draw");
-        Assert.That(process_W, Is.GreaterThan(0), "Earth's production lines burn fuel");
+        double plantLoss = heat - people_W - draw_W - fuel_W - gridLoss_W;
+        TestContext.Out.WriteLine($"people {people:N0}: {people_W:E3} W; grid draw {draw_W:E3} W, of which life support {lifeSupport_W:E3} W; " +
+                                  $"recipes' fuel {fuel_W:E3} W; grid loss {gridLoss_W:E3} W; plant loss {plantLoss:E3} W; " +
+                                  $"total {heat:E3} W (before the first daily pass {before:E3} W)");
+        foreach (var (id, line) in industry.ProductionLines.Where(l => l.Value.FuelUsedLastDay > 0))
+            TestContext.Out.WriteLine($"  {line.Name}: {line.FuelUsedLastDay:N0} kWh fuel, {line.EnergyUsedLastDay:N0} kWh electricity " +
+                                      $"({string.Join(", ", line.Jobs.Where(j => j.FuelPerPoint > 0).Select(j => j.Name))})");
+        Assert.That(lifeSupport_W, Is.GreaterThan(0), "life support is counted again");
+        Assert.That(draw_W, Is.GreaterThan(lifeSupport_W), "Earth's installations draw power");
+        Assert.That(fuel_W, Is.GreaterThanOrEqualTo(0), "Earth runs no fuel-burning recipe at the start; BuildEnergyTests runs one");
         Assert.That(gridLoss_W, Is.GreaterThan(0), "the grid loses some of what it carries");
         Assert.That(plantLoss, Is.GreaterThan(0), "Earth's fuel plants lose heat");
-        Assert.That(SensorProfileTools.ProcessFuelFactor, Is.EqualTo(3), "the documented stand-in for unmodelled fuel energy");
 
         SensorProfileTools.SetColonyEmissions(colony);
         var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;

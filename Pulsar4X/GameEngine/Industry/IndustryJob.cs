@@ -21,6 +21,18 @@ namespace Pulsar4X.Industry
         [JsonProperty]
         public double EnergyPerPoint { get; internal set; }
 
+        /// <summary>
+        /// Fuel burnt per industry point, kWh: a recipe's FuelEnergyCost over its IndustryPointCosts, copied at queue
+        /// time. 0 for everything else.
+        /// </summary>
+        [JsonProperty]
+        public double FuelPerPoint { get; internal set; }
+
+        static double FuelPerPointOf(IConstructableDesign design)
+            => design is ProcessedMaterial material && material.IndustryPointCosts > 0 && double.IsFinite(material.FuelEnergyCost)
+                ? Math.Max(0, material.FuelEnergyCost) / material.IndustryPointCosts
+                : 0;
+
         /// <summary>Build energy spent on this job so far, kWh, across every item built.</summary>
         [JsonProperty]
         public double EnergyUsed { get; internal set; }
@@ -56,6 +68,7 @@ namespace Pulsar4X.Industry
             ProductionPointsLeft = design.IndustryPointCosts;
             ProductionPointsCost = design.IndustryPointCosts;
             EnergyPerPoint = PerPoint(design);
+            FuelPerPoint = FuelPerPointOf(design);
             NumberOrdered = 1;
         }
 
@@ -69,6 +82,7 @@ namespace Pulsar4X.Industry
             ProductionPointsLeft = design.IndustryPointCosts;
             ProductionPointsCost = design.IndustryPointCosts;
             EnergyPerPoint = PerPoint(design);
+            FuelPerPoint = FuelPerPointOf(design);
             NumberOrdered = 1;
         }
 
@@ -132,6 +146,7 @@ namespace Pulsar4X.Industry
                 TypeID = TypeID,
                 Status = IndustryJobStatus.Queued,
                 EnergyPerPoint = EnergyPerPoint,
+                FuelPerPoint = FuelPerPoint,
                 EnergyUsed = 0,
                 StockThreshold = StockThreshold,
                 StockRuleCargoId = StockRuleCargoId,

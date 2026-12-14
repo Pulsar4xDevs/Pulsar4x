@@ -16,6 +16,7 @@
       },
       "IndustryPointCosts": 20,
       "EnergyCost": 70,
+      "FuelEnergyCost": 40,
       "IndustryTypeID": "refining",
       "WealthCost": 0,
       "OutputAmount": 100
@@ -36,6 +37,7 @@
       },
       "IndustryPointCosts": 60,
       "EnergyCost": 700,
+      "FuelEnergyCost": 1400,
       "IndustryTypeID": "refining",
       "WealthCost": 0,
       "OutputAmount": 100
@@ -56,6 +58,7 @@
       },
       "IndustryPointCosts": 500,
       "EnergyCost": 2975,
+      "FuelEnergyCost": 2500,
       "IndustryTypeID": "refining",
       "WealthCost": 3,
       "OutputAmount": 8500,
@@ -80,6 +83,7 @@
       },
       "IndustryPointCosts": 500,
       "EnergyCost": 4250,
+      "FuelEnergyCost": 2000,
       "IndustryTypeID": "refining",
       "WealthCost": 3,
       "OutputAmount": 8500,
@@ -104,6 +108,7 @@
       },
       "IndustryPointCosts": 500,
       "EnergyCost": 19550,
+      "FuelEnergyCost": 13000,
       "IndustryTypeID": "refining",
       "WealthCost": 3,
       "OutputAmount": 8500,
@@ -154,6 +159,7 @@
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 12,
+      "FuelEnergyCost": 10,
       "IndustryTypeID": "refining",
       "WealthCost": 1,
       "OutputAmount": 2
@@ -235,6 +241,7 @@
       },
       "IndustryPointCosts": 25,
       "EnergyCost": 50,
+      "FuelEnergyCost": 30,
       "IndustryTypeID": "refining",
       "WealthCost": 0,
       "OutputAmount": 100

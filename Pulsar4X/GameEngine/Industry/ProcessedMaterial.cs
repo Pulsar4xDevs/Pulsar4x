@@ -31,6 +31,7 @@ namespace Pulsar4X.Industry
             MassPerUnit = blueprint.MassPerUnit;
             VolumePerUnit = blueprint.VolumePerUnit;
             EnergyCost = blueprint.EnergyCost;
+            FuelEnergyCost = blueprint.FuelEnergyCost;
             SiftReturnFraction = blueprint.SiftReturnFraction;
         }
 
