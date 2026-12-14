@@ -155,7 +155,9 @@ namespace Pulsar4X.DataStructures
         GuiSelectionMaxMinInt = 256,
         GuiFuelTypeSelection = 512,
         GuiTechCategorySelection = 1024,
-        GuiSelectionMinMaxRange = 2048
+        GuiSelectionMinMaxRange = 2048,
+        /// <summary>An on/off checkbox: the value is 1 or 0 (the missile electronics suite's guidance options).</summary>
+        GuiCheckbox = 4096
     }
 
     public enum PulseActionEnum

@@ -182,6 +182,7 @@ namespace Pulsar4X.Components
                         break;
                     }
                     case GuiHint.GuiSelectionMaxMinInt:
+                    case GuiHint.GuiCheckbox:
                     {
                         _design.TemplatePropertyValues.Add((designAttribute.Name, typeof(int), designAttribute.Value));
                         break;

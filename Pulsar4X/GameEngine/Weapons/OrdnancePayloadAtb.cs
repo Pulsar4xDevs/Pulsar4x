@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.Serialization;
 using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
@@ -327,8 +329,21 @@ namespace Pulsar4X.Weapons
     /// the missile's warheads (see <see cref="MissileWarheadSpec.FromPayload(OrdnancePayloadAtb, ElectronicsSuite)"/>);
     /// a suite from before the fuze moved here has no trigger, and the warheads keep their own.
     /// </summary>
+    /// <summary>
+    /// A missile's electronics: the fuze and the guidance suite. Guidance is a set of checkboxes that combine
+    /// (docs/plans/sensor-rework.md, "Missile guidance and fire control"):
+    /// <list type="bullet">
+    /// <item>none: dumbfire, flies to the launch intercept point;</item>
+    /// <item><see cref="ParentLink"/>: updates from the launching ship's track while within <see cref="LinkRange_m"/>;</item>
+    /// <item><see cref="PassiveSeeker"/>: its own receiver (the design's <c>SensorReceiverAtb</c>) detects the target;</item>
+    /// <item><see cref="ActiveSeeker"/>: as passive, plus a seeker torch the target hears.</item>
+    /// </list>
+    /// In flight the best working source is used (<see cref="MissileGuidanceProcessor"/>). <see cref="GuidenceType"/> is
+    /// the old single choice, kept for old designs and saves and as the best of the flags.
+    /// </summary>
     public class ElectronicsSuite : IComponentDesignAttribute
     {
+        /// <summary>The old single guidance type. A suite from before the checkboxes maps it to them (<see cref="FromLegacy"/>).</summary>
         public GuidanceTypes GuidenceType = GuidanceTypes.Dumbfire;
 
         /// <summary>What the missile locks onto. Ship for a suite from before the option existed.</summary>
@@ -340,6 +355,20 @@ namespace Pulsar4X.Weapons
         /// <summary>Proximity fuze range of an HE or shaped charge warhead, m, used with the Prox trigger.</summary>
         [JsonProperty] public double ProximityStandoff_m { get; private set; }
 
+        /// <summary>A data link to the launching ship: updates from its fire control's track while in range.</summary>
+        [JsonProperty] public bool ParentLink { get; private set; }
+        /// <summary>A passive seeker: the missile's own receiver.</summary>
+        [JsonProperty] public bool PassiveSeeker { get; private set; }
+        /// <summary>An active seeker: the receiver plus a torch.</summary>
+        [JsonProperty] public bool ActiveSeeker { get; private set; }
+        /// <summary>Range of the data link, m. Its mass grows with the square of it (template).</summary>
+        [JsonProperty] public double LinkRange_m { get; private set; }
+
+        /// <summary>True when it has a receiver of its own.</summary>
+        [JsonIgnore] public bool HasSeeker => PassiveSeeker || ActiveSeeker;
+        /// <summary>True when nothing updates its estimate after launch.</summary>
+        [JsonIgnore] public bool IsDumbfire => !ParentLink && !HasSeeker;
+
         [JsonConstructor]
         ElectronicsSuite()
         {
@@ -348,6 +377,7 @@ namespace Pulsar4X.Weapons
         public ElectronicsSuite(int guidenceType)
         {
             GuidenceType = (GuidanceTypes)guidenceType;
+            FromLegacy();
         }
 
         public ElectronicsSuite(int guidenceType, int targetClass)
@@ -361,6 +391,53 @@ namespace Pulsar4X.Weapons
         {
             Trigger = (TriggerTypes)trigger;
             ProximityStandoff_m = proximityStandoff_m;
+        }
+
+        /// <summary>The template's suite: target class, fuze, and the guidance checkboxes (0 or 1) with the link range in m.</summary>
+        public ElectronicsSuite(int targetClass, int trigger, double proximityStandoff_m, double parentLink, double passiveSeeker, double activeSeeker, double linkRange_m)
+        {
+            TargetClass = (MissileTargetClass)targetClass;
+            Trigger = (TriggerTypes)trigger;
+            ProximityStandoff_m = proximityStandoff_m;
+            ParentLink = parentLink > 0.5;
+            PassiveSeeker = passiveSeeker > 0.5;
+            ActiveSeeker = activeSeeker > 0.5;
+            LinkRange_m = ParentLink ? Math.Max(0, linkRange_m) : 0;
+            GuidenceType = ActiveSeeker ? GuidanceTypes.Active
+                : PassiveSeeker ? GuidanceTypes.Passive
+                : ParentLink ? GuidanceTypes.Parent
+                : GuidanceTypes.Dumbfire;
+        }
+
+        /// <summary>Default link range of a suite from before the checkboxes that was Parent guided, m.</summary>
+        public const double LegacyLinkRange_m = 10_000_000;
+
+        /// <summary>The old single type as checkboxes: Parent is the link, Passive and Active the seekers.</summary>
+        void FromLegacy()
+        {
+            ParentLink = GuidenceType == GuidanceTypes.Parent;
+            PassiveSeeker = GuidenceType == GuidanceTypes.Passive;
+            ActiveSeeker = GuidenceType == GuidanceTypes.Active;
+            LinkRange_m = ParentLink ? LegacyLinkRange_m : 0;
+        }
+
+        /// <summary>A suite saved before the checkboxes has the type only.</summary>
+        [OnDeserialized]
+        void Deserialized(StreamingContext context)
+        {
+            if (!ParentLink && !PassiveSeeker && !ActiveSeeker && GuidenceType != GuidanceTypes.Dumbfire)
+                FromLegacy();
+        }
+
+        /// <summary>The first electronics suite among <paramref name="components"/>; null when there is none (dumbfire).</summary>
+        public static ElectronicsSuite? Of(IEnumerable<(ComponentDesign design, int count)> components)
+        {
+            foreach (var (design, _) in components)
+            {
+                if (design.TryGetAttribute<ElectronicsSuite>(out var suite))
+                    return suite;
+            }
+            return null;
         }
 
         /// <summary>The first electronics suite among <paramref name="components"/> that sets a fuze; null when none does.</summary>

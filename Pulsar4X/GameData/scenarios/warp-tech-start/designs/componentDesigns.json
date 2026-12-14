@@ -414,7 +414,7 @@
         { "Key": "Min Detection Wavelength", "Value": 469 },
         { "Key": "Max Detection Wavelength", "Value": 471 },
         { "Key": "Resolution", "Value": 1 },
-        { "Key": "Guidance Type", "Value": 2 },
+        { "Key": "Passive Seeker", "Value": 1 },
         { "Key": "Trigger Type", "Value": 2 },
         { "Key": "Proximity Standoff", "Value": 50 }
       ]

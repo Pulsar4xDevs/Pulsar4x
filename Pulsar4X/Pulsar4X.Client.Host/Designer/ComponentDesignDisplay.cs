@@ -287,6 +287,9 @@ namespace Pulsar4X.Client
                             case GuiHint.GuiSelectionMaxMinInt:
                                 GuiHintMaxMinInt(attribute);
                                 break;
+                            case GuiHint.GuiCheckbox:
+                                GuiHintCheckbox(attribute);
+                                break;
                             case GuiHint.GuiSelectionMinMaxRange:
                                 GuiHintMinMaxRange(attribute);
                                 break;
@@ -774,6 +777,16 @@ namespace Pulsar4X.Client
                 property.SetValueFromInput(val);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+        }
+
+        /// <summary>An on/off option (<see cref="GuiHint.GuiCheckbox"/>): the value is 1 when ticked, 0 when not.</summary>
+        private void GuiHintCheckbox(ComponentDesignProperty property)
+        {
+            bool on = property.Value > 0.5;
+            if (ImGui.Checkbox(property.Name + "##check" + property.Name, ref on))
+                property.SetValueFromInput(on ? 1 : 0);
+            if (ImGui.IsItemHovered() && !string.IsNullOrEmpty(property.Description))
+                ImGui.SetTooltip(property.Description);
         }
 
         private void GuiHintMaxMinInt(ComponentDesignProperty property)
@@ -1271,6 +1284,7 @@ namespace Pulsar4X.Client
                 case GuiHint.GuiSelectionMinMaxRange:
                 case GuiHint.GuiEnumSelectionList:
                 case GuiHint.GuiTechSelectionList:
+                case GuiHint.GuiCheckbox:
                     _ = property.Value;
                     break;
                 case GuiHint.GuiOrdnanceSelectionList:
