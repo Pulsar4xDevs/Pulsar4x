@@ -185,7 +185,7 @@ Raised by Jon's answers of 9 Dec 2026 (new-queen growth, section 3; none of thes
 | `SolarBestEfficiency_pct` / `SolarWorstEfficiency_pct` | 12 / 6 (the solarArray template at tech level 0) |
 | `StoreKJPerKg` / `StoreCRate` / `StoreEfficiency` | 500 / 1 / 0.9 (the battery-bank template) |
 | `IonExhaustVelocity_ms` / `IonFuelBurn_kgPerSPerKg` / `IonFuelType` / `IonEfficiency` | 40 000 / 0.000004 / `xenon-propellant` / 0.7 (the ion-engine template) |
-| `SensorArea_m2PerKg` / `SensorSensitivity_Wm4` | 0.05 / 0.01 |
+| `SensorArea_m2PerKg` / `SensorSensitivity_Wm4` | 0.05 / 5e-8 (0.01 × the 5e-6 sensor scale, [sensor-rework.md](sensor-rework.md)) |
 | `SensorPeakWavelength_nm` / `SensorBandwidth_nm` | 600 / 250 |
 | `AsteroidBite_kgPerDay` (per `NewOrganMass_kg` of mandibles) | 50 |
 | `AsteroidGrowthYield` | 0.2 |
