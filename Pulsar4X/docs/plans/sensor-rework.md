@@ -1,6 +1,6 @@
 # Sensor rework
 
-Status: phases 1 and 2 built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Phase 2b (IR signatures and IR sensors) and phases 3-6 are proposals: do not build until asked. Active sensors have a design write-up below ("Design review and active sensors"), no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
+Status: phases 1, 2 and 3 built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
 
 The trigger: the doom asteroid was never a sensor contact. It was only "seen" through a 0.5 AU proximity rule in `DoomAsteroidComms.CanSee`. Phase 1 makes passive sensors see rocks and hulls by the starlight they reflect. The doom asteroid is now found by a normal sensor contact.
 
@@ -117,14 +117,71 @@ The scanner's 1 km rock range dropped from 0.46 to 0.41 AU, so the doom rock is 
 
 `Pulsar4X.Tests/SensorPhase2Tests.cs`: `InBandShare` on symmetric and lopsided triangles; an optical receiver blind to a 10 µm signal a million times over threshold; the in-band share and the band-edge threshold; the S50 / scanner threshold ratio is the area ratio × the bandwidth ratio (1/area); the S50's band from its min/max design values; every Warp Tech ship's reflectivity is its armour's albedo; a colony's three emissions follow population and power; and the range table above (scanner rock 0.3-0.5 AU, S50 under 0.05 AU, a hull past 10,000 km for the S50, a colony louder than 0.01 AU). `SensorReflectionTests`' range test now counts the in-band share (0.3-0.5 AU). `LunaConcordTests.PlacedColony_IsDetectedByEarthPassiveSensor` checks the new colony emissions and still sees Luna Concord. `DesignerSliderTemplateTests` lists the new log-scale range pair.
 
+## Jon's answers to the phase 2 questions (2026-12-14)
+
+1. **Colony heat.** Installations add their own heat, more when running (from their power draw and output; idle ones less). City night lights stay the 1 % visible share of a colony's power.
+2. **Bands.** Bandwidth becomes fractional (Δλ/λ). Detector technologies are techs; the designer's min/max wavelength limits are the union of the researched detectors' ranges. One passive sensor component stays.
+3. **Active sensors.** Yes to a coherent processing gain, tech-scaled, starting about 1e6 (about 20,000 km echo in the S50-class example). Not built yet: see "Active sensors: processing gain" below.
+4. **Armour albedos** stay as they are. Plastic is mostly civilian, so its darkness is a passive bonus for civilian hulls.
+5. **Missile seeker** moves to the min/max range slider. Then investigate guidance and fire control (report only): see "Missile guidance and fire control" below.
+
+Jon also asked that detection follow his triangle model exactly: distortion from the signal's peak.
+
+## Phase 3, as built
+
+**Detection rule (triangle model).** Strength is unchanged: the in-band part of the signal minus the upside-down V threshold (best at the receiver's ideal wavelength, worst at its edges, taken where the overlap is centred); the strongest waveform wins. Quality now comes from `SensorTools.SignalDistortion`: the offset between the **signal's peak** and the **receiver's ideal wavelength**, divided by the signal's half-width on the receiver's side (peak to max when the receiver's ideal is longer, min to peak when shorter; the wiki's "peak to max wavelength"), and **doubled when the peak lies outside the receiver's band**. `SignalQuality` = 1 - distortion, clamped to 0-1. `PercentValue` holds 1/255 steps. Examples (400-600 nm receiver, ideal 500): a signal peaking at 500 is 1.0; peaking at 550 with a 150 nm short side, 0.67; peaking outside at 650 with a 350 nm short side, 1 - 2 × 150/350 = 0.14. Sunlight (peak 501 nm, 300 nm short side) in the S50 (ideal 479) is 0.93; colony lights (peak 555) in the scanner (ideal 470) are 0.45. Only stars and planets read quality today (the body ladder: type over 20 %, tectonics over 80 %).
+
+**Colony heat** (`SensorProfileTools.ColonyHeat_W`). A colony's waste heat is:
+- people × 10 kW (homes, transport), as before;
+- plus each installation line's current draw (`ColonyPowerDB.Consumers[].Draw_kW`, which is already the nameplate when busy and a fifth of it when idle for labs, mines, construction and production lines), times its tier's satisfaction (an unpowered factory makes no heat);
+- plus each fuel plant's own loss, output × (1/η - 1), with the plants run at demand / delivered.
+
+The plants' electric output is no longer added on its own: all the electricity a colony uses ends up as heat in the consumers, so phase 2 counted it once and this counts it where it is spent. The IR, visible (1 %, city lights) and radio (0.01 %) shares are unchanged. **Earth at the Warp Tech start: 9.15e7 W** = people 8.0e7 + installations' draw 3.6e6 + fission plant loss 7.9e6 (phase 2: 9.5e7 W). So installation heat barely changes Earth: the start colony draws only 3.6 MW, and population dominates. See open question 1.
+
+**Fractional bandwidth.** `tech-antenna-bandwidth` is now the widest band as a fraction of its middle wavelength, `1 + [Level] * 0.2` (was `500 + [Level] * 100` nm). `Efficiency` = tech fraction / (band / middle wavelength). The range slider's `MaxRangeFormula` is `tech fraction × Ideal Detection Wavelength`, re-evaluated each frame, so the widest band scales with where it sits (at Δλ/λ = 1: 250-750 nm at 500 nm, 5-15 µm at 10 µm). The start fraction is 1; the old 500 nm sat at about 1.05 of the starting bands' middles, so starting sensors are about 5 % less sensitive (ranges about 2.5 % shorter, table below).
+
+**Detector techs** (basemod `techs.json`, category Sensors, MaxLevel 1, `DataFormula` = the edge in nm):
+
+| tech | reaches | opened by | cost |
+|---|---|---|---|
+| (silicon, no tech) | 300-1,100 nm | Electromagnetic Sensors | |
+| `tech-detector-uv` Ultraviolet Detectors | down to 10 nm | Electromagnetic Sensors | 1,500 |
+| `tech-detector-ingaas` InGaAs Detectors | up to 1.7 µm | Electromagnetic Sensors | 1,000 |
+| `tech-detector-insb` InSb Detectors | up to 5.5 µm | InGaAs | 2,000 |
+| `tech-detector-hgcdte` HgCdTe Detectors | up to 14 µm | InSb | 3,000 |
+| `tech-detector-bolometer` Bolometers | up to 1 mm | HgCdTe | 4,000 |
+| `tech-detector-radio` Microwave and Radio Receivers | up to 1 km (1e12 nm) | Bolometers | 5,000 |
+
+Silicon is the baseline that comes with Electromagnetic Sensors, so every faction and scenario keeps its current designs without a tech list change. The infrared-to-radio detectors are a **chain**, so the researched ranges always join into one unbroken range and "clamp to the union" is just the lowest researched lower edge to the highest researched upper edge. The passive sensor's and the missile seeker's `Min/Max Detection Wavelength` both carry these limits as `MinFormula`/`MaxFormula` (nested `if(TechLevel(...) > 0, TechData(...), ...)`), so the designer's track runs over exactly the researched range. Designs loaded from JSON are not clamped (`ComponentDesignFromJson` uses `clampToTrack: false`), so existing designs stay valid regardless. No techs were added to any scenario's starting or researchable lists: they open from Electromagnetic Sensors.
+
+**Missile seeker.** `missile-electronics-suite` now has the same `Min/Max Detection Wavelength` range pair (log track, detector-tech limits, fractional bandwidth); `Ideal Detection Wavelength`, `Detection Bandwidth` and `Efficiency` are derived and read-only, all still gated on Guidance Type 2 or 3. The Warp Tech stock seeker (`default-design-missle-sensors`, 470 nm, 2 nm) is now 469-471 nm. Its efficiency moves from 250 to 235.
+
+### Ranges after phase 3 (Warp Tech start)
+
+| | phase 2 scanner | phase 3 scanner | phase 2 S50 | phase 3 S50 |
+|---|---|---|---|---|
+| thresholds | 1.07e-15 W/m² | 1.135e-15 W/m² | 7.76e-13 W/m² | 8.10e-13 W/m² |
+| 1 km rock, albedo 0.1, full phase at 1 AU | 0.41 AU | 0.394 AU | 2.07 million km | 2.02 million km |
+| largest hull (Tanker) by reflection | 0.019 AU | 0.0183 AU | 96,000 km | 93,600 km |
+| smallest hull (Sensor Sat) | 0.0016 AU | 0.0016 AU | 8,200 km | 8,000 km |
+| ship drive plumes | 0.004-0.016 AU | 0.0037-0.0153 AU | 21,000-88,000 km | 21,000-86,500 km |
+| Earth colony lights (1 % of its heat) | 9.5e5 W: 0.028 AU | 9.15e5 W: 0.0268 AU | 182,000 km | 175,000 km |
+| Earth colony IR (9.15e7 W) and radio | out of band | out of band | out of band | out of band |
+
+The doom asteroid tests pass (the scanner's rock range is still inside 0.3-0.5 AU).
+
+### Tests (phase 3)
+
+`Pulsar4X.Tests/SensorPhase3Tests.cs`: quality from the signal's peak with the 2× outside-band penalty; Earth's heat is people + installations' draw + plant loss, and city lights stay 1 %; the designer's track is 300-1,100 nm at the start and widens with InGaAs, InSb, HgCdTe, UV, bolometers and radio (both the passive sensor and the seeker), and InSb is not open before InGaAs; the widest band is the tech fraction × the middle wavelength and Efficiency follows Δλ/λ; the seeker's band from min/max. Updated: `SensorPhase2Tests` (antenna law ratio with fractional bands; colony emissions use `ColonyHeat_W`), `TechTreeFoundationTests.EachBranch_HoldsItsTechs` (the detector chain), `DesignerSliderTemplateTests` (the seeker's range pair; a range pair's track ends may be formulas).
+
 ## Proposed phases (not built)
 
 **Phase 2b: thermal (IR) signatures and IR sensors.**
 - Give hot things a proper IR signature: drives scaled by *current* thrust (`EMData.StateLoad` exists and is unused, so a coasting ship is as loud as a burning one today), reactors by output, radiators by waste heat, from σT⁴ × area at their temperature with a blackbody-wide waveform (about 0.5-3 × the Wien peak, as the colony's waste heat now uses). Planets' thermal waveforms (`PlanetEmmisionSig`, ±400-600 nm) want the same width.
-- Make `tech-antenna-bandwidth` a fractional bandwidth (Δλ/λ) instead of a fixed 500 nm. At 10 µm a 500 nm band catches only about 4 % of a 300 K blackbody, and at radio wavelengths it is meaningless.
+- ~~Make `tech-antenna-bandwidth` a fractional bandwidth (Δλ/λ).~~ Done in phase 3.
 - Add IR sensor designs (peak 3-15 µm) next to the optical ones. A coasting ship should be dark; a burning one should be loud.
 
-**Phase 3: active sensors.** Superseded in detail by "Design review and active sensors" below.
+**Active sensors** (was "phase 3" here; phase 3 is now the build below). Superseded in detail by "Design review and active sensors".
 - A radar or lidar emitter of power P and beam solid angle Ω lights a target. The echo is P / (Ω d²) × σ × albedo-at-λ / (4π d²): the 1/d⁴ law.
 - Reuse the reflection path, with the emitter as a temporary illuminator, only for its owner's scan (not cached per hour).
 - The active emitter's own output is a loud emission other factions can pick up much further away (the classic trade-off).
@@ -207,7 +264,7 @@ Each signal is a triangle (min, peak, max wavelength; height = magnitude). Each 
 - **Distortion**: offset between the signal's peak and the receiver's ideal wavelength, doubled if the peak falls outside the band. Decides **quality**.
 - **Resolution**: separating close objects, and parts within one.
 
-This is the rule the engine should follow. Phase 2's `SensorTools` detection is close: in-band share of the signal minus a threshold that rises from best to worst towards the band edges, quality = 1 - off-peak. Differences to resolve: it measures off-peak at the centre of the overlap, not at the signal's peak, and has no 2x penalty when the peak is outside the band.
+This is the rule the engine follows since phase 3 (`SensorTools.DetectonQuality` and `SignalDistortion`): strength is the in-band share of the signal minus the V; distortion is the signal's peak against the receiver's ideal wavelength, doubled when the peak is outside the band.
 
 ### What quality should do (proposal, Jon to confirm)
 Strength = "where is it", quality = "what is it", resolution = "how many / which parts".
@@ -227,10 +284,96 @@ Geo surveys stay a slow, close-up job that gives mineral amounts and accessibili
 ### A player-facing triangle view
 Turn the `SensorDraw` dev window into a player view: in the sensor component designer, show the receiver's V against typical targets (a 1 km rock at 1 AU, a hull, a colony) at a chosen range, on a log scale. On a contact's info panel, show the contact's spectrum against your best sensor. Fix the wiki page's broken image links (they point at `github.com/Pulsar4x/Doc/...`).
 
+## Active sensors: processing gain (plan, Jon agreed 2026-12-14; not built)
+
+The torch's echo gets a coherent processing gain G: the sender knows its own waveform, so matched filtering and integration over the dwell pull the echo out of noise that would bury an unknown signal. In the echo test the threshold is divided by G (or the echo multiplied by it):
+
+    echo flux × in-band share × G  >  threshold T        R_echo = (P σ ρ G / (4π Ω T))^¼
+
+G applies only to the owner's own echoes, never to someone else hearing the torch, so the trade-off (heard far, sees near) stays, only less lopsided.
+
+**Numbers** (P = 1 MW, beam 0.6° so Ω = 1e-4 sr, a 300 m² hull of albedo 0.5, S50-class receiver T = 8.1e-13 W/m²; R ∝ G^¼):
+
+| gain G | echo range |
+|---|---|
+| 1 | 620 km |
+| 1e3 | 3,500 km |
+| **1e6 (start)** | **19,600 km** |
+| 1e7 | 35,000 km |
+| 1e8 | 62,000 km |
+| 1e9 | 110,000 km |
+
+The target's S50 hears the same 1 MW torch at about **0.74 AU**. With Earth's scanner as the receiver (T = 1.1e-15 W/m²) and G = 1e6 the echo comes back from about 100,000 km.
+
+**Tech scaling.** A new `tech-coherent-processing` (Sensors, under Electromagnetic Sensors, MaxLevel about 6): `DataFormula` `1e6 * Pow(10, [Level] * 0.5)`, so each level is ×3.2 in G and ×1.33 in echo range; level 6 is 1e9 (110,000 km in the example). The active-sensor template reads it as `TechData('tech-coherent-processing')` into a `ProcessingGain` on its receiver attribute.
+
+**Where it fits.** In the active branch of `SensorScan` (step 3 of "Proposed phase plan (active and resolution)"): the echo is computed per scan for the torch's owner and compared with `T / G`. Echo strength (echo × G - T) gives range and radial velocity accuracy as passive strength gives position. The torch's own emission (an `EMData` on the owner's profile while on) is unchanged and is heard by everyone without G.
+
+## First planet scan by passive sensor (plan, not built)
+
+**What exists.** The "first planet scan" is the **Surface survey**, geo survey level 1 (`GeoSurveyLevels.SurfaceLevel`, `GameEngine/GeoSurveys/GeoSurveyLevels.cs`): it lets a faction found a colony on a body and reveals its large, easily reached crust deposits. It is done by the **Surface Surveyor** component (`geo-surveyor`, basemod `electronics.json`; `GeoSurveyAtb` with `Tier` 1), opened by `tech-geo-surveyor` (whose further levels raise survey speed for it and for colony survey stations; level 2 opens Crust Survey). A ship has to fly to the body and spend survey points there (`GeoSurveyProcessor`, `GeoServeyPlanners`). The Crust Surveyor (`crust-surveyor`, Tier 2) does the Surface survey and then the Crust survey. Separately, any sensor contact on a body already fills `SystemBodyInfoDB` through the body quality ladder (`SystemBodyInfoDB.UpdateDatablob`: body type over 20 % quality, tectonics over 80 %; temperature, gravity, atmosphere-ish fields copied). So two things answer "what is this body": the ladder (from sensors) and the Surface survey (from a dedicated component). Jon thinks the dedicated one is an orphan.
+
+**Proposal.** The first planet scan becomes a sensor job:
+1. **Resolution gate.** A body is "scanned" for a faction when one of its passive sensors has a contact on it with at least about 100 resolution elements across its disc: n = body diameter / (R × 1.22 λ / D) ≥ 100, D from the antenna area (D = √(4A/π)), λ the band's middle. With diffraction-limited optics this is generous: an S50 (D = 2.6 m) at 500 nm resolves 2.3e-7 rad, so a 1,000 km moon has 100 elements out to 0.29 AU and an Earth-sized planet out to 3.7 AU; at 10 µm the same dish manages a 1,000 km moon to 0.015 AU. Earth's scanner (D = 80 m) at 500 nm covers the whole of Sol. If that is too easy for the game, the threshold n and a seeing/pointing floor on θ (for example θ ≥ 1e-6 rad for a ship sensor) are the dials.
+2. **Quality and bandwidth.** The contact's quality (triangle model) sets how much of the ladder fills: body type at 20 %, then temperature (needs an IR band covering the body's thermal peak), albedo, gravity and rough atmosphere (a narrow band, Δλ/λ well under the tech maximum, gives the spectral detail) at higher quality. A "good passive sensor" is one with enough aperture, a band that matches the body's light, and a narrow enough fraction.
+3. **What it unlocks.** Reaching the gate gives what the Surface survey gives today **except mineral amounts**: the body may be colonised, and the planet view shows the ladder's fields. Minerals stay with geo surveys (Jon: geo survey stays separate): the large-deposit reveal of L1 moves to the Crust survey's first stage, or becomes a spectral hint (carbon-rich / silicate / metallic) with no amounts.
+
+**What would be removed or changed.**
+- The `geo-surveyor` template (Surface Surveyor) and the stock designs that use it (Warp Tech "Surface Surveyor Mk1", Early Tech "Surface Surveyor Mk0") go; `tech-geo-surveyor` becomes the geo-survey tech that opens the Crust Surveyor directly (today it opens Crust Survey at level 2).
+- `GeoSurveyLevels`: L1 stops being a geo-survey level and becomes "sensor-scanned" (a per-faction flag set by the sensor scan when the gate is met). The colony-founding check that now reads `HasLevel(..., SurfaceLevel)` reads that flag instead. `GeoSurveyAtb.Tier` and `GeoSurveyAbilityDB.Tier` lose tier 1.
+- Client: `GeoSurveyUi` (`ReconLevel`, "Send a ship with a Surface Surveyor") and `GeoSurveyTree` show "needs a sensor scan" with the best sensor's n and quality for that body.
+- Survey planners and AI (`GeoServeyPlanners`, the faction AI's survey ship logic) stop sending ships for L1; instead they plan a sensor pass (a ship with a suitable sensor within the gate range).
+- Saves: a body already at L1 counts as scanned.
+
+## Star dependence and the sensor designer (plan, not built)
+
+Reflected-light range depends on the star lighting the target (luminosity and spectrum) and on the target's distance from it, so a sensor that is good at Sol may be poor at a red dwarf whose light peaks at 1 µm. The designer cannot show "the range" because there is no single one. Proposed hook:
+
+- **Reference targets under a reference star.** Next to the band slider, the designer lists detection ranges for a few reference targets: a 1 km rock (albedo 0.1), a 300 m² hull (albedo 0.5), a 1,000-person colony's lights, a 1 MW drive plume, each lit (where reflective) at 1 AU-equivalent flux by a **reference star**. The reference star defaults to the faction's home star and is a dropdown of the stars the faction knows (plus "Sun-like G2", "red dwarf M5", "hot A0" presets). The numbers come from the same `DetectonQuality` the scan uses (the bisection the tests use), so they cannot drift from the game.
+- **The triangle view** (see "A player-facing triangle view") draws the receiver's V over the chosen star's reflected triangle, so the player sees how much of the light lands in band.
+- **"Tune to star" preset.** A button that sets the band around the chosen star's peak at the current maximum fraction (for example 501 nm peak, Δλ/λ = 1: 334-668 nm), and a second "tune to thermal" that centres on a body or plume temperature (Wien peak). The player can then narrow it for efficiency.
+- **Not in the attribute.** The design stays star-independent (min, max, sensitivity); only the designer's read-out depends on the reference star. A ship's actual range follows the star it is under, as today.
+
+## Missile guidance and fire control (investigation 2026-12-14, nothing built)
+
+**Findings.** Missiles do not use sensors in flight, and the Guidance Type setting does nothing at run time.
+- `GuidanceTypes` (`Engine/DataStructures/Enums.cs`) is stored on `ElectronicsSuite.GuidenceType` (`Weapons/OrdnancePayloadAtb.cs`) and read only by the client's missile designer label. Its one effect is at design time: every seeker property in `missile-electronics-suite`, including the `SensorReceiverAtb` arguments, is enabled only for Passive (2) or Active (3), and `ComponentDesigner.SetAttributes` builds only enabled attributes. So Passive and Active seekers carry a receiver, Dumbfire and Parent do not. The seeker's mass formula is charged whatever the type.
+
+| Guidance Type | used in flight? | what it does |
+|---|---|---|
+| Dumbfire (0) | no | no receiver; flies like the others |
+| Parent (1) | no | no receiver; no link to the launcher's sensors |
+| Passive (2) | design time only | adds a `SensorReceiverAtb` that is never scanned |
+| Active (3) | design time only | as Passive; there is no emitter |
+
+- **A missile never scans.** Its receiver gives it a `SensorAbilityDB` (`SensorTools.SetInstances`, from `SensorReceiverAtb.OnComponentInstallation`), but `SensorScan` is started only in `Game.PostNewGameInitialization` for entities that had sensors at the start, then reschedules itself. Nothing schedules a first scan for an entity that gains a sensor later. **This also looks true of ships built or refitted after the game starts and of sensors installed on colonies later** (found by reading the code, not confirmed in a game; noted in `agent-notes.md`).
+- **Homing uses the true target.** `MissileGuidanceProcessor.Update` reads the target entity's real `PositionDB` by `TargetId`; `ThrustToTargetCmd` steers on it; the launch lead (`MissileProcessor`) uses true position and velocity. A missile loses its target only when the entity is gone (then self-destructs, or an interceptor retargets), when its flight time runs out, or when it has passed the target. No detection, band, stealth or field-of-view check.
+- **Retargeting is omniscient.** Interceptor `Retarget` loops over every `MissileGuidanceDB`; submunitions and bomb-pumped laser extra targets use `MissileTargeting.HostileShipsNear`, which scans every ship.
+- **No missile fire control.** The only fire-control attribute is `BeamFireControlAtbDB`. Missile launchers are fired through a beam fire control (`GenericFiringWeaponsProcessor` → `MissileLauncherAtb.FireWeapon` → `LaunchMissile`); `ToHitChance` is always 1 and there is no range check. Sensors are checked once, when a target is assigned (`CommandTranslator` rejects targets not visible to the faction); `SetTargetFireControlOrder` then swaps the contact for the real entity (`SensorInfoDB.DetectedEntity`), and losing the contact later does not matter.
+- **Point defence** builds its threat list from every `MissileGuidanceDB` in the system (`PointDefenceProcessor.Engage`), with no sensor check, and launches interceptors directly.
+- **Fuzes** are geometry on true positions (closest approach, a proximity radius, a timer); the seeker plays no part.
+
+**Proposed plan** (not built; order is a suggestion):
+1. **Scan kick-off** (small, and needed for ships too): when an entity gains its first receiver (`SensorTools.SetInstances` creating the `SensorAbilityDB`), schedule a `SensorScan` at its current time, and make sure the start-up pass in `Game.PostNewGameInitialization` does not double it.
+2. **Missile fire control**: a component (or a mode of the beam fire control) that holds a *track*: the faction contact's estimated position and velocity, with a track quality from signal strength. Launch needs a track; range from the missile's Δv and the track's age. Assigning a target keeps the contact, not the real entity.
+3. **Guidance by type**, steering on an estimate instead of the truth:
+   - Dumbfire: the launch solution only (a predicted intercept point), no updates.
+   - Parent: updates from the launching faction's contact on the target over a data link while the launcher keeps a track (optionally range-limited); coasts on the last update when it is lost.
+   - Passive: the seeker's own detections of the target's emissions and reflections (`SensorTools.DetectonQuality` with the seeker's band, from the missile's position); a lighter per-missile scan of only its target (and decoys near it), not the whole system, and kept off the faction contact list unless linked.
+   - Active: as Passive plus a seeker torch (an emission on the missile's profile, heard by the target) using the active-sensor echo with processing gain; works on dark targets.
+4. **Lost lock**: coast on the last estimate, re-acquire within a time window, then self-destruct; this is where stealth, band choice and decoys start to matter.
+5. **Point defence and retargeting from contacts**: threat lists, interceptor retargeting, submunition and laser-warhead target lists from the faction's (or the missile's) contacts.
+6. **Optional**: a seeker-driven proximity fuze; seeker mass and cost only when the guidance type has a seeker.
+
 ## Open questions for Jon
 
-1. **Colony loudness.** With 10 kW a person, Earth's 8,000-person start colony emits 9.5e7 W: the scanner sees its lights at only 0.03 AU, and its IR not at all (no IR sensors). A million-person colony is seen at about 0.5 AU. Is a colony's population a head count, or should a person count for more (a population scale), or should industry add its own heat per installation, to make colonies "fairly loud" across a system?
-2. **Bandwidth as a fraction** (Δλ/λ) instead of a fixed number of nm, before IR sensors (phase 2b)? Without it IR and radio sensors are much weaker than visible ones.
-3. **Active sensor balance.** A plain radar equation gives echoes at hundreds of km while the torch is heard across most of an AU. Add a coherent processing gain (and how big), or keep active sensors short-range and dangerous?
-4. **Armour albedos.** Stainless 0.55, aluminium 0.6, titanium 0.5, plastic 0.3 (most Warp Tech hulls are plastic, so ships got darker). Right direction?
-5. **Missile seeker band.** It still uses two separate inputs (ideal wavelength and bandwidth, with its guidance-type enable formula). Move it to the min/max range slider too?
+Phase 2's questions 1-5 are answered above ("Jon's answers to the phase 2 questions"). New:
+
+1. **Colony heat is still population-led.** Counting installations' draw and the plants' loss (instead of the plants' output) gives Earth 9.15e7 W, slightly *less* than phase 2's 9.5e7 W: the start colony's installations draw only 3.6 MW against 80 MW for 8,000 people. To make industry loud, add industrial process heat (fuel burnt in furnaces and refineries, not electricity) per busy installation, or a heat factor on production lines? With a factor of 10 on installations' draw Earth would be about 1.2e8 W.
+2. **Detector chain order.** IR to radio is one chain (InGaAs → InSb → HgCdTe → bolometers → radio) so the researched range never has a gap. Radio receivers are old technology in reality; putting them last is a game choice. Alternatives: a radio branch straight off Electromagnetic Sensors, with the designer then needing a band check against gaps. Which?
+3. **Starting detectors.** Warp Tech starts with silicon only (300-1,100 nm). A near-future faction would plausibly already have InGaAs, InSb and HgCdTe. Add them to the Warp Tech starting items once IR sensors and signatures (phase 2b) exist?
+4. **Starting bandwidth.** The fraction starts at 1 (Δλ/λ), which makes starting sensors about 5 % less sensitive than the 500 nm rule. Keep, or start at 1.05 to keep the old ranges exactly?
+5. **Quality normalisation.** Distortion is the peak offset over the signal's half-width on the receiver's side (the wiki's "peak to max wavelength"). With that, a peak outside the band still gives some quality for a broad signal (sunlight) and none for a narrow one. Right scale?
+6. **First planet scan by sensor.** Diffraction-limited optics resolve planets from very far (an S50 gives 100 elements across Earth at 3.7 AU in visible light). Is a 100-element gate plus quality enough, or should a ship sensor have a seeing/pointing floor so a scan needs a trip?
+7. **Scan kick-off bug.** By reading the code, ships built after the start never get a sensor scan scheduled (see the missile findings; not confirmed in a game). Fix now (step 1 of the missile plan), or with the missile work?
+8. **Processing gain tech.** `tech-coherent-processing` from 1e6 to 1e9 in six levels (×1.33 echo range per level), as in the active plan. Right range?
