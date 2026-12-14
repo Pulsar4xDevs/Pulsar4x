@@ -207,6 +207,12 @@ public sealed record ResolvedLayoutStyle
     public double? ExternalStandoffM { get; init; }
     public double? PlumeHalfAngleDeg { get; init; }
 
+    /// <summary>
+    /// True when the design itself chose its nose or stern (a design override): the solver keeps those ends even when they
+    /// add a layout error, which the designer then shows, instead of quietly falling back to plainer ends.
+    /// </summary>
+    public bool KeepEnds { get; init; }
+
     /// <summary>The nose and stern shapes as the contour takes them.</summary>
     public HullEnds Ends => new(NoseShape, NoseFineness, SternShape, SternFineness);
 

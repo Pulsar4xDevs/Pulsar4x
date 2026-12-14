@@ -40,7 +40,7 @@ namespace Pulsar4X.Ships
         /// <summary>
         /// The style <paramref name="styleId"/> names: one of <paramref name="houseStyles"/> or a preset by id, else the defaults;
         /// with <paramref name="overrides"/> on top (its fields that are set win, the rest inherit). The result keeps the named
-        /// style's id.
+        /// style's id. An override that sets the nose or stern makes the solver keep those ends (<see cref="ResolvedLayoutStyle.KeepEnds"/>).
         /// </summary>
         public static ResolvedLayoutStyle StyleFor(string? styleId, IReadOnlyList<LayoutStyle>? houseStyles = null, LayoutStyle? overrides = null)
         {
@@ -49,7 +49,11 @@ namespace Pulsar4X.Ships
             if (overrides == null || overrides.IsEmpty)
                 return named != null ? LayoutStyle.Resolve(named) : ResolvedLayoutStyle.Defaults;
             var basis = named ?? new LayoutStyle { Id = ResolvedLayoutStyle.Defaults.Id, Name = ResolvedLayoutStyle.Defaults.Name };
-            return LayoutStyle.Resolve(basis, overrides with { Id = basis.Id, Name = null });
+            return LayoutStyle.Resolve(basis, overrides with { Id = basis.Id, Name = null }) with
+            {
+                KeepEnds = overrides.NoseShape != null || overrides.NoseFineness != null
+                           || overrides.SternShape != null || overrides.SternFineness != null,
+            };
         }
 
         /// <summary>
