@@ -195,6 +195,33 @@ public class ImGuiSDL3Renderer : IDisposable
         RestoreRendererState(oldState);
     }
 
+    /// <summary>
+    /// Draws one draw list made outside ImGui's own windows (an offscreen picture, such as a Hit Replay video frame) to the
+    /// renderer's current target, <paramref name="width"/> × <paramref name="height"/>, its coordinates in target pixels. Font atlas
+    /// changes asked for since the last frame are uploaded first, so text drawn into the list has its glyphs.
+    /// </summary>
+    public void RenderDrawList(ImDrawListPtr drawList, int width, int height)
+    {
+        var texList = ImGui.GetIO().Fonts.TexList;
+        for (int i = 0; i < texList.Size; i++)
+        {
+            if (texList[i].Status != ImTextureStatus.OK)
+                UpdateTexture(texList[i], i == 0);
+        }
+        BackupSDLRendererState oldState = BackupRendererState();
+        SetupRenderState();
+        for (int cmdIndex = 0; cmdIndex < drawList.CmdBuffer.Size; cmdIndex++)
+        {
+            ImDrawCmdPtr cmd = drawList.CmdBuffer[cmdIndex];
+            if (cmd.UserCallback != IntPtr.Zero)
+                continue;
+            SDL.SetRenderClipRect(Renderer, CalculateClipRect(cmd.ClipRect, Vector2.Zero, Vector2.One, width, height));
+            if (!RenderDrawCommand(drawList, cmd, cmd.GetTexID(), Vector2.One))
+                Console.WriteLine($"Failed to render an offscreen ImGui draw command: {SDL.GetError()}");
+        }
+        RestoreRendererState(oldState);
+    }
+
     // Reused across draw commands and frames (grow only); a fresh pair per command was steady garbage.
     SDL.Vertex[] _vertexScratch = new SDL.Vertex[1024];
     int[] _indexScratch = new int[2048];

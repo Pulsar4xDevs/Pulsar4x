@@ -16,6 +16,42 @@
   - Left: dev "Capture every hit" toggle, capacity, Clear, and the hits newest first (time, ship, engine, hit count, damaged/destroyed, ship lost).
   - Right: a top-down canvas (nose right, port up): hull outline, armour plates, component zones coloured green→red by health at the current step (grey when gone, contents zones fainter), hover tooltips, one arrow per incoming hit drawn to where its line meets the ship box (current hit bright, earlier faint), and the engine's rays in magenta, thickness by log energy. Below it: Play/Pause, a step slider (0 = before, then one step per engine frame, or a single "after" when the engine gave no frames), and a per-slot table (before, at step, after, result) with a "changed only" filter.
 
+## Maximise, video export and combined replays (16 Dec 2026, branch `replay-export`; not played)
+
+- **Maximise.** "Maximise" at the top of the hit list, or a double-click on the title bar, fills the main viewport's work area
+  (and follows it when the game window is resized); "Restore size" or another double-click puts back the old place and size. The
+  window no longer collapses on a title-bar double-click. The plan, grid and X-ray canvases already size to the space.
+- **Export MP4.** "Export MP4..." above the replay opens a popup: 1280 x 720 or the last canvas size (rounded down to even), frames
+  per second (30), the length and frame count, and the folder (`Replays` beside `Saves` in Pulsar4X's app data). With the 3D
+  X-ray tab open it exports the X-ray from the camera as left; any other tab exports the plan or grid in the current view mode.
+  - Frames come from the viewer's own drawing code (`PaintCanvas`, `PaintXRay`) and playhead (`ReplayPlayback`, the same clock
+    Play uses), drawn into a draw list of their own and rendered to an SDL target texture (`ReplayFrameRenderer`,
+    `ImGuiSDL3Renderer.RenderDrawList`), then read back. The video holds the last picture for 1 s.
+  - Frames go to ffmpeg on the PATH (`ReplayVideoEncoder`: raw RGBA on stdin, libx264, yuv420p, `+faststart`) from a background
+    writer with a queue of 6. The window renders frames for up to 25 ms per UI frame, shows progress, and can cancel (the
+    partial file is deleted). Done: the path, "Open folder", "Copy path".
+  - No ffmpeg: the popup says so and offers "Export PNG frames" (`ReplayPngSequenceWriter`, frame_00001.png on, in a folder).
+  - `ReplayVideoExportHeadlessTests` renders the DamageSim3D dev test hit's X-ray to an MP4 on SDL's software renderer with a
+    headless ImGui context and checks it with ffprobe. The window's popup, progress and plan/grid export were not run (no GUI).
+- **Combined replays** (`DamageReplayMerge`, `DamageReplayStore.MergeWindowS`, "Merge hits within (s)" in the list, default 5, 0 off).
+  - Hits on one target whose game times are within the window of the group's **first** hit (both ends included) form a group;
+    the next hit outside starts a new group. Groups of two or more get a `[COMBINED]` row above their newest hit. The single
+    records stay as they were, so a ship log's Replay button still opens its own hit; that hit then shows "Show combined (n
+    hits)", and the combined view has "Show one hit alone...".
+  - The group is cut into segments of one kind of picture (`DamageReplayKind`: Plan frames, a SandSim keyframe Grid, ThreeD
+    records) and one scene hash. A segment of several hits is one joined record (`Join`): frames, rays, keyframes, tracks,
+    moments, shots and events laid end to end in the replay's clock, each hit after the last with a gap of 10 % of the earlier
+    hit's span; a "Hit n" moment at each start; slot health and module status from the first "before" to the last "after";
+    a hit without frames gets one frame with its "after" health. `DamageReplayRecord.Parts` says where each hit starts.
+  - **Mixed engines** (a SandSim grid beside a DamageSim3D model, or a simple hit): each kind is its own segment, and the
+    segments play back to back. When one ends while playing, the next starts and the view switches (grid, plan or tabs). A
+    timeline above the replay shows the segments (width = real seconds of playback), a marker and number at each hit's start
+    and the playhead; a click jumps there; "Play all" plays from the first. The export follows the same order; in an X-ray
+    export a segment without a model is drawn as its plan or grid. The Shots tab puts each hit's shots under a "Hit n" row;
+    Events gets a Hit column.
+  - Not saved: the store is on `game.Damage`, which is `[JsonIgnore]`, and the setting is runtime only like `Capacity`. Ship
+    logs keep only `ReplaySequence`, which is unchanged.
+
 ## Defaults chosen
 
 - Cap 50, not saved, dev capture off. `CaptureAll` and `Capacity` are runtime only, not game settings: `SettingsWindow.cs` and `GameSettings` were out of bounds for this branch.
@@ -32,3 +68,9 @@
 6. The Game Log button opens the viewer on its own. Should log rows link to the matching record (needs a record id on the hit's log event)? Ship logs now do (see [damage-ship-combat-logs-notes.md](damage-ship-combat-logs-notes.md)); the Game Log still does not.
 7. Contents are out of the hash. An engine that bakes contents into its blob must now rebuild them from the scene each resolve. Is that the contract we want, or should engines get a separate contents hash?
 8. A player-facing (non-dev) version of the viewer would need an Api view (`IGameClient`) instead of reading the engine through the host.
+9. Combined replays: is the window anchored on the group's first hit right, or should a group grow while each next hit is within
+   the window of the one before (a long barrage would then be one replay)? *Default: anchored, so a group is at most the window long.*
+10. Should the merge window be a game or client setting (saved) rather than a runtime field on the store? *Default: runtime, like
+    `Capacity`.*
+11. Export: is `Replays` beside `Saves` the right folder, or the user's Videos folder? Should the video show more text (attacker,
+    a legend), or less? *Default: `Replays` beside `Saves`; one caption (ship, game time, engine, hit n of m) bottom right.*
