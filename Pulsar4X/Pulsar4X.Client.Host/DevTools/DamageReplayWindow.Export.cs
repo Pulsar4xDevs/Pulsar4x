@@ -182,7 +182,8 @@ namespace Pulsar4X.Client
                 {
                     Target = _xrayCamera.Target, Yaw = _xrayCamera.Yaw, Pitch = _xrayCamera.Pitch, Distance = _xrayCamera.Distance, FovDeg = _xrayCamera.FovDeg,
                 },
-                CameraFramed = _xrayRecord != null,
+                // The X-ray camera as the player left it, when it was framed on one of these records; else framed afresh.
+                CameraFramed = _xrayRecord != null && records.Contains(_xrayRecord),
             };
             _playing = false;
         }
