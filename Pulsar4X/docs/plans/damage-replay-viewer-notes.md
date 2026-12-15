@@ -52,6 +52,15 @@
   - Not saved: the store is on `game.Damage`, which is `[JsonIgnore]`, and the setting is runtime only like `Capacity`. Ship
     logs keep only `ReplaySequence`, which is unchanged.
 
+## Dev autotest (16 Dec 2026, branch `overnight-test`)
+
+`Pulsar4X.Client.Host --data <repo>/Pulsar4X/GameData --dev-autotest <folder>` plays the viewer with no input and quits
+(`DevTools/DevAutotest.cs`; off without the flag). It starts Sol Flashpoint (MCRN), runs "DamageSim3D test hit (dev)", shows
+each tab, maximises and restores, exports the test hit, puts three hits 1 s apart on the Donnager (one combined replay) and
+exports that, then lets the MCRN Tachi and the Pella fight 20 s (every other task-force ship holds fire) and shows and exports
+a real replay. Screenshots, the MP4s and `autotest.log` go to the folder; exported videos are moved there out of `Replays`.
+It does not read or write `imgui.ini`. Played on 16 Dec 2026: see the agent note "Hit Replay play test".
+
 ## Defaults chosen
 
 - Cap 50, not saved, dev capture off. `CaptureAll` and `Capacity` are runtime only, not game settings: `SettingsWindow.cs` and `GameSettings` were out of bounds for this branch.

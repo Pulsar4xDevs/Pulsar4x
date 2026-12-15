@@ -214,3 +214,16 @@ Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³;
 ### Damage hull body: narrow sections are low and lopsided outlines symmetric
 
 2026-12-16. `ShipSceneBuilder.HullOf` gives each station a half-height of min(half-width, D/2) and a half-width of the larger |Y| of the outline there. Zone solids stand up to D (`ZoneSolids.Heights`), so a part in a section narrower than D stands above the 3D hull. A lopsided outline (the Tanker and Freighter shuttlebays straddle one side: Y −7.08 … +15.57 and −8.72 … +16.90) gets a symmetric hull as wide as its wider side. `HullStation` has no port and starboard edges; [DamageSim3D full integration](plans/damagesim3d-full-integration.md) §9.5 asks for them. Nothing uses the hull body for hits yet (SandSim uses the plan; DamageSim3D builds its own octagon), so it matters from phase 5. Changing it changes the scene hash: ask first.
+
+### Hit Replay play test: what is still wrong
+
+2026-12-16, branch `overnight-test`, found by the dev autotest (`--dev-autotest`, see [damage-replay-viewer-notes.md](plans/damage-replay-viewer-notes.md)). Fixed there: cease fire on a second fire control threw; the last step's module health disagreed with "After"; the doubled "[DEV TEST]"; an empty "Changed only" table; the viewer running off a 720-high window. Still open:
+- **Cease fire on one fire control stands the whole ship down.** `SetOpenFireControlOrder` (CeaseFire) removes the ship's `GenericFiringWeaponsDB`, so the other fire controls stop too though they still say engaging. `GenericFiringWeaponsDB.RemoveWeapons` could drop just that fire control's weapons. Behaviour change: ask Jon.
+- **Plan view hit arrows stop short of the hull.** `DamageReplayWindow.HullPoint` aims at the scene's box (`ShipW` x `ShipH`), not the armour outline, so each arrow ends about 40 px outside the drawn hull.
+- **Plan view: DamageSim3D's rays and Pulsar's arrows do not line up along the ship.** The test hit's third shell is aimed at x = -0.3 L; its engine rays enter near -0.1 L. DamageSim3D uses its own hull and packs its own modules (§9.5 of the full-integration plan), so its frame is not the plan's. Not looked into further.
+- **DamageSim3D destroys modules after its last frame.** In the test hit, Crew Quarters r1.1 is 94.1 HP in the last frame (t = 0.074 s) and destroyed in the module status and the result. The viewer now shows the final status from the last frame on; the frames themselves are the engine's (for Marie).
+- **One 0.5 kg slug at 15 km/s destroys five modules on the Donnager** (both 3000 m³ fuel tanks and three crew quarters, by fire and leaks). Engine balance; for Marie and Jon to judge.
+- **Combined replay of 3 hits on one ship is 3 parts.** Each hit changes the scene hash (destroyed modules), so `DamageReplayMerge` starts a new segment each time; the hits play one after another instead of in one picture.
+- **Export pacing.** A 2 s, 6-hit combined fight replay exports as a 49.6 s video (0.6 s per engine frame step). See open question 5 of the replay-export report.
+- **System map at Ceres:** thick, jagged vertical blue bars under ship stacks at close zoom (an orbit line at extreme zoom?). Not looked into.
+
