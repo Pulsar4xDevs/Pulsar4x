@@ -37,8 +37,33 @@ public abstract class DamageEngineConformanceTestsBase
         };
         var outline = new[] { new Vec2d(5, 2), new Vec2d(-5, 2), new Vec2d(-5, -2), new Vec2d(5, -2) };
         var slice = new SceneSlice("plan", 10, 4, 2, outline, blocks);
-        return new ShipScene("test-design", 1, "test-hash-1", new[] { steel, parts }, new[] { slice }, 0.25);
+        return new ShipScene("test-design", 1, "test-hash-1", new[] { steel, parts }, new[] { slice }, 0.25)
+        {
+            MaterialLibrary = Library,
+        };
     }
+
+    /// <summary>
+    /// What Pulsar sends as <see cref="ShipScene.MaterialLibrary"/>, cut down to Pulsar's default material (stainless steel) and
+    /// nitrogen (blast products), with the numbers of basemod's particleMaterials.json.
+    /// </summary>
+    protected static IReadOnlyList<MaterialProfile> Library { get; } = new[]
+    {
+        new MaterialProfile("stainless-steel", 8000, 500, 16.3, 1673, 2.15e8, 5.05e8, 201, 0.85)
+        {
+            YoungsModulusPa = 1.93e11, FractureStrain = 0.4, CompressiveStrengthPa = 2.15e8, BoilingPointK = 3134,
+            LatentHeatFusionJKg = 270000, LatentHeatVaporisationJKg = 6.09e6, SoundSpeedMs = 5790, HugoniotC0Ms = 4570,
+            HugoniotS = 1.49, Emissivity = 0.35, MolarMassKgMol = 0.0557, LiquidDensityKgM3 = 6900,
+            LiquidHeatCapacityJKgK = 800, LiquidConductivityWmK = 30, LiquidSoundSpeedMs = 3800,
+            VapourHeatCapacityJKgK = 224,
+        },
+        new MaterialProfile("nitrogen", 808, 2040, 0.14, 63.15, 0, 0, 0, 5e-5)
+        {
+            BoilingPointK = 77.36, LatentHeatFusionJKg = 25700, LatentHeatVaporisationJKg = 199000, SoundSpeedMs = 850,
+            Emissivity = 0.1, MolarMassKgMol = 0.028014, LiquidDensityKgM3 = 808, LiquidHeatCapacityJKgK = 2040,
+            LiquidConductivityWmK = 0.14, LiquidSoundSpeedMs = 850, VapourHeatCapacityJKgK = 743,
+        },
+    };
 
     /// <summary>A hit on the bow, travelling aft (-X).</summary>
     protected static ImpactGeometry FromFore => new("plan", new Vec3d(100, 0.1, 0), new Vec3d(-1, 0, 0));
