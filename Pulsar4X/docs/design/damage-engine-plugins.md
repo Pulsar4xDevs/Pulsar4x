@@ -138,6 +138,12 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   `.EndS`. Kinds, zones and verdicts are the engine's own words. The Hit Replay viewer then shows Plan, 3D X-ray, Shots, Events and
   Modules tabs (the X-ray is a port of DamageSim3D's `XRayRenderer`, `Pulsar4X.Client.Host/DevTools/XRayRenderer.cs`); without them
   it is unchanged. DamageSim3D fills them; Simple and SandSim leave them null.
+* Zone solids and contents loss (contract 1.6.0, [DamageSim3D full integration](../plans/damagesim3d-full-integration.md) §9): every
+  scene block's `ModuleVolume3D` carries its zone's `ZoneSolid3D` (form Column, Cylinder, Sphere or Bell, sized so a component's
+  solids hold its design volume), `ZoneId`, `VolumeM3`, and for a split store's blocks their span of the shared solid. An engine may
+  report `DamageResult.ContentsLost` (slot, material key, kg lost); Pulsar takes it off ships' stores by the limiting share. SandSim
+  0.9.0 and DamageSim3D 0.6.0 report it (DamageSim3D from its gas sim, over elapsed time); neither uses the solids yet; Simple
+  leaves it null.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

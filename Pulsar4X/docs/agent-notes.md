@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Damage results do not report lost tank contents
+
+2026-12-15. Contract 1.6.0 `DamageResult.ContentsLost`, filled by SandSim 0.9.0 and the DamageSim3D wrapper 0.6.0, applied by the limiting share to ships' stores (`DamageResultApplier.TakeContentsLost`; docs/plans/damagesim3d-full-integration.md §9.3). Colonies still lose contents only with a destroyed store.
+
 ### Colonies list warehouse stock
 
 2026-10-03. A blueprint colony with a logistics office is assigned `GoalType.OfferStock` after its cargo is loaded. `OfferStockPlan` adds a Min 0 policy row for each warehouse pile that has none, largest first, up to office capacity, then `RunMarket` posts the sell. Luna Concord lists iron, titanium, silicon, and methalox. New rows ask and bid 0. `OfferStockTests`, `EarthStartTests`, and `LunaConcordTests.PlacedColony_ListsItsWarehouse` pass.
@@ -200,10 +204,6 @@ Seen 2026-12-15 on `sensor-rework`. None of them comes from the sensor-rework-6 
 - `MultiFactionEarthTests.BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(WarpTechStart)`: company Earth CrewReq 5,619, expected 6,110.
 - `CrewAboardTests.Launch_DrawsTheLargestSpeciesPoolFirst`: written for a 14-crew Courier; it now needs 8, so the other species' pool (22) stays the larger and `Take` draws from it.
 - `DotSliderMathTests.Client_NoLongerCallsImGuiBlockSliders`: the DamageBranch windows call ImGui sliders (`LayoutStylePanel.cs:232`, `ComponentShapeEditorWindow`, `DamageReplayWindow`).
-
-### Damage results do not report lost tank contents
-
-2026-12-15. Split bipropellant tanks (docs/plans/material-data-tidy.md, "Split bipropellant tanks"). A damage engine reports only slot health, so a hit on a tank's fuel or LOX block changes the tank's health and nothing else; contents are lost only when the tank is destroyed (`ShrinkAfterHoldLost`). Neither SandSim nor DamageSim3D reports contents mass lost. A contents-loss channel would need a contract field (for example per slot and material key, kg lost) and both plugins. The rule for methalox, hydrolox and RP-1 is in the plan: resource lost = max(fuel lost / fuel fraction, LOX lost / LOX fraction), capped at what the tank holds. Do not build until asked.
 
 ### Fuel resource densities that do not match their PartMats
 

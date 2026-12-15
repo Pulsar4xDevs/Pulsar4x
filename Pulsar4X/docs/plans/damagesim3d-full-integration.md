@@ -446,6 +446,7 @@ The window keeps today's Plan view and gains:
 | 4 | 3D X-ray tab | Pulsar (+ optional Marie split) | M (≈3 days) | The hit-cam in game |
 | 5 | Placed ship (hull, modules, compartments, bulkheads) | Marie, then wrapper | L (engine) + S–M | DamageSim3D's ship *is* Pulsar's ship; hits land where aimed |
 | 6 | Layered and spaced armour end to end | Pulsar (armour proposal) + Marie | M + L | Whipple bumpers matter in DamageSim3D |
+| 7 | Interior blocks and contents (§9.4) | Marie, then wrapper | M–L (engine) + S–M | Half a split tank breaches alone; contents loss at the hit; self-oxidised and metal fires |
 
 Phases 1 to 4 need nothing from Marie beyond phase 0. Phase 2 can start without phase 0 by keeping the enum materials, then
 take `MaterialSpec` when it lands.
@@ -503,6 +504,78 @@ take `MaterialSpec` when it lands.
    once the 3D tab works? *Default: keep it where it is until it has been played.*
 9. **Embedding vs porting.** OK to port `XRayRenderer` into Pulsar (keeping its LGPL notice) rather than load DamageSim3D's
    viewer? *Default: port.*
+10. **Forms (§9).** A shell's top and bottom are open (Column) or thin to nothing (revolved forms); a Sphere is not clamped to
+    the hull's depth; contents loss is not applied to colonies; DamageSim3D reports losses only through the gas sim, over time;
+    no ship-log line for lost contents; no Form control in the shape editor. *Defaults: as built, each its own change if wanted.*
+
+## 9. 3D forms and volume, interior blocks, engine items for Marie
+
+Jon's decisions of 15 Dec 2026. Pulsar's side (9.1 to 9.3) is built on `material-tidy` with contract 1.6.0; the engine items (9.4)
+wait for Marie.
+
+### 9.1 Forms in the Shape data
+
+* Every shape zone has a 3D form: `Column` (a box), `Cylinder` (axis fore-aft), `Sphere` or `Bell`. It is set on the zone
+  (`ShapeZone.Form`) or on the shape (`ComponentShapeSpec.Form`); otherwise a Bell op is `Bell`, a thruster (a component with
+  `NewtonionThrustAtb`) is `Cylinder` and everything else is `Column` (`ComponentShapes.FormOf`). The Tank fallback shape is
+  `Cylinder`.
+* Basemod Forms: `Cylinder` on the conventional, SCNTR, ion and plasma engines, the missile SRB and liquid engine, and the fuel
+  tank (their nozzle zones stay `Bell` through the op). No template is set to `Sphere`; warp and jump drives and the cargo and
+  ordnance holds stay `Column`.
+* The shape editor writes and copies `Form` but has no control for it yet: edit the JSON.
+
+### 9.2 The volume rule
+
+* The footprint is the designer's layout. Depth and radius are derived so that each component's 3D solids hold its design volume
+  (`VolumePerUnit`), each zone its plan-area share of it.
+* h0 = design volume / Σ zone plan areas (a rect zone its box, a shell its rim, a disc π/4·L·W, a bell L·W·mean width). A zone's
+  volume is its plan area × h0. Its height is that volume / (form factor × (L·W − hollow L·W)), the factor being 1 for a Column
+  (π/4 for an elliptic one: a Disc or Bell op), π/4 for a Cylinder, π/6 for a Sphere and π/4·∫w² for a Bell. So a rect Column is h0
+  tall, a rect Cylinder 4h0/π and a rect Sphere 6h0/π.
+* A shell's hollow has the shell's form and full height, so the contents zone fits it exactly. The cost: a Column shell is open at
+  top and bottom, a revolved shell thins to nothing there.
+* A tall form is not clamped to the hull: a Sphere stands about 1.5 × the hull's depth (open question 10).
+* `ShipSceneBuilder` gives every scene block its zone's solid (`ModuleVolume3D.Solid`, `ZoneId`, `VolumeM3`; contract
+  `ZoneSolid3D`). The scene hash covers structural solids only, so it changes once (engine blobs drop, health kept) and not when
+  stores change.
+
+### 9.3 Interior blocks: how Pulsar's zones map onto the engine's
+
+What Jon and Marie discussed on 14 Dec, "blocks of material inside components", is in Pulsar already: a component is its zones,
+and each zone is one or more scene blocks, each with one material.
+
+* A structural zone (wall, casing, nozzle) is one block of its PartMat, in its zone's solid.
+* A contents zone is the store's goods. A plain store is one block. A bipropellant store is two blocks, fuel and oxidiser (the
+  material-data-tidy split). Both blocks share the zone's one `ZoneSolid3D`, each with its own span along the axis
+  (`SpanFrom`/`SpanTo`): fuel aft, LOX fore, as before. The cut sits where the volume shares meet: linear for a Column or Cylinder,
+  3s²−2s³ for a Sphere, the cumulative ∫w² for a Bell. Its box (`ModuleVolume3D` centre and half extents) covers only its span.
+* These are the "big blocks" the engine should split at a breach: one block of one material in a known solid. A hole in the
+  LOX span should vent LOX and leave the fuel span sealed. SandSim does this already (each block is painted as its own material in
+its top-down plan). DamageSim3D cannot yet (one
+  hitbox, one contents material and one fuel species per module; 9.4).
+* Contents loss (contract 1.6.0, `DamageResult.ContentsLost`): an engine reports per slot and material key the kg its blocks lost.
+  Pulsar applies the limiting share (material-data-tidy, "Loss rule"): per block f = min(1, lost / block mass); a resource in a
+  slot loses the largest f of its blocks × its mass in that slot; slots add up; whole units, taken off the ship's cargo store.
+  Ships only (a colony column holds several installations under one slot). SandSim 0.9.0 measures each contents block's own
+  material still inside its bounds. The DamageSim3D wrapper 0.6.0 measures each tank module's gas-sim fuel before and after a
+  resolve, as a share of the slot's fuel blocks (gas on only; otherwise null). Simple leaves it null.
+
+### 9.4 Engine items for Marie
+
+| Item | Why | Phase |
+|---|---|---|
+| Placed modules skip `PackModules` (box or solid and compartment from the caller) | Hits land where Pulsar laid them out | 5 |
+| Caller hull outline and stations in `ShipSpec` (and gas spaces from them) | DamageSim3D's hull is Pulsar's hull | 5 |
+| Caller bulkhead stations | Compartments match Pulsar's section breaks | 5 |
+| Cylinder and sphere module solids (hitbox and volume; Bell as a cone or a profile) | Round tanks and engines are round, as `ZoneSolid3D` says | 5 |
+| Per-zone contents blocks: more than one contents material per module, each in its own span of the solid, its own breach and leak | One half of a split tank can breach alone | 7 |
+| Contents-loss output: kg lost per module and contents material at the hit (spilled, vented, burned), not only through the gas sim's later state | The wrapper reports `ContentsLost` at the hit and with gas off | 7 |
+| `SelfOxidisedFraction` (or a per-material oxidiser share): fuel that brings its own oxidiser burns without outside O₂ | Solid propellant, a mixed spill | 7 |
+| Burnable mass per module and a second fuel species, so a metal fire (magnesium, aluminium, titanium) burns its structure apart from the tank's fuel | Metal fires from the material-data tidy reach DamageSim3D | 7 |
+
+Phase 7 (new): **interior blocks and contents.** Marie first, then the wrapper (S–M): map each `ModuleVolume3D` contents span to
+an engine contents block, read the engine's contents-loss output, pass `SelfOxidisedFraction` and metal fuels. Pulsar's side needs
+nothing more.
 
 ## Progress
 
@@ -552,4 +625,14 @@ take `MaterialSpec` when it lands.
 * Not done: a module hover tooltip in the X-ray, the Shots tab's "modules hit this shot", debris-cloud records (only their tracks as rays),
   the original's aim preview (Pulsar has no aim here), Api DTOs for a networked client (§7), SandSim's vendored contract copy (still 1.4.0;
   binary compatible).
+
+**Forms, zone solids and contents loss (§9; 15 Dec 2026, branch `material-tidy`; wrapper and SandSim branches `material-tidy`).**
+
+* Contract 1.6.0 (init-only or new): `ModuleVolume3D.ZoneId`, `.Solid`, `.SpanFrom`, `.SpanTo`, `.VolumeM3`; `ZoneSolid3D`, `SolidForm`;
+  `DamageResult.ContentsLost`, `ContentsLoss`.
+* Pulsar: `ZoneForm` on shapes and zones, `ComponentShapes.FormOf`, `ZoneSolids` (volume rule, cuts), `ShipSceneBuilder` solids per block,
+  `DamageResultApplier.TakeContentsLost` (limiting share), `DamageService.Merge` keeps the losses; basemod Forms (§9.1).
+* SandSim 0.9.0 fills `ContentsLost`; zone solids not used (it simulates the plan). DamageSim3D wrapper 0.6.0 fills it from the gas sim;
+  zone solids not used until phase 5.
+* Not done: the engine items of §9.4; a Form control in the shape editor; colony contents loss; a ship-log line for lost contents.
 

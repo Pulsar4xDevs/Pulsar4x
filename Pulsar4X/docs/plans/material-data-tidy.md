@@ -152,10 +152,11 @@ and an oxidiser block, so an engine sees a fuel tank and a LOX tank side by side
   tank's contents volume, hydrolox's hydrogen 73.0 %, RP-1's kerosene 34.2 %.
 * Loss rule: damage results carry only slot health (contract: `ComponentDamage` per slot, health the mass-weighted mean of the
   slot's blocks). Both blocks are the tank's slot, so a hit on either damages the one tank, and a destroyed tank loses its
-  share of the store as before (`ShrinkAfterHoldLost`). No engine reports lost contents mass today. When a contents-loss
-  channel exists, the rule to use is the limiting share: the combined resource lost = max(fuel lost / fuel fraction,
-  oxidiser lost / oxidiser fraction), capped at what the tank holds (losing either part makes the matching share of the mix
-  unusable).
+  share of the store as before (`ShrinkAfterHoldLost`). The limiting share rule: the combined resource lost = max(fuel lost /
+  fuel fraction, oxidiser lost / oxidiser fraction), capped at what the tank holds (losing either part makes the matching share
+  of the mix unusable). Built 15 Dec 2026 with contract 1.6.0's `DamageResult.ContentsLost`
+  (`DamageResultApplier.TakeContentsLost`, ships only; SandSim 0.9.0 and DamageSim3D wrapper 0.6.0 report it; see
+  [DamageSim3D full integration](damagesim3d-full-integration.md) §9.3).
 * The self-oxidising blend rule is removed from `CompositeMaterialBuilder` (nothing blends fuel and oxidiser any more);
   Pulsar leaves contract 1.4.0's `SelfOxidisedFraction` null. The contract keeps the field (removing it would be a breaking
   change); its doc and `SceneBlock`'s say a bipropellant tank is two fuel blocks.
