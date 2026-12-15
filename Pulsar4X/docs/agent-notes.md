@@ -231,3 +231,7 @@ Methalox done 2026-12-15 (Jon asked): `VolumePerUnit` 0.001220256, 819.5 kg/m³;
 ### Planet impact runs away after ~3000 s simulated
 
 2026-12-15. Seen on `planet-impact` ([planet-impact-adaptive-blocks.md](plans/planet-impact-adaptive-blocks.md)). The whole-Earth impact looks steady for the first ~3000 s (crater ~2 km deep, 3 km radius, ~25 km³). After that the ocean round it empties, ejecta go round a launch-and-land loop, and gravity work reaches 3500 times the impact energy by 9355 s. The ledger stays exact, so the energy is made by the solver (gravity on the excess mass), not lost from the books. Four faster leaks of the same kind were fixed (see the plan's "Bugs found"). Suspects: blocks between a quarter and all of their reference mass, and settled blocks re-settling every step. Not fixed.
+
+### Hit Replay Plan tab draws a colony's side cut upside down
+
+2026-12-16, seen on `colony-impact`. The viewer draws every scene with the ship plan's half turn (`DamageReplayWindow`, "+X (the nose) goes left and +Y (port) goes down"). A colony's side cut (Y up, X east) therefore shows the ground at the top and east on the left, for the colony strike replays and the colony impact section alike. A per-scene orientation (the record could say "side cut: Y up") would fix it. Not changed.
