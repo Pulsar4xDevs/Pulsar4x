@@ -217,7 +217,7 @@ static class ShipCombatLog
             At = at,
             Kind = ShipLogKind.Own,
             Text = $"Fire aboard: {DamageSummary(applied)}.",
-            Category = LogCategory.Hits,
+            Category = LogCategory.Incoming,
         });
     }
 

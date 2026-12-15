@@ -119,7 +119,7 @@ public class ShipLogTests
         var fire = book.Entries.Where(entry => entry.Text.StartsWith("Fire aboard", StringComparison.Ordinal)).ToList();
         Assert.That(fire.Select(entry => entry.Text), Is.EqualTo(new[] { "Fire aboard: 2 components damaged, 1 destroyed." }));
         Assert.That(fire[0].Kind, Is.EqualTo(ShipLogKind.Own));
-        Assert.That(fire[0].Category, Is.EqualTo(LogCategory.Hits));
+        Assert.That(fire[0].Category, Is.EqualTo(LogCategory.Incoming));
     }
 
     [Test]
