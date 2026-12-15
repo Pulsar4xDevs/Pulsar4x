@@ -30,7 +30,8 @@ public enum GameEventType
 /// One entry of the faction's game log (the engine's <c>EventManager</c> stream, faction-filtered).
 /// Display-ready: the event type travels as its engine name and the entity/faction names are
 /// resolved server-side with the subscriber's faction scope, so the client renders rows without
-/// resolving anything.
+/// resolving anything. <see cref="FactionId"/> is the event's own faction (for a weapon event, the side that
+/// fired), so the client can tell incoming fire from outgoing.
 /// </summary>
 public sealed record LogEvent(
     DateTime StarDate,
@@ -39,7 +40,8 @@ public sealed record LogEvent(
     string? SystemId = null,
     int? EntityId = null,
     string? EntityName = null,
-    string? FactionName = null);
+    string? FactionName = null,
+    int? FactionId = null);
 
 /// <summary>
 /// A single faction-scoped notification. Deltas are <b>self-contained</b>: the payload carries the new

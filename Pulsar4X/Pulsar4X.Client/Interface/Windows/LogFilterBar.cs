@@ -54,6 +54,8 @@ namespace Pulsar4X.Client
                     else
                         filter.Hidden.Add(category);
                 }
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(LogFilter.Tooltip(category));
             }
         }
     }

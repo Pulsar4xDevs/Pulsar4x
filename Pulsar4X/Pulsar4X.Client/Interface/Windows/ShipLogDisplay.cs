@@ -17,10 +17,8 @@ namespace Pulsar4X.Client
         /// </summary>
         internal static Action<int, DateTime, long>? OpenHitReplay;
 
-        /// <summary>The player's filters on the Log tab, shared by every ship, fleet and colony log; kept while the client runs.</summary>
-        internal static readonly LogFilter Filter = new();
-
-        public static void Draw(EntitySnapshot? entity, ref int shownEntityId, ref int shownCount)
+        /// <param name="filter">The Log tab's filters, shared by every ship, fleet and colony log (<see cref="GameSettings.ShipLogFilter"/>).</param>
+        public static void Draw(EntitySnapshot? entity, LogFilter filter, ref int shownEntityId, ref int shownCount)
         {
             var all = entity?.GetView<ShipLogView>()?.Lines;
             // Filters only hide lines; folding below runs on what is left, so hidden lines no longer split a run.
@@ -28,8 +26,8 @@ namespace Pulsar4X.Client
             List<ShipLogLine>? lines = null;
             if (all != null && all.Count > 0)
             {
-                lines = Filter.Apply(all);
-                LogFilterBar.Draw(Filter, "shiplog", null, lines.Count, all.Count);
+                lines = filter.Apply(all);
+                LogFilterBar.Draw(filter, "shiplog", null, lines.Count, all.Count);
                 ImGui.Separator();
             }
 

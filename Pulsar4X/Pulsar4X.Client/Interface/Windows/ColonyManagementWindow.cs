@@ -349,7 +349,7 @@ namespace Pulsar4X.Client
                 {
                     if (ImGui.BeginTabItem("Log"))
                     {
-                        ShipLogDisplay.Draw(selectedColony, ref _logShownId, ref _logShownCount);
+                        ShipLogDisplay.Draw(selectedColony, _uiState.GameSettings.ShipLogFilter, ref _logShownId, ref _logShownCount);
                         ImGui.EndTabItem();
                     }
                     else

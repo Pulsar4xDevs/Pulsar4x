@@ -286,7 +286,7 @@ public static class GroundStrike
                     OtherEntityId = attacker?.Id ?? -1,
                     Text = $"{headline} ({count}) on {installation.GetName()}: {what}.",
                     ReplaySequence = outcome.ReplaySequence,
-                    Category = Pulsar4X.Api.LogCategory.Hits,
+                    Category = Pulsar4X.Api.LogCategory.Incoming,
                 });
             }
         }
@@ -303,7 +303,7 @@ public static class GroundStrike
                 Kind = Pulsar4X.Api.ShipLogKind.Own,
                 OtherEntityId = attacker?.Id ?? -1,
                 Text = $"{headline}: {ground}{killed} killed.",
-                Category = Pulsar4X.Api.LogCategory.Hits,
+                Category = Pulsar4X.Api.LogCategory.Incoming,
             });
         }
 

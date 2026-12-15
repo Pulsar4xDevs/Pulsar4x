@@ -621,6 +621,17 @@ The game log window and the Log tab (ships, fleets, colonies) get a filter bar: 
 ### Tests (sensor-rework-8)
 `LogFilterTests` (categories, order kept and runs merged when a category is hidden, search and entity filter, ship-log lines); `ShipCombatLogTests` check the categories the combat lines carry.
 
+## Log tweaks, as built (2026-12-15): incoming/outgoing, saved filters, pause reason
+
+Changes to sensor-rework-8 above.
+
+- **Incoming and Outgoing replace Hits and Missiles**, from the viewing faction's side. `LogCategory` keeps its saved numbers: 4 is now Incoming (was Hits), 5 is Outgoing (was Missiles). Checkboxes: Detections, Point defence, Weapons fire, Incoming, Outgoing, Other, each with a tooltip.
+- Game log: `LogEvent` now carries `FactionId` (the event's faction; for a weapon event, the side that fired). A non-point-defence `TargetHit`, `TargetMissed` or `TargetDestroyed` (missile, gun, beam or orbital strike; hit, miss or kill) is Outgoing when the viewer fired it and Incoming otherwise. `ShipDestroyed` and `CrewLosses` are Incoming. A miss is no longer Weapons fire in the game log.
+- Ship's log: hits taken and orbital strikes on a colony are Incoming; missile reports to the launcher ("From Hornet x4 — …") are Outgoing; missile launches are Weapons fire, like gun bursts. A launch line saved before this reads as Outgoing.
+- **Saved filters.** The game log's filter and the shared Log-tab filter are `GameSettings.GameLogFilter` and `GameSettings.ShipLogFilter`, saved in `game-settings.json` (on exit and from the Settings window, as the other settings). Categories, search and the entity are kept. A saved entity that has no row in the current log is dropped, so a name from another game does not hide everything. "Reset to defaults" in Settings resets them too.
+- **Pause reason.** Opening the log from the pause reason keeps the filters. The rows behind the pause are shown even when the filters (or `HidenEvents`) hide them, marked "[pause]", with a note and a Dismiss button above the table; closing the log also ends it. The saved filters are not changed.
+- Tests: `LogFilterTests` (incoming/outgoing for each weapon message and side, the old saved numbers, the `GameSettings` JSON round trip, the pause row kept past the filters).
+
 ## Open questions for Jon
 
 Answered ones are above. Still open, or new (2026-12-15):

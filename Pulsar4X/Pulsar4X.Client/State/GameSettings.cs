@@ -49,6 +49,12 @@ namespace Pulsar4X.Client
         /// <summary>How game times are shown (default 24-hour). See <see cref="DateDisplay"/>.</summary>
         public TimeStyle TimeStyle { get; set; } = TimeStyle.TwentyFourHour;
 
+        /// <summary>The game log's filters (categories, search, entity); the window works on this instance.</summary>
+        public LogFilter GameLogFilter { get; set; } = new();
+
+        /// <summary>The Log tab's filters, shared by every ship, fleet and colony log; the tab works on this instance.</summary>
+        public LogFilter ShipLogFilter { get; set; } = new();
+
         // Input Settings
         public bool MouseInvertY { get; set; } = false;
         public float MouseSensitivity { get; set; } = 1.0f;
@@ -100,6 +106,11 @@ namespace Pulsar4X.Client
 
                 settings.UIFont = UiScale.SanitizeFont(settings.UIFont);
                 settings.ApplyDateDisplay();
+                // A hand-edited file may null these; the log windows expect a filter with a search string.
+                settings.GameLogFilter ??= new LogFilter();
+                settings.GameLogFilter.Search ??= "";
+                settings.ShipLogFilter ??= new LogFilter();
+                settings.ShipLogFilter.Search ??= "";
 
                 return settings;
             }
