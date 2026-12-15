@@ -275,6 +275,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "wall",
@@ -385,6 +386,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "pressure-hull",
@@ -496,6 +498,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "pressure-hull",
@@ -797,6 +800,7 @@
           "Faces": "Port, Starboard",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "hangar",
@@ -836,6 +840,7 @@
               "titanium": 0.5,
               "plastic": 0.5
             },
+            "Form": "Cylinder",
             "Bond": "Loose"
           },
           {
@@ -943,6 +948,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "pressure-hull",

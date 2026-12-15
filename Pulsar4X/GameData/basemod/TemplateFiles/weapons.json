@@ -32,6 +32,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 270
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "capacitors",
@@ -60,7 +61,8 @@
             "Resources": {
               "graphite": 1.0,
               "aluminium": 0.4
-            }
+            },
+            "Form": "Cylinder"
           },
           {
             "Id": "cavity",
@@ -74,7 +76,8 @@
               "copper": 0.7,
               "stainless-steel": 0.5,
               "tungsten": 0.4
-            }
+            },
+            "Form": "Cylinder"
           },
           {
             "Id": "turret",
@@ -89,6 +92,7 @@
               "titanium": 1.0,
               "aluminium": 0.6
             },
+            "Form": "Sphere",
             "ArmorLineX": 0.7,
             "Bond": "Bolted"
           }
@@ -360,6 +364,7 @@
           "Faces": "Fore, Port, Starboard",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "magazine",

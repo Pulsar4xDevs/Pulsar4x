@@ -528,6 +528,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "power-control",
@@ -565,7 +566,8 @@
             "Resources": {
               "copper": 1.0,
               "stainless-steel": 0.3
-            }
+            },
+            "Form": "Cylinder"
           },
           {
             "Id": "drill-head",
@@ -578,6 +580,7 @@
               "stainless-steel": 1.0,
               "copper": 0.1
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.75,
             "Bond": "Bolted"
           }
@@ -3618,6 +3621,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "gantry-frame",

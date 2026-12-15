@@ -350,6 +350,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "field-coils-port",
@@ -401,7 +402,8 @@
               "stainless-steel": 0.6,
               "aluminium": 0.6,
               "copper": 0.4
-            }
+            },
+            "Form": "Sphere"
           }
         ],
         "Hardpoints": [
@@ -519,6 +521,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "capacitor-banks",
@@ -543,7 +546,8 @@
             "Resources": {
               "stainless-steel": 1.0,
               "tungsten": 0.3
-            }
+            },
+            "Form": "Sphere"
           },
           {
             "Id": "field-generator",
@@ -556,7 +560,8 @@
               "tungsten": 1.0,
               "copper": 0.6,
               "stainless-steel": 0.2
-            }
+            },
+            "Form": "Sphere"
           }
         ],
         "Hardpoints": [

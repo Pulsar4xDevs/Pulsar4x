@@ -29,6 +29,7 @@
           "Faces": "Fore",
           "ClearArcDeg": 120
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "housing",
@@ -54,7 +55,8 @@
               "copper": 1.0,
               "plastic": 0.5,
               "stainless-steel": 0.4
-            }
+            },
+            "Form": "Column"
           },
           {
             "Id": "aperture",
@@ -252,6 +254,7 @@
           "Faces": "Fore",
           "ClearArcDeg": 120
         },
+        "Form": "Cylinder",
         "Zones": [
           {
             "Id": "housing",
@@ -283,7 +286,8 @@
               "copper": 1.0,
               "plastic": 0.5,
               "stainless-steel": 0.4
-            }
+            },
+            "Form": "Column"
           },
           {
             "Id": "aperture",
@@ -304,6 +308,7 @@
               "aluminium": 1.0,
               "plastic": 0.5
             },
+            "Form": "Sphere",
             "ArmorLineX": 0.6,
             "Bond": "Bolted"
           }
@@ -526,6 +531,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "housing",
@@ -756,6 +762,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "housing",
@@ -807,6 +814,7 @@
               "plastic": 0.4,
               "stainless-steel": 0.3
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.65,
             "Bond": "Bolted"
           }
@@ -904,6 +912,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "housing",
@@ -955,6 +964,7 @@
               "copper": 0.2,
               "plastic": 0.4
             },
+            "Form": "Cylinder",
             "ArmorLineX": 0.65,
             "Bond": "Bolted"
           }
@@ -1052,6 +1062,7 @@
           "Faces": "None",
           "ClearArcDeg": 0
         },
+        "Form": "Column",
         "Zones": [
           {
             "Id": "housing",
@@ -1090,6 +1101,7 @@
               "plastic": 1.0,
               "aluminium": 0.5
             },
+            "Form": "Cylinder",
             "Bond": "Loose"
           },
           {
@@ -1102,7 +1114,8 @@
             "Resources": {
               "stainless-steel": 0.5,
               "copper": 0.3
-            }
+            },
+            "Form": "Sphere"
           },
           {
             "Id": "cryocooler",
@@ -1115,7 +1128,8 @@
               "copper": 0.2,
               "aluminium": 0.3,
               "stainless-steel": 0.2
-            }
+            },
+            "Form": "Cylinder"
           }
         ],
         "Hardpoints": [
