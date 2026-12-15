@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.4.0, contract `Pulsar4X.Damage.Abstractions` 1.4.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.5.0, contract `Pulsar4X.Damage.Abstractions` 1.4.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -50,7 +50,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   (Young's modulus, fracture strain, Hugoniot C0 as `BulkSoundSpeedMs` and s, latent heats, boiling point, heat of combustion,
   ignition temperature, a positive O2 demand); a field Pulsar does not give stays NaN and DamageSim3D derives it. Plates
   (`ZoneArmour.Of(key, mm)`, layers `ArmourLayer.Ref(key, mm, gap)`), each module's structure (`ComponentSpec.MaterialKey`: the
-  slot's heaviest block that is not stored goods), a fuel tank's fuel (`ContentsKey`) and kinetic rounds
+  slot's heaviest block that is not stored goods), a fuel tank's fuel (`ContentsKey`, see below) and kinetic rounds
   (`ProjectileSpec.MaterialKey`) name their material by key. The materials database is `MaterialDatabase.Empty`: no built-in file
   and no plugin file, so DamageSim3D derives the armour class (ceramic from Pulsar's HB 1400), armour tuning, shock and fuel
   numbers from the profiles alone. Pulsar's default material (`MaterialKeys.DefaultMaterialId`, stainless steel, from
@@ -60,8 +60,15 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
   46a0bce), so a scene without stainless steel (no library: a host before contract 1.3) is declined (resolve `Failed`, with the
   reason) and Pulsar resolves it with the simple engine. Not used (DamageSim3D has no field for them): contract 1.4.0's
   `CombustionProductKey` (metals burning to their oxide; DamageSim3D burns only fuel-tank contents, as one fuel species) and
-  `SelfOxidisedFraction` (methalox, hydrolox: the O2 demand passed is what the blend still needs from outside, which
-  DamageSim3D's per-kg O2 demand expresses as long as it is above 0; at 0 it is left out and DamageSim3D uses its config's).
+  `SelfOxidisedFraction` (Pulsar no longer sets it).
+* Bipropellant tanks (0.5.0): Pulsar sends a methalox, hydrolox or RP-1 tank as two loose fuel blocks in the tank's slot, the
+  fuel (methane, LH2, kerosene) and the oxidiser (LOX). DamageSim3D has one hitbox and one contents material per module and
+  burns one fuel species per ship, so the wrapper keeps one component for the slot and gives it one contents material,
+  `tank:<slot>` (`SceneTranslator.FuelContents`): the heaviest fuel block that is no oxidiser plus the slot's oxidiser blocks,
+  density = their mass over their volume, heat of combustion = the fuel's per kg of both, O2 demand = what the fuel still needs
+  from outside per kg of both (methalox 0.151, hydrolox 0.287 kg/kg). This is the blend Pulsar used to send. A hit on the tank
+  is a hit on both; DamageSim3D cannot breach one and not the other (an engine change: contents per module part, or a second
+  contents key and fuel species). A tank of one fuel keeps that fuel's own key.
 * Components: one per slot (`ComponentSpec.Id` = slot id). With the scene's modules (`ShipScene.Modules`): the module's name
   (the design's, "#n" when repeated), its mass and volume, and a category from its role: point defence, launchers and guns →
   weapon; fire control and sensors → sensor; bridge → bridge; magazine, fuel tank, cargo, reactor → the same; engines, warp and
